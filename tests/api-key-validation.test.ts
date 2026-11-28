@@ -193,6 +193,38 @@ describe("validateApiKey", () => {
     assert.equal(kv._store.size, 1);
   });
 
+  test("a key the identity plane verified is valid with no account, and never cached as a positive", async () => {
+    const kv = createFakeKv();
+    let verifyCalls = 0;
+    const env = {
+      METAGRAPH_CONTROL: kv,
+      API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
+      DATA_API: fakeDataApi(async () => {
+        verifyCalls += 1;
+        return new Response(
+          JSON.stringify({
+            valid: true,
+            code: "VALID",
+            tier: null,
+            accountId: null,
+            plane: true,
+          }),
+          { status: 200 },
+        );
+      }),
+    };
+    assert.deepEqual(await validateApiKey(mockEnv(env), RAW_KEY), {
+      ok: true,
+      tier: null,
+      accountId: null,
+    });
+    // Each request asks the plane again, so a revoke refuses the next one.
+    await validateApiKey(mockEnv(env), RAW_KEY);
+    assert.equal(verifyCalls, 2);
+    assert.equal(kv._store.size, 0);
+    assert.equal(env.DATA_API.stateRequests.length, 0);
+  });
+
   test("reuses provider verification while checking current key state on a repeat lookup", async () => {
     let fetchCalls = 0;
     const env = {

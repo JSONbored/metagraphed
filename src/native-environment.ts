@@ -23,6 +23,9 @@ import {
 import { createNativeAuthControls } from "./native-auth-controls.ts";
 import { NATIVE_RATE_POLICIES } from "./native-rate-policies.ts";
 import { createPgKv } from "./pg-kv.ts";
+import type { PooledPgOptions } from "./pg-pool.ts";
+import { createPgStoreRuntime } from "./pg-store-runtime.ts";
+import { createPgIdentityPlane } from "./identity-plane.ts";
 import { createSqliteDocumentDecoder } from "./sqlite-document-decoder.ts";
 import { createPgStateExport } from "./pg-state-export.ts";
 import {
@@ -73,6 +76,10 @@ export interface NativeEnvironmentOptions extends Pick<
   | "onBackgroundError"
 > {
   owners: NativeSourceOwners;
+  /** The producer identity plane's two logins (#13040): `app` runs its key
+   * and session functions, `issuer` completes logins. Absent, the key routes
+   * keep their refusal and nothing reaches the plane. */
+  identity?: { app: PooledPgOptions; issuer: PooledPgOptions };
   /** Which composition this process is (infra#882 part 2). "trusted" (the
    * default) is today's single-process shape. "serving" composes the public
    * HTTP app, the realtime actor component and the serving loops under the
@@ -261,6 +268,18 @@ export async function createNativeEnvironment(
           stateOptions,
           own,
         );
+        // Each plane login is its own pool, owned and closed with the process.
+        const planeRuntime = (options: PooledPgOptions) => {
+          const runtime = createPgStoreRuntime(options, poolFactory);
+          own(() => runtime.close());
+          return runtime;
+        };
+        const identityPlane = requested.identity
+          ? createPgIdentityPlane({
+              app: planeRuntime(requested.identity.app),
+              issuer: planeRuntime(requested.identity.issuer),
+            })
+          : undefined;
         const exported = createPgStateExport(app, decoder, {
           identity: exportIdentity,
         });
@@ -353,6 +372,7 @@ export async function createNativeEnvironment(
           ...authentication.bindings,
           ...state.bindings,
           ...actors.bindings,
+          ...(identityPlane ? { IDENTITY_PLANE: identityPlane } : {}),
           OAUTH_PENDING_STORE: providers.kv.oauthPending,
           METAGRAPH_CONTROL: providers.kv.control,
           NATIVE_STATE_EXPORT: exported,

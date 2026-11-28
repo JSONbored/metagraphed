@@ -79,7 +79,7 @@ test("a successful wallet key revoke prevents the next fullnode request with a c
       ...pgMockEnv(),
       METAGRAPH_CONTROL: kv,
       WALLET_SESSION_SECRET: "synthetic-session-secret",
-      UNKEY_ROOT_KEY: "synthetic-unkey-root",
+      UNKEY_ROOT_KEY: "unkey_syntheticUnkeyRoot0123",
       UNKEY_API_ID: "api_synthetic",
       API_KEY_LOOKUP_INTERNAL_TOKEN: "synthetic-lookup",
     });

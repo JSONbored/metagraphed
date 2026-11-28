@@ -127,7 +127,7 @@ const env = () =>
     ...pgMockEnv(),
     API_KEY_LOOKUP_INTERNAL_TOKEN: TOKEN,
     WALLET_SESSION_SECRET: SESSION,
-    UNKEY_ROOT_KEY: "synthetic-root",
+    UNKEY_ROOT_KEY: "unkey_syntheticRoot0123456789",
     UNKEY_API_ID: "api_synthetic",
   });
 async function revoke(owner = 7, overrides = {}) {

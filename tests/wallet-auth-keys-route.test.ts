@@ -17,6 +17,12 @@ import {
 } from "@scure/sr25519";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { createSessionToken } from "../src/wallet-auth.ts";
+import {
+  PlaneDenied,
+  PlaneKeyLimit,
+  type IdentityPlane,
+  type PlaneSessionOutcome,
+} from "../src/identity-plane.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { wireQueuedPg } from "./user-state-store-queue.ts";
 import type { Row } from "./row-type.ts";
@@ -56,7 +62,7 @@ function createFakeKv() {
 }
 
 const SESSION_SECRET = "test-wallet-session-secret";
-const UNKEY_ROOT_KEY = "test-root-key-placeholder";
+const UNKEY_ROOT_KEY = "unkey_testRootKey0123456789";
 const UNKEY_API_ID = "api_test123";
 
 function baseEnv(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
@@ -2727,4 +2733,350 @@ test("block/unblock: account_kind is carried, and an unknown one is a 400", asyn
   );
   assert.equal(badUnblock.status, 400);
   assert.equal(sqlCalls.length, 0);
+});
+
+// --- Keys and sessions on the producer identity plane -------------
+//
+// A fake with the plane's own semantics: a session is live only once a login
+// opened it, a key authenticates until it is revoked, and an account holds at
+// most `limit` active keys. Unkey must never be reached while a plane is bound.
+
+function fakePlane({
+  outcome = "authenticated" as PlaneSessionOutcome,
+  limit = 64,
+  unavailable = false,
+} = {}) {
+  const calls: string[] = [];
+  const sessions = new Set<string>();
+  const keys = new Map<
+    string,
+    {
+      key: string;
+      createdAt: number;
+      expiresAt: number;
+      revokedAt: number | null;
+    }
+  >();
+  const down = () => {
+    throw new Error("connect ECONNREFUSED");
+  };
+  const live = (token: string) => {
+    if (!sessions.has(token)) throw new PlaneDenied("denied");
+  };
+  const plane: IdentityPlane = {
+    async openWalletSession(_ss58, token) {
+      calls.push("openWalletSession");
+      if (unavailable) down();
+      if (outcome === "authenticated") sessions.add(token);
+      return outcome;
+    },
+    async createApiKey(token) {
+      calls.push("createApiKey");
+      if (unavailable) down();
+      live(token);
+      if (
+        [...keys.values()].filter((k) => k.revokedAt === null).length >= limit
+      )
+        throw new PlaneKeyLimit("limit");
+      const keyId = crypto.randomUUID();
+      const key = `mg_${keyId.replaceAll("-", "")}${"k".repeat(11)}`;
+      const createdAt = Date.now();
+      keys.set(keyId, {
+        key,
+        createdAt,
+        expiresAt: createdAt + 86_400_000,
+        revokedAt: null,
+      });
+      return { keyId, key, expiresAt: createdAt + 86_400_000 };
+    },
+    async listApiKeys(token) {
+      calls.push("listApiKeys");
+      if (unavailable) down();
+      live(token);
+      return [...keys].map(([keyId, k]) => ({
+        keyId,
+        createdAt: k.createdAt,
+        expiresAt: k.expiresAt,
+        revokedAt: k.revokedAt,
+      }));
+    },
+    async revokeApiKey(token, keyId) {
+      calls.push("revokeApiKey");
+      if (unavailable) down();
+      live(token);
+      const held = keys.get(keyId);
+      if (!held) return false;
+      held.revokedAt ??= Date.now();
+      return true;
+    },
+    async authenticateApiKey(rawKey) {
+      calls.push("authenticateApiKey");
+      if (unavailable) down();
+      for (const k of keys.values())
+        if (k.key === rawKey && k.revokedAt === null)
+          return {
+            accountId: "4d1f7b0e-8f3a-4c2d-9b1e-1a2b3c4d5e6f",
+            expiresAt: k.expiresAt,
+          };
+      return null;
+    },
+  };
+  return { plane, calls, sessions, keys };
+}
+
+function noProviderFetch() {
+  vi.stubGlobal("fetch", async (url: unknown) => {
+    throw new Error(
+      `no provider call is expected while the plane is bound: ${url}`,
+    );
+  });
+}
+
+async function planeSession(
+  fake: ReturnType<typeof fakePlane>,
+  accountId = 31,
+) {
+  const token = await createSessionToken(SESSION_SECRET, {
+    accountId,
+    ss58: makeTestWallet(31).ss58,
+  });
+  fake.sessions.add(token);
+  return { authorization: `Bearer ${token}` };
+}
+
+test("plane: a key is minted, listed and revoked through the plane, never the ledger or Unkey", async () => {
+  noProviderFetch();
+  const fake = fakePlane();
+  const env = baseEnv({ IDENTITY_PLANE: fake.plane });
+  const headers = await planeSession(fake);
+
+  const minted = await fetchRoute(
+    req("/api/v1/keys", { method: "POST", headers }),
+    env,
+  );
+  assert.equal(minted.status, 201);
+  const created = (await minted.json()) as Row;
+  assert.match(String(created.key), /^mg_/);
+  assert.match(String(created.key_id), /^[0-9a-f-]{36}$/);
+  assert.equal(created.tier, "keyed");
+
+  const listed = (await (
+    await fetchRoute(req("/api/v1/keys", { headers }), env)
+  ).json()) as { keys: Row[] };
+  assert.deepEqual(
+    listed.keys.map((k) => [k.key_id, k.revocation_state, k.revoked_at]),
+    [[created.key_id, "active", null]],
+  );
+  // The key itself is returned once, at creation, and never listed.
+  assert.ok(!JSON.stringify(listed).includes(String(created.key)));
+
+  const revoked = await fetchRoute(
+    req(`/api/v1/keys/${created.key_id}`, { method: "DELETE", headers }),
+    env,
+  );
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(await revoked.json(), {
+    key_id: created.key_id,
+    revoked: true,
+  });
+  const after = (await (
+    await fetchRoute(req("/api/v1/keys", { headers }), env)
+  ).json()) as { keys: Row[] };
+  assert.equal(after.keys[0]!.revocation_state, "revoked");
+
+  const unknown = await fetchRoute(
+    req(`/api/v1/keys/${crypto.randomUUID()}`, { method: "DELETE", headers }),
+    env,
+  );
+  assert.equal(unknown.status, 404);
+  assert.equal(sqlCalls.length, 0);
+});
+
+test("plane: a session the plane does not hold is 401, a full account 409, an unreachable plane 503", async () => {
+  noProviderFetch();
+  const strangers = fakePlane();
+  const env = baseEnv({ IDENTITY_PLANE: strangers.plane });
+  // A valid session token whose login never opened a plane session.
+  const token = await createSessionToken(SESSION_SECRET, {
+    accountId: 9,
+    ss58: makeTestWallet(9).ss58,
+  });
+  const denied = await fetchRoute(
+    req("/api/v1/keys", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    }),
+    env,
+  );
+  assert.equal(denied.status, 401);
+
+  const full = fakePlane({ limit: 0 });
+  const fullHeaders = await planeSession(full);
+  const refused = await fetchRoute(
+    req("/api/v1/keys", { method: "POST", headers: fullHeaders }),
+    baseEnv({ IDENTITY_PLANE: full.plane }),
+  );
+  assert.equal(refused.status, 409);
+
+  const down = fakePlane({ unavailable: true });
+  const downHeaders = await planeSession(down);
+  for (const request of [
+    req("/api/v1/keys", { method: "POST", headers: downHeaders }),
+    req("/api/v1/keys", { headers: downHeaders }),
+    req(`/api/v1/keys/${crypto.randomUUID()}`, {
+      method: "DELETE",
+      headers: downHeaders,
+    }),
+  ]) {
+    const res = await fetchRoute(
+      request,
+      baseEnv({ IDENTITY_PLANE: down.plane }),
+    );
+    assert.equal(res.status, 503);
+  }
+  // No session at all is refused before the plane is asked anything.
+  const anonymous = fakePlane();
+  const none = await fetchRoute(
+    req("/api/v1/keys", { method: "POST" }),
+    baseEnv({ IDENTITY_PLANE: anonymous.plane }),
+  );
+  assert.equal(none.status, 401);
+  assert.deepEqual(anonymous.calls, []);
+});
+
+test("plane: a malformed key id is 400 and never reaches the plane", async () => {
+  const fake = fakePlane();
+  const headers = await planeSession(fake);
+  const res = await fetchRoute(
+    req("/api/v1/keys/key_abcdef", { method: "DELETE", headers }),
+    baseEnv({ IDENTITY_PLANE: fake.plane }),
+  );
+  assert.equal(res.status, 400);
+  assert.deepEqual(fake.calls, []);
+});
+
+test("plane: key status stays on the serving tables, keyed by the session's account", async () => {
+  const fake = fakePlane();
+  const headers = await planeSession(fake, 31);
+  mockQueue.current.push([]);
+  const res = await fetchRoute(
+    req("/api/v1/keys/status", { headers }),
+    baseEnv({ IDENTITY_PLANE: fake.plane }),
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { blocked: false });
+  assert.deepEqual(fake.calls, []);
+  assert.ok(sqlCalls.some((c) => /FROM api_key_blocks/.test(c.text)));
+});
+
+test("plane: the internal verify answers the plane's verdict with no serving account, and fails closed", async () => {
+  noProviderFetch();
+  const fake = fakePlane();
+  const env = baseEnv({
+    IDENTITY_PLANE: fake.plane,
+    API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+  });
+  const headers = await planeSession(fake);
+  const created = (await (
+    await fetchRoute(req("/api/v1/keys", { method: "POST", headers }), env)
+  ).json()) as Row;
+  const verify = (key: string, target = env) =>
+    fetchRoute(
+      req("/api/v1/internal/keys/verify", {
+        method: "POST",
+        headers: { "x-api-key-lookup-token": LOOKUP_TOKEN },
+        body: { key },
+      }),
+      target,
+    );
+
+  const valid = await verify(String(created.key));
+  assert.equal(valid.status, 200);
+  assert.equal(valid.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await valid.json(), {
+    valid: true,
+    code: "VALID",
+    tier: null,
+    accountId: null,
+    plane: true,
+  });
+
+  await fetchRoute(
+    req(`/api/v1/keys/${created.key_id}`, { method: "DELETE", headers }),
+    env,
+  );
+  assert.deepEqual(await (await verify(String(created.key))).json(), {
+    valid: false,
+    code: "NOT_FOUND",
+  });
+
+  const down = fakePlane({ unavailable: true });
+  const unreachable = await verify(
+    String(created.key),
+    baseEnv({
+      IDENTITY_PLANE: down.plane,
+      API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+    }),
+  );
+  assert.deepEqual(await unreachable.json(), {
+    valid: false,
+    code: "NOT_FOUND",
+  });
+});
+
+async function walletLogin(env: DataApiWorkerEnv, seedByte: number) {
+  const wallet = makeTestWallet(seedByte);
+  mockQueue.current.push([{ id: 42, ss58: wallet.ss58, tier: "free" }]);
+  const challengeRes = await fetchRoute(
+    req("/api/v1/auth/wallet/challenge", {
+      method: "POST",
+      body: { ss58: wallet.ss58 },
+    }),
+    env,
+  );
+  const { message } = (await challengeRes.json()) as Row;
+  const signature = bytesToHex(
+    sr25519Sign(wallet.secretKey, new TextEncoder().encode(String(message))),
+  );
+  return fetchRoute(
+    req("/api/v1/auth/wallet/verify", {
+      method: "POST",
+      body: { ss58: wallet.ss58, signature },
+    }),
+    env,
+  );
+}
+
+test("verify on the plane: the session token opens the plane session the key routes then accept", async () => {
+  noProviderFetch();
+  const fake = fakePlane();
+  const env = baseEnv({ IDENTITY_PLANE: fake.plane });
+  const res = await walletLogin(env, 8);
+  assert.equal(res.status, 200);
+  const { session_token } = (await res.json()) as Row;
+  assert.ok(fake.sessions.has(String(session_token)));
+  const minted = await fetchRoute(
+    req("/api/v1/keys", {
+      method: "POST",
+      headers: { authorization: `Bearer ${session_token}` },
+    }),
+    env,
+  );
+  assert.equal(minted.status, 201);
+});
+
+test("verify on the plane: a disabled account is 403 and an unreachable plane 503, neither with a token", async () => {
+  const blocked = await walletLogin(
+    baseEnv({ IDENTITY_PLANE: fakePlane({ outcome: "blocked" }).plane }),
+    9,
+  );
+  assert.equal(blocked.status, 403);
+  assert.ok(!("session_token" in ((await blocked.json()) as Row)));
+
+  const down = await walletLogin(
+    baseEnv({ IDENTITY_PLANE: fakePlane({ unavailable: true }).plane }),
+    10,
+  );
+  assert.equal(down.status, 503);
+  assert.ok(!("session_token" in ((await down.json()) as Row)));
 });

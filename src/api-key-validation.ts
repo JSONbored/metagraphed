@@ -96,6 +96,19 @@ async function lookupViaDataApi(
     );
     if (!upstream.ok) return { found: false };
     const record: Record<string, unknown> = await upstream.json();
+    // A key the producer identity plane verified (#13040) names no serving
+    // account and no provider key id. It is returned unmanaged, so the cache
+    // below never stores it as a positive and a revoked key refuses on its
+    // next request.
+    if (record.valid === true && record.plane === true) {
+      return {
+        found: true,
+        code: record.code,
+        tier: null,
+        accountId: null,
+        managed: false,
+      };
+    }
     if (
       record.valid === true &&
       (!isUnkeyKeyId(record.keyId) || typeof record.managed !== "boolean")

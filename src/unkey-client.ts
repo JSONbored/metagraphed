@@ -32,6 +32,13 @@
 import { asJsonObject } from "../schemas-src/json-request.ts";
 
 const UNKEY_BASE_URL = "https://api.unkey.com";
+const UNKEY_ROOT_KEY_FORM = /^unkey_[A-Za-z0-9]{16,}$/;
+
+/** Whether a configured value is a root key Unkey issued (its `unkey_`
+ * prefix), rather than a placeholder that can authorize nothing. */
+export function isUnkeyRootKey(value: unknown): value is string {
+  return typeof value === "string" && UNKEY_ROOT_KEY_FORM.test(value);
+}
 
 type Row = Record<string, unknown>;
 
@@ -72,6 +79,12 @@ async function unkeyFetch(
   body: Row,
 ): Promise<UnkeyFetchResult> {
   if (!env?.UNKEY_ROOT_KEY || !env?.UNKEY_API_ID) {
+    return { ok: false, code: "provider_not_configured" };
+  }
+  // A root key Unkey issued carries its `unkey_` prefix. Anything else -- the
+  // fleet's generated placeholder (#13040) -- is not a credential, and is
+  // never sent to Unkey, so a placeholder can verify nothing.
+  if (!isUnkeyRootKey(env.UNKEY_ROOT_KEY)) {
     return { ok: false, code: "provider_not_configured" };
   }
   let response: Response;
