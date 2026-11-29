@@ -64,6 +64,8 @@ jobs:
     timeout-minutes: 45 # full production build: chain snapshot + live probes + adapter re-snapshot
     permissions:
       contents: read
+      # The registry store admits this run by its GitHub OIDC identity.
+      id-token: write
     outputs:
       metagraph_run_id: ${{ steps.stamp-publish-time.outputs.metagraph_run_id }}
       metagraph_published_at: ${{ steps.stamp-publish-time.outputs.metagraph_published_at }}
@@ -115,6 +117,27 @@ jobs:
           echo "METAGRAPH_RUN_ID=$published_at" >> "$GITHUB_ENV"
           echo "metagraph_run_id=$published_at" >> "$GITHUB_OUTPUT"
 
+      # The registry store (METAGRAPH_KV_API_BASE_URL) admits this run by its own
+      # GitHub identity: an OIDC token for the store's audience buys a session of at
+      # most two hours, so no long-lived store token is kept as a repository secret.
+      # Only main's publish runs are admitted; other refs keep the Cloudflare store.
+      - name: Open a registry store session
+        if: vars.METAGRAPH_KV_API_BASE_URL != '' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          identity=$(curl -fsS --max-time 30 \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=metagraphed-registry-intake" | jq -er .value)
+          echo "::add-mask::$identity"
+          session=$(curl -fsS --max-time 30 --retry 3 --retry-all-errors -X POST \
+            -H "Authorization: Bearer $identity" \
+            "${METAGRAPH_KV_API_BASE_URL%/}/session" | jq -er .result.token)
+          echo "::add-mask::$session"
+          echo "METAGRAPH_KV_API_TOKEN=$session" >> "$GITHUB_ENV"
+
       - name: Prepare reviewed publish artifacts
         run: npm run build
         env:
@@ -138,9 +161,9 @@ jobs:
           # snapshot from the restored registry/ tree. Absent credentials, the
           # build falls back to the committed seed -- never a failure.
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # scripts/build.ts spawns its child steps with `...process.env`, so
           # this reaches the two instrumented steps in the production build
@@ -226,6 +249,8 @@ jobs:
     timeout-minutes: 90 # full validate suite plus R2/KV publish and the retried live smoke check
     permissions:
       contents: read
+      # The registry store admits this run by its GitHub OIDC identity.
+      id-token: write
     env:
       METAGRAPH_PRODUCTION_BUILD: "1"
       # $GITHUB_ENV is job-local; carry the refresh job's unique publish stamp
@@ -326,6 +351,27 @@ jobs:
           npm run scan:public-safety
           npm run validate:private-boundary
 
+      # The registry store (METAGRAPH_KV_API_BASE_URL) admits this run by its own
+      # GitHub identity: an OIDC token for the store's audience buys a session of at
+      # most two hours, so no long-lived store token is kept as a repository secret.
+      # Only main's publish runs are admitted; other refs keep the Cloudflare store.
+      - name: Open a registry store session
+        if: vars.METAGRAPH_KV_API_BASE_URL != '' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          identity=$(curl -fsS --max-time 30 \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=metagraphed-registry-intake" | jq -er .value)
+          echo "::add-mask::$identity"
+          session=$(curl -fsS --max-time 30 --retry 3 --retry-all-errors -X POST \
+            -H "Authorization: Bearer $identity" \
+            "${METAGRAPH_KV_API_BASE_URL%/}/session" | jq -er .result.token)
+          echo "::add-mask::$session"
+          echo "METAGRAPH_KV_API_TOKEN=$session" >> "$GITHUB_ENV"
+
       - name: Check Cloudflare publishing secrets
         id: cloudflare-secrets
         run: |
@@ -355,9 +401,9 @@ jobs:
           fi
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           METAGRAPH_KV_NAMESPACE_ID: ${{ secrets.METAGRAPH_KV_NAMESPACE_ID }}
           PUBLISH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_mode || 'publish' }}
@@ -372,9 +418,9 @@ jobs:
         run: npm run changelog:publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # Build the deprecated surface-id alias map from the same previous R2
@@ -385,9 +431,9 @@ jobs:
         run: npm run surface-aliases:publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # changelog:publish and surface-aliases:publish overwrite staged R2-only
@@ -403,9 +449,9 @@ jobs:
         run: npm run r2:upload
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           METAGRAPH_ALLOW_R2_UPLOAD: "1"
           METAGRAPH_R2_UPLOAD_HISTORY: "1"
@@ -415,9 +461,9 @@ jobs:
         run: npm run kv:publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           METAGRAPH_KV_NAMESPACE_ID: ${{ secrets.METAGRAPH_KV_NAMESPACE_ID }}
           METAGRAPH_ALLOW_KV_WRITE: "1"
@@ -465,9 +511,9 @@ jobs:
         run: node scripts/r2-registry-gc.ts --write
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           METAGRAPH_KV_NAMESPACE_ID: ${{ secrets.METAGRAPH_KV_NAMESPACE_ID }}
           METAGRAPH_R2_GC_PUBLISH_LOCK: "1"
@@ -477,9 +523,9 @@ jobs:
         run: node scripts/r2-history-gc.ts --write
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Optional: a store serving the same KV REST calls, with its own token.
+          # Optional: a store serving the same KV REST calls; its session comes from
+          # the "Open a registry store session" step, never a stored secret.
           METAGRAPH_KV_API_BASE_URL: ${{ vars.METAGRAPH_KV_API_BASE_URL }}
-          METAGRAPH_KV_API_TOKEN: ${{ secrets.METAGRAPH_KV_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           METAGRAPH_R2_GC_PUBLISH_LOCK: "1"
 
