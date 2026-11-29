@@ -12,6 +12,7 @@ import {
 } from "../src/native-mcp-sessions.ts";
 import { createPgSubnetStatusHub } from "../src/pg-subnet-status-hub.ts";
 import { createPgMcpSessionStore } from "../src/pg-mcp-session-store.ts";
+import { MCP_SESSION_OPEN_FRAME } from "../workers/mcp-session-hub.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const connectionString = pg18FixtureUrl().toString();
@@ -128,6 +129,11 @@ describe("resident MCP sessions on PostgreSQL", { concurrency: false }, () => {
       );
       const stream = await session.fetch("A", request("/stream?sessionId=A"));
       const reader = stream.body!.getReader();
+      // Owed nothing yet, the stream opens with its comment frame at once.
+      assert.equal(
+        new TextDecoder().decode((await reader.read()).value),
+        MCP_SESSION_OPEN_FRAME,
+      );
       const pending = reader.read();
       await runtime.producer.query("SELECT 1");
       const notified = await subnet.fetch(

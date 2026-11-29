@@ -8,9 +8,12 @@ import {
 import {
   formatMcpSseEvent,
   buildResourceUpdatedNotification,
+  MCP_SESSION_OPEN_FRAME,
   McpSessionHub,
 } from "../workers/mcp-session-hub.ts";
+import { handleMcpRequest } from "../src/mcp-server.ts";
 import { mcpFixture, mcpLimits } from "./helpers/mcp-session-fixture.ts";
+import { apiEnv } from "./helpers/worker-env.ts";
 import { queueDeferred } from "./helpers/queue-fixture.ts";
 import type { PgTransactionRunner } from "../src/pg-pool.ts";
 
@@ -39,6 +42,14 @@ const options: NativeMcpSessionOptions = {
   onBackgroundError: () => {},
 };
 const uri = "metagraph://subnet/7/status";
+/** A stream nothing is owed to opens with MCP_SESSION_OPEN_FRAME: read it. */
+const readOpenFrame = async (
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+) => {
+  const first = await reader.read();
+  assert.equal(first.done, false, "the stream opened with a frame");
+  assert.equal(new TextDecoder().decode(first.value), MCP_SESSION_OPEN_FRAME);
+};
 const request = (path: string, body?: unknown, signal?: AbortSignal) =>
   new Request(
     `https://mcp-session.invalid${path}`,
@@ -165,6 +176,7 @@ test("one resident instance serves subscriptions and exact SSE notifications wit
   assert.equal(response.status, 200);
   assert.equal(f.activeTransactions(), 0);
   const reader = response.body!.getReader();
+  await readOpenFrame(reader);
   const pending = reader.read();
   assert.equal(
     (await service.fetch("A", request("/notify", { uri }))).status,
@@ -184,6 +196,71 @@ test("one resident instance serves subscriptions and exact SSE notifications wit
     200,
   );
   assert.equal(JSON.parse((await stored()).state).terminated, true);
+});
+
+// The Go MCP SDK's handshake, end to end through the public handler. It opens
+// the session's GET stream inside its handshake and sends
+// `notifications/initialized` only once that GET has returned, so the stream's
+// first byte must come at once rather than with the first keepalive, and the
+// session's POSTs must be served while the stream stays open.
+test("a client holding its session's stream open completes the handshake and lists tools", async () => {
+  const service = await peer();
+  const env = apiEnv({ MCP_SESSION_SERVICE: service });
+  const post = (message: Record<string, unknown>, session?: string) =>
+    handleMcpRequest(
+      new Request("https://mcp.invalid/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          ...(session ? { "mcp-session-id": session } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+      }),
+      env,
+    );
+  const initialized = await post({
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "go-sdk-handshake", version: "1" },
+    },
+  });
+  assert.equal(initialized.status, 200);
+  const session = initialized.headers.get("mcp-session-id")!;
+  assert.ok(session);
+  const abort = new AbortController();
+  const stream = await handleMcpRequest(
+    new Request("https://mcp.invalid/mcp", {
+      headers: { "mcp-session-id": session, accept: "text/event-stream" },
+      signal: abort.signal,
+    }),
+    env,
+  );
+  assert.equal(stream.status, 200);
+  assert.equal(stream.headers.get("content-type"), "text/event-stream");
+  const reader = stream.body!.getReader();
+  // Nothing is owed and no keepalive is due for 30 seconds: this byte is the
+  // opening frame, which is what lets an HTTP client's GET return.
+  await readOpenFrame(reader);
+  const notified = await post({ method: "notifications/initialized" }, session);
+  assert.equal(notified.status, 202);
+  const listed = await post({ id: 2, method: "tools/list" }, session);
+  assert.equal(listed.status, 200);
+  const tools = (await listed.json()) as { result: { tools: unknown[] } };
+  assert.ok(tools.result.tools.length > 0, "the catalog a gateway fills");
+  // The stream is still the session's: nothing above ended it.
+  const next = reader.read();
+  let settled = false;
+  void next.then(() => {
+    settled = true;
+  });
+  await flush();
+  assert.equal(settled, false, "the stream is still open, waiting for news");
+  abort.abort(new Error("client closed"));
+  assert.equal((await next).done, true);
 });
 
 test("pending notifications and their sequence survive resident shutdown and reconstruction", async () => {
@@ -232,9 +309,13 @@ test("a newer stream takes over without an old client's cancellation clearing it
   const old = first.body!.getReader();
   const second = await service.fetch("A", request("/stream?sessionId=A"));
   const current = second.body!.getReader();
+  await readOpenFrame(current);
   await old.cancel();
   await service.fetch("A", request("/notify", { uri }));
-  assert.equal((await current.read()).done, false);
+  assert.equal(
+    new TextDecoder().decode((await current.read()).value),
+    formatMcpSseEvent(1, buildResourceUpdatedNotification(uri)),
+  );
   await current.cancel();
 });
 
@@ -257,6 +338,7 @@ test("closed clients leave no live stream and future notifications are durably p
     request("/stream?sessionId=A", undefined, abort.signal),
   );
   const reader = response.body!.getReader();
+  await readOpenFrame(reader);
   const pending = reader.read();
   abort.abort(new Error("disconnected"));
   assert.equal((await pending).done, true);
@@ -283,7 +365,14 @@ test("native stream buffering closes a stalled stream and preserves the undelive
   assert.deepEqual(JSON.parse((await stored()).state).pendingUris, [uri]);
   const next = await service.fetch("A", request("/stream?sessionId=A"));
   const reader = next.body!.getReader();
-  assert.equal((await reader.read()).done, false);
+  // Owed a notification, the stream opens with it: the opening comment never
+  // takes the one queue slot this bound allows.
+  const first = await reader.read();
+  assert.equal(first.done, false);
+  assert.match(
+    new TextDecoder().decode(first.value),
+    /notifications\/resources\/updated/,
+  );
   await reader.cancel();
   await stream.body!.cancel();
 });
@@ -313,6 +402,7 @@ test("paused timers cannot send after the conservative monotonic ownership deadl
   await register(first);
   const response = await first.fetch("A", request("/stream?sessionId=A"));
   const reader = response.body!.getReader();
+  await readOpenFrame(reader);
   const pending = reader.read();
   now = 60001;
   heartbeat!();
@@ -342,6 +432,7 @@ test("renewal failure closes the stream and does not keep a process-owned connec
   await register(service);
   const response = await service.fetch("A", request("/stream?sessionId=A"));
   const reader = response.body!.getReader();
+  await readOpenFrame(reader);
   const pending = reader.read();
   await db.exec("UPDATE realtime.mcp_sessions SET lease_until_ms=0");
   await vi.advanceTimersByTimeAsync(10000);
@@ -391,6 +482,7 @@ test("a late successful renewal cannot revive an expired resident", async () => 
   await register(service);
   const response = await service.fetch("A", request("/stream?sessionId=A"));
   const reader = response.body!.getReader();
+  await readOpenFrame(reader);
   const pending = reader.read();
   delay = true;
   try {
@@ -578,6 +670,7 @@ test("failed persistence closes a live stream and preserves its last durable seq
   await subscribe(service);
   const response = await service.fetch("A", request("/stream?sessionId=A"));
   const reader = response.body!.getReader();
+  await readOpenFrame(reader);
   await db.exec("UPDATE realtime.mcp_sessions SET lease_until_ms=0");
   await assert.rejects(
     service.fetch("A", request("/notify", { uri })),
@@ -616,6 +709,7 @@ test("notification bytes wait for committed state and retain a restart marker ev
   await subscribe(service);
   const stream = await service.fetch("A", request("/stream?sessionId=A"));
   const reader = stream.body!.getReader();
+  await readOpenFrame(reader);
   let delivered = false;
   const frame = reader.read().then((value) => {
     delivered = true;
@@ -680,6 +774,7 @@ test("disconnect after a sequence commit and before enqueue leaves a replayable 
     request("/stream?sessionId=A", undefined, abort.signal),
   );
   const reader = stream.body!.getReader();
+  await readOpenFrame(reader);
   const frame = reader.read();
   delay = true;
   const notify = service.fetch("A", request("/notify", { uri }));
