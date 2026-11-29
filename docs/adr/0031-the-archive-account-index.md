@@ -18,12 +18,12 @@ at most four segments: a fifth merges the adjacent pair with the fewest rows.
 The archive tier (ADR 0030) seals 50,400-block partitions newest first and
 merges as it goes. Measured at the fleet's chain core on 2026-11-29:
 
-| Fact                                   | Value                              |
-| -------------------------------------- | ---------------------------------- |
-| Account events per block               | about 20–30                        |
-| Account events per partition           | about 1.2 M                        |
-| Feed entries per partition (≤ 13/row)  | about 10 M; 4–6 GB raw, ~1 GB gzip |
-| Partitions to genesis                  | about 190                          |
+| Fact                                  | Value                              |
+| ------------------------------------- | ---------------------------------- |
+| Account events per block              | about 20–30                        |
+| Account events per partition          | about 1.2 M                        |
+| Feed entries per partition (≤ 13/row) | about 10 M; 4–6 GB raw, ~1 GB gzip |
+| Partitions to genesis                 | about 190                          |
 
 A feed bound to merged segments is rewritten at every merge level, about
 log₂ of the partition count per row, all of it in the serving process. That
