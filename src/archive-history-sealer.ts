@@ -31,7 +31,8 @@ const HASHED: ReadonlySet<ArchiveTable> = new Set(["blocks", "extrinsics"]);
 const PART_ROWS = 65_536;
 const ROW_GROUP = 512;
 /** Rows buffered in any table before every table is cut at the next block
- * boundary, leaving room for one busy block under the part bound. */
+ * boundary. A checkpoint's rows past the part bound go into further parts, so
+ * a busy block (5,824 events at #8,673,584) is never refused. */
 export const ARCHIVE_CHECKPOINT_ROWS = 60_000;
 const SEGMENTS = 4;
 
@@ -420,9 +421,6 @@ export class ArchivePartitionBuilder {
     for (const block of blocks) {
       if (block.block !== expected || block.block > this.state.lastBlock)
         throw new ArchiveOrderError(expected);
-      for (const table of ARCHIVE_TABLES)
-        if (block.rows[table].length > PART_ROWS - ARCHIVE_CHECKPOINT_ROWS)
-          throw new RangeError("Archive block exceeds a part's headroom");
       expected++;
     }
     for (const block of blocks) {
@@ -477,31 +475,36 @@ export class ArchivePartitionBuilder {
         rows.push(...blockRows);
       }
       if (HASHED.has(table)) hashes[table] = concatBytes(records);
-      if (!rows.length) continue;
-      const ordinal = record.parts.length;
-      const bytes = archiveParquet(table, rows);
-      const identity = archiveSourceIdentity(this.state, table);
-      const key = `${historyRoot(this.state.network, table)}/${identity}/${String(ordinal).padStart(5, "0")}-${sha256(bytes)}.parquet`;
-      const etag = archiveEtag(bytes);
-      const file = memoryBuffer(bytes);
-      const index = await buildParquetPageIndex(
-        file,
-        key,
-        etag,
-        await parquetFooter(file),
-      );
-      const indexKey = key.replace(/\.parquet$/, ".page-index.json");
-      const indexBytes = json(index);
-      objects.push({ key, bytes }, { key: indexKey, bytes: indexBytes });
-      record.parts.push({
-        key,
-        etag,
-        bytes: bytes.byteLength,
-        rowStart: record.rows,
-        rows: rows.length,
-        index: described(indexKey, indexBytes),
-      });
-      record.rows += rows.length;
+      // Parts of at most PART_ROWS rows each: a block's rows may run across a
+      // part boundary, and the readers take a row range from every part it
+      // reaches.
+      for (let start = 0; start < rows.length; start += PART_ROWS) {
+        const chunk = rows.slice(start, start + PART_ROWS);
+        const ordinal = record.parts.length;
+        const bytes = archiveParquet(table, chunk);
+        const identity = archiveSourceIdentity(this.state, table);
+        const key = `${historyRoot(this.state.network, table)}/${identity}/${String(ordinal).padStart(5, "0")}-${sha256(bytes)}.parquet`;
+        const etag = archiveEtag(bytes);
+        const file = memoryBuffer(bytes);
+        const index = await buildParquetPageIndex(
+          file,
+          key,
+          etag,
+          await parquetFooter(file),
+        );
+        const indexKey = key.replace(/\.parquet$/, ".page-index.json");
+        const indexBytes = json(index);
+        objects.push({ key, bytes }, { key: indexKey, bytes: indexBytes });
+        record.parts.push({
+          key,
+          etag,
+          bytes: bytes.byteLength,
+          rowStart: record.rows,
+          rows: chunk.length,
+          index: described(indexKey, indexBytes),
+        });
+        record.rows += chunk.length;
+      }
     }
     this.state.next = this.buffered.at(-1)!.block + 1;
     this.buffered = [];
