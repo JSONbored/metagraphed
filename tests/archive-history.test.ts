@@ -17,7 +17,10 @@ import {
   partitionGenerationInputs,
   type ArchiveSegment,
 } from "../src/archive-history-sealer.ts";
-import { ArchiveSpool } from "../src/archive-history-spool.ts";
+import {
+  ArchiveSpool,
+  ArchiveSpoolFullError,
+} from "../src/archive-history-spool.ts";
 import {
   historyOriginBucket,
   withHistoryOrigin,
@@ -387,6 +390,28 @@ describe("the archive spool", () => {
       );
       assert.equal((found as Record<string, unknown>).block_number, n);
     }
+  });
+
+  test("a stalled uploader stops the producer instead of filling the disk", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
+    const bucket = memoryBucket();
+    const config = {
+      dir,
+      network: "mainnet" as const,
+      throughBlock: 15,
+      partitionBlocks: 8,
+      origin: bucket,
+      maxPendingBytes: 1,
+    };
+    const spool = new ArchiveSpool(config);
+    await spool.accept(1, blocks(8, 15));
+    // Partition 1 sealed into sets nobody has published: past the bound.
+    await assert.rejects(spool.accept(0, blocks(0, 3)), ArchiveSpoolFullError);
+    await upload(dir, bucket);
+    // Published, the producer goes on (a new process reads the spool afresh).
+    const resumed = new ArchiveSpool(config);
+    const head = await resumed.accept(0, blocks(0, 3));
+    assert.equal(head.next, 4);
   });
 
   test("a restart resumes at the last checkpoint and drops what came after it", async () => {

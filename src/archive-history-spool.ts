@@ -76,7 +76,28 @@ export interface ArchiveSpoolConfig {
   /** The last block the archive holds: the block below the hot window. */
   throughBlock: number;
   partitionBlocks?: number;
+  /** Bytes of staged sets the uploader has not yet published before the
+   * spool stops accepting blocks (default 8 GiB). */
+  maxPendingBytes?: number;
   origin: ArchiveOriginReader;
+}
+
+/** The spool's own disk bound: staged sets wait for the uploader, and a stalled
+ * uploader must stop the producer rather than fill the host. */
+export const ARCHIVE_MAX_PENDING_BYTES = 8 * 1024 ** 3;
+const PENDING_TALLY_MS = 5_000;
+
+export class ArchiveSpoolFullError extends Error {
+  readonly pendingBytes: number;
+  readonly limit: number;
+
+  constructor(pendingBytes: number, limit: number) {
+    super(
+      `the archive spool holds ${pendingBytes} unpublished bytes, past its ${limit}`,
+    );
+    this.pendingBytes = pendingBytes;
+    this.limit = limit;
+  }
 }
 
 interface SavedPartition {
@@ -107,12 +128,17 @@ export class ArchiveSpool {
   };
   private builder: ArchivePartitionBuilder | null | undefined;
   private working = false;
+  private tally: { at: number; bytes: number } | undefined;
 
   constructor(config: ArchiveSpoolConfig) {
     const partitionBlocks = config.partitionBlocks ?? ARCHIVE_PARTITION_BLOCKS;
     if ((config.throughBlock + 1) % partitionBlocks !== 0)
       throw new RangeError("The archive must end at a partition boundary");
-    this.config = { ...config, partitionBlocks };
+    this.config = {
+      ...config,
+      partitionBlocks,
+      maxPendingBytes: config.maxPendingBytes ?? ARCHIVE_MAX_PENDING_BYTES,
+    };
   }
 
   private get stateDir() {
@@ -215,6 +241,9 @@ export class ArchiveSpool {
     const builder = await this.active();
     if (!builder || builder.state.partition !== partition)
       throw new ArchiveOrderError(builder?.next ?? -1);
+    const pending = await this.pendingBytes();
+    if (pending > this.config.maxPendingBytes)
+      throw new ArchiveSpoolFullError(pending, this.config.maxPendingBytes);
     builder.accept(blocks);
     if (builder.checkpointDue) await this.checkpoint(builder);
     if (builder.complete) await this.seal(builder);
@@ -355,6 +384,40 @@ export class ArchiveSpool {
       .sort((a, b) => a.seq - b.seq);
   }
 
+  /** Bytes of the staged sets without their uploader's DONE, re-read at most
+   * every few seconds (a POST arrives several times a second). */
+  private async pendingBytes(): Promise<number> {
+    const now = Date.now();
+    if (this.tally && now - this.tally.at < PENDING_TALLY_MS)
+      return this.tally.bytes;
+    let bytes = 0;
+    for (const { name } of await this.sequenceNumbers()) {
+      const done = await stat(join(this.outbox, name, "DONE")).then(
+        () => true,
+        () => false,
+      );
+      if (done) continue;
+      const set: unknown = await readFile(
+        join(this.outbox, name, "set.json"),
+        "utf8",
+      )
+        .then((text): unknown => JSON.parse(text))
+        .catch(() => null);
+      const objects: unknown =
+        set && typeof set === "object" ? Reflect.get(set, "objects") : null;
+      if (!Array.isArray(objects)) continue;
+      for (const object of objects) {
+        const size: unknown =
+          object && typeof object === "object"
+            ? Reflect.get(object, "bytes")
+            : null;
+        if (typeof size === "number") bytes += size;
+      }
+    }
+    this.tally = { at: now, bytes };
+    return bytes;
+  }
+
   /** Every set up to `sequence` carries its uploader's DONE. */
   private async uploadedThrough(sequence: number): Promise<boolean> {
     for (const { name, seq } of await this.sequenceNumbers()) {
@@ -406,6 +469,7 @@ export class ArchiveSpool {
     );
     await rename(temporary, join(this.outbox, name));
     await writeFile(join(this.outbox, name, "READY"), "");
+    this.tally = undefined;
     return seq;
   }
 

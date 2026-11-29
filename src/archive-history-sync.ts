@@ -11,7 +11,10 @@ import {
   ArchiveOrderError,
   archiveBlockRows,
 } from "./archive-history-sealer.ts";
-import { ArchiveSpool } from "./archive-history-spool.ts";
+import {
+  ArchiveSpool,
+  ArchiveSpoolFullError,
+} from "./archive-history-spool.ts";
 import { historyOriginBucket } from "./archive-history-origin.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { timingSafeEqual } from "./webhooks.ts";
@@ -108,10 +111,14 @@ export function withHeaderFields(
   }
 }
 
-const reply = (body: unknown, status = 200) =>
+const reply = (
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
   });
 
 export async function handleArchiveSync(
@@ -157,6 +164,17 @@ export async function handleArchiveSync(
   } catch (error) {
     if (error instanceof ArchiveOrderError)
       return reply({ error: error.message, expected: error.expected }, 409);
+    // The uploader is behind: the producer waits, nothing is lost.
+    if (error instanceof ArchiveSpoolFullError)
+      return reply(
+        {
+          error: error.message,
+          pending_bytes: error.pendingBytes,
+          limit: error.limit,
+        },
+        503,
+        { "retry-after": "60" },
+      );
     await options.onError?.(error);
     return reply({ error: "archive write failed" }, 503);
   }
