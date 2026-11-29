@@ -164,6 +164,27 @@ describe("keys", () => {
     await assert.rejects(mint(sqlError("54000")), PlaneKeyLimit);
     await assert.rejects(mint(sqlError("08006")), /sqlstate 08006/);
     await assert.rejects(mint([{ key_id: "key_abc" }]), /no key id/);
+    // A code that is no SQLSTATE string names no refusal: the error passes on.
+    await assert.rejects(
+      mint(Object.assign(new Error("odd code"), { code: 42 })),
+      /odd code/,
+    );
+    // Nor does a thrown value that is not an Error, which becomes one.
+    const thrown = createPgIdentityPlane({
+      app: {
+        producer: {
+          first: async () => {
+            throw "connection reset";
+          },
+        },
+      } as never,
+      issuer: fakeRuntime().runtime,
+    });
+    await assert.rejects(thrown.createApiKey("t"), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "connection reset");
+      return true;
+    });
   });
 
   test("a list holds only this API's keys, with times as epoch milliseconds", async () => {
@@ -181,6 +202,14 @@ describe("keys", () => {
           key_id: "5e2a8c1f-0b3d-4e5f-8a9b-0c1d2e3f4a5b",
           audience: "https://other.example/mcp",
           created_at: created,
+          expires_at: created,
+          revoked_at: null,
+        },
+        {
+          // A time the driver cannot read is no listing.
+          key_id: "6f3b9d2a-1c4e-4f60-9b7a-2d3e4f5a6b7c",
+          audience: API_KEY_AUDIENCE,
+          created_at: "not a time",
           expires_at: created,
           revoked_at: null,
         },
@@ -226,6 +255,13 @@ describe("keys", () => {
       ACCOUNT_AUDIENCE,
       KEY_ID,
     ]);
+    await assert.rejects(
+      createPgIdentityPlane({
+        app: fakeRuntime([sqlError("42501")]).runtime,
+        issuer: fakeRuntime().runtime,
+      }).revokeApiKey("t", KEY_ID),
+      PlaneDenied,
+    );
   });
 
   test("only an API key authenticates, by its digest, for this API's audience and scope", async () => {
@@ -245,6 +281,7 @@ describe("keys", () => {
         },
       ],
       [],
+      [{ account_id: "acct", credential_kind: "api_key", expires_at: null }],
     ]);
     const plane = createPgIdentityPlane({
       app: app.runtime,
@@ -256,6 +293,11 @@ describe("keys", () => {
     });
     assert.equal(await plane.authenticateApiKey("mg_key"), null);
     assert.equal(await plane.authenticateApiKey("mg_key"), null);
+    // A key the plane holds with no expiry reads as expiring at the epoch.
+    assert.deepEqual(await plane.authenticateApiKey("mg_key"), {
+      accountId: "acct",
+      expiresAt: 0,
+    });
     assert.deepEqual(app.calls[0]!.values, [
       await sha256Hex("mg_key"),
       API_KEY_AUDIENCE,
@@ -276,6 +318,8 @@ test("helpers: key ids, wallet subjects and the binding selector", () => {
   });
   assert.equal(selectedIdentityPlane({ IDENTITY_PLANE: plane }), plane);
   assert.equal(selectedIdentityPlane({}), null);
+  assert.equal(selectedIdentityPlane({ IDENTITY_PLANE: null }), null);
+  assert.equal(selectedIdentityPlane({ IDENTITY_PLANE: "plane" }), null);
   assert.equal(
     selectedIdentityPlane({ IDENTITY_PLANE: { createApiKey() {} } }),
     null,

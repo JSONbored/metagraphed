@@ -2892,6 +2892,32 @@ test("plane: a key is minted, listed and revoked through the plane, never the le
   assert.equal(sqlCalls.length, 0);
 });
 
+test("plane: the per-account mint limiter holds before the plane is asked", async () => {
+  noProviderFetch();
+  const fake = fakePlane();
+  const keys: string[] = [];
+  const env = baseEnv({
+    IDENTITY_PLANE: fake.plane,
+    ACCOUNT_KEYS_MINT_RATE_LIMITER: {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        return { success: keys.length < 2 };
+      },
+    },
+  });
+  const headers = await planeSession(fake);
+  const mint = () =>
+    fetchRoute(req("/api/v1/keys", { method: "POST", headers }), env);
+  assert.equal((await mint()).status, 201);
+  const limited = await mint();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("x-ratelimit-remaining"), "0");
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
+  assert.deepEqual(keys, ["account-keys-mint:31", "account-keys-mint:31"]);
+  assert.equal(fake.calls.filter((call) => call === "createApiKey").length, 1);
+  assert.equal(sqlCalls.length, 0);
+});
+
 test("plane: a session the plane does not hold is 401, a full account 409, an unreachable plane 503", async () => {
   noProviderFetch();
   const strangers = fakePlane();

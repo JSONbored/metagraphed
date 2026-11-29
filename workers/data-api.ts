@@ -5589,7 +5589,9 @@ async function requireAccountSession(request: Request, env: DataApiEnv) {
       ),
     };
   }
-  return { session };
+  // The token too, for a route that hands the session on (the identity
+  // plane's key routes name it by digest).
+  return { session, token };
 }
 
 async function handleAccountKeyCreate(
@@ -6919,11 +6921,6 @@ async function handleAccountKeyUsage(
 // per account either.
 const PLANE_KEY_TIER = "keyed";
 
-function sessionBearer(request: Request): string {
-  const header = request.headers.get("authorization") || "";
-  return header.startsWith("Bearer ") ? header.slice(7) : "";
-}
-
 function planeKeysFailure(error: unknown): Response {
   if (error instanceof PlaneDenied)
     return writeJson(
@@ -6944,53 +6941,58 @@ function planeKeysFailure(error: unknown): Response {
   );
 }
 
+/** The plane's three key routes. handleAccountKeysRoute sends exactly these
+ * shapes here: POST or GET with no key id, DELETE with one. */
 async function handlePlaneKeysRoute(
   request: Request,
   env: DataApiEnv,
   plane: IdentityPlane,
   keyId: string | undefined,
 ) {
-  const { session, error: sessionError } = await requireAccountSession(
-    request,
-    env,
-  );
+  const {
+    session,
+    token,
+    error: sessionError,
+  } = await requireAccountSession(request, env);
   if (sessionError) return sessionError;
-  const token = sessionBearer(request);
   try {
-    if (!keyId && request.method === "POST") {
-      if (env.ACCOUNT_KEYS_MINT_RATE_LIMITER?.limit) {
-        const { success } = await env.ACCOUNT_KEYS_MINT_RATE_LIMITER.limit({
-          key: `account-keys-mint:${session.accountId}`,
-        });
-        if (!success)
-          return writeJson(
-            {
-              error:
-                "too many key-creation requests for this account; slow down",
-            },
-            429,
-            {
-              "retry-after": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds),
-              "x-ratelimit-limit": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.limit),
-              "x-ratelimit-policy": `${ACCOUNT_KEYS_MINT_RATE_LIMIT.limit};w=${ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds}`,
-              "x-ratelimit-remaining": "0",
-            },
-          );
+    if (!keyId) {
+      if (request.method === "POST") {
+        if (env.ACCOUNT_KEYS_MINT_RATE_LIMITER?.limit) {
+          const { success } = await env.ACCOUNT_KEYS_MINT_RATE_LIMITER.limit({
+            key: `account-keys-mint:${session.accountId}`,
+          });
+          if (!success)
+            return writeJson(
+              {
+                error:
+                  "too many key-creation requests for this account; slow down",
+              },
+              429,
+              {
+                "retry-after": String(
+                  ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds,
+                ),
+                "x-ratelimit-limit": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.limit),
+                "x-ratelimit-policy": `${ACCOUNT_KEYS_MINT_RATE_LIMIT.limit};w=${ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds}`,
+                "x-ratelimit-remaining": "0",
+              },
+            );
+        }
+        const minted = await plane.createApiKey(token);
+        // Returned once, at creation: the plane keeps only the key's digest.
+        return writeJson(
+          {
+            key: minted.key,
+            key_id: minted.keyId,
+            tier: PLANE_KEY_TIER,
+            created_at: Date.now(),
+            expires_at: minted.expiresAt,
+          },
+          201,
+        );
       }
-      const minted = await plane.createApiKey(token);
-      // Returned once, at creation: the plane keeps only the key's digest.
-      return writeJson(
-        {
-          key: minted.key,
-          key_id: minted.keyId,
-          tier: PLANE_KEY_TIER,
-          created_at: Date.now(),
-          expires_at: minted.expiresAt,
-        },
-        201,
-      );
-    }
-    if (!keyId && request.method === "GET") {
+      // GET: the router sends no other verb without a key id.
       const keys = await plane.listApiKeys(token);
       return writeJson({
         keys: keys.map((key) => ({
@@ -7005,17 +7007,15 @@ async function handlePlaneKeysRoute(
         })),
       });
     }
-    if (keyId && request.method === "DELETE") {
-      if (!isPlaneKeyId(keyId))
-        return writeJson({ error: "malformed key id" }, 400);
-      return (await plane.revokeApiKey(token, keyId))
-        ? writeJson({ key_id: keyId, revoked: true })
-        : writeJson({ error: "no such key" }, 404);
-    }
+    // DELETE: the one verb the router sends with a key id.
+    if (!isPlaneKeyId(keyId))
+      return writeJson({ error: "malformed key id" }, 400);
+    return (await plane.revokeApiKey(token, keyId))
+      ? writeJson({ key_id: keyId, revoked: true })
+      : writeJson({ error: "no such key" }, 404);
   } catch (error) {
     return planeKeysFailure(error);
   }
-  return writeJson({ error: "unsupported key route" }, 405);
 }
 
 async function handleAccountKeysRoute(
