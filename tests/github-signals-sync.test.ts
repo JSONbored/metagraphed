@@ -253,8 +253,10 @@ describe("runGithubSignalsSync", () => {
     // Its own loud line each time; the exception recorder's unreported-fault
     // line (no PostHog project here) is the recorder's, not this sync's.
     assert.equal(
-      errorSpy.mock.calls.filter((call) =>
-        String(call[0]).includes("GITHUB_SIGNALS_TOKEN"),
+      errorSpy.mock.calls.filter(
+        (call) =>
+          String(call[0]).includes("GITHUB_SIGNALS_TOKEN") &&
+          !String(call[0]).startsWith('{"event":"exception"'),
       ).length,
       2,
     );
