@@ -411,6 +411,7 @@ import {
   buildBlocksSummary,
 } from "../../src/blocks-summary.ts";
 import { loadBlocksSummaryFromArtifact } from "../../src/blocks-summary-artifact.ts";
+import { registerModuleStateReset } from "../../src/module-state-registry.ts";
 import {
   CHAIN_CORE_DETAIL,
   chainCoreNetwork,
@@ -7575,11 +7576,22 @@ export async function handleBlocks(
   return response;
 }
 
-// GET /api/v1/blocks/summary: block-production analytics over the most recent
-// blocks — inter-block time distribution, extrinsic/event throughput, block-author
-// decentralization (concentration over each author's block count), and the runtime
-// spec-version spread, computed live from the `blocks` store tier. No params; a
-// cold/absent store → 200 with a schema-stable zeroed card.
+type ChainCoreSummary = ReturnType<typeof buildBlocksSummary>;
+// One chain-core read per network per block: the card moves once a block, so
+// every request in between -- GET or HEAD, cached at the edge or not -- reuses
+// the read in flight instead of repeating a 5,000-row scan.
+const CHAIN_CORE_SUMMARY_TTL_MS = 12_000;
+type ChainCoreSummaryEntry = {
+  until: number;
+  value: Promise<ChainCoreSummary | null>;
+};
+let chainCoreSummaries = new WeakMap<
+  object,
+  Map<ChainNetworkId, ChainCoreSummaryEntry>
+>();
+registerModuleStateReset("workers/request-handlers/entities.ts", () => {
+  chainCoreSummaries = new WeakMap();
+});
 /**
  * The card from the chain core's newest blocks (ADR 0029 phase 1b), where no
  * projected card answers: the same shaping (`buildBlocksSummary`) over the same
@@ -7592,20 +7604,37 @@ export async function handleBlocks(
 async function blocksSummaryFromChainCore(
   env: Env,
   network: ChainNetworkId,
-): Promise<ReturnType<typeof buildBlocksSummary> | null> {
+): Promise<ChainCoreSummary | null> {
   const store = chainViewsStore(env);
   if (!store) return null;
-  try {
-    const rows = await store.query<ChainCoreNewestBlockRow>(
-      CHAIN_CORE_DETAIL.newestBlocks,
-      [chainCoreNetwork(network), BLOCKS_SUMMARY_SCAN_CAP],
-    );
-    return rows.length > 0 ? buildBlocksSummary(rows) : null;
-  } catch {
-    return null;
+  let entries = chainCoreSummaries.get(store);
+  if (!entries) {
+    entries = new Map();
+    chainCoreSummaries.set(store, entries);
   }
+  const now = Date.now();
+  const prior = entries.get(network);
+  if (prior && prior.until > now) return prior.value;
+  const value = (async () => {
+    try {
+      const rows = await store.query<ChainCoreNewestBlockRow>(
+        CHAIN_CORE_DETAIL.newestBlocks,
+        [chainCoreNetwork(network), BLOCKS_SUMMARY_SCAN_CAP],
+      );
+      return rows.length > 0 ? buildBlocksSummary(rows) : null;
+    } catch {
+      return null;
+    }
+  })();
+  entries.set(network, { until: now + CHAIN_CORE_SUMMARY_TTL_MS, value });
+  return value;
 }
 
+// GET /api/v1/blocks/summary: block-production analytics over the most recent
+// blocks — inter-block time distribution, extrinsic/event throughput, block-author
+// decentralization (concentration over each author's block count), and the runtime
+// spec-version spread, computed live from the `blocks` store tier. No params; a
+// cold/absent store → 200 with a schema-stable zeroed card.
 export async function handleBlocksSummary(
   request: Request,
   env: Env,

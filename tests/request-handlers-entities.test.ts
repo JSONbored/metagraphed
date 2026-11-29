@@ -5808,6 +5808,17 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     assert.equal(body.data.last_block, 102);
     assert.equal(body.data.latest_spec_version, 497);
     assert.deepEqual(queries[0], ["finney", 5000]);
+    // A second request inside the block -- a HEAD here, which the edge cache
+    // does not hold -- reuses the read instead of scanning again.
+    const again = await handleBlocksSummary(
+      new Request("https://api.metagraph.sh/api/v1/blocks/summary", {
+        method: "HEAD",
+      }),
+      env as unknown as Env,
+      url("/api/v1/blocks/summary"),
+    );
+    assert.equal(again.status, 200);
+    assert.equal(queries.length, 1);
   });
 
   test("handleAccountExtrinsics: the retired tier flag is not consulted even when set (#10190)", async () => {
