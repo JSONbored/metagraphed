@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { loadExtrinsicsHeadHotTier } from "../src/chain-detail-hot-tier.ts";
 import { encodeCursor } from "../src/cursor.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
+import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import {
   buildExtrinsicFeed,
   buildAccountExtrinsics,
@@ -223,6 +225,25 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
     await loadExtrinsicFeedColdTier(env, { limit: 5 });
     assert.equal(native.feed.mock.calls.length, 1, "expected the indexed read");
     assert.equal(q.length, 0);
+  });
+
+  test("A SHORT PAGE NO FEED ANSWERS is the window's rows, labelled", async () => {
+    nativeRows([]);
+    const { env } = store([hotRow(900)]);
+    const unavailable = new RetainedHistoryUnavailableError();
+    for (const decline of [
+      () => native.feed.mockResolvedValueOnce(undefined),
+      () => native.feed.mockRejectedValueOnce(unavailable),
+    ]) {
+      decline();
+      const before = currentChainCoreWindowAnswerGeneration();
+      const page = await loadExtrinsicFeedColdTier(env, { limit: 5 });
+      assert.equal(page?.extrinsics.length, 1);
+      assert.equal(currentChainCoreWindowAnswerGeneration(), before + 1);
+    }
+    // A failed index still fails closed, short page or not.
+    native.feed.mockResolvedValueOnce(null);
+    assert.equal(await loadExtrinsicFeedColdTier(env, { limit: 5 }), null);
   });
 
   test("AN OFFSET PAGE IS NOT SERVED from the hot store", async () => {
