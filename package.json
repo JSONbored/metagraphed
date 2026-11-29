@@ -217,6 +217,7 @@
     "graphql": "^17.0.2",
     "graphql-ws": "^6.2.1",
     "hyparquet": "1.31.1",
+    "hyparquet-writer": "0.18.1",
     "pg": "^8.22.0",
     "posthog-node": "^5.44.0",
     "satori": "^0.33.5",

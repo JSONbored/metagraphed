@@ -1,0 +1,687 @@
+// The archive tier's producer-facing side (ADR 0030): it receives one
+// partition's decoded blocks in ascending order, cuts them into parts at
+// block-boundary checkpoints, seals the partition's four generations, and
+// queues each table's selection update behind the uploads it depends on.
+//
+// Every object leaves through the spool directory as an ordered SET: its
+// objects' files, a set.json naming each object's key, size and MD5, and a
+// READY marker written last. The deployment's uploader publishes a set's
+// objects in order and writes DONE beside READY once each is verified, so
+// this process never holds an object-store credential. Reads of what is
+// already published (to merge generations) go through the history origin.
+import { createHash } from "node:crypto";
+import {
+  appendFile,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  stat,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
+import { type ChainNetworkId } from "./chain-network.ts";
+import {
+  ARCHIVE_PARTITION_BLOCKS,
+  ARCHIVE_TABLES,
+  ArchiveOrderError,
+  ArchivePartitionBuilder,
+  archiveEtag,
+  archiveSelectionObject,
+  archiveSelectionPlan,
+  buildArchiveGeneration,
+  concatBytes,
+  newArchivePartition,
+  packedHashShards,
+  partitionGenerationInputs,
+  sortHashRecords,
+  type ArchiveBlockRows,
+  type ArchiveDescriptor,
+  type ArchiveObject,
+  type ArchivePartitionState,
+  type ArchiveSegment,
+  type ArchiveSelection,
+  type ArchiveTable,
+} from "./archive-history-sealer.ts";
+import { validateHistoryBlockIndex } from "./history-block-index.ts";
+import {
+  validateHistoryBlockGeneration,
+  validateHistoryGeneration,
+} from "./history-generation.ts";
+import { HistoryFileSchema } from "../schemas-src/artifacts/history-generation.ts";
+
+const HASHED: ReadonlySet<ArchiveTable> = new Set(["blocks", "extrinsics"]);
+const encoder = new TextEncoder();
+const json = (value: unknown) => encoder.encode(JSON.stringify(value));
+
+/** What reads already-published history: the origin bucket. */
+export interface ArchiveOriginReader {
+  get(
+    key: string,
+    options?: { range?: { offset: number; length: number } },
+  ): Promise<unknown>;
+}
+
+export interface ArchiveSpoolConfig {
+  dir: string;
+  network: ChainNetworkId;
+  /** The last block the archive holds: the block below the hot window. */
+  throughBlock: number;
+  partitionBlocks?: number;
+  origin: ArchiveOriginReader;
+}
+
+interface SavedPartition {
+  state: ArchivePartitionState;
+  hashBytes: Partial<Record<ArchiveTable, number>>;
+}
+
+interface SelectWork {
+  table: ArchiveTable;
+  segment: ArchiveSegment & { rows: number };
+  /** Every set up to this sequence must be uploaded first. */
+  after: number;
+}
+interface Pending {
+  version: 1;
+  work: SelectWork[];
+  /** The newest selection set staged: a later merge may read what it holds. */
+  lastSelect?: number;
+}
+
+export interface ArchiveHead {
+  network: ChainNetworkId;
+  partition: number | null;
+  next: number | null;
+  firstBlock: number | null;
+  lastBlock: number | null;
+  done: boolean;
+  pendingSelections: number;
+}
+
+/** One network's archive spool. Calls are serialized by the caller. */
+export class ArchiveSpool {
+  private readonly config: Required<Omit<ArchiveSpoolConfig, "origin">> & {
+    origin: ArchiveOriginReader;
+  };
+  private builder: ArchivePartitionBuilder | null | undefined;
+  private working = false;
+
+  constructor(config: ArchiveSpoolConfig) {
+    const partitionBlocks = config.partitionBlocks ?? ARCHIVE_PARTITION_BLOCKS;
+    if ((config.throughBlock + 1) % partitionBlocks !== 0)
+      throw new RangeError("The archive must end at a partition boundary");
+    this.config = { ...config, partitionBlocks };
+  }
+
+  private get stateDir() {
+    return join(this.config.dir, "state", this.config.network);
+  }
+  private get outbox() {
+    return join(this.config.dir, "outbox");
+  }
+  private path(name: string) {
+    return join(this.stateDir, name);
+  }
+
+  private async readJson<T>(name: string): Promise<T | null> {
+    try {
+      return JSON.parse(await readFile(this.path(name), "utf8")) as T;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
+  private async writeJson(name: string, value: unknown): Promise<void> {
+    await mkdir(this.stateDir, { recursive: true });
+    const temporary = this.path(`.${name}.tmp`);
+    await writeFile(temporary, JSON.stringify(value));
+    await rename(temporary, this.path(name));
+  }
+
+  /** The partition being filled, newest first; null once genesis is sealed. */
+  private async active(): Promise<ArchivePartitionBuilder | null> {
+    if (this.builder !== undefined) return this.builder;
+    const saved = await this.readJson<SavedPartition>("partition.json");
+    if (saved) {
+      // Hash records appended after the last checkpoint belong to blocks the
+      // producer resends: cut them off.
+      for (const table of HASHED)
+        await truncate(
+          this.path(`hash-${table}.bin`),
+          saved.hashBytes[table] ?? 0,
+        );
+      this.builder = new ArchivePartitionBuilder(saved.state);
+      return this.builder;
+    }
+    const sealed = await this.readJson<{ lowest: number }>("sealed.json");
+    const partition = sealed
+      ? sealed.lowest - 1
+      : (this.config.throughBlock + 1) / this.config.partitionBlocks - 1;
+    if (partition < 0) {
+      this.builder = null;
+      return null;
+    }
+    const state = newArchivePartition(
+      this.config.network,
+      partition,
+      this.config.partitionBlocks,
+    );
+    await this.resetHashes();
+    await this.writeJson("partition.json", {
+      state,
+      hashBytes: { blocks: 0, extrinsics: 0 },
+    } satisfies SavedPartition);
+    this.builder = new ArchivePartitionBuilder(state);
+    return this.builder;
+  }
+
+  private async resetHashes() {
+    await mkdir(this.stateDir, { recursive: true });
+    for (const table of HASHED)
+      await writeFile(this.path(`hash-${table}.bin`), "");
+  }
+
+  async head(): Promise<ArchiveHead> {
+    const builder = await this.active();
+    const pending = (await this.readJson<Pending>("pending.json"))?.work ?? [];
+    return {
+      network: this.config.network,
+      partition: builder?.state.partition ?? null,
+      next: builder?.next ?? null,
+      firstBlock: builder?.state.firstBlock ?? null,
+      lastBlock: builder?.state.lastBlock ?? null,
+      done: builder === null,
+      pendingSelections: pending.length,
+    };
+  }
+
+  /** Accept the producer's next contiguous blocks of `partition`. */
+  async accept(
+    partition: number,
+    blocks: ArchiveBlockRows[],
+  ): Promise<ArchiveHead> {
+    const builder = await this.active();
+    if (!builder || builder.state.partition !== partition)
+      throw new ArchiveOrderError(builder?.next ?? -1);
+    builder.accept(blocks);
+    if (builder.checkpointDue) await this.checkpoint(builder);
+    if (builder.complete) await this.seal(builder);
+    return this.head();
+  }
+
+  private async checkpoint(builder: ArchivePartitionBuilder) {
+    // A failed staging leaves partition.json at the previous checkpoint and
+    // drops the buffered blocks: the producer resends from `next`.
+    try {
+      const { objects, hashes } = await builder.checkpoint();
+      if (objects.length)
+        await this.stage(`parts-${builder.state.partition}`, objects);
+      const hashBytes: Partial<Record<ArchiveTable, number>> = {};
+      for (const table of HASHED) {
+        const records = hashes[table];
+        if (records && records.byteLength)
+          await appendFile(this.path(`hash-${table}.bin`), records);
+        hashBytes[table] = (await stat(this.path(`hash-${table}.bin`))).size;
+      }
+      await this.writeJson("partition.json", {
+        state: builder.state,
+        hashBytes,
+      } satisfies SavedPartition);
+    } catch (error) {
+      this.builder = undefined;
+      throw error;
+    }
+  }
+
+  private async seal(builder: ArchivePartitionBuilder) {
+    const state = builder.state;
+    const objects: ArchiveObject[] = [];
+    const work: SelectWork[] = [];
+    for (const table of ARCHIVE_TABLES) {
+      const hashes = HASHED.has(table)
+        ? new Uint8Array(await readFile(this.path(`hash-${table}.bin`)))
+        : undefined;
+      const generation = buildArchiveGeneration(
+        partitionGenerationInputs(state, table, hashes),
+      );
+      objects.push(...generation.objects);
+      work.push({
+        table,
+        segment: { ...generation.segment, rows: state.tables[table].rows },
+        after: 0,
+      });
+    }
+    const sequence = await this.stage(`seal-${state.partition}`, objects);
+    const pending = (await this.readJson<Pending>("pending.json")) ?? {
+      version: 1,
+      work: [],
+    };
+    pending.work.push(...work.map((w) => ({ ...w, after: sequence })));
+    await this.writeJson("pending.json", pending);
+    await this.writeJson("sealed.json", { lowest: state.partition });
+    await rename(
+      this.path("partition.json"),
+      this.path(`sealed-${state.partition}.json`),
+    );
+    this.builder = undefined;
+  }
+
+  /** Publish queued selections whose inputs are uploaded. One table's work
+   * at a time; a merge it needs is staged with its selection after it. */
+  async advance(): Promise<void> {
+    if (this.working) return;
+    this.working = true;
+    try {
+      for (;;) {
+        const pending = await this.readJson<Pending>("pending.json");
+        const next = pending?.work[0];
+        if (
+          !next ||
+          !(await this.uploadedThrough(
+            Math.max(next.after, pending!.lastSelect ?? 0),
+          ))
+        )
+          return;
+        const current = await this.readJson<ArchiveSelection>(
+          `selection-${next.table}.json`,
+        );
+        const plan = archiveSelectionPlan(current, next.segment);
+        let segments = plan.segments;
+        const objects: ArchiveObject[] = [];
+        if (plan.merge !== null) {
+          const merged = await this.merge(
+            segments[plan.merge],
+            segments[plan.merge + 1],
+          );
+          objects.push(...merged.objects);
+          segments = [
+            ...segments.slice(0, plan.merge),
+            merged.segment,
+            ...segments.slice(plan.merge + 2),
+          ];
+        }
+        const selection: ArchiveSelection = {
+          version: 2,
+          network: this.config.network,
+          table: next.table,
+          segments,
+        };
+        objects.push(archiveSelectionObject(selection));
+        const staged = await this.stage(`select-${next.table}`, objects);
+        await this.writeJson(`selection-${next.table}.json`, selection);
+        pending!.work.shift();
+        pending!.lastSelect = staged;
+        await this.writeJson("pending.json", pending);
+      }
+    } finally {
+      this.working = false;
+    }
+  }
+
+  // ---- the outbox ----------------------------------------------------------
+
+  private async sequenceNumbers(): Promise<{ name: string; seq: number }[]> {
+    let names: string[] = [];
+    try {
+      names = await readdir(this.outbox);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    return names
+      .map((name) => ({ name, seq: Number(name.split("-")[0]) }))
+      .filter(({ seq }) => Number.isSafeInteger(seq))
+      .sort((a, b) => a.seq - b.seq);
+  }
+
+  /** Every set up to `sequence` carries its uploader's DONE. */
+  private async uploadedThrough(sequence: number): Promise<boolean> {
+    for (const { name, seq } of await this.sequenceNumbers()) {
+      if (seq > sequence) break;
+      try {
+        await stat(join(this.outbox, name, "DONE"));
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Write one ordered set and mark it READY; returns its sequence. */
+  private async stage(
+    label: string,
+    objects: (ArchiveObject | StagedFile)[],
+  ): Promise<number> {
+    await mkdir(this.outbox, { recursive: true });
+    const last = (await this.sequenceNumbers()).at(-1)?.seq ?? 0;
+    const seq = last + 1;
+    const name = `${String(seq).padStart(12, "0")}-${label}`;
+    const temporary = join(this.outbox, `.${name}`);
+    await mkdir(temporary, { recursive: true });
+    const listed = [];
+    for (const [ordinal, object] of objects.entries()) {
+      const file = `${String(ordinal).padStart(6, "0")}.obj`;
+      if ("path" in object) {
+        await rename(object.path, join(temporary, file));
+        listed.push({
+          file,
+          key: object.key,
+          bytes: object.bytes,
+          md5: object.md5,
+        });
+      } else {
+        await writeFile(join(temporary, file), object.bytes);
+        listed.push({
+          file,
+          key: object.key,
+          bytes: object.bytes.byteLength,
+          md5: archiveEtag(object.bytes),
+        });
+      }
+    }
+    await writeFile(
+      join(temporary, "set.json"),
+      JSON.stringify({ version: 1, sequence: seq, label, objects: listed }),
+    );
+    await rename(temporary, join(this.outbox, name));
+    await writeFile(join(this.outbox, name, "READY"), "");
+    return seq;
+  }
+
+  // ---- merging published generations -------------------------------------
+
+  private async originJson<T>(descriptor: ArchiveDescriptor): Promise<T> {
+    const object = (await this.config.origin.get(descriptor.key)) as {
+      etag?: string;
+      json?: () => Promise<T>;
+    } | null;
+    if (!object?.json || object.etag !== descriptor.etag)
+      throw new Error(`Archive origin is missing ${descriptor.key}`);
+    return object.json();
+  }
+
+  private async originRange(
+    descriptor: { key: string; etag: string },
+    offset: number,
+    length: number,
+  ): Promise<Uint8Array> {
+    if (length === 0) return new Uint8Array();
+    const object = (await this.config.origin.get(descriptor.key, {
+      range: { offset, length },
+    })) as { etag?: string; arrayBuffer?: () => Promise<ArrayBuffer> } | null;
+    if (!object?.arrayBuffer || object.etag !== descriptor.etag)
+      throw new Error(`Archive origin is missing ${descriptor.key}`);
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    if (bytes.byteLength !== length)
+      throw new Error(`Archive origin truncated ${descriptor.key}`);
+    return bytes;
+  }
+
+  /** Two adjacent published generations as one: their parts reused, their
+   * file ids renumbered, their indexes rewritten. The hash index streams one
+   * prefix at a time, so a merge's memory is bounded by its largest prefix. */
+  private async merge(
+    lower: ArchiveSegment & { rows: number },
+    upper: ArchiveSegment & { rows: number },
+  ): Promise<{
+    objects: (ArchiveObject | StagedFile)[];
+    segment: ArchiveSegment & { rows: number };
+  }> {
+    const { network, table } = lower;
+    const scopeOf = (s: ArchiveSegment) => ({
+      generation: s.generation,
+      network,
+      table,
+    });
+    const blockManifests = await Promise.all(
+      [lower, upper].map(async (s) =>
+        validateHistoryBlockGeneration(
+          await this.originJson(s.blockManifest),
+          scopeOf(s),
+        ),
+      ),
+    );
+    const files = (
+      await Promise.all(
+        blockManifests.map((m) =>
+          Promise.all(
+            m.files.map(async (f) =>
+              HistoryFileSchema.parse(await this.originJson(f)),
+            ),
+          ),
+        ),
+      )
+    ).flat();
+    const shift = blockManifests[0].files.length;
+    const generation = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "archive-merge-v1",
+          network,
+          table,
+          lower.generation,
+          upper.generation,
+        ]),
+      )
+      .digest("hex");
+    const root = `metagraph/indexed-history/v1/${network}/${table}/generations/${generation}`;
+    const scope = { generation, network, table };
+    const objects: (ArchiveObject | StagedFile)[] = [];
+    const fileDescriptors = files.map((file, fileId) => {
+      const bytes = json({ ...file, generation, fileId });
+      const key = `${root}/files/${String(fileId).padStart(5, "0")}.json`;
+      objects.push({ key, bytes });
+      return {
+        key,
+        etag: archiveEtag(bytes),
+        bytes: bytes.byteLength,
+        rows: file.rows,
+      };
+    });
+    const rows = fileDescriptors.reduce((n, f) => n + f.rows, 0);
+
+    // Block index: shards by 16-bit prefix; the boundary prefix may hold runs
+    // of both, the lower's first since their ranges do not overlap.
+    const indexes = await Promise.all(
+      blockManifests.map((m, i) =>
+        this.originJson(m.blockIndex).then((index) =>
+          validateHistoryBlockIndex(index, {
+            ...scopeOf(i === 0 ? lower : upper),
+            fileRows: m.files.map((f) => f.rows),
+          }),
+        ),
+      ),
+    );
+    const byPrefix = new Map<
+      string,
+      {
+        bytes: Uint8Array[];
+        rows: number;
+        runs: number;
+        first: number;
+        last: number;
+      }
+    >();
+    for (const [i, index] of indexes.entries())
+      for (const shard of index.shards) {
+        const bytes = await this.originRange(shard, 0, shard.bytes);
+        if (i === 1) {
+          const view = new DataView(
+            bytes.buffer,
+            bytes.byteOffset,
+            bytes.byteLength,
+          );
+          for (let at = 0; at < bytes.byteLength; at += 24)
+            view.setUint32(at + 4, view.getUint32(at + 4, true) + shift, true);
+        }
+        const entry = byPrefix.get(shard.prefix) ?? {
+          bytes: [],
+          rows: 0,
+          runs: 0,
+          first: shard.firstBlock,
+          last: shard.lastBlock,
+        };
+        entry.bytes.push(bytes);
+        entry.rows += shard.rows;
+        entry.runs += shard.runs;
+        entry.first = Math.min(entry.first, shard.firstBlock);
+        entry.last = Math.max(entry.last, shard.lastBlock);
+        byPrefix.set(shard.prefix, entry);
+      }
+    const shards = [];
+    for (const prefix of [...byPrefix.keys()].sort()) {
+      const entry = byPrefix.get(prefix)!;
+      const bytes = new Uint8Array(entry.runs * 24);
+      let at = 0;
+      for (const part of entry.bytes) {
+        bytes.set(part, at);
+        at += part.byteLength;
+      }
+      const key = `${root}/blocks/${prefix}.bin`;
+      objects.push({ key, bytes });
+      shards.push({
+        version: 1 as const,
+        ...scope,
+        prefix,
+        key,
+        etag: archiveEtag(bytes),
+        bytes: bytes.byteLength,
+        rows: entry.rows,
+        runs: entry.runs,
+        firstBlock: entry.first,
+        lastBlock: entry.last,
+      });
+    }
+    const indexValue = {
+      version: 1,
+      ...scope,
+      state: "complete",
+      rows,
+      runs: shards.reduce((n, s) => n + s.runs, 0),
+      shards,
+    };
+    validateHistoryBlockIndex(indexValue, {
+      ...scope,
+      fileRows: fileDescriptors.map((f) => f.rows),
+    });
+    const indexBytes = json(indexValue);
+    objects.push({ key: `${root}/blocks/index.json`, bytes: indexBytes });
+    const sourceSnapshot = String(upper.lastBlock);
+    const blockManifest = {
+      version: 1,
+      ...scope,
+      state: "complete",
+      sourceSnapshot,
+      rows,
+      files: fileDescriptors,
+      blockIndex: {
+        key: `${root}/blocks/index.json`,
+        etag: archiveEtag(indexBytes),
+        bytes: indexBytes.byteLength,
+      },
+    };
+    validateHistoryBlockGeneration(blockManifest, scope);
+
+    let hashManifest: ArchiveDescriptor | undefined;
+    if (HASHED.has(table) && lower.hashManifest && upper.hashManifest) {
+      const manifests = await Promise.all(
+        [lower, upper].map(async (s) =>
+          validateHistoryGeneration(
+            await this.originJson(s.hashManifest!),
+            scopeOf(s),
+          ),
+        ),
+      );
+      const temporary = join(
+        this.config.dir,
+        "state",
+        `.merge-${generation}.bin`,
+      );
+      const out = await open(temporary, "w");
+      const md5 = createHash("md5");
+      const counts: number[] = [];
+      let bytesWritten = 0;
+      try {
+        for (let prefix = 0; prefix < 4096; prefix++) {
+          const [a, b] = await Promise.all(
+            manifests.map((m) => {
+              const shard = m.shards[prefix];
+              return this.originRange(shard, shard.offset ?? 0, shard.bytes);
+            }),
+          );
+          const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+          for (let at = 0; at < b.byteLength; at += 40)
+            view.setUint32(
+              at + 32,
+              view.getUint32(at + 32, true) + shift,
+              true,
+            );
+          // A shifted file id can reorder equal hashes' pointer bytes: sort
+          // the prefix whole rather than trusting either side's order.
+          const merged = sortHashRecords(concatBytes([a, b]));
+          md5.update(merged);
+          await out.write(merged);
+          bytesWritten += merged.byteLength;
+          counts.push(merged.byteLength / 40);
+        }
+      } finally {
+        await out.close();
+      }
+      const key = `${root}/hash/packed.bin`;
+      const etag = md5.digest("hex");
+      const manifest = {
+        version: 1,
+        ...scope,
+        state: "complete",
+        sourceSnapshot,
+        rows,
+        files: fileDescriptors,
+        shards: packedHashShards(scope, key, etag, counts),
+      };
+      validateHistoryGeneration(manifest, scope);
+      const manifestBytes = json(manifest);
+      objects.push(
+        { path: temporary, key, bytes: bytesWritten, md5: etag },
+        { key: `${root}/manifest.json`, bytes: manifestBytes },
+      );
+      hashManifest = {
+        key: `${root}/manifest.json`,
+        etag: archiveEtag(manifestBytes),
+        bytes: manifestBytes.byteLength,
+      };
+    }
+    const blockManifestBytes = json(blockManifest);
+    objects.push({
+      key: `${root}/block-manifest.json`,
+      bytes: blockManifestBytes,
+    });
+    return {
+      objects,
+      segment: {
+        network,
+        table,
+        generation,
+        firstBlock: lower.firstBlock,
+        lastBlock: upper.lastBlock,
+        blockManifest: {
+          key: `${root}/block-manifest.json`,
+          etag: archiveEtag(blockManifestBytes),
+          bytes: blockManifestBytes.byteLength,
+        },
+        ...(hashManifest ? { hashManifest } : {}),
+        rows: lower.rows + upper.rows,
+      },
+    };
+  }
+}
+
+/** A large object already written to disk, moved into its set. */
+interface StagedFile {
+  path: string;
+  key: string;
+  bytes: number;
+  md5: string;
+}

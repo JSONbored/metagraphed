@@ -6245,6 +6245,14 @@ async function dispatchRequest(
   // The write path for the producer's state-family snapshots
   // (src/state-snapshot-sync.ts): one path per family, every one a POST the
   // data role validates and writes.
+  // The archive tier's producer route (src/archive-history-sync.ts).
+  if (url.pathname.startsWith("/api/v1/internal/archive-sync/")) {
+    return proxyToDataApi(request, env, {
+      code: "archive_sync_unavailable",
+      notBoundMessage: "The archive tier is not bound.",
+      unreadableMessage: "The archive tier returned an unreadable response.",
+    });
+  }
   if (url.pathname.startsWith("/api/v1/internal/state-snapshot-sync/")) {
     return proxyToDataApi(request, env, {
       code: "state_snapshot_sync_unavailable",
