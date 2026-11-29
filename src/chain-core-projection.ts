@@ -216,9 +216,7 @@ export async function readChainCoreLakeFloors(
 ): Promise<ChainCoreLakeFloors> {
   let rows: FloorRow[];
   try {
-    rows = await store.query<FloorRow>(FLOORS_SQL, [
-      chainCoreNetwork(network),
-    ]);
+    rows = await store.query<FloorRow>(FLOORS_SQL, [chainCoreNetwork(network)]);
   } catch {
     return NO_FLOORS;
   }
