@@ -250,7 +250,14 @@ describe("runGithubSignalsSync", () => {
       );
       assert.equal(result.skipped, true);
     }
-    assert.equal(errorSpy.mock.calls.length, 2);
+    // Its own loud line each time; the exception recorder's unreported-fault
+    // line (no PostHog project here) is the recorder's, not this sync's.
+    assert.equal(
+      errorSpy.mock.calls.filter((call) =>
+        String(call[0]).includes("GITHUB_SIGNALS_TOKEN"),
+      ).length,
+      2,
+    );
   });
 
   test("refuses to run without an injected artifact reader", async () => {
