@@ -11,7 +11,10 @@ import {
   ArchiveOrderError,
   archiveBlockRows,
 } from "./archive-history-sealer.ts";
-import { ArchiveSpool, ArchiveSpoolFullError } from "./archive-history-spool.ts";
+import {
+  ArchiveSpool,
+  ArchiveSpoolFullError,
+} from "./archive-history-spool.ts";
 import { historyOriginBucket } from "./archive-history-origin.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { timingSafeEqual } from "./webhooks.ts";

@@ -88,13 +88,15 @@ export const ARCHIVE_MAX_PENDING_BYTES = 8 * 1024 ** 3;
 const PENDING_TALLY_MS = 5_000;
 
 export class ArchiveSpoolFullError extends Error {
-  constructor(
-    readonly pendingBytes: number,
-    readonly limit: number,
-  ) {
+  readonly pendingBytes: number;
+  readonly limit: number;
+
+  constructor(pendingBytes: number, limit: number) {
     super(
       `the archive spool holds ${pendingBytes} unpublished bytes, past its ${limit}`,
     );
+    this.pendingBytes = pendingBytes;
+    this.limit = limit;
   }
 }
 
