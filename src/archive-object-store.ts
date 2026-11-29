@@ -727,8 +727,11 @@ export function withArchiveObjects<T extends object>(env: T): T {
   const cached = environments.get(env);
   if (cached) return cached as T;
   const store = archiveObjectStore(config);
-  const origin = (env as { ARCHIVE_HISTORY_ORIGIN?: string })
-    .ARCHIVE_HISTORY_ORIGIN;
+  const history = env as {
+    ARCHIVE_HISTORY_ENDPOINT?: string;
+    ARCHIVE_HISTORY_HOSTNAME?: string;
+  };
+  const origin = history.ARCHIVE_HISTORY_ENDPOINT;
   const wrapped = {
     ...env,
     // Indexed history (ADR 0030) is read from the archive tier's origin; every
@@ -738,9 +741,7 @@ export function withArchiveObjects<T extends object>(env: T): T {
           store,
           historyOriginBucket({
             origin,
-            host:
-              (env as { ARCHIVE_HISTORY_HOST?: string }).ARCHIVE_HISTORY_HOST ||
-              undefined,
+            host: history.ARCHIVE_HISTORY_HOSTNAME || undefined,
           }),
         )
       : store,

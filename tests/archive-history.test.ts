@@ -506,7 +506,7 @@ describe("POST /api/v1/internal/archive-sync/blocks", () => {
     const env = {
       ARCHIVE_SYNC_SECRET: "s".repeat(64),
       ARCHIVE_SPOOL_DIR: join(tmpdir(), "archive-sync-unused"),
-      ARCHIVE_HISTORY_ORIGIN: "http://127.0.0.1:9",
+      ARCHIVE_HISTORY_ENDPOINT: "http://127.0.0.1:9",
       ARCHIVE_THROUGH_BLOCK: "50399",
     };
     assert.equal(

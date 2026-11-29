@@ -239,8 +239,8 @@ interface RuntimeSecretEnv {
   ARCHIVE_THROUGH_BLOCK?: string;
   /** The indexed history's read origin (src/archive-history-origin.ts) and the
    * Host it routes the bucket by. */
-  ARCHIVE_HISTORY_ORIGIN?: string;
-  ARCHIVE_HISTORY_HOST?: string;
+  ARCHIVE_HISTORY_ENDPOINT?: string;
+  ARCHIVE_HISTORY_HOSTNAME?: string;
   /** The native state-family writer (src/pg-state-snapshot.ts). */
   STATE_SNAPSHOT_STORE?: unknown;
   /** Separate credential and database for retained block source ingestion. */

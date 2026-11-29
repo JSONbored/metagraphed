@@ -22,8 +22,8 @@ const PATH = /^\/api\/v1\/internal\/archive-sync\/(head|blocks)$/;
 export interface ArchiveSyncEnv {
   ARCHIVE_SYNC_SECRET?: string;
   ARCHIVE_SPOOL_DIR?: string;
-  ARCHIVE_HISTORY_ORIGIN?: string;
-  ARCHIVE_HISTORY_HOST?: string;
+  ARCHIVE_HISTORY_ENDPOINT?: string;
+  ARCHIVE_HISTORY_HOSTNAME?: string;
   ARCHIVE_THROUGH_BLOCK?: string;
 }
 
@@ -44,7 +44,7 @@ function spoolFor(env: ArchiveSyncEnv) {
   const through = Number(env.ARCHIVE_THROUGH_BLOCK);
   if (
     !env.ARCHIVE_SPOOL_DIR ||
-    !env.ARCHIVE_HISTORY_ORIGIN ||
+    !env.ARCHIVE_HISTORY_ENDPOINT ||
     !Number.isSafeInteger(through) ||
     through < 0
   )
@@ -58,8 +58,8 @@ function spoolFor(env: ArchiveSyncEnv) {
         network: DEFAULT_CHAIN_NETWORK,
         throughBlock: through,
         origin: historyOriginBucket({
-          origin: env.ARCHIVE_HISTORY_ORIGIN,
-          host: env.ARCHIVE_HISTORY_HOST || undefined,
+          origin: env.ARCHIVE_HISTORY_ENDPOINT,
+          host: env.ARCHIVE_HISTORY_HOSTNAME || undefined,
         }),
       }),
       queue: Promise.resolve(),
