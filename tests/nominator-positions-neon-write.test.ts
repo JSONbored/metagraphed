@@ -490,7 +490,7 @@ describe("normalizeShareFractionsInNeon", () => {
     // coldkey's shares over ALL delegators' shares for the SAME pool, so a
     // denominator grouped on anything else publishes a plausible wrong number.
     assert.match(text, /GROUP BY hotkey, netuid/);
-    assert.match(text, /SUM\(shares\) AS total/);
+    assert.match(text, /SUM\(shares::numeric\) AS total/);
     assert.match(text, /p\.hotkey = t\.hotkey/);
     assert.match(text, /p\.netuid = t\.netuid/);
     // Scoped to ONE pass on both sides of the join. Without it the denominator
@@ -509,6 +509,16 @@ describe("normalizeShareFractionsInNeon", () => {
     const text = sql.calls[0].text;
     assert.match(text, /AND shares IS NOT NULL/);
     assert.match(text, /AND p\.shares IS NOT NULL/);
+  });
+
+  test("reads shares as numeric, so a native text column sums exactly", async () => {
+    // The native schema keeps D1's TEXT shares; sum(text) does not exist and
+    // failed every native pass. The cast is exact and a no-op on numeric.
+    const sql = fakeSql();
+    await normalizeShareFractionsInNeon(sql, NOW);
+    const text = sql.calls[0].text;
+    assert.doesNotMatch(text, /SUM\(shares\)/);
+    assert.equal(text.match(/p\.shares::numeric \/ t\.total/g)?.length, 2);
   });
 
   test("never divides by zero", async () => {
