@@ -406,8 +406,12 @@ import {
   LANE_ALARM_CADENCE_WINDOW_MS,
 } from "../../src/lane-alarm.ts";
 import { loadTopHoldersFlowTier } from "../../src/top-holders-flow-tier.ts";
-import { buildBlocksSummary } from "../../src/blocks-summary.ts";
+import {
+  BLOCKS_SUMMARY_SCAN_CAP,
+  buildBlocksSummary,
+} from "../../src/blocks-summary.ts";
 import { loadBlocksSummaryFromArtifact } from "../../src/blocks-summary-artifact.ts";
+import { chainCoreNetwork, chainViewsStore } from "../../src/chain-core-read.ts";
 import {
   EXTRINSICS_CSV_COLUMNS,
   extrinsicsToCsvRows,
@@ -7571,6 +7575,35 @@ export async function handleBlocks(
 // decentralization (concentration over each author's block count), and the runtime
 // spec-version spread, computed live from the `blocks` store tier. No params; a
 // cold/absent store → 200 with a schema-stable zeroed card.
+/**
+ * The card from the chain core's newest blocks (ADR 0029 phase 1b), where no
+ * projected card answers: the same shaping (`buildBlocksSummary`) over the same
+ * newest-first window. On the native deployment no projection lane writes the
+ * card, so the route served the zeroed floor, marked degraded, while the core
+ * held every block. The core keeps no author yet, so authorship concentration
+ * reads as unavailable. Null when no core is bound, it holds no block, or the
+ * read fails, which keeps the zeroed floor.
+ */
+async function blocksSummaryFromChainCore(
+  env: Env,
+  network: ChainNetworkId,
+): Promise<ReturnType<typeof buildBlocksSummary> | null> {
+  const store = chainViewsStore(env);
+  if (!store) return null;
+  try {
+    const rows = await store.query<Record<string, unknown>>(
+      "SELECT block_number, NULL AS author, extrinsic_count, " +
+        "chain_event_count AS event_count, spec_version, observed_at " +
+        "FROM chain.block_rows WHERE network_id = ? " +
+        "ORDER BY block_number DESC LIMIT ?",
+      [chainCoreNetwork(network), BLOCKS_SUMMARY_SCAN_CAP],
+    );
+    return rows.length > 0 ? buildBlocksSummary(rows) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleBlocksSummary(
   request: Request,
   env: Env,
@@ -7585,7 +7618,9 @@ export async function handleBlocksSummary(
   // #9146: serve the precomputed card from the blocks-summary projection rather
   // than a zeroed one. The reader declines (null) when it cannot answer
   // faithfully, which keeps buildBlocksSummary([]) as the floor.
-  const projected = await loadBlocksSummaryFromArtifact(env, network);
+  const projected =
+    (await loadBlocksSummaryFromArtifact(env, network)) ??
+    (await blocksSummaryFromChainCore(env, network));
   const data = projected ?? buildBlocksSummary([]);
   const response = await envelopeResponse(
     request,
