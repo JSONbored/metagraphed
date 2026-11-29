@@ -6,6 +6,7 @@ import type {
 } from "./projection-store.ts";
 import { nativeProjectionD1 } from "./native-projection-d1.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
+import { chainViewsStore } from "./chain-core-read.ts";
 import { CHAIN_FIREHOSE_TOPICS } from "./chain-firehose-topics.ts";
 import { HistoryObjectSchema } from "../schemas-src/artifacts/history-generation.ts";
 import { RetainedBlockStateSchema } from "./retained-blocks-d1.ts";
@@ -104,6 +105,18 @@ export function nativeProjectionsEnabled(
   env: ArtifactStoreEnv | null | undefined,
 ): boolean {
   return env?.NATIVE_PROJECTIONS === "enabled";
+}
+
+/**
+ * Whether the native manifest owns the projection keys. Not where the chain
+ * core is bound: there the lanes compute from the core and write the keys
+ * themselves (src/chain-core-projection.ts), and a reader that still asked a
+ * manifest no producer writes would decline every one of them.
+ */
+export function nativeProjectionManifestSelected(
+  env: ArtifactStoreEnv | null | undefined,
+): boolean {
+  return nativeProjectionsEnabled(env) && chainViewsStore(env) === null;
 }
 
 export function isNativeProjectionKey(key: string): boolean {

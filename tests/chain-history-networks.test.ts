@@ -519,6 +519,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   "src/chain-core-read.ts",
   // The account feeds' read of one of those views, filtered by network_id.
   "src/chain-core-account-feed.ts",
+  // The projection lanes' derived tables over the same schema, each filtered
+  // by network_id, standing in for the lakehouse tables chainTable() names.
+  "src/chain-core-projection.ts",
 ];
 
 describe("readers that hardcode the mainnet namespace", () => {

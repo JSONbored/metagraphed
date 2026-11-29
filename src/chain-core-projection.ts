@@ -1,0 +1,301 @@
+// The windowed-aggregate lanes (src/projection-lanes.ts), computed from the
+// chain core (ADR 0029 phase 1) where the native application binds it.
+//
+// The lanes were written against the lakehouse's four decoded tables, which
+// nothing produces on the native deployment, so every chain-scope card served
+// its declined floor while the chain core held the same rows. Each lakehouse
+// table maps here to a derived table over the core in the lakehouse's column
+// shape (generated/lakehouse/schema.json), so the lanes' statements run as
+// they are and the core answers them.
+//
+// Completeness is read from chain.coverage, never assumed. A statement whose
+// window reaches past the first block a family holds completely is refused,
+// so a lane never publishes a short window as a whole one, and a statement
+// with no window at all (a history read) is refused unless its family holds
+// every block from genesis. The one exception is `blocks`, read newest first
+// under a row limit, which the core answers whole inside its window.
+
+import type { HistoricalQueryReader } from "./history-readers.ts";
+import {
+  chainCoreNetwork,
+  chainViewsStore,
+  type ChainViewsStore,
+} from "./chain-core-read.ts";
+import { LAKEHOUSE_NAMESPACES, type ChainNetworkId } from "./chain-network.ts";
+import {
+  CHAIN_FIREHOSE_TOPICS,
+  type ChainFirehoseTopic,
+} from "./chain-firehose-topics.ts";
+import {
+  projectionComputeEnv,
+  type ProjectionFloors,
+} from "./projection-compute-context.ts";
+
+/** The lakehouse's four decoded tables, which the core stands in for. */
+export const CHAIN_CORE_LAKE_TABLES = CHAIN_FIREHOSE_TOPICS;
+export type ChainCoreLakeTable = ChainFirehoseTopic;
+
+/** Where a lakehouse table's rows start being whole: the first block its
+ * chain-core families hold completely, and that block's own time. */
+export interface ChainCoreLakeFloor {
+  block: number;
+  ms: number;
+}
+export type ChainCoreLakeFloors = Readonly<
+  Record<ChainCoreLakeTable, ChainCoreLakeFloor | null>
+>;
+
+/**
+ * The chain.coverage families each lakehouse table reads. `account_events`
+ * reads two: the account index, and the events table for the WeightsSet rows
+ * the index cannot hold (they name no account), so it is whole only where
+ * both are.
+ */
+const FAMILIES: Readonly<Record<ChainCoreLakeTable, readonly string[]>> = {
+  blocks: ["blocks"],
+  extrinsics: ["extrinsics"],
+  chain_events: ["events"],
+  account_events: ["account_events", "events"],
+};
+
+const NAMESPACE_NETWORK = new Map<string, ChainNetworkId>([
+  [LAKEHOUSE_NAMESPACES.mainnet, "mainnet"],
+  [LAKEHOUSE_NAMESPACES.testnet, "testnet"],
+]);
+
+const TIME = "chain.epoch_ms(COALESCE(b.produced_at, b.observed_at))";
+const BLOCK = (alias: string) =>
+  `JOIN chain.blocks b ON b.network_id = ${alias}.network_id ` +
+  `AND b.block_number = ${alias}.block_number`;
+const TAO = (rao: string) => `${rao}::float8 / 1e9`;
+
+/**
+ * One tuple position of an event's arguments, read the way the producer's
+ * decoder reads it: a bare integer, or the one field of a newtype
+ * (`[[128], 20]` is netuid 128, uid 20), and only inside a u16.
+ */
+function position(index: number): string {
+  const at = `e.args->${index}`;
+  const value =
+    `(CASE jsonb_typeof(${at}) WHEN 'number' THEN (${at})::text::numeric ` +
+    `WHEN 'array' THEN CASE jsonb_typeof(${at}->0) WHEN 'number' ` +
+    `THEN (${at}->0)::text::numeric END END)`;
+  return `(CASE WHEN ${value} BETWEEN 0 AND 65535 THEN ${value}::int END)`;
+}
+
+/** The decoder's bound on a WeightsSet netuid: the chain's reveal hook has
+ * emitted garbage values above 4,000 in that one field, so anything at or
+ * past 1024 is no subnet and reads as unknown, never a guess. */
+const WEIGHTS_NETUID =
+  `(CASE WHEN ${position(0)} < 1024 ` + `THEN ${position(0)} END)`;
+
+/** The derived table standing in for one lakehouse table on one network. */
+export function chainCoreLakeTable(
+  table: ChainCoreLakeTable,
+  network: ChainNetworkId,
+): string {
+  // A closed set of two names (chainCoreNetwork), never caller input.
+  const where = `network_id = '${chainCoreNetwork(network)}'`;
+  switch (table) {
+    case "blocks":
+      return (
+        "(SELECT b.block_number, '0x' || encode(b.block_hash, 'hex') " +
+        "AS block_hash, NULL::text AS parent_hash, NULL::text AS author, " +
+        "b.extrinsic_count, b.event_count, b.spec_version, " +
+        `${TIME} AS observed_at FROM chain.blocks b WHERE b.${where})`
+      );
+    case "extrinsics":
+      return (
+        "(SELECT x.block_number, x.extrinsic_index, " +
+        "'0x' || encode(x.extrinsic_hash, 'hex') AS extrinsic_hash, " +
+        "a.ss58 AS signer, c.pallet AS call_module, c.name AS call_function, " +
+        `x.success, ${TAO("x.fee_rao")} AS fee_tao, ` +
+        `${TAO("x.tip_rao")} AS tip_tao, x.args::text AS call_args, ` +
+        `${TIME} AS observed_at FROM chain.extrinsics x ${BLOCK("x")} ` +
+        "LEFT JOIN chain.accounts a ON a.account = x.signer " +
+        `LEFT JOIN chain.calls c ON c.call = x.call WHERE x.${where})`
+      );
+    case "chain_events":
+      return (
+        "(SELECT e.block_number, e.event_index, k.pallet, k.name AS method, " +
+        "e.args::text AS args, CASE e.phase WHEN 0 THEN 'Initialization' " +
+        "WHEN 1 THEN 'ApplyExtrinsic' ELSE 'Finalization' END AS phase, " +
+        `e.extrinsic_index, ${TIME} AS observed_at FROM chain.events e ` +
+        `${BLOCK("e")} JOIN chain.event_kinds k ON k.kind = e.kind ` +
+        `WHERE e.${where})`
+      );
+    case "account_events":
+      return (
+        "(SELECT e.block_number, e.event_index, e.extrinsic_index, " +
+        "k.name AS event_kind, h.ss58 AS hotkey, c.ss58 AS coldkey, " +
+        `e.netuid, e.uid, ${TAO("e.amount_rao")} AS amount_tao, ` +
+        `${TAO("e.alpha_rao")} AS alpha_amount, ${TIME} AS observed_at ` +
+        `FROM chain.account_events e ${BLOCK("e")} ` +
+        "JOIN chain.event_kinds k ON k.kind = e.kind " +
+        "LEFT JOIN chain.accounts h ON h.account = e.hotkey " +
+        "LEFT JOIN chain.accounts c ON c.account = e.coldkey " +
+        `WHERE e.${where} UNION ALL ` +
+        "SELECT e.block_number, e.event_index, e.extrinsic_index, " +
+        'k.name AS event_kind, NULL::text COLLATE "C" AS hotkey, ' +
+        'NULL::text COLLATE "C" AS coldkey, ' +
+        `${WEIGHTS_NETUID} AS netuid, ${position(1)} AS uid, ` +
+        "NULL::float8 AS amount_tao, NULL::float8 AS alpha_amount, " +
+        `${TIME} AS observed_at FROM chain.events e ${BLOCK("e")} ` +
+        "JOIN chain.event_kinds k ON k.kind = e.kind " +
+        "AND k.pallet = 'SubtensorModule' AND k.name = 'WeightsSet' " +
+        `WHERE e.${where})`
+      );
+  }
+}
+
+function isLakeTable(value: string): value is ChainCoreLakeTable {
+  return (CHAIN_CORE_LAKE_TABLES as readonly string[]).includes(value);
+}
+
+const REFERENCE = /\b(chain_testnet|chain)\.([a-z_]+)\b/g;
+const CUTOFF = /\bobserved_at\s*>=\s*(\d+)/g;
+
+/**
+ * A lane statement with each lakehouse table replaced by its chain-core
+ * derived table, or null when the core cannot answer it whole: a table it
+ * does not map, a family with no window, a window that starts before the
+ * family's floor, or a history read over a family that does not start at
+ * genesis.
+ */
+export function chainCoreLakeStatement(
+  sql: string,
+  floors: Readonly<Partial<Record<ChainNetworkId, ChainCoreLakeFloors>>>,
+): string | null {
+  const cutoffs = [...sql.matchAll(CUTOFF)].map((match) => Number(match[1]));
+  let whole = true;
+  const text = sql.replace(
+    REFERENCE,
+    (reference, namespace: string, table: string) => {
+      const network = NAMESPACE_NETWORK.get(namespace);
+      if (network === undefined || !isLakeTable(table)) {
+        whole = false;
+        return reference;
+      }
+      const floor = floors[network]?.[table];
+      if (!floor) {
+        whole = false;
+        return reference;
+      }
+      const covered =
+        cutoffs.length > 0
+          ? cutoffs.every((cutoff) => cutoff >= floor.ms)
+          : table === "blocks" || floor.block === 0;
+      if (!covered) whole = false;
+      return chainCoreLakeTable(table, network);
+    },
+  );
+  return whole && text !== sql ? text : null;
+}
+
+const FLOORS_SQL =
+  "SELECT c.family, c.complete_from AS floor_block, " +
+  "chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS floor_ms " +
+  "FROM chain.coverage c JOIN chain.blocks b " +
+  "ON b.network_id = c.network_id AND b.block_number = c.complete_from " +
+  "WHERE c.network_id = ?";
+
+type FloorRow = { family: unknown; floor_block: unknown; floor_ms: unknown };
+
+const NO_FLOORS: ChainCoreLakeFloors = Object.freeze({
+  blocks: null,
+  extrinsics: null,
+  chain_events: null,
+  account_events: null,
+});
+
+/** Each lakehouse table's floor on one network; every one null when the
+ * coverage cannot be read, which refuses every statement. */
+export async function readChainCoreLakeFloors(
+  store: ChainViewsStore,
+  network: ChainNetworkId,
+): Promise<ChainCoreLakeFloors> {
+  let rows: FloorRow[];
+  try {
+    rows = await store.query<FloorRow>(FLOORS_SQL, [chainCoreNetwork(network)]);
+  } catch {
+    return NO_FLOORS;
+  }
+  const families = new Map<string, ChainCoreLakeFloor>();
+  for (const row of rows) {
+    const block = Number(row.floor_block);
+    const ms = Number(row.floor_ms);
+    if (
+      typeof row.family === "string" &&
+      Number.isSafeInteger(block) &&
+      block >= 0 &&
+      Number.isSafeInteger(ms) &&
+      ms >= 0
+    )
+      families.set(row.family, { block, ms });
+  }
+  const floor = (table: ChainCoreLakeTable): ChainCoreLakeFloor | null => {
+    let latest: ChainCoreLakeFloor | null = null;
+    for (const family of FAMILIES[table]) {
+      const value = families.get(family);
+      if (!value) return null;
+      if (!latest || value.ms > latest.ms) latest = value;
+    }
+    return latest;
+  };
+  return Object.freeze({
+    blocks: floor("blocks"),
+    extrinsics: floor("extrinsics"),
+    chain_events: floor("chain_events"),
+    account_events: floor("account_events"),
+  });
+}
+
+/** A lane's row: the lanes' reader contract (HistoricalQueryReader) hands
+ * each lane open rows, and the lane parses its own columns. */
+export type ChainCoreLakeRow = Record<string, unknown>;
+
+/** The lanes' query reader over the chain core: a refused statement is a
+ * declined read, the lanes' own null. */
+export function chainCoreProjectionReader(
+  store: ChainViewsStore,
+  floors: Readonly<Partial<Record<ChainNetworkId, ChainCoreLakeFloors>>>,
+): HistoricalQueryReader {
+  return async (_env, sql) => {
+    const statement = chainCoreLakeStatement(sql, floors);
+    if (statement === null) return null;
+    try {
+      return await store.query<ChainCoreLakeRow>(statement);
+    } catch {
+      return null;
+    }
+  };
+}
+
+/**
+ * The environment the lanes compute in when the chain core is bound: its
+ * reader, one capture time, and each network's window floors, so a lane
+ * computes only the windows the core holds whole. Null without a core, which
+ * leaves the deployment's own owner in place.
+ */
+export async function chainCoreProjectionEnv(
+  env: Env,
+  networks: readonly ChainNetworkId[],
+  now: number = Date.now(),
+): Promise<Env | null> {
+  const store = chainViewsStore(env);
+  if (!store) return null;
+  const floors: Partial<Record<ChainNetworkId, ChainCoreLakeFloors>> = {};
+  const windows: Partial<Record<ChainNetworkId, ProjectionFloors>> = {};
+  for (const network of networks) {
+    const read = await readChainCoreLakeFloors(store, network);
+    floors[network] = read;
+    windows[network] = Object.fromEntries(
+      CHAIN_CORE_LAKE_TABLES.map((table) => [table, read[table]?.ms ?? null]),
+    );
+  }
+  return projectionComputeEnv(env, {
+    query: chainCoreProjectionReader(store, floors),
+    now,
+    floors: windows,
+  });
+}
