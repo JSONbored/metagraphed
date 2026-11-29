@@ -4862,6 +4862,7 @@ async function proxyToDataApi(
     unreadableMessage,
     method = "POST",
     preserveResponse = false,
+    rateLimited = true,
   }: {
     code: string;
     notBoundMessage: string;
@@ -4874,6 +4875,8 @@ async function proxyToDataApi(
     /** The authenticated exporter serves JSON metadata and binary ranges.
      * Preserve its stream, original identity headers and no-store policy. */
     preserveResponse?: boolean;
+    /** Whether the per-IP internal-sync speed bump applies (default true). */
+    rateLimited?: boolean;
   },
 ) {
   if (request.method !== method) {
@@ -4886,8 +4889,10 @@ async function proxyToDataApi(
   if (!env.DATA_API) {
     return errorResponse(code, notBoundMessage, 503);
   }
-  const rateLimited = await internalSyncRateLimited(request, env);
-  if (rateLimited) return rateLimited;
+  if (rateLimited) {
+    const limited = await internalSyncRateLimited(request, env);
+    if (limited) return limited;
+  }
   const fetched = await fetchDataApiOrUnreachable(env, request);
   if ("unreachable" in fetched) {
     return errorResponse(code, notBoundMessage, 503);
@@ -6251,6 +6256,11 @@ async function dispatchRequest(
       code: "archive_sync_unavailable",
       notBoundMessage: "The archive tier is not bound.",
       unreadableMessage: "The archive tier returned an unreadable response.",
+      // GET names the next block, POST takes blocks: one method a path.
+      method: url.pathname.endsWith("/head") ? "GET" : "POST",
+      // Its own secret authenticates every call and the spool takes one at a
+      // time, so the per-IP speed bump would only pace the history fill.
+      rateLimited: false,
     });
   }
   if (url.pathname.startsWith("/api/v1/internal/state-snapshot-sync/")) {
