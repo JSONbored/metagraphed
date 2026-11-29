@@ -15,6 +15,11 @@
 //   delays, and the key successor lineage (Hotkey/ColdkeySuccessor and Root)
 //   (app.coldkey_swap_announcements, app.coldkey_swap_policy,
 //   app.key_successors, migration 0053).
+// - `swap`: Swap.BalancerTaoReservoir, BalancerAlphaReservoir and FeeRate,
+//   per subnet (app.swap_balancer, migration 0049), a capture series.
+// - `alpha-assets`: AlphaAssets.TotalAlphaIssuance, AlphaBurned and
+//   AlphaRecycled, per subnet (app.alpha_assets, migration 0049), a capture
+//   series.
 //
 // Item names and value shapes verified against live Finney spec 497 metadata.
 import { z } from "zod";
@@ -24,6 +29,8 @@ export const STATE_SNAPSHOT_FAMILIES = [
   "proxies",
   "alpha-dividends",
   "coldkey-swaps",
+  "swap",
+  "alpha-assets",
 ] as const;
 export type StateSnapshotFamily = (typeof STATE_SNAPSHOT_FAMILIES)[number];
 
@@ -119,9 +126,39 @@ export const ColdkeySwapsSnapshotSchema = z.strictObject({
   ),
 });
 
+export const SwapSnapshotSchema = z.strictObject({
+  family: z.literal("swap"),
+  ...Read,
+  rows: rows(
+    z.strictObject({
+      netuid,
+      tao_reservoir: u64.nullable(),
+      alpha_reservoir: u64.nullable(),
+      fee_rate: z.int().min(0).max(65_535).nullable(),
+    }),
+    1,
+  ),
+});
+
+export const AlphaAssetsSnapshotSchema = z.strictObject({
+  family: z.literal("alpha-assets"),
+  ...Read,
+  rows: rows(
+    z.strictObject({
+      netuid,
+      total_issuance: u64.nullable(),
+      burned: u64.nullable(),
+      recycled: u64.nullable(),
+    }),
+    1,
+  ),
+});
+
 export const StateSnapshotSchema = z.discriminatedUnion("family", [
   ProxiesSnapshotSchema,
   AlphaDividendsSnapshotSchema,
   ColdkeySwapsSnapshotSchema,
+  SwapSnapshotSchema,
+  AlphaAssetsSnapshotSchema,
 ]);
 export type StateSnapshot = z.infer<typeof StateSnapshotSchema>;

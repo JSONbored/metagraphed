@@ -337,6 +337,43 @@ describe("the PostgreSQL state snapshot store", () => {
     assert.ok(texts.includes("DELETE FROM app.key_successors"));
   });
 
+  test("a capture-series family appends its pass and prunes past its retention", async () => {
+    const run = runtime(READ.captured_at - 1);
+    const swap = {
+      family: "swap",
+      ...READ,
+      rows: [
+        {
+          netuid: 7,
+          tao_reservoir: "1000",
+          alpha_reservoir: "2000",
+          fee_rate: 33,
+        },
+      ],
+    };
+    const receipt = await createPgStateSnapshotStore(run).replace(
+      StateSnapshotSchema.parse(swap),
+    );
+    assert.deepEqual(receipt.rows, { swap_balancer: 1 });
+    const texts = run.statements.map(([text]) => text);
+    assert.ok(!texts.includes("DELETE FROM app.swap_balancer"));
+    const inserted = run.statements.find(([text]) =>
+      text.startsWith("INSERT INTO app.swap_balancer"),
+    )!;
+    assert.match(inserted[0], /ON CONFLICT DO NOTHING$/);
+    const pruned = run.statements.find(([text]) =>
+      text.startsWith("DELETE FROM app.swap_balancer WHERE captured_at < ?"),
+    )!;
+    assert.equal(pruned[1][0], READ.captured_at - 30 * 86_400_000);
+    assert.ok(
+      StateSnapshotSchema.safeParse({
+        family: "alpha-assets",
+        ...READ,
+        rows: [{ netuid: 7, total_issuance: "5", burned: "1", recycled: null }],
+      }).success,
+    );
+  });
+
   test("a read older than the one held is refused, writing nothing", async () => {
     const run = runtime(READ.captured_at + 1);
     await assert.rejects(
