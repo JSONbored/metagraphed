@@ -58,7 +58,9 @@ import { rateLimiterBinding } from "../tiered-rate-limit.ts";
 // USAGE_EVENT_DISTINCT_ID fallback every anonymous surface is stuck with --
 // this is real per-caller identity, not proxy volume/failover analytics, so
 // it's a deliberate second, PostHog-side event alongside (not a replacement
-// for) the proxy-usage data point recorded below.
+// for) the proxy-usage data point recorded below. A key that names no serving
+// account records under that shared fallback, never as an `account:null`
+// person every such key would be.
 function recordFullnodeRpcUsage(
   env: Env,
   ctx: EdgeCacheCtx | undefined,
@@ -66,7 +68,7 @@ function recordFullnodeRpcUsage(
     ok: boolean;
     durationMs: number;
     errorCode?: string;
-    accountId: string;
+    accountId: string | null;
   },
 ) {
   try {
@@ -81,7 +83,9 @@ function recordFullnodeRpcUsage(
         durationMs: event.durationMs,
         ...(event.errorCode ? { errorCode: event.errorCode } : {}),
       },
-      { distinctId: `account:${event.accountId}` },
+      event.accountId === null
+        ? {}
+        : { distinctId: `account:${event.accountId}` },
     );
     if (typeof ctx?.waitUntil === "function") {
       ctx.waitUntil(pending);
@@ -271,7 +275,7 @@ export async function handleFullnodeRpcProxyRequest(
     ok: response.status < 500,
     durationMs,
     errorCode: response.headers.get("x-metagraph-error-code") ?? undefined,
-    accountId: String(auth.accountId),
+    accountId: servingAccountOf(auth),
   });
   // #9228: this gate is the OTHER proxy entry point, and it has never had
   // volume/failover/latency telemetry of its own -- the PostHog event above
@@ -312,10 +316,41 @@ export async function handleFullnodeRpcProxyRequest(
   return response;
 }
 
+/** The serving account a validated key names, or null: an identity-plane key
+ * names none, nor does an Unkey key minted without an identity. */
+function servingAccountOf(auth: { accountId: unknown }): string | null {
+  return auth.accountId == null || auth.accountId === ""
+    ? null
+    : String(auth.accountId);
+}
+
+/**
+ * The bucket a validated key draws from: the serving account it names, else
+ * the plane account that owns it, else its caller's address. Keyed by
+ * `auth.accountId` alone, every key naming no serving account drew from the
+ * one bucket `fullnode-rpc:null`, so a single holder could spend every such
+ * holder's ceiling. A serving account keeps its historical key, so no window
+ * already open resets.
+ */
+function fullnodeRateLimitKey(
+  request: Request,
+  auth: { accountId: unknown; planeAccountId?: string },
+): string {
+  const account = servingAccountOf(auth);
+  if (account !== null) return `fullnode-rpc:${account}`;
+  if (auth.planeAccountId) return `fullnode-rpc:plane:${auth.planeAccountId}`;
+  return `fullnode-rpc:ip:${resolveClientIp(request)}`;
+}
+
 async function runAuthenticatedFullnodeRpc(
   request: Request,
   env: Env,
-  auth: { ok: true; tier: unknown; accountId: unknown },
+  auth: {
+    ok: true;
+    tier: unknown;
+    accountId: unknown;
+    planeAccountId?: string;
+  },
 ): Promise<Response> {
   // auth.tier is `unknown` (validateApiKey's success-shape tier comes straight
   // from Unkey's own untyped JSON response) -- rateLimitPolicyForTier's own
@@ -325,7 +360,7 @@ async function runAuthenticatedFullnodeRpc(
   const rateLimiter = rateLimiterBinding(env, rateLimitPolicy.envVar);
   if (rateLimiter?.limit) {
     const { success } = await rateLimiter.limit({
-      key: `fullnode-rpc:${auth.accountId}`,
+      key: fullnodeRateLimitKey(request, auth),
     });
     if (!success) {
       return errorResponse(

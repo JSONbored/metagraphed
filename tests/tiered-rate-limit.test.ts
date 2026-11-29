@@ -1966,6 +1966,53 @@ describe("applyTieredRateLimit — limiter key shapes", () => {
     assert.deepEqual(calls, [{ key: "test:free:ip:203.0.113.9" }]);
   });
 
+  test("a plane key draws from its plane account's bucket, wherever it calls from", async () => {
+    // It names no serving account, so it carries no `accountId` (every
+    // consumer reads that as an rpc_accounts id), but its plane account is as
+    // stable, and a holder rotating addresses must not multiply its ceiling.
+    const plane = "4d1f7b0e-8f3a-4c2d-9b1e-1a2b3c4d5e6f";
+    const calls: unknown[] = [];
+    const env = {
+      METAGRAPH_CONTROL: createFakeKv(),
+      API_KEY_LOOKUP_INTERNAL_TOKEN: "test-lookup-token",
+      DATA_API: {
+        fetch: async () =>
+          Response.json({
+            valid: true,
+            code: "VALID",
+            tier: null,
+            accountId: null,
+            planeAccountId: plane,
+            plane: true,
+          }),
+      },
+      TEST_KEYED_LIMITER: {
+        limit: async (args: unknown) => {
+          calls.push(args);
+          return { success: true };
+        },
+      },
+    } as unknown as Env;
+    for (const ip of ["203.0.113.9", "198.51.100.7"]) {
+      const result = await applyTieredRateLimit(
+        new Request("https://api.metagraph.sh/x", {
+          headers: {
+            authorization: `Bearer ${VALID_KEY}`,
+            "cf-connecting-ip": ip,
+          },
+        }),
+        env,
+        CONFIG,
+      );
+      assert.equal(result.allowed, true);
+      assert.equal(result.accountId, null);
+    }
+    assert.deepEqual(calls, [
+      { key: `test:keyed:plane:${plane}` },
+      { key: `test:keyed:plane:${plane}` },
+    ]);
+  });
+
   test("an anonymous caller reports rpc rather than leaving the kind unsaid", async () => {
     // `accountId: null` already carries the absence; a consumer must never
     // have to distinguish "anonymous" from "we forgot to say".

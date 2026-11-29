@@ -415,11 +415,17 @@ describe("data-api's bundle boundary", () => {
     // routes that read it in workers/data-api.ts (+6,358), the plane's
     // verification path in src/unkey-client.ts (+662) and its header in
     // src/api-key-validation.ts (+456). Same 2,512 bytes of margin.
+    // A plane key draws from its plane account's bucket: +1,447 source bytes,
+    // for 5,039,186 -- the plane account carried through verification in
+    // src/api-key-validation.ts (+513), its UUID check in src/identity-plane.ts
+    // (+357), the plane bucket in workers/tiered-rate-limit.ts (+372) and the
+    // verify answer naming it in workers/data-api.ts (+205). The fullnode gate
+    // that keys by it stays outside the graph. Same 2,512 bytes of margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_040_251,
+      firstParty < 5_041_698,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

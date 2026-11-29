@@ -5,6 +5,7 @@ import { mockEnv, type AnyFn } from "./row-type.ts";
 
 const RAW_KEY = "mg_aVeryOpaqueUnkeyGeneratedSuffixHere";
 const OTHER_RAW_KEY = "mg_aDifferentOpaqueUnkeyGeneratedSuffix";
+const PLANE_ACCOUNT = "4d1f7b0e-8f3a-4c2d-9b1e-1a2b3c4d5e6f";
 
 function createFakeKv() {
   const store = new Map<string, string>();
@@ -193,7 +194,7 @@ describe("validateApiKey", () => {
     assert.equal(kv._store.size, 1);
   });
 
-  test("a key the identity plane verified is valid with no account, and never cached as a positive", async () => {
+  test("a key the identity plane verified names its plane account and no serving account, and is never cached as a positive", async () => {
     const kv = createFakeKv();
     let verifyCalls = 0;
     const env = {
@@ -207,6 +208,7 @@ describe("validateApiKey", () => {
             code: "VALID",
             tier: null,
             accountId: null,
+            planeAccountId: PLANE_ACCOUNT,
             plane: true,
           }),
           { status: 200 },
@@ -217,12 +219,69 @@ describe("validateApiKey", () => {
       ok: true,
       tier: null,
       accountId: null,
+      planeAccountId: PLANE_ACCOUNT,
     });
-    // Each request asks the plane again, so a revoke refuses the next one.
+    // Each request asks the plane again, so a revoke, or a disabled plane
+    // account, refuses the next one.
     await validateApiKey(mockEnv(env), RAW_KEY);
     assert.equal(verifyCalls, 2);
     assert.equal(kv._store.size, 0);
     assert.equal(env.DATA_API.stateRequests.length, 0);
+  });
+
+  test("a plane account that is not a plane account id is dropped, and only the plane names one", async () => {
+    // A limiter key is built from this value, so nothing but the UUID the
+    // plane reads as `account_id::text` passes; the caller falls back to its
+    // address instead.
+    for (const planeAccountId of [
+      null,
+      42,
+      "null",
+      "acct",
+      PLANE_ACCOUNT.toUpperCase(),
+      `${PLANE_ACCOUNT}:x`,
+    ]) {
+      const env = {
+        METAGRAPH_CONTROL: createFakeKv(),
+        API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
+        DATA_API: fakeDataApi(async () =>
+          Response.json({
+            valid: true,
+            code: "VALID",
+            tier: null,
+            accountId: null,
+            planeAccountId,
+            plane: true,
+          }),
+        ),
+      };
+      assert.deepEqual(
+        await validateApiKey(mockEnv(env), RAW_KEY),
+        { ok: true, tier: null, accountId: null },
+        String(planeAccountId),
+      );
+    }
+    // A provider-verified key never carries one, whatever its answer says.
+    const unkey = {
+      METAGRAPH_CONTROL: createFakeKv(),
+      API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
+      DATA_API: fakeDataApi(async () =>
+        Response.json({
+          keyId: "key_fixture",
+          managed: true,
+          valid: true,
+          code: "VALID",
+          tier: "free",
+          accountId: "3",
+          planeAccountId: PLANE_ACCOUNT,
+        }),
+      ),
+    };
+    assert.deepEqual(await validateApiKey(mockEnv(unkey), RAW_KEY), {
+      ok: true,
+      tier: "free",
+      accountId: "3",
+    });
   });
 
   test("reuses provider verification while checking current key state on a repeat lookup", async () => {
