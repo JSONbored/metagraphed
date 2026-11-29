@@ -626,6 +626,14 @@ export async function handleGithubOAuthCallback(
     scope: authRequest.scope,
     metadata: { githubLogin },
     props: { githubUserId, githubLogin, accountId: account.id },
+    // The provider's default revokes every grant this account holds for this
+    // client on each new sign-in. One client registration is often shared by
+    // several token holders (sessions or installs of one app), so a sign-in in
+    // one of them broke every other, which then refreshed into
+    // "Grant not found". Each grant keeps its own lifetime instead: the
+    // provider's refresh-token TTL (30 days from sign-in) still ends it, and
+    // the token endpoint still revokes one on request.
+    revokeExistingGrants: false,
   });
   return Response.redirect(redirectTo, 302);
 }
