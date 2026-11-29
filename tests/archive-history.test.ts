@@ -1,0 +1,517 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, test } from "vitest";
+import { parseChainDetailSync } from "../src/chain-detail-sync-payload.ts";
+import {
+  ArchiveOrderError,
+  ArchivePartitionBuilder,
+  archiveBlockRows,
+  archiveEtag,
+  archiveSelectionObject,
+  archiveSelectionPlan,
+  buildArchiveGeneration,
+  newArchivePartition,
+  partitionGenerationInputs,
+  type ArchiveSegment,
+} from "../src/archive-history-sealer.ts";
+import { ArchiveSpool } from "../src/archive-history-spool.ts";
+import {
+  historyOriginBucket,
+  withHistoryOrigin,
+} from "../src/archive-history-origin.ts";
+import {
+  handleArchiveSync,
+  withHeaderFields,
+} from "../src/archive-history-sync.ts";
+import {
+  readSelectedHistoryBlock,
+  readSelectedHistoryHash,
+} from "../src/indexed-history-store.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
+
+const T0 = 1_700_000_000_000;
+const hex = (n: number, salt: string) =>
+  `0x${Buffer.from(`${salt}:${n}`).toString("hex").padEnd(64, "0").slice(0, 64)}`;
+
+/** A producer payload block: two extrinsics, a WeightsSet and a transfer. */
+function payloadBlock(n: number) {
+  const observed_at = T0 + n * 12_000;
+  return {
+    block_number: n,
+    block_hash: hex(n, "b"),
+    parent_hash: n > 0 ? hex(n - 1, "b") : null,
+    author: "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+    observed_at,
+    spec_version: 200,
+    extrinsics: [0, 1].map((i) => ({
+      block_number: n,
+      extrinsic_index: i,
+      extrinsic_hash: hex(n * 10 + i, "x"),
+      signer: i ? "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9" : null,
+      call_module: i ? "SubtensorModule" : "Timestamp",
+      call_function: i ? "set_weights" : "set",
+      success: true,
+      fee_tao: i ? "0.000125" : null,
+      tip_tao: null,
+      call_args: JSON.stringify({ i }),
+      observed_at,
+    })),
+    chain_events: [
+      {
+        block_number: n,
+        event_index: 0,
+        pallet: "SubtensorModule",
+        method: "WeightsSet",
+        args: JSON.stringify([[7], 12]),
+        phase: "ApplyExtrinsic",
+        extrinsic_index: 1,
+        observed_at,
+      },
+      {
+        block_number: n,
+        event_index: 1,
+        pallet: "System",
+        method: "ExtrinsicSuccess",
+        args: null,
+        phase: "ApplyExtrinsic",
+        extrinsic_index: 1,
+        observed_at,
+      },
+    ],
+    account_events: [
+      {
+        block_number: n,
+        event_index: 2,
+        extrinsic_index: 1,
+        event_kind: "StakeAdded",
+        hotkey: "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+        coldkey: "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9",
+        netuid: 7,
+        uid: null,
+        amount_tao: "1.5",
+        alpha_amount: null,
+        observed_at,
+      },
+    ],
+  };
+}
+
+function blocks(from: number, to: number) {
+  const body = {
+    blocks: Array.from({ length: to - from + 1 }, (_, i) =>
+      payloadBlock(from + i),
+    ),
+  };
+  const parsed = parseChainDetailSync(body, T0);
+  assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
+  withHeaderFields(parsed.rows.blockRows, body);
+  return archiveBlockRows(parsed.rows);
+}
+
+/** An in-memory object store with R2's get: ranges and ETag conditions. */
+function memoryBucket() {
+  const objects = new Map<string, Uint8Array>();
+  return {
+    objects,
+    put(key: string, bytes: Uint8Array) {
+      objects.set(key, bytes);
+    },
+    async get(
+      key: string,
+      options: {
+        range?: { offset: number; length: number };
+        onlyIf?: { etagMatches?: string };
+      } = {},
+    ) {
+      const bytes = objects.get(key);
+      if (!bytes) return null;
+      const etag = archiveEtag(bytes);
+      if (options.onlyIf?.etagMatches && options.onlyIf.etagMatches !== etag)
+        return { key, etag, size: bytes.byteLength };
+      const slice = options.range
+        ? bytes.slice(
+            options.range.offset,
+            options.range.offset + options.range.length,
+          )
+        : bytes.slice();
+      return {
+        key,
+        etag,
+        size: bytes.byteLength,
+        range: options.range
+          ? { offset: options.range.offset, length: slice.byteLength }
+          : undefined,
+        body: new Response(slice).body,
+        async arrayBuffer() {
+          return slice.buffer;
+        },
+        async json() {
+          return JSON.parse(new TextDecoder().decode(slice));
+        },
+      };
+    },
+  };
+}
+
+/** The deployment's uploader: every READY set, in order, verified, DONE. */
+async function upload(dir: string, bucket: ReturnType<typeof memoryBucket>) {
+  const outbox = join(dir, "outbox");
+  const names = await readdir(outbox).then(
+    (all) => all.filter((n) => !n.startsWith(".")).sort(),
+    () => [] as string[],
+  );
+  for (const name of names) {
+    const done = join(outbox, name, "DONE");
+    if (
+      await readFile(done).then(
+        () => true,
+        () => false,
+      )
+    )
+      continue;
+    const set = JSON.parse(
+      await readFile(join(outbox, name, "set.json"), "utf8"),
+    );
+    for (const object of set.objects) {
+      const bytes = new Uint8Array(
+        await readFile(join(outbox, name, object.file)),
+      );
+      assert.equal(archiveEtag(bytes), object.md5, object.key);
+      assert.equal(bytes.byteLength, object.bytes, object.key);
+      bucket.put(object.key, bytes);
+    }
+    await writeFile(done, "");
+  }
+}
+
+afterEach(() => resetModuleState());
+
+describe("the archive sealer", () => {
+  test("a sealed partition answers every table by block and by hash through the readers", async () => {
+    const state = newArchivePartition("mainnet", 0, 8);
+    const builder = new ArchivePartitionBuilder(state);
+    const bucket = memoryBucket();
+    const hashes: Record<string, Uint8Array[]> = { blocks: [], extrinsics: [] };
+    // Two checkpoints, so parts and file rows are cut mid-partition.
+    builder.accept(blocks(0, 4));
+    for (const step of [await builder.checkpoint()]) {
+      step.objects.forEach((o) => bucket.put(o.key, o.bytes));
+      for (const [t, r] of Object.entries(step.hashes)) hashes[t].push(r!);
+    }
+    builder.accept(blocks(5, 7));
+    assert.ok(builder.complete);
+    const second = await builder.checkpoint();
+    second.objects.forEach((o) => bucket.put(o.key, o.bytes));
+    for (const [t, r] of Object.entries(second.hashes)) hashes[t].push(r!);
+
+    for (const table of [
+      "blocks",
+      "extrinsics",
+      "chain_events",
+      "account_events",
+    ] as const) {
+      const records = hashes[table]
+        ? Buffer.concat(hashes[table].map((r) => Buffer.from(r)))
+        : undefined;
+      const generation = buildArchiveGeneration(
+        partitionGenerationInputs(
+          state,
+          table,
+          records ? new Uint8Array(records) : undefined,
+        ),
+      );
+      generation.objects.forEach((o) => bucket.put(o.key, o.bytes));
+      const selection = archiveSelectionObject({
+        version: 2,
+        network: "mainnet",
+        table,
+        segments: [{ ...generation.segment, rows: state.tables[table].rows }],
+      });
+      bucket.put(selection.key, selection.bytes);
+    }
+    const env = { METAGRAPH_ARCHIVE: bucket };
+
+    const block = await readSelectedHistoryBlock(env, "blocks", 6);
+    assert.equal(block?.length, 1);
+    assert.equal(block![0].block_hash, hex(6, "b"));
+    assert.equal(block![0].event_count, 2);
+    assert.equal(block![0].parent_hash, hex(5, "b"));
+    assert.equal(
+      block![0].author,
+      "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+    );
+    assert.equal(block![0].observed_at, T0 + 6 * 12_000);
+
+    const extrinsics = await readSelectedHistoryBlock(env, "extrinsics", 3);
+    assert.deepEqual(
+      extrinsics!.map((r) => [
+        r.extrinsic_index,
+        r.call_function,
+        r.fee_tao,
+        r.success,
+      ]),
+      [
+        [0, "set", null, true],
+        [1, "set_weights", 0.000125, true],
+      ],
+    );
+    const events = await readSelectedHistoryBlock(env, "chain_events", 7);
+    assert.deepEqual(
+      events!.map((r) => r.method),
+      ["WeightsSet", "ExtrinsicSuccess"],
+    );
+    // The WeightsSet event is also an account event, as the chain core's view derives it.
+    const account = await readSelectedHistoryBlock(env, "account_events", 0);
+    assert.deepEqual(
+      account!.map((r) => [
+        r.event_index,
+        r.event_kind,
+        r.netuid,
+        r.uid,
+        r.amount_tao,
+      ]),
+      [
+        [0, "WeightsSet", 7, 12, null],
+        [2, "StakeAdded", 7, null, 1.5],
+      ],
+    );
+
+    const byHash = await readSelectedHistoryHash(
+      env,
+      "extrinsics",
+      hex(51, "x"),
+    );
+    assert.equal((byHash as Record<string, unknown>).block_number, 5);
+    const blockByHash = await readSelectedHistoryHash(
+      env,
+      "blocks",
+      hex(2, "b"),
+    );
+    assert.equal((blockByHash as Record<string, unknown>).block_number, 2);
+    // Outside the selection is unselected, never an empty answer.
+    assert.equal(await readSelectedHistoryBlock(env, "blocks", 9), undefined);
+  });
+
+  test("blocks must arrive contiguous and inside the partition", () => {
+    const builder = new ArchivePartitionBuilder(
+      newArchivePartition("mainnet", 1, 8),
+    );
+    assert.throws(() => builder.accept(blocks(9, 9)), ArchiveOrderError);
+    builder.accept(blocks(8, 9));
+    assert.throws(() => builder.accept(blocks(11, 11)), /continue at #10/);
+    assert.throws(() => builder.accept(blocks(10, 16)), ArchiveOrderError);
+  });
+
+  test("a fifth segment merges the adjacent pair with the fewest rows", () => {
+    const segment = (first: number, last: number, rows: number) =>
+      ({ firstBlock: first, lastBlock: last, rows }) as ArchiveSegment & {
+        rows: number;
+      };
+    const current = {
+      version: 2 as const,
+      network: "mainnet" as const,
+      table: "blocks" as const,
+      segments: [
+        segment(10, 19, 50),
+        segment(20, 29, 5),
+        segment(30, 39, 6),
+        segment(40, 49, 90),
+      ],
+    };
+    const plan = archiveSelectionPlan(current, segment(0, 9, 40));
+    assert.deepEqual(
+      plan.segments.map((s) => s.firstBlock),
+      [0, 10, 20, 30, 40],
+    );
+    assert.equal(plan.merge, 2);
+    assert.throws(
+      () => archiveSelectionPlan(current, segment(0, 8, 1)),
+      /contiguously/,
+    );
+  });
+});
+
+describe("the archive spool", () => {
+  let dir: string;
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  test("fills newest first, seals each partition, merges at five and stays readable", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
+    const bucket = memoryBucket();
+    const spool = new ArchiveSpool({
+      dir,
+      network: "mainnet",
+      throughBlock: 39,
+      partitionBlocks: 8,
+      origin: bucket,
+    });
+    for (let partition = 4; partition >= 0; partition--) {
+      const head = await spool.head();
+      assert.equal(head.partition, partition);
+      assert.equal(head.next, partition * 8);
+      await spool.accept(partition, blocks(partition * 8, partition * 8 + 7));
+      await upload(dir, bucket);
+      // Each table's selection waits for its seal set, then publishes.
+      await spool.advance();
+      await upload(dir, bucket);
+      await spool.advance();
+      await upload(dir, bucket);
+    }
+    const head = await spool.head();
+    assert.equal(head.done, true);
+    assert.equal(head.pendingSelections, 0);
+    const selection = JSON.parse(
+      new TextDecoder().decode(
+        bucket.objects.get(
+          "metagraph/indexed-history/v1/mainnet/extrinsics/current.json",
+        )!,
+      ),
+    );
+    assert.equal(selection.segments.length, 4);
+    assert.equal(selection.segments[0].firstBlock, 0);
+    assert.equal(selection.segments.at(-1).lastBlock, 39);
+    const env = { METAGRAPH_ARCHIVE: bucket };
+    for (const n of [0, 9, 17, 25, 39]) {
+      const rows = await readSelectedHistoryBlock(env, "extrinsics", n);
+      assert.equal(rows?.length, 2, `block ${n}`);
+      const found = await readSelectedHistoryHash(
+        env,
+        "extrinsics",
+        hex(n * 10 + 1, "x"),
+      );
+      assert.equal((found as Record<string, unknown>).block_number, n);
+    }
+  });
+
+  test("a restart resumes at the last checkpoint and drops what came after it", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
+    const bucket = memoryBucket();
+    const config = {
+      dir,
+      network: "mainnet" as const,
+      throughBlock: 7,
+      partitionBlocks: 8,
+      origin: bucket,
+    };
+    const first = new ArchiveSpool(config);
+    await first.accept(0, blocks(0, 3));
+    // Nothing reached a checkpoint, so a new process asks for block 0 again.
+    const second = new ArchiveSpool(config);
+    assert.equal((await second.head()).next, 0);
+    await assert.rejects(second.accept(0, blocks(4, 7)), ArchiveOrderError);
+    await second.accept(0, blocks(0, 7));
+    assert.equal((await second.head()).done, true);
+  });
+});
+
+describe("the history origin", () => {
+  test("serves ranges with their ETag and refuses a changed object", async () => {
+    const body = Buffer.from("0123456789abcdef");
+    const etag = archiveEtag(body);
+    const seen: (string | undefined)[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers.host);
+      if (req.url !== "/metagraph/indexed-history/v1/x/a.bin") {
+        res.writeHead(404).end();
+        return;
+      }
+      if (req.headers["if-match"] && req.headers["if-match"] !== `"${etag}"`) {
+        res.writeHead(412, { etag: `"${etag}"` }).end();
+        return;
+      }
+      const match = /bytes=(\d+)-(\d+)/.exec(req.headers.range ?? "");
+      if (match) {
+        const [start, end] = [Number(match[1]), Number(match[2])];
+        res.writeHead(206, {
+          etag: `"${etag}"`,
+          "content-range": `bytes ${start}-${end}/${body.length}`,
+        });
+        res.end(body.subarray(start, end + 1));
+        return;
+      }
+      res.writeHead(200, { etag: `"${etag}"`, "content-length": body.length });
+      res.end(body);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const port = (server.address() as { port: number }).port;
+    try {
+      const origin = historyOriginBucket({
+        origin: `http://127.0.0.1:${port}`,
+        host: "metagraphed-archive.web.garage",
+      });
+      const ranged = (await origin.get("metagraph/indexed-history/v1/x/a.bin", {
+        range: { offset: 4, length: 6 },
+        onlyIf: { etagMatches: etag },
+      })) as {
+        etag: string;
+        size: number;
+        range: unknown;
+        arrayBuffer(): Promise<ArrayBuffer>;
+      };
+      assert.equal(ranged.etag, etag);
+      assert.equal(ranged.size, 16);
+      assert.deepEqual(ranged.range, { offset: 4, length: 6 });
+      assert.equal(
+        Buffer.from(await ranged.arrayBuffer()).toString(),
+        "456789",
+      );
+      const changed = await origin.get("metagraph/indexed-history/v1/x/a.bin", {
+        onlyIf: { etagMatches: "0".repeat(32) },
+      });
+      assert.ok(changed && !("body" in changed));
+      assert.equal(
+        await origin.get("metagraph/indexed-history/v1/x/missing"),
+        null,
+      );
+      assert.ok(
+        seen.every((host) => host === "metagraphed-archive.web.garage"),
+      );
+
+      // Only indexed history routes to the origin.
+      const base = { get: async (key: string) => ({ base: key }) };
+      const routed = withHistoryOrigin(base, origin);
+      assert.deepEqual(await routed.get("archive-object/v1/other"), {
+        base: "archive-object/v1/other",
+      });
+      assert.equal(
+        await routed.get("metagraph/indexed-history/v1/x/missing"),
+        null,
+      );
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("POST /api/v1/internal/archive-sync/blocks", () => {
+  test("is unprovisioned without its settings and refuses a wrong token", async () => {
+    const request = (token: string) =>
+      new Request(
+        "https://api.metagraph.sh/api/v1/internal/archive-sync/head",
+        {
+          headers: { "x-archive-sync-token": token },
+        },
+      );
+    assert.equal(
+      (await handleArchiveSync(request("s"), {}, "head")).status,
+      503,
+    );
+    const env = {
+      ARCHIVE_SYNC_SECRET: "s".repeat(64),
+      ARCHIVE_SPOOL_DIR: join(tmpdir(), "archive-sync-unused"),
+      ARCHIVE_HISTORY_ORIGIN: "http://127.0.0.1:9",
+      ARCHIVE_THROUGH_BLOCK: "50399",
+    };
+    assert.equal(
+      (await handleArchiveSync(request("t".repeat(64)), env, "head")).status,
+      401,
+    );
+  });
+});

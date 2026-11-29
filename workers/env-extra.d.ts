@@ -232,6 +232,15 @@ interface RuntimeSecretEnv {
   /** Authentication for the producer's state-family snapshots
    * (src/state-snapshot-sync.ts); the route is unprovisioned without it. */
   STATE_SNAPSHOT_SYNC_SECRET?: string;
+  /** The archive tier's producer route (src/archive-history-sync.ts):
+   * unprovisioned unless all four are set. */
+  ARCHIVE_SYNC_SECRET?: string;
+  ARCHIVE_SPOOL_DIR?: string;
+  ARCHIVE_THROUGH_BLOCK?: string;
+  /** The indexed history's read origin (src/archive-history-origin.ts) and the
+   * Host it routes the bucket by. */
+  ARCHIVE_HISTORY_ORIGIN?: string;
+  ARCHIVE_HISTORY_HOST?: string;
   /** The native state-family writer (src/pg-state-snapshot.ts). */
   STATE_SNAPSHOT_STORE?: unknown;
   /** Separate credential and database for retained block source ingestion. */

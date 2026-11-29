@@ -169,3 +169,37 @@ use.
    accounts.
 5. The backfill to genesis, with its backpressure.
 6. State history from the archive node, family by family.
+
+## Amendment, 2026-11-29: what the first build does differently
+
+Building the archive tier exposed four constraints the decision above did not
+know about. The format and the readers are unchanged; how objects get there
+changed.
+
+1. **History does not pass through PostgreSQL.** Backfilling every block into
+   the hot tier and then sealing it writes each block's ~85 KB to the WAL, and
+   the WAL is archived as backups. For all of history that is hundreds of GB of
+   churn through a backup store sized for the database itself. The producer
+   instead posts old partitions straight to the archive route
+   (`/api/v1/internal/archive-sync/{head,blocks}`), newest partition first and
+   ascending within one. The application cuts them into parts at block-boundary
+   checkpoints (`src/archive-history-spool.ts`) and seals each partition into its
+   four generations (`src/archive-history-sealer.ts`). The hot tier keeps its
+   window, filled by the existing backfill, and seals from PostgreSQL only as the
+   window moves.
+2. **The application holds no object-store credential.** Every object leaves
+   through a spool directory as an ordered set (`set.json`, then `READY`). The
+   deployment's uploader publishes each set in order, verifies each object's
+   MD5 and writes `DONE`. Reads of published history go through the store's
+   credential-free HTTP origin (`src/archive-history-origin.ts`), and only
+   `metagraph/indexed-history/` keys route there.
+3. **The manifest is the selection the readers already read.** Each table's
+   `current.json` and its generations' manifests are the record of what is
+   archived, so no `ops.cold_segments` table or migration is needed. Selections
+   publish after their generations, behind the uploader's `DONE`. A fifth
+   segment merges the adjacent pair with the fewest rows by rewriting only their
+   indexes; parts are never rewritten, and the hash index merges one prefix at a
+   time.
+4. **Parts are written with `hyparquet-writer`.** The readers bound row groups
+   at 512 rows, and DuckDB's writer cannot cut a row group below one 2,048-row
+   vector.
