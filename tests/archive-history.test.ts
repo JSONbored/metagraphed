@@ -31,6 +31,7 @@ import {
   readSelectedHistoryHash,
 } from "../src/indexed-history-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
+import { handleRequest } from "../workers/api.ts";
 
 const T0 = 1_700_000_000_000;
 const hex = (n: number, salt: string) =>
@@ -513,5 +514,48 @@ describe("POST /api/v1/internal/archive-sync/blocks", () => {
       (await handleArchiveSync(request("t".repeat(64)), env, "head")).status,
       401,
     );
+  });
+});
+
+describe("the api's archive-sync proxy", () => {
+  test("forwards GET head and POST blocks to the data role, outside the per-IP speed bump", async () => {
+    const seen: string[] = [];
+    let limiterCalls = 0;
+    const env = {
+      DATA_API: {
+        fetch(req: Request) {
+          seen.push(`${req.method} ${new URL(req.url).pathname}`);
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+      },
+      INTERNAL_SYNC_RATE_LIMITER: {
+        limit: async () => {
+          limiterCalls += 1;
+          return { success: false };
+        },
+      },
+    } as unknown as Env;
+    const base = "https://api.metagraph.sh/api/v1/internal/archive-sync";
+    const head = await handleRequest(new Request(`${base}/head`), env, {});
+    assert.equal(head.status, 200);
+    const blocks = await handleRequest(
+      new Request(`${base}/blocks`, { method: "POST", body: "{}" }),
+      env,
+      {},
+    );
+    assert.equal(blocks.status, 200);
+    assert.deepEqual(seen, [
+      "GET /api/v1/internal/archive-sync/head",
+      "POST /api/v1/internal/archive-sync/blocks",
+    ]);
+    assert.equal(limiterCalls, 0);
+    // One method a path: a POST to head never reaches the data role.
+    const wrong = await handleRequest(
+      new Request(`${base}/head`, { method: "POST", body: "{}" }),
+      env,
+      {},
+    );
+    assert.equal(wrong.status, 405);
+    assert.equal(seen.length, 2);
   });
 });
