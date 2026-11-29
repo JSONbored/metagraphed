@@ -179,6 +179,43 @@ Landed after it:
   `MCP_SURFACE_CREDENTIAL_SECRET` worker secret; without it the store refuses
   every operation rather than degrading to plaintext, and
   `call_subnet_surface` keeps working with an in-band `credential`.
+- The OAuth 2.0 client-credentials grant for machine callers —
+  `src/oauth-client-credentials.ts`. Every other authenticated path is a
+  person (GitHub sign-in or a wallet-minted `mg_` key), so automation had to
+  borrow a person's credential and was attributed to them. A deployment
+  declares confidential clients in two secrets:
+  - `MCP_OAUTH_CLIENTS`, a JSON array of
+    `{ "client_id", "secret_sha256", "write_tools"? }`. Generate each client
+    secret with `openssl rand -hex 32` and store only its digest
+    (`printf %s "$SECRET" | shasum -a 256 | cut -d' ' -f1`).
+  - `MCP_OAUTH_TOKEN_SECRET`, at least 32 random characters, which signs the
+    tokens. Without it the grant is not offered, and the native runtime
+    refuses a declaration that lacks it, or is malformed, at start.
+
+  How it behaves:
+  - `POST /oauth/token` with `grant_type=client_credentials`
+    (`client_secret_basic` or `client_secret_post`) returns a one-hour bearer
+    token and no refresh token. The digest is compared in constant time.
+  - The token carries `mcp:read` — every `readOnlyHint` tool, plus resource
+    reads, subscriptions, completions, prompts and the event stream — and one
+    `mcp:tool:<name>` per write tool the declaration names. Anything else is a
+    403 `insufficient_scope`. The credential-store tools stay a person's.
+  - It identifies the client and never a person: no GitHub login or account
+    id on `ctx.props`, its own `oauth-client:<id>` rate-limit bucket on the
+    keyed ceiling, `$mcp_auth_tier` `oauth-client`, distinct id
+    `oauth-client:<id>`, and an `mcp_oauth_client_request` log line naming
+    the client and tools for each MCP POST. Like every request log, it is
+    off when `METAGRAPH_DISABLE_REQUEST_LOGS` is set.
+  - Tokens are stateless and bound to the issuing origin. They are signed
+    with the token secret, salted with the client's digest, so the
+    declaration alone mints nothing. They are re-checked against the current
+    declaration on every request, so removing a client, rotating its secret
+    or withdrawing a write tool takes effect immediately.
+  - Dynamic registration refuses a client that asks for `client_credentials`
+    without the authorization-code flow, and no registered client can obtain
+    the grant. The authorization server metadata lists it only while clients
+    are declared. The person-facing flows and their `profile` scope are
+    unchanged.
 
 Deliberately not in scope, tracked separately:
 

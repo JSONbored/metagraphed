@@ -71,6 +71,15 @@ interface RuntimeSecretEnv {
    * scheduled sweeps. Absent on a deployment that has not provisioned it, in
    * which case no probe marker is ever honoured -- see mcpProbeName. */
   MCP_PROBE_TOKEN?: string;
+  /** Confidential clients for the OAuth client-credentials grant on /mcp
+   * (src/oauth-client-credentials.ts): a JSON array of
+   * `{client_id, secret_sha256, write_tools?}`. Holds secret digests, so it is
+   * set as a secret. Absent means the grant is not offered. */
+  MCP_OAUTH_CLIENTS?: string;
+  /** Signs client-credentials access tokens (at least 32 random characters).
+   * Required whenever MCP_OAUTH_CLIENTS declares a client; without it the
+   * grant is not offered. */
+  MCP_OAUTH_TOKEN_SECRET?: string;
   /** #9208: gates POST /api/v1/internal/chain-detail-sync and its head GET --
    * the live-follow decode lane's write path into the chain-detail hot tier.
    * Set via `wrangler secret put` on BOTH Workers (api.ts proxies, data-api.ts

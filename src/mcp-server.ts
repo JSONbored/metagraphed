@@ -1294,6 +1294,18 @@ import {
 } from "./mcp-tier-gate.ts";
 import { timingSafeEqual } from "./webhooks.ts";
 import {
+  clientToolPermitted,
+  CLIENT_READ_SCOPE,
+  CLIENT_TOOL_SCOPE_PREFIX,
+  oauthClientFromProps,
+  type OAuthClientProps,
+} from "./oauth-client-credentials.ts";
+import {
+  MCP_OAUTH_CLIENT_NAMESPACE,
+  MCP_OAUTH_CLIENT_TIER,
+} from "./oauth-client-identity.ts";
+import { logEvent } from "../workers/storage.ts";
+import {
   oauthAccountIdFrom,
   resolveOAuthAccountTierWithStatus,
 } from "./oauth-account-tier.ts";
@@ -2197,6 +2209,11 @@ interface McpCtx {
       githubUserId?: unknown;
       githubLogin?: unknown;
       accountId?: unknown;
+      // A client-credentials token (src/oauth-client-credentials.ts): the
+      // declared client and the scopes its token carries. Never set together
+      // with the person fields above -- one token, one identity.
+      oauthClientId?: unknown;
+      scope?: unknown;
     };
   };
   // Resolved once in buildContext from executionCtx.props.githubLogin, namespaced
@@ -2671,6 +2688,30 @@ export const AUTH_REQUIRED_TOOL_NAMES = new Set([
   "list_surface_credentials",
   "delete_surface_credential",
 ]);
+
+/**
+ * May an OAuth client-credentials caller run this tool?
+ *
+ * A tool annotated readOnlyHint needs `mcp:read`; any other tool needs its own
+ * `mcp:tool:<name>`, which a client holds only when its deployment declaration
+ * names that tool. The annotation is the same safety claim agents already rely
+ * on, so "read-only" means one thing on this surface.
+ *
+ * The credential-store tools are refused whatever the scope: they bind a
+ * stored secret to a PERSON's account, and a client token carries none.
+ */
+export function mcpToolPermittedForClient(
+  scope: readonly string[],
+  name: string,
+): boolean {
+  if (AUTH_REQUIRED_TOOL_NAMES.has(name)) return false;
+  return clientToolPermitted(
+    scope,
+    name,
+    annotationsForTool(TOOLS_BY_NAME.get(name) ?? { name }).readOnlyHint ===
+      true,
+  );
+}
 
 /** Exported for the annotation regression test. Derived from the hint itself
  * rather than from the override table's key set: since #9009 the table also
@@ -18150,6 +18191,19 @@ async function dispatchTool(
       isError: true,
     };
   }
+  // The client-credentials scope, enforced where EVERY tool call lands --
+  // including the target of an unwrapped invoke_tool -- so no bridge reaches a
+  // tool its token does not cover. dispatchMcpRequest refuses the same calls
+  // with a 403 before dispatch; this is the guarantee behind that answer.
+  const oauthClient = oauthClientFromProps(ctx?.executionCtx?.props);
+  if (oauthClient && !mcpToolPermittedForClient(oauthClient.scope, tool.name)) {
+    const message = `This client's token does not cover ${tool.name}.`;
+    return {
+      content: [{ type: "text", text: message }],
+      structuredContent: { error: { code: "insufficient_scope", message } },
+      isError: true,
+    };
+  }
   try {
     const args = validateToolArguments(tool, params?.arguments);
     // Per-tool span (metagraphed#7152, now PostHog distributed tracing --
@@ -18804,13 +18858,18 @@ async function buildContext(
   // unresolvable address (no cf-connecting-ip, which resolveClientIp collapses
   // to a single fixed bucket) yields undefined rather than one shared
   // confident-looking id, and the session below takes over.
-  const distinctId = await resolveMcpRequestDistinctId(
-    request,
-    env.USAGE_DISTINCT_ID_SALT,
-    githubLogin,
-    sessionId,
-    accountId,
-  );
+  // A client-credentials caller is counted as the client it authenticated as:
+  // a namespace of its own, which isUsagePerson never treats as a person.
+  const oauthClient = oauthClientFromProps(deps.executionCtx?.props);
+  const distinctId = oauthClient
+    ? `${MCP_OAUTH_CLIENT_NAMESPACE}${oauthClient.oauthClientId}`
+    : await resolveMcpRequestDistinctId(
+        request,
+        env.USAGE_DISTINCT_ID_SALT,
+        githubLogin,
+        sessionId,
+        accountId,
+      );
   const { clientName, clientVersion } = parseUserAgentClient(
     request.headers.get("user-agent"),
   );
@@ -18929,7 +18988,7 @@ async function enforceMcpRateLimit(
     // #11562: set by @cloudflare/workers-oauth-provider once it has ALREADY
     // validated the Bearer token. Present only on an authenticated request,
     // which is why the tier below is optional rather than defaulted.
-    props?: { accountId?: unknown };
+    props?: { accountId?: unknown; oauthClientId?: unknown; scope?: unknown };
   },
 ): Promise<{
   rejection: Response | null;
@@ -18937,6 +18996,8 @@ async function enforceMcpRateLimit(
   accountId: string | null;
   accountKind: AccountKind | null;
   oauthAccountMissing: boolean;
+  /** The verified client-credentials caller, when the token is one. */
+  oauthClient: OAuthClientProps | null;
   quotaPending?: {
     accountId: string;
     accountKind: AccountKind;
@@ -18978,11 +19039,21 @@ async function enforceMcpRateLimit(
       oauthIdentity = { accountId: oauthAccountId, tier: resolved.tier };
     }
   }
+  // A client-credentials token names a declared machine client, never an
+  // account: it gets the keyed ceiling in a bucket of its own and touches no
+  // account's blocklist, quota or usage row.
+  const oauthClient = oauthClientFromProps(ctx?.props);
   const rateLimit = await applyTieredRateLimit(
     request,
     env,
     MCP_TIERED_RATE_LIMIT,
-    { deferQuota: true, oauthIdentity },
+    {
+      deferQuota: true,
+      oauthIdentity,
+      clientIdentity: oauthClient
+        ? { clientId: oauthClient.oauthClientId, tier: MCP_OAUTH_CLIENT_TIER }
+        : null,
+    },
   );
   // Fire-and-forget usage counter for the self-serve dashboard, only for a keyed
   // caller (accountId set). Matches workers/api.ts's "chain-events" label call.
@@ -19031,6 +19102,7 @@ async function enforceMcpRateLimit(
       accountId,
       accountKind,
       oauthAccountMissing,
+      oauthClient,
       rejection: jsonResponse(
         rpcError(null, RPC_INVALID_REQUEST, rejection.message),
         rejection.status,
@@ -19044,6 +19116,7 @@ async function enforceMcpRateLimit(
     accountId,
     accountKind,
     oauthAccountMissing,
+    oauthClient,
     quotaPending: rateLimit.quotaPending,
   };
 }
@@ -19802,6 +19875,18 @@ export async function handleMcpRequest(
  * public ones must still challenge.
  */
 export function authRequiredToolsIn(body: unknown): string[] {
+  return toolCallNamesIn(body).filter((name) =>
+    AUTH_REQUIRED_TOOL_NAMES.has(name),
+  );
+}
+
+/**
+ * Every tool a body calls, with the invoke_tool / invoke_read_tool bridges
+ * resolved to their targets -- the names the dispatcher will actually run.
+ * Shared by the credential-store challenge and the client-scope check so the
+ * two read a body the same way.
+ */
+export function toolCallNamesIn(body: unknown): string[] {
   const messages = Array.isArray(body) ? body : [body];
   const names: string[] = [];
   for (const message of messages) {
@@ -19812,11 +19897,68 @@ export function authRequiredToolsIn(body: unknown): string[] {
       params?.name === "invoke_tool" || params?.name === "invoke_read_tool"
         ? rowOf(params.arguments)?.name
         : params?.name;
-    if (typeof name === "string" && AUTH_REQUIRED_TOOL_NAMES.has(name)) {
-      names.push(name);
-    }
+    if (typeof name === "string") names.push(name);
   }
   return names;
+}
+
+/** The distinct JSON-RPC methods in a body, for the client audit line. */
+function mcpMethodsIn(body: unknown): string[] {
+  const messages = Array.isArray(body) ? body : [body];
+  return [
+    ...new Set(
+      messages
+        .map((message) => rowOf(message)?.method)
+        .filter((method): method is string => typeof method === "string"),
+    ),
+  ];
+}
+
+/**
+ * The MCP methods other than tools/call that read data. A client needs
+ * `mcp:read` for them as for any read-only tool; the listing and lifecycle
+ * methods (initialize, tools/list, resources/list, ping...) describe the server
+ * and stay open to every authenticated caller.
+ */
+const CLIENT_READ_METHODS = new Set([
+  "resources/read",
+  "resources/subscribe",
+  "completion/complete",
+  "prompts/get",
+]);
+
+/** The scope a client would need to call this tool. */
+function clientScopeForTool(name: string): string {
+  return annotationsForTool(TOOLS_BY_NAME.get(name) ?? { name }).readOnlyHint &&
+    !AUTH_REQUIRED_TOOL_NAMES.has(name)
+    ? CLIENT_READ_SCOPE
+    : `${CLIENT_TOOL_SCOPE_PREFIX}${name}`;
+}
+
+/**
+ * RFC 6750 §3.1 `insufficient_scope`: the client authenticated, and its token
+ * does not cover what it asked for. A 403 rather than a 401, because signing
+ * in again would change nothing -- the client's declaration would have to.
+ */
+function mcpInsufficientScope(refused: string[], scopes: string[]): Response {
+  const needed = [...new Set(scopes)];
+  return new Response(
+    JSON.stringify({
+      error: "insufficient_scope",
+      error_description: `This client's token does not cover: ${refused.join(", ")}.`,
+    }),
+    {
+      status: 403,
+      headers: {
+        ...MCP_HEADERS,
+        "www-authenticate":
+          `Bearer error="insufficient_scope", ` +
+          `error_description="The token does not cover this request", ` +
+          `scope="${needed.join(" ")}"`,
+        [MCP_REFUSAL_HEADER]: "insufficient_scope",
+      },
+    },
+  );
 }
 
 /**
@@ -19892,13 +20034,17 @@ async function dispatchMcpRequest(
     accountKind,
     quotaPending,
     oauthAccountMissing,
+    oauthClient,
   } = await enforceMcpRateLimit(request, env, deps.executionCtx);
   if (rejection) return rejection;
 
   // Reuse the gate's verified identity: a header or session id is not proof
-  // of an account, and repeating verification would add another lookup.
+  // of an account, and repeating verification would add another lookup. A
+  // verified client-credentials caller is authenticated without being an
+  // account -- that is the point of the grant.
   if (
     deps.requireAuthentication &&
+    oauthClient === null &&
     (accountId === null || accountId.trim() === "")
   ) {
     if (
@@ -19920,6 +20066,15 @@ async function dispatchMcpRequest(
     }
     return mcpAuthChallenge(request);
   }
+
+  // The SSE push stream delivers resource and chain data, so for a client it
+  // is a read like any other.
+  if (
+    request.method === "GET" &&
+    oauthClient &&
+    !oauthClient.scope.includes(CLIENT_READ_SCOPE)
+  )
+    return mcpInsufficientScope(["the event stream"], [CLIENT_READ_SCOPE]);
 
   if (request.method !== "POST") {
     if (request.method === "GET") {
@@ -19949,6 +20104,39 @@ async function dispatchMcpRequest(
 
   const { value: body, error: bodyError } = await readLimitedMcpBody(request);
   if (bodyError) return bodyError;
+
+  if (oauthClient) {
+    // The audit line for a machine caller: which declared client asked for
+    // what. Names only -- never arguments or results -- and bounded, because
+    // the names are the caller's own strings and an oversized batch is only
+    // refused further down.
+    const tools = toolCallNamesIn(body);
+    const methods = mcpMethodsIn(body);
+    const bounded = (names: string[]) =>
+      names.slice(0, MAX_MCP_BATCH_LENGTH).map((name) => name.slice(0, 64));
+    logEvent(env, "info", "mcp_oauth_client_request", {
+      client_id: oauthClient.oauthClientId,
+      methods: bounded(methods),
+      tools: bounded(tools),
+    });
+    // Before the credential-store challenge and the quota below: a client is
+    // authenticated, so a call outside its scope is a 403, not an invitation
+    // to sign in, and it is not billed.
+    const refusedTools = tools.filter(
+      (name) => !mcpToolPermittedForClient(oauthClient.scope, name),
+    );
+    const refusedReads = oauthClient.scope.includes(CLIENT_READ_SCOPE)
+      ? []
+      : methods.filter((method) => CLIENT_READ_METHODS.has(method));
+    if (refusedTools.length + refusedReads.length > 0)
+      return mcpInsufficientScope(
+        [...refusedTools, ...refusedReads],
+        [
+          ...refusedTools.map(clientScopeForTool),
+          ...(refusedReads.length ? [CLIENT_READ_SCOPE] : []),
+        ],
+      );
+  }
 
   // #11563: challenge BEFORE the SDK, and before the quota.
   //

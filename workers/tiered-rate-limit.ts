@@ -15,6 +15,7 @@
 // Unkey's own per-key ratelimits) -- same reasoning as the fullnode gate's
 // own header comment: this repo's rate limiting stays on infrastructure this
 // codebase can introspect/test directly, not a third party's opaque counter.
+import { MCP_OAUTH_CLIENT_NAMESPACE } from "../src/oauth-client-identity.ts";
 import { resolveClientIp } from "./config.ts";
 import { appKv } from "../src/app-kv.ts";
 import {
@@ -361,6 +362,7 @@ export async function applyTieredRateLimit(
     costUnits,
     deferQuota,
     oauthIdentity,
+    clientIdentity,
     paidIdentity,
   }: {
     costUnits?: number;
@@ -374,6 +376,11 @@ export async function applyTieredRateLimit(
      * `mcpDistinctId` applies when both are present.
      */
     oauthIdentity?: { accountId: number; tier: string } | null;
+    /**
+     * A verified OAuth client-credentials caller: a declared machine client,
+     * not an account, so like a payment it has no accountId and its own bucket.
+     */
+    clientIdentity?: { clientId: string; tier: string } | null;
     /**
      * A SETTLED x402 payment (infra#629): the payer's address, which x402
      * treats as the agent's identity -- "the wallet replaces the API key".
@@ -440,18 +447,24 @@ export async function applyTieredRateLimit(
           accountKind: "github" as const,
           tier: oauthIdentity.tier,
         }
-      : settledPayment
+      : clientIdentity
         ? {
-            // NOT an account id: a payer address belongs to no account table,
-            // so it stays out of `accountId` -- which every consumer reads as
-            // an rpc_accounts id -- and is carried only in the limiter key
-            // below. A settled payment buys headroom for this call; it does
-            // not mint an account.
             accountId: null,
             accountKind: DEFAULT_ACCOUNT_KIND,
-            tier: settledPayment.tier,
+            tier: clientIdentity.tier,
           }
-        : null;
+        : settledPayment
+          ? {
+              // NOT an account id: a payer address belongs to no account table,
+              // so it stays out of `accountId` -- which every consumer reads as
+              // an rpc_accounts id -- and is carried only in the limiter key
+              // below. A settled payment buys headroom for this call; it does
+              // not mint an account.
+              accountId: null,
+              accountKind: DEFAULT_ACCOUNT_KIND,
+              tier: settledPayment.tier,
+            }
+          : null;
 
   if (identity) {
     const { accountId, accountKind, tier } = identity;
@@ -516,12 +529,14 @@ export async function applyTieredRateLimit(
             ? accountKind === DEFAULT_ACCOUNT_KIND
               ? accountId
               : `${accountKind}:${accountId}`
-            : settledPayment
-              ? // The wallet IS the identity for a paying caller, so their
-                // budget follows the payer rather than the address they
-                // happen to call from.
-                `x402:${settledPayment.payer}`
-              : `ip:${resolveClientIp(request)}`
+            : clientIdentity
+              ? `${MCP_OAUTH_CLIENT_NAMESPACE}${clientIdentity.clientId}`
+              : settledPayment
+                ? // The wallet IS the identity for a paying caller, so their
+                  // budget follows the payer rather than the address they
+                  // happen to call from.
+                  `x402:${settledPayment.payer}`
+                : `ip:${resolveClientIp(request)}`
         }`,
       });
       if (!success) return { allowed: false, ...result };
