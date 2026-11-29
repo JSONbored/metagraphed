@@ -39,6 +39,7 @@ import {
 import { ChainFirehoseHub } from "../workers/chain-firehose-hub.ts";
 import {
   MCP_CHAIN_STREAM_RESOURCE_URI,
+  MCP_SESSION_OPEN_FRAME,
   McpSessionHub,
 } from "../workers/mcp-session-hub.ts";
 import { SubnetStatusHub } from "../workers/subnet-status-hub.ts";
@@ -1793,6 +1794,14 @@ assert.equal(
 assert.equal(streamRes.headers.get("content-type"), "text/event-stream");
 assert.ok(streamRes.body, "GET /mcp SSE response must carry a body");
 const reader = streamRes.body.getReader();
+// Owed nothing yet, the stream opens with its comment frame at once: a client
+// that waits for the GET to return (the Go SDK does) needs a first byte.
+const { value: openBytes } = await reader.read();
+assert.equal(
+  new TextDecoder().decode(openBytes),
+  MCP_SESSION_OPEN_FRAME,
+  "the SSE stream must open with its comment frame",
+);
 
 const firehoseStub = chainFirehoseHubNS.get(
   chainFirehoseHubNS.idFromName("global"),

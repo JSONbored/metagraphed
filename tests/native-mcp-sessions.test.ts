@@ -1164,7 +1164,9 @@ test("a renewal crossing the deadline between validation and continuation cannot
   const service = await peer({}, { ...f.runtime, transaction });
   await register(service);
   const response = await service.fetch("A", request("/stream?sessionId=A"));
-  const closed = response.body!.getReader().read();
+  const reader = response.body!.getReader();
+  await readOpenFrame(reader);
+  const closed = reader.read();
   await vi.advanceTimersByTimeAsync(10000);
   await flush();
   assert.equal((await closed).done, true);
@@ -1233,9 +1235,13 @@ test("an already queued stale abort callback cannot dispose a replacement stream
   if (typeof queued === "function")
     queued.call(input.signal, new Event("abort"));
   const reader = replacement.body!.getReader();
+  await readOpenFrame(reader);
   const notification = reader.read();
   await service.fetch("A", request("/notify", { uri }));
-  assert.equal((await notification).done, false);
+  assert.equal(
+    new TextDecoder().decode((await notification).value),
+    formatMcpSseEvent(1, buildResourceUpdatedNotification(uri)),
+  );
   await reader.cancel();
   await old.body!.cancel();
 });
