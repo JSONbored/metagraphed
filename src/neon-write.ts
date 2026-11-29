@@ -364,6 +364,10 @@ export async function pruneKeysInNeon(
  * of the time. It also keeps `IS DISTINCT FROM` rather than `<>` so a NULL
  * share_fraction still gets written.
  */
+/* `shares` is numeric in the Neon schema and text in the native one, which
+ * keeps the D1 column type because a u128 share count does not fit an integer;
+ * PostgreSQL has no sum(text), so every native pass failed. Casting to numeric
+ * is exact for both and a no-op on the numeric column. */
 export async function normalizeShareFractionsInNeon(
   sql: PgUnsafe | null | undefined,
   capturedAt: number,
@@ -381,8 +385,8 @@ export async function normalizeShareFractionsInNeon(
   try {
     await sql.unsafe(
       `UPDATE nominator_positions AS p
-          SET share_fraction = (p.shares / t.total)::double precision
-         FROM (SELECT hotkey, netuid, SUM(shares) AS total
+          SET share_fraction = (p.shares::numeric / t.total)::double precision
+         FROM (SELECT hotkey, netuid, SUM(shares::numeric) AS total
                  FROM nominator_positions
                 WHERE captured_at = $1 AND shares IS NOT NULL
              GROUP BY hotkey, netuid) AS t
@@ -391,7 +395,7 @@ export async function normalizeShareFractionsInNeon(
           AND p.captured_at = $1
           AND p.shares IS NOT NULL
           AND t.total > 0
-          AND p.share_fraction IS DISTINCT FROM (p.shares / t.total)::double precision`,
+          AND p.share_fraction IS DISTINCT FROM (p.shares::numeric / t.total)::double precision`,
       [capturedAt],
     );
   } catch (error) {
