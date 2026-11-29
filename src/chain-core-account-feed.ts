@@ -58,9 +58,15 @@ const NUMERIC_COLUMNS = [
   "observed_at",
 ] as const;
 
+/** A row of `chain.account_event_rows` as the driver returns it: every column
+ * the retained table has, numbers possibly as text until `entry` parses them. */
+type ChainCoreAccountEventRecord = {
+  [Column in (typeof ACCOUNT_EVENTS_COLUMNS)[number]]: unknown;
+};
+
 /** The same feed token the hot tail mints (src/indexed-account-feeds.ts), so
  * the merge orders a core row exactly where a retained one would sit. */
-function entry(record: Record<string, unknown>): IndexedAccountFeedEntry {
+function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
   const row = AccountEventsRowSchema.required().parse(
     hotHistoryNumbers(record, NUMERIC_COLUMNS),
   );
@@ -119,7 +125,7 @@ export async function loadChainCoreAccountFeed<T>(
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
     : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
   const predicate = hotAccountPredicate(selectors);
-  const rows = await store.query<Record<string, unknown>>(
+  const rows = await store.query<ChainCoreAccountEventRecord>(
     `SELECT ${ACCOUNT_EVENTS_COLUMNS.join(", ")} FROM chain.account_event_rows ` +
       "WHERE network_id = ? AND block_number >= ? AND block_number <= ? " +
       `AND (${predicate.text}) ` +

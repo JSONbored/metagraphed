@@ -517,6 +517,8 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   "src/chain-core-pg.ts",
   // Its reads over the same schema's views.
   "src/chain-core-read.ts",
+  // The account feeds' read of one of those views, filtered by network_id.
+  "src/chain-core-account-feed.ts",
 ];
 
 describe("readers that hardcode the mainnet namespace", () => {
