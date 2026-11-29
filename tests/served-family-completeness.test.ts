@@ -249,6 +249,14 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-subnet-emission.ts", symbol: "FROM observations" },
     ],
   },
+  // The queue's table admits what its transport does (src/pg-queue.ts):
+  // ALTER-only, no table and no surface of its own.
+  "0062_jobs_message_body_cap.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-queue.ts", symbol: "NATIVE_QUEUE_MESSAGE_MAX_BYTES" },
+    ],
+  },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
   // as validity ranges, read by the commitment routes.
   "0061_subnet_commitments.sql": {
