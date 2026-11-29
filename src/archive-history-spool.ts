@@ -292,7 +292,7 @@ export class ArchiveSpool {
         );
         const plan = archiveSelectionPlan(current, next.segment);
         let segments = plan.segments;
-        const objects: ArchiveObject[] = [];
+        const objects: (ArchiveObject | StagedFile)[] = [];
         if (plan.merge !== null) {
           const merged = await this.merge(
             segments[plan.merge],

@@ -375,7 +375,10 @@ export function newArchivePartition(
     lastBlock,
     next: firstBlock,
     tables: Object.fromEntries(
-      ARCHIVE_TABLES.map((t) => [t, { rows: 0, parts: [], runs: [] }]),
+      ARCHIVE_TABLES.map((t) => [
+        t,
+        { rows: 0, parts: [] as PartRecord[], runs: [] as Run[] },
+      ]),
     ) as ArchivePartitionState["tables"],
   };
 }
