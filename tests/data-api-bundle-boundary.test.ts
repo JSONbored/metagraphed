@@ -421,16 +421,18 @@ describe("data-api's bundle boundary", () => {
     // (+357), the plane bucket in workers/tiered-rate-limit.ts (+372) and the
     // verify answer naming it in workers/data-api.ts (+205). The fullnode gate
     // that keys by it stays outside the graph. Same 2,512 bytes of margin.
-    // Account feeds answer from the chain core's window: +2,450 source bytes,
-    // for 5,041,636 -- the window rule (a short page reaching below the floor
+    // Account feeds answer from the chain core's window: +3,589 source bytes,
+    // for 5,042,775 -- the window rule (a short page reaching below the floor
     // answered and labelled, a windowed aggregate judged by its time) in
-    // src/chain-core-account-feed.ts (+1,605) and its request counter in
-    // src/chain-core-window.ts (+845). Same 2,512 bytes of margin.
+    // src/chain-core-account-feed.ts (+1,605), its request counter in
+    // src/chain-core-window.ts (+845), and the producer's resume route naming
+    // the core's window in workers/data-api.ts (+1,139). Same 2,512 bytes of
+    // margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_044_148,
+      firstParty < 5_045_287,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

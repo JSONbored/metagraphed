@@ -529,6 +529,11 @@ import {
   parseChainDetailSync,
 } from "../src/chain-detail-sync-payload.ts";
 import {
+  CHAIN_CORE_DETAIL,
+  chainCoreNetwork,
+  chainViewsStore,
+} from "../src/chain-core-read.ts";
+import {
   chainDetailHead,
   CHAIN_DETAIL_HOT_TIER_TABLES,
 } from "../src/chain-detail-hot-tier.ts";
@@ -1229,12 +1234,43 @@ async function handleChainDetailSyncHead(request: Request, env: DataApiEnv) {
       const head = native ? safeBlockNumber(row.head) : row.head;
       if (native && row.head !== null && head === null)
         throw new Error("Invalid native chain detail resume result");
-      return writeJson({ head });
+      return writeJson({ head, ...(await chainCoreCoverage(env)) });
     } catch {
       return writeJson({ error: "chain detail resume read failed" }, 503);
     }
   }
-  return writeJson({ head: await chainDetailHead(env) });
+  return writeJson({
+    head: await chainDetailHead(env),
+    ...(await chainCoreCoverage(env)),
+  });
+}
+
+/**
+ * The window every chain-core detail family holds whole
+ * (`CHAIN_CORE_DETAIL.coverage`), for a backfill that walks down from its
+ * floor: a batch ending at `from - 1` extends it. `null` while the core holds no
+ * whole window. Absent where no chain core is bound or its read fails, so the
+ * head the follower resumes from never waits on it.
+ */
+async function chainCoreCoverage(
+  env: DataApiEnv,
+): Promise<{ coverage?: { from: number; through: number } | null }> {
+  const store = chainViewsStore(env);
+  if (!store) return {};
+  const core = chainCoreNetwork("mainnet");
+  try {
+    const [row] = await store.query<{ floor?: unknown; head?: unknown }>(
+      CHAIN_CORE_DETAIL.coverage,
+      [core, core],
+    );
+    const from = safeBlockNumber(row?.floor);
+    const through = safeBlockNumber(row?.head);
+    return {
+      coverage: from === null || through === null ? null : { from, through },
+    };
+  } catch {
+    return {};
+  }
 }
 
 // --- POST /api/v1/internal/backfill-neuron-daily ----------------------------

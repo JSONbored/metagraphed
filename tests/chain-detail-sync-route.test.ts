@@ -550,6 +550,45 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
     );
   });
 
+  test("with a chain core bound, the head names the window every detail family holds", async () => {
+    // A backfill walks down from the floor (a batch ending at `from - 1`
+    // extends it), so it needs the floor, and resumes from it after a restart.
+    const queries: unknown[][] = [];
+    const core = (answer: () => unknown[]) => ({
+      ...env,
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (_text: string, values: unknown[] = []) => {
+            queries.push(values);
+            return answer();
+          },
+        },
+      },
+    });
+    const held = await getHead({
+      secret: SECRET,
+      env: core(() => [{ floor: "9601447", head: String(BLOCK) }]),
+    });
+    assert.deepEqual(await held.json(), {
+      head: BLOCK,
+      coverage: { from: 9_601_447, through: BLOCK },
+    });
+    assert.deepEqual(queries[0], ["finney", "finney"]);
+    // No whole window yet: a real null, beside the head.
+    const empty = await getHead({ secret: SECRET, env: core(() => []) });
+    assert.deepEqual(await empty.json(), { head: BLOCK, coverage: null });
+    // A failed read leaves the head the follower resumes from untouched.
+    const failing = await getHead({
+      secret: SECRET,
+      env: core(() => {
+        throw new Error("down");
+      }),
+    });
+    assert.equal(failing.status, 200);
+    assert.deepEqual(await failing.json(), { head: BLOCK });
+  });
+
   test("an empty tier answers head:null -- a real answer, not an error", async () => {
     // The producer's correct response to null is "start from the finalized
     // head", which is exactly the state a first deploy is in.
