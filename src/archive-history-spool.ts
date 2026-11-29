@@ -29,6 +29,8 @@ import {
   ArchiveOrderError,
   ArchivePartitionBuilder,
   archiveEtag,
+  archiveGenerationsPrefix,
+  archiveSelectionFit,
   archiveSelectionObject,
   archiveSelectionPlan,
   buildArchiveGeneration,
@@ -128,6 +130,14 @@ interface SelectWork {
   /** Every set up to this sequence must be uploaded first. */
   after: number;
 }
+type Pending = ReturnType<typeof ArchivePendingSchema.parse>;
+const sameWork = (a: SelectWork, b: SelectWork) =>
+  a.table === b.table &&
+  a.segment.generation === b.segment.generation &&
+  a.segment.firstBlock === b.segment.firstBlock;
+/** How long a selection that nothing can join waits before the next repair. */
+const REPAIR_MS = 60_000;
+type Listed = { key?: unknown; bytes?: unknown; md5?: unknown };
 export interface ArchiveHead {
   network: ChainNetworkId;
   partition: number | null;
@@ -138,7 +148,9 @@ export interface ArchiveHead {
   pendingSelections: number;
 }
 
-/** One network's archive spool. Calls are serialized by the caller. */
+/** One network's archive spool. head() and accept() are serialized by the
+ * caller; advance() runs beside them, so what both write (pending.json and
+ * the outbox's sequence) goes through exclusive(). */
 export class ArchiveSpool {
   private readonly config: Required<Omit<ArchiveSpoolConfig, "origin">> & {
     origin: ArchiveOriginReader;
@@ -146,6 +158,8 @@ export class ArchiveSpool {
   private builder: ArchivePartitionBuilder | null | undefined;
   private working = false;
   private tally: { at: number; bytes: number } | undefined;
+  private lock: Promise<unknown> = Promise.resolve();
+  private repairAt = 0;
 
   constructor(config: ArchiveSpoolConfig) {
     const partitionBlocks = config.partitionBlocks ?? ARCHIVE_PARTITION_BLOCKS;
@@ -166,6 +180,29 @@ export class ArchiveSpool {
   }
   private path(name: string) {
     return join(this.stateDir, name);
+  }
+
+  /** `task` alone among the spool's shared writers. A seal that read
+   * pending.json while advance() held an older copy through a merge was lost
+   * when advance() wrote that copy back, and the next partition's segment
+   * could then never join its selection. */
+  private exclusive<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(task, task);
+    this.lock = run.catch(() => {});
+    return run;
+  }
+
+  /** Read, change and write pending.json in one exclusive step. */
+  private updatePending(change: (pending: Pending) => void): Promise<Pending> {
+    return this.exclusive(async () => {
+      const pending: Pending = (await this.readJson(
+        "pending.json",
+        ArchivePendingSchema,
+      )) ?? { version: 1, work: [] };
+      change(pending);
+      await this.writeJson("pending.json", pending);
+      return pending;
+    });
   }
 
   private async readJson<T>(
@@ -189,6 +226,23 @@ export class ArchiveSpool {
     await rename(temporary, this.path(name));
   }
 
+  /** The highest sealed partition of a spool whose sealed.json predates its
+   * `highest`: every seal leaves its `sealed-<partition>.json` behind. */
+  private async sealedHighest(): Promise<number> {
+    let names: string[] = [];
+    try {
+      names = await readdir(this.stateDir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    let highest = -1;
+    for (const name of names) {
+      const match = /^sealed-(\d+)\.json$/.exec(name);
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+    return highest;
+  }
+
   /** The partition being filled, newest first; null once genesis is sealed. */
   private async active(): Promise<ArchivePartitionBuilder | null> {
     if (this.builder !== undefined) return this.builder;
@@ -208,9 +262,19 @@ export class ArchiveSpool {
       return this.builder;
     }
     const sealed = await this.readJson("sealed.json", ArchiveSealedSchema);
-    const partition = sealed
-      ? sealed.lowest - 1
-      : (this.config.throughBlock + 1) / this.config.partitionBlocks - 1;
+    const top =
+      (this.config.throughBlock + 1) / this.config.partitionBlocks - 1;
+    // The archive grows both ways from what it holds: up to a raised top
+    // first, one contiguous partition at a time (the selection takes a segment
+    // only where it joins), then on down to genesis.
+    const highest = sealed
+      ? (sealed.highest ?? (await this.sealedHighest()))
+      : -1;
+    const partition = !sealed
+      ? top
+      : highest < top
+        ? highest + 1
+        : sealed.lowest - 1;
     if (partition < 0) {
       this.builder = null;
       return null;
@@ -310,16 +374,18 @@ export class ArchiveSpool {
       });
     }
     const sequence = await this.stage(`seal-${state.partition}`, objects);
-    const pending = (await this.readJson(
-      "pending.json",
-      ArchivePendingSchema,
-    )) ?? {
-      version: 1,
-      work: [],
-    };
-    pending.work.push(...work.map((w) => ({ ...w, after: sequence })));
-    await this.writeJson("pending.json", pending);
-    await this.writeJson("sealed.json", { lowest: state.partition });
+    await this.updatePending((pending) => {
+      pending.work.push(...work.map((w) => ({ ...w, after: sequence })));
+    });
+    const previous = await this.readJson("sealed.json", ArchiveSealedSchema);
+    await this.writeJson("sealed.json", {
+      lowest: Math.min(previous?.lowest ?? state.partition, state.partition),
+      highest: Math.max(
+        previous?.highest ??
+          (previous ? await this.sealedHighest() : state.partition),
+        state.partition,
+      ),
+    });
     await rename(
       this.path("partition.json"),
       this.path(`sealed-${state.partition}.json`),
@@ -327,8 +393,11 @@ export class ArchiveSpool {
     this.builder = undefined;
   }
 
-  /** Publish queued selections whose inputs are uploaded. One table's work
-   * at a time; a merge it needs is staged with its selection after it. */
+  /** Publish queued selections whose inputs are uploaded: the first queued
+   * segment that joins its table's selection, one at a time; a merge it needs
+   * is staged with its selection after it. A segment the selection already
+   * holds leaves the queue; when none joins, the sealed partition the gap
+   * lacks is queued again from its own files. */
   async advance(): Promise<void> {
     if (this.working) return;
     this.working = true;
@@ -338,18 +407,58 @@ export class ArchiveSpool {
           "pending.json",
           ArchivePendingSchema,
         );
-        const next = pending?.work[0];
+        if (!pending?.work.length) return;
+        const selections = new Map<ArchiveTable, ArchiveSelection | null>();
+        const selectionOf = async (table: ArchiveTable) => {
+          if (!selections.has(table)) {
+            const read = await this.readJson(
+              `selection-${table}.json`,
+              ArchiveSelectionStateSchema,
+            );
+            selections.set(table, read);
+          }
+          return selections.get(table) ?? null;
+        };
+        const held: SelectWork[] = [];
+        let next: SelectWork | undefined;
+        for (const work of pending.work) {
+          const fit = archiveSelectionFit(
+            await selectionOf(work.table),
+            work.segment,
+          );
+          if (fit === "covered") held.push(work);
+          else if (fit === "joins") {
+            next = work;
+            break;
+          }
+        }
+        if (held.length) {
+          await this.updatePending((p) => {
+            p.work = p.work.filter((w) => !held.some((h) => sameWork(h, w)));
+          });
+          console.log(
+            JSON.stringify({
+              event: "archive-selection-held",
+              work: held.map((w) => [
+                w.table,
+                w.segment.firstBlock,
+                w.segment.lastBlock,
+              ]),
+            }),
+          );
+          continue;
+        }
+        if (!next) {
+          if (await this.repair(pending, selectionOf)) continue;
+          return;
+        }
         if (
-          !next ||
           !(await this.uploadedThrough(
-            Math.max(next.after, pending!.lastSelect?.[next.table] ?? 0),
+            Math.max(next.after, pending.lastSelect?.[next.table] ?? 0),
           ))
         )
           return;
-        const current = await this.readJson(
-          `selection-${next.table}.json`,
-          ArchiveSelectionStateSchema,
-        );
+        const current = await selectionOf(next.table);
         const started = Date.now();
         const plan = archiveSelectionPlan(current, next.segment);
         let segments = plan.segments;
@@ -375,12 +484,11 @@ export class ArchiveSpool {
         objects.push(archiveSelectionObject(selection));
         const staged = await this.stage(`select-${next.table}`, objects);
         await this.writeJson(`selection-${next.table}.json`, selection);
-        pending!.work.shift();
-        pending!.lastSelect = {
-          ...pending!.lastSelect,
-          [next.table]: staged,
-        };
-        await this.writeJson("pending.json", pending);
+        const done = next;
+        const left = await this.updatePending((p) => {
+          p.work = p.work.filter((w) => !sameWork(w, done));
+          p.lastSelect = { ...p.lastSelect, [done.table]: staged };
+        });
         console.log(
           JSON.stringify({
             event: "archive-selection",
@@ -390,13 +498,136 @@ export class ArchiveSpool {
             segments: segments.length,
             merged: plan.merge !== null,
             ms: Date.now() - started,
-            pending: pending!.work.length,
+            pending: left.work.length,
           }),
         );
       }
     } finally {
       this.working = false;
     }
+  }
+
+  /** Queue again what a lost seal left out: each table's sealed partition just
+   * below and just above its selection, rebuilt from the partition's sealed
+   * state and its seal set's listing (every object's key, size and MD5, which
+   * is the descriptor's ETag), when no queued work holds it. True when any
+   * was queued; a search that finds none waits REPAIR_MS for the next. */
+  private async repair(
+    pending: Pending,
+    selectionOf: (table: ArchiveTable) => Promise<ArchiveSelection | null>,
+  ): Promise<boolean> {
+    if (Date.now() - this.repairAt < REPAIR_MS) return false;
+    const size = this.config.partitionBlocks;
+    const queued = new Set(
+      pending.work.map((w) => `${w.table}:${w.segment.firstBlock}`),
+    );
+    const rebuilt: SelectWork[] = [];
+    for (const table of ARCHIVE_TABLES) {
+      const segments = (await selectionOf(table))?.segments ?? [];
+      if (!segments.length) continue;
+      const below = segments[0].firstBlock / size - 1;
+      const above = (segments[segments.length - 1].lastBlock + 1) / size;
+      for (const partition of [below, above]) {
+        if (!Number.isSafeInteger(partition) || partition < 0) continue;
+        if (queued.has(`${table}:${partition * size}`)) continue;
+        const work = await this.sealedWork(partition, table);
+        if (work) rebuilt.push(work);
+      }
+    }
+    const waiting = pending.work.map((w) => [
+      w.table,
+      w.segment.firstBlock,
+      w.segment.lastBlock,
+    ]);
+    if (!rebuilt.length) {
+      this.repairAt = Date.now();
+      console.log(
+        JSON.stringify({ event: "archive-selection-waiting", waiting }),
+      );
+      return false;
+    }
+    await this.updatePending((p) => {
+      for (const work of rebuilt)
+        if (!p.work.some((w) => sameWork(w, work))) p.work.push(work);
+    });
+    console.log(
+      JSON.stringify({
+        event: "archive-selection-repair",
+        rebuilt: rebuilt.map((w) => [
+          w.table,
+          w.segment.firstBlock,
+          w.segment.lastBlock,
+        ]),
+        waiting,
+      }),
+    );
+    return true;
+  }
+
+  /** One table's selection work for a sealed partition, from its files. */
+  private async sealedWork(
+    partition: number,
+    table: ArchiveTable,
+  ): Promise<SelectWork | null> {
+    const saved = await this.readJson(
+      `sealed-${partition}.json`,
+      ArchiveSavedPartitionSchema,
+    );
+    const name = new RegExp(`^\\d+-seal-${partition}$`);
+    const set = (await this.sequenceNumbers())
+      .filter((entry) => name.test(entry.name))
+      .at(-1);
+    if (!saved || !set) return null;
+    const listing: unknown = JSON.parse(
+      await readFile(join(this.outbox, set.name, "set.json"), "utf8"),
+    );
+    const objects: unknown =
+      listing && typeof listing === "object"
+        ? Reflect.get(listing, "objects")
+        : null;
+    if (!Array.isArray(objects)) return null;
+    const prefix = archiveGenerationsPrefix(this.config.network, table);
+    const described = (suffix: string) => {
+      for (const object of objects as Listed[]) {
+        const key = object?.key;
+        if (
+          typeof key === "string" &&
+          key.startsWith(prefix) &&
+          key.endsWith(suffix) &&
+          key.slice(prefix.length, -suffix.length).length === 64
+        )
+          return { key, etag: object.md5, bytes: object.bytes };
+      }
+      return null;
+    };
+    const blockManifest = described("/block-manifest.json");
+    if (!blockManifest) return null;
+    const generation = blockManifest.key.slice(
+      prefix.length,
+      prefix.length + 64,
+    );
+    const hashManifest = HASHED.has(table) ? described("/manifest.json") : null;
+    if (HASHED.has(table) && !hashManifest?.key.includes(generation))
+      return null;
+    return ArchivePendingSchema.parse({
+      version: 1,
+      work: [
+        {
+          table,
+          after: set.seq,
+          segment: {
+            network: this.config.network,
+            table,
+            generation,
+            firstBlock: saved.state.firstBlock,
+            lastBlock: saved.state.lastBlock,
+            blockManifest,
+            ...(hashManifest ? { hashManifest } : {}),
+            rows: saved.state.tables[table].rows,
+          },
+        },
+      ],
+    }).work[0];
   }
 
   // ---- the outbox ----------------------------------------------------------
@@ -461,8 +692,17 @@ export class ArchiveSpool {
     return true;
   }
 
-  /** Write one ordered set and mark it READY; returns its sequence. */
-  private async stage(
+  /** Write one ordered set and mark it READY; returns its sequence. The
+   * sequence is the outbox's last plus one, so two stagings at once (a
+   * checkpoint's parts and a selection) take it one after the other. */
+  private stage(
+    label: string,
+    objects: (ArchiveObject | StagedFile)[],
+  ): Promise<number> {
+    return this.exclusive(() => this.stageSet(label, objects));
+  }
+
+  private async stageSet(
     label: string,
     objects: (ArchiveObject | StagedFile)[],
   ): Promise<number> {

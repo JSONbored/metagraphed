@@ -118,6 +118,11 @@ export const archiveSelectionKey = (
   network: ChainNetworkId,
   table: ArchiveTable,
 ) => `${historyRoot(network, table)}/current.json`;
+/** Where every generation of one table lives: `<prefix><generation>/…`. */
+export const archiveGenerationsPrefix = (
+  network: ChainNetworkId,
+  table: ArchiveTable,
+) => `${historyRoot(network, table)}/generations/`;
 
 export function archivePartitionBounds(
   partition: number,
@@ -799,6 +804,27 @@ export interface ArchiveSelection {
   network: ChainNetworkId;
   table: ArchiveTable;
   segments: (ArchiveSegment & { rows: number })[];
+}
+
+/** Whether a selection already holds `added`'s blocks, takes it at one of
+ * its ends, or neither (it joins only where it is contiguous). */
+export function archiveSelectionFit(
+  current: ArchiveSelection | null,
+  added: ArchiveSegment,
+): "covered" | "joins" | "apart" {
+  const segments = current?.segments ?? [];
+  if (!segments.length) return "joins";
+  for (const s of segments) {
+    if (s.firstBlock <= added.firstBlock && added.lastBlock <= s.lastBlock)
+      return "covered";
+    if (s.firstBlock <= added.lastBlock && added.firstBlock <= s.lastBlock)
+      return "apart";
+  }
+  const first = segments[0].firstBlock;
+  const last = segments[segments.length - 1].lastBlock;
+  return added.lastBlock + 1 === first || last + 1 === added.firstBlock
+    ? "joins"
+    : "apart";
 }
 
 /** Where a new segment goes, and which adjacent pair to merge when that would

@@ -443,11 +443,14 @@ describe("data-api's bundle boundary", () => {
     // and the history origin in src/archive-history-origin.ts, measured at
     // 5,126,108 bytes in all with the archive spool's backpressure; the bound
     // keeps the 2,512-byte margin.
+    // The archive growing upward and its selection queue's repair (the first
+    // queued segment that joins is taken, a held one leaves, a lost seal is
+    // queued again from its own files): 5,137,938 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_128_620,
+      firstParty < 5_140_450,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
