@@ -401,31 +401,31 @@ describe("the archive spool", () => {
       partitionBlocks: 8,
       origin: bucket,
     };
-    const first = new ArchiveSpool({ ...base, throughBlock: 15 });
-    await first.accept(1, blocks(8, 15));
-    // The window moved: partitions 2 and 3 age out of the hot tier.
-    const raised = new ArchiveSpool({ ...base, throughBlock: 31 });
+    const first = new ArchiveSpool({ ...base, throughBlock: 23 });
+    // Sealing partition 2 opens partition 1, the next one down.
+    await first.accept(2, blocks(16, 23));
+    // The window moved: partitions 3 and 4 age out of the hot tier.
+    const raised = new ArchiveSpool({ ...base, throughBlock: 39 });
     let head = await raised.head();
-    assert.equal(
-      head.partition,
-      2,
-      "up from the highest sealed, not the new top",
-    );
-    await raised.accept(2, blocks(16, 23));
+    assert.equal(head.partition, 1, "the partition in progress finishes first");
+    await raised.accept(1, blocks(8, 15));
     head = await raised.head();
-    assert.equal(head.partition, 3);
+    assert.equal(head.partition, 3, "then up from the highest sealed");
     await raised.accept(3, blocks(24, 31));
+    head = await raised.head();
+    assert.equal(head.partition, 4);
+    await raised.accept(4, blocks(32, 39));
     head = await raised.head();
     assert.equal(head.partition, 0, "then on down to genesis");
     await raised.accept(0, blocks(0, 7));
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       await upload(dir, bucket);
       await raised.advance();
     }
     await upload(dir, bucket);
     assert.equal((await raised.head()).done, true);
     const env = { METAGRAPH_ARCHIVE: bucket };
-    for (const n of [3, 12, 20, 31]) {
+    for (const n of [3, 12, 20, 31, 39]) {
       const rows = await readSelectedHistoryBlock(env, "blocks", n);
       assert.equal(rows?.length, 1, `block ${n}`);
     }
