@@ -64,6 +64,10 @@ import {
 } from "../src/neuron-snapshot-read.ts";
 import { COMPUTE_DECLARATIONS_TABLES } from "../src/read-store-tables.ts";
 import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
+import {
+  handleStateSnapshotSync,
+  stateSnapshotFamily,
+} from "../src/state-snapshot-sync.ts";
 import { handleD1StateExport } from "../src/d1-state-export.ts";
 import { handleRetainedBlocksSync } from "../src/retained-blocks-sync.ts";
 import {
@@ -10363,6 +10367,14 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/poller-lane-health-sync"
     ) {
       return handlePollerLaneHealthSync(request, env);
+    }
+    const stateFamily =
+      request.method === "POST" ? stateSnapshotFamily(url.pathname) : null;
+    if (stateFamily !== null) {
+      return handleStateSnapshotSync(request, env, stateFamily, {
+        onError: (error) =>
+          captureDataApiError(error, "state-snapshot-sync", env),
+      });
     }
     // Internal-only key verification for the isolated fullnode RPC gate's
     // KV-cache-fronted validator (src/api-key-validation.ts). See

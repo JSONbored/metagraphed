@@ -229,6 +229,11 @@ interface RuntimeSecretEnv {
   ROOT_BASKET_CAPTURE_SYNC_SECRET?: string;
   /** Authentication for the fixed-table native D1 archive export. */
   STATE_EXPORT_SECRET?: string;
+  /** Authentication for the producer's state-family snapshots
+   * (src/state-snapshot-sync.ts); the route is unprovisioned without it. */
+  STATE_SNAPSHOT_SYNC_SECRET?: string;
+  /** The native state-family writer (src/pg-state-snapshot.ts). */
+  STATE_SNAPSHOT_STORE?: unknown;
   /** Separate credential and database for retained block source ingestion. */
   RETAINED_BLOCKS_SYNC_SECRET?: string;
   RETAINED_BLOCKS_NETWORKS?: string;

@@ -428,11 +428,17 @@ describe("data-api's bundle boundary", () => {
     // src/chain-core-window.ts (+845), and the producer's resume route naming
     // the core's window in workers/data-api.ts (+1,139). Same 2,512 bytes of
     // margin.
+    // The producer's state-family snapshots: +10,058 source bytes over the
+    // bound above -- the sync route in src/state-snapshot-sync.ts (+4,042),
+    // its contract in schemas-src/state-snapshot.ts (+4,149), the store seam
+    // in src/state-snapshot-store.ts (+1,460) and its dispatch in
+    // workers/data-api.ts (+407). The PostgreSQL writer stays outside the
+    // graph. The margin is the one the entry above left.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_045_287,
+      firstParty < 5_055_345,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
