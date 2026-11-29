@@ -87,8 +87,9 @@ interface SelectWork {
 interface Pending {
   version: 1;
   work: SelectWork[];
-  /** The newest selection set staged: a later merge may read what it holds. */
-  lastSelect?: number;
+  /** Each table's newest selection set: that table's next merge may read
+   * the generation it staged. */
+  lastSelect?: Partial<Record<ArchiveTable, number>>;
 }
 
 export interface ArchiveHead {
@@ -282,7 +283,7 @@ export class ArchiveSpool {
         if (
           !next ||
           !(await this.uploadedThrough(
-            Math.max(next.after, pending!.lastSelect ?? 0),
+            Math.max(next.after, pending!.lastSelect?.[next.table] ?? 0),
           ))
         )
           return;
@@ -314,7 +315,10 @@ export class ArchiveSpool {
         const staged = await this.stage(`select-${next.table}`, objects);
         await this.writeJson(`selection-${next.table}.json`, selection);
         pending!.work.shift();
-        pending!.lastSelect = staged;
+        pending!.lastSelect = {
+          ...pending!.lastSelect,
+          [next.table]: staged,
+        };
         await this.writeJson("pending.json", pending);
       }
     } finally {

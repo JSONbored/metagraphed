@@ -159,6 +159,16 @@ function u16Position(args: unknown, index: number): number | null {
     : null;
 }
 
+/** An event's JSON-encoded arguments, or null when they do not parse. */
+function eventArgs(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw ?? null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function archiveBlockRows(parsed: {
   blockRows: Row[];
   extrinsicRows: Row[];
@@ -205,13 +215,7 @@ export function archiveBlockRows(parsed: {
     for (const event of entry.rows.chain_events) {
       if (event.pallet !== "SubtensorModule" || event.method !== "WeightsSet")
         continue;
-      let args: unknown = null;
-      try {
-        args =
-          typeof event.args === "string" ? JSON.parse(event.args) : event.args;
-      } catch {
-        args = null;
-      }
+      const args = eventArgs(event.args);
       const netuid = u16Position(args, 0);
       entry.rows.account_events.push({
         block_number: entry.block,

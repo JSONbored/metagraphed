@@ -155,12 +155,10 @@ function memoryBucket() {
 /** The deployment's uploader: every READY set, in order, verified, DONE. */
 async function upload(dir: string, bucket: ReturnType<typeof memoryBucket>) {
   const outbox = join(dir, "outbox");
-  let names: string[] = [];
-  try {
-    names = (await readdir(outbox)).filter((n) => !n.startsWith(".")).sort();
-  } catch {
-    return;
-  }
+  const names = await readdir(outbox).then(
+    (all) => all.filter((n) => !n.startsWith(".")).sort(),
+    () => [] as string[],
+  );
   for (const name of names) {
     const done = join(outbox, name, "DONE");
     if (
