@@ -35,6 +35,20 @@ import {
   readSelectedHistoryHash,
 } from "../src/indexed-history-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
+import {
+  AccountFeedShardWriter,
+  accountFeedKey,
+  accountFeedLines,
+  accountFeedManifest,
+  joinAccountFeedRoots,
+} from "../src/archive-account-feed.ts";
+import {
+  iterateAccountFeed,
+  validateAccountFeed,
+  type AccountFeedSelector,
+} from "../src/history-account-feed.ts";
+import { parquetReadBudget, r2ParquetSource } from "../src/indexed-parquet.ts";
+import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
 import { handleRequest } from "../workers/api.ts";
 
 const T0 = 1_700_000_000_000;
@@ -645,6 +659,146 @@ describe("the archive spool", () => {
     await assert.rejects(second.accept(0, blocks(4, 7)), ArchiveOrderError);
     await second.accept(0, blocks(0, 7));
     assert.equal((await second.head()).done, true);
+  });
+});
+
+describe("the archive's account index", () => {
+  let dir: string;
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+  const HOTKEY = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
+  const COLDKEY = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
+
+  async function rows(
+    bucket: ReturnType<typeof memoryBucket>,
+    feed: Parameters<typeof iterateAccountFeed>[1],
+    selector: AccountFeedSelector,
+  ) {
+    const found: AccountEventsRow[] = [];
+    const source = r2ParquetSource(bucket as never);
+    const budget = parquetReadBudget(256 * 1024 * 1024, 4096);
+    for await (const entry of iterateAccountFeed(
+      source,
+      feed,
+      selector,
+      budget,
+    ))
+      found.push(entry.row);
+    return found;
+  }
+
+  test("a sealed partition's feed answers every selector through the account readers", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const bucket = memoryBucket();
+    const spool = new ArchiveSpool({
+      dir,
+      network: "mainnet",
+      throughBlock: 7,
+      partitionBlocks: 8,
+      origin: bucket,
+      accountFeeds: true,
+    });
+    await spool.accept(0, blocks(0, 7));
+    await spool.buildFeeds();
+    await upload(dir, bucket);
+    const pending = JSON.parse(
+      await readFile(join(dir, "state", "mainnet", "pending.json"), "utf8"),
+    );
+    const selection = pending.work.find(
+      (w: { table: string }) => w.table === "account_events",
+    ).segment;
+    const base =
+      "metagraph/indexed-history/v1/mainnet/account_events/generations/" +
+      `${selection.generation}/accounts/v1/`;
+    const object = await bucket.get(`${base}manifest.json`);
+    assert.ok(object, "the manifest was published");
+    const feed = validateAccountFeed(await object.json(), {
+      ...selection,
+      table: "account_events",
+    });
+    assert.equal(feed.rows, 16, "two account events in each of 8 blocks");
+    assert.ok(feed.entries > feed.rows && feed.entries <= feed.rows * 13);
+    const staked = await rows(bucket, feed, {
+      side: "coldkey",
+      account: COLDKEY,
+      kind: "StakeAdded",
+      netuid: 7,
+    });
+    assert.deepEqual(
+      staked.map((row) => [row.block_number, row.event_index, row.amount_tao]),
+      [7, 6, 5, 4, 3, 2, 1, 0].map((n) => [n, 2, 1.5]),
+      "newest first, typed as the retained rows are",
+    );
+    for (const selector of [
+      { side: "hotkey", account: HOTKEY, kind: "StakeAdded" },
+      { side: "all", account: "*", kind: "StakeAdded", netuid: 7 },
+      { side: "coldkey", account: COLDKEY, netuid: 7 },
+    ] as AccountFeedSelector[]) {
+      const found = await rows(bucket, feed, selector);
+      const staking = found.filter((row) => row.event_kind === "StakeAdded");
+      assert.equal(staking.length, 8, JSON.stringify(selector));
+    }
+    const nobody = { side: "coldkey" as const, account: `${HOTKEY}x` };
+    assert.deepEqual(await rows(bucket, feed, nobody), []);
+    // The spill is gone once the feed is staged.
+    const left = await readdir(join(dir, "state", "mainnet"));
+    assert.deepEqual(left.filter((name) => name.startsWith("feed-")), []);
+  });
+
+  test("a shard past 64 pages builds a two-level tree the readers walk whole", async () => {
+    const source = "a".repeat(64);
+    const withdraw = (i: number) => ({
+      block_number: 1_000 + i,
+      event_index: 0,
+      extrinsic_index: null,
+      event_kind: "Withdraw",
+      hotkey: null,
+      coldkey: COLDKEY,
+      netuid: null,
+      uid: null,
+      amount_tao: 0.5,
+      alpha_amount: null,
+      observed_at: T0 + i * 12_000,
+    });
+    const lines: string[] = [];
+    for (let i = 0; i < 20_000; i++)
+      lines.push(...accountFeedLines(withdraw(i), source, i));
+    const key = accountFeedKey("coldkey", COLDKEY, null, null);
+    const shard = lines.filter((line) => line[0] === key[0]).sort();
+    const generation = "b".repeat(64);
+    const base =
+      "metagraph/indexed-history/v1/mainnet/account_events/generations/" +
+      `${generation}/accounts/v1/`;
+    const writer = new AccountFeedShardWriter(base + key[0]);
+    for (const line of shard) await writer.add(line);
+    const root = await writer.finish();
+    assert.ok(root && root.height >= 2, "more than 64 pages need a level");
+    const joined = joinAccountFeedRoots(base, [root]);
+    const segment = {
+      network: "mainnet" as const,
+      table: "account_events" as const,
+      generation,
+      firstBlock: 0,
+      lastBlock: 50_399,
+      blockManifest: {
+        key: `${base.slice(0, -"accounts/v1/".length)}block-manifest.json`,
+        etag: "0".repeat(32),
+        bytes: 1,
+      },
+    };
+    const bucket = memoryBucket();
+    const census = shard.length;
+    const tail = accountFeedManifest(base, segment, "50399", census, [], root);
+    for (const object of [...writer.objects, ...joined.objects, ...tail])
+      bucket.put(object.key, object.bytes);
+    const manifest = await bucket.get(`${base}manifest.json`);
+    const feed = validateAccountFeed(await manifest!.json(), segment);
+    const nominal = { side: "coldkey" as const, account: COLDKEY };
+    const found = await rows(bucket, feed, nominal);
+    assert.equal(found.length, 20_000);
+    assert.equal(found[0].block_number, 1_000 + 19_999);
+    assert.equal(found.at(-1)!.block_number, 1_000);
   });
 });
 

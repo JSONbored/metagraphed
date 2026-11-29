@@ -451,11 +451,14 @@ describe("data-api's bundle boundary", () => {
     // with 415), with the archive's busy-block parts, the account feeds' and
     // the extrinsic feed's chain-core window answers before it: 5,141,390
     // bytes. Same margin.
+    // The archive's account index builder (src/archive-account-feed.ts and
+    // the spool's spill and build, off until ARCHIVE_ACCOUNT_FEEDS is "on"):
+    // 5,161,603 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_143_902,
+      firstParty < 5_164_115,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -444,10 +444,13 @@ export class ArchivePartitionBuilder {
   async checkpoint(): Promise<{
     objects: ArchiveObject[];
     hashes: Partial<Record<ArchiveTable, Uint8Array>>;
+    /** The account_events rows cut here, from file row `rowStart`. */
+    accountRows: { rowStart: number; rows: Row[] } | null;
   }> {
     const objects: ArchiveObject[] = [];
     const hashes: Partial<Record<ArchiveTable, Uint8Array>> = {};
-    if (!this.buffered.length) return { objects, hashes };
+    let accountRows: { rowStart: number; rows: Row[] } | null = null;
+    if (!this.buffered.length) return { objects, hashes, accountRows };
     for (const table of ARCHIVE_TABLES) {
       const record = this.state.tables[table];
       const rows: Row[] = [];
@@ -475,6 +478,8 @@ export class ArchivePartitionBuilder {
         rows.push(...blockRows);
       }
       if (HASHED.has(table)) hashes[table] = concatBytes(records);
+      if (table === "account_events" && rows.length)
+        accountRows = { rowStart: record.rows, rows };
       // Parts of at most PART_ROWS rows each: a block's rows may run across a
       // part boundary, and the readers take a row range from every part it
       // reaches.
@@ -509,7 +514,7 @@ export class ArchivePartitionBuilder {
     this.state.next = this.buffered.at(-1)!.block + 1;
     this.buffered = [];
     this.bufferedRows = 0;
-    return { objects, hashes };
+    return { objects, hashes, accountRows };
   }
 }
 

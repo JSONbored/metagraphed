@@ -17,11 +17,22 @@ import {
   readFile,
   readdir,
   rename,
+  rm,
   stat,
   truncate,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
+import { gunzip as gunzipCallback, gzip as gzipCallback } from "node:zlib";
+import {
+  AccountFeedShardWriter,
+  accountFeedLines,
+  accountFeedManifest,
+  joinAccountFeedRoots,
+  type AccountFeedSegment,
+} from "./archive-account-feed.ts";
+import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 import {
   ARCHIVE_PARTITION_BLOCKS,
@@ -31,6 +42,7 @@ import {
   archiveEtag,
   archiveGenerationsPrefix,
   archiveSelectionFit,
+  archiveSourceIdentity,
   archiveSelectionObject,
   archiveSelectionPlan,
   buildArchiveGeneration,
@@ -81,6 +93,8 @@ export interface ArchiveSpoolConfig {
   /** Bytes of staged sets the uploader has not yet published before the
    * spool stops accepting blocks (default 8 GiB). */
   maxPendingBytes?: number;
+  /** Build each sealed partition's account feed (default off). */
+  accountFeeds?: boolean;
   origin: ArchiveOriginReader;
 }
 
@@ -105,6 +119,20 @@ async function windowed<T, R>(
  * uploader must stop the producer rather than fill the host. */
 export const ARCHIVE_MAX_PENDING_BYTES = 8 * 1024 ** 3;
 const PENDING_TALLY_MS = 5_000;
+const gzip = promisify(gzipCallback);
+const gunzip = promisify(gunzipCallback);
+const decoder = new TextDecoder();
+const HEX = "0123456789abcdef";
+
+/** What a sealed partition's account feed is built from: its account_events
+ * segment and its one source file. */
+interface FeedSeal {
+  partition: number;
+  segment: AccountFeedSegment;
+  sourceSnapshot: string;
+  rows: number;
+  sourceIdentity: string;
+}
 
 export class ArchiveSpoolFullError extends Error {
   readonly pendingBytes: number;
@@ -160,6 +188,8 @@ export class ArchiveSpool {
   private tally: { at: number; bytes: number } | undefined;
   private lock: Promise<unknown> = Promise.resolve();
   private repairAt = 0;
+  private feedRun: Promise<void> | null = null;
+  private feedCheckAt = 0;
 
   constructor(config: ArchiveSpoolConfig) {
     const partitionBlocks = config.partitionBlocks ?? ARCHIVE_PARTITION_BLOCKS;
@@ -169,6 +199,7 @@ export class ArchiveSpool {
       ...config,
       partitionBlocks,
       maxPendingBytes: config.maxPendingBytes ?? ARCHIVE_MAX_PENDING_BYTES,
+      accountFeeds: config.accountFeeds ?? false,
     };
   }
 
@@ -335,9 +366,11 @@ export class ArchiveSpool {
     // A failed staging leaves partition.json at the previous checkpoint and
     // drops the buffered blocks: the producer resends from `next`.
     try {
-      const { objects, hashes } = await builder.checkpoint();
+      const { objects, hashes, accountRows } = await builder.checkpoint();
       if (objects.length)
         await this.stage(`parts-${builder.state.partition}`, objects);
+      if (this.config.accountFeeds && accountRows)
+        await this.spillFeed(builder.state, accountRows);
       const hashBytes: Partial<Record<ArchiveTable, number>> = {};
       for (const table of HASHED) {
         const records = hashes[table];
@@ -374,6 +407,29 @@ export class ArchiveSpool {
       });
     }
     const sequence = await this.stage(`seal-${state.partition}`, objects);
+    if (this.config.accountFeeds) {
+      const sealed = work.find((w) => w.table === "account_events")!.segment;
+      const segment: AccountFeedSegment = {
+        network: sealed.network,
+        table: "account_events",
+        generation: sealed.generation,
+        firstBlock: sealed.firstBlock,
+        lastBlock: sealed.lastBlock,
+        blockManifest: sealed.blockManifest,
+        ...(sealed.hashManifest ? { hashManifest: sealed.hashManifest } : {}),
+      };
+      await mkdir(this.path(`feed-${state.partition}`), { recursive: true });
+      await writeFile(
+        this.path(`feed-${state.partition}/seal.json`),
+        JSON.stringify({
+          partition: state.partition,
+          segment,
+          sourceSnapshot: String(state.lastBlock),
+          rows: state.tables.account_events.rows,
+          sourceIdentity: archiveSourceIdentity(state, "account_events"),
+        } satisfies FeedSeal),
+      );
+    }
     await this.updatePending((pending) => {
       pending.work.push(...work.map((w) => ({ ...w, after: sequence })));
     });
@@ -391,6 +447,165 @@ export class ArchiveSpool {
       this.path(`sealed-${state.partition}.json`),
     );
     this.builder = undefined;
+    if (this.config.accountFeeds) this.startFeeds();
+  }
+
+  // ---- the account index ---------------------------------------------------
+
+  /** Append a checkpoint's account feed lines, bucketed by their first two
+   * token digits, to the partition's spill. A checkpoint that fails after
+   * this is resent with the same rows at the same ordinals, so its lines
+   * repeat exactly and the build drops the repeats. */
+  private async spillFeed(
+    state: ArchivePartitionState,
+    cut: { rowStart: number; rows: Record<string, unknown>[] },
+  ) {
+    const identity = archiveSourceIdentity(state, "account_events");
+    const buckets = new Map<string, string[]>();
+    cut.rows.forEach((row, i) => {
+      for (const line of accountFeedLines(row, identity, cut.rowStart + i)) {
+        const bucket = line.slice(0, 2);
+        const lines = buckets.get(bucket);
+        if (lines) lines.push(line);
+        else buckets.set(bucket, [line]);
+      }
+    });
+    const dir = this.path(`feed-${state.partition}`);
+    await mkdir(dir, { recursive: true });
+    for (const [bucket, lines] of buckets)
+      await appendFile(
+        join(dir, `${bucket}.gz`),
+        await gzip(lines.join("\n") + "\n", { level: 1 }),
+      );
+  }
+
+  private startFeeds() {
+    void this.buildFeeds().catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(
+        JSON.stringify({
+          event: "archive-account-feed",
+          ok: false,
+          reason: reason.slice(0, 300),
+        }),
+      );
+    });
+  }
+
+  private async feedSeal(name: string): Promise<FeedSeal | null> {
+    try {
+      const text = await readFile(
+        join(this.stateDir, name, "seal.json"),
+        "utf8",
+      );
+      return JSON.parse(text) as FeedSeal;
+    } catch {
+      return null;
+    }
+  }
+
+  /** One spill bucket's lines, none when the partition had none there. */
+  private async spillBucket(dir: string, bucket: string): Promise<string[]> {
+    let raw: Buffer;
+    try {
+      raw = await readFile(join(dir, `${bucket}.gz`));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+    const lines = decoder.decode(await gunzip(raw)).split("\n");
+    lines.pop();
+    return lines;
+  }
+
+  /** Build the account feed of every sealed partition whose spill is whole,
+   * one at a time, and stage it: each shard's packs and nodes as a set, then
+   * its directory, plan and manifest as the last, so the manifest is
+   * published after everything it reaches. A call while a build runs joins
+   * that build. */
+  buildFeeds(): Promise<void> {
+    this.feedRun ??= this.runFeeds().finally(() => {
+      this.feedRun = null;
+    });
+    return this.feedRun;
+  }
+
+  private async runFeeds(): Promise<void> {
+    for (;;) {
+      let names: string[] = [];
+      try {
+        names = await readdir(this.stateDir);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      let next: FeedSeal | null = null;
+      for (const name of names.filter((n) => /^feed-\d+$/.test(n)).sort()) {
+        next = await this.feedSeal(name);
+        if (next) break;
+      }
+      if (!next) return;
+      await this.buildFeed(next);
+    }
+  }
+
+  private async buildFeed(seal: FeedSeal) {
+    const started = Date.now();
+    const dir = this.path(`feed-${seal.partition}`);
+    const generations = archiveGenerationsPrefix(
+      this.config.network,
+      "account_events",
+    );
+    const base = `${generations}${seal.segment.generation}/accounts/v1/`;
+    const roots: HistoryFeedNode[] = [];
+    let entries = 0;
+    for (const high of HEX) {
+      const writer = new AccountFeedShardWriter(base + high);
+      for (const low of HEX) {
+        const lines = await this.spillBucket(dir, high + low);
+        // Fixed-width hex tokens: a line sort is a token sort, and a repeat
+        // of the same row lands beside its first copy.
+        lines.sort();
+        let previous: string | undefined;
+        for (const line of lines) {
+          if (line === previous) continue;
+          if (previous?.slice(0, 166) === line.slice(0, 166))
+            throw new Error("Two account feed rows share one token");
+          await writer.add(line);
+          previous = line;
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const root = await writer.finish();
+      if (root) roots.push(root);
+      entries += writer.rows;
+      if (writer.objects.length)
+        await this.stage(`feed-${seal.partition}-${high}`, writer.objects);
+    }
+    if (entries < seal.rows || entries > seal.rows * 13)
+      throw new Error("Account feed census is outside its rows");
+    const joined = joinAccountFeedRoots(base, roots);
+    await this.stage(`feed-${seal.partition}`, [
+      ...joined.objects,
+      ...accountFeedManifest(
+        base,
+        seal.segment,
+        seal.sourceSnapshot,
+        seal.rows,
+        [{ sourceIdentity: seal.sourceIdentity, rows: seal.rows }],
+        joined.root,
+      ),
+    ]);
+    await rm(dir, { recursive: true, force: true });
+    console.log(
+      JSON.stringify({
+        event: "archive-account-feed",
+        ok: true,
+        partition: seal.partition,
+        rows: seal.rows,
+        entries,
+        ms: Date.now() - started,
+      }),
+    );
   }
 
   /** Publish queued selections whose inputs are uploaded: the first queued
@@ -399,6 +614,11 @@ export class ArchiveSpool {
    * holds leaves the queue; when none joins, the sealed partition the gap
    * lacks is queued again from its own files. */
   async advance(): Promise<void> {
+    // A seal starts its own build; this picks up one a restart interrupted.
+    if (this.config.accountFeeds && Date.now() - this.feedCheckAt > 60_000) {
+      this.feedCheckAt = Date.now();
+      this.startFeeds();
+    }
     if (this.working) return;
     this.working = true;
     try {
