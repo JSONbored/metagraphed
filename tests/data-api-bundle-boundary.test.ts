@@ -434,11 +434,14 @@ describe("data-api's bundle boundary", () => {
     // in src/state-snapshot-store.ts (+1,460) and its dispatch in
     // workers/data-api.ts (+407). The PostgreSQL writer stays outside the
     // graph. The margin is the one the entry above left.
+    // The swap and alpha-assets state families: +961 source bytes over the
+    // bound above, their two snapshot schemas in schemas-src/state-snapshot.ts.
+    // Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_055_345,
+      firstParty < 5_056_306,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
