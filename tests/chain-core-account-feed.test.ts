@@ -18,6 +18,7 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import { archiveSelectionObject } from "../src/archive-history-sealer.ts";
 
 // An account's timeline from the chain core (ADR 0029 phase 1b): the account
 // feeds read the core's window when the retained copy selects nothing, and
@@ -268,6 +269,62 @@ describe("account feed pages from the chain core", () => {
       loadIndexedAccountFeedPage(env, both(ALICE), 1, 0, "testnet"),
       RetainedHistoryUnavailableError,
     );
+  });
+});
+
+/** An archive bucket that selects account_events over [first, last] by
+ * block, with none of the account index (no source ceiling, no feeds). */
+function archiveSelecting(first: number, last: number) {
+  const generation = "a".repeat(64);
+  const root = `metagraph/indexed-history/v1/mainnet/account_events/generations/${generation}`;
+  const selection = archiveSelectionObject({
+    version: 2,
+    network: "mainnet",
+    table: "account_events",
+    segments: [
+      {
+        network: "mainnet",
+        table: "account_events",
+        generation,
+        firstBlock: first,
+        lastBlock: last,
+        blockManifest: {
+          key: `${root}/block-manifest.json`,
+          etag: "0".repeat(32),
+          bytes: 1,
+        },
+        rows: 1,
+      },
+    ],
+  });
+  return {
+    async get(key: string) {
+      if (key !== selection.key) return null;
+      return {
+        size: selection.bytes.byteLength,
+        etag: "1".repeat(32),
+        json: async () =>
+          JSON.parse(new TextDecoder().decode(selection.bytes)) as unknown,
+      };
+    },
+  };
+}
+
+describe("account feeds while the archive selects account_events by block", () => {
+  test("the chain core's window answers, as it did before any generation was selected", async () => {
+    const expected = positions(
+      await loadIndexedAccountFeedPage(env, both(ALICE), 3),
+    );
+    assert.equal(expected.length, 3);
+    // Short of genesis, then from genesis with no source ceiling published.
+    for (const first of [8_668_800, 0]) {
+      const archived = {
+        ...env,
+        METAGRAPH_ARCHIVE: archiveSelecting(first, 9_374_399),
+      };
+      const rows = await loadIndexedAccountFeedPage(archived, both(ALICE), 3);
+      assert.deepEqual(positions(rows), expected, `from ${first}`);
+    }
   });
 });
 

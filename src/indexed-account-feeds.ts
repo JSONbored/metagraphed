@@ -110,10 +110,15 @@ async function loadSelectedAccountFeed<T>(
       "account_events",
       network,
     );
-    // A retained copy that selects nothing leaves the chain core's own window
-    // (ADR 0029 phase 1b), which declines whatever it cannot answer whole.
-    if (!segments)
-      return await loadChainCoreAccountFeed(
+    // The chain core's own window (ADR 0029 phase 1b) answers what the
+    // archive's account feeds cannot, and declines whatever it cannot answer
+    // whole: while no account_events generation is selected, and while the
+    // selected ones are not yet an account index. The archive tier selects
+    // account_events by block before it publishes their account feeds or a
+    // source ceiling, and before it reaches the request's start; answering
+    // "unavailable" there turned every account timeline into a 503.
+    const chainCore = () =>
+      loadChainCoreAccountFeed(
         env,
         selectors,
         network,
@@ -121,17 +126,18 @@ async function loadSelectedAccountFeed<T>(
         consume,
         pageSize,
       );
+    if (!segments) return await chainCore();
     const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
     const requestedStart = Math.max(
       floor,
       Math.min(...selectors.map((s) => s.blockStart ?? floor)),
     );
-    if (segments[0].firstBlock > requestedStart) return undefined;
+    if (segments[0].firstBlock > requestedStart) return await chainCore();
     const bucket = (env as { METAGRAPH_ARCHIVE: Bucket }).METAGRAPH_ARCHIVE;
     const base = `metagraph/indexed-history/v1/${network}/account_events`;
     const ceilingKey = `${base}/source-ceiling.json`;
     const before = await bucket.get(ceilingKey);
-    if (!before) return undefined;
+    if (!before) return await chainCore();
     if (before.size > 8192)
       throw new Error("Account feed source ceiling exceeds budget");
     const ceiling = HistorySourceCeilingSchema.parse(await before.json());
@@ -195,7 +201,7 @@ async function loadSelectedAccountFeed<T>(
       const object = await bucket.get(
         `${base}/generations/${segment.generation}/accounts/v1/manifest.json`,
       );
-      if (!object) return undefined;
+      if (!object) return await chainCore();
       if (object.size > 16 * 1024)
         throw new Error("Account feed manifest exceeds budget");
       const feed = validateAccountFeed(await object.json(), {
