@@ -535,6 +535,7 @@ import {
 import { buildAccountPositionHistory } from "../src/account-position-history.ts";
 import {
   createUnkeyKey,
+  isUnkeyRootKey,
   verifyUnkeyKey,
   updateUnkeyKeyTier,
   revokeUnkeyKey,
@@ -639,6 +640,13 @@ import {
   WATCH_TOKEN_TTL_SECONDS,
 } from "../src/wallet-auth.ts";
 import { DEFAULT_SS58_PREFIX, decodeSs58 } from "../src/ss58.ts";
+import {
+  isPlaneKeyId,
+  PlaneDenied,
+  PlaneKeyLimit,
+  selectedIdentityPlane,
+  type IdentityPlane,
+} from "../src/identity-plane.ts";
 import {
   ACCOUNT_BALANCE_INSERT_COLUMNS,
   HOTKEY_ALPHA_INSERT_COLUMNS,
@@ -5215,6 +5223,30 @@ async function handleWalletVerify(
       accountId: Number(account.id),
       ss58: String(account.ss58),
     });
+    // Where the producer identity plane is bound (the fleet), the
+    // same token opens its plane session, which is what the key routes
+    // authorize by. A login whose plane half fails returns no token at all,
+    // so a session never exists that the key routes would then refuse.
+    const plane = selectedIdentityPlane(env);
+    if (plane) {
+      let outcome: Awaited<ReturnType<IdentityPlane["openWalletSession"]>>;
+      try {
+        outcome = await plane.openWalletSession(
+          String(account.ss58),
+          sessionToken,
+          now + SESSION_TTL_SECONDS * 1000,
+        );
+      } catch {
+        outcome = "invalid";
+      }
+      if (outcome === "blocked")
+        return writeJson({ error: "this account is disabled" }, 403);
+      if (outcome !== "authenticated")
+        return writeJson(
+          { error: "the account plane is unavailable; try again" },
+          503,
+        );
+    }
     return writeJson({
       session_token: sessionToken,
       expires_in_seconds: SESSION_TTL_SECONDS,
@@ -5557,7 +5589,9 @@ async function requireAccountSession(request: Request, env: DataApiEnv) {
       ),
     };
   }
-  return { session };
+  // The token too, for a route that hands the session on (the identity
+  // plane's key routes name it by digest).
+  return { session, token };
 }
 
 async function handleAccountKeyCreate(
@@ -5571,7 +5605,8 @@ async function handleAccountKeyCreate(
   );
   if (sessionError) return sessionError;
 
-  if (!env.UNKEY_ROOT_KEY || !env.UNKEY_API_ID) {
+  // A placeholder root key (#13040) is no provisioning either.
+  if (!isUnkeyRootKey(env.UNKEY_ROOT_KEY) || !env.UNKEY_API_ID) {
     return writeJson(
       { error: "fullnode key issuance is not provisioned on this deployment" },
       503,
@@ -5865,6 +5900,32 @@ async function handleApiKeyVerify(
   const rawKey = typeof body?.key === "string" ? body.key : "";
   if (!rawKey) {
     return writeJson({ error: "provide a key to verify" }, 400);
+  }
+  // On the fleet the producer plane is the key verifier. Its answer
+  // names no serving account (see PLANE_KEY_TIER) and is never cached as a
+  // positive, so a revoked key refuses on its next request. An unreachable
+  // plane fails closed, as an unreachable provider does below.
+  const plane = selectedIdentityPlane(env);
+  if (plane) {
+    let credential: Awaited<ReturnType<IdentityPlane["authenticateApiKey"]>>;
+    try {
+      credential = await plane.authenticateApiKey(rawKey);
+    } catch {
+      credential = null;
+    }
+    return writeJson(
+      credential
+        ? {
+            valid: true,
+            code: "VALID",
+            tier: null,
+            accountId: null,
+            plane: true,
+          }
+        : { valid: false, code: "NOT_FOUND" },
+      200,
+      { "cache-control": "no-store" },
+    );
   }
   const result = await verifyUnkeyKey(env, rawKey);
   if (!result.ok) {
@@ -6845,6 +6906,118 @@ async function handleAccountKeyUsage(
   });
 }
 
+// --- API keys on the producer identity plane (#13040) ---------------
+//
+// Where the plane is bound these routes mint, list and revoke through it
+// (src/identity-plane.ts). The session's own token, hashed, is the plane
+// credential its login opened, so neither the retired api_keys ledger nor
+// Unkey is consulted, and a deployment whose Unkey root key is a placeholder
+// still issues keys that work. /keys/usage and /keys/status stay on the
+// serving-owned tables, keyed by the session's account as before.
+//
+// A plane key carries the keyed tier: the plane has no per-account tier the
+// limiter could read by key yet (that arrives with #13040's account mapping),
+// and its verification names no serving account, so its usage is not counted
+// per account either.
+const PLANE_KEY_TIER = "keyed";
+
+function planeKeysFailure(error: unknown): Response {
+  if (error instanceof PlaneDenied)
+    return writeJson(
+      { error: "sign in again: this session is not live on the account plane" },
+      401,
+    );
+  if (error instanceof PlaneKeyLimit)
+    return writeJson(
+      {
+        error:
+          "this account already holds the maximum of active keys; revoke one first",
+      },
+      409,
+    );
+  return writeJson(
+    { error: "the account plane is unavailable; try again" },
+    503,
+  );
+}
+
+/** The plane's three key routes. handleAccountKeysRoute sends exactly these
+ * shapes here: POST or GET with no key id, DELETE with one. */
+async function handlePlaneKeysRoute(
+  request: Request,
+  env: DataApiEnv,
+  plane: IdentityPlane,
+  keyId: string | undefined,
+) {
+  const {
+    session,
+    token,
+    error: sessionError,
+  } = await requireAccountSession(request, env);
+  if (sessionError) return sessionError;
+  try {
+    if (!keyId) {
+      if (request.method === "POST") {
+        if (env.ACCOUNT_KEYS_MINT_RATE_LIMITER?.limit) {
+          const { success } = await env.ACCOUNT_KEYS_MINT_RATE_LIMITER.limit({
+            key: `account-keys-mint:${session.accountId}`,
+          });
+          if (!success)
+            return writeJson(
+              {
+                error:
+                  "too many key-creation requests for this account; slow down",
+              },
+              429,
+              {
+                "retry-after": String(
+                  ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds,
+                ),
+                "x-ratelimit-limit": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.limit),
+                "x-ratelimit-policy": `${ACCOUNT_KEYS_MINT_RATE_LIMIT.limit};w=${ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds}`,
+                "x-ratelimit-remaining": "0",
+              },
+            );
+        }
+        const minted = await plane.createApiKey(token);
+        // Returned once, at creation: the plane keeps only the key's digest.
+        return writeJson(
+          {
+            key: minted.key,
+            key_id: minted.keyId,
+            tier: PLANE_KEY_TIER,
+            created_at: Date.now(),
+            expires_at: minted.expiresAt,
+          },
+          201,
+        );
+      }
+      // GET: the router sends no other verb without a key id.
+      const keys = await plane.listApiKeys(token);
+      return writeJson({
+        keys: keys.map((key) => ({
+          key_id: key.keyId,
+          tier: PLANE_KEY_TIER,
+          created_at: key.createdAt,
+          expires_at: key.expiresAt,
+          revoked_at: key.revokedAt,
+          revocation_requested_at: null,
+          last_used_at: null,
+          revocation_state: key.revokedAt != null ? "revoked" : "active",
+        })),
+      });
+    }
+    // DELETE: the one verb the router sends with a key id.
+    if (!isPlaneKeyId(keyId))
+      return writeJson({ error: "malformed key id" }, 400);
+    return (await plane.revokeApiKey(token, keyId))
+      ? writeJson({ key_id: keyId, revoked: true })
+      : writeJson({ error: "no such key" }, 404);
+  } catch (error) {
+    return planeKeysFailure(error);
+  }
+}
+
 async function handleAccountKeysRoute(
   request: Request,
   env: DataApiEnv,
@@ -6854,6 +7027,16 @@ async function handleAccountKeysRoute(
   const segments = url.pathname.split("/").filter(Boolean);
   // ["api", "v1", "keys", <key_id?>, <"usage"?>]
   const keyId = segments[3];
+  const plane = selectedIdentityPlane(env);
+  if (
+    plane &&
+    keyId !== "usage" &&
+    keyId !== "status" &&
+    ((!keyId && (request.method === "POST" || request.method === "GET")) ||
+      (keyId && request.method === "DELETE"))
+  ) {
+    return handlePlaneKeysRoute(request, env, plane, keyId);
+  }
   if (!keyId && request.method === "POST") {
     return handleAccountKeyCreate(request, env, ctx);
   }

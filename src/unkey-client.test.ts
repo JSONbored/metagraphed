@@ -8,7 +8,7 @@ import {
 } from "./unkey-client.ts";
 
 const ENV = {
-  UNKEY_ROOT_KEY: "test-root-key-placeholder",
+  UNKEY_ROOT_KEY: "unkey_testRootKey0123456789",
   UNKEY_API_ID: "api_test123",
 } as unknown as Env;
 
@@ -37,7 +37,7 @@ describe("createUnkeyKey", () => {
         assert.equal(url, "https://api.unkey.com/v2/keys.createKey");
         assert.equal(
           opts.headers.authorization,
-          "Bearer test-root-key-placeholder",
+          "Bearer unkey_testRootKey0123456789",
         );
         return mockJsonResponse(200, { keyId: "key_abc", key: "mg_secret123" });
       },
@@ -57,6 +57,35 @@ describe("createUnkeyKey", () => {
     assert.equal(capturedBody.externalId, "42");
     assert.deepEqual(capturedBody.meta, { tier: "free" });
     assert.equal(capturedBody.ratelimits, undefined);
+  });
+
+  test("never sends a placeholder root key to Unkey", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls += 1;
+      return mockJsonResponse(200, { keyId: "key_x", key: "mg_x" });
+    });
+    // The fleet's generated job secret: 64 hex characters, no `unkey_` prefix.
+    for (const root of [
+      "a".repeat(64),
+      "unkey_",
+      "unkey_short",
+      "Bearer unkey_x",
+    ]) {
+      const env = {
+        UNKEY_ROOT_KEY: root,
+        UNKEY_API_ID: "api_test123",
+      } as unknown as Env;
+      assert.deepEqual(
+        await createUnkeyKey(env, { externalId: "42", tier: "free" }),
+        {
+          ok: false,
+          code: "provider_not_configured",
+        },
+      );
+      assert.equal((await verifyUnkeyKey(env, "mg_anything")).ok, false);
+    }
+    assert.equal(calls, 0);
   });
 
   test("fails closed when env is missing UNKEY_ROOT_KEY/UNKEY_API_ID", async () => {

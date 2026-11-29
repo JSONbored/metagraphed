@@ -31,6 +31,8 @@ const state = vi.hoisted(() => ({
   scheduled: vi.fn(),
   queued: vi.fn(),
   applicationOptions: undefined as NativeApplicationOptions | undefined,
+  environments: undefined as
+    Record<string, Record<string, unknown>> | undefined,
 }));
 function close(name: string) {
   return async () => {
@@ -83,6 +85,10 @@ vi.mock("../src/native-application.ts", () => ({
       onStartupCleanup: (cleanup) => state.hooks.push(cleanup),
     });
     const environments = { ...bindings.environments };
+    state.environments = bindings.environments as Record<
+      string,
+      Record<string, unknown>
+    >;
     if (state.mutate === "extra")
       environments.api = { ...environments.api, unexpected: true };
     if (state.mutate === "value")
@@ -469,4 +475,59 @@ test("the explicit trusted profile is the default composition", async () => {
   assert.ok(state.loops!.owners);
   assert.ok(state.loops!.mcp);
   await application.close();
+});
+
+test("binds the identity plane only when its logins are configured, each on its own pool closed with the process", async () => {
+  const plain = await createNativeEnvironment(options());
+  for (const owner of ["api", "data", "registry"])
+    assert.equal("IDENTITY_PLANE" in state.environments![owner]!, false);
+  await plain.close();
+
+  const pools: { connectionString: string; ended: boolean }[] = [];
+  const poolFactory = ((config: { connectionString?: string }) => {
+    const pool = {
+      connectionString: String(config.connectionString),
+      ended: false,
+    };
+    pools.push(pool);
+    return {
+      on() {},
+      async end() {
+        pool.ended = true;
+      },
+    };
+  }) as unknown as Parameters<typeof createNativeEnvironment>[1];
+  const login = (connectionString: string) => ({
+    connectionString,
+    maxConnections: 2,
+    connectionTimeoutMillis: 2000,
+    idleTimeoutMillis: 1000,
+    statementTimeoutMillis: 5000,
+    onIdleError() {},
+  });
+  const application = await createNativeEnvironment(
+    {
+      ...options(),
+      identity: {
+        app: login("postgresql://identity-app"),
+        issuer: login("postgresql://identity-issuer"),
+      },
+    },
+    poolFactory,
+  );
+  const plane = state.environments!.data!.IDENTITY_PLANE as Record<
+    string,
+    unknown
+  >;
+  assert.equal(typeof plane.authenticateApiKey, "function");
+  assert.equal(state.environments!.api!.IDENTITY_PLANE, plane);
+  assert.deepEqual(pools.map((pool) => pool.connectionString).sort(), [
+    "postgresql://identity-app",
+    "postgresql://identity-issuer",
+  ]);
+  await application.close();
+  assert.deepEqual(
+    pools.map((pool) => pool.ended),
+    [true, true],
+  );
 });

@@ -148,7 +148,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
     const address = encodeAccountId32(getPublicKey(key))!;
     const common = {
       WALLET_SESSION_SECRET: "fixture-session",
-      UNKEY_ROOT_KEY: "fixture-only",
+      UNKEY_ROOT_KEY: "unkey_fixtureOnly0123456789",
       UNKEY_API_ID: "fixture",
       API_KEY_LOOKUP_INTERNAL_TOKEN: "fixture-internal",
       API_KEY_BLOCK_INTERNAL_TOKEN: "fixture-block",

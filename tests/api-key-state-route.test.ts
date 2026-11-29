@@ -69,7 +69,7 @@ const env = (overrides: Row = {}) =>
   dataApiEnv({
     ...pgMockEnv(),
     API_KEY_LOOKUP_INTERNAL_TOKEN: TOKEN,
-    UNKEY_ROOT_KEY: "synthetic-provider-root",
+    UNKEY_ROOT_KEY: "unkey_syntheticProviderRoot01",
     UNKEY_API_ID: "api_synthetic",
     WALLET_SESSION_SECRET: "synthetic-session-secret",
     ...overrides,

@@ -83,3 +83,19 @@ action and refreshes the list after both successful and failed requests.
 The ledger guard addresses application-managed state. Changes made directly
 at the external provider still require a new provider observation; the ledger
 does not independently observe provider-side disable, deletion, or expiry.
+
+## Keys on the producer identity plane (#13040)
+
+Where the native environment binds the producer identity plane (`identity` in its options, `IDENTITY_PLANE` in each
+owner's environment), keys live on the plane, not in this ledger or at Unkey:
+
+- `POST`, `GET` and `DELETE /api/v1/keys` mint, list and revoke through the plane's `create_api_key`,
+  `list_api_keys` and `revoke_api_key`, authorized by the SHA-256 of the session token. A wallet login opens that
+  plane session as it issues the token, and returns no token when the plane refuses or cannot be reached.
+- `POST /api/v1/internal/keys/verify` answers the plane's `authenticate` for the API's audience and scope, with
+  `cache-control: no-store`: `{ "valid": true, "code": "VALID", "tier": null, "accountId": null, "plane": true }`.
+  The validator never stores it as a positive, so a revoked key refuses on its next request, and this state route
+  is not consulted for it.
+- A plane key carries the keyed tier and names no serving account, so its usage is not counted per account until
+  the account mapping of #13040 lands. `/api/v1/keys/usage` and `/api/v1/keys/status` stay on the serving tables.
+- A root key without Unkey's `unkey_` prefix, such as the fleet's generated placeholder, is never sent to Unkey.
