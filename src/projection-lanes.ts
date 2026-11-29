@@ -21,6 +21,7 @@ import { refreshAxonRemovalProjection } from "./axon-removals-loader.ts";
 import {
   projectionNow,
   projectionQuery,
+  projectionWindows,
   projectionModulePredicate,
 } from "./projection-compute-context.ts";
 
@@ -29,6 +30,7 @@ import {
   nativeProjectionsEnabled,
   NATIVE_PROJECTION_STALE_MS,
 } from "./native-projection-store.ts";
+import { chainCoreProjectionEnv } from "./chain-core-projection.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
 import { fetchOwnershipChangeRows } from "./subnet-ownership-cold-tier.ts";
@@ -136,6 +138,12 @@ import {
  * ANALYTICS_DAY_MS) so a lane's cutoff is the same instant the live Postgres
  * tier would have computed for the same window label. */
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The lakehouse tables each lane family reads, which bound the windows it
+ * computes where the producer's source keeps a window (projectionWindows). */
+const ACCOUNT_TABLES = ["account_events"] as const;
+const EXTRINSIC_TABLES = ["extrinsics"] as const;
+const ACTIVITY_TABLES = ["extrinsics", "blocks"] as const;
 
 /** src/chain-transfers.ts keeps TRANSFER_KIND private; inlined here the same
  * way workers/data-api.ts inlines it for the identical query. */
@@ -292,7 +300,12 @@ async function computeChainTransfers(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_TRANSFER_WINDOWS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_TRANSFER_WINDOWS,
+  )) {
     const [
       totalsSql,
       sendersCountSql,
@@ -359,7 +372,12 @@ async function computeChainStakeFlow(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(STAKE_FLOW_PROJECTION_WINDOWS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    STAKE_FLOW_PROJECTION_WINDOWS,
+  )) {
     const cutoff = generatedAt - days * DAY_MS;
     const rows = await laneQuery(
       env,
@@ -448,7 +466,12 @@ async function computeChainActivity(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(ANALYTICS_WINDOW_DAYS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACTIVITY_TABLES,
+    ANALYTICS_WINDOW_DAYS,
+  )) {
     const [baseSql, signersSql, blocksSql, freshSql] = chainActivityWindowSql(
       generatedAt - days * DAY_MS,
       network,
@@ -537,7 +560,12 @@ async function computeChainCalls(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(ANALYTICS_WINDOW_DAYS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    EXTRINSIC_TABLES,
+    ANALYTICS_WINDOW_DAYS,
+  )) {
     const [freshSql, moduleSql, moduleFunctionSql, totalSql] =
       chainCallsWindowSql(
         generatedAt - days * DAY_MS,
@@ -629,7 +657,12 @@ async function computeChainFees(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(ANALYTICS_WINDOW_DAYS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    EXTRINSIC_TABLES,
+    ANALYTICS_WINDOW_DAYS,
+  )) {
     const cutoff = generatedAt - days * DAY_MS;
     const [dailySql, payersSql, freshSql] = chainFeesWindowSql(
       cutoff,
@@ -735,7 +768,12 @@ async function computeChainSigners(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(ANALYTICS_WINDOW_DAYS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    EXTRINSIC_TABLES,
+    ANALYTICS_WINDOW_DAYS,
+  )) {
     const [freshSql, txCountSql, feeSql] = chainSignersWindowSql(
       generatedAt - days * DAY_MS,
       network,
@@ -941,7 +979,12 @@ async function computeChainStakeTransfers(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_STAKE_TRANSFERS_WINDOWS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_STAKE_TRANSFERS_WINDOWS,
+  )) {
     const window = await computeSubnetDistinctWindow(
       env,
       subnetDistinctWindowSql(
@@ -1035,7 +1078,12 @@ async function computeChainWeightSetters(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(ANALYTICS_WINDOW_DAYS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    ANALYTICS_WINDOW_DAYS,
+  )) {
     const outcome = await loadChainEventIdentityRollup(
       env,
       CHAIN_WEIGHTS_ROLLUP,
@@ -1121,7 +1169,12 @@ async function computeAnalyticsDistinctLanes(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(ANALYTICS_WINDOW_DAYS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    ANALYTICS_WINDOW_DAYS,
+  )) {
     const outcome = await loadChainEventRollup(env, spec, {
       windowDays: days,
       now: generatedAt,
@@ -1164,7 +1217,12 @@ async function computeChainStakeMoves(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_STAKE_MOVES_WINDOWS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_STAKE_MOVES_WINDOWS,
+  )) {
     const window = await computeSubnetDistinctWindow(
       env,
       subnetDistinctWindowSql(
@@ -1236,7 +1294,12 @@ async function computeChainTransferPairs(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_TRANSFER_PAIR_WINDOWS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_TRANSFER_PAIR_WINDOWS,
+  )) {
     const [totalsSql, volumeSql, countSql] = chainTransferPairsWindowSql(
       generatedAt - days * DAY_MS,
       network,
@@ -1332,7 +1395,12 @@ async function computeChainRegistrations(
   const generatedAt = projectionNow(env);
   const windows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_REGISTRATIONS_WINDOWS)) {
+  for (const [label, days] of projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_REGISTRATIONS_WINDOWS,
+  )) {
     const cutoff = generatedAt - days * DAY_MS;
     const scope =
       `FROM ${chainTable("account_events", network)} ` +
@@ -1693,6 +1761,17 @@ export interface ProjectionLaneResult {
  * null compute (or a throwing store) leaves the previous artifact in place,
  * logs, and records one exception under `projection:<name>`.
  */
+/** A windowed body none of whose windows its source could answer whole: the
+ * same decline as a null compute, so the previous artifact stays. */
+function withoutWindows(body: Record<string, unknown>): boolean {
+  const windows = body.windows;
+  return (
+    typeof windows === "object" &&
+    windows !== null &&
+    Object.keys(windows).length === 0
+  );
+}
+
 export async function runProjectionLane(
   env: Env,
   lane: ProjectionLane,
@@ -1727,7 +1806,7 @@ export async function runProjectionLane(
           () => lane.compute(env, network),
         )
       : await lane.compute(env, network);
-    if (body === null) {
+    if (body === null || withoutWindows(body)) {
       console.error(
         `[projection:${label}] compute declined; previous artifact left in place`,
       );
@@ -1786,7 +1865,7 @@ export async function runProjectionLane(
  * lane name to the row count it wrote, or null when it wrote nothing.
  */
 export async function runProjectionLanes(
-  env: Env,
+  bound: Env,
   deps: ProjectionLaneDeps = {},
 ): Promise<{
   ok: boolean;
@@ -1796,15 +1875,20 @@ export async function runProjectionLanes(
 }> {
   let axonOk = true;
   try {
-    await refreshAxonRemovalProjection(env);
+    await refreshAxonRemovalProjection(bound);
   } catch (error) {
     axonOk = false;
-    await (deps.recordException ?? recordExceptionEvent)(env, {
+    await (deps.recordException ?? recordExceptionEvent)(bound, {
       error: error instanceof Error ? error : new Error(String(error)),
       route: "projection:axon-removals",
     });
   }
-  if (nativeProjectionsEnabled(env)) {
+  // Where the chain core is bound, the lanes compute from it and write their
+  // own keys (src/chain-core-projection.ts); the native manifest, which no
+  // producer writes there, owns nothing.
+  const core = await chainCoreProjectionEnv(bound, PROJECTION_NETWORKS);
+  const env = core ?? bound;
+  if (!core && nativeProjectionsEnabled(env)) {
     const lanes: Record<string, number | null> = {};
     let ok = true;
     for (const network of PROJECTION_NETWORKS) {

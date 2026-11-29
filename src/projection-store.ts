@@ -7,7 +7,7 @@ import { ProjectionEnvelopeSchema } from "../schemas-src/projection-artifact.ts"
 import { type ChainNetworkId, projectionKey } from "./chain-network.ts";
 import {
   isNativeProjectionKey,
-  nativeProjectionsEnabled,
+  nativeProjectionManifestSelected,
   readNativeProjectionObject,
 } from "./native-projection-store.ts";
 
@@ -51,7 +51,7 @@ export async function readArtifactObject<T>(
   schema: z.ZodType<T>,
 ): Promise<T | null> {
   try {
-    if (nativeProjectionsEnabled(env) && isNativeProjectionKey(key)) {
+    if (nativeProjectionManifestSelected(env) && isNativeProjectionKey(key)) {
       const body = await readNativeProjectionObject(env!, key, network);
       const parsed = schema.safeParse(body);
       return parsed.success ? parsed.data : null;

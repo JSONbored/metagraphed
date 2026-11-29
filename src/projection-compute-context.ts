@@ -1,10 +1,18 @@
+import type { ChainNetworkId } from "./chain-network.ts";
 import type { HistoricalQueryReader } from "./history-readers.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
+
+/** Per lakehouse table, the epoch-ms time from which a producer's source is
+ * whole, or null where it holds no window. */
+export type ProjectionFloors = Readonly<Record<string, number | null>>;
 
 interface ProjectionComputeContext {
   query: HistoricalQueryReader;
   now: number;
   callModule?: string;
+  /** Set by a producer whose source keeps a window rather than all history
+   * (the chain core): how far back each table is whole, per network. */
+  floors?: Readonly<Partial<Record<ChainNetworkId, ProjectionFloors>>>;
 }
 
 // A native producer supplies its pinned query engine and one capture time.
@@ -39,4 +47,32 @@ export function projectionModulePredicate(env: Env): string {
   return module === undefined
     ? ""
     : ` AND call_module = '${module.replace(/'/g, "''")}'`;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The windows a lane computes over `tables`: every one, unless the producer
+ * names how far back its source is whole, and then only the windows that
+ * begin inside that span. A window left out is absent from the artifact, and
+ * its reader declines it (src/projection-store.ts) rather than serve a short
+ * window under a whole window's label.
+ */
+export function projectionWindows(
+  env: Env,
+  network: ChainNetworkId,
+  tables: readonly string[],
+  windows: Readonly<Record<string, number>>,
+): [string, number][] {
+  const entries = Object.entries(windows);
+  const floors = contexts.get(env)?.floors;
+  if (!floors) return entries;
+  let floor = 0;
+  for (const table of tables) {
+    const value = floors[network]?.[table];
+    if (value === null || value === undefined) return [];
+    floor = Math.max(floor, value);
+  }
+  const now = projectionNow(env);
+  return entries.filter(([, days]) => now - days * DAY_MS >= floor);
 }
