@@ -199,9 +199,15 @@ export function buildTopHoldersFlowRows(
 }
 
 /**
- * The artifact body, or null when the lakehouse could not answer — which
- * leaves the previous day's ranking in place rather than replacing it with an
- * empty one (runProjectionLane's contract).
+ * The artifact body, or null when neither leg could answer — which leaves the
+ * previous ranking in place rather than replacing it with an empty one
+ * (runProjectionLane's contract).
+ *
+ * Each leg publishes on its own. The holdings leg ranks the default sort
+ * (`total_tao`) from the balance and pool ledgers, so it no longer waits on a
+ * flow source: where no flow facts exist, as on a deployment with no native
+ * flow producer, the body carries the holdings sorts alone and declares only
+ * those, and the reader declines the flow sorts it does not list.
  */
 export async function computeTopHoldersFlow(
   env: Env,
@@ -209,14 +215,14 @@ export async function computeTopHoldersFlow(
 ): Promise<Record<string, unknown> | null> {
   const now = Date.now();
   const native = await loadNativeTopHoldersFlow(env, network, now);
-  if (native == null) return null;
-  const generatedAt = native.generatedAt;
-  const rows = native.rows;
   // The HOLDINGS leg is optional and store-backed, so it is mainnet-only -- the
   // testnet projection has no balance ledger or pool ledger of its own, and
   // reading the mainnet ones for it would mislabel another chain's accounts.
   const holdings =
     network === DEFAULT_CHAIN_NETWORK ? await topHoldersHoldings(env) : null;
+  if (native == null && holdings == null) return null;
+  const generatedAt = native?.generatedAt ?? now;
+  const rows = native?.rows ?? [];
   const shaped = buildTopHoldersFlowRows(
     rows,
     generatedAt,
@@ -248,7 +254,10 @@ export async function computeTopHoldersFlow(
     // fact about the object that actually got written -- and stating it here is
     // what lets a ledger start backing its sort with no deploy and no flag.
     // The holdings leg reports its OWN sorts rather than a fixed three.
-    sorts: [...TOP_HOLDERS_FLOW_SORTS, ...(holdings?.sorts ?? [])],
+    sorts: [
+      ...(native == null ? [] : TOP_HOLDERS_FLOW_SORTS),
+      ...(holdings?.sorts ?? []),
+    ],
     rows: shaped,
   };
 }

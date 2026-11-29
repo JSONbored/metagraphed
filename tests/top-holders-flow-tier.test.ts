@@ -32,6 +32,7 @@ import {
   TOP_HOLDERS_FLOW_PROJECTION_KEY,
   TOP_HOLDERS_FLOW_SORTS,
   TOP_HOLDERS_FLOW_WINDOW_DAYS,
+  TOP_HOLDERS_HOLDINGS_SORTS,
   TOP_HOLDERS_LIVE_SORTS,
   topHoldersArtifactSorts,
 } from "../src/top-holders-flow-tier.ts";
@@ -459,6 +460,26 @@ describe("computeTopHoldersFlow", () => {
       d1With([{ ss58: "5Exchange", free_tao: 900 }]).env as Env,
     );
     assert.deepEqual(partial?.sorts, [...TOP_HOLDERS_FLOW_SORTS, "free_tao"]);
+  });
+  test("with no flow facts, the holdings leg publishes the sorts it ranks alone", async () => {
+    nativeFlowReader.mockResolvedValue(null);
+    const before = Date.now();
+    const body = await computeTopHoldersFlow(
+      d1With([
+        {
+          ss58: "5Exchange",
+          free_tao: 900,
+          delegated_tao: 100,
+          total_tao: 1000,
+        },
+      ]).env as Env,
+    );
+    assert.ok(body);
+    assert.deepEqual(body.sorts, TOP_HOLDERS_HOLDINGS_SORTS);
+    assert.equal(body.row_count, 1);
+    assert.ok(Date.parse(body.generated_at as string) >= before);
+    // Neither leg answering still leaves the previous ranking in place.
+    assert.equal(await computeTopHoldersFlow({} as Env), null);
   });
   test("testnet never consults the mainnet balance ledger", async () => {
     nativeFlowReader.mockResolvedValue({
