@@ -391,8 +391,8 @@ describe("freshnessSql", () => {
     // The redirect has its own tests below.
     assert.equal(
       freshnessSql(["tao_usd_index", "lane_health"]),
-      "SELECT 'tao_usd_index' AS t, MAX(observed_at) AS mx FROM tao_usd_index UNION ALL " +
-        "SELECT 'lane_health' AS t, MAX(checked_at) AS mx FROM lane_health",
+      "SELECT 'tao_usd_index' AS t, CAST(MAX(observed_at) AS TEXT) AS mx FROM tao_usd_index UNION ALL " +
+        "SELECT 'lane_health' AS t, CAST(MAX(checked_at) AS TEXT) AS mx FROM lane_health",
     );
   });
 
@@ -401,7 +401,7 @@ describe("freshnessSql", () => {
     // verdict and the alarm text all look up `neurons`. Only the FROM moves.
     assert.equal(
       freshnessSql(["neurons"]),
-      "SELECT 'neurons' AS t, MAX(captured_at) AS mx FROM neurons_passes",
+      "SELECT 'neurons' AS t, CAST(MAX(captured_at) AS TEXT) AS mx FROM neurons_passes",
     );
   });
 
@@ -880,6 +880,13 @@ describe("parseFreshnessRows", () => {
     );
     assert.equal(out.get("ms"), NOW);
     assert.equal(out.get("dated"), Date.parse("2026-08-07T00:00:00Z"));
+  });
+
+  test("an epoch stamp cast to text reads the same as the number", () => {
+    // freshnessSql casts every MAX() to text so PostgreSQL accepts a UNION of
+    // bigint and text stamps; the parse must read the text form back exactly.
+    const out = parseFreshnessRows([{ t: "ms", mx: String(NOW) }], spec);
+    assert.equal(out.get("ms"), NOW);
   });
 
   test("a NULL max is dropped, not read as 1970", () => {

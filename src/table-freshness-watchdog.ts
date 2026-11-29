@@ -819,7 +819,10 @@ export function freshnessSql(
         // The label stays `t` -- the caller asked about THIS table and every
         // downstream map keys on it. Only the FROM moves, so a stampFrom entry
         // is invisible to staleTables, the verdict, and the alarm text.
-        `SELECT '${t}' AS t, MAX(${spec[t].column}) AS mx FROM ${spec[t].stampFrom ?? t}`,
+        // CAST to text: PostgreSQL refuses a UNION whose arms mix bigint and
+        // text stamps ("UNION types bigint and text cannot be matched"), and
+        // parseFreshnessRows reads both forms back from text alike.
+        `SELECT '${t}' AS t, CAST(MAX(${spec[t].column}) AS TEXT) AS mx FROM ${spec[t].stampFrom ?? t}`,
     )
     .join(" UNION ALL ");
 }
