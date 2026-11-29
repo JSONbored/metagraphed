@@ -16,6 +16,7 @@ import { mergeAccountFeedPage } from "../src/history-account-feed.ts";
 import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 
 // An account's timeline from the chain core (ADR 0029 phase 1b): the account
@@ -205,16 +206,31 @@ describe("account feed pages from the chain core", () => {
     ]);
   });
 
-  test("a short page for a request reaching below the floor declines: older rows may exist", async () => {
-    await assert.rejects(
-      loadIndexedAccountFeedPage(env, both(ALICE), 50),
-      RetainedHistoryUnavailableError,
+  test("a short page for a request reaching below the floor answers the window's rows, labelled", async () => {
+    // Older rows may exist below the floor, so the answer is the window's
+    // newest rows, recorded so the response is labelled degraded rather than
+    // presented as the account's whole history. Declining it answered 503 for
+    // every account whose history reaches past the window.
+    const before = currentChainCoreWindowAnswerGeneration();
+    const rows = await loadIndexedAccountFeedPage(env, both(ALICE), 50);
+    assert.equal(rows!.length, 8);
+    assert.deepEqual(positions(rows).slice(0, 2), [
+      [BASE + 3, 2],
+      [BASE + 3, 1],
+    ]);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before + 1);
+    // CAROL has no rows in the window: an empty page, labelled the same way.
+    assert.deepEqual(await loadIndexedAccountFeedPage(env, both(CAROL), 5), []);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before + 2);
+    // A page the window fills is the account's newest whatever lies below,
+    // and a request inside the window is whole: neither is labelled.
+    await loadIndexedAccountFeedPage(env, both(ALICE), 3);
+    await loadIndexedAccountFeedPage(
+      env,
+      both(CAROL).map((selector) => ({ ...selector, blockStart: BASE })),
+      5,
     );
-    // CAROL has no rows in the window, and the window cannot say she has none.
-    await assert.rejects(
-      loadIndexedAccountFeedPage(env, both(CAROL), 5),
-      RetainedHistoryUnavailableError,
-    );
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before + 2);
   });
 
   test("a request wholly inside the window is answered whole, even short or empty", async () => {
@@ -274,6 +290,28 @@ describe("account feed aggregates from the chain core", () => {
     assert.equal(count, 8);
     await assert.rejects(
       loadIndexedAccountFeedGroups(env, both(ALICE)),
+      RetainedHistoryUnavailableError,
+    );
+  });
+
+  test("a windowed aggregate starting at or after the floor block's time is whole; one before it declines", async () => {
+    // A windowed route (stake-flow, stake-moves) bounds its read by time, not
+    // by block, and was declined for reaching "below" a floor it never named.
+    // The floor block is BASE, read at T0 + 900 (no timestamp inherent here).
+    const floorMs = T0 + 900;
+    const groups = await loadIndexedAccountFeedGroups(
+      env,
+      both(ALICE).map((selector) => ({ ...selector, observedStart: floorMs })),
+    );
+    assert.ok(Array.isArray(groups) && groups.length > 0);
+    await assert.rejects(
+      loadIndexedAccountFeedGroups(
+        env,
+        both(ALICE).map((selector) => ({
+          ...selector,
+          observedStart: floorMs - 1,
+        })),
+      ),
       RetainedHistoryUnavailableError,
     );
   });

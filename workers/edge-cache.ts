@@ -10,6 +10,7 @@ import { contractVersion } from "./responses.ts";
 import { currentDataApiTierFallbackGeneration } from "./data-api-tier.ts";
 import { currentOffsetCapDeclineGeneration } from "../src/cold-tier-offset.ts";
 import { currentIndexedHistoryFailureGeneration } from "../src/indexed-history-status.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 let DATA_API_TIER_FALLBACK_RESPONSES = new WeakSet<Response>();
 registerModuleStateReset("workers/edge-cache.ts", () => {
   DATA_API_TIER_FALLBACK_RESPONSES = new WeakSet();
@@ -131,6 +132,11 @@ export interface DegradedSnapshot {
    * design of this labelling is that no handler has to remember it.
    */
   offsetCapDeclined: number;
+  /** Pages the chain core answered from its window for a request reaching
+   * below the window's floor (src/chain-core-window.ts): the newest rows it
+   * holds, never presented as the whole history. Unmeasured, like a capped
+   * offset: the same request answers the same way for the TTL. */
+  chainCoreWindow: number;
 }
 
 export function degradedSnapshot(): DegradedSnapshot {
@@ -139,6 +145,7 @@ export function degradedSnapshot(): DegradedSnapshot {
     indexedHistory: currentIndexedHistoryFailureGeneration(),
     unmeasured: unmeasuredGeneration.current(),
     offsetCapDeclined: currentOffsetCapDeclineGeneration(),
+    chainCoreWindow: currentChainCoreWindowAnswerGeneration(),
   };
 }
 
@@ -171,7 +178,8 @@ export function degradedSince(before: DegradedSnapshot): {
     // re-run a refusal that cannot change.
     unmeasured:
       now.unmeasured !== before.unmeasured ||
-      now.offsetCapDeclined !== before.offsetCapDeclined,
+      now.offsetCapDeclined !== before.offsetCapDeclined ||
+      now.chainCoreWindow !== before.chainCoreWindow,
   };
 }
 

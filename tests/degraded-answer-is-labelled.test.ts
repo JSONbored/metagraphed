@@ -28,6 +28,8 @@ import {
   labelDegradedResponse,
 } from "../workers/request-handlers/analytics.ts";
 import * as indexedHistoryStatus from "../src/indexed-history-status.ts";
+import { recordChainCoreWindowAnswer } from "../src/chain-core-window.ts";
+import { degradedSince } from "../workers/edge-cache.ts";
 import { OFFSET_EMULATION_CAP } from "../src/r2-sql-blocks.ts";
 import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
 import { concretePath } from "./concrete-path.ts";
@@ -558,6 +560,18 @@ describe("what the router label refuses to touch", () => {
     const res = new Response("{}", { status: 200 });
     labelDegradedResponse(res, { ...degradedSnapshot(), unmeasured: -1 });
     assert.equal(res.headers.get(DEGRADED_HEADER), "tier_unavailable");
+  });
+
+  test("a page the chain core answered from its window is labelled", () => {
+    // src/chain-core-account-feed.ts answers a short page reaching below the
+    // window's floor with the rows the window holds; the label is what keeps
+    // that answer from reading as the account's whole history.
+    const before = degradedSnapshot();
+    recordChainCoreWindowAnswer();
+    const res = new Response("{}", { status: 200 });
+    labelDegradedResponse(res, before);
+    assert.equal(res.headers.get(DEGRADED_HEADER), "tier_unavailable");
+    assert.equal(degradedSince(before).transient, false);
   });
 
   test("immutable headers are swallowed, not thrown", () => {
