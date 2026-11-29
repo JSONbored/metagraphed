@@ -126,8 +126,8 @@ function withBody(
     async text() {
       return bytes.toString("utf8");
     },
-    async json<T = unknown>() {
-      return JSON.parse(bytes.toString("utf8")) as T;
+    async json(): Promise<unknown> {
+      return JSON.parse(bytes.toString("utf8"));
     },
   };
 }

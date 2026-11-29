@@ -51,6 +51,12 @@ import {
   validateHistoryGeneration,
 } from "./history-generation.ts";
 import { HistoryFileSchema } from "../schemas-src/artifacts/history-generation.ts";
+import {
+  ArchivePendingSchema,
+  ArchiveSavedPartitionSchema,
+  ArchiveSealedSchema,
+  ArchiveSelectionStateSchema,
+} from "../schemas-src/artifacts/archive-spool.ts";
 
 const HASHED: ReadonlySet<ArchiveTable> = new Set(["blocks", "extrinsics"]);
 const encoder = new TextEncoder();
@@ -84,14 +90,6 @@ interface SelectWork {
   /** Every set up to this sequence must be uploaded first. */
   after: number;
 }
-interface Pending {
-  version: 1;
-  work: SelectWork[];
-  /** Each table's newest selection set: that table's next merge may read
-   * the generation it staged. */
-  lastSelect?: Partial<Record<ArchiveTable, number>>;
-}
-
 export interface ArchiveHead {
   network: ChainNetworkId;
   partition: number | null;
@@ -127,9 +125,14 @@ export class ArchiveSpool {
     return join(this.stateDir, name);
   }
 
-  private async readJson<T>(name: string): Promise<T | null> {
+  private async readJson<T>(
+    name: string,
+    schema: { parse(value: unknown): T },
+  ): Promise<T | null> {
     try {
-      return JSON.parse(await readFile(this.path(name), "utf8")) as T;
+      return schema.parse(
+        JSON.parse(await readFile(this.path(name), "utf8")) as unknown,
+      );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
@@ -146,7 +149,10 @@ export class ArchiveSpool {
   /** The partition being filled, newest first; null once genesis is sealed. */
   private async active(): Promise<ArchivePartitionBuilder | null> {
     if (this.builder !== undefined) return this.builder;
-    const saved = await this.readJson<SavedPartition>("partition.json");
+    const saved = await this.readJson(
+      "partition.json",
+      ArchiveSavedPartitionSchema,
+    );
     if (saved) {
       // Hash records appended after the last checkpoint belong to blocks the
       // producer resends: cut them off.
@@ -158,7 +164,7 @@ export class ArchiveSpool {
       this.builder = new ArchivePartitionBuilder(saved.state);
       return this.builder;
     }
-    const sealed = await this.readJson<{ lowest: number }>("sealed.json");
+    const sealed = await this.readJson("sealed.json", ArchiveSealedSchema);
     const partition = sealed
       ? sealed.lowest - 1
       : (this.config.throughBlock + 1) / this.config.partitionBlocks - 1;
@@ -188,7 +194,8 @@ export class ArchiveSpool {
 
   async head(): Promise<ArchiveHead> {
     const builder = await this.active();
-    const pending = (await this.readJson<Pending>("pending.json"))?.work ?? [];
+    const pending =
+      (await this.readJson("pending.json", ArchivePendingSchema))?.work ?? [];
     return {
       network: this.config.network,
       partition: builder?.state.partition ?? null,
@@ -257,7 +264,10 @@ export class ArchiveSpool {
       });
     }
     const sequence = await this.stage(`seal-${state.partition}`, objects);
-    const pending = (await this.readJson<Pending>("pending.json")) ?? {
+    const pending = (await this.readJson(
+      "pending.json",
+      ArchivePendingSchema,
+    )) ?? {
       version: 1,
       work: [],
     };
@@ -278,7 +288,10 @@ export class ArchiveSpool {
     this.working = true;
     try {
       for (;;) {
-        const pending = await this.readJson<Pending>("pending.json");
+        const pending = await this.readJson(
+          "pending.json",
+          ArchivePendingSchema,
+        );
         const next = pending?.work[0];
         if (
           !next ||
@@ -287,8 +300,9 @@ export class ArchiveSpool {
           ))
         )
           return;
-        const current = await this.readJson<ArchiveSelection>(
+        const current = await this.readJson(
           `selection-${next.table}.json`,
+          ArchiveSelectionStateSchema,
         );
         const plan = archiveSelectionPlan(current, next.segment);
         let segments = plan.segments;
@@ -397,10 +411,10 @@ export class ArchiveSpool {
 
   // ---- merging published generations -------------------------------------
 
-  private async originJson<T>(descriptor: ArchiveDescriptor): Promise<T> {
+  private async originJson(descriptor: ArchiveDescriptor): Promise<unknown> {
     const object = (await this.config.origin.get(descriptor.key)) as {
       etag?: string;
-      json?: () => Promise<T>;
+      json?: () => Promise<unknown>;
     } | null;
     if (!object?.json || object.etag !== descriptor.etag)
       throw new Error(`Archive origin is missing ${descriptor.key}`);

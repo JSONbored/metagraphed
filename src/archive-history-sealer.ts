@@ -19,6 +19,7 @@ import {
   validateHistoryGeneration,
 } from "./history-generation.ts";
 import { HistorySelectionSchema } from "../schemas-src/artifacts/history-selection.ts";
+import type { HistoryObject } from "../schemas-src/artifacts/history-generation.ts";
 
 export const ARCHIVE_PARTITION_BLOCKS = 50_400;
 export const ARCHIVE_TABLES = [
@@ -95,11 +96,7 @@ export interface ArchiveObject {
   key: string;
   bytes: Uint8Array;
 }
-export interface ArchiveDescriptor {
-  key: string;
-  etag: string;
-  bytes: number;
-}
+export type ArchiveDescriptor = HistoryObject;
 
 /** The object store's ETag for a single-part upload: the body's MD5. */
 export function archiveEtag(bytes: Uint8Array): string {
