@@ -93,10 +93,11 @@ owner's environment), keys live on the plane, not in this ledger or at Unkey:
   `list_api_keys` and `revoke_api_key`, authorized by the SHA-256 of the session token. A wallet login opens that
   plane session as it issues the token, and returns no token when the plane refuses or cannot be reached.
 - `POST /api/v1/internal/keys/verify` answers the plane's `authenticate` for the API's audience and scope, with
-  `cache-control: no-store`: `{ "valid": true, "code": "VALID", "tier": null, "accountId": null, "planeAccountId":
-  "<uuid>", "plane": true }`. The validator never stores it as a positive, so a revoked key, or one whose plane
-  account is disabled (`authenticate` refuses a disabled owner), refuses on its next request, and this state route
-  is not consulted for it.
+  `cache-control: no-store`:
+  `{ "valid": true, "code": "VALID", "tier": null, "accountId": null, "planeAccountId": "<uuid>", "plane": true }`.
+  The validator never stores it as a positive, so a revoked key, or one whose plane account is disabled
+  (`authenticate` refuses a disabled owner), refuses on its next request, and this state route is not consulted for
+  it.
 - A plane key carries the keyed tier and names no serving account, so its usage is not counted per account until
   the account mapping of #13040 lands. `/api/v1/keys/usage` and `/api/v1/keys/status` stay on the serving tables.
 - Its plane account is its rate-limit bucket, apart from `accountId`, which every consumer reads as a serving
