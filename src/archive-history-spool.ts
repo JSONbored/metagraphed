@@ -82,6 +82,23 @@ export interface ArchiveSpoolConfig {
   origin: ArchiveOriginReader;
 }
 
+/** Origin reads a merge keeps in flight. Each is a ranged GET to the archive
+ * origin, latency-bound rather than bandwidth-bound, so a merge that read its
+ * 4,096 hash prefixes one after another spent minutes waiting per table. */
+const MERGE_READS = 32;
+
+/** `task` over `items` with at most `width` in flight, results in order. */
+async function windowed<T, R>(
+  items: readonly T[],
+  width: number,
+  task: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let at = 0; at < items.length; at += width)
+    results.push(...(await Promise.all(items.slice(at, at + width).map(task))));
+  return results;
+}
+
 /** The spool's own disk bound: staged sets wait for the uploader, and a stalled
  * uploader must stop the producer rather than fill the host. */
 export const ARCHIVE_MAX_PENDING_BYTES = 8 * 1024 ** 3;
@@ -333,6 +350,7 @@ export class ArchiveSpool {
           `selection-${next.table}.json`,
           ArchiveSelectionStateSchema,
         );
+        const started = Date.now();
         const plan = archiveSelectionPlan(current, next.segment);
         let segments = plan.segments;
         const objects: (ArchiveObject | StagedFile)[] = [];
@@ -363,6 +381,18 @@ export class ArchiveSpool {
           [next.table]: staged,
         };
         await this.writeJson("pending.json", pending);
+        console.log(
+          JSON.stringify({
+            event: "archive-selection",
+            table: next.table,
+            firstBlock: segments[0].firstBlock,
+            lastBlock: segments[segments.length - 1].lastBlock,
+            segments: segments.length,
+            merged: plan.merge !== null,
+            ms: Date.now() - started,
+            pending: pending!.work.length,
+          }),
+        );
       }
     } finally {
       this.working = false;
@@ -587,32 +617,37 @@ export class ArchiveSpool {
         last: number;
       }
     >();
-    for (const [i, index] of indexes.entries())
-      for (const shard of index.shards) {
-        const bytes = await this.originRange(shard, 0, shard.bytes);
-        if (i === 1) {
-          const view = new DataView(
-            bytes.buffer,
-            bytes.byteOffset,
-            bytes.byteLength,
-          );
-          for (let at = 0; at < bytes.byteLength; at += 24)
-            view.setUint32(at + 4, view.getUint32(at + 4, true) + shift, true);
-        }
-        const entry = byPrefix.get(shard.prefix) ?? {
-          bytes: [],
-          rows: 0,
-          runs: 0,
-          first: shard.firstBlock,
-          last: shard.lastBlock,
-        };
-        entry.bytes.push(bytes);
-        entry.rows += shard.rows;
-        entry.runs += shard.runs;
-        entry.first = Math.min(entry.first, shard.firstBlock);
-        entry.last = Math.max(entry.last, shard.lastBlock);
-        byPrefix.set(shard.prefix, entry);
+    const shardReads = indexes.flatMap((index, i) =>
+      index.shards.map((shard) => ({ i, shard })),
+    );
+    const shardBytes = await windowed(shardReads, MERGE_READS, ({ shard }) =>
+      this.originRange(shard, 0, shard.bytes),
+    );
+    for (const [read, { i, shard }] of shardReads.entries()) {
+      const bytes = shardBytes[read];
+      if (i === 1) {
+        const view = new DataView(
+          bytes.buffer,
+          bytes.byteOffset,
+          bytes.byteLength,
+        );
+        for (let at = 0; at < bytes.byteLength; at += 24)
+          view.setUint32(at + 4, view.getUint32(at + 4, true) + shift, true);
       }
+      const entry = byPrefix.get(shard.prefix) ?? {
+        bytes: [],
+        rows: 0,
+        runs: 0,
+        first: shard.firstBlock,
+        last: shard.lastBlock,
+      };
+      entry.bytes.push(bytes);
+      entry.rows += shard.rows;
+      entry.runs += shard.runs;
+      entry.first = Math.min(entry.first, shard.firstBlock);
+      entry.last = Math.max(entry.last, shard.lastBlock);
+      byPrefix.set(shard.prefix, entry);
+    }
     const shards = [];
     for (const prefix of [...byPrefix.keys()].sort()) {
       const entry = byPrefix.get(prefix)!;
@@ -687,27 +722,39 @@ export class ArchiveSpool {
       const counts: number[] = [];
       let bytesWritten = 0;
       try {
-        for (let prefix = 0; prefix < 4096; prefix++) {
-          const [a, b] = await Promise.all(
-            manifests.map((m) => {
-              const shard = m.shards[prefix];
-              return this.originRange(shard, shard.offset ?? 0, shard.bytes);
-            }),
+        const prefixes = Array.from({ length: 4096 }, (_, prefix) => prefix);
+        for (let start = 0; start < prefixes.length; start += MERGE_READS) {
+          const reads = await windowed(
+            prefixes.slice(start, start + MERGE_READS),
+            MERGE_READS,
+            (prefix) =>
+              Promise.all(
+                manifests.map((m) => {
+                  const shard = m.shards[prefix];
+                  return this.originRange(
+                    shard,
+                    shard.offset ?? 0,
+                    shard.bytes,
+                  );
+                }),
+              ),
           );
-          const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
-          for (let at = 0; at < b.byteLength; at += 40)
-            view.setUint32(
-              at + 32,
-              view.getUint32(at + 32, true) + shift,
-              true,
-            );
-          // A shifted file id can reorder equal hashes' pointer bytes: sort
-          // the prefix whole rather than trusting either side's order.
-          const merged = sortHashRecords(concatBytes([a, b]));
-          md5.update(merged);
-          await out.write(merged);
-          bytesWritten += merged.byteLength;
-          counts.push(merged.byteLength / 40);
+          for (const [a, b] of reads) {
+            const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+            for (let at = 0; at < b.byteLength; at += 40)
+              view.setUint32(
+                at + 32,
+                view.getUint32(at + 32, true) + shift,
+                true,
+              );
+            // A shifted file id can reorder equal hashes' pointer bytes: sort
+            // the prefix whole rather than trusting either side's order.
+            const merged = sortHashRecords(concatBytes([a, b]));
+            md5.update(merged);
+            await out.write(merged);
+            bytesWritten += merged.byteLength;
+            counts.push(merged.byteLength / 40);
+          }
         }
       } finally {
         await out.close();
