@@ -150,6 +150,30 @@ test("preserves JSON embedded signed text and independently restores text/bytes 
   assert.equal((await queue.metrics()).oldestMessageTimestamp, undefined);
 });
 
+// What send() accepts, the table stores: 0026 held Cloudflare's 128 KB on the
+// body, and refused nominator-positions' largest coldkey after the transport
+// had accepted it (migration 0062).
+test("the table's body cap is the transport's, so a body past 128 KiB is stored whole", async () => {
+  const [constraint] = (
+    await db.query<{ definition: string }>(
+      "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint " +
+        "WHERE conname = 'messages_body_check'",
+    )
+  ).rows;
+  assert.match(
+    constraint!.definition,
+    new RegExp(
+      `octet_length\\(body\\) <= ${NATIVE_QUEUE_MESSAGE_MAX_BYTES}\\b`,
+    ),
+  );
+  const queue = fixture.transport.binding("sync-batches");
+  const body = "x".repeat(300 * 1024);
+  await queue.send(body, { contentType: "text" });
+  const stored = await rows();
+  assert.equal(stored.length, 1);
+  assert.equal(Buffer.from(stored[0]!.body as Uint8Array).length, body.length);
+});
+
 test("validates bodies, batch totals, finite iterables and send delays before any insertion", async () => {
   const queue = fixture.transport.binding("probe-jobs");
   const cycle: Record<string, unknown> = {};

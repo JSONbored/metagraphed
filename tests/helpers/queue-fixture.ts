@@ -12,6 +12,14 @@ export const queueMigration = readFileSync(
   new URL("../../migrations/postgres/0026_jobs.sql", import.meta.url),
   "utf8",
 );
+// The body cap the database holds, which is the transport's own.
+export const queueBodyCapMigration = readFileSync(
+  new URL(
+    "../../migrations/postgres/0062_jobs_message_body_cap.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 export async function queueFixture(
   db: PGlite,
   limits: PgQueueLimits = {
@@ -24,6 +32,7 @@ export async function queueFixture(
 ) {
   await db.exec("DROP SCHEMA IF EXISTS jobs CASCADE");
   await db.exec(queueMigration);
+  await db.exec(queueBodyCapMigration);
   const transaction: PgTransactionRunner = (callback) =>
     db.transaction(async (tx) => {
       const query = async <Row>(text: string, values: unknown[] = []) =>

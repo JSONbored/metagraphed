@@ -87,7 +87,8 @@ const readySql = `SELECT COUNT(*) = 2 AND bool_and(tgenabled IN ('O','A')) AS re
  * 128 KB and a batch at 256 KB; a message here is a PostgreSQL row, so the bound
  * is the queue's own capacity (limits.maxBytes), and these leave a single
  * indivisible sync group room to grow: nominator-positions' largest coldkey
- * reached 1,338 positions, 228 KB, on 2026-11-27. */
+ * reached 1,338 positions, 228 KB, on 2026-11-27. jobs.messages holds the same
+ * cap (migration 0062): a body this accepts, the table must not refuse. */
 export const NATIVE_QUEUE_MESSAGE_MAX_BYTES = 1024 * 1024;
 export const NATIVE_QUEUE_BATCH_MAX_BYTES = 8 * 1024 * 1024;
 
