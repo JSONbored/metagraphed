@@ -579,7 +579,8 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
     // No whole window yet: a real null, beside the head.
     const empty = await getHead({ secret: SECRET, env: core(() => []) });
     assert.equal(empty.status, 200);
-    assert.equal((await empty.json()).coverage, null);
+    const none = (await empty.json()) as { coverage: unknown };
+    assert.equal(none.coverage, null);
     // A failed read leaves the head the follower resumes from untouched.
     const failing = await getHead({
       secret: SECRET,
@@ -588,7 +589,7 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
       }),
     });
     assert.equal(failing.status, 200);
-    const answer = await failing.json();
+    const answer = (await failing.json()) as Record<string, unknown>;
     assert.ok("head" in answer && !("coverage" in answer));
   });
 
