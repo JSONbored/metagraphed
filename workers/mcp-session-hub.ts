@@ -128,6 +128,27 @@ export const MCP_SESSION_STREAM_KEEPALIVE_MS = 30 * 1000;
 /** The comment frame itself. Content is irrelevant; the bytes are the point. */
 export const MCP_SESSION_KEEPALIVE_FRAME = ": keepalive\n\n";
 
+/**
+ * The frame a stream opens with when nothing is owed to it.
+ *
+ * A CLIENT MAY WAIT FOR THE RESPONSE BEFORE IT SAYS ANYTHING ELSE. The Go SDK
+ * opens this stream inside its handshake: it sends `notifications/initialized`
+ * only once its GET has returned, and an HTTP client returns a response when
+ * the headers arrive. Anything in the path that holds the headers until the
+ * first body byte turns a stream with nothing to say into a GET that never
+ * returns. That was the native deployment: the first byte was the keepalive,
+ * 30 seconds in. The client's handshake timed out first, so `initialize` was
+ * the only request it ever sent, and its tool catalog stayed empty.
+ *
+ * Written at once, the headers and a byte leave together, whatever sits in the
+ * path. A comment, so no conformant client surfaces it. A stream that is owed
+ * notifications opens with those instead, which are bytes already, so this
+ * frame never takes a slot of the queue bound they need. The chain firehose's
+ * stream has opened with the same frame since it was written
+ * (workers/chain-firehose-hub.ts).
+ */
+export const MCP_SESSION_OPEN_FRAME = ": connected\n\n";
+
 // How long a session may sit with no subscribe/stream/touch activity before
 // this class self-terminates it (via a Durable Object alarm). Bounds a
 // session's total lifetime independent of whether any client ever reconnects
@@ -796,10 +817,21 @@ export class McpSessionHub implements DurableObject {
           this.streamController = controller;
           // Flush anything that arrived while no stream was open, coalesced
           // to one frame per uri (matches handleNotify's coalescing).
+          const sequenceAtOpen = this.sequence;
           for (const uri of this.pendingUris) {
             this.deliverNow(uri);
           }
           if (this.streamController !== controller) return;
+          // Owed nothing, the stream still writes before it returns
+          // (MCP_SESSION_OPEN_FRAME): headers must not wait for a byte. Only
+          // a landed notification advances the sequence, so an unchanged one
+          // means no byte is queued yet. Through the guarded path, so a stream
+          // this process may no longer send on is closed rather than opened.
+          if (
+            this.sequence === sequenceAtOpen &&
+            !this.writeToStream(MCP_SESSION_OPEN_FRAME)
+          )
+            return;
           // The bytes that keep an idle stream from being reaped. Enqueued
           // through the same guarded path a notification takes, so a keepalive
           // landing on a stream that HAS died tears it down here -- which is the

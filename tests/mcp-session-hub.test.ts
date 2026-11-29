@@ -16,6 +16,7 @@ import {
   MCP_SESSION_IDLE_TTL_MS,
   MCP_SESSION_KEEPALIVE_FRAME,
   MCP_SESSION_MAX_STREAM_DURATION_MS,
+  MCP_SESSION_OPEN_FRAME,
   MCP_SESSION_STREAM_KEEPALIVE_MS,
   McpSessionHub,
   buildResourceUpdatedNotification,
@@ -24,6 +25,15 @@ import {
 } from "../workers/mcp-session-hub.ts";
 import { mockEnv } from "./row-type.ts";
 import type { Row } from "./row-type.ts";
+
+/** Every stream opens with MCP_SESSION_OPEN_FRAME: read it, and say so. */
+async function readOpenFrame(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<void> {
+  const first = await reader.read();
+  assert.equal(first.done, false, "the stream opened with a frame");
+  assert.equal(new TextDecoder().decode(first.value), MCP_SESSION_OPEN_FRAME);
+}
 
 // --- isValidMcpSessionId ---------------------------------------------------------
 
@@ -367,11 +377,52 @@ test("handleStream: opens an SSE stream, flushing any pending notification immed
   // workers/api.ts SSE precedent and every other response-header builder.
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   const reader = res.body!.getReader();
+  // The owed notification IS the first byte, so no opening comment precedes it.
   const { value } = await reader.read();
   const text = new TextDecoder().decode(value);
   assert.match(text, /notifications\/resources\/updated/);
   assert.equal(hub.pendingUris.size, 0);
+  // Nor follows it: the next frame is the next notification.
+  await hub.fetch(
+    jsonRequest("https://mcp-session-hub.internal/notify", {
+      uri: MCP_CHAIN_STREAM_RESOURCE_URI,
+    }),
+  );
+  const next = new TextDecoder().decode((await reader.read()).value);
+  assert.match(next, /^id: 2\n/);
   await reader.cancel();
+});
+
+// A stream with nothing to say still writes at once. The Go MCP SDK sends
+// `notifications/initialized` only after this GET returns, and a proxy that
+// holds the headers until the first body byte held them for the 30 seconds
+// before the first keepalive: past the client's handshake timeout, so the
+// client never got past `initialize`.
+test("handleStream: the opening frame is written at once, with nothing pending and no keepalive due", async () => {
+  vi.useFakeTimers();
+  try {
+    const hub = new McpSessionHub(stubState(), mockEnv());
+    await hub.fetch(
+      jsonRequest("https://mcp-session-hub.internal/register", {
+        sessionId: "session-1",
+      }),
+    );
+    const res = await hub.fetch(
+      new Request(
+        "https://mcp-session-hub.internal/stream?sessionId=session-1",
+      ),
+    );
+    assert.equal(res.status, 200);
+    assert.equal(hub.pendingUris.size, 0, "nothing owed to deliver");
+    const reader = res.body!.getReader();
+    // No timer has advanced: no keepalive and no notification wrote this.
+    await readOpenFrame(reader);
+    assert.match(MCP_SESSION_OPEN_FRAME, /^:[^\n]*\n\n$/, "one SSE comment");
+    assert.equal(hub.sequence, 0, "a comment consumes no event id");
+    await reader.cancel();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("handleStream: opens fine with no sessionId query param (already known from an earlier /subscribe call)", async () => {
@@ -388,6 +439,31 @@ test("handleStream: opens fine with no sessionId query param (already known from
   assert.equal(res.status, 200);
   assert.equal(hub.sessionId, "session-1"); // unchanged, not overwritten with null
   await res.body!.cancel();
+});
+
+// The opening frame takes the guarded path: a process that may no longer send
+// on this session closes the stream at once rather than opening it with a byte
+// it does not own, and arms no timer.
+test("handleStream: a stream this process may not send on is closed at open, not opened", async () => {
+  let sendable = true;
+  const hub = new McpSessionHub(stubState(), mockEnv(), {
+    canSend: () => sendable,
+    maxQueuedFrames: 4,
+  });
+  await hub.fetch(
+    jsonRequest("https://mcp-session-hub.internal/register", {
+      sessionId: "session-1",
+    }),
+  );
+  sendable = false;
+  const res = await hub.fetch(
+    new Request("https://mcp-session-hub.internal/stream?sessionId=session-1"),
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.body!.getReader().read()).done, true);
+  assert.equal(hub.streamController, null);
+  assert.equal(hub.streamKeepaliveTimer, null);
+  assert.equal(hub.streamCloseTimer, null);
 });
 
 // WAS A 409, and the refusal was measured doing harm: 112 of them on one
@@ -419,6 +495,7 @@ test("handleStream: a second GET TAKES OVER, and the first stream is closed", as
 
   // The first stream is ENDED, not abandoned: a client holding it reads EOF
   // and reconnects rather than waiting forever on a channel we stopped using.
+  await readOpenFrame(firstReader);
   assert.equal((await firstReader.read()).done, true);
 
   // And the notification channel belongs to the second.
@@ -428,6 +505,7 @@ test("handleStream: a second GET TAKES OVER, and the first stream is closed", as
     }),
   );
   const secondReader = second.body!.getReader();
+  await readOpenFrame(secondReader);
   const frame = new TextDecoder().decode((await secondReader.read()).value);
   assert.match(frame, /notifications\/resources\/updated/);
   await secondReader.cancel();
@@ -513,6 +591,7 @@ test("handleStream: an idle stream is kept alive, and a dead one is discovered",
       ),
     );
     const reader = res.body!.getReader();
+    await readOpenFrame(reader);
 
     vi.advanceTimersByTime(MCP_SESSION_STREAM_KEEPALIVE_MS);
     const frame = new TextDecoder().decode((await reader.read()).value);
@@ -555,6 +634,7 @@ test("handleNotify: with a stream already open, delivers immediately (deliverNow
   );
   assert.equal(hub.pendingUris.size, 0);
   assert.equal(hub.sequence, 1);
+  await readOpenFrame(reader);
   const { value } = await reader.read();
   assert.match(
     new TextDecoder().decode(value),
@@ -610,6 +690,7 @@ test("handleStream: auto-closes after MCP_SESSION_MAX_STREAM_DURATION_MS, per th
     assert.equal(hub.streamKeepaliveTimer, null, "the keepalive stops with it");
     // Drain the keepalives the stream wrote while it was idle, then EOF. The
     // frames are the point of them: an idle stream is now visibly alive.
+    await readOpenFrame(reader);
     let read = await reader.read();
     let keepalives = 0;
     while (!read.done) {
@@ -975,6 +1056,7 @@ test("handleNotify: delivers a subnet status update on an open stream", async ()
     }),
   );
   assert.equal(notifyRes.status, 200);
+  await readOpenFrame(reader);
   const { value } = await reader.read();
   const frame = new TextDecoder().decode(value);
   assert.match(frame, /notifications\/resources\/updated/);
@@ -1676,6 +1758,7 @@ test("native lifecycle gating orders stream restoration and DELETE", async () =>
       assert.equal(a.status, 200);
       assert.equal(b.status, 200);
       const reader = a.body!.getReader();
+      await readOpenFrame(reader);
       assert.equal((await reader.read()).done, true);
     } else {
       assert.equal(a.status, 200);
