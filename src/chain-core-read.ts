@@ -107,6 +107,11 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   /** (network, hash hex without 0x): the height a hash names, through the base
    * table's own index, and whether it is covered. */
   coveredHash: `SELECT b.block_number, ${COVERED} AS covered FROM chain.blocks b WHERE b.network_id = ? AND b.block_hash = decode(?, 'hex') LIMIT 1`,
+  /** (network): the block range the account index holds completely -- the
+   * window an account timeline read may answer from (src/chain-core-account-feed.ts). */
+  accountEventsCoverage:
+    "SELECT complete_from AS floor, complete_through AS head FROM chain.coverage " +
+    "WHERE network_id = ? AND family = 'account_events'",
   /** (network): the time of the first block the account index holds completely. */
   accountEventsFloor:
     "SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS floor_ms FROM chain.coverage c " +

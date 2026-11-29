@@ -17,6 +17,7 @@ import { parquetReadBudget, r2ParquetSource } from "./indexed-parquet.ts";
 import { historyAssetSource } from "./history-asset-source.ts";
 import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
+import { loadChainCoreAccountFeed } from "./chain-core-account-feed.ts";
 import {
   loadRuntimeAccountCuration,
   readRuntimeCurationObject,
@@ -109,7 +110,17 @@ async function loadSelectedAccountFeed<T>(
       "account_events",
       network,
     );
-    if (!segments) return undefined;
+    // A retained copy that selects nothing leaves the chain core's own window
+    // (ADR 0029 phase 1b), which declines whatever it cannot answer whole.
+    if (!segments)
+      return await loadChainCoreAccountFeed(
+        env,
+        selectors,
+        network,
+        aggregate,
+        consume,
+        pageSize,
+      );
     const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
     const requestedStart = Math.max(
       floor,

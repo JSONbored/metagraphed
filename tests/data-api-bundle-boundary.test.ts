@@ -395,11 +395,19 @@ describe("data-api's bundle boundary", () => {
     // handlers now read the splits through, and the handlers' store reads in
     // workers/data-api.ts. The store's Postgres code stays out of the graph.
     // Same 2,512 bytes of margin.
+    // The account routes read the chain core's window past an unanswerable
+    // retained copy (ADR 0029 phase 1b): +6,492 source bytes, for 5,011,025
+    // -- loadChainCoreAccountFeed and its documentation in
+    // src/chain-core-account-feed.ts (+5,792), the fallback that calls it in
+    // src/indexed-account-feeds.ts (+367) and the account-events coverage
+    // statement in src/chain-core-read.ts (+333). Main had reached 5,004,533
+    // before this, 2,140 past the last total here and inside its margin.
+    // Same 2,512 bytes of margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_004_905,
+      firstParty < 5_013_537,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
