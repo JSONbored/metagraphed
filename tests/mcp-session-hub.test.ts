@@ -441,6 +441,31 @@ test("handleStream: opens fine with no sessionId query param (already known from
   await res.body!.cancel();
 });
 
+// The opening frame takes the guarded path: a process that may no longer send
+// on this session closes the stream at once rather than opening it with a byte
+// it does not own, and arms no timer.
+test("handleStream: a stream this process may not send on is closed at open, not opened", async () => {
+  let sendable = true;
+  const hub = new McpSessionHub(stubState(), mockEnv(), {
+    canSend: () => sendable,
+    maxQueuedFrames: 4,
+  });
+  await hub.fetch(
+    jsonRequest("https://mcp-session-hub.internal/register", {
+      sessionId: "session-1",
+    }),
+  );
+  sendable = false;
+  const res = await hub.fetch(
+    new Request("https://mcp-session-hub.internal/stream?sessionId=session-1"),
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.body!.getReader().read()).done, true);
+  assert.equal(hub.streamController, null);
+  assert.equal(hub.streamKeepaliveTimer, null);
+  assert.equal(hub.streamCloseTimer, null);
+});
+
 // WAS A 409, and the refusal was measured doing harm: 112 of them on one
 // deployed version, every one from a real client reconnecting on a five-minute
 // metronome -- the same period as this class's own stream cap, whose entire

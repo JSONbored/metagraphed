@@ -1932,6 +1932,12 @@ const statusStream = await mcpRaw(null, {
 assert.equal(statusStream.status, 200, "status subscription must open SSE");
 assert.ok(statusStream.body, "status subscription SSE must carry a body");
 const statusReader = statusStream.body.getReader();
+const { value: statusOpenBytes } = await statusReader.read();
+assert.equal(
+  new TextDecoder().decode(statusOpenBytes),
+  MCP_SESSION_OPEN_FRAME,
+  "the status subscription's stream must open with its comment frame",
+);
 
 const statusHubStub = subnetStatusHubNS.get(
   subnetStatusHubNS.idFromName("global"),
