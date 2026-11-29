@@ -678,13 +678,8 @@ describe("the archive's account index", () => {
     const found: AccountEventsRow[] = [];
     const source = r2ParquetSource(bucket as never);
     const budget = parquetReadBudget(256 * 1024 * 1024, 4096);
-    for await (const entry of iterateAccountFeed(
-      source,
-      feed,
-      selector,
-      budget,
-    ))
-      found.push(entry.row);
+    const entries = iterateAccountFeed(source, feed, selector, budget);
+    for await (const entry of entries) found.push(entry.row);
     return found;
   }
 
@@ -730,11 +725,12 @@ describe("the archive's account index", () => {
       [7, 6, 5, 4, 3, 2, 1, 0].map((n) => [n, 2, 1.5]),
       "newest first, typed as the retained rows are",
     );
-    for (const selector of [
+    const selectors: AccountFeedSelector[] = [
       { side: "hotkey", account: HOTKEY, kind: "StakeAdded" },
       { side: "all", account: "*", kind: "StakeAdded", netuid: 7 },
       { side: "coldkey", account: COLDKEY, netuid: 7 },
-    ] as AccountFeedSelector[]) {
+    ];
+    for (const selector of selectors) {
       const found = await rows(bucket, feed, selector);
       const staking = found.filter((row) => row.event_kind === "StakeAdded");
       assert.equal(staking.length, 8, JSON.stringify(selector));
