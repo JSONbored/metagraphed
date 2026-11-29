@@ -1,4 +1,5 @@
 import type { NativeCronOwner } from "./pg-cron.ts";
+import { assertClientCredentialsConfig } from "./oauth-client-credentials.ts";
 
 /** The current reviewed Worker scalars, excluding retired storage/telemetry
  * selectors. Native capability objects are constructed separately. */
@@ -96,6 +97,8 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "LANE_ALARM_GITHUB_TOKEN",
   "LIVE_ALERT_WEBHOOK_URL",
   "LIVE_ECONOMICS_RPC_URL",
+  "MCP_OAUTH_CLIENTS",
+  "MCP_OAUTH_TOKEN_SECRET",
   "MCP_PROBE_TOKEN",
   "MCP_SURFACE_CREDENTIAL_SECRET",
   "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
@@ -295,6 +298,9 @@ export function nativeRuntimeSettings(
   for (const key of NATIVE_REQUIRED_SECRETS[owner])
     if (!values[key]?.trim())
       throw new Error(`Native ${owner} requires setting: ${key}`);
+  // Read at start: a malformed client declaration, or one without its token
+  // secret, stops the process here rather than silently offering no grant.
+  assertClientCredentialsConfig(values);
   return Object.freeze(values);
 }
 

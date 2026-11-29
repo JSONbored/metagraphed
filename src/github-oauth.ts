@@ -172,6 +172,27 @@ export function buildOAuthProviderOptions(
     // code and PKCE protects nothing. Unset, we advertised the weaker method
     // and defaulted to it.
     allowPlainPKCE: false,
+    // The client-credentials grant (src/oauth-client-credentials.ts). Its
+    // tokens are not the provider's own, so the provider hands them to this
+    // resolver -- as it does every Bearer on /mcp it does not recognise, all of
+    // which still resolve to null and are refused exactly as before. Imported
+    // lazily: this module sits on the entry's per-request path, and only an
+    // unrecognised Bearer ever reaches here.
+    resolveExternalToken: async ({ token, env }) => {
+      const { resolveClientCredentialsToken } =
+        await import("./oauth-client-credentials.ts");
+      return resolveClientCredentialsToken(token, env as Env);
+    },
+    // Dynamic registration must never mint a pure client-credentials client;
+    // those are declared by the deployment alone.
+    clientRegistrationCallback: async (options) => {
+      const { refuseClientCredentialsRegistration } =
+        await import("./oauth-client-credentials.ts");
+      return refuseClientCredentialsRegistration(options);
+    },
+    // Unchanged by the client-credentials grant on purpose: `profile` is what
+    // the person-facing flows request, and a client token's `mcp:*` scopes
+    // are issued only through that grant.
     scopesSupported: ["profile"],
     resourceMetadata: {
       resource_name: "metagraphed",

@@ -389,3 +389,35 @@ test("sequence readiness observes every writable source without allocating ident
   rows = false;
   await assertNativeSequencePrivileges(sources);
 });
+
+test("a client-credentials declaration is read and validated at start", () => {
+  const api = credentials("api");
+  const declaration = JSON.stringify([
+    { client_id: "automation-agent", secret_sha256: "a".repeat(64) },
+  ]);
+  const signing = { MCP_OAUTH_TOKEN_SECRET: "t".repeat(32) };
+  assert.equal(
+    nativeRuntimeSettings("api", {
+      ...api,
+      ...signing,
+      MCP_OAUTH_CLIENTS: declaration,
+    }).MCP_OAUTH_CLIENTS,
+    declaration,
+  );
+  assert.equal(nativeRuntimeSettings("api", api).MCP_OAUTH_CLIENTS, undefined);
+  for (const malformed of ["{", "[{}]", '[{"client_id":"x"}]'])
+    assert.throws(
+      () =>
+        nativeRuntimeSettings("api", {
+          ...api,
+          ...signing,
+          MCP_OAUTH_CLIENTS: malformed,
+        }),
+      /MCP_OAUTH_CLIENTS/,
+    );
+  assert.throws(
+    () =>
+      nativeRuntimeSettings("api", { ...api, MCP_OAUTH_CLIENTS: declaration }),
+    /MCP_OAUTH_TOKEN_SECRET/,
+  );
+});

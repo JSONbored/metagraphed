@@ -16,6 +16,7 @@ import {
 import { bufferNativeRequest } from "./native-request.ts";
 import type { NativeOAuthModule } from "./native-oauth-provider.ts";
 import { createPgOAuthProvider } from "./pg-oauth-provider.ts";
+import { withClientCredentialsGrant } from "./oauth-client-credentials.ts";
 import { PG_QUEUE_NAMES } from "./pg-queue.ts";
 import type { NativeCronOwner } from "./pg-cron.ts";
 import type { PgPool } from "./pg-pool.ts";
@@ -392,12 +393,17 @@ export async function createNativeApplication(
                 : api.queue(batch, env.api, context);
             }),
         };
-        const oauth = createPgOAuthProvider(
-          oauthSource,
-          oauthModule,
-          buildOAuthProviderOptions({
-            fetch: (request, env, context) => api.fetch(request, env, context),
-          }),
+        // The client-credentials grant answers before the provider and writes
+        // nothing, so it needs neither the provider's lock nor its store.
+        const oauth = withClientCredentialsGrant(
+          createPgOAuthProvider(
+            oauthSource,
+            oauthModule,
+            buildOAuthProviderOptions({
+              fetch: (request, env, context) =>
+                api.fetch(request, env, context),
+            }),
+          ),
         );
         return {
           environment: environments,
