@@ -3434,6 +3434,31 @@ describe("GitHub OAuth route dispatch", () => {
     assert.notEqual(response.status, 503);
   });
 
+  test("POST /authorize/wallet reaches handleWalletAuthorize", async () => {
+    // The consent screen's wallet answer (src/wallet-oauth.ts), whose own logic
+    // tests/wallet-oauth.test.ts covers. Same unprovisioned-deployment answer
+    // as the routes above, which is how we know it reached that handler.
+    const response = await handleRequest(
+      new Request("https://api.metagraph.sh/authorize/wallet", {
+        method: "POST",
+      }),
+      env as unknown as Env,
+      {},
+    );
+    assert.equal(response.status, 503);
+    assert.match(await response.text(), /oauth is not provisioned/);
+  });
+
+  test("another verb on /authorize/wallet is not routed", async () => {
+    // POST only, like /authorize: arriving at the URL starts nothing.
+    const response = await handleRequest(
+      new Request("https://api.metagraph.sh/authorize/wallet"),
+      env as unknown as Env,
+      {},
+    );
+    assert.doesNotMatch(await response.text(), /oauth is not provisioned/);
+  });
+
   test("GET /oauth/callback/github reaches handleGithubOAuthCallback", async () => {
     const response = await handleRequest(
       new Request("https://api.metagraph.sh/oauth/callback/github"),
