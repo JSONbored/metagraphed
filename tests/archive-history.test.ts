@@ -431,6 +431,122 @@ describe("the archive spool", () => {
     }
   });
 
+  test("a seal while a merge reads the origin loses none of its work", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
+    const bucket = memoryBucket();
+    let gate: Promise<void> | undefined;
+    let open!: () => void;
+    let reached!: () => void;
+    const merging = new Promise<void>((resolve) => {
+      reached = () => resolve();
+    });
+    const spool = new ArchiveSpool({
+      dir,
+      network: "mainnet",
+      throughBlock: 55,
+      partitionBlocks: 8,
+      origin: {
+        async get(key, options) {
+          if (gate) {
+            reached();
+            await gate;
+          }
+          return bucket.get(key, options);
+        },
+      },
+    });
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) {
+        await upload(dir, bucket);
+        await spool.advance();
+      }
+      await upload(dir, bucket);
+    };
+    for (let partition = 6; partition >= 2; partition--)
+      await spool.accept(partition, blocks(partition * 8, partition * 8 + 7));
+    await settle();
+    // Five segments per table: partition 1's makes six, so it merges.
+    await spool.accept(1, blocks(8, 15));
+    await upload(dir, bucket);
+    gate = new Promise<void>((resolve) => {
+      open = () => resolve();
+    });
+    const advancing = spool.advance();
+    await merging;
+    // The producer seals partition 0 while the merge waits on the origin.
+    await spool.accept(0, blocks(0, 7));
+    gate = undefined;
+    open();
+    await advancing;
+    await settle();
+    assert.equal((await spool.head()).pendingSelections, 0);
+    const env = { METAGRAPH_ARCHIVE: bucket };
+    for (const n of [0, 7, 12, 30, 55]) {
+      const rows = await readSelectedHistoryBlock(env, "blocks", n);
+      assert.equal(rows?.length, 1, `block ${n}`);
+    }
+  });
+
+  test("a lost seal is queued again from its files and a held segment leaves", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
+    const bucket = memoryBucket();
+    const spool = new ArchiveSpool({
+      dir,
+      network: "mainnet",
+      throughBlock: 31,
+      partitionBlocks: 8,
+      origin: bucket,
+    });
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) {
+        await upload(dir, bucket);
+        await spool.advance();
+      }
+      await upload(dir, bucket);
+    };
+    await spool.accept(3, blocks(24, 31));
+    await spool.accept(2, blocks(16, 23));
+    await settle();
+    await spool.accept(1, blocks(8, 15));
+    await spool.accept(0, blocks(0, 7));
+    // The state a racing writer left: partition 1's work gone, and a segment
+    // the selection already holds queued again in front.
+    const state = join(dir, "state", "mainnet");
+    const pending = JSON.parse(
+      await readFile(join(state, "pending.json"), "utf8"),
+    );
+    const selection = JSON.parse(
+      await readFile(join(state, "selection-blocks.json"), "utf8"),
+    );
+    type Work = { table: string; segment: { firstBlock: number } };
+    const lost = pending.work.filter((w: Work) => w.segment.firstBlock === 8);
+    assert.equal(lost.length, 4, "one item per table");
+    pending.work = [
+      { table: "blocks", segment: selection.segments[0], after: 0 },
+      ...pending.work.filter((w: Work) => w.segment.firstBlock !== 8),
+    ];
+    await writeFile(join(state, "pending.json"), JSON.stringify(pending));
+    await settle();
+    const repaired = JSON.parse(
+      await readFile(join(state, "pending.json"), "utf8"),
+    );
+    assert.deepEqual(repaired.work, []);
+    for (const w of lost) {
+      const selected = JSON.parse(
+        await readFile(join(state, `selection-${w.table}.json`), "utf8"),
+      );
+      assert.equal(selected.segments[0].firstBlock, 0, w.table);
+      assert.equal(selected.segments.at(-1).lastBlock, 31, w.table);
+    }
+    const env = { METAGRAPH_ARCHIVE: bucket };
+    for (const n of [3, 9, 14, 31]) {
+      const rows = await readSelectedHistoryBlock(env, "blocks", n);
+      assert.equal(rows?.length, 1, `block ${n}`);
+      const extrinsics = await readSelectedHistoryBlock(env, "extrinsics", n);
+      assert.equal(extrinsics?.length, 2, `block ${n}`);
+    }
+  });
+
   test("a stalled uploader stops the producer instead of filling the disk", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
     const bucket = memoryBucket();
