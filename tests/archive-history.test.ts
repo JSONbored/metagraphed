@@ -15,6 +15,7 @@ import {
   buildArchiveGeneration,
   newArchivePartition,
   partitionGenerationInputs,
+  type ArchiveBlockRows,
   type ArchiveSegment,
 } from "../src/archive-history-sealer.ts";
 import {
@@ -297,6 +298,63 @@ describe("the archive sealer", () => {
     assert.equal((blockByHash as Record<string, unknown>).block_number, 2);
     // Outside the selection is unselected, never an empty answer.
     assert.equal(await readSelectedHistoryBlock(env, "blocks", 9), undefined);
+  });
+
+  test("a block busier than a part's free rows runs across a part boundary", async () => {
+    const state = newArchivePartition("mainnet", 0, 8);
+    const builder = new ArchivePartitionBuilder(state);
+    const bucket = memoryBucket();
+    // #8,673,584 carried 5,824 events, past the 5,536 rows a part kept free.
+    const busy = (block: ArchiveBlockRows, events: number) => ({
+      ...block,
+      rows: {
+        ...block.rows,
+        chain_events: Array.from({ length: events }, (_, i) => ({
+          ...block.rows.chain_events[0],
+          event_index: i,
+        })),
+      },
+    });
+    const [two, three] = blocks(2, 3);
+    builder.accept([...blocks(0, 1), busy(two, 59_999), busy(three, 6_000)]);
+    const first = await builder.checkpoint();
+    builder.accept(blocks(4, 7));
+    const second = await builder.checkpoint();
+    for (const step of [first, second])
+      step.objects.forEach((o) => bucket.put(o.key, o.bytes));
+    assert.deepEqual(
+      state.tables.chain_events.parts.map((p) => [p.rowStart, p.rows]),
+      [
+        [0, 65_536],
+        [65_536, 467],
+        [66_003, 8],
+      ],
+    );
+    const generation = buildArchiveGeneration(
+      partitionGenerationInputs(state, "chain_events"),
+    );
+    generation.objects.forEach((o) => bucket.put(o.key, o.bytes));
+    const selection = archiveSelectionObject({
+      version: 2,
+      network: "mainnet",
+      table: "chain_events",
+      segments: [
+        { ...generation.segment, rows: state.tables.chain_events.rows },
+      ],
+    });
+    bucket.put(selection.key, selection.bytes);
+    const env = { METAGRAPH_ARCHIVE: bucket };
+    const events = await readSelectedHistoryBlock(env, "chain_events", 3);
+    assert.equal(events?.length, 6_000);
+    assert.deepEqual(
+      [events![0].event_index, events!.at(-1)!.event_index],
+      [0, 5_999],
+    );
+    const after = await readSelectedHistoryBlock(env, "chain_events", 4);
+    assert.deepEqual(
+      after!.map((r) => r.method),
+      ["WeightsSet", "ExtrinsicSuccess"],
+    );
   });
 
   test("blocks must arrive contiguous and inside the partition", () => {
