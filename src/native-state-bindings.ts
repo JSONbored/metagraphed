@@ -38,6 +38,7 @@ import {
   type PgNeuronCaptureOptions,
 } from "./pg-neuron-capture.ts";
 import { createPgRootBasketStore } from "./root-basket-pg.ts";
+import { createPgStateSnapshotStore } from "./pg-state-snapshot.ts";
 import { createPgObservations } from "./observations-pg.ts";
 import { createPgAxonTransition } from "./axon-transition-pg.ts";
 import { createPgLaneHealth } from "./lane-health-pg.ts";
@@ -118,6 +119,7 @@ export function createNativeStateBindings(
     TAO_USD_ORACLE_STORE: createPgTaoUsdOracleStore(app),
     NEURON_CAPTURE_STORE: capture,
     ROOT_BASKET_STORE: createPgRootBasketStore(app),
+    STATE_SNAPSHOT_STORE: createPgStateSnapshotStore(app),
     OBSERVATIONS_STORE: createPgObservations(app),
     LANE_HEALTH_STORE: createPgLaneHealth(app),
     REGISTRY_SYNC_STORE: createPgRegistrySyncStore(app),

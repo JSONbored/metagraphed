@@ -6242,6 +6242,17 @@ async function dispatchRequest(
   if (url.pathname === "/api/v1/internal/root-basket-capture-sync") {
     return handleRootBasketCaptureSyncProxy(request, env);
   }
+  // The write path for the producer's state-family snapshots
+  // (src/state-snapshot-sync.ts): one path per family, every one a POST the
+  // data role validates and writes.
+  if (url.pathname.startsWith("/api/v1/internal/state-snapshot-sync/")) {
+    return proxyToDataApi(request, env, {
+      code: "state_snapshot_sync_unavailable",
+      notBoundMessage: "The state snapshot writer is not bound.",
+      unreadableMessage:
+        "The state snapshot writer returned an unreadable response.",
+    });
+  }
   if (url.pathname === "/api/v1/internal/retained-blocks-sync") {
     return proxyToDataApi(request, env, {
       code: "retained_blocks_sync_unavailable",
