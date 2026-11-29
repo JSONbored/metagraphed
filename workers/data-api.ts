@@ -9,7 +9,10 @@ import {
 } from "../src/native-producer-store.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import { classifyLaneHealthWriteError } from "../src/lane-health-write-diagnostics.ts";
-import { readChainDetailSyncBody } from "../src/chain-detail-sync-body.ts";
+import {
+  SyncBodyEncodingError,
+  readChainDetailSyncBody,
+} from "../src/chain-detail-sync-body.ts";
 import { createAccountIdentitySyncReporter } from "../src/account-identity-sync-diagnostics.ts";
 const reportAccountIdentitySyncFailure = createAccountIdentitySyncReporter();
 import {
@@ -1089,7 +1092,14 @@ async function handleChainDetailSync(
   const denied = chainDetailSyncAuth(request, env);
   if (denied) return denied;
 
-  const raw = await readChainDetailSyncBody(request);
+  let raw: string | null;
+  try {
+    raw = await readChainDetailSyncBody(request);
+  } catch (error) {
+    if (error instanceof SyncBodyEncodingError)
+      return writeJson({ error: error.message }, error.status);
+    throw error;
+  }
   if (raw === null) {
     return writeJson(
       { error: `body exceeds ${CHAIN_DETAIL_SYNC_MAX_BODY_BYTES} bytes` },

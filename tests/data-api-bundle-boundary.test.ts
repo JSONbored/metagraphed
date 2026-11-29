@@ -446,11 +446,16 @@ describe("data-api's bundle boundary", () => {
     // The archive growing upward and its selection queue's repair (the first
     // queued segment that joins is taken, a held one leaves, a lost seal is
     // queued again from its own files): 5,137,938 bytes. Same margin.
+    // A gzip sync body (src/chain-detail-sync-body.ts decodes it under the
+    // same text bound, and both chain-detail routes refuse another encoding
+    // with 415), with the archive's busy-block parts, the account feeds' and
+    // the extrinsic feed's chain-core window answers before it: 5,141,390
+    // bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_140_450,
+      firstParty < 5_143_902,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

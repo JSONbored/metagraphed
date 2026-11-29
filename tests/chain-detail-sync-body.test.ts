@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { readChainDetailSyncBody } from "../src/chain-detail-sync-body.ts";
+import { gzipSync } from "node:zlib";
+import {
+  SyncBodyEncodingError,
+  readChainDetailSyncBody,
+} from "../src/chain-detail-sync-body.ts";
 import { CHAIN_DETAIL_SYNC_MAX_BODY_BYTES } from "../src/chain-detail-sync-payload.ts";
 
 const encoder = new TextEncoder();
@@ -159,5 +163,52 @@ describe("chain-detail normalized text admission", () => {
       assert.equal(cancelled, true);
       assert.equal(stream.locked, false);
     }
+  });
+});
+
+describe("a gzip sync body", () => {
+  const encoded = (wire: Uint8Array, encoding: string) =>
+    new Request("https://example.test/internal/chain-detail-sync", {
+      method: "POST",
+      headers: { "content-encoding": encoding },
+      body: wire,
+    });
+
+  test("decodes to the text its identity body reads as", async () => {
+    const events = "e".repeat(5000);
+    const text = JSON.stringify({ blocks: [{ block: 9_535_638, events }] });
+    const wire = gzipSync(encoder.encode(text));
+    assert.ok(wire.byteLength < text.length / 10);
+    for (const encoding of ["gzip", " GZIP "])
+      assert.equal(
+        await readChainDetailSyncBody(encoded(wire, encoding)),
+        text,
+      );
+  });
+
+  test("counts decoded bytes against the bound, so a small bomb is refused", async () => {
+    const wire = gzipSync(
+      encoder.encode(" ".repeat(CHAIN_DETAIL_SYNC_MAX_BODY_BYTES + 1)),
+    );
+    assert.ok(wire.byteLength < 64 * 1024);
+    assert.equal(await readChainDetailSyncBody(encoded(wire, "gzip")), null);
+  });
+
+  test("refuses another encoding with 415 and undecodable gzip with 400", async () => {
+    const refusal = async (request: Request) => {
+      try {
+        await readChainDetailSyncBody(request);
+      } catch (error) {
+        if (error instanceof SyncBodyEncodingError) return error.status;
+        throw error;
+      }
+      return 200;
+    };
+    assert.equal(await refusal(encoded(encoder.encode("{}"), "br")), 415);
+    assert.equal(
+      await refusal(encoded(encoder.encode("not gzip at all"), "gzip")),
+      400,
+    );
+    assert.equal(await refusal(encoded(encoder.encode("{}"), "identity")), 200);
   });
 });

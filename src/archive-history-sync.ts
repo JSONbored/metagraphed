@@ -5,7 +5,10 @@
 // without its secret, a spool directory, an origin and the archive's top block.
 import { join } from "node:path";
 import { parseChainDetailSync } from "./chain-detail-sync-payload.ts";
-import { readChainDetailSyncBody } from "./chain-detail-sync-body.ts";
+import {
+  SyncBodyEncodingError,
+  readChainDetailSyncBody,
+} from "./chain-detail-sync-body.ts";
 import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
   ArchiveOrderError,
@@ -142,7 +145,14 @@ export async function handleArchiveSync(
       return reply({ ok: true, ...head });
     }
     if (request.method !== "POST") return reply({ error: "POST only" }, 405);
-    const text = await readChainDetailSyncBody(request);
+    let text: string | null;
+    try {
+      text = await readChainDetailSyncBody(request);
+    } catch (error) {
+      if (error instanceof SyncBodyEncodingError)
+        return reply({ error: error.message }, error.status);
+      throw error;
+    }
     if (text === null) return reply({ error: "body too large" }, 413);
     let body: unknown;
     try {
