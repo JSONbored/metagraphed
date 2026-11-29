@@ -5773,6 +5773,54 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     assert.equal(body.data.block_count, 7);
   });
 
+  test("handleBlocksSummary: with no projected card, the chain core's newest blocks answer it, unmarked", async () => {
+    // No projection lane writes the card on the native deployment, so the
+    // route served the zeroed floor, marked degraded, beside a core holding
+    // every block (block_count 0 on api.metagraph.sh, 2026-11-29).
+    const { env } = dbWith({});
+    const queries: unknown[][] = [];
+    const block = (n: number) => ({
+      block_number: String(n),
+      author: null,
+      extrinsic_count: String(n - 98),
+      event_count: String((n - 98) * 10),
+      spec_version: "497",
+      observed_at: String(1_795_800_000_000 + (n - 100) * 12_000),
+    });
+    env.NATIVE_CHAIN_READ_STORE = {
+      tables: [],
+      store: {
+        query: async (_text: string, values: unknown[] = []) => {
+          queries.push(values);
+          return [block(102), block(101), block(100)];
+        },
+      },
+    };
+    const res = await handleBlocksSummary(
+      req("/api/v1/blocks/summary"),
+      env as unknown as Env,
+      url("/api/v1/blocks/summary"),
+    );
+    assert.equal(res.headers.get("x-metagraph-degraded"), null);
+    const body = await json(res);
+    assert.equal(body.data.block_count, 3);
+    assert.equal(body.data.first_block, 100);
+    assert.equal(body.data.last_block, 102);
+    assert.equal(body.data.latest_spec_version, 497);
+    assert.deepEqual(queries[0], ["finney", 5000]);
+    // A second request inside the block -- a HEAD here, which the edge cache
+    // does not hold -- reuses the read instead of scanning again.
+    const again = await handleBlocksSummary(
+      new Request("https://api.metagraph.sh/api/v1/blocks/summary", {
+        method: "HEAD",
+      }),
+      env as unknown as Env,
+      url("/api/v1/blocks/summary"),
+    );
+    assert.equal(again.status, 200);
+    assert.equal(queries.length, 1);
+  });
+
   test("handleAccountExtrinsics: the retired tier flag is not consulted even when set (#10190)", async () => {
     const { env, captures } = dbWith({ extrinsics: [extrinsicRow()] });
     env.METAGRAPH_EXTRINSICS_SOURCE = "data-api";

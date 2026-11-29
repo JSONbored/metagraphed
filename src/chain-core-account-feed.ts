@@ -13,16 +13,20 @@
 //
 // - A page of the newest rows is answered when the core fills it inside its
 //   window: those rows are the account's newest whatever lies below the floor.
-// - A page the window cannot fill is answered only when the request itself
-//   starts at or above the floor. Otherwise a short page would claim there is
-//   nothing older, which the core cannot know, and the read declines.
+// - A page the window cannot fill is answered whole when the request itself
+//   starts inside the window, by block or by time. One reaching below the floor
+//   is answered with the rows the window holds and recorded
+//   (src/chain-core-window.ts), so the response is labelled degraded rather
+//   than claiming there is nothing older, which the core cannot know. Declining
+//   it instead answered 503 for every account whose history reaches past the
+//   window: the explorer's account page, its events, extrinsics and transfers.
 // - An aggregate (counterparties, an activity fold) reads every matching row,
-//   so it is answered only for a request wholly inside the window, and only
-//   when the rows fit the aggregate's bound.
+//   so it is answered only for a request wholly inside the window, by block or
+//   by time, and only when the rows fit the aggregate's bound.
 //
 // A read that declines returns undefined, which the caller turns into
-// history_unavailable: the honest answer while the window is younger than the
-// request.
+// history_unavailable: the honest answer for an aggregate the window cannot
+// hold whole, or a request wholly below the floor.
 import type { ChainNetworkId } from "./chain-network.ts";
 import {
   CHAIN_CORE_DETAIL,
@@ -41,6 +45,7 @@ import type {
   IndexedAccountFeedEntry,
 } from "./history-account-feed.ts";
 import { safeBlockNumber } from "./history-readers.ts";
+import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 
 /** The most rows an aggregate reads whole from the core. One more is the
  * sentinel that says the fold would not have been whole. */
@@ -86,6 +91,34 @@ function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
 }
 
 /**
+ * Whether every selector starts inside the window: at or above the floor by
+ * block, or at or after the floor block's own time by `observedStart` (a
+ * windowed aggregate's cutoff, which names no block). The floor's time is read
+ * only when some selector needs it.
+ */
+async function insideWindow(
+  store: NonNullable<ReturnType<typeof chainViewsStore>>,
+  core: string,
+  selectors: readonly AccountFeedSelector[],
+  floor: number,
+): Promise<boolean> {
+  const byBlock = (selector: AccountFeedSelector) =>
+    (selector.blockStart ?? 0) >= floor;
+  const pending = selectors.filter((selector) => !byBlock(selector));
+  if (pending.length === 0) return true;
+  if (pending.some((selector) => selector.observedStart == null)) return false;
+  const [row] = await store.query<{ floor_ms?: unknown }>(
+    CHAIN_CORE_DETAIL.accountEventsFloor,
+    [core],
+  );
+  const floorMs = Number(row?.floor_ms);
+  return (
+    Number.isFinite(floorMs) &&
+    pending.every((selector) => (selector.observedStart as number) >= floorMs)
+  );
+}
+
+/**
  * The account feed from the chain core's window, or undefined when the core
  * is absent, holds no whole window, or cannot answer this request completely.
  *
@@ -110,16 +143,13 @@ export async function loadChainCoreAccountFeed<T>(
   const floor = safeBlockNumber(coverage?.floor);
   const head = safeBlockNumber(coverage?.head);
   if (floor === null || head === null || floor > head) return undefined;
-  const requestedStart = Math.min(
-    ...selectors.map((selector) => selector.blockStart ?? 0),
-  );
   const requestedEnd = Math.min(
     head,
     Math.max(...selectors.map((selector) => selector.blockEnd ?? head)),
   );
   // Wholly below what the core holds: the retained owner's, and it cannot answer.
   if (requestedEnd < floor) return undefined;
-  const whole = requestedStart >= floor;
+  const whole = await insideWindow(store, core, selectors, floor);
   if (aggregate && !whole) return undefined;
   const limit = aggregate
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
@@ -138,8 +168,11 @@ export async function loadChainCoreAccountFeed<T>(
       aggregate ? limit + 1 : limit,
     ],
   );
-  if (aggregate ? rows.length > limit : rows.length < limit && !whole)
-    return undefined;
+  if (aggregate && rows.length > limit) return undefined;
+  // A short page for a request reaching below the floor: the newest rows the
+  // window holds, labelled, never presented as the account's whole history.
+  if (!aggregate && rows.length < limit && !whole)
+    recordChainCoreWindowAnswer();
   const entries = rows.map((record) => entry({ ...record }));
   return consume([
     (async function* () {

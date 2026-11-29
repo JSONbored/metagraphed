@@ -24,16 +24,6 @@ export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map([
   // Expires when a model is configured: a 200 fails the publish as stale.
   ["/api/v1/search/semantic", "ai_unavailable"],
   ...[
-    "/api/v1/accounts/{ss58}/counterparties",
-    "/api/v1/accounts/{ss58}/events",
-    "/api/v1/accounts/{ss58}/extrinsics",
-    "/api/v1/accounts/{ss58}/history",
-    "/api/v1/accounts/{ss58}/prometheus",
-    "/api/v1/accounts/{ss58}/registrations",
-    "/api/v1/accounts/{ss58}/serving",
-    "/api/v1/accounts/{ss58}/stake-flow",
-    "/api/v1/accounts/{ss58}/stake-moves",
-    "/api/v1/accounts/{ss58}/transfers",
     "/api/v1/blocks/{ref}/chain-events",
     "/api/v1/blocks/{ref}/events",
     "/api/v1/blocks/{ref}/extrinsics",
@@ -60,4 +50,20 @@ export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map([
   // unanswerable retained copy (resolveReadBlocksSeam): 503 until the fleet
   // runs that change, 200 after. A day of 200s removes the row.
   ["/api/v1/blocks", "history_unavailable"],
+  // The account feeds answer from the chain core's window once the fleet runs
+  // it: a short page reaching below the floor is answered and labelled
+  // degraded, and a windowed aggregate inside the window is answered whole
+  // (src/chain-core-account-feed.ts). 503 until then, and an aggregate
+  // reaching past the window still declines, so each passes on either until
+  // it holds 200 for a day.
+  ["/api/v1/accounts/{ss58}/counterparties", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/events", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/extrinsics", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/history", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/prometheus", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/registrations", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/serving", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/stake-flow", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/stake-moves", "history_unavailable"],
+  ["/api/v1/accounts/{ss58}/transfers", "history_unavailable"],
 ]);
