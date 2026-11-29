@@ -39,7 +39,11 @@ export const ArchiveSavedPartitionSchema = z.strictObject({
   hashBytes: z.partialRecord(table, count),
 });
 
-export const ArchiveSealedSchema = z.strictObject({ lowest: count });
+export const ArchiveSealedSchema = z.strictObject({
+  lowest: count,
+  /** Absent in a spool sealed before the archive could grow upward. */
+  highest: count.optional(),
+});
 
 const segment = z.strictObject({
   network,

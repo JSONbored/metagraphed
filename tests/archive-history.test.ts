@@ -392,6 +392,45 @@ describe("the archive spool", () => {
     }
   });
 
+  test("a raised top grows the archive upward, contiguously, before it goes on down", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
+    const bucket = memoryBucket();
+    const base = {
+      dir,
+      network: "mainnet" as const,
+      partitionBlocks: 8,
+      origin: bucket,
+    };
+    const first = new ArchiveSpool({ ...base, throughBlock: 15 });
+    await first.accept(1, blocks(8, 15));
+    // The window moved: partitions 2 and 3 age out of the hot tier.
+    const raised = new ArchiveSpool({ ...base, throughBlock: 31 });
+    let head = await raised.head();
+    assert.equal(
+      head.partition,
+      2,
+      "up from the highest sealed, not the new top",
+    );
+    await raised.accept(2, blocks(16, 23));
+    head = await raised.head();
+    assert.equal(head.partition, 3);
+    await raised.accept(3, blocks(24, 31));
+    head = await raised.head();
+    assert.equal(head.partition, 0, "then on down to genesis");
+    await raised.accept(0, blocks(0, 7));
+    for (let i = 0; i < 4; i++) {
+      await upload(dir, bucket);
+      await raised.advance();
+    }
+    await upload(dir, bucket);
+    assert.equal((await raised.head()).done, true);
+    const env = { METAGRAPH_ARCHIVE: bucket };
+    for (const n of [3, 12, 20, 31]) {
+      const rows = await readSelectedHistoryBlock(env, "blocks", n);
+      assert.equal(rows?.length, 1, `block ${n}`);
+    }
+  });
+
   test("a stalled uploader stops the producer instead of filling the disk", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-spool-"));
     const bucket = memoryBucket();

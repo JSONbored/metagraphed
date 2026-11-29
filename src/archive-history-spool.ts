@@ -189,6 +189,23 @@ export class ArchiveSpool {
     await rename(temporary, this.path(name));
   }
 
+  /** The highest sealed partition of a spool whose sealed.json predates its
+   * `highest`: every seal leaves its `sealed-<partition>.json` behind. */
+  private async sealedHighest(): Promise<number> {
+    let names: string[] = [];
+    try {
+      names = await readdir(this.stateDir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    let highest = -1;
+    for (const name of names) {
+      const match = /^sealed-(\d+)\.json$/.exec(name);
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+    return highest;
+  }
+
   /** The partition being filled, newest first; null once genesis is sealed. */
   private async active(): Promise<ArchivePartitionBuilder | null> {
     if (this.builder !== undefined) return this.builder;
@@ -208,9 +225,19 @@ export class ArchiveSpool {
       return this.builder;
     }
     const sealed = await this.readJson("sealed.json", ArchiveSealedSchema);
-    const partition = sealed
-      ? sealed.lowest - 1
-      : (this.config.throughBlock + 1) / this.config.partitionBlocks - 1;
+    const top =
+      (this.config.throughBlock + 1) / this.config.partitionBlocks - 1;
+    // The archive grows both ways from what it holds: up to a raised top
+    // first, one contiguous partition at a time (the selection takes a segment
+    // only where it joins), then on down to genesis.
+    const highest = sealed
+      ? (sealed.highest ?? (await this.sealedHighest()))
+      : -1;
+    const partition = !sealed
+      ? top
+      : highest < top
+        ? highest + 1
+        : sealed.lowest - 1;
     if (partition < 0) {
       this.builder = null;
       return null;
@@ -319,7 +346,15 @@ export class ArchiveSpool {
     };
     pending.work.push(...work.map((w) => ({ ...w, after: sequence })));
     await this.writeJson("pending.json", pending);
-    await this.writeJson("sealed.json", { lowest: state.partition });
+    const previous = await this.readJson("sealed.json", ArchiveSealedSchema);
+    await this.writeJson("sealed.json", {
+      lowest: Math.min(previous?.lowest ?? state.partition, state.partition),
+      highest: Math.max(
+        previous?.highest ??
+          (previous ? await this.sealedHighest() : state.partition),
+        state.partition,
+      ),
+    });
     await rename(
       this.path("partition.json"),
       this.path(`sealed-${state.partition}.json`),
