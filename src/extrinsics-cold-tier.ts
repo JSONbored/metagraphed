@@ -1,4 +1,6 @@
 import { loadIndexedExtrinsicFeedPage } from "./indexed-extrinsic-feeds.ts";
+import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
+import { RetainedHistoryUnavailableError } from "./retained-history-store.ts";
 // Hot D1 pages and complete retained R2 indexes share the canonical formatters.
 // Missing ownership or incomplete coverage declines; only verified absence is empty.
 
@@ -99,6 +101,8 @@ async function feedRows(
   // Cursor pages never carry an offset -- the cursor already narrows past
   // prior pages -- mirroring data-api's `OFFSET only when no cursor`.
   const paged = decodeCursor(query.cursor, CURSOR_ARITY) ? 0 : offset;
+  // A short page the hot store answered: the chain core window's newest rows.
+  let windowRows: Record<string, unknown>[] | null = null;
 
   // A full hot-store page answers the complete filtered question. A short
   // page may cross the retained-history seam, so the indexed tier gets it.
@@ -124,6 +128,7 @@ async function feedRows(
         query.blockStart == null ? null : safeBlockNumber(query.blockStart),
       blockEnd: query.blockEnd == null ? null : safeBlockNumber(query.blockEnd),
     });
+    if (hot !== null) windowRows = hot;
     if (hot !== null && hot.length === limit) {
       const page = hot as ExtrinsicsRow[];
       const tail = page[page.length - 1]!;
@@ -167,7 +172,24 @@ async function feedRows(
       limit,
       paged,
       network,
-    );
+    ).catch((error: unknown) => {
+      if (
+        windowRows !== null &&
+        error instanceof RetainedHistoryUnavailableError
+      )
+        return undefined;
+      throw error;
+    });
+    // No extrinsic feed answers this query (none is published for the
+    // selected generations, or none is selected): the hot store's short page
+    // is the chain core window's newest rows, labelled as a window answer and
+    // never presented as the whole history, as an account page is
+    // (src/chain-core-account-feed.ts). Refusing it turned /api/v1/sudo, whose
+    // calls are rare enough that a page is always short, into a 503.
+    if (indexed === undefined && windowRows !== null) {
+      recordChainCoreWindowAnswer();
+      return { rows: windowRows, limit, offset, nextCursor: null };
+    }
     if (indexed !== undefined) {
       if (indexed === null) return null;
       const tail = indexed.length === limit ? indexed.at(-1)! : null;
