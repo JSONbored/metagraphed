@@ -22,7 +22,10 @@ import {
   historyOriginBucket,
   withHistoryOrigin,
 } from "../src/archive-history-origin.ts";
-import { handleArchiveSync } from "../src/archive-history-sync.ts";
+import {
+  handleArchiveSync,
+  withHeaderFields,
+} from "../src/archive-history-sync.ts";
 import {
   readSelectedHistoryBlock,
   readSelectedHistoryHash,
@@ -39,6 +42,8 @@ function payloadBlock(n: number) {
   return {
     block_number: n,
     block_hash: hex(n, "b"),
+    parent_hash: n > 0 ? hex(n - 1, "b") : null,
+    author: "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
     observed_at,
     spec_version: 200,
     extrinsics: [0, 1].map((i) => ({
@@ -95,15 +100,14 @@ function payloadBlock(n: number) {
 }
 
 function blocks(from: number, to: number) {
-  const parsed = parseChainDetailSync(
-    {
-      blocks: Array.from({ length: to - from + 1 }, (_, i) =>
-        payloadBlock(from + i),
-      ),
-    },
-    T0,
-  );
+  const body = {
+    blocks: Array.from({ length: to - from + 1 }, (_, i) =>
+      payloadBlock(from + i),
+    ),
+  };
+  const parsed = parseChainDetailSync(body, T0);
   assert.ok(parsed.ok, parsed.ok ? "" : parsed.error);
+  withHeaderFields(parsed.rows.blockRows, body);
   return archiveBlockRows(parsed.rows);
 }
 
@@ -234,6 +238,11 @@ describe("the archive sealer", () => {
     assert.equal(block?.length, 1);
     assert.equal(block![0].block_hash, hex(6, "b"));
     assert.equal(block![0].event_count, 2);
+    assert.equal(block![0].parent_hash, hex(5, "b"));
+    assert.equal(
+      block![0].author,
+      "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u",
+    );
     assert.equal(block![0].observed_at, T0 + 6 * 12_000);
 
     const extrinsics = await readSelectedHistoryBlock(env, "extrinsics", 3);

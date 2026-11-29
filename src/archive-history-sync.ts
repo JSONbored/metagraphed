@@ -79,6 +79,35 @@ function serialized<T>(
   return run;
 }
 
+const HASH = /^0x[0-9a-f]{64}$/i;
+const SS58 = /^[1-9A-HJ-NP-Za-km-z]{46,48}$/;
+
+/** The header's parent hash and author, which the archive keeps and the live
+ * chain-detail rows do not: carried from the payload when well formed. */
+export function withHeaderFields(
+  blockRows: Record<string, unknown>[],
+  body: unknown,
+) {
+  const raw = new Map<number, Record<string, unknown>>();
+  for (const block of (body as { blocks?: unknown[] }).blocks ?? [])
+    if (block && typeof block === "object")
+      raw.set(
+        Number((block as Record<string, unknown>).block_number),
+        block as Record<string, unknown>,
+      );
+  for (const row of blockRows) {
+    const header = raw.get(Number(row.block_number));
+    const parent = header?.parent_hash;
+    const author = header?.author;
+    row.parent_hash =
+      typeof parent === "string" && HASH.test(parent)
+        ? parent.toLowerCase()
+        : null;
+    row.author =
+      typeof author === "string" && SS58.test(author) ? author : null;
+  }
+}
+
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -119,6 +148,7 @@ export async function handleArchiveSync(
       return reply({ error: "partition must be a non-negative integer" }, 400);
     const parsed = parseChainDetailSync(body, Date.now());
     if (!parsed.ok) return reply({ error: parsed.error }, parsed.status);
+    withHeaderFields(parsed.rows.blockRows, body);
     const head = await serialized(entry, () =>
       spool.accept(partition as number, archiveBlockRows(parsed.rows)),
     );
