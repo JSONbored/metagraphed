@@ -1295,11 +1295,13 @@ import {
 import { timingSafeEqual } from "./webhooks.ts";
 import {
   clientToolPermitted,
-  CLIENT_READ_SCOPE,
-  CLIENT_TOOL_SCOPE_PREFIX,
   oauthClientFromProps,
   type OAuthClientProps,
 } from "./oauth-client-credentials.ts";
+import {
+  CLIENT_READ_SCOPE,
+  CLIENT_TOOL_SCOPE_PREFIX,
+} from "./oauth-client-declaration.ts";
 import {
   MCP_OAUTH_CLIENT_NAMESPACE,
   MCP_OAUTH_CLIENT_TIER,

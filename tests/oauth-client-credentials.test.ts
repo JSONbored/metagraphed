@@ -13,19 +13,21 @@ import {
   UNUSED_DEFAULT_HANDLER,
 } from "../src/github-oauth.ts";
 import {
-  assertClientCredentialsConfig,
-  CLIENT_READ_SCOPE,
   CLIENT_TOKEN_TTL_SECONDS,
   clientToolPermitted,
   declaredOAuthClients,
   handleClientCredentialsTokenRequest,
   OAUTH_TOKEN_ENDPOINT,
   oauthClientFromProps,
-  parseOAuthClients,
   refuseClientCredentialsRegistration,
   resolveClientCredentialsToken,
   withClientCredentialsGrant,
 } from "../src/oauth-client-credentials.ts";
+import {
+  assertClientCredentialsConfig,
+  CLIENT_READ_SCOPE,
+  parseOAuthClients,
+} from "../src/oauth-client-declaration.ts";
 import { sha256Hex } from "../src/sha256-hex.ts";
 import { nativeOAuthFixture } from "./helpers/native-oauth-fixture.ts";
 

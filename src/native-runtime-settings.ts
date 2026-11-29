@@ -1,5 +1,5 @@
 import type { NativeCronOwner } from "./pg-cron.ts";
-import { assertClientCredentialsConfig } from "./oauth-client-credentials.ts";
+import { assertClientCredentialsConfig } from "./oauth-client-declaration.ts";
 
 /** The current reviewed Worker scalars, excluding retired storage/telemetry
  * selectors. Native capability objects are constructed separately. */
