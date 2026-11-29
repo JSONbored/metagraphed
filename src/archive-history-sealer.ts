@@ -19,15 +19,12 @@ import {
   validateHistoryGeneration,
 } from "./history-generation.ts";
 import { HistorySelectionSchema } from "../schemas-src/artifacts/history-selection.ts";
+import { CHAIN_FIREHOSE_TOPICS } from "./chain-firehose-topics.ts";
 import type { HistoryObject } from "../schemas-src/artifacts/history-generation.ts";
 
 export const ARCHIVE_PARTITION_BLOCKS = 50_400;
-export const ARCHIVE_TABLES = [
-  "blocks",
-  "extrinsics",
-  "chain_events",
-  "account_events",
-] as const;
+/** The four chain-core tables, owned by the firehose's topic list. */
+export const ARCHIVE_TABLES = CHAIN_FIREHOSE_TOPICS;
 export type ArchiveTable = (typeof ARCHIVE_TABLES)[number];
 const HASHED: ReadonlySet<ArchiveTable> = new Set(["blocks", "extrinsics"]);
 /** The readers' bounds: 65,536 rows a part, 512 rows a row group. */

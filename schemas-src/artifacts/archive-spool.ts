@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHAIN_FIREHOSE_TOPICS } from "../../src/chain-firehose-topics.ts";
 import { HistoryObjectSchema } from "./history-generation.ts";
 
 // The archive spool's own state files (src/archive-history-spool.ts), read back
@@ -6,12 +7,7 @@ import { HistoryObjectSchema } from "./history-generation.ts";
 // sealed partition, the queued selection work and each table's selection.
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const network = z.enum(["mainnet", "testnet"]);
-const table = z.enum([
-  "blocks",
-  "extrinsics",
-  "chain_events",
-  "account_events",
-]);
+const table = z.enum(CHAIN_FIREHOSE_TOPICS);
 const part = HistoryObjectSchema.extend({
   rowStart: count,
   rows: count.positive().max(65536),
