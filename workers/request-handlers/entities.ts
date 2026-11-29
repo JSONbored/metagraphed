@@ -412,8 +412,10 @@ import {
 } from "../../src/blocks-summary.ts";
 import { loadBlocksSummaryFromArtifact } from "../../src/blocks-summary-artifact.ts";
 import {
+  CHAIN_CORE_DETAIL,
   chainCoreNetwork,
   chainViewsStore,
+  type ChainCoreNewestBlockRow,
 } from "../../src/chain-core-read.ts";
 import {
   EXTRINSICS_CSV_COLUMNS,
@@ -7594,11 +7596,8 @@ async function blocksSummaryFromChainCore(
   const store = chainViewsStore(env);
   if (!store) return null;
   try {
-    const rows = await store.query<Record<string, unknown>>(
-      "SELECT block_number, NULL AS author, extrinsic_count, " +
-        "chain_event_count AS event_count, spec_version, observed_at " +
-        "FROM chain.block_rows WHERE network_id = ? " +
-        "ORDER BY block_number DESC LIMIT ?",
+    const rows = await store.query<ChainCoreNewestBlockRow>(
+      CHAIN_CORE_DETAIL.newestBlocks,
       [chainCoreNetwork(network), BLOCKS_SUMMARY_SCAN_CAP],
     );
     return rows.length > 0 ? buildBlocksSummary(rows) : null;

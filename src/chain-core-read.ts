@@ -94,6 +94,16 @@ function qualified(columns: string, alias: string): string {
  * holds -- and their rows' `observed_at` is the block's own time (0059), so
  * that order is the feed's time order too.
  */
+/** One row of `CHAIN_CORE_DETAIL.newestBlocks`. */
+export type ChainCoreNewestBlockRow = {
+  block_number: unknown;
+  author: null;
+  extrinsic_count: unknown;
+  event_count: unknown;
+  spec_version: unknown;
+  observed_at: unknown;
+};
+
 export const CHAIN_CORE_DETAIL = Object.freeze({
   /** (network, network): the window every detail family holds, and its head's time. */
   coverage:
@@ -107,6 +117,14 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   /** (network, hash hex without 0x): the height a hash names, through the base
    * table's own index, and whether it is covered. */
   coveredHash: `SELECT b.block_number, ${COVERED} AS covered FROM chain.blocks b WHERE b.network_id = ? AND b.block_hash = decode(?, 'hex') LIMIT 1`,
+  /** (network, limit): the newest blocks, newest first, in the read shape of
+   * the blocks-summary card (src/blocks-summary.ts), through the base table's
+   * primary key. The core keeps no author yet, so the column is a null. */
+  newestBlocks:
+    "SELECT block_number, NULL AS author, extrinsic_count, " +
+    "chain_event_count AS event_count, spec_version, observed_at " +
+    "FROM chain.block_rows WHERE network_id = ? " +
+    "ORDER BY block_number DESC LIMIT ?",
   /** (network): the block range the account index holds completely -- the
    * window an account timeline read may answer from (src/chain-core-account-feed.ts). */
   accountEventsCoverage:
