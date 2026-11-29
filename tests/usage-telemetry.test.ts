@@ -967,6 +967,49 @@ describe("recordMcpInitializeEvent", () => {
 // comment for the sources. These tests pin that shape so a future refactor
 // can't silently drift from it.
 describe("recordExceptionEvent", () => {
+  test("with no PostHog project, a fault is one stderr line a minute per route and type", async () => {
+    // The native runtime configures no project: without this line a caught
+    // fault (a sync route's 503) left no trace anywhere.
+    const lines: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    };
+    try {
+      const fault = (route: string, error: Error) =>
+        recordExceptionEvent({}, { error, route, errorCode: "internal_error" });
+      assert.equal(
+        await fault("unreported-a", new TypeError("relation missing")),
+        false,
+      );
+      await fault("unreported-a", new TypeError("relation missing again"));
+      await fault("unreported-b", new TypeError("relation missing"));
+      await fault(
+        "unreported-a",
+        new Error("Durable Object reset because its code was updated."),
+      );
+    } finally {
+      console.error = original;
+    }
+    assert.deepEqual(
+      lines.map((line) => JSON.parse(line)),
+      [
+        {
+          event: "exception",
+          route: "unreported-a",
+          type: "TypeError",
+          message: "relation missing",
+        },
+        {
+          event: "exception",
+          route: "unreported-b",
+          type: "TypeError",
+          message: "relation missing",
+        },
+      ],
+    );
+  });
+
   test("drops a Durable Object code-update reset without sending anything", async () => {
     // Expected on every deploy, self-healing, and raised by all four DOs --
     // the per-isolate change-detectors cannot suppress it because the reset

@@ -231,6 +231,8 @@ registerModuleStateReset("src/usage-telemetry.ts", () => {
   exceptionThrottle.clear();
   // Same hazard, same reason, for the MCP refusal guard (#9639).
   mcpRefusalThrottle.clear();
+  // And for the unreported-fault line (logUnreportedException below).
+  unreportedThrottle.clear();
 });
 
 function parseRate(value: unknown): number | undefined {
@@ -2511,13 +2513,43 @@ export function isBenignPlatformMessage(message: string): boolean {
  * becomes a thrown/logged error -- so there is no known raw-secret vector
  * into this function, only the general caution free text always deserves.
  */
+/** Where no PostHog project is configured -- the native runtime -- a caught
+ * fault otherwise leaves no trace anywhere: a route answers 503 and nothing
+ * says why. Each one is written to stderr instead, as one JSON line, at most
+ * once a minute per route and error type, bounded like every label here. */
+const UNREPORTED_WINDOW_MS = 60_000;
+const UNREPORTED_KEYS = 1024;
+const unreportedThrottle = new Map<string, number>();
+
+function logUnreportedException(event: ExceptionEvent, now: number): void {
+  const { type, entry } = exceptionListEntry(event.error);
+  const message = typeof entry.value === "string" ? entry.value : "";
+  if (isBenignPlatformMessage(message)) return;
+  const route =
+    sanitizeLabel(event.route) ?? sanitizeLabel(event.mcpTool) ?? "unknown";
+  const key = `${route}\u0000${type}`;
+  const last = unreportedThrottle.get(key);
+  if (last !== undefined && now - last < UNREPORTED_WINDOW_MS) return;
+  if (
+    !unreportedThrottle.has(key) &&
+    unreportedThrottle.size >= UNREPORTED_KEYS
+  )
+    unreportedThrottle.clear();
+  unreportedThrottle.set(key, now);
+  console.error(JSON.stringify({ event: "exception", route, type, message }));
+}
+
 export async function recordExceptionEvent(
   env: TelemetryEnv | null | undefined,
   event: ExceptionEvent,
   deps: RecordUsageEventDeps = {},
 ): Promise<boolean> {
   try {
-    if (!isUsageTelemetryConfigured(env)) return false;
+    if (!isUsageTelemetryConfigured(env)) {
+      if (event && typeof event === "object")
+        logUnreportedException(event, Date.now());
+      return false;
+    }
     if (!event || typeof event !== "object") return false;
 
     const { type, entry } = exceptionListEntry(event.error);
