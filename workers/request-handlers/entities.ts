@@ -411,7 +411,10 @@ import {
   buildBlocksSummary,
 } from "../../src/blocks-summary.ts";
 import { loadBlocksSummaryFromArtifact } from "../../src/blocks-summary-artifact.ts";
-import { chainCoreNetwork, chainViewsStore } from "../../src/chain-core-read.ts";
+import {
+  chainCoreNetwork,
+  chainViewsStore,
+} from "../../src/chain-core-read.ts";
 import {
   EXTRINSICS_CSV_COLUMNS,
   extrinsicsToCsvRows,
