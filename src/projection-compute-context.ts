@@ -51,6 +51,12 @@ export function projectionModulePredicate(env: Env): string {
 
 const DAY_MS = 86_400_000;
 
+/** Whether this computation's producer keeps a window rather than all
+ * history, so a lane may come back with fewer windows than it declares. */
+export function projectionWindowed(env: Env): boolean {
+  return contexts.get(env)?.floors !== undefined;
+}
+
 /**
  * The windows a lane computes over `tables`: every one, unless the producer
  * names how far back its source is whole, and then only the windows that

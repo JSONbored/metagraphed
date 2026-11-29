@@ -21,6 +21,7 @@ import { refreshAxonRemovalProjection } from "./axon-removals-loader.ts";
 import {
   projectionNow,
   projectionQuery,
+  projectionWindowed,
   projectionWindows,
   projectionModulePredicate,
 } from "./projection-compute-context.ts";
@@ -1761,8 +1762,8 @@ export interface ProjectionLaneResult {
  * null compute (or a throwing store) leaves the previous artifact in place,
  * logs, and records one exception under `projection:<name>`.
  */
-/** A windowed body none of whose windows its source could answer whole: the
- * same decline as a null compute, so the previous artifact stays. */
+/** A body none of whose windows a windowed producer's source holds whole:
+ * the same decline as a null compute, so the previous artifact stays. */
 function withoutWindows(body: Record<string, unknown>): boolean {
   const windows = body.windows;
   return (
@@ -1806,7 +1807,7 @@ export async function runProjectionLane(
           () => lane.compute(env, network),
         )
       : await lane.compute(env, network);
-    if (body === null || withoutWindows(body)) {
+    if (body === null || (projectionWindowed(env) && withoutWindows(body))) {
       console.error(
         `[projection:${label}] compute declined; previous artifact left in place`,
       );

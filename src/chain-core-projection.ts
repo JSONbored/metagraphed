@@ -23,17 +23,17 @@ import {
 } from "./chain-core-read.ts";
 import { LAKEHOUSE_NAMESPACES, type ChainNetworkId } from "./chain-network.ts";
 import {
+  CHAIN_FIREHOSE_TOPICS,
+  type ChainFirehoseTopic,
+} from "./chain-firehose-topics.ts";
+import {
   projectionComputeEnv,
   type ProjectionFloors,
 } from "./projection-compute-context.ts";
 
-export const CHAIN_CORE_LAKE_TABLES = [
-  "blocks",
-  "extrinsics",
-  "chain_events",
-  "account_events",
-] as const;
-export type ChainCoreLakeTable = (typeof CHAIN_CORE_LAKE_TABLES)[number];
+/** The lakehouse's four decoded tables, which the core stands in for. */
+export const CHAIN_CORE_LAKE_TABLES = CHAIN_FIREHOSE_TOPICS;
+export type ChainCoreLakeTable = ChainFirehoseTopic;
 
 /** Where a lakehouse table's rows start being whole: the first block its
  * chain-core families hold completely, and that block's own time. */
