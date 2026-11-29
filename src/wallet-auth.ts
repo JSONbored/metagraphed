@@ -1,9 +1,10 @@
-// Wallet-signature identity primitives, shared by two independent flows:
-// the account-gated fullnode RPC cluster's login (ADR 0021, #6835) and
-// self-serve alert-trigger issuance (#8374). Both need the same shape --
+// Wallet-signature identity primitives, shared by three independent flows:
+// the account-gated fullnode RPC cluster's login (ADR 0021, #6835),
+// self-serve alert-trigger issuance (#8374) and wallet sign-in on the OAuth
+// authorization server (src/wallet-oauth.ts). All need the same shape --
 // challenge issuance/consumption, sr25519 signature verification, and a
 // stateless signed token -- domain-separated by `purpose` so a signature
-// proving one can't be replayed as proof of the other (see the
+// proving one can't be replayed as proof of another (see the
 // WalletChallengePurpose comment below). This is the identity layer only --
 // the rpc_accounts upsert and the actual mg_... API key (src/api-keys.mjs,
 // reused unchanged) live in workers/data-api.ts, the one place with a
@@ -68,7 +69,74 @@ export const SESSION_TTL_SECONDS = 3600;
 // (`"login"`) reproduces the original pre-#8374 message/key byte-for-byte --
 // existing sessions and in-flight challenges for the RPC login flow are
 // unaffected by this change.
-export type WalletChallengePurpose = "login" | "watch";
+export type WalletChallengePurpose = "login" | "watch" | "oauth";
+
+/**
+ * What an `oauth` challenge answers for: one pending authorization request.
+ *
+ * A wallet signature is the whole credential in that flow, so the challenge is
+ * bound twice. `request` -- the pending request's consent nonce -- joins the
+ * nonce's KV key, so a challenge issued while authorizing one client cannot
+ * complete another client's request for the same address. `client` -- the
+ * relying party exactly as the consent screen named it -- is written into the
+ * signed text, so the person signing reads which client they are letting act
+ * as them, in the wallet's own prompt, before they sign.
+ *
+ * Both are re-derived from the same pending request when the signature comes
+ * back, never taken from the form, so neither can be swapped in transit.
+ */
+export interface WalletChallengeBinding {
+  request: string;
+  client: string;
+}
+
+// The consent nonce's own shape (src/github-oauth.ts randomNonce: 24 random
+// bytes, hex). Anything else never named a pending request, and must not reach
+// a KV key.
+const OAUTH_REQUEST_NONCE = /^[0-9a-f]{48}$/;
+// A label longer than this is cut, not refused: the client chose it, and the
+// person signing needs a line they can read, not every byte it claimed.
+const OAUTH_CLIENT_LABEL_MAX = 120;
+
+/**
+ * The relying party as one printable line of the signed text.
+ *
+ * Control characters become spaces, so a self-reported client name cannot
+ * start a second line that reads like one of the message's own fields; the
+ * server rebuilds the message from the same pending request, so what is
+ * verified never depends on this rendering, only what the signer reads does.
+ */
+export function oauthClientLabel(client: string): string {
+  // Character by character rather than a control-character regexp (eslint
+  // no-control-regex), as src/feeds.ts strips them.
+  let printable = "";
+  for (const character of client) {
+    const code = character.charCodeAt(0);
+    // C0 and C1 controls and Unicode's two line separators: each starts a new
+    // line in some reader, and none is part of a name.
+    const control =
+      code < 0x20 ||
+      (code >= 0x7f && code < 0xa0) ||
+      code === 0x2028 ||
+      code === 0x2029;
+    printable += control ? " " : character;
+  }
+  const label = printable.replace(/\s+/g, " ").trim();
+  return label.length > OAUTH_CLIENT_LABEL_MAX
+    ? `${label.slice(0, OAUTH_CLIENT_LABEL_MAX - 1)}…`
+    : label || "an unnamed client";
+}
+
+function validBinding(
+  purpose: WalletChallengePurpose,
+  binding: WalletChallengeBinding | undefined,
+): boolean {
+  return purpose !== "oauth"
+    ? binding === undefined
+    : typeof binding?.request === "string" &&
+        OAUTH_REQUEST_NONCE.test(binding.request) &&
+        typeof binding.client === "string";
+}
 // 90 days -- long enough that a subscriber doesn't re-verify every visit,
 // short enough that a compromised token has a bounded blast radius; renewal
 // is just re-running the challenge/verify flow, not a distinct code path.
@@ -100,7 +168,16 @@ export function walletChallengeMessage(
   ss58: string,
   nonce: string,
   purpose: WalletChallengePurpose = "login",
+  binding?: WalletChallengeBinding,
 ): string {
+  if (purpose === "oauth") {
+    // One line, unlike the other purposes: this one is also signed by pasting
+    // it into `btcli wallet sign --message '...'`, where every newline is one
+    // more thing to quote wrong.
+    return `metagraphed MCP sign-in; client: ${oauthClientLabel(
+      binding?.client ?? "",
+    )}; ss58: ${ss58}; nonce: ${nonce}`;
+  }
   const preamble =
     purpose === "watch"
       ? "metagraph.sh watch verification"
@@ -108,11 +185,16 @@ export function walletChallengeMessage(
   return `${preamble}\nss58: ${ss58}\nnonce: ${nonce}`;
 }
 
-function challengeKvKey(ss58: string, purpose: WalletChallengePurpose): string {
+function challengeKvKey(
+  ss58: string,
+  purpose: WalletChallengePurpose,
+  binding?: WalletChallengeBinding,
+): string {
   // "login" keeps the original, unprefixed key exactly -- byte-for-byte
   // compatible with any challenge already in flight when this shipped.
-  return purpose === "login"
-    ? `${CHALLENGE_KV_PREFIX}${ss58}`
+  if (purpose === "login") return `${CHALLENGE_KV_PREFIX}${ss58}`;
+  return purpose === "oauth"
+    ? `${CHALLENGE_KV_PREFIX}oauth:${binding?.request}:${ss58}`
     : `${CHALLENGE_KV_PREFIX}${purpose}:${ss58}`;
 }
 
@@ -124,9 +206,13 @@ export async function issueWalletChallenge(
   env: WalletAuthEnv,
   ss58: string,
   purpose: WalletChallengePurpose = "login",
+  binding?: WalletChallengeBinding,
 ): Promise<
   FailureResult | { ok: true; message: string; expiresInSeconds: number }
 > {
+  if (!validBinding(purpose, binding)) {
+    return { ok: false, code: "invalid_binding" };
+  }
   const decoded = decodeSs58(ss58);
   if (!decoded || decoded.prefix !== DEFAULT_SS58_PREFIX) {
     return { ok: false, code: "invalid_ss58" };
@@ -136,12 +222,12 @@ export async function issueWalletChallenge(
     return { ok: false, code: "challenge_store_unavailable" };
   }
   const nonce = randomHex(16);
-  await kv.put(challengeKvKey(ss58, purpose), nonce, {
+  await kv.put(challengeKvKey(ss58, purpose, binding), nonce, {
     expirationTtl: WALLET_CHALLENGE_TTL_SECONDS,
   });
   return {
     ok: true,
-    message: walletChallengeMessage(ss58, nonce, purpose),
+    message: walletChallengeMessage(ss58, nonce, purpose, binding),
     expiresInSeconds: WALLET_CHALLENGE_TTL_SECONDS,
   };
 }
@@ -200,7 +286,11 @@ export async function verifyWalletChallenge(
   ss58: string,
   signatureHex: unknown,
   purpose: WalletChallengePurpose = "login",
+  binding?: WalletChallengeBinding,
 ): Promise<FailureResult | { ok: true }> {
+  if (!validBinding(purpose, binding)) {
+    return { ok: false, code: "invalid_binding" };
+  }
   const decoded = decodeSs58(ss58);
   if (!decoded || decoded.prefix !== DEFAULT_SS58_PREFIX) {
     return { ok: false, code: "invalid_ss58" };
@@ -209,7 +299,7 @@ export async function verifyWalletChallenge(
   if (!canConsume(kv)) {
     return { ok: false, code: "challenge_store_unavailable" };
   }
-  const key = challengeKvKey(ss58, purpose);
+  const key = challengeKvKey(ss58, purpose, binding);
   const nonce = await consumeKvText(kv, key);
   if (!nonce) {
     return { ok: false, code: "challenge_expired_or_missing" };
@@ -222,7 +312,7 @@ export async function verifyWalletChallenge(
     return { ok: false, code: "invalid_signature" };
   }
   const message = new TextEncoder().encode(
-    walletChallengeMessage(ss58, nonce, purpose),
+    walletChallengeMessage(ss58, nonce, purpose, binding),
   );
   const signature = hexToBytes(signatureHex.toLowerCase());
   const verified = challengeSignatureForms(message).some((candidate) => {

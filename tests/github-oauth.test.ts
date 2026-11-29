@@ -278,6 +278,11 @@ describe("handleAuthorizeRequest", () => {
     // A consent screen bound to one pending request must never be cached; a
     // cached copy would show a stale client to the next person through.
     assert.equal(res.headers.get("cache-control"), "no-store");
+    // Nor framed: a framed copy is how a click on it is borrowed.
+    assert.equal(
+      res.headers.get("content-security-policy"),
+      "frame-ancestors 'none'",
+    );
     const html = await res.text();
     const nonce = /name="consent_nonce" value="([^"]+)"/.exec(html)?.[1];
     assert.ok(nonce, "the form must carry the CSRF nonce");

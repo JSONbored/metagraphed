@@ -94,6 +94,7 @@ describe("usageRouteLabel", () => {
   // authenticate?", which was unanswerable.
   test("labels the app-served half of the OAuth auth surface", () => {
     assert.equal(label("/authorize"), "oauth-authorize");
+    assert.equal(label("/authorize/wallet"), "oauth-authorize-wallet");
     assert.equal(label("/oauth/callback/github"), "oauth-callback");
   });
 

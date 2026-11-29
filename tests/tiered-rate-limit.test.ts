@@ -1700,6 +1700,38 @@ describe("applyTieredRateLimit — oauthIdentity", () => {
     assert.equal(result.accountKind, "github");
   });
 
+  test("a wallet sign-in's identity is its rpc account: the same bucket as that account's keys", async () => {
+    const calls: unknown[] = [];
+    const env = {
+      METAGRAPH_CONTROL: createFakeKv(),
+      TEST_PAID_LIMITER: {
+        limit: async (args: unknown) => {
+          calls.push(args);
+          return { success: true };
+        },
+      },
+    } as unknown as Env;
+    const result = await applyTieredRateLimit(
+      anonRequest(),
+      env,
+      TIERED_CONFIG,
+      {
+        oauthIdentity: { accountId: 7, tier: "paid", accountKind: "rpc" },
+        deferQuota: true,
+      },
+    );
+    assert.equal(result.allowed, true);
+    assert.equal(result.accountKind, "rpc");
+    // rpc is the default kind, keyed bare -- exactly as an mg_ key on the
+    // same account is, so signing in by wallet does not double its budget.
+    assert.deepEqual(calls, [{ key: "test:paid:7" }]);
+    assert.deepEqual(result.quotaPending, {
+      accountId: "7",
+      accountKind: "rpc",
+      dailyUnits: 2_000_000,
+    });
+  });
+
   test("the account is reported as (github, id) and the quota is scoped to it", async () => {
     // #11573: the three stores now key on (kind, id), so an OAuth caller is
     // metered against its OWN row rather than being skipped or -- worse --

@@ -12,6 +12,7 @@ import {
   ACCOUNT_KINDS,
   DEFAULT_ACCOUNT_KIND,
   asAccountKind,
+  oauthAccountKindFrom,
 } from "../src/account-kind.ts";
 
 describe("ACCOUNT_KINDS", () => {
@@ -78,5 +79,29 @@ describe("asAccountKind", () => {
     assert.equal(asAccountKind("constructor"), null);
     assert.equal(asAccountKind("toString"), null);
     assert.equal(asAccountKind("valueOf"), null);
+  });
+});
+
+// Wallet sign-in (src/wallet-oauth.ts) writes `accountKind: "rpc"` into its
+// grants; every grant minted before it came from GitHub and names no kind.
+describe("oauthAccountKindFrom", () => {
+  test("a grant with no kind is GitHub's, and an rpc grant is rpc", () => {
+    assert.equal(oauthAccountKindFrom({ accountId: 7 }), "github");
+    assert.equal(oauthAccountKindFrom({}), "github");
+    assert.equal(oauthAccountKindFrom({ accountKind: "rpc" }), "rpc");
+    assert.equal(oauthAccountKindFrom({ accountKind: "github" }), "github");
+  });
+
+  test("an unknown kind, or no props at all, names no account", () => {
+    for (const props of [
+      { accountKind: "passkey" },
+      { accountKind: null },
+      { accountKind: 1 },
+      null,
+      undefined,
+      "rpc",
+    ]) {
+      assert.equal(oauthAccountKindFrom(props), null, String(props));
+    }
   });
 });

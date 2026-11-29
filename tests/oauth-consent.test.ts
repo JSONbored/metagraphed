@@ -16,7 +16,11 @@ import {
   escapeHtml,
   isLoopbackOnly,
   relyingPartyHost,
+  relyingPartyLabel,
   renderConsentPage,
+  renderWalletSignPage,
+  shellSingleQuote,
+  WALLET_SIGN_SCRIPT,
 } from "../src/oauth-consent.ts";
 
 const base = {
@@ -332,5 +336,126 @@ describe("renderConsentPage", () => {
     assert.match(html, /<a class="button secondary" href="\/">Cancel<\/a>/);
     assert.doesNotMatch(html, /<meta[^>]+http-equiv="refresh"/i);
     assert.doesNotMatch(html, /(?:src|href)="https?:\/\//i);
+  });
+});
+
+// Wallet sign-in (src/wallet-oauth.ts): the consent screen's second answer,
+// and the page that shows exactly what is being signed.
+describe("wallet sign-in on the consent screen", () => {
+  test("offers the wallet beside GitHub, on the same nonce, with no script", () => {
+    const html = renderConsentPage(base);
+    assert.match(html, /<form method="POST" action="\/authorize\/wallet">/);
+    assert.equal(
+      html.match(/name="consent_nonce" value="nonce-123"/g)?.length,
+      2,
+    );
+    assert.match(html, /name="ss58" type="text" required/);
+    assert.match(html, /Your GitHub account or a Bittensor wallet/);
+    assert.doesNotMatch(html, /<script/i);
+    assert.doesNotMatch(html, /role="alert"/);
+  });
+
+  test("a failed attempt returns with its reason, escaped", () => {
+    const html = renderConsentPage({
+      ...base,
+      notice: ' <img src=x onerror="alert(1)"> ',
+    });
+    assert.match(html, /role="alert"/);
+    assert.match(html, /Wallet sign-in did not complete/);
+    assert.ok(html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"));
+    assert.doesNotMatch(html, /<img src=x/);
+    assert.doesNotMatch(
+      renderConsentPage({ ...base, notice: "  " }),
+      /role="alert"/,
+    );
+  });
+
+  test("the relying party label is the host, or the claimed name marked as claimed", () => {
+    assert.equal(relyingPartyLabel(base.clientId, "Anything"), "claude.ai");
+    assert.equal(
+      relyingPartyLabel("dcr-123", " Claude "),
+      "Claude (name self-reported)",
+    );
+    assert.equal(
+      relyingPartyLabel("dcr-123", null),
+      "dcr-123 (name self-reported)",
+    );
+  });
+
+  test("a shell word survives any quote inside it", () => {
+    assert.equal(shellSingleQuote("plain"), "'plain'");
+    assert.equal(shellSingleQuote("it's"), "'it'\\''s'");
+  });
+});
+
+describe("renderWalletSignPage", () => {
+  const view = {
+    clientId: base.clientId,
+    ss58: "5FakeAddress",
+    message:
+      "metagraphed MCP sign-in; client: claude.ai; ss58: 5FakeAddress; nonce: n1",
+    expiresInSeconds: 300,
+    nonce: "nonce-123",
+  };
+
+  test("shows the exact message, both ways to sign it, and posts back the same request", () => {
+    const html = renderWalletSignPage(view);
+    assert.ok(
+      html.includes(`<pre id="wallet-challenge">${view.message}</pre>`),
+    );
+    assert.ok(
+      html.includes(
+        `btcli wallet sign -w &lt;wallet&gt; --message &#39;${view.message}&#39;`,
+      ),
+    );
+    assert.match(
+      html,
+      /<form method="POST" action="\/authorize\/wallet" id="wallet-sign-form">/,
+    );
+    assert.match(html, /name="consent_nonce" value="nonce-123"/);
+    assert.match(html, /name="ss58" value="5FakeAddress"/);
+    assert.match(html, /name="signature" rows="3" required/);
+    assert.match(html, /expires in 5 minutes/);
+    assert.match(html, /<strong class="host">claude\.ai<\/strong>/);
+    assert.match(html, /noindex/);
+  });
+
+  test("its one script is inline, loads nothing and is the declared one", () => {
+    const html = renderWalletSignPage(view);
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scripts.length, 1);
+    assert.equal(scripts[0]![1], WALLET_SIGN_SCRIPT);
+    assert.doesNotMatch(html, /<script[^>]+src=/i);
+    assert.doesNotMatch(
+      WALLET_SIGN_SCRIPT,
+      /fetch\(|XMLHttpRequest|https?:\/\//,
+    );
+    assert.match(
+      WALLET_SIGN_SCRIPT,
+      /signRaw\(\{ address, data, type: "bytes" \}\)/,
+    );
+    assert.doesNotMatch(html, /(?:src|href)="https?:\/\//i);
+  });
+
+  test("escapes every caller-supplied value", () => {
+    const html = renderWalletSignPage({
+      ...view,
+      clientId: "dcr-1",
+      clientName: "<b>x</b>",
+      ss58: '"><script>alert(1)</script>',
+      message: "<script>alert(2)</script> it's",
+      nonce: '"><script>',
+    });
+    assert.doesNotMatch(html, /<script>alert/);
+    assert.doesNotMatch(html, /<b>x<\/b>/);
+    assert.match(html, /\(name self-reported\)/);
+    assert.ok(html.includes("it&#39;\\&#39;&#39;s"));
+  });
+
+  test("a challenge shorter than a minute still says at least one", () => {
+    assert.match(
+      renderWalletSignPage({ ...view, expiresInSeconds: 10 }),
+      /expires in 1 minute\./,
+    );
   });
 });

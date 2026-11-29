@@ -719,6 +719,7 @@ import {
   isMcpCorePath,
   isMcpEndpointPath,
 } from "../src/github-oauth.ts";
+import { handleWalletAuthorize } from "../src/wallet-oauth.ts";
 import {
   handleSavedQueryRequest,
   SAVED_QUERIES_PATH_PREFIX,
@@ -1595,6 +1596,7 @@ const GRAPHQL_USAGE_ROUTE = "graphql";
 // live in production telemetry.
 const AUTH_SURFACE_ROUTES: Record<string, string> = {
   "/authorize": "oauth-authorize",
+  "/authorize/wallet": "oauth-authorize-wallet",
   "/oauth/callback/github": "oauth-callback",
 };
 
@@ -6087,6 +6089,11 @@ async function dispatchRequest(
   }
   if (request.method === "POST" && url.pathname === "/authorize") {
     return handleAuthorizeConsent(request, env);
+  }
+  // The consent screen's second answer: a Bittensor wallet instead of GitHub
+  // (src/wallet-oauth.ts). POST only, for the same reason as /authorize above.
+  if (request.method === "POST" && url.pathname === "/authorize/wallet") {
+    return handleWalletAuthorize(request, env);
   }
   if (request.method === "GET" && url.pathname === "/oauth/callback/github") {
     return handleGithubOAuthCallback(request, env);

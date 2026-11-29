@@ -37,6 +37,7 @@
 // five minutes so subscription changes can be observed sooner. KV remains
 // eventually consistent; these TTLs bound local reuse, not global visibility.
 
+import type { AccountKind } from "./account-kind.ts";
 import { API_KEY_LOOKUP_TOKEN_HEADER } from "./api-key-validation.ts";
 import { appKv } from "./app-kv.ts";
 import { recordOrNull } from "./read-store.ts";
@@ -68,9 +69,21 @@ export interface OAuthAccountTierResolution extends OAuthAccountTierRecord {
   accountMissing?: true;
 }
 
-function cacheKeyFor(accountId: number): string {
-  return `oauth-account-tier:v2:${accountId}`;
+// Wallet sign-in (src/wallet-oauth.ts) mints grants for `rpc_accounts` ids,
+// which share a numeric range with `github_accounts` ids (src/account-kind.ts),
+// so the kind is part of both the cache key and the route. A GitHub account
+// keeps the key it always had: every tier cached before wallets could sign in
+// is still read, and none is read as a wallet's.
+function cacheKeyFor(accountId: number, kind: AccountKind): string {
+  return kind === "github"
+    ? `oauth-account-tier:v2:${accountId}`
+    : `oauth-account-tier:v2:${kind}:${accountId}`;
 }
+
+const TIER_ROUTES: Record<AccountKind, string> = {
+  github: "https://api.metagraph.sh/api/v1/internal/accounts/github/tier",
+  rpc: "https://api.metagraph.sh/api/v1/internal/accounts/rpc/tier",
+};
 
 /**
  * Normalise whatever `executionCtx.props.accountId` happens to hold.
@@ -100,23 +113,21 @@ export function oauthAccountIdFrom(value: unknown): number | null {
 async function lookupViaDataApi(
   env: Env,
   accountId: number,
+  kind: AccountKind,
 ): Promise<OAuthAccountTierResolution> {
   if (!env?.DATA_API?.fetch || !env?.API_KEY_LOOKUP_INTERNAL_TOKEN) {
     return { found: false };
   }
   try {
     const upstream = await env.DATA_API.fetch(
-      new Request(
-        "https://api.metagraph.sh/api/v1/internal/accounts/github/tier",
-        {
-          method: "POST",
-          headers: {
-            [API_KEY_LOOKUP_TOKEN_HEADER]: env.API_KEY_LOOKUP_INTERNAL_TOKEN,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({ account_id: accountId }),
+      new Request(TIER_ROUTES[kind], {
+        method: "POST",
+        headers: {
+          [API_KEY_LOOKUP_TOKEN_HEADER]: env.API_KEY_LOOKUP_INTERNAL_TOKEN,
+          "content-type": "application/json",
         },
-      ),
+        body: JSON.stringify({ account_id: accountId }),
+      }),
     );
     if (!upstream.ok) return { found: false };
     const record = recordOrNull(await upstream.json());
@@ -144,8 +155,13 @@ async function lookupViaDataApi(
 export async function resolveOAuthAccountTier(
   env: Env,
   rawAccountId: unknown,
+  kind: AccountKind = "github",
 ): Promise<OAuthAccountTierRecord> {
-  const resolved = await resolveOAuthAccountTierWithStatus(env, rawAccountId);
+  const resolved = await resolveOAuthAccountTierWithStatus(
+    env,
+    rawAccountId,
+    kind,
+  );
   const record = { ...resolved };
   delete record.accountMissing;
   return record;
@@ -156,12 +172,13 @@ export async function resolveOAuthAccountTier(
 export async function resolveOAuthAccountTierWithStatus(
   env: Env,
   rawAccountId: unknown,
+  kind: AccountKind = "github",
 ): Promise<OAuthAccountTierResolution> {
   const accountId = oauthAccountIdFrom(rawAccountId);
   if (accountId === null) return { found: false };
   if (typeof env !== "object" || env === null) return { found: false };
   const kv = appKv(env);
-  const cacheKey = cacheKeyFor(accountId);
+  const cacheKey = cacheKeyFor(accountId, kind);
   if (kv?.get) {
     try {
       const cached = readAuthLookupCache(
@@ -183,7 +200,7 @@ export async function resolveOAuthAccountTierWithStatus(
     }
   }
 
-  const payload = await lookupViaDataApi(env, accountId);
+  const payload = await lookupViaDataApi(env, accountId, kind);
   if (kv?.put) {
     try {
       const entry = authLookupCacheWrite(payload, CACHE_POLICY);

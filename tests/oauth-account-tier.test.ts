@@ -427,3 +427,55 @@ describe("resolveOAuthAccountTier", () => {
     });
   });
 });
+
+// Wallet sign-in (src/wallet-oauth.ts) mints grants for rpc_accounts ids, in
+// the same numeric range as github_accounts ids: the kind picks the route and
+// qualifies the cache key, and GitHub keeps the key it always had.
+describe("an rpc account's tier", () => {
+  test("is read from the rpc route and cached under a kind-qualified key", async () => {
+    const kv = createFakeKv();
+    const { env, requests } = envWith(
+      { found: true, tier: "free" },
+      { METAGRAPH_CONTROL: kv },
+    );
+    assert.deepEqual(await resolveOAuthAccountTier(env, 42, "rpc"), {
+      found: true,
+      tier: "free",
+    });
+    assert.equal(
+      new URL(requests[0]!.url).pathname,
+      "/api/v1/internal/accounts/rpc/tier",
+    );
+    assert.deepEqual(await requests[0]!.json(), { account_id: 42 });
+    assert.equal(kv.puts[0]!.key, "oauth-account-tier:v2:rpc:42");
+  });
+
+  test("never reads a GitHub account's cached tier for the same number, nor the reverse", async () => {
+    const kv = createFakeKv();
+    // GitHub account 42's tier, cached exactly as the resolver writes it.
+    await kv.put(
+      "oauth-account-tier:v2:42",
+      authLookupCacheWrite(
+        { found: true, tier: "paid" },
+        {
+          positiveTtlSeconds: OAUTH_ACCOUNT_TIER_KV_TTL,
+          negativeTtlSeconds: OAUTH_ACCOUNT_TIER_NEGATIVE_KV_TTL,
+        },
+      ).value,
+    );
+    const { env, requests } = envWith(
+      { found: true, tier: "free" },
+      { METAGRAPH_CONTROL: kv },
+    );
+    assert.deepEqual(await resolveOAuthAccountTierWithStatus(env, 42), {
+      found: true,
+      tier: "paid",
+    });
+    assert.equal(requests.length, 0, "GitHub's cached tier served from cache");
+    assert.deepEqual(await resolveOAuthAccountTierWithStatus(env, 42, "rpc"), {
+      found: true,
+      tier: "free",
+    });
+    assert.equal(requests.length, 1, "the wallet account looked up on its own");
+  });
+});

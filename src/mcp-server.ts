@@ -1313,7 +1313,7 @@ import {
 } from "./oauth-account-tier.ts";
 import { mcpRequestBodyBytes } from "./mcp-request-body.ts";
 import { lazyOutputSchemas } from "./mcp-output-schema-map.ts";
-import type { AccountKind } from "./account-kind.ts";
+import { oauthAccountKindFrom, type AccountKind } from "./account-kind.ts";
 import {
   DEREGISTRATION_UNAVAILABLE_CODE,
   DEREGISTRATION_UNAVAILABLE_MESSAGE,
@@ -2211,6 +2211,9 @@ interface McpCtx {
       githubUserId?: unknown;
       githubLogin?: unknown;
       accountId?: unknown;
+      // "rpc" on a wallet sign-in's grant (src/wallet-oauth.ts); absent on a
+      // GitHub one (src/account-kind.ts oauthAccountKindFrom).
+      accountKind?: unknown;
       // A client-credentials token (src/oauth-client-credentials.ts): the
       // declared client and the scopes its token carries. Never set together
       // with the person fields above -- one token, one identity.
@@ -18990,7 +18993,12 @@ async function enforceMcpRateLimit(
     // #11562: set by @cloudflare/workers-oauth-provider once it has ALREADY
     // validated the Bearer token. Present only on an authenticated request,
     // which is why the tier below is optional rather than defaulted.
-    props?: { accountId?: unknown; oauthClientId?: unknown; scope?: unknown };
+    props?: {
+      accountId?: unknown;
+      accountKind?: unknown;
+      oauthClientId?: unknown;
+      scope?: unknown;
+    };
   },
 ): Promise<{
   rejection: Response | null;
@@ -19028,17 +19036,32 @@ async function enforceMcpRateLimit(
   // A lookup that cannot answer yields no identity, which means the anonymous
   // ceiling -- the safe direction, and the same one applyTieredRateLimit takes
   // for an unrecognised tier.
+  //
+  // Which account table the id is in comes from the grant too: a wallet
+  // sign-in's grant names an `rpc_accounts` id (src/wallet-oauth.ts), every
+  // other grant a GitHub one, and a kind this build does not know names
+  // neither -- no identity, so the ceiling stays anonymous.
   const oauthAccountId = oauthAccountIdFrom(ctx?.props?.accountId);
-  let oauthIdentity: { accountId: number; tier: string } | null = null;
+  const oauthAccountKind = oauthAccountKindFrom(ctx?.props);
+  let oauthIdentity: {
+    accountId: number;
+    tier: string;
+    accountKind: AccountKind;
+  } | null = null;
   let oauthAccountMissing = false;
-  if (oauthAccountId !== null) {
+  if (oauthAccountId !== null && oauthAccountKind !== null) {
     const resolved = await resolveOAuthAccountTierWithStatus(
       env,
       oauthAccountId,
+      oauthAccountKind,
     );
     oauthAccountMissing = resolved.accountMissing === true;
     if (resolved.found && typeof resolved.tier === "string" && resolved.tier) {
-      oauthIdentity = { accountId: oauthAccountId, tier: resolved.tier };
+      oauthIdentity = {
+        accountId: oauthAccountId,
+        tier: resolved.tier,
+        accountKind: oauthAccountKind,
+      };
     }
   }
   // A client-credentials token names a declared machine client, never an
@@ -20051,11 +20074,15 @@ async function dispatchMcpRequest(
   ) {
     if (
       !oauthAccountMissing &&
-      oauthAccountIdFrom(deps.executionCtx?.props?.accountId) !== null
+      oauthAccountIdFrom(deps.executionCtx?.props?.accountId) !== null &&
+      oauthAccountKindFrom(deps.executionCtx?.props) !== null
     ) {
       // OAuth has verified the credential, but the account tier could not be
       // resolved. Refuse work without downgrading it to anonymous access or
-      // asking the user to sign in again during an entitlement outage.
+      // asking the user to sign in again during an entitlement outage. A grant
+      // naming an account kind this build does not know was never looked up,
+      // so it is no outage: it gets the challenge, and signing in again mints
+      // a grant this build can read.
       return jsonResponse(
         rpcError(
           null,
