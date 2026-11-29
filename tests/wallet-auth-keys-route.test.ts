@@ -2995,7 +2995,7 @@ test("plane: key status stays on the serving tables, keyed by the session's acco
   assert.ok(sqlCalls.some((c) => /FROM api_key_blocks/.test(c.text)));
 });
 
-test("plane: the internal verify answers the plane's verdict with no serving account, and fails closed", async () => {
+test("plane: the internal verify answers the plane's verdict with its plane account and no serving account, and fails closed", async () => {
   noProviderFetch();
   const fake = fakePlane();
   const env = baseEnv({
@@ -3024,6 +3024,7 @@ test("plane: the internal verify answers the plane's verdict with no serving acc
     code: "VALID",
     tier: null,
     accountId: null,
+    planeAccountId: "4d1f7b0e-8f3a-4c2d-9b1e-1a2b3c4d5e6f",
     plane: true,
   });
 

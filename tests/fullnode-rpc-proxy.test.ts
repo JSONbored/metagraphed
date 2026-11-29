@@ -18,6 +18,7 @@ import { handleFullnodeRpcProxyRequest } from "../workers/request-handlers/fulln
 import { handleRequest } from "../workers/api.ts";
 import {
   POSTHOG_CAPTURE_PATH,
+  USAGE_EVENT_DISTINCT_ID,
   USAGE_EVENT_NAME,
 } from "../src/usage-telemetry.ts";
 import { MAX_RPC_BODY_BYTES } from "../workers/config.ts";
@@ -308,6 +309,136 @@ test("keys with the same tier from different accounts are rate-limited independe
     env,
   );
   assert.deepEqual(calls, ["fullnode-rpc:42"]);
+});
+
+// Keyed by `auth.accountId` alone, every key naming no serving account -- each
+// identity-plane key, and an Unkey key minted without an identity -- drew from
+// the one bucket `fullnode-rpc:null`.
+const PLANE_A = "4d1f7b0e-8f3a-4c2d-9b1e-1a2b3c4d5e6f";
+const PLANE_B = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+const PLANE_KEY_A1 = "mg_planeKeyOneOfAccountA0000";
+const PLANE_KEY_A2 = "mg_planeKeyTwoOfAccountA0000";
+const PLANE_KEY_B = "mg_planeKeyOfAccountB0000000";
+
+const planeVerdict = (planeAccountId: string) => ({
+  valid: true,
+  code: "VALID",
+  tier: null,
+  accountId: null,
+  planeAccountId,
+  plane: true,
+});
+
+/** An env whose verify route answers each key from `verdicts` (any other key
+ * is not found), recording every verified key and every limiter key. */
+function verdictEnv(verdicts: Record<string, unknown>, extra: Row = {}) {
+  const verified: string[] = [];
+  const limiterKeys: string[] = [];
+  const env = {
+    METAGRAPH_CONTROL: createFakeKv(),
+    API_KEY_LOOKUP_INTERNAL_TOKEN: "test-lookup-token",
+    DATA_API: {
+      fetch: async (request: Request) => {
+        const { key } = (await request.json()) as { key: string };
+        verified.push(key);
+        return Response.json(
+          verdicts[key] ?? { valid: false, code: "NOT_FOUND" },
+        );
+      },
+    },
+    FULLNODE_RPC_ORIGINS: "https://fullnode-gated.metagraph.sh",
+    FULLNODE_RPC_RATE_LIMITER: {
+      limit: async ({ key }: { key: string }) => {
+        limiterKeys.push(key);
+        return { success: true };
+      },
+    },
+    ...extra,
+  };
+  return { env, verified, limiterKeys };
+}
+
+function rpcOk() {
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "ok" }), {
+      status: 200,
+    });
+}
+
+const askWith = (key: string, env: Row, headers: Row = {}) =>
+  call(
+    "/rpc/v1/fullnode",
+    {
+      body: { jsonrpc: "2.0", id: 1, method: "system_health" },
+      headers: { authorization: `Bearer ${key}`, ...headers },
+    },
+    env,
+  );
+
+test("each plane account draws from its own bucket, and its keys share it", async () => {
+  const { env, limiterKeys } = verdictEnv({
+    [PLANE_KEY_A1]: planeVerdict(PLANE_A),
+    [PLANE_KEY_A2]: planeVerdict(PLANE_A),
+    [PLANE_KEY_B]: planeVerdict(PLANE_B),
+  });
+  rpcOk();
+  for (const key of [PLANE_KEY_A1, PLANE_KEY_A2, PLANE_KEY_B])
+    assert.equal((await askWith(key, env)).status, 200);
+  // A second key of one account buys it no second ceiling.
+  assert.deepEqual(limiterKeys, [
+    `fullnode-rpc:plane:${PLANE_A}`,
+    `fullnode-rpc:plane:${PLANE_A}`,
+    `fullnode-rpc:plane:${PLANE_B}`,
+  ]);
+});
+
+test("a key naming no account at all draws from its caller's address", async () => {
+  const unkeyed = (accountId: unknown) => ({
+    keyId: "key_fixture",
+    managed: false,
+    valid: true,
+    code: "VALID",
+    tier: "free",
+    accountId,
+  });
+  const EMPTY_ID_KEY = "mg_unkeyKeyWithAnEmptyExternalId";
+  const { env, limiterKeys } = verdictEnv({
+    [VALID_KEY]: unkeyed(null),
+    [EMPTY_ID_KEY]: unkeyed(""),
+  });
+  rpcOk();
+  for (const [key, ip] of [
+    [VALID_KEY, "203.0.113.9"],
+    [VALID_KEY, "198.51.100.7"],
+    [EMPTY_ID_KEY, "192.0.2.4"],
+  ])
+    assert.equal(
+      (await askWith(key!, env, { "cf-connecting-ip": ip! })).status,
+      200,
+    );
+  assert.deepEqual(limiterKeys, [
+    "fullnode-rpc:ip:203.0.113.9",
+    "fullnode-rpc:ip:198.51.100.7",
+    "fullnode-rpc:ip:192.0.2.4",
+  ]);
+});
+
+test("a plane key whose account the plane has since disabled is refused on its next request", async () => {
+  // app.authenticate refuses a key whose owner is disabled, which the verify
+  // route answers as not found; nothing between them keeps the earlier yes.
+  const verdicts: Record<string, unknown> = {
+    [PLANE_KEY_A1]: planeVerdict(PLANE_A),
+  };
+  const { env, verified, limiterKeys } = verdictEnv(verdicts);
+  rpcOk();
+  assert.equal((await askWith(PLANE_KEY_A1, env)).status, 200);
+  delete verdicts[PLANE_KEY_A1];
+  const refused = await askWith(PLANE_KEY_A1, env);
+  assert.equal(refused.status, 401);
+  const body = await parseJsonBody(refused, ErrorEnvelopeSchema);
+  assert.match(body.error.message, /valid API key/);
+  assert.deepEqual(verified, [PLANE_KEY_A1, PLANE_KEY_A1]);
+  assert.deepEqual(limiterKeys, [`fullnode-rpc:plane:${PLANE_A}`]);
 });
 
 test("400s on an unparsable/negative content-length header", async () => {
@@ -788,6 +919,30 @@ describe("PostHog usage telemetry", () => {
       captures[0]!.properties.error_code,
       "fullnode_rpc_rate_limited",
     );
+  });
+
+  test("a key naming no serving account records under the shared id, never as an account:null person", async () => {
+    const { env } = verdictEnv(
+      { [PLANE_KEY_A1]: planeVerdict(PLANE_A) },
+      { POSTHOG_PROJECT_TOKEN: "phc_test_token" },
+    );
+    const captures = captureCalls();
+    const { ctx, flush } = fakeCtx();
+    const request = req("/rpc/v1/fullnode", {
+      body: { jsonrpc: "2.0", id: 1, method: "system_health" },
+      headers: { authorization: `Bearer ${PLANE_KEY_A1}` },
+    });
+    const res = await handleFullnodeRpcProxyRequest(
+      request,
+      env as unknown as Env,
+      new URL(request.url),
+      ctx,
+    );
+    assert.equal(res.status, 200);
+    await flush();
+    assert.equal(captures.length, 1);
+    assert.equal(captures[0]!.distinct_id, USAGE_EVENT_DISTINCT_ID);
+    assert.equal(captures[0]!.properties.$process_person_profile, false);
   });
 
   test("does not record telemetry for an unauthenticated request", async () => {

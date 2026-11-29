@@ -93,9 +93,15 @@ owner's environment), keys live on the plane, not in this ledger or at Unkey:
   `list_api_keys` and `revoke_api_key`, authorized by the SHA-256 of the session token. A wallet login opens that
   plane session as it issues the token, and returns no token when the plane refuses or cannot be reached.
 - `POST /api/v1/internal/keys/verify` answers the plane's `authenticate` for the API's audience and scope, with
-  `cache-control: no-store`: `{ "valid": true, "code": "VALID", "tier": null, "accountId": null, "plane": true }`.
-  The validator never stores it as a positive, so a revoked key refuses on its next request, and this state route
-  is not consulted for it.
+  `cache-control: no-store`:
+  `{ "valid": true, "code": "VALID", "tier": null, "accountId": null, "planeAccountId": "<uuid>", "plane": true }`.
+  The validator never stores it as a positive, so a revoked key, or one whose plane account is disabled
+  (`authenticate` refuses a disabled owner), refuses on its next request, and this state route is not consulted for
+  it.
 - A plane key carries the keyed tier and names no serving account, so its usage is not counted per account until
   the account mapping of #13040 lands. `/api/v1/keys/usage` and `/api/v1/keys/status` stay on the serving tables.
+- Its plane account is its rate-limit bucket, apart from `accountId`, which every consumer reads as a serving
+  account: `fullnode-rpc:plane:<uuid>` at the fullnode gate and `<prefix>:<tier>:plane:<uuid>` at the tiered
+  limiter, so its keys share one ceiling and no two accounts share one. A key that names neither falls back to its
+  caller's address, never a shared literal.
 - A root key without Unkey's `unkey_` prefix, such as the fleet's generated placeholder, is never sent to Unkey.

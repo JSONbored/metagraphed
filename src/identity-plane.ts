@@ -32,7 +32,8 @@ const API_KEY_LABEL = "API key";
  * minute's margin keeps a clock ahead of it from failing every login. */
 const PLANE_SESSION_MAX_MS = 59 * 60 * 1000;
 
-const PLANE_KEY_ID =
+// The plane's key ids and account ids are both UUIDs, read as `::text`.
+const PLANE_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type PlaneSessionOutcome = "authenticated" | "blocked" | "invalid";
@@ -118,7 +119,13 @@ function epochMs(value: unknown): number | null {
 
 /** A key id the plane mints: a UUID, never a credential. */
 export function isPlaneKeyId(value: unknown): value is string {
-  return typeof value === "string" && PLANE_KEY_ID.test(value);
+  return typeof value === "string" && PLANE_UUID.test(value);
+}
+
+/** An account id the plane names. No serving account has it, so it travels
+ * apart from `accountId`, which every consumer reads as a serving account. */
+export function isPlaneAccountId(value: unknown): value is string {
+  return typeof value === "string" && PLANE_UUID.test(value);
 }
 
 /** A wallet identity's subject: the address's 32-byte public key in hex, the

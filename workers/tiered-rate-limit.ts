@@ -474,6 +474,10 @@ export async function applyTieredRateLimit(
 
   if (identity) {
     const { accountId, accountKind, tier } = identity;
+    // A key the identity plane owns names no serving account, but its plane
+    // account is as stable: that is its bucket, so the holder's budget
+    // follows the account rather than the address it calls from.
+    const planeAccountId = auth.ok ? auth.planeAccountId : undefined;
     // Own-property lookup ONLY. `config.tiers?.[tier]` walks the prototype
     // chain, and `tier` comes from the key-validation response -- an account on
     // a tier literally named "constructor", "toString", "valueOf" or
@@ -535,14 +539,16 @@ export async function applyTieredRateLimit(
             ? accountKind === DEFAULT_ACCOUNT_KIND
               ? accountId
               : `${accountKind}:${accountId}`
-            : clientIdentity
-              ? `${MCP_OAUTH_CLIENT_NAMESPACE}${clientIdentity.clientId}`
-              : settledPayment
-                ? // The wallet IS the identity for a paying caller, so their
-                  // budget follows the payer rather than the address they
-                  // happen to call from.
-                  `x402:${settledPayment.payer}`
-                : `ip:${resolveClientIp(request)}`
+            : planeAccountId
+              ? `plane:${planeAccountId}`
+              : clientIdentity
+                ? `${MCP_OAUTH_CLIENT_NAMESPACE}${clientIdentity.clientId}`
+                : settledPayment
+                  ? // The wallet IS the identity for a paying caller, so their
+                    // budget follows the payer rather than the address they
+                    // happen to call from.
+                    `x402:${settledPayment.payer}`
+                  : `ip:${resolveClientIp(request)}`
         }`,
       });
       if (!success) return { allowed: false, ...result };

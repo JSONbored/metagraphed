@@ -5903,7 +5903,9 @@ async function handleApiKeyVerify(
   }
   // On the fleet the producer plane is the key verifier. Its answer
   // names no serving account (see PLANE_KEY_TIER) and is never cached as a
-  // positive, so a revoked key refuses on its next request. An unreachable
+  // positive, so a revoked key refuses on its next request, as does one whose
+  // plane account is disabled (app.authenticate refuses its owner). It names
+  // the plane account instead, which the limiters key by. An unreachable
   // plane fails closed, as an unreachable provider does below.
   const plane = selectedIdentityPlane(env);
   if (plane) {
@@ -5920,6 +5922,7 @@ async function handleApiKeyVerify(
             code: "VALID",
             tier: null,
             accountId: null,
+            planeAccountId: credential.accountId,
             plane: true,
           }
         : { valid: false, code: "NOT_FOUND" },

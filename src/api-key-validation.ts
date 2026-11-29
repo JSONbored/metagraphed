@@ -34,6 +34,7 @@ import {
   readAuthLookupCache,
 } from "./auth-lookup-cache.ts";
 import { isUnkeyKeyId } from "./api-key-state.ts";
+import { isPlaneAccountId } from "./identity-plane.ts";
 
 export const API_KEY_LOOKUP_KV_TTL = 1800; // 30 min
 export const API_KEY_LOOKUP_NEGATIVE_KV_TTL = 30;
@@ -68,6 +69,7 @@ export interface ApiKeyLookupRecord {
   accountId?: unknown;
   keyId?: unknown;
   managed?: unknown;
+  planeAccountId?: unknown;
 }
 
 // Calls the data-api Worker's internal verify route (the only place holding
@@ -98,8 +100,9 @@ async function lookupViaDataApi(
     const record: Record<string, unknown> = await upstream.json();
     // A key the producer identity plane verified (#13040) names no serving
     // account and no provider key id. It is returned unmanaged, so the cache
-    // below never stores it as a positive and a revoked key refuses on its
-    // next request.
+    // below never stores it as a positive, and a revoked key, or one whose
+    // plane account is disabled, refuses on its next request. The plane
+    // account that owns it is what the limiters key it by.
     if (record.valid === true && record.plane === true) {
       return {
         found: true,
@@ -107,6 +110,7 @@ async function lookupViaDataApi(
         tier: null,
         accountId: null,
         managed: false,
+        planeAccountId: record.planeAccountId,
       };
     }
     if (
@@ -208,12 +212,14 @@ async function lookupApiKey(
 }
 
 export type ApiKeyValidationResult =
-  | { ok: true; tier: unknown; accountId: unknown }
+  | { ok: true; tier: unknown; accountId: unknown; planeAccountId?: string }
   | { ok: false; code: "invalid_key" | "key_revoked" };
 
 /** Validates a caller-supplied key end to end: format, KV-cache-fronted
- * Unkey verification. Returns { ok: true, tier, accountId } or
- * { ok: false, code }. Never throws on attacker-controlled input. */
+ * Unkey verification. Returns { ok: true, tier, accountId } -- with
+ * planeAccountId for a key the identity plane owns, checked here because a
+ * limiter key is built from it -- or { ok: false, code }. Never throws on
+ * attacker-controlled input. */
 export async function validateApiKey(
   env: Env,
   rawKey: unknown,
@@ -227,5 +233,12 @@ export async function validateApiKey(
       code: record.code === "DISABLED" ? "key_revoked" : "invalid_key",
     };
   }
-  return { ok: true, tier: record.tier, accountId: record.accountId };
+  return {
+    ok: true,
+    tier: record.tier,
+    accountId: record.accountId,
+    ...(isPlaneAccountId(record.planeAccountId)
+      ? { planeAccountId: record.planeAccountId }
+      : {}),
+  };
 }
