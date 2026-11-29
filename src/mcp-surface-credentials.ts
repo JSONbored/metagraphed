@@ -31,7 +31,7 @@
 // the caller as a typed tool error -- silently degrading to plaintext (or to
 // pretending a credential was stored) would be worse than refusing.
 
-import { asAccountKind } from "./account-kind.ts";
+import { asAccountKind, oauthAccountKindFrom } from "./account-kind.ts";
 import { StoredSurfaceCredentialSchema } from "../schemas-src/mcp-tools/ai-integration.ts";
 
 export const SURFACE_CREDENTIAL_KV_PREFIX = "mcp-surface-credential:";
@@ -124,13 +124,17 @@ export function isSurfaceCredentialStoreConfigured(
 export function resolveSurfaceCredentialIdentity(ctx: {
   accountId?: string | null;
   accountKind?: unknown;
-  executionCtx?: { props?: { accountId?: unknown } };
+  executionCtx?: { props?: { accountId?: unknown; accountKind?: unknown } };
 }): string | null {
   const fromGate = ctx.accountId !== null && ctx.accountId !== undefined;
   const candidate = fromGate
     ? ctx.accountId
     : ctx.executionCtx?.props?.accountId;
-  const kind = fromGate ? asAccountKind(ctx.accountKind) : "github";
+  // A grant names its own account table: "rpc" for a wallet sign-in
+  // (src/wallet-oauth.ts), GitHub for every grant that names none.
+  const kind = fromGate
+    ? asAccountKind(ctx.accountKind)
+    : oauthAccountKindFrom(ctx.executionCtx?.props);
   if (candidate === null || candidate === undefined || kind === null)
     return null;
   const id = String(candidate).trim();

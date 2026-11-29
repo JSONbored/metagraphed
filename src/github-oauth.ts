@@ -50,6 +50,7 @@ import { asJsonObject } from "../schemas-src/json-request.ts";
 
 import type {
   AuthRequest,
+  ClientInfo,
   OAuthHelpers,
   OAuthProviderOptions,
 } from "@cloudflare/workers-oauth-provider";
@@ -81,7 +82,9 @@ const MG_API_KEY_TAG = "mg_";
 // human to complete a GitHub login popup, short enough that an intercepted
 // nonce is worthless soon after.
 export const OAUTH_PENDING_TTL_SECONDS = 300;
-const OAUTH_PENDING_KV_PREFIX = "oauth-pending:";
+/** Where a parsed authorization request waits for its consent (shared with
+ * the wallet sign-in, src/wallet-oauth.ts, which answers the same request). */
+export const OAUTH_PENDING_KV_PREFIX = "oauth-pending:";
 
 // Exported so its trivial, deterministic behavior is directly testable
 // (see tests/github-oauth.test.ts) even though production code never
@@ -311,7 +314,7 @@ export const isAnonymousMcpRequest = isNonOAuthMcpRequest;
 // dist/oauth-provider.js, not just its .d.ts), a protocol plain Node
 // doesn't implement. Native composition supplies OAUTH_PROVIDER explicitly;
 // Worker deployments retain the lazy import. Tests can also inject getHelpers.
-async function defaultGetOAuthHelpers(
+export async function defaultGetOAuthHelpers(
   env: Env & { OAUTH_PROVIDER?: OAuthHelpers },
 ): Promise<OAuthHelpers> {
   if (env.OAUTH_PROVIDER) return env.OAUTH_PROVIDER;
@@ -382,7 +385,24 @@ export async function handleAuthorizeRequest(
   // The pending request is already stashed under `nonce`, so the nonce doubles
   // as the CSRF token: POST /authorize proceeds only for a nonce that names a
   // request we ourselves parsed and stored moments ago.
-  return new Response(
+  return consentPageResponse(authRequest, client, nonce);
+}
+
+/**
+ * The consent screen for one pending request, as a response.
+ *
+ * Also how a wallet attempt that did not complete returns the person to the
+ * same choices (src/wallet-oauth.ts): the same request, the same nonce, and a
+ * notice saying why.
+ */
+export function consentPageResponse(
+  authRequest: AuthRequest,
+  client: ClientInfo,
+  nonce: string,
+  notice: string | null = null,
+  status = 200,
+): Response {
+  return authorizationPageResponse(
     renderConsentPage({
       clientId: authRequest.clientId,
       clientName: stringOrNull(client.clientName),
@@ -397,27 +417,36 @@ export async function handleAuthorizeRequest(
           ? authRequest.scope
           : DEFAULT_CONSENT_SCOPES,
       nonce,
+      notice,
     }),
-    {
-      status: 200,
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        // A consent screen must never be cached: it is bound to one pending
-        // request, and a cached copy would show a stale client to the next
-        // person through.
-        "cache-control": "no-store",
-        "x-content-type-options": "nosniff",
-        "referrer-policy": "no-referrer",
-      },
-    },
+    status,
   );
+}
+
+/** Headers every authorization page carries. */
+export function authorizationPageResponse(html: string, status = 200) {
+  return new Response(html, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      // A consent screen must never be cached: it is bound to one pending
+      // request, and a cached copy would show a stale client to the next
+      // person through.
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      // Nothing frames a page that hands over an identity: a framed copy is
+      // how a click on it is borrowed (clickjacking).
+      "content-security-policy": "frame-ancestors 'none'",
+    },
+  });
 }
 
 /** Scopes named when the request asks for none, so the screen never reads as
  * "this client will be able to: (nothing)" for a grant that still happens. */
 const DEFAULT_CONSENT_SCOPES = ["profile"] as const;
 
-function stringOrNull(value: unknown): string | null {
+export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 

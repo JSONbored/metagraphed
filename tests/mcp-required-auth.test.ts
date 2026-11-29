@@ -56,7 +56,7 @@ function fixture(tier = "free") {
       fetch: async (req: Request) => {
         const path = new URL(req.url).pathname;
         paths.push(path);
-        if (path.endsWith("/github/tier"))
+        if (path.endsWith("/github/tier") || path.endsWith("/rpc/tier"))
           return Response.json(tierBody, { status: tierStatus });
         if (path.endsWith("/keys/verify"))
           return Response.json({
@@ -111,6 +111,42 @@ function fixture(tier = "free") {
 }
 
 describe("required authentication at the public MCP router", () => {
+  // Wallet sign-in (src/wallet-oauth.ts) mints grants for rpc_accounts ids.
+  test("a wallet sign-in's grant resolves its rpc account and is served", async () => {
+    const f = fixture();
+    const res = await handleMcpRequest(request(initialize), f.env, {
+      requireAuthentication: true,
+      executionCtx: {
+        props: { accountId: ACCOUNT, accountKind: "rpc" },
+        waitUntil() {},
+      },
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      f.paths.filter((path) => path.endsWith("/tier")),
+      ["/api/v1/internal/accounts/rpc/tier"],
+    );
+    assert.ok(f.store.has("oauth-account-tier:v2:rpc:7"));
+    assert.equal(f.store.has("oauth-account-tier:v2:7"), false);
+  });
+
+  test("a grant naming an unknown account kind is challenged, never looked up", async () => {
+    const f = fixture();
+    const req = request(initialize);
+    const res = await handleMcpRequest(req, f.env, {
+      requireAuthentication: true,
+      executionCtx: {
+        props: { accountId: ACCOUNT, accountKind: "passkey" },
+        waitUntil() {},
+      },
+    });
+    const challenge = mcpAuthChallenge(req);
+    assert.equal(res.status, 401);
+    assert.deepEqual([...res.headers], [...challenge.headers]);
+    assert.equal(req.bodyUsed, false);
+    assert.deepEqual(f.paths, []);
+  });
+
   test("every mount and profile refuses before reading even malformed bodies", async () => {
     for (const path of [
       "/mcp",

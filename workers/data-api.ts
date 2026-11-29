@@ -638,6 +638,7 @@ import {
   verifyWalletChallenge,
   WATCH_TOKEN_TTL_SECONDS,
 } from "../src/wallet-auth.ts";
+import { DEFAULT_SS58_PREFIX, decodeSs58 } from "../src/ss58.ts";
 import {
   ACCOUNT_BALANCE_INSERT_COLUMNS,
   HOTKEY_ALPHA_INSERT_COLUMNS,
@@ -5020,6 +5021,9 @@ async function handleWatchPushSubscriptionsRoute(
 //   POST /api/v1/auth/github/upsert-account -- internal-only (#8820), gated
 //     with the same internal-token pair; see handleGithubAccountUpsert's own
 //     header comment.
+//   POST /api/v1/internal/accounts/rpc/upsert and .../rpc/tier -- internal-
+//     only, the same gate: wallet sign-in on the OAuth authorization server
+//     (src/wallet-oauth.ts); see handleRpcAccountUpsert's header comment.
 
 // Mirrors ALERT_TRIGGER_CREATE_RATE_LIMIT's shape/reasoning: an unauthenticated
 // caller can hit challenge/verify before any session exists, so this is keyed
@@ -5414,6 +5418,111 @@ async function handleGithubAccountTier(
     // A deleted or unknown account is `found: false`, NOT a default tier. The
     // caller must not be able to mistake "we could not find you" for "you are
     // on free" -- those differ the moment `free` stops being the bottom rung.
+    return account
+      ? writeJson({ found: true, tier: account.tier })
+      : writeJson({ found: false });
+  });
+}
+
+// The internal-token gate every internal account route carries (#8820): the
+// caller is our own Worker over the DATA_API service binding, which already
+// reads this secret. Null when the caller may proceed.
+function internalAccountRouteRefusal(
+  request: Request,
+  env: DataApiEnv,
+  what: string,
+): Response | null {
+  const configured = env.API_KEY_LOOKUP_INTERNAL_TOKEN;
+  if (!configured) {
+    return writeJson(
+      { error: `${what} is not provisioned on this deployment` },
+      503,
+    );
+  }
+  const provided = request.headers.get(API_KEY_LOOKUP_TOKEN_HEADER) || "";
+  if (!provided || !timingSafeEqual(provided, configured)) {
+    return writeJson(
+      { error: `provide a valid ${API_KEY_LOOKUP_TOKEN_HEADER} header` },
+      401,
+    );
+  }
+  return null;
+}
+
+// The `rpc_accounts` row for a wallet that signed in on the OAuth
+// authorization server (src/wallet-oauth.ts).
+//
+// The caller has already verified the wallet's signature over a challenge
+// bound to one pending authorization request; this route's only job is the
+// Postgres write -- the same row handleWalletVerify writes for the RPC login,
+// so one address is one account whichever way it signs in, and the same shape
+// as handleGithubAccountUpsert: upsert, return the row, mint nothing. The
+// caller mints its own grant through completeAuthorization.
+async function handleRpcAccountUpsert(
+  request: Request,
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+) {
+  const refusal = internalAccountRouteRefusal(
+    request,
+    env,
+    "wallet account upsert",
+  );
+  if (refusal) return refusal;
+  const { body, error } = await readAccountRouteBody(request);
+  if (error) return error;
+  const ss58 = typeof body?.ss58 === "string" ? body.ss58 : "";
+  const decoded = decodeSs58(ss58);
+  if (!decoded || decoded.prefix !== DEFAULT_SS58_PREFIX) {
+    return writeJson(
+      { error: "ss58 must be a valid Bittensor (prefix 42) address" },
+      400,
+    );
+  }
+  return withAccountsSql(env, ctx, async (sql) => {
+    const now = Date.now();
+    const [account] = await sql<{
+      id: RpcAccounts["id"];
+      ss58: RpcAccounts["ss58"];
+      tier: RpcAccounts["tier"];
+    }>`
+      INSERT INTO rpc_accounts (ss58, created_at, last_login_at)
+      VALUES (${ss58}, ${now}, ${now})
+      ON CONFLICT (ss58) DO UPDATE SET last_login_at = ${now}
+      RETURNING id, ss58, tier`;
+    return writeJson({
+      id: account.id,
+      ss58: account.ss58,
+      tier: account.tier,
+    });
+  });
+}
+
+// The CURRENT tier of a wallet account, by `rpc_accounts` id: what the MCP
+// gate reads for a grant minted by wallet sign-in (src/oauth-account-tier.ts),
+// on every request rather than from the grant, for the reason
+// handleGithubAccountTier above gives. The same answers: `found: false` for an
+// unknown or malformed id, never a default tier.
+async function handleRpcAccountTier(
+  request: Request,
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+) {
+  const refusal = internalAccountRouteRefusal(
+    request,
+    env,
+    "wallet account lookup",
+  );
+  if (refusal) return refusal;
+  const { body, error } = await readAccountRouteBody(request);
+  if (error) return error;
+  const accountId = Number(body?.account_id);
+  if (!Number.isInteger(accountId) || accountId <= 0) {
+    return writeJson({ found: false });
+  }
+  return withAccountsSql(env, ctx, async (sql) => {
+    const [account] = await sql<{ tier: RpcAccounts["tier"] }>`
+      SELECT tier FROM rpc_accounts WHERE id = ${accountId} LIMIT 1`;
     return account
       ? writeJson({ found: true, tier: account.tier })
       : writeJson({ found: false });
@@ -10174,6 +10283,18 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/accounts/github/tier"
     ) {
       return handleGithubAccountTier(request, env, ctx);
+    }
+    if (
+      request.method === "POST" &&
+      url.pathname === "/api/v1/internal/accounts/rpc/upsert"
+    ) {
+      return handleRpcAccountUpsert(request, env, ctx);
+    }
+    if (
+      request.method === "POST" &&
+      url.pathname === "/api/v1/internal/accounts/rpc/tier"
+    ) {
+      return handleRpcAccountTier(request, env, ctx);
     }
     if (url.pathname.startsWith("/api/v1/keys")) {
       return handleAccountKeysRoute(request, env, ctx, url);

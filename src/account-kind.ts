@@ -59,3 +59,20 @@ export function asAccountKind(value: unknown): AccountKind | null {
     ? (value as AccountKind)
     : null;
 }
+
+/**
+ * Which account an OAuth grant's props name, or null.
+ *
+ * Wallet sign-in (src/wallet-oauth.ts) writes `accountKind: "rpc"` into every
+ * grant it mints. A grant with no kind at all was minted by the GitHub flow,
+ * the only other flow that mints account grants and the only one that existed
+ * before wallets could sign in -- so for an absent kind, GitHub is not a guess
+ * but the one possible answer. A kind that is present and unknown is not a
+ * GitHub grant to be served as one: null, which the caller treats as no
+ * identity.
+ */
+export function oauthAccountKindFrom(props: unknown): AccountKind | null {
+  if (typeof props !== "object" || props === null) return null;
+  const kind = (props as { accountKind?: unknown }).accountKind;
+  return kind === undefined ? "github" : asAccountKind(kind);
+}

@@ -11,6 +11,7 @@ import {
   createSessionToken,
   createTriggerToken,
   issueWalletChallenge,
+  oauthClientLabel,
   SESSION_TTL_SECONDS,
   verifySessionToken,
   verifyTriggerToken,
@@ -697,5 +698,144 @@ describe("session token account_id type (#8607)", () => {
     });
     const tampered = `${token.slice(0, token.lastIndexOf(".") + 1)}${"0".repeat(64)}`;
     assert.equal(await verifySessionToken(SECRET, tampered), null);
+  });
+});
+
+// Wallet sign-in on the OAuth authorization server (src/wallet-oauth.ts): the
+// signature is the whole credential, so the challenge names the client the
+// person is authorizing and answers for exactly one pending request.
+describe("the oauth purpose", () => {
+  const request = "a".repeat(48);
+  const binding = { request, client: "claude.ai" };
+
+  test("one line naming the client, the address and the nonce", () => {
+    assert.equal(
+      walletChallengeMessage("5Abc", "n1", "oauth", binding),
+      "metagraphed MCP sign-in; client: claude.ai; ss58: 5Abc; nonce: n1",
+    );
+  });
+
+  test("with no binding to name, the text says so rather than naming a blank", () => {
+    assert.equal(
+      walletChallengeMessage("5Abc", "n1", "oauth"),
+      "metagraphed MCP sign-in; client: an unnamed client; ss58: 5Abc; nonce: n1",
+    );
+  });
+
+  test("the client label is one bounded printable line", () => {
+    assert.equal(
+      oauthClientLabel("evil\nss58: 5Other\u2028x\u0085y\u2029z\u00e9\u007f"),
+      "evil ss58: 5Other x y z\u00e9",
+    );
+    assert.equal(oauthClientLabel("  \t "), "an unnamed client");
+    const long = oauthClientLabel("x".repeat(500));
+    assert.equal(long.length, 120);
+    assert.ok(long.endsWith("…"));
+    assert.equal(oauthClientLabel("y".repeat(120)), "y".repeat(120));
+  });
+
+  test("a challenge is stored per request and verifies only for that request and client", async () => {
+    const wallet = makeTestWallet(31);
+    const kv = createFakeKv();
+    const env = { METAGRAPH_CONTROL: kv } as unknown as Env;
+    const issued = (await issueWalletChallenge(
+      env,
+      wallet.ss58,
+      "oauth",
+      binding,
+    )) as Row;
+    assert.equal(issued.ok, true);
+    assert.deepEqual(
+      [...kv._store.keys()],
+      [`wallet-challenge:oauth:${request}:${wallet.ss58}`],
+    );
+    const signature = bytesToHex(
+      sr25519Sign(wallet.secretKey, new TextEncoder().encode(issued.message)),
+    );
+    // Another pending request finds no challenge; the nonce survives that.
+    assert.deepEqual(
+      await verifyWalletChallenge(env, wallet.ss58, signature, "oauth", {
+        request: "b".repeat(48),
+        client: "claude.ai",
+      }),
+      { ok: false, code: "challenge_expired_or_missing" },
+    );
+    // Another client named in the text: the server rebuilds a different
+    // message, and the signature fails against it (consuming the nonce).
+    const again = (await issueWalletChallenge(
+      env,
+      wallet.ss58,
+      "oauth",
+      binding,
+    )) as Row;
+    const signedAgain = bytesToHex(
+      sr25519Sign(wallet.secretKey, new TextEncoder().encode(again.message)),
+    );
+    assert.deepEqual(
+      await verifyWalletChallenge(env, wallet.ss58, signedAgain, "oauth", {
+        request,
+        client: "evil.example",
+      }),
+      { ok: false, code: "invalid_signature" },
+    );
+    const third = (await issueWalletChallenge(
+      env,
+      wallet.ss58,
+      "oauth",
+      binding,
+    )) as Row;
+    const signedThird = bytesToHex(
+      sr25519Sign(wallet.secretKey, new TextEncoder().encode(third.message)),
+    );
+    assert.deepEqual(
+      await verifyWalletChallenge(
+        env,
+        wallet.ss58,
+        signedThird,
+        "oauth",
+        binding,
+      ),
+      { ok: true },
+    );
+    // A login challenge for the same address is a different key and text.
+    assert.deepEqual(
+      await verifyWalletChallenge(env, wallet.ss58, signedThird, "login"),
+      { ok: false, code: "challenge_expired_or_missing" },
+    );
+  });
+
+  test("an oauth challenge needs its binding, and no other purpose takes one", async () => {
+    const wallet = makeTestWallet(32);
+    const env = { METAGRAPH_CONTROL: createFakeKv() } as unknown as Env;
+    for (const [purpose, given] of [
+      ["oauth", undefined],
+      ["oauth", { request: "not-a-nonce", client: "claude.ai" }],
+      ["oauth", { request: "A".repeat(48), client: "claude.ai" }],
+      ["oauth", { request, client: 7 }],
+      ["login", binding],
+      ["watch", binding],
+    ] as const) {
+      assert.deepEqual(
+        await issueWalletChallenge(
+          env,
+          wallet.ss58,
+          purpose,
+          given as unknown as { request: string; client: string },
+        ),
+        { ok: false, code: "invalid_binding" },
+        `issue ${purpose}`,
+      );
+      assert.deepEqual(
+        await verifyWalletChallenge(
+          env,
+          wallet.ss58,
+          "0".repeat(128),
+          purpose,
+          given as unknown as { request: string; client: string },
+        ),
+        { ok: false, code: "invalid_binding" },
+        `verify ${purpose}`,
+      );
+    }
   });
 });

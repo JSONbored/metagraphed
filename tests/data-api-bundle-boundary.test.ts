@@ -403,11 +403,17 @@ describe("data-api's bundle boundary", () => {
     // statement in src/chain-core-read.ts (+333). Main had reached 5,004,533
     // before this, 2,140 past the last total here and inside its margin.
     // Same 2,512 bytes of margin.
+    // Wallet sign-in on the OAuth authorization server: +8,958 source bytes,
+    // for 5,019,983 -- the rpc_accounts upsert and tier routes in
+    // workers/data-api.ts (+4,260), the `oauth` challenge purpose bound to a
+    // consent request in src/wallet-auth.ts (+3,663), the account-kind reading
+    // in src/account-kind.ts (+813) and the kind-aware OAuth identity in
+    // workers/tiered-rate-limit.ts (+222). Same 2,512 bytes of margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_013_537,
+      firstParty < 5_022_495,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

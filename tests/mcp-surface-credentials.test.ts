@@ -360,6 +360,21 @@ describe("surface credential identity", () => {
     );
   });
 
+  test("a wallet sign-in's grant names its rpc account, and an unknown kind names none", () => {
+    assert.equal(
+      resolveSurfaceCredentialIdentity({
+        executionCtx: { props: { accountId: 9, accountKind: "rpc" } },
+      }),
+      "account:rpc:9",
+    );
+    assert.equal(
+      resolveSurfaceCredentialIdentity({
+        executionCtx: { props: { accountId: 9, accountKind: "passkey" } },
+      }),
+      null,
+    );
+  });
+
   test("a gate identity without a valid kind cannot fall back to OAuth", () => {
     for (const accountKind of [undefined, null, "unknown"]) {
       assert.equal(

@@ -375,7 +375,13 @@ export async function applyTieredRateLimit(
      * asserting that identity deliberately, which is the same precedence
      * `mcpDistinctId` applies when both are present.
      */
-    oauthIdentity?: { accountId: number; tier: string } | null;
+    oauthIdentity?: {
+      accountId: number;
+      tier: string;
+      /** Which account table the id is in: a wallet sign-in's grant names an
+       * `rpc_accounts` id, every other grant a GitHub one. */
+      accountKind?: AccountKind;
+    } | null;
     /**
      * A verified OAuth client-credentials caller: a declared machine client,
      * not an account, so like a payment it has no accountId and its own bucket.
@@ -444,7 +450,7 @@ export async function applyTieredRateLimit(
     : oauthIdentity
       ? {
           accountId: String(oauthIdentity.accountId),
-          accountKind: "github" as const,
+          accountKind: oauthIdentity.accountKind ?? ("github" as const),
           tier: oauthIdentity.tier,
         }
       : clientIdentity

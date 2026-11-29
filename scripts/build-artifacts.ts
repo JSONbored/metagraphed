@@ -2644,6 +2644,12 @@ authorization with no manual configuration:
 - Authorization-server metadata:
   ${llmsApiBase}/.well-known/oauth-authorization-server
 
+The consent screen signs you in with GitHub or with a Bittensor wallet. A
+wallet signs one single-use message, in a browser wallet extension or with
+\`btcli wallet sign\`; nothing is submitted to the chain and nothing is spent.
+A wallet sign-in is the same account as wallet-signature login, so it carries
+that account's tier, quotas and keys.
+
 A Bearer token that cannot be validated gets \`401\` with a
 \`WWW-Authenticate\` challenge pointing at the metadata above.
 
