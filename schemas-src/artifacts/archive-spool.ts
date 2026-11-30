@@ -39,27 +39,6 @@ export const ArchiveSavedPartitionSchema = z.strictObject({
   hashBytes: z.partialRecord(table, count),
 });
 
-/** One checkpoint's rows in a partition's account feed spill: its first row
- * and its row count (ADR 0031). */
-export const ArchiveFeedCutSchema = z.tuple([count, count.positive()]);
-
-/** What a sealed partition's account feed is built from (ADR 0031). */
-export const ArchiveFeedSealSchema = z.strictObject({
-  partition: count,
-  segment: z.strictObject({
-    network,
-    table: z.literal("account_events"),
-    generation: z.string().regex(/^[0-9a-f]{64}$/),
-    firstBlock: count,
-    lastBlock: count,
-    blockManifest: HistoryObjectSchema,
-    hashManifest: HistoryObjectSchema.optional(),
-  }),
-  sourceSnapshot: z.string().regex(/^[0-9]+$/),
-  rows: count,
-  sourceIdentity: z.string().regex(/^[0-9a-f]{64}$/),
-});
-
 export const ArchiveSealedSchema = z.strictObject({
   lowest: count,
   /** Absent in a spool sealed before the archive could grow upward. */

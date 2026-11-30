@@ -23,16 +23,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
-import { gunzip as gunzipCallback, gzip as gzipCallback } from "node:zlib";
 import { parquetMetadata, parquetReadObjects } from "hyparquet/src/index.js";
 import {
-  AccountFeedShardWriter,
-  accountFeedLines,
-  accountFeedManifest,
-  joinAccountFeedRoots,
-} from "./archive-account-feed.ts";
-import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
+  PartitionPostings,
+  POSTING_GROUP_ROWS,
+  postingGroupId,
+} from "./archive-account-postings.ts";
 import {
   accountIndexObject,
   bloomFilter,
@@ -45,6 +41,7 @@ import {
   ArchiveAccountIndexSchema,
   ArchiveBloomGroupStateSchema,
   type ArchiveAccountIndex,
+  type ArchiveAccountPostings,
 } from "../schemas-src/artifacts/archive-account-index.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 import {
@@ -79,8 +76,6 @@ import {
 } from "./history-generation.ts";
 import { HistoryFileSchema } from "../schemas-src/artifacts/history-generation.ts";
 import {
-  ArchiveFeedCutSchema,
-  ArchiveFeedSealSchema,
   ArchivePendingSchema,
   ArchiveSavedPartitionSchema,
   ArchiveSealedSchema,
@@ -108,7 +103,8 @@ export interface ArchiveSpoolConfig {
   /** Bytes of staged sets the uploader has not yet published before the
    * spool stops accepting blocks (default 8 GiB). */
   maxPendingBytes?: number;
-  /** Build each sealed partition's account feed (default off). */
+  /** Index each sealed partition's account postings (ADR 0032; default
+   * off). */
   accountFeeds?: boolean;
   origin: ArchiveOriginReader;
 }
@@ -134,48 +130,23 @@ async function windowed<T, R>(
  * uploader must stop the producer rather than fill the host. */
 export const ARCHIVE_MAX_PENDING_BYTES = 8 * 1024 ** 3;
 const PENDING_TALLY_MS = 5_000;
-const gzip = promisify(gzipCallback);
-const gunzip = promisify(gunzipCallback);
-const decoder = new TextDecoder();
 const HEX = "0123456789abcdef";
-/** Rows a backfill decodes between yields to the event loop. */
-const BACKFILL_ROWS = 8192;
-
-/** What a sealed partition's account feed is built from: its account_events
- * segment and its one source file. */
-type FeedSeal = ReturnType<typeof ArchiveFeedSealSchema.parse>;
-
-/** A sealed partition's feed seal: its account_events generation and the
- * one source file every feed line names. */
-function feedSealOf(
-  state: ArchivePartitionState,
-  sealed: ArchiveSegment,
-): FeedSeal {
-  return {
-    partition: state.partition,
-    segment: {
-      network: sealed.network,
-      table: "account_events",
-      generation: sealed.generation,
-      firstBlock: sealed.firstBlock,
-      lastBlock: sealed.lastBlock,
-      blockManifest: sealed.blockManifest,
-      ...(sealed.hashManifest ? { hashManifest: sealed.hashManifest } : {}),
-    },
-    sourceSnapshot: String(state.lastBlock),
-    rows: state.tables.account_events.rows,
-    sourceIdentity: archiveSourceIdentity(state, "account_events"),
-  };
-}
+/** Rows the postings build decodes between yields to the event loop. */
+const POSTING_SLICE_ROWS = 8192;
+/** The account_events columns a partition's postings are built from. */
+const POSTING_COLUMNS = [
+  "block_number",
+  "event_kind",
+  "hotkey",
+  "coldkey",
+  "netuid",
+  "amount_tao",
+  "alpha_amount",
+  "observed_at",
+] as const;
 
 const objectBytes = (object: ArchiveObject | StagedFile) =>
   typeof object.bytes === "number" ? object.bytes : object.bytes.byteLength;
-
-const present = (path: string) =>
-  stat(path).then(
-    () => true,
-    () => false,
-  );
 
 export class ArchiveSpoolFullError extends Error {
   readonly pendingBytes: number;
@@ -231,10 +202,8 @@ export class ArchiveSpool {
   private tally: { at: number; bytes: number } | undefined;
   private lock: Promise<unknown> = Promise.resolve();
   private repairAt = 0;
-  private feedRun: Promise<void> | null = null;
-  /** Partitions this feed run could not respill: retried by the next run. */
-  private readonly backfillHeld = new Set<number>();
-  private feedCheckAt = 0;
+  private postingRun: Promise<void> | null = null;
+  private postingCheckAt = 0;
 
   constructor(config: ArchiveSpoolConfig) {
     const partitionBlocks = config.partitionBlocks ?? ARCHIVE_PARTITION_BLOCKS;
@@ -411,11 +380,9 @@ export class ArchiveSpool {
     // A failed staging leaves partition.json at the previous checkpoint and
     // drops the buffered blocks: the producer resends from `next`.
     try {
-      const { objects, hashes, accountRows } = await builder.checkpoint();
+      const { objects, hashes } = await builder.checkpoint();
       if (objects.length)
         await this.stage(`parts-${builder.state.partition}`, objects);
-      if (this.config.accountFeeds && accountRows)
-        await this.spillFeed(builder.state, accountRows);
       const hashBytes: Partial<Record<ArchiveTable, number>> = {};
       for (const table of HASHED) {
         const records = hashes[table];
@@ -452,20 +419,6 @@ export class ArchiveSpool {
       });
     }
     const sequence = await this.stage(`seal-${state.partition}`, objects);
-    const feed = this.path(`feed-${state.partition}`);
-    // A partition with account rows and no spill was joined part way through:
-    // the backfill rebuilds its feed from its parts, so it gets no seal here.
-    if (
-      this.config.accountFeeds &&
-      (!state.tables.account_events.rows || (await present(feed)))
-    ) {
-      const sealed = work.find((w) => w.table === "account_events")!.segment;
-      await mkdir(feed, { recursive: true });
-      await writeFile(
-        join(feed, "seal.json"),
-        JSON.stringify(feedSealOf(state, sealed)),
-      );
-    }
     await this.updatePending((pending) => {
       pending.work.push(...work.map((w) => ({ ...w, after: sequence })));
     });
@@ -483,89 +436,32 @@ export class ArchiveSpool {
       this.path(`sealed-${state.partition}.json`),
     );
     this.builder = undefined;
-    if (this.config.accountFeeds) this.startFeeds();
+    if (this.config.accountFeeds) this.startPostings();
   }
 
-  // ---- the account index ---------------------------------------------------
+  // ---- the account postings (ADR 0032) -------------------------------------
 
-  /** Append a checkpoint's account feed lines, bucketed by their first two
-   * token digits, to the partition's spill. A checkpoint that fails after
-   * this is resent with the same rows at the same ordinals, so its lines
-   * repeat exactly and the build drops the repeats. */
-  private async spillFeed(
-    state: ArchivePartitionState,
-    cut: { rowStart: number; rows: Record<string, unknown>[] },
-  ) {
-    const dir = this.path(`feed-${state.partition}`);
-    // A spill holds a partition from its first row: one the builder joined
-    // part way through is left to the backfill once it seals.
-    if (cut.rowStart > 0 && !(await present(dir))) return;
-    const identity = archiveSourceIdentity(state, "account_events");
-    const buckets = new Map<string, string[]>();
-    cut.rows.forEach((row, i) => {
-      for (const line of accountFeedLines(row, identity, cut.rowStart + i)) {
-        const bucket = line.slice(0, 2);
-        const lines = buckets.get(bucket);
-        if (lines) lines.push(line);
-        else buckets.set(bucket, [line]);
-      }
+  /** Index every sealed partition that has no account postings, newest
+   * first, one at a time, from its published account_events parts. A call
+   * while a run is going joins it. */
+  buildPostings(): Promise<void> {
+    this.postingRun ??= this.runPostings().finally(() => {
+      this.postingRun = null;
     });
-    await mkdir(dir, { recursive: true });
-    for (const [bucket, lines] of buckets)
-      await appendFile(
-        join(dir, `${bucket}.gz`),
-        await gzip(lines.join("\n") + "\n", { level: 1 }),
-      );
-    // The rows this cut holds, after its lines: a build checks that the cuts
-    // cover the partition's rows before it stages anything.
-    await appendFile(
-      join(dir, "cuts.jsonl"),
-      JSON.stringify([cut.rowStart, cut.rows.length]) + "\n",
-    );
+    return this.postingRun;
   }
 
-  /** Whether a spill's recorded cuts hold every one of `rows` rows. */
-  private async spillCovers(dir: string, rows: number): Promise<boolean> {
-    if (rows === 0) return true;
-    const text = await readFile(join(dir, "cuts.jsonl"), "utf8").catch(
-      () => "",
-    );
-    const cuts = text
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => ArchiveFeedCutSchema.parse(JSON.parse(line)))
-      .sort((a, b) => a[0] - b[0]);
-    let next = 0;
-    for (const [start, count] of cuts) {
-      if (start > next) return false;
-      next = Math.max(next, start + count);
-    }
-    return next === rows;
-  }
-
-  private startFeeds() {
-    void this.buildFeeds().catch((error: unknown) => {
+  private startPostings() {
+    void this.buildPostings().catch((error: unknown) => {
       const reason = error instanceof Error ? error.message : String(error);
       console.error(
         JSON.stringify({
-          event: "archive-account-feed",
+          event: "archive-account-postings",
           ok: false,
           reason: reason.slice(0, 300),
         }),
       );
     });
-  }
-
-  private async feedSeal(name: string): Promise<FeedSeal | null> {
-    try {
-      const text = await readFile(
-        join(this.stateDir, name, "seal.json"),
-        "utf8",
-      );
-      return ArchiveFeedSealSchema.parse(JSON.parse(text));
-    } catch {
-      return null;
-    }
   }
 
   /** A Bloom group's filters as this spool last published them. */
@@ -593,109 +489,70 @@ export class ArchiveSpool {
     );
   }
 
-  /** One spill bucket's lines, none when the partition had none there. */
-  private async spillBucket(dir: string, bucket: string): Promise<string[]> {
-    let raw: Buffer;
+  private async runPostings(): Promise<void> {
+    let names: string[] = [];
     try {
-      raw = await readFile(join(dir, `${bucket}.gz`));
+      names = await readdir(this.stateDir);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    const lines = decoder.decode(await gunzip(raw)).split("\n");
-    lines.pop();
-    return lines;
-  }
-
-  /** Build the account feed of every sealed partition whose spill is whole,
-   * one at a time, and stage it: each shard's packs and nodes as a set, then
-   * its directory, plan and manifest as the last, so the manifest is
-   * published after everything it reaches. A call while a build runs joins
-   * that build. */
-  buildFeeds(): Promise<void> {
-    this.feedRun ??= this.runFeeds().finally(() => {
-      this.feedRun = null;
-    });
-    return this.feedRun;
-  }
-
-  private async runFeeds(): Promise<void> {
-    this.backfillHeld.clear();
-    for (;;) {
-      // A build stages its feed like any set: past the spool's disk bound it
-      // waits for the uploader, and advance() starts it again.
-      if ((await this.pendingBytes()) > this.config.maxPendingBytes) return;
-      let names: string[] = [];
-      try {
-        names = await readdir(this.stateDir);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
-      let next: FeedSeal | null = null;
-      for (const name of names.filter((n) => /^feed-\d+$/.test(n)).sort()) {
-        next = await this.feedSeal(name);
-        if (next) break;
-      }
-      if (next) await this.buildFeed(next);
-      else if (!(await this.backfillFeed(names))) return;
-    }
-  }
-
-  /** Respill one sealed partition that has no feed, newest first: one sealed
-   * before the builder ran, or whose spill missed rows. Its published
-   * account_events parts are read in file order, so its lines are the ones a
-   * whole live spill holds; its seal goes last, so an interrupted backfill
-   * starts over. False when every sealed partition has a feed. */
-  private async backfillFeed(names: readonly string[]): Promise<boolean> {
-    const fed = new Set(
-      (await this.accountIndex()).partitions.map((p) => p.partition),
-    );
-    for (const partition of this.backfillHeld) fed.add(partition);
-    const unfed = names
+    // ADR 0031's feed spills: nothing reads them, and one partition's can
+    // hold gigabytes of the spool's disk.
+    for (const name of names.filter((n) => /^feed-\d+$/.test(n)))
+      await rm(this.path(name), { recursive: true, force: true });
+    const sealed = names
       .map((name) => /^sealed-(\d+)\.json$/.exec(name))
       .filter((match): match is RegExpExecArray => match !== null)
       .map((match) => Number(match[1]))
-      .filter((partition) => !fed.has(partition))
       .sort((a, b) => b - a);
-    for (const partition of unfed) {
+    // One that cannot be indexed yet (its parts not yet published, say)
+    // holds none older: it waits for the next run.
+    const held = new Set<number>();
+    for (;;) {
+      // Postings stage like any set: past the spool's disk bound they wait
+      // for the uploader, and advance() starts the run again.
+      if ((await this.pendingBytes()) > this.config.maxPendingBytes) return;
+      const done = new Set(
+        (await this.accountIndex()).partitions.map((p) => p.partition),
+      );
+      const next = sealed.find((p) => !done.has(p) && !held.has(p));
+      if (next === undefined) return;
       try {
-        if (await this.respill(partition)) return true;
+        await this.indexPartition(next);
       } catch (error) {
-        // One partition that cannot be respilled (its parts not yet
-        // published, say) holds none older: it waits for the next run.
-        this.backfillHeld.add(partition);
-        await rm(this.path(`feed-${partition}`), {
-          recursive: true,
-          force: true,
-        });
+        held.add(next);
         const reason = error instanceof Error ? error.message : String(error);
         console.error(
           JSON.stringify({
-            event: "archive-account-feed-backfill",
+            event: "archive-account-postings",
             ok: false,
-            partition,
+            partition: next,
             reason: reason.slice(0, 300),
           }),
         );
       }
     }
-    return false;
   }
 
-  /** Respill one sealed partition from its parts; false when it has no
-   * saved state. */
-  private async respill(partition: number): Promise<boolean> {
+  /** One sealed partition's postings, from its published parts read in file
+   * order a slice at a time, staged with its Bloom group and the index after
+   * them, so the index never names an unpublished object. */
+  private async indexPartition(partition: number) {
+    const started = Date.now();
     const saved = await this.readJson(
       `sealed-${partition}.json`,
       ArchiveSavedPartitionSchema,
     );
-    if (!saved) return false;
+    if (!saved) throw new Error("Sealed partition state is missing");
     const { state } = saved;
-    const started = Date.now();
-    const dir = this.path(`feed-${partition}`);
-    await rm(dir, { recursive: true, force: true });
-    await mkdir(dir, { recursive: true });
-    for (const part of state.tables.account_events.parts) {
+    const { segment } = buildArchiveGeneration(
+      partitionGenerationInputs(state, "account_events"),
+    );
+    // The published generation is the one these parts make.
+    await this.originJson(segment.blockManifest);
+    const postings = new PartitionPostings();
+    const parts = state.tables.account_events.parts;
+    for (const [ordinal, part] of parts.entries()) {
       const bytes = await this.originRange(part, 0, part.bytes);
       const file = {
         byteLength: bytes.byteLength,
@@ -706,174 +563,108 @@ export class ArchiveSpool {
       if (Number(metadata.num_rows) !== part.rows)
         throw new Error("Archive part rows differ from its record");
       // A slice at a time, so the decode never holds the event loop long.
-      for (let start = 0; start < part.rows; start += BACKFILL_ROWS) {
-        const end = Math.min(part.rows, start + BACKFILL_ROWS);
+      for (let start = 0; start < part.rows; start += POSTING_SLICE_ROWS) {
+        const end = Math.min(part.rows, start + POSTING_SLICE_ROWS);
         const rows = (await parquetReadObjects({
           file,
           metadata,
           rowStart: start,
           rowEnd: end,
+          columns: [...POSTING_COLUMNS],
         })) as Record<string, unknown>[];
         if (rows.length !== end - start)
           throw new Error("Archive part rows differ from its record");
-        await this.spillFeed(state, {
-          rowStart: part.rowStart + start,
-          rows,
-        });
+        rows.forEach((row, i) =>
+          postings.add(
+            postingGroupId(
+              ordinal,
+              Math.floor((start + i) / POSTING_GROUP_ROWS),
+            ),
+            row,
+          ),
+        );
         await new Promise((resolve) => setImmediate(resolve));
       }
     }
-    const { segment } = buildArchiveGeneration(
-      partitionGenerationInputs(state, "account_events"),
-    );
-    // The published generation is the one these parts make.
-    await this.originJson(segment.blockManifest);
-    await writeFile(
-      join(dir, "seal.json"),
-      JSON.stringify(feedSealOf(state, segment)),
-    );
-    console.log(
-      JSON.stringify({
-        event: "archive-account-feed-backfill",
-        partition,
-        rows: state.tables.account_events.rows,
-        ms: Date.now() - started,
-      }),
-    );
-    return true;
-  }
-
-  private async buildFeed(seal: FeedSeal) {
-    const started = Date.now();
-    const dir = this.path(`feed-${seal.partition}`);
-    const generations = archiveGenerationsPrefix(
-      this.config.network,
-      "account_events",
-    );
-    const base = `${generations}${seal.segment.generation}/accounts/v1/`;
-    if (!(await this.spillCovers(dir, seal.rows))) {
-      // Discarded before anything is staged: the backfill rebuilds it.
-      await rm(dir, { recursive: true, force: true });
-      console.error(
-        JSON.stringify({
-          event: "archive-account-feed",
-          ok: false,
-          partition: seal.partition,
-          reason: "the spill's cuts miss rows; rebuilding from its parts",
-        }),
-      );
-      return;
+    if (postings.rows !== state.tables.account_events.rows)
+      throw new Error("Account postings census differs from its rows");
+    const base = `${archiveGenerationsPrefix(this.config.network, "account_events")}${segment.generation}/accounts/postings-v1/`;
+    const packed = postings.pack();
+    const pack: ArchiveObject = {
+      key: `${base}pack-${createHash("sha256").update(packed.bytes).digest("hex")}.bin`,
+      bytes: packed.bytes,
+    };
+    const described = (item: ArchiveObject) => ({
+      key: item.key,
+      etag: archiveEtag(item.bytes),
+      bytes: item.bytes.byteLength,
+    });
+    const value: ArchiveAccountPostings = {
+      version: 1,
+      network: this.config.network,
+      partition,
+      generation: segment.generation,
+      firstBlock: segment.firstBlock,
+      lastBlock: segment.lastBlock,
+      rows: postings.rows,
+      sourceIdentity: archiveSourceIdentity(state, "account_events"),
+      parts: parts.map((part) => ({
+        key: part.key,
+        etag: part.etag,
+        bytes: part.bytes,
+        rowStart: part.rowStart,
+        rows: part.rows,
+        index: part.index,
+      })),
+      pack: described(pack),
+      offsets: packed.offsets,
+    };
+    const manifest: ArchiveObject = {
+      key: `${base}manifest.json`,
+      bytes: new TextEncoder().encode(JSON.stringify(value)),
+    };
+    // The partition joins its Bloom group and the index.
+    const keys = postings.keys();
+    const byPrefix = new Map<string, string[]>();
+    for (const key of keys) {
+      const list = byPrefix.get(key.slice(0, 2));
+      if (list) list.push(key);
+      else byPrefix.set(key.slice(0, 2), [key]);
     }
-    const roots: HistoryFeedNode[] = [];
     const filters: PartitionFilters = {};
-    // Every row has at least its all-accounts line, so a spill that misses
-    // an ordinal missed a row, which the entry census cannot see.
-    const seen = new Uint8Array(Math.ceil(seal.rows / 8));
-    let whole = true;
-    let entries = 0;
-    let staged = 0;
-    for (const high of HEX) {
-      const writer = new AccountFeedShardWriter(base + high);
-      for (const low of HEX) {
-        const lines = await this.spillBucket(dir, high + low);
-        // Fixed-width hex tokens: a line sort is a token sort, and a repeat
-        // of the same row lands beside its first copy.
-        lines.sort();
-        let previous: string | undefined;
-        const keys: string[] = [];
-        for (const line of lines) {
-          if (line === previous) continue;
-          if (previous?.slice(0, 166) === line.slice(0, 166))
-            throw new Error("Two account feed rows share one token");
-          await writer.add(line);
-          previous = line;
-          const ordinal = Number.parseInt(line.slice(158, 166), 16);
-          if (ordinal < seal.rows) seen[ordinal >>> 3] |= 1 << (ordinal & 7);
-          else whole = false;
-          const key = line.slice(0, 64);
-          if (keys[keys.length - 1] !== key) keys.push(key);
-        }
-        filters[high + low] = bloomFilter(keys);
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      const root = await writer.finish();
-      if (root) roots.push(root);
-      entries += writer.rows;
-      staged += writer.objects.reduce((sum, o) => sum + objectBytes(o), 0);
-      if (writer.objects.length)
-        await this.stage(`feed-${seal.partition}-${high}`, writer.objects);
-    }
-    for (let row = 0; whole && row < seal.rows; row++)
-      whole = (seen[row >>> 3] & (1 << (row & 7))) !== 0;
-    if (!whole) {
-      // The cuts said whole and the lines did not. Nothing names what was
-      // staged, so the manifest stays unpublished and the backfill rebuilds.
-      await rm(dir, { recursive: true, force: true });
-      console.error(
-        JSON.stringify({
-          event: "archive-account-feed",
-          ok: false,
-          partition: seal.partition,
-          reason: "the spill misses rows; rebuilding from its parts",
-        }),
-      );
-      return;
-    }
-    if (entries < seal.rows || entries > seal.rows * 13)
-      throw new Error("Account feed census is outside its rows");
-    const joined = joinAccountFeedRoots(base, roots);
-    const feed = accountFeedManifest(
-      base,
-      seal.segment,
-      seal.sourceSnapshot,
-      seal.rows,
-      [{ sourceIdentity: seal.sourceIdentity, rows: seal.rows }],
-      joined.root,
-    );
-    // The partition joins its Bloom group and the index, published after
-    // its feed so the index never names an unpublished manifest.
-    const group = bloomGroupOf(seal.partition);
-    const state = await this.bloomGroup(group);
-    state[String(seal.partition)] = filters;
-    const blooms = bloomGroupObjects(this.config.network, group, state);
+    for (const high of HEX)
+      for (const low of HEX)
+        filters[high + low] = bloomFilter(byPrefix.get(high + low) ?? []);
+    const group = bloomGroupOf(partition);
+    const groupState = await this.bloomGroup(group);
+    groupState[String(partition)] = filters;
+    const blooms = bloomGroupObjects(this.config.network, group, groupState);
     const index = await this.accountIndex();
-    const manifest = feed[feed.length - 1];
     index.partitions = [
-      ...index.partitions.filter((p) => p.partition !== seal.partition),
+      ...index.partitions.filter((p) => p.partition !== partition),
       {
-        partition: seal.partition,
-        firstBlock: seal.segment.firstBlock,
-        lastBlock: seal.segment.lastBlock,
-        manifest: {
-          key: manifest.key,
-          etag: archiveEtag(manifest.bytes),
-          bytes: manifest.bytes.byteLength,
-        },
+        partition,
+        firstBlock: segment.firstBlock,
+        lastBlock: segment.lastBlock,
+        manifest: described(manifest),
       },
     ];
     index.groups = [
       ...index.groups.filter((g) => g.group !== group),
       { group, manifest: blooms.manifest },
     ];
-    const last = [
-      ...joined.objects,
-      ...feed,
-      ...blooms.objects,
-      accountIndexObject(index),
-    ];
-    staged += last.reduce((sum, o) => sum + objectBytes(o), 0);
-    await this.stage(`feed-${seal.partition}`, last);
-    await this.writeJson(`accounts-group-${group}.json`, state);
+    const objects = [pack, manifest, ...blooms.objects, accountIndexObject(index)];
+    await this.stage(`postings-${partition}`, objects);
+    await this.writeJson(`accounts-group-${group}.json`, groupState);
     await this.writeJson("accounts-index.json", index);
-    await rm(dir, { recursive: true, force: true });
     console.log(
       JSON.stringify({
-        event: "archive-account-feed",
+        event: "archive-account-postings",
         ok: true,
-        partition: seal.partition,
-        rows: seal.rows,
-        entries,
-        bytes: staged,
+        partition,
+        rows: postings.rows,
+        tokens: keys.length,
+        bytes: objects.reduce((sum, o) => sum + objectBytes(o), 0),
         ms: Date.now() - started,
       }),
     );
@@ -886,9 +677,9 @@ export class ArchiveSpool {
    * lacks is queued again from its own files. */
   async advance(): Promise<void> {
     // A seal starts its own build; this picks up one a restart interrupted.
-    if (this.config.accountFeeds && Date.now() - this.feedCheckAt > 60_000) {
-      this.feedCheckAt = Date.now();
-      this.startFeeds();
+    if (this.config.accountFeeds && Date.now() - this.postingCheckAt > 60_000) {
+      this.postingCheckAt = Date.now();
+      this.startPostings();
     }
     if (this.working) return;
     this.working = true;

@@ -18,7 +18,10 @@ import { historyAssetSource } from "./history-asset-source.ts";
 import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
 import { loadChainCoreAccountFeed } from "./chain-core-account-feed.ts";
-import { loadArchiveAccountFeed } from "./archive-account-feeds.ts";
+import {
+  loadArchiveAccountFeed,
+  loadArchiveAccountGroups,
+} from "./archive-account-feeds.ts";
 import {
   loadRuntimeAccountCuration,
   readRuntimeCurationObject,
@@ -63,11 +66,15 @@ export function loadIndexedAccountFeedPage(
   );
 }
 
-export function loadIndexedAccountFeedGroups(
+export async function loadIndexedAccountFeedGroups(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<AccountFeedGroup[] | null | undefined> {
+  // An account's lifetime groups come from the archive's postings totals
+  // (ADR 0032) when they reach genesis; every other fold reads rows.
+  const totals = await loadArchiveAccountGroups(env, selectors, network);
+  if (totals) return totals;
   return requireRetainedHistoryAnswer(
     env,
     loadSelectedAccountFeed(

@@ -1,6 +1,6 @@
 # ADR 0031 — The archive's account index: one feed per partition, pruned by Bloom filters
 
-- **Status:** Proposed
+- **Status:** Superseded by [0032](0032-the-archive-account-postings.md) (its feeds)
 - **Date:** 2026-11-29
 - **Amends:** [0030](0030-the-archive-tier.md) (its account shards)
 - **Relates to:** [0029](0029-the-database-rebuilt.md) §7

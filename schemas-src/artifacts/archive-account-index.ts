@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { HistoryObjectSchema } from "./history-generation.ts";
 
-// The archive's account index (ADR 0031): which sealed partitions hold an
-// account feed, and per group of 16 partitions a Bloom filter over each
-// partition's distinct feed keys, split by the key's first byte.
+// The archive's account index (ADR 0032): which sealed partitions hold
+// account postings, and per group of 16 partitions a Bloom filter over each
+// partition's posting tokens, split by the token's first byte.
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const network = z.enum(["mainnet", "testnet"]);
 const prefix = z.string().regex(/^[0-9a-f]{2}$/);
@@ -53,9 +53,61 @@ export const ArchiveAccountIndexSchema = z.strictObject({
   ),
 });
 
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** One account's totals for one (kind, subnet) in one partition (ADR 0032):
+ * kind, netuid, count, first and last block, first and last time, TAO and
+ * alpha sums. */
+export const ArchiveAccountPostingTotalSchema = z.tuple([
+  z.string().nullable(),
+  count.nullable(),
+  count.positive(),
+  count,
+  count,
+  count,
+  count,
+  z.number().nullable(),
+  z.number().nullable(),
+]);
+
+/** One postings shard: [token, row-group deltas, totals], tokens ascending. */
+export const ArchiveAccountPostingShardSchema = z.array(
+  z.tuple([hex64, z.array(count), z.array(ArchiveAccountPostingTotalSchema)]),
+);
+
+/** A sealed partition's postings: its parts (whose row groups the postings
+ * name), its packed shards and each shard's end offset. */
+export const ArchiveAccountPostingsSchema = z.strictObject({
+  version: z.literal(1),
+  network,
+  partition: count,
+  generation: hex64,
+  firstBlock: count,
+  lastBlock: count,
+  rows: count,
+  sourceIdentity: hex64,
+  parts: z
+    .array(
+      HistoryObjectSchema.extend({
+        rowStart: count,
+        rows: count.positive().max(65536),
+        index: HistoryObjectSchema,
+      }),
+    )
+    .max(4096),
+  pack: HistoryObjectSchema,
+  offsets: z.array(count).length(4097),
+});
+
 export type ArchiveAccountBloom = z.infer<typeof ArchiveAccountBloomSchema>;
 export type ArchiveAccountGroup = z.infer<typeof ArchiveAccountGroupSchema>;
 export type ArchiveAccountIndex = z.infer<typeof ArchiveAccountIndexSchema>;
 export type ArchiveBloomGroupState = z.infer<
   typeof ArchiveBloomGroupStateSchema
+>;
+export type ArchiveAccountPostingTotal = z.infer<
+  typeof ArchiveAccountPostingTotalSchema
+>;
+export type ArchiveAccountPostings = z.infer<
+  typeof ArchiveAccountPostingsSchema
 >;

@@ -10,7 +10,6 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import { parseChainDetailSync } from "../src/chain-detail-sync-payload.ts";
@@ -44,19 +43,7 @@ import {
   readSelectedHistoryHash,
 } from "../src/indexed-history-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
-import {
-  AccountFeedShardWriter,
-  accountFeedKey,
-  accountFeedLines,
-  accountFeedManifest,
-  joinAccountFeedRoots,
-} from "../src/archive-account-feed.ts";
-import {
-  iterateAccountFeed,
-  validateAccountFeed,
-  type AccountFeedSelector,
-} from "../src/history-account-feed.ts";
-import { parquetReadBudget, r2ParquetSource } from "../src/indexed-parquet.ts";
+import type { AccountFeedSelector } from "../src/history-account-feed.ts";
 import {
   loadIndexedAccountFeedGroups,
   loadIndexedAccountFeedPage,
@@ -69,10 +56,12 @@ import {
   bloomHas,
 } from "../src/archive-account-index.ts";
 import {
-  ArchiveAccountBloomSchema,
-  ArchiveAccountGroupSchema,
-  ArchiveAccountIndexSchema,
-} from "../schemas-src/artifacts/archive-account-index.ts";
+  PartitionPostings,
+  postingEntry,
+  postingKey,
+  postingShard,
+} from "../src/archive-account-postings.ts";
+import { ArchiveAccountIndexSchema } from "../schemas-src/artifacts/archive-account-index.ts";
 import { handleRequest } from "../workers/api.ts";
 
 const T0 = 1_700_000_000_000;
@@ -686,7 +675,7 @@ describe("the archive spool", () => {
   });
 });
 
-describe("the archive's account index", () => {
+describe("the archive's account postings", () => {
   let dir: string;
   afterEach(async () => {
     if (dir) await rm(dir, { recursive: true, force: true });
@@ -694,213 +683,38 @@ describe("the archive's account index", () => {
   const HOTKEY = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
   const COLDKEY = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
 
-  function feedBase(generation: string) {
-    const root = "metagraph/indexed-history/v1/mainnet/account_events";
-    return `${root}/generations/${generation}/accounts/v1/`;
-  }
-
-  async function rows(
-    bucket: ReturnType<typeof memoryBucket>,
-    feed: Parameters<typeof iterateAccountFeed>[1],
-    selector: AccountFeedSelector,
-  ) {
-    const found: AccountEventsRow[] = [];
-    const source = r2ParquetSource(bucket as never);
-    const budget = parquetReadBudget(256 * 1024 * 1024, 4096);
-    const entries = iterateAccountFeed(source, feed, selector, budget);
-    for await (const entry of entries) found.push(entry.row);
-    return found;
-  }
-
-  test("a sealed partition's feed answers every selector through the account readers", async () => {
-    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+  /** Partitions sealed and published with postings off, then indexed. */
+  async function indexed(throughBlock: number, partitions: number[]) {
     const bucket = memoryBucket();
-    const spool = new ArchiveSpool({
-      dir,
-      network: "mainnet",
-      throughBlock: 7,
+    const options = {
+      network: "mainnet" as const,
+      throughBlock,
       partitionBlocks: 8,
+      dir,
       origin: bucket,
-      accountFeeds: true,
-    });
-    await spool.accept(0, blocks(0, 7));
-    await spool.buildFeeds();
+    };
+    const sealer = new ArchiveSpool(options);
+    for (const partition of partitions)
+      await sealer.accept(
+        partition,
+        blocks(partition * 8, partition * 8 + 7),
+      );
     await upload(dir, bucket);
-    const pending = JSON.parse(
-      await readFile(join(dir, "state", "mainnet", "pending.json"), "utf8"),
-    );
-    const work: { table: string; segment: ArchiveSegment }[] = pending.work;
-    const selection = work.find((w) => w.table === "account_events")!.segment;
-    const base = feedBase(selection.generation);
-    const object = await bucket.get(`${base}manifest.json`);
-    assert.ok(object, "the manifest was published");
-    const feed = validateAccountFeed(await object.json!(), {
-      ...selection,
-      table: "account_events",
-    });
-    assert.equal(feed.rows, 16, "two account events in each of 8 blocks");
-    assert.ok(feed.entries > feed.rows && feed.entries <= feed.rows * 13);
-    const staked = await rows(bucket, feed, {
-      side: "coldkey",
-      account: COLDKEY,
-      kind: "StakeAdded",
-      netuid: 7,
-    });
-    assert.deepEqual(
-      staked.map((row) => [row.block_number, row.event_index, row.amount_tao]),
-      [7, 6, 5, 4, 3, 2, 1, 0].map((n) => [n, 2, 1.5]),
-      "newest first, typed as the retained rows are",
-    );
-    const selectors: AccountFeedSelector[] = [
-      { side: "hotkey", account: HOTKEY, kind: "StakeAdded" },
-      { side: "all", account: "*", kind: "StakeAdded", netuid: 7 },
-      { side: "coldkey", account: COLDKEY, netuid: 7 },
-    ];
-    for (const selector of selectors) {
-      const found = await rows(bucket, feed, selector);
-      const staking = found.filter((row) => row.event_kind === "StakeAdded");
-      assert.equal(staking.length, 8, JSON.stringify(selector));
-    }
-    const nobody = { side: "coldkey" as const, account: `${HOTKEY}x` };
-    assert.deepEqual(await rows(bucket, feed, nobody), []);
-    // The index names the partition's feed, and its Bloom group admits the
-    // account's key.
-    const indexObject = await bucket.get(accountIndexKey("mainnet"));
-    const index = ArchiveAccountIndexSchema.parse(await indexObject!.json!());
-    assert.deepEqual(
-      index.partitions.map((p) => [p.partition, p.manifest.key]),
-      [[0, `${base}manifest.json`]],
-    );
-    const groupObject = await bucket.get(index.groups[0].manifest.key);
-    const group = ArchiveAccountGroupSchema.parse(await groupObject!.json!());
-    const key = accountFeedKey("coldkey", COLDKEY, "StakeAdded", 7);
-    const prefix = group.prefixes[Number.parseInt(key.slice(0, 2), 16)];
-    const bloomObject = await bucket.get(prefix.key);
-    const bloom = ArchiveAccountBloomSchema.parse(await bloomObject!.json!());
-    const [filter] = bloom.partitions;
-    assert.equal(filter.partition, 0);
-    assert.ok(bloomHas(filter.bits, filter.filter, key));
-    // The spill is gone once the feed is staged.
-    const left = await readdir(join(dir, "state", "mainnet"));
-    assert.deepEqual(
-      left.filter((name) => name.startsWith("feed-")),
-      [],
-    );
-  });
-
-  const PARTITION = {
-    network: "mainnet" as const,
-    throughBlock: 7,
-    partitionBlocks: 8,
-  };
-
-  /** One partition sealed and published, its feed built when `feeds`. */
-  async function sealedPartition(at: string, feeds: boolean) {
-    await mkdir(at, { recursive: true });
-    const bucket = memoryBucket();
-    const spool = new ArchiveSpool({
-      ...PARTITION,
-      dir: at,
-      origin: bucket,
-      accountFeeds: feeds,
-    });
-    await spool.accept(0, blocks(0, 7));
-    if (feeds) await spool.buildFeeds();
-    await upload(at, bucket);
-    return bucket;
+    const spool = new ArchiveSpool({ ...options, accountFeeds: true });
+    return { bucket, spool };
   }
 
-  /** Build the feeds of a spool that sealed without them, and publish. */
-  async function backfill(at: string, bucket: ReturnType<typeof memoryBucket>) {
-    const spool = new ArchiveSpool({
-      ...PARTITION,
-      dir: at,
-      origin: bucket,
-      accountFeeds: true,
-    });
-    await spool.buildFeeds();
-    await upload(at, bucket);
-  }
-
-  /** `built` holds every feed object of `live`, byte for byte, and with
-   * `exact` no other. */
-  function assertSameFeed(
-    built: ReturnType<typeof memoryBucket>,
-    live: ReturnType<typeof memoryBucket>,
-    exact = true,
+  async function build(
+    spool: ArchiveSpool,
+    bucket: ReturnType<typeof memoryBucket>,
   ) {
-    const keys = (bucket: ReturnType<typeof memoryBucket>) =>
-      [...bucket.objects.keys()].filter((k) => k.includes("/accounts/")).sort();
-    assert.ok(keys(live).length > 3, "the live build published a feed");
-    if (exact) assert.deepEqual(keys(built), keys(live));
-    for (const key of keys(live))
-      assert.deepEqual(built.objects.get(key), live.objects.get(key), key);
+    await spool.buildPostings();
+    await upload(dir, bucket);
+    const object = await bucket.get(accountIndexKey("mainnet"));
+    return object
+      ? ArchiveAccountIndexSchema.parse(await object.json!())
+      : null;
   }
-
-  test("a partition sealed before the builder ran gets the live build's feed from its parts", async () => {
-    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
-    const live = await sealedPartition(join(dir, "live"), true);
-    const later = await sealedPartition(join(dir, "later"), false);
-    assert.ok(![...later.objects.keys()].some((k) => k.includes("/accounts/")));
-    await backfill(join(dir, "later"), later);
-    assertSameFeed(later, live);
-  });
-
-  test("a spill that misses rows is discarded and rebuilt from the partition's parts", async () => {
-    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
-    const live = await sealedPartition(join(dir, "live"), true);
-    // With no cuts recorded, the build discards it before staging anything.
-    // With cuts that claim every row, the row ordinals catch it after its
-    // shards are staged: the manifest and index still name only the rebuild.
-    for (const claimed of [false, true]) {
-      const at = join(dir, claimed ? "claimed" : "partial");
-      const bucket = await sealedPartition(at, false);
-      const state = join(at, "state", "mainnet");
-      const pending = JSON.parse(
-        await readFile(join(state, "pending.json"), "utf8"),
-      );
-      const work: {
-        table: string;
-        segment: ArchiveSegment & { rows: number };
-      }[] = pending.work;
-      const { rows, ...segment } = work.find(
-        (w) => w.table === "account_events",
-      )!.segment;
-      const identity = createHash("sha256")
-        .update("archive:mainnet:account_events:0-7")
-        .digest("hex");
-      // Blocks 0 and 1 alone: more entries than rows, so only the ordinals
-      // show that the other rows are missing.
-      const lines = blocks(0, 1)
-        .flatMap((block) => block.rows.account_events)
-        .flatMap((row, ordinal) => accountFeedLines(row, identity, ordinal));
-      assert.ok(lines.length >= rows && rows > 4);
-      await mkdir(join(state, "feed-0"));
-      for (const line of lines)
-        await writeFile(
-          join(state, "feed-0", `${line.slice(0, 2)}.gz`),
-          gzipSync(line + "\n"),
-          { flag: "a" },
-        );
-      await writeFile(
-        join(state, "feed-0", "seal.json"),
-        JSON.stringify({
-          partition: 0,
-          segment,
-          sourceSnapshot: "7",
-          rows,
-          sourceIdentity: identity,
-        }),
-      );
-      if (claimed)
-        await writeFile(
-          join(state, "feed-0", "cuts.jsonl"),
-          JSON.stringify([0, rows]) + "\n",
-        );
-      await backfill(at, bucket);
-      assertSameFeed(bucket, live, !claimed);
-    }
-  });
 
   /** The chain core above the archive: its account coverage, and its
    * StakeAdded rows of blocks `floor` through `head`, newest first. */
@@ -930,18 +744,60 @@ describe("the archive's account index", () => {
     };
   }
 
-  const staked = [
-    { side: "coldkey" as const, account: COLDKEY, kind: "StakeAdded" },
+  const staked: AccountFeedSelector[] = [
+    { side: "coldkey", account: COLDKEY, kind: "StakeAdded" },
   ];
   const numbers = (rows: AccountEventsRow[] | null | undefined) =>
     (rows ?? []).map((row) => row.block_number);
 
-  test("an account page reads the chain core above the index and the partition feeds below it", async () => {
-    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
-    const bucket = await sealedPartition(dir, true);
+  test("postings pack each token's row groups and totals, and a shard finds them", () => {
+    const postings = new PartitionPostings();
+    const row = (block: number, kind: string) => ({
+      block_number: block,
+      event_kind: kind,
+      hotkey: HOTKEY,
+      coldkey: COLDKEY,
+      netuid: 7,
+      amount_tao: 1.5,
+      alpha_amount: null,
+      observed_at: T0 + block,
+    });
+    postings.add(0, row(1, "StakeAdded"));
+    postings.add(0, row(2, "StakeAdded"));
+    postings.add(130, row(900, "StakeRemoved"));
+    const { bytes, offsets } = postings.pack();
+    const shardOf = (key: string) =>
+      bytes.slice(offsets[postingShard(key)], offsets[postingShard(key) + 1]);
+    const either = postingKey("a", COLDKEY);
+    const entry = postingEntry(shardOf(either), either);
+    assert.deepEqual(entry?.groups, [0, 130]);
+    assert.deepEqual(entry?.totals, [
+      ["StakeAdded", 7, 2, 1, 2, T0 + 1, T0 + 2, 3, null],
+      ["StakeRemoved", 7, 1, 900, 900, T0 + 900, T0 + 900, 1.5, null],
+    ]);
+    const kind = postingKey("k", "StakeRemoved");
+    assert.deepEqual(postingEntry(shardOf(kind), kind)?.groups, [130]);
+    const nobody = postingKey("h", `${HOTKEY}x`);
+    assert.equal(postingEntry(shardOf(nobody), nobody), null);
+  });
+
+  test("an account page reads the chain core above the postings and the partition's row groups below it", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(7, [0]);
+    // A feed spill ADR 0031's builder left is cleared.
+    await mkdir(join(dir, "state", "mainnet", "feed-0"), { recursive: true });
+    const index = await build(spool, bucket);
+    assert.deepEqual(
+      index?.partitions.map((p) => p.partition),
+      [0],
+    );
+    const left = await readdir(join(dir, "state", "mainnet"));
+    assert.ok(!left.includes("feed-0"), "the old spill is gone");
     const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(8, 9) };
-    const page = await loadIndexedAccountFeedPage(env, staked, 3);
-    assert.deepEqual(numbers(page), [9, 8, 7]);
+    assert.deepEqual(
+      numbers(await loadIndexedAccountFeedPage(env, staked, 3)),
+      [9, 8, 7],
+    );
     const before = currentChainCoreWindowAnswerGeneration();
     const all = await loadIndexedAccountFeedPage(env, staked, 50);
     assert.deepEqual(numbers(all), [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
@@ -949,12 +805,31 @@ describe("the archive's account index", () => {
     assert.equal(
       currentChainCoreWindowAnswerGeneration(),
       before,
-      "the index reaches genesis, so a short page is whole",
+      "the postings reach genesis, so a short page is whole",
     );
-    const groups = await loadIndexedAccountFeedGroups(env, staked);
+    for (const selector of [
+      { side: "hotkey", account: HOTKEY, kind: "StakeAdded" },
+      { side: "all", account: "*", kind: "StakeAdded", netuid: 7 },
+      { side: "coldkey", account: COLDKEY, netuid: 7 },
+    ] as AccountFeedSelector[]) {
+      const rows = await loadIndexedAccountFeedPage(env, [selector], 50);
+      const staking = (rows ?? []).filter((r) => r.event_kind === "StakeAdded");
+      assert.equal(staking.length, 10, JSON.stringify(selector));
+    }
+    const nobody = { side: "coldkey" as const, account: `${HOTKEY}x` };
     assert.deepEqual(
-      groups?.map((g) => [g.event_kind, g.event_count, g.first_block]),
-      [["StakeAdded", 10, 0]],
+      await loadIndexedAccountFeedPage(env, [{ ...nobody, blockEnd: 7 }], 50),
+      [],
+    );
+    assert.deepEqual(
+      numbers(
+        await loadIndexedAccountFeedPage(
+          env,
+          [{ ...staked[0], blockStart: 3, blockEnd: 5 }],
+          50,
+        ),
+      ),
+      [5, 4, 3],
     );
     const windowed = await loadIndexedAccountFeedGroups(env, [
       { ...staked[0], observedStart: T0 + 5 * 12_000 },
@@ -964,29 +839,40 @@ describe("the archive's account index", () => {
       [["StakeAdded", 5, 5]],
       "a time window ends at its first older row",
     );
-    // A feed's pages gone: the archive's read declines, and the chain core
-    // answers its own window instead of the request failing.
+    // The account's lifetime groups come from the postings' totals, and
+    // equal the fold of every row.
+    const sides: AccountFeedSelector[] = [
+      { side: "hotkey", account: COLDKEY },
+      { side: "coldkey", account: COLDKEY },
+    ];
+    const byKind = (groups: unknown) =>
+      JSON.stringify(
+        [...((groups as { event_kind: string }[] | undefined) ?? [])].sort(
+          (a, b) => (a.event_kind < b.event_kind ? -1 : 1),
+        ),
+      );
+    const totals = await loadIndexedAccountFeedGroups(env, sides);
+    const folded = await loadIndexedAccountFeedGroups(
+      env,
+      sides.map((s) => ({ ...s, blockStart: 0 })),
+    );
+    assert.ok(totals && totals.length > 0);
+    assert.equal(byKind(totals), byKind(folded));
+    // A part gone: the archive's read declines, and the chain core answers
+    // its own window instead of the request failing.
     for (const key of [...bucket.objects.keys()])
-      if (key.includes("/accounts/v1/") && !key.endsWith("manifest.json"))
+      if (key.includes("/account_events/") && key.endsWith(".parquet"))
         bucket.objects.delete(key);
-    const fallback = await loadIndexedAccountFeedPage(env, staked, 50);
-    assert.deepEqual(numbers(fallback), [9, 8]);
+    assert.deepEqual(
+      numbers(await loadIndexedAccountFeedPage(env, staked, 50)),
+      [9, 8],
+    );
   });
 
   test("below the index's newest contiguous run, a page is labelled and an aggregate declines", async () => {
-    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
-    const bucket = memoryBucket();
-    const spool = new ArchiveSpool({
-      network: "mainnet",
-      throughBlock: 15,
-      partitionBlocks: 8,
-      dir,
-      origin: bucket,
-      accountFeeds: true,
-    });
-    await spool.accept(1, blocks(8, 15));
-    await spool.buildFeeds();
-    await upload(dir, bucket);
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(15, [1]);
+    await build(spool, bucket);
     const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(16, 17) };
     const before = currentChainCoreWindowAnswerGeneration();
     const page = await loadIndexedAccountFeedPage(env, staked, 3);
@@ -997,39 +883,23 @@ describe("the archive's account index", () => {
     assert.equal(
       currentChainCoreWindowAnswerGeneration(),
       before + 1,
-      "blocks 0 to 7 have no feed: the short page is labelled",
+      "blocks 0 to 7 have no postings: the short page is labelled",
     );
     assert.equal(await loadIndexedAccountFeedGroups(env, staked), undefined);
   });
 
-  test("a partition that cannot be respilled holds none older", async () => {
-    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
-    const bucket = memoryBucket();
-    const options = {
-      network: "mainnet" as const,
-      throughBlock: 15,
-      partitionBlocks: 8,
-      dir,
-      origin: bucket,
-    };
-    const sealer = new ArchiveSpool(options);
-    await sealer.accept(1, blocks(8, 15));
-    await sealer.accept(0, blocks(0, 7));
-    await upload(dir, bucket);
+  test("a partition that cannot be indexed holds none older", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(15, [1, 0]);
     // Partition 1's account parts are missing from the origin.
     const identity = createHash("sha256")
       .update("archive:mainnet:account_events:8-15")
       .digest("hex");
     for (const key of [...bucket.objects.keys()])
       if (key.includes(`/${identity}/`)) bucket.objects.delete(key);
-    const spool = new ArchiveSpool({ ...options, accountFeeds: true });
-    await spool.buildFeeds();
-    await upload(dir, bucket);
-    const index = ArchiveAccountIndexSchema.parse(
-      await (await bucket.get(accountIndexKey("mainnet")))!.json!(),
-    );
+    const index = await build(spool, bucket);
     assert.deepEqual(
-      index.partitions.map((p) => p.partition),
+      index?.partitions.map((p) => p.partition),
       [0],
     );
   });
@@ -1044,59 +914,6 @@ describe("the archive's account index", () => {
     for (let n = 0; n < 10_000; n++)
       if (bloomHas(bits, filter, key(n, "absent"))) falsePositives++;
     assert.ok(falsePositives < 300, `${falsePositives} of 10,000`);
-  });
-
-  test("a shard past 64 pages builds a two-level tree the readers walk whole", async () => {
-    const source = "a".repeat(64);
-    const withdraw = (i: number) => ({
-      block_number: 1_000 + i,
-      event_index: 0,
-      extrinsic_index: null,
-      event_kind: "Withdraw",
-      hotkey: null,
-      coldkey: COLDKEY,
-      netuid: null,
-      uid: null,
-      amount_tao: 0.5,
-      alpha_amount: null,
-      observed_at: T0 + i * 12_000,
-    });
-    const lines: string[] = [];
-    for (let i = 0; i < 20_000; i++)
-      lines.push(...accountFeedLines(withdraw(i), source, i));
-    const key = accountFeedKey("coldkey", COLDKEY, null, null);
-    const shard = lines.filter((line) => line[0] === key[0]).sort();
-    const generation = "b".repeat(64);
-    const base = feedBase(generation);
-    const writer = new AccountFeedShardWriter(base + key[0]);
-    for (const line of shard) await writer.add(line);
-    const root = await writer.finish();
-    assert.ok(root && root.height >= 2, "more than 64 pages need a level");
-    const joined = joinAccountFeedRoots(base, [root]);
-    const segment = {
-      network: "mainnet" as const,
-      table: "account_events" as const,
-      generation,
-      firstBlock: 0,
-      lastBlock: 50_399,
-      blockManifest: {
-        key: `${base.slice(0, -"accounts/v1/".length)}block-manifest.json`,
-        etag: "0".repeat(32),
-        bytes: 1,
-      },
-    };
-    const bucket = memoryBucket();
-    const census = shard.length;
-    const tail = accountFeedManifest(base, segment, "50399", census, [], root);
-    for (const object of [...writer.objects, ...joined.objects, ...tail])
-      bucket.put(object.key, object.bytes);
-    const manifest = await bucket.get(`${base}manifest.json`);
-    const feed = validateAccountFeed(await manifest!.json!(), segment);
-    const nominal = { side: "coldkey" as const, account: COLDKEY };
-    const found = await rows(bucket, feed, nominal);
-    assert.equal(found.length, 20_000);
-    assert.equal(found[0].block_number, 1_000 + 19_999);
-    assert.equal(found.at(-1)!.block_number, 1_000);
   });
 });
 
