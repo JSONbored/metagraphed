@@ -464,11 +464,14 @@ describe("data-api's bundle boundary", () => {
     // rows above it (src/archive-account-feeds.ts), the bytes a feed build or
     // a selection stages in their log lines, and a backfill that skips a
     // partition it cannot respill: 5,194,643 bytes. Same margin.
+    // ADR 0032's account postings replace the feed builder and its spills
+    // (src/archive-account-postings.ts, with the reader rewritten over the
+    // archive's own Parquet): 5,191,106 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_197_155,
+      firstParty < 5_193_618,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
