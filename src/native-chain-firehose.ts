@@ -60,6 +60,34 @@ interface SocketEntry {
 }
 
 /** Prepares one owned chain core; no HTTP listener or automatic alarm loop. */
+/** The one line a retired chain owner logs: what retired it, by class, code
+ * and the top three frames (function and file basename), never its message. */
+export function retiredLine(reason: unknown): string {
+  const error =
+    typeof reason === "object" && reason !== null
+      ? (reason as { constructor?: { name?: unknown }; code?: unknown })
+      : null;
+  const stack =
+    reason instanceof Error && typeof reason.stack === "string"
+      ? reason.stack
+      : "";
+  return JSON.stringify({
+    event: "native-chain-retired",
+    type: error ? String(error.constructor?.name ?? "Object") : typeof reason,
+    code:
+      typeof error?.code === "string" || typeof error?.code === "number"
+        ? String(error.code).slice(0, 60)
+        : undefined,
+    at: stack
+      .split("\n")
+      .filter((line) => line.trimStart().startsWith("at "))
+      .slice(0, 3)
+      .map((line) =>
+        (line.trim().slice(3).split(/[\\/]/).pop() ?? "").slice(0, 120),
+      ),
+  });
+}
+
 export async function createNativeChainFirehose(
   runtime: Pick<PgStoreRuntime, "transaction">,
   requested: NativeChainOptions,
@@ -135,9 +163,13 @@ export async function createNativeChainFirehose(
       /* Reporters do not own custody. */
     }
   };
-  const retire = (reason: unknown) => {
+  // A retired owner is never replaced in this process, so why it retired is
+  // logged once: the reason's class, code and top frames, never its message.
+  // A close() is not news.
+  const retire = (reason: unknown, quiet = false) => {
     if (status !== "ready") return;
     status = "closing";
+    if (!quiet) console.error(retiredLine(reason));
     ownedAbort.abort(reason);
     clearTimeout(expiry);
     clearTimeout(renewal);
@@ -475,6 +507,9 @@ export async function createNativeChainFirehose(
       );
     },
     async runDueAlarm() {
+      // A retired owner has no alarm to run: the retirement was reported
+      // once, not again on every five-second tick.
+      if (status !== "ready") return "skipped" as const;
       return invoke(async () => {
         const claim = await issue(() => store.claimAlarm(lease));
         if (!claim) return "skipped" as const;
@@ -597,7 +632,7 @@ export async function createNativeChainFirehose(
     },
     close() {
       if (closing) return closing;
-      retire(new Error("Native chain is closing"));
+      retire(new Error("Native chain is closing"), true);
       draining ??= work.track(async () => {
         await tail;
         await drain().catch(report);
