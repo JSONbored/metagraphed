@@ -180,3 +180,54 @@ export async function loadChainCoreAccountFeed<T>(
     })(),
   ]);
 }
+
+/**
+ * The core's rows above `above`, the newest block the archive's account index
+ * holds (src/archive-account-feeds.ts), through the request's end: newest
+ * first, as many as a page needs, or every one for an aggregate. Undefined
+ * when the core does not reach down to `above + 1`, so a block between the
+ * two would go unread, or when an aggregate's rows exceed its bound.
+ */
+export async function loadChainCoreAccountTail(
+  env: unknown,
+  selectors: readonly AccountFeedSelector[],
+  network: ChainNetworkId,
+  above: number,
+  aggregate: boolean,
+  pageSize?: number,
+): Promise<IndexedAccountFeedEntry[] | undefined> {
+  const store = chainViewsStore(env);
+  if (!store) return undefined;
+  const core = chainCoreNetwork(network);
+  const [coverage] = await store.query<{ floor?: unknown; head?: unknown }>(
+    CHAIN_CORE_DETAIL.accountEventsCoverage,
+    [core],
+  );
+  const floor = safeBlockNumber(coverage?.floor);
+  const head = safeBlockNumber(coverage?.head);
+  if (floor === null || head === null || floor > above + 1) return undefined;
+  const requestedEnd = Math.min(
+    head,
+    Math.max(...selectors.map((selector) => selector.blockEnd ?? head)),
+  );
+  if (requestedEnd <= above) return [];
+  const limit = aggregate
+    ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
+    : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
+  const predicate = hotAccountPredicate(selectors);
+  const rows = await store.query<ChainCoreAccountEventRecord>(
+    `SELECT ${ACCOUNT_EVENTS_COLUMNS.join(", ")} FROM chain.account_event_rows ` +
+      "WHERE network_id = ? AND block_number > ? AND block_number <= ? " +
+      `AND (${predicate.text}) ` +
+      "ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
+    [
+      core,
+      above,
+      requestedEnd,
+      ...predicate.values,
+      aggregate ? limit + 1 : limit,
+    ],
+  );
+  if (aggregate && rows.length > limit) return undefined;
+  return rows.map((record) => entry({ ...record }));
+}

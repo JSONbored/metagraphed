@@ -18,6 +18,7 @@ import { historyAssetSource } from "./history-asset-source.ts";
 import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
 import { loadChainCoreAccountFeed } from "./chain-core-account-feed.ts";
+import { loadArchiveAccountFeed } from "./archive-account-feeds.ts";
 import {
   loadRuntimeAccountCuration,
   readRuntimeCurationObject,
@@ -105,6 +106,17 @@ async function loadSelectedAccountFeed<T>(
   try {
     if (selectors.length < 1 || selectors.length > (aggregate ? 4 : 2))
       throw new Error("Account feed selector count exceeds budget");
+    // The archive's account index with the chain core above it (ADR 0031),
+    // when the two answer this request; otherwise the reads below.
+    const archived = await loadArchiveAccountFeed(
+      env,
+      selectors,
+      network,
+      aggregate,
+      consume,
+      pageSize,
+    );
+    if (archived !== undefined) return archived;
     const segments = await readSelectedHistorySegments(
       env,
       "account_events",
