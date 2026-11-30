@@ -1002,6 +1002,38 @@ describe("the archive's account index", () => {
     assert.equal(await loadIndexedAccountFeedGroups(env, staked), undefined);
   });
 
+  test("a partition that cannot be respilled holds none older", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const bucket = memoryBucket();
+    const options = {
+      network: "mainnet" as const,
+      throughBlock: 15,
+      partitionBlocks: 8,
+      dir,
+      origin: bucket,
+    };
+    const sealer = new ArchiveSpool(options);
+    await sealer.accept(1, blocks(8, 15));
+    await sealer.accept(0, blocks(0, 7));
+    await upload(dir, bucket);
+    // Partition 1's account parts are missing from the origin.
+    const identity = createHash("sha256")
+      .update("archive:mainnet:account_events:8-15")
+      .digest("hex");
+    for (const key of [...bucket.objects.keys()])
+      if (key.includes(`/${identity}/`)) bucket.objects.delete(key);
+    const spool = new ArchiveSpool({ ...options, accountFeeds: true });
+    await spool.buildFeeds();
+    await upload(dir, bucket);
+    const index = ArchiveAccountIndexSchema.parse(
+      await (await bucket.get(accountIndexKey("mainnet")))!.json!(),
+    );
+    assert.deepEqual(
+      index.partitions.map((p) => p.partition),
+      [0],
+    );
+  });
+
   test("a Bloom filter admits every key it holds and few it does not", () => {
     const key = (n: number, salt: string) =>
       createHash("sha256").update(`${salt}${n}`).digest("hex");

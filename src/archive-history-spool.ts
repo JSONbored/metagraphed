@@ -232,6 +232,8 @@ export class ArchiveSpool {
   private lock: Promise<unknown> = Promise.resolve();
   private repairAt = 0;
   private feedRun: Promise<void> | null = null;
+  /** Partitions this feed run could not respill: retried by the next run. */
+  private readonly backfillHeld = new Set<number>();
   private feedCheckAt = 0;
 
   constructor(config: ArchiveSpoolConfig) {
@@ -618,6 +620,7 @@ export class ArchiveSpool {
   }
 
   private async runFeeds(): Promise<void> {
+    this.backfillHeld.clear();
     for (;;) {
       // A build stages its feed like any set: past the spool's disk bound it
       // waits for the uploader, and advance() starts it again.
@@ -647,6 +650,7 @@ export class ArchiveSpool {
     const fed = new Set(
       (await this.accountIndex()).partitions.map((p) => p.partition),
     );
+    for (const partition of this.backfillHeld) fed.add(partition);
     const unfed = names
       .map((name) => /^sealed-(\d+)\.json$/.exec(name))
       .filter((match): match is RegExpExecArray => match !== null)
@@ -654,64 +658,89 @@ export class ArchiveSpool {
       .filter((partition) => !fed.has(partition))
       .sort((a, b) => b - a);
     for (const partition of unfed) {
-      const saved = await this.readJson(
-        `sealed-${partition}.json`,
-        ArchiveSavedPartitionSchema,
-      );
-      if (!saved) continue;
-      const { state } = saved;
-      const started = Date.now();
-      const dir = this.path(`feed-${partition}`);
-      await rm(dir, { recursive: true, force: true });
-      await mkdir(dir, { recursive: true });
-      for (const part of state.tables.account_events.parts) {
-        const bytes = await this.originRange(part, 0, part.bytes);
-        const file = {
-          byteLength: bytes.byteLength,
-          slice: (start: number, end?: number) =>
-            bytes.slice(start, end).buffer as ArrayBuffer,
-        };
-        const metadata = parquetMetadata(file.slice(0));
-        if (Number(metadata.num_rows) !== part.rows)
-          throw new Error("Archive part rows differ from its record");
-        // A slice at a time, so the decode never holds the event loop long.
-        for (let start = 0; start < part.rows; start += BACKFILL_ROWS) {
-          const end = Math.min(part.rows, start + BACKFILL_ROWS);
-          const rows = (await parquetReadObjects({
-            file,
-            metadata,
-            rowStart: start,
-            rowEnd: end,
-          })) as Record<string, unknown>[];
-          if (rows.length !== end - start)
-            throw new Error("Archive part rows differ from its record");
-          await this.spillFeed(state, {
-            rowStart: part.rowStart + start,
-            rows,
-          });
-          await new Promise((resolve) => setImmediate(resolve));
-        }
+      try {
+        if (await this.respill(partition)) return true;
+      } catch (error) {
+        // One partition that cannot be respilled (its parts not yet
+        // published, say) holds none older: it waits for the next run.
+        this.backfillHeld.add(partition);
+        await rm(this.path(`feed-${partition}`), {
+          recursive: true,
+          force: true,
+        });
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(
+          JSON.stringify({
+            event: "archive-account-feed-backfill",
+            ok: false,
+            partition,
+            reason: reason.slice(0, 300),
+          }),
+        );
       }
-      const { segment } = buildArchiveGeneration(
-        partitionGenerationInputs(state, "account_events"),
-      );
-      // The published generation is the one these parts make.
-      await this.originJson(segment.blockManifest);
-      await writeFile(
-        join(dir, "seal.json"),
-        JSON.stringify(feedSealOf(state, segment)),
-      );
-      console.log(
-        JSON.stringify({
-          event: "archive-account-feed-backfill",
-          partition,
-          rows: state.tables.account_events.rows,
-          ms: Date.now() - started,
-        }),
-      );
-      return true;
     }
     return false;
+  }
+
+  /** Respill one sealed partition from its parts; false when it has no
+   * saved state. */
+  private async respill(partition: number): Promise<boolean> {
+    const saved = await this.readJson(
+      `sealed-${partition}.json`,
+      ArchiveSavedPartitionSchema,
+    );
+    if (!saved) return false;
+    const { state } = saved;
+    const started = Date.now();
+    const dir = this.path(`feed-${partition}`);
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    for (const part of state.tables.account_events.parts) {
+      const bytes = await this.originRange(part, 0, part.bytes);
+      const file = {
+        byteLength: bytes.byteLength,
+        slice: (start: number, end?: number) =>
+          bytes.slice(start, end).buffer as ArrayBuffer,
+      };
+      const metadata = parquetMetadata(file.slice(0));
+      if (Number(metadata.num_rows) !== part.rows)
+        throw new Error("Archive part rows differ from its record");
+      // A slice at a time, so the decode never holds the event loop long.
+      for (let start = 0; start < part.rows; start += BACKFILL_ROWS) {
+        const end = Math.min(part.rows, start + BACKFILL_ROWS);
+        const rows = (await parquetReadObjects({
+          file,
+          metadata,
+          rowStart: start,
+          rowEnd: end,
+        })) as Record<string, unknown>[];
+        if (rows.length !== end - start)
+          throw new Error("Archive part rows differ from its record");
+        await this.spillFeed(state, {
+          rowStart: part.rowStart + start,
+          rows,
+        });
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+    const { segment } = buildArchiveGeneration(
+      partitionGenerationInputs(state, "account_events"),
+    );
+    // The published generation is the one these parts make.
+    await this.originJson(segment.blockManifest);
+    await writeFile(
+      join(dir, "seal.json"),
+      JSON.stringify(feedSealOf(state, segment)),
+    );
+    console.log(
+      JSON.stringify({
+        event: "archive-account-feed-backfill",
+        partition,
+        rows: state.tables.account_events.rows,
+        ms: Date.now() - started,
+      }),
+    );
+    return true;
   }
 
   private async buildFeed(seal: FeedSeal) {
