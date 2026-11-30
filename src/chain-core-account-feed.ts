@@ -354,9 +354,11 @@ type ChainCoreAccountTotalsRow = {
 /**
  * The core's (kind, subnet) totals above `above`, through its head: the
  * account summary's fold (src/history-account-feed-groups.ts) as one grouped
- * read, so no row bound applies however busy the account. Undefined when the
- * core does not reach down to `above + 1`, or the groups exceed the fold's
- * own bound.
+ * read. Bounded like any aggregate it reads: at most
+ * CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS rows enter the grouping, and one more
+ * declines, so no caller can make it scan an account's whole history.
+ * Undefined when the core does not reach down to `above + 1`, or the rows or
+ * the groups exceed their bounds.
  */
 export async function loadChainCoreAccountTotals(
   env: unknown,
@@ -375,19 +377,26 @@ export async function loadChainCoreAccountTotals(
       "SUM(alpha_amount::numeric)::text AS total_alpha, " +
       "MIN(block_number) AS first_block, MAX(block_number) AS last_block, " +
       "MIN(observed_at) AS first_observed, MAX(observed_at) AS last_observed " +
+      "FROM (SELECT event_kind, netuid, amount_tao, alpha_amount, block_number, observed_at " +
       "FROM chain.account_event_rows " +
       "WHERE network_id = ? AND block_number > ? AND block_number <= ? " +
-      `AND (${predicates.map((p) => `(${p.text})`).join(" OR ")}) ` +
+      `AND (${predicates.map((p) => `(${p.text})`).join(" OR ")}) LIMIT ?) bounded ` +
       "GROUP BY event_kind, netuid LIMIT ?",
     [
       core,
       above,
       head,
       ...predicates.flatMap((p) => p.values),
+      CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1,
       CHAIN_CORE_ACCOUNT_GROUPS + 1,
     ],
   );
-  if (rows.length > CHAIN_CORE_ACCOUNT_GROUPS) return undefined;
+  if (
+    rows.length > CHAIN_CORE_ACCOUNT_GROUPS ||
+    rows.reduce((sum, row) => sum + Number(row.event_count), 0) >
+      CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
+  )
+    return undefined;
   return rows.map((row) => ({
     event_kind: typeof row.event_kind === "string" ? row.event_kind : null,
     netuid: numberOrNull(row.netuid),

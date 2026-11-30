@@ -1048,6 +1048,41 @@ describe("the archive's account postings", () => {
       );
   });
 
+  test("an account's totals cut at the partition the core's floor falls in, or at the archive's top past the core's bound", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(15, [1, 0]);
+    await build(spool, bucket);
+    // The core holds 6 to 17 whole, tagged 2.5 TAO: its floor falls in
+    // partition 0 (0 to 7).
+    const core = chainCore(6, 17, 2.5);
+    const sides: AccountFeedSelector[] = [
+      { side: "hotkey", account: COLDKEY },
+      { side: "coldkey", account: COLDKEY },
+    ];
+    const stakes = async (env: Record<string, unknown>) =>
+      (await loadIndexedAccountFeedGroups(env, sides))
+        ?.filter((g) => g.event_kind === "StakeAdded")
+        .map((g) => [g.event_count, g.total_tao]);
+    // The postings' totals through 7, the core's from 8.
+    assert.deepEqual(await stakes({ METAGRAPH_ARCHIVE: bucket, ...core }), [
+      [18, 8 * 1.5 + 10 * 2.5],
+    ]);
+    // Past the core's row bound from that cut, the archive's top (15).
+    const busy = {
+      METAGRAPH_ARCHIVE: bucket,
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string, values: unknown[] = []) =>
+            text.includes("GROUP BY") && (values[1] as number) < 15
+              ? [{ event_kind: "StakeAdded", netuid: 7, event_count: 50_001 }]
+              : core.NATIVE_CHAIN_READ_STORE.store.query(text, values),
+        },
+      },
+    };
+    assert.deepEqual(await stakes(busy), [[18, 16 * 1.5 + 2 * 2.5]]);
+  });
+
   test("a chain core whose head is below the archive's top leaves the archive its blocks", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
     const { bucket, spool } = await indexed(15, [1, 0]);

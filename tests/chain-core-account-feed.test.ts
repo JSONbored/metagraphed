@@ -620,6 +620,28 @@ describe("the chain core asked first", () => {
       await loadChainCoreAccountTotals({}, both(ALICE), "mainnet", BASE - 1),
       undefined,
     );
+    // More rows than any aggregate may read decline rather than group part.
+    const busy = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async (text: string) =>
+            text.includes("chain.coverage")
+              ? [{ floor: 1, head: 9 }]
+              : [
+                  { event_kind: "StakeAdded", netuid: 7, event_count: 30_000 },
+                  {
+                    event_kind: "Withdraw",
+                    netuid: null,
+                    event_count: "20001",
+                  },
+                ],
+        },
+      },
+    };
+    assert.equal(
+      await loadChainCoreAccountTotals(busy, both(ALICE), "mainnet", 0),
+      undefined,
+    );
   });
 
   test("a core holding every block from genesis answers an account's lifetime alone", async () => {

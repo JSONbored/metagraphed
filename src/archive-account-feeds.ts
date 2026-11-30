@@ -17,7 +17,8 @@
 //   partition, so the two never overlap and no block between them goes
 //   unread. A partition the floor falls inside is read up to the block below
 //   the floor; a total, which a partition's postings hold whole, cuts at the
-//   end of that partition instead.
+//   end of that partition instead, or, when the core's rows above that cut
+//   exceed their bound, at the archive's own top.
 // - A selector's stream ends at its first row below its block or time
 //   window, so the partitions under it are never opened.
 // - Only the newest run of contiguous partitions is read. A page that fills
@@ -525,7 +526,9 @@ async function planArchiveRead(
   aggregate: boolean,
   pageSize?: number,
   partial = false,
-  totals = false,
+  /** A total's cut: the end of the partition the core's floor falls in, or
+   * the archive's own top. */
+  totals: false | "floor" | "top" = false,
 ): Promise<ArchiveRead | undefined> {
   const index = await accountIndex(bucket, network);
   if (!index) return undefined;
@@ -547,13 +550,16 @@ async function planArchiveRead(
   if (window === null || window.floor > run[0].lastBlock + 1) return undefined;
   const coreFloor =
     window.head >= run[0].lastBlock ? window.floor : run[0].lastBlock + 1;
-  const top = totals
-    ? Math.min(
-        ...run
-          .filter((p) => p.lastBlock >= coreFloor - 1)
-          .map((p) => p.lastBlock),
-      )
-    : Math.min(run[0].lastBlock, coreFloor - 1);
+  const top =
+    totals === "top"
+      ? run[0].lastBlock
+      : totals === "floor"
+        ? Math.min(
+            ...run
+              .filter((p) => p.lastBlock >= coreFloor - 1)
+              .map((p) => p.lastBlock),
+          )
+        : Math.min(run[0].lastBlock, coreFloor - 1);
   const held = run.filter((p) => p.firstBlock <= top);
   const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
   const requestedStart = Math.max(
@@ -743,27 +749,34 @@ export async function loadArchiveAccountGroups(
         network,
         window.floor - 1,
       );
-      return totals && { groups: totals, whole: true };
+      if (totals) return { groups: totals, whole: true };
     }
     if (!bucket) return undefined;
-    const plan = await planArchiveRead(
-      env,
-      bucket,
-      selectors,
-      network,
-      true,
-      undefined,
-      partial,
-      true,
-    );
-    if (!plan || (!plan.whole && !partial)) return undefined;
-    const above = await loadChainCoreAccountTotals(
-      env,
-      selectors,
-      network,
-      plan.top,
-    );
-    if (!above) return undefined;
+    // The core's totals from the partition its floor falls in; past their
+    // bound, from the archive's top, as before the core took what it holds.
+    const cutAt = async (cut: "floor" | "top") => {
+      const plan = await planArchiveRead(
+        env,
+        bucket,
+        selectors,
+        network,
+        true,
+        undefined,
+        partial,
+        cut,
+      );
+      if (!plan || (!plan.whole && !partial)) return undefined;
+      const above = await loadChainCoreAccountTotals(
+        env,
+        selectors,
+        network,
+        plan.top,
+      );
+      return above && { plan, above };
+    };
+    const read = (await cutAt("floor")) ?? (await cutAt("top"));
+    if (!read) return undefined;
+    const { plan, above } = read;
     const side = sides.size === 2 ? "a" : sides.has("hotkey") ? "h" : "c";
     const key = postingKey(side, account);
     const groups = new Map<string, AccountFeedGroup>();
