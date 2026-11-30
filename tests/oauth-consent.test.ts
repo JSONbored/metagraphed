@@ -356,7 +356,10 @@ describe("wallet sign-in on the consent screen", () => {
     // One form: GitHub skips the address's validation, the wallet button
     // posts the same nonce and choice to its own route.
     assert.equal(html.match(/<form /g)?.length, 1);
-    assert.match(html, /type="submit" name="approve" value="yes" formnovalidate>/);
+    assert.match(
+      html,
+      /type="submit" name="approve" value="yes" formnovalidate>/,
+    );
     assert.match(html, /type="submit" formaction="\/authorize\/wallet">/);
     assert.equal(
       html.match(/name="consent_nonce" value="nonce-123"/g)?.length,
