@@ -47,6 +47,7 @@ import type { AccountFeedSelector } from "../src/history-account-feed.ts";
 import {
   loadIndexedAccountFeedGroups,
   loadIndexedAccountFeedPage,
+  loadIndexedAccountWindowGroups,
 } from "../src/indexed-account-feeds.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
@@ -883,6 +884,19 @@ describe("the archive's account postings", () => {
       "blocks 0 to 7 have no postings: the short page is labelled",
     );
     assert.equal(await loadIndexedAccountFeedGroups(env, staked), undefined);
+    // The account's groups over the indexed window and the chain core above
+    // it: what the summary answers, capped, until the postings reach genesis.
+    const sides: AccountFeedSelector[] = [
+      { side: "hotkey", account: COLDKEY },
+      { side: "coldkey", account: COLDKEY },
+    ];
+    assert.equal(await loadIndexedAccountFeedGroups(env, sides), undefined);
+    const window = await loadIndexedAccountWindowGroups(env, sides);
+    const stakes = window?.find((g) => g.event_kind === "StakeAdded");
+    assert.deepEqual(
+      [stakes?.event_count, stakes?.first_block, stakes?.last_block],
+      [10, 8, 17],
+    );
   });
 
   test("a partition that cannot be indexed holds none older", async () => {
