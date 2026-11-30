@@ -26,7 +26,7 @@ bucket's quota at genesis, for a copy of rows the archive already holds.
 2. **Postings per partition.** For each token a row carries — the account as
    hotkey (`h:`), as coldkey (`c:`), as either (`a:`), the event kind (`k:`)
    and the subnet (`n:`) — the row groups (512 rows) that hold it. Version 2
-   adds a hotkey's or a coldkey's events of one kind (`H:`, `C:`) and one
+   adds an account's events of one kind on each side (`H:`, `C:`) and one
    kind's events in one subnet (`K:`), so a selector by side and kind reads
    only the row groups that hold that kind. A partition indexed by an earlier
    version is indexed again, its entry readable until replaced; the Bloom
