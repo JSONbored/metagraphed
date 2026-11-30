@@ -13,7 +13,7 @@ import { createPgNeuronSnapshotStore } from "../src/pg-neuron-snapshot.ts";
 import { createPgNeuronMetricStore } from "../src/pg-neuron-metrics.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
-import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -197,9 +197,7 @@ describe(
       }
       db = await source.getD1Database("DB");
       const root = new URL("../migrations/d1/", import.meta.url);
-      for (const file of readdirSync(root)
-        .filter((name) => name.endsWith(".sql"))
-        .sort())
+      for (const file of readdirSync(root).filter(pg18Applies).sort())
         for (const sql of readFileSync(new URL(file, root), "utf8").split(
           "-- statement-breakpoint",
         ))

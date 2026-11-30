@@ -15,3 +15,12 @@ export function pg18FixtureUrl(): URL {
   assert.equal(url.hash, "");
   return url;
 }
+
+/** The migrations a stock PostgreSQL 18 can apply. The TimescaleDB ones (0063,
+ * ADR 0033) need the extension the fleet's database image carries; the
+ * subnet-ops composition proof applies the whole tree there. */
+export const PG18_TIMESCALEDB_MIGRATIONS: ReadonlySet<string> = new Set([
+  "0063_chain_core_columnstore.sql",
+]);
+export const pg18Applies = (name: string): boolean =>
+  name.endsWith(".sql") && !PG18_TIMESCALEDB_MIGRATIONS.has(name);

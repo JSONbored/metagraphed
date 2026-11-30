@@ -32,7 +32,14 @@ BEGIN
 END $$;
 
 DROP VIEW chain.extrinsic_rows, chain.chain_event_rows, chain.account_event_rows;
-DROP TABLE chain.extrinsics, chain.events, chain.account_events CASCADE;
+DO $$
+DECLARE
+  family text;
+BEGIN
+  FOREACH family IN ARRAY ARRAY['extrinsics', 'events', 'account_events'] LOOP
+    EXECUTE format('DROP TABLE %I.%I CASCADE', 'chain', family);
+  END LOOP;
+END $$;
 DELETE FROM chain.coverage;
 
 -- "Now" in the hypertables' unit: the newest block the chain core holds on
