@@ -80,6 +80,8 @@ const BLOOM_BYTES = 1024 * 1024;
 const MANIFEST_BYTES = 1024 * 1024;
 const PAGE_INDEX_BYTES = 1024 * 1024;
 const SHARD_BYTES = 8 * 1024 * 1024;
+/** Row groups a selector's stream reads ahead of the one it yields. */
+const READ_AHEAD = 8;
 const CACHED_OBJECTS = 1024;
 
 /** Group manifests, Bloom objects, postings manifests and page indexes never
@@ -258,10 +260,9 @@ async function* partitionRows(
   } else {
     groups = (await shardEntry(bucket, postings, key))?.groups ?? [];
   }
-  for (let at = groups.length - 1; at >= 0; at--) {
-    const part =
-      postings.parts[Math.floor(groups[at] / POSTING_GROUPS_PER_PART)];
-    const start = (groups[at] % POSTING_GROUPS_PER_PART) * POSTING_GROUP_ROWS;
+  const read = async (group: number) => {
+    const part = postings.parts[Math.floor(group / POSTING_GROUPS_PER_PART)];
+    const start = (group % POSTING_GROUPS_PER_PART) * POSTING_GROUP_ROWS;
     if (!part || start >= part.rows)
       throw new Error("Archive account posting names no row group");
     const end = Math.min(part.rows, start + POSTING_GROUP_ROWS);
@@ -274,6 +275,25 @@ async function* partitionRows(
       [...ACCOUNT_EVENTS_COLUMNS],
       budget,
     );
+    return { part, start, rows };
+  };
+  // The next READ_AHEAD row groups are in flight while one is consumed: a
+  // range read is latency-bound, and one at a time spent seconds on a page.
+  // Each is marked handled when it starts, so one a page no longer needs
+  // cannot surface as an unhandled rejection.
+  const pending: ReturnType<typeof read>[] = [];
+  let next = groups.length - 1;
+  const fill = () => {
+    while (pending.length < READ_AHEAD && next >= 0) {
+      const reading = read(groups[next--]);
+      reading.catch(() => {});
+      pending.push(reading);
+    }
+  };
+  fill();
+  while (pending.length) {
+    const { part, start, rows } = await pending.shift()!;
+    fill();
     for (let i = rows.length - 1; i >= 0; i--) {
       const raw: Record<string, unknown> = { ...rows[i] };
       for (const column of NUMERIC)
@@ -380,6 +400,7 @@ async function planArchiveRead(
   network: ChainNetworkId,
   aggregate: boolean,
   pageSize?: number,
+  partial = false,
 ): Promise<ArchiveRead | undefined> {
   const index = await accountIndex(bucket, network);
   if (!index) return undefined;
@@ -398,7 +419,7 @@ async function planArchiveRead(
     Math.min(...selectors.map((s) => s.blockStart ?? floor)),
   );
   const whole = run[run.length - 1].firstBlock <= requestedStart;
-  if (aggregate && !whole) return undefined;
+  if (aggregate && !whole && !partial) return undefined;
   const tail = await loadChainCoreAccountTail(
     env,
     selectors,
@@ -498,16 +519,18 @@ export async function loadArchiveAccountFeed<T>(
 }
 
 /**
- * An account's lifetime groups (the account summary) from the postings'
- * per-kind totals and the chain core's rows above them, reading no rows of
- * the archive. Undefined unless the selectors are one account's hotkey
- * and/or coldkey sides with no bounds and the run reaches genesis.
+ * An account's groups (the account summary) from the postings' per-kind
+ * totals and the chain core's rows above them, reading no rows of the
+ * archive. Undefined unless the selectors are one account's hotkey and/or
+ * coldkey sides with no bounds; and, unless `partial`, unless the run reaches
+ * genesis. `whole` says whether they are the account's lifetime.
  */
 export async function loadArchiveAccountGroups(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId,
-): Promise<AccountFeedGroup[] | undefined> {
+  partial = false,
+): Promise<{ groups: AccountFeedGroup[]; whole: boolean } | undefined> {
   const bucket = (env as { METAGRAPH_ARCHIVE?: Bucket } | null | undefined)
     ?.METAGRAPH_ARCHIVE;
   const account = selectors[0]?.account;
@@ -533,8 +556,16 @@ export async function loadArchiveAccountGroups(
   )
     return undefined;
   try {
-    const plan = await planArchiveRead(env, bucket, selectors, network, true);
-    if (!plan?.whole) return undefined;
+    const plan = await planArchiveRead(
+      env,
+      bucket,
+      selectors,
+      network,
+      true,
+      undefined,
+      partial,
+    );
+    if (!plan || (!plan.whole && !partial)) return undefined;
     const side = sides.size === 2 ? "a" : sides.has("hotkey") ? "h" : "c";
     const key = postingKey(side, account);
     const groups = new Map<string, AccountFeedGroup>();
@@ -604,7 +635,7 @@ export async function loadArchiveAccountGroups(
         row.amount_tao,
         row.alpha_amount,
       );
-    return [...groups.values()];
+    return { groups: [...groups.values()], whole: plan.whole };
   } catch (error) {
     return declined(error);
   }

@@ -74,7 +74,7 @@ export async function loadIndexedAccountFeedGroups(
   // An account's lifetime groups come from the archive's postings totals
   // (ADR 0032) when they reach genesis; every other fold reads rows.
   const totals = await loadArchiveAccountGroups(env, selectors, network);
-  if (totals) return totals;
+  if (totals) return totals.groups;
   return requireRetainedHistoryAnswer(
     env,
     loadSelectedAccountFeed(
@@ -85,6 +85,18 @@ export async function loadIndexedAccountFeedGroups(
       foldAccountFeedGroups,
     ),
   );
+}
+
+/** An account's groups over the archive's indexed window and the chain core
+ * above it, when its lifetime is not indexed whole yet: what the account
+ * summary answers, labelled as a window, until the archive reaches genesis. */
+export async function loadIndexedAccountWindowGroups(
+  env: unknown,
+  selectors: readonly AccountFeedSelector[],
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<AccountFeedGroup[] | undefined> {
+  return (await loadArchiveAccountGroups(env, selectors, network, true))
+    ?.groups;
 }
 
 /** Stream one complete qualified selection into a bounded route aggregate. */
