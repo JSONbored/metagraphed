@@ -172,7 +172,8 @@ LEFT JOIN chain.accounts c ON c.account = e.coldkey;
 -- chunk is compressed and then rewritten by rows that are still arriving: a
 -- stock time-based policy would compress the chunk the backfill is filling.
 -- Scheduled by the deployment's superuser as a TimescaleDB job (a job runs as
--- the role that adds it, and the schema owner cannot log in).
+-- the role that adds it, and the schema owner cannot log in). One run is one
+-- transaction: it runs every ten minutes, so it finds a chunk or two at most.
 CREATE PROCEDURE chain.compress_covered_chunks(job_id integer, config jsonb)
 LANGUAGE plpgsql
 SET search_path = pg_catalog, chain, public
@@ -191,7 +192,6 @@ BEGIN
     ORDER BY c.range_start_integer DESC
   LOOP
     PERFORM compress_chunk(format('%I.%I', part.chunk_schema, part.chunk_name)::regclass, true);
-    COMMIT;
   END LOOP;
 END $$;
 
