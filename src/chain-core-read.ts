@@ -180,6 +180,13 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
     `SELECT ${columns} FROM chain.chain_event_rows WHERE ` +
     ["network_id = ?", ...where].join(" AND ") +
     " ORDER BY block_number DESC, event_index DESC LIMIT ?",
+  /** (network, first, last): the pallet.method distribution over a block window, busiest first. Grouped on the base
+   * table's event kind before the join, so the aggregate counts one integer a row instead of rendering each through
+   * chain_event_rows. */
+  chainEventStats:
+    "SELECT k.pallet, k.name AS method, s.count FROM (SELECT kind, COUNT(*)::integer AS count FROM chain.events " +
+    "WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY kind) s " +
+    "JOIN chain.event_kinds k ON k.kind = s.kind ORDER BY s.count DESC, k.pallet, k.name",
   /** (network, height). */
   blockChainEvents: (columns: string) =>
     `SELECT ${columns} FROM chain.chain_event_rows ` +

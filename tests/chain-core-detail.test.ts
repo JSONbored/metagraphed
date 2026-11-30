@@ -14,6 +14,7 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   loadChainEventsHeadHotTier,
+  loadChainEventsStatsHotTier,
   loadExtrinsicHotTier,
   loadExtrinsicsHeadHotTier,
 } from "../src/chain-detail-hot-tier.ts";
@@ -309,6 +310,31 @@ test("chain events page across blocks and filter by pallet and method", async ()
   });
   assert.deepEqual(blocks(staked), [BASE + 2, BASE]);
   assert.equal(staked?.[0]?.phase, "ApplyExtrinsic");
+});
+
+test("the chain-activity aggregate counts the newest window's events by pallet and method", async () => {
+  const all = await loadChainEventsStatsHotTier(env, 4);
+  assert.deepEqual(all, {
+    first: BASE,
+    last: BASE + 3,
+    groups: [
+      { pallet: "Balances", method: "Withdraw", count: 4 },
+      { pallet: "System", method: "ExtrinsicSuccess", count: 4 },
+      { pallet: "SubtensorModule", method: "StakeAdded", count: 2 },
+      { pallet: "System", method: "ExtrinsicFailed", count: 2 },
+    ],
+  });
+  // The window ends at the core's head, not at a fixed block.
+  const newest = await loadChainEventsStatsHotTier(env, 1);
+  assert.deepEqual(newest?.groups, [
+    { pallet: "Balances", method: "Withdraw", count: 1 },
+    { pallet: "System", method: "ExtrinsicFailed", count: 1 },
+    { pallet: "System", method: "ExtrinsicSuccess", count: 1 },
+  ]);
+  // A window reaching below the core's floor declines, so the caller asks the
+  // lakehouse for the older blocks instead of under-counting.
+  assert.equal(await loadChainEventsStatsHotTier(env, 5), null);
+  assert.equal(await loadChainEventsStatsHotTier(env, 0), null);
 });
 
 test("one block's extrinsics, events and chain events read in order", async () => {
