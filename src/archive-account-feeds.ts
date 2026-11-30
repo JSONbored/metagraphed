@@ -81,9 +81,9 @@ const MANIFEST_BYTES = 1024 * 1024;
 const PAGE_INDEX_BYTES = 1024 * 1024;
 const SHARD_BYTES = 8 * 1024 * 1024;
 /** Row groups a selector's stream reads ahead of the one it yields. */
-const READ_AHEAD = 8;
+const READ_AHEAD = 16;
 /** Candidate partitions whose postings a stream reads ahead. */
-const PARTITIONS_AHEAD = 4;
+const PARTITIONS_AHEAD = 8;
 /** Shards a lifetime fold reads at once. */
 const TOTALS_AT_ONCE = 16;
 const CACHED_OBJECTS = 1024;
@@ -312,19 +312,23 @@ async function partitionGroups(
   return (await shardEntry(bucket, postings, key))?.groups ?? [];
 }
 
-/** One selector's rows in one partition, newest first: the row groups its
- * token names, read through their parts' page indexes. Returns early, with `ended` set, at the first row below
- * the selector's block or time window. */
-async function* partitionRows(
+/** One selector's rows, newest first, from the row groups `items` names in
+ * order, each with its partition's postings: READ_AHEAD of them in flight
+ * across partition boundaries, so a walk through many sparse partitions is
+ * one pipeline rather than a round trip each. Returns early, with `ended`
+ * set, at the first row below the selector's block or time window. */
+async function* rowGroupRows(
   bucket: Bucket,
   source: ParquetRangeSource,
   budget: ParquetReadBudget,
-  postings: ArchiveAccountPostings,
-  groups: readonly number[],
+  items: () => Promise<{
+    postings: ArchiveAccountPostings;
+    group: number;
+  } | null>,
   selector: AccountFeedSelector,
   window: { ended: boolean },
 ): AsyncGenerator<IndexedAccountFeedEntry> {
-  const read = async (group: number) => {
+  const read = async (postings: ArchiveAccountPostings, group: number) => {
     const part = postings.parts[Math.floor(group / POSTING_GROUPS_PER_PART)];
     const start = (group % POSTING_GROUPS_PER_PART) * POSTING_GROUP_ROWS;
     if (!part || start >= part.rows)
@@ -339,25 +343,28 @@ async function* partitionRows(
       [...ACCOUNT_EVENTS_COLUMNS],
       budget,
     );
-    return { part, start, rows };
+    return { postings, part, start, rows };
   };
-  // The next READ_AHEAD row groups are in flight while one is consumed: a
-  // range read is latency-bound, and one at a time spent seconds on a page.
-  // Each is marked handled when it starts, so one a page no longer needs
-  // cannot surface as an unhandled rejection.
+  // Each read is marked handled when it starts, so one a page no longer
+  // needs cannot surface as an unhandled rejection.
   const pending: ReturnType<typeof read>[] = [];
-  let next = groups.length - 1;
-  const fill = () => {
-    while (pending.length < READ_AHEAD && next >= 0) {
-      const reading = read(groups[next--]);
+  let drained = false;
+  const fill = async () => {
+    while (!drained && pending.length < READ_AHEAD) {
+      const item = await items();
+      if (!item) {
+        drained = true;
+        return;
+      }
+      const reading = read(item.postings, item.group);
       reading.catch(() => {});
       pending.push(reading);
     }
   };
-  fill();
+  await fill();
   while (pending.length) {
-    const { part, start, rows } = await pending.shift()!;
-    fill();
+    const { postings, part, start, rows } = await pending.shift()!;
+    await fill();
     for (let i = rows.length - 1; i >= 0; i--) {
       const raw: Record<string, unknown> = { ...rows[i] };
       for (const column of NUMERIC)
@@ -568,21 +575,22 @@ export async function loadArchiveAccountFeed<T>(
             pending.push(prepare(queue[next++]));
         };
         fill();
-        while (pending.length) {
-          const { postings, groups } = await pending.shift()!;
-          fill();
-          yield* partitionRows(
-            bucket,
-            source,
-            budget,
-            postings,
-            groups,
-            selector,
-            window,
-          );
-          if (window.ended) return;
-        }
-        exhausted += 1;
+        // The row groups of every candidate, newest first, one partition
+        // after another.
+        let current: Awaited<ReturnType<typeof prepare>> | null = null;
+        let at = -1;
+        const items = async () => {
+          while (!current || at < 0) {
+            const prepared = pending.shift();
+            if (!prepared) return null;
+            current = await prepared;
+            fill();
+            at = current.groups.length - 1;
+          }
+          return { postings: current.postings, group: current.groups[at--] };
+        };
+        yield* rowGroupRows(bucket, source, budget, items, selector, window);
+        if (!window.ended) exhausted += 1;
       })(),
   );
   const { tail } = plan;
