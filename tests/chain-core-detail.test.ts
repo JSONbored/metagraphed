@@ -337,6 +337,53 @@ test("the chain-activity aggregate counts the newest window's events by pallet a
   assert.equal(await loadChainEventsStatsHotTier(env, 0), null);
 });
 
+test("the chain-activity aggregate declines a read it cannot trust", async () => {
+  const views = env.NATIVE_CHAIN_READ_STORE as {
+    store: { query: (text: string, values?: unknown[]) => Promise<unknown[]> };
+  };
+  const answering = (stats: () => Promise<unknown[]>) => ({
+    NATIVE_CHAIN_READ_STORE: {
+      ...views,
+      store: {
+        query: (text: string, values: unknown[] = []) =>
+          text.includes("GROUP BY kind")
+            ? stats()
+            : views.store.query(text, values),
+      },
+    },
+  });
+  // A count that is not a count is no measurement.
+  assert.equal(
+    await loadChainEventsStatsHotTier(
+      answering(async () => [
+        { pallet: "System", method: "Remarked", count: -1 },
+      ]),
+      4,
+    ),
+    null,
+  );
+  // A failed read declines like the feed's does.
+  assert.equal(
+    await loadChainEventsStatsHotTier(
+      answering(async () => {
+        throw new Error("statement timeout");
+      }),
+      4,
+    ),
+    null,
+  );
+  // An unnamed kind keeps its count with null names.
+  assert.deepEqual(
+    (
+      await loadChainEventsStatsHotTier(
+        answering(async () => [{ pallet: null, method: null, count: 2 }]),
+        4,
+      )
+    )?.groups,
+    [{ pallet: null, method: null, count: 2 }],
+  );
+});
+
 test("one block's extrinsics, events and chain events read in order", async () => {
   const extrinsics = await loadBlockExtrinsicsHotTier(
     env,
