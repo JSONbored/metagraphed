@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, afterEach, afterAll, test, vi } from "vitest";
 import {
   createNativeChainFirehose,
+  retiredLine,
   type NativeChainOptions,
   type NativeChainSocket,
 } from "../src/native-chain-firehose.ts";
@@ -946,4 +947,16 @@ test("a source read error already queued when a caller aborts does not error its
   assert.equal((await pending).done, true);
   await Promise.resolve();
   assert.equal(service.state, "ready");
+});
+
+test("a retired chain owner logs its reason's class, code and frames, never its message", () => {
+  const error = Object.assign(new Error("secret dsn postgres://u:p@h/db"), {
+    code: "57P01",
+  });
+  const line = JSON.parse(retiredLine(error));
+  assert.equal(line.event, "native-chain-retired");
+  assert.equal(line.type, "Error");
+  assert.equal(line.code, "57P01");
+  assert.ok(Array.isArray(line.at) && line.at.length > 0);
+  assert.ok(!JSON.stringify(line).includes("postgres://"));
 });
