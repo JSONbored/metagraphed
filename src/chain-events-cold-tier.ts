@@ -360,6 +360,19 @@ export async function loadChainEventsStatsColdTier(
   /** Which chain's lakehouse namespace to read (#8700). */
   network?: ChainNetworkId,
 ): Promise<ChainEventsStats | null> {
+  return (
+    (await loadChainEventsStatsAnswer(env, blocks, network))?.stats ?? null
+  );
+}
+
+/** The same distribution, with the tier that answered it: the chain core
+ * (`hot`) for a window it holds whole, else the lakehouse (`cold`), so a
+ * response can name its source truthfully. */
+export async function loadChainEventsStatsAnswer(
+  env: HistoryReadEnv | null | undefined,
+  blocks?: unknown,
+  network?: ChainNetworkId,
+): Promise<{ stats: ChainEventsStats; tier: "hot" | "cold" } | null> {
   const requested = blocks == null ? null : safeBlockNumber(blocks);
   if (blocks != null && requested === null) return null;
   const window =
@@ -376,9 +389,12 @@ export async function loadChainEventsStatsColdTier(
     const hot = await loadChainEventsStatsHotTier(env, window);
     if (hot) {
       return {
-        window_blocks: window,
-        groups: hot.groups.length,
-        activity: hot.groups.map((group) => ({ ...group })),
+        stats: {
+          window_blocks: window,
+          groups: hot.groups.length,
+          activity: hot.groups.map((group) => ({ ...group })),
+        },
+        tier: "hot",
       };
     }
   }
@@ -396,7 +412,10 @@ export async function loadChainEventsStatsColdTier(
   );
   if (indexed == null) return null;
   const rows = indexed;
-  return { window_blocks: window, groups: rows.length, activity: rows };
+  return {
+    stats: { window_blocks: window, groups: rows.length, activity: rows },
+    tier: "cold",
+  };
 }
 
 /** A complete native absence proof permits a truthful empty lease history.

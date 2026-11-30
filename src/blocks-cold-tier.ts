@@ -41,6 +41,7 @@
 import {
   CHAIN_CORE_BLOCK_BY_HASH,
   CHAIN_CORE_BLOCK_BY_HEIGHT,
+  CHAIN_CORE_BLOCK_NEIGHBOURS,
   chainCoreBlockFeedSql,
   chainCoreNetwork,
   chainViewsStore,
@@ -62,7 +63,10 @@ import {
 } from "./block-feed-cursor.ts";
 import { readStore, recordOrNull } from "./read-store.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
-import { blocksSeamFloor, resolveReadBlocksSeam } from "./blocks-seam.ts";
+import {
+  resolveArchiveBlocksSeam,
+  resolveReadBlocksSeam,
+} from "./blocks-seam.ts";
 export {
   DEFAULT_BLOCKS_SEAM,
   blocksSeamFloor,
@@ -323,13 +327,17 @@ export async function loadBlockFeedColdTier(
     return buildBlockFeed([], { limit, offset, nextCursor: null });
   }
 
-  // A verified historical ceiling cannot intersect the hot store. As with
-  // point lookups, the stable floor also makes a watermark read redundant.
-  const floor = blocksSeamFloor(env);
-  const seam =
-    network === DEFAULT_CHAIN_NETWORK && hi !== null && hi <= floor
-      ? floor
-      : await resolveReadBlocksSeam(env, {}, network);
+  // One seam for the whole page, bounded by the range's own top: a range
+  // inside the configured floor asks only the chain core's floor, never the
+  // watermark (src/blocks-seam.ts). A filter the store leg cannot answer (the
+  // chain core holds no author) keeps the archive's own seam: the blocks
+  // above the core's floor that the archive holds are still its to answer.
+  const storeAnswers =
+    storeCanServe(query) ||
+    (chainViewsStore(env) !== null && query.author == null);
+  const seam = storeAnswers
+    ? await resolveReadBlocksSeam(env, {}, network, hi)
+    : await resolveArchiveBlocksSeam(env, {}, network, hi);
   // Cursor pages never carry an offset (the cursor already narrows past prior
   // pages), mirroring data-api. Both legs are asked for the full window and
   // the slice happens once, after they are concatenated, because the rows an
@@ -341,16 +349,27 @@ export async function loadBlockFeedColdTier(
   // consulting it for another chain would splice mainnet blocks into that
   // chain's feed -- indistinguishable from real ones, since both are just
   // heights and hashes.
-  const head =
-    network === DEFAULT_CHAIN_NETWORK &&
-    (hi === null || hi > seam) &&
-    (storeCanServe(query) ||
-      (chainViewsStore(env) !== null && query.author == null))
-      ? ((await storeHeadRows(env, query, cursor, seam, want)) ?? [])
+  const mainnet = network === DEFAULT_CHAIN_NETWORK;
+  const stored =
+    mainnet && (hi === null || hi > seam) && storeAnswers
+      ? await storeHeadRows(env, query, cursor, seam, want)
       : [];
 
-  let rows = head;
-  if (rows.length < want) {
+  let rows = stored ?? [];
+  // A store leg that failed leaves the lake its own seam: the blocks above
+  // the core's floor it holds are still its to serve, rather than a page
+  // that stops at the floor.
+  const lakeSeam =
+    mainnet && stored === null
+      ? await resolveArchiveBlocksSeam(env, {}, network, hi)
+      : seam;
+  // The lake leg holds nothing for a range starting above its seam, nor
+  // anything at all under a seam below 0 (a chain core holding every block
+  // from genesis). With the store leg failed too, nothing answered: decline.
+  const lakeHolds =
+    !mainnet || (lakeSeam >= 0 && (lo === null || lo <= lakeSeam));
+  if (stored === null && !lakeHolds) return null;
+  if (rows.length < want && lakeHolds) {
     // Continue strictly BELOW whatever the head leg returned so a block cannot
     // appear twice. With head rows, the continuation is the last row's OWN
     // cursor token -- the exact mechanism a client would use, already tighter
@@ -377,7 +396,7 @@ export async function loadBlockFeedColdTier(
           network !== DEFAULT_CHAIN_NETWORK ||
           (lastHead && cursor?.mode === "observed")
             ? null
-            : seam + 1,
+            : lakeSeam + 1,
       },
       network,
     );
@@ -406,33 +425,10 @@ export async function loadBlockColdTier(
   const asHash = asNumber === null ? safeHexLiteral(ref) : null;
   if (asNumber === null && asHash === null) return null;
 
-  // The configured floor is an already-verified contiguous lakehouse range,
-  // not a speculative cache hint. A height inside it cannot be routed to the
-  // hot store by a newer watermark, so do not put the watermark's R2 read in
-  // front of the historical direct-link path merely to rediscover that fact.
-  // Hashes have always tried the hot store first and then the lakehouse, with
-  // no seam-based source decision at all. They likewise have no use for the
-  // watermark. Only a mainnet number above this stable floor needs the moving
-  // seam to determine whether the decoder has since extended lakehouse cover.
-  const floor = blocksSeamFloor(env);
-  const needsResolvedSeam =
-    network === DEFAULT_CHAIN_NETWORK && asNumber !== null && asNumber > floor;
-  if (asNumber !== null && !needsResolvedSeam) {
-    return loadBlockWithEconomicsFromR2Sql(env, ref, network);
-  }
-  const seam = needsResolvedSeam
-    ? await resolveReadBlocksSeam(env, {}, network)
-    : floor;
-
-  // Mainnet-only, for the same reason the feed's head leg is.
-  const db =
-    network === DEFAULT_CHAIN_NETWORK
-      ? readStore(env, BLOCKS_SEAM_TABLES)
-      : undefined;
-  // "Above the seam" means "too new for the lakehouse, so D1 is the only
-  // source" — a statement that is only true on mainnet, because only mainnet
-  // HAS a store tier. Off mainnet the lakehouse is the sole source at every
-  // height, so nothing is ever above the seam.
+  // "Above the seam" means "the chain core or the hot store owns it, not the
+  // lakehouse" -- a statement that is only true on mainnet, because only
+  // mainnet HAS a store tier. Off mainnet the lakehouse is the sole source at
+  // every height, so nothing is ever above the seam.
   //
   // Guarding on the network rather than on the seam VALUE, because the value
   // is 0 there (see resolveBlocksSeam) and `n > 0` is true for every real
@@ -440,9 +436,26 @@ export async function loadBlockColdTier(
   // the `if (aboveSeam)` below, without ever reaching the lakehouse that had
   // it. The feed did not share the bug: it uses the seam as a ceiling, not as
   // a source switch, so the same 0 meant the right thing there.
+  //
+  // The seam is bounded by the height itself. The configured floor used to
+  // send every height inside it straight to the lakehouse, chain core or not:
+  // block 9,450,123 took 6.4 s and 59 archive reads while the core held it
+  // (measured 2026-11-30). Now a height inside the floor asks the core's
+  // floor alone -- still no watermark read -- and one above it the full
+  // seam. Hashes have no seam decision at all: the hot store first, then the
+  // lakehouse.
+  const mainnet = network === DEFAULT_CHAIN_NETWORK;
   const aboveSeam =
-    network === DEFAULT_CHAIN_NETWORK && asNumber !== null && asNumber > seam;
-  const core = network === DEFAULT_CHAIN_NETWORK ? chainViewsStore(env) : null;
+    asNumber !== null &&
+    mainnet &&
+    asNumber > (await resolveReadBlocksSeam(env, {}, network, asNumber));
+  if (asNumber !== null && !aboveSeam) {
+    return loadBlockWithEconomicsFromR2Sql(env, ref, network);
+  }
+
+  // Mainnet-only, for the same reason the feed's head leg is.
+  const db = mainnet ? readStore(env, BLOCKS_SEAM_TABLES) : undefined;
+  const core = mainnet ? chainViewsStore(env) : null;
   if (
     core &&
     (aboveSeam || (asHash !== null && /^0x[0-9a-f]{64}$/.test(asHash)))
@@ -463,9 +476,26 @@ export async function loadBlockColdTier(
             ],
       );
       const row = rows[0];
-      if (row) return buildBlock(recordOrNull(row), ref);
+      if (row)
+        return buildBlock(
+          recordOrNull(row),
+          ref,
+          await coreNeighbours(core, network, row.block_number),
+        );
     } catch {
-      if (aboveSeam) return declineBlock(ref);
+      // A failed read is no evidence of absence. A height the archive's own
+      // seam covers is still its to answer; any other declines.
+      if (aboveSeam) {
+        const archived = await resolveArchiveBlocksSeam(
+          env,
+          {},
+          network,
+          asNumber,
+        );
+        return asNumber! <= archived
+          ? loadBlockWithEconomicsFromR2Sql(env, ref, network)
+          : declineBlock(ref);
+      }
     }
     if (aboveSeam) return buildBlock(undefined, ref);
   }
@@ -492,4 +522,32 @@ export async function loadBlockColdTier(
   // reason to scan the lakehouse for a block it cannot contain.
   if (aboveSeam) return buildBlock(undefined, ref);
   return loadBlockWithEconomicsFromR2Sql(env, ref, network);
+}
+
+/** The heights either side of `height` the chain core holds, for the block
+ * page's navigation, as the archive derives them from the heights it holds.
+ * A failed read leaves them unknown rather than failing the block. */
+async function coreNeighbours(
+  core: ChainViewsStore,
+  network: ChainNetworkId,
+  height: unknown,
+): Promise<{ prev?: number; next?: number }> {
+  const n = safeBlockNumber(height);
+  if (n === null) return {};
+  try {
+    const held = new Set(
+      (
+        await core.query<{ block_number: unknown }>(
+          CHAIN_CORE_BLOCK_NEIGHBOURS,
+          [chainCoreNetwork(network), n - 1, n + 1],
+        )
+      ).map((row) => safeBlockNumber(row.block_number)),
+    );
+    return {
+      ...(held.has(n - 1) ? { prev: n - 1 } : {}),
+      ...(held.has(n + 1) ? { next: n + 1 } : {}),
+    };
+  } catch {
+    return {};
+  }
 }

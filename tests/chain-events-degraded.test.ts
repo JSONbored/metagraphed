@@ -348,6 +348,39 @@ describe("coldTierChainEventsPayload", () => {
     assert.ok(payload, "stats must be covered, not fall through to null");
     assert.equal(payload.window_blocks, 500);
     assert.equal(payload.groups, 0);
+    assert.equal(answer.source, "lakehouse-cold-tier");
+  });
+
+  test("the stats aggregate the chain core answers says so", async () => {
+    // #13360 moved the recent window onto the chain core; its answer was
+    // still labelled as the lakehouse's.
+    const env = mockEnv({
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string) =>
+            text.includes("chain.coverage")
+              ? [{ floor: "9000000", head: "9600000", observed: null }]
+              : [{ pallet: "System", method: "ExtrinsicSuccess", count: "7" }],
+        },
+      },
+    }) as unknown as Env;
+    const answer = (await coldTierChainEventsPayload(
+      env,
+      new URL("https://api.metagraph.sh/api/v1/chain-events/stats?blocks=500"),
+    ))!;
+    assert.equal(answer.source, "chain-detail-hot-tier");
+    assert.deepEqual((answer.data as Row).activity, [
+      { pallet: "System", method: "ExtrinsicSuccess", count: 7 },
+    ]);
+    // An unreadable window answers nothing, under any label.
+    assert.equal(
+      await coldTierChainEventsPayload(
+        env,
+        new URL("https://api.metagraph.sh/api/v1/chain-events/stats?blocks=x"),
+      ),
+      null,
+    );
   });
 
   test("lease history answers a verified empty instead of claiming unavailable", async () => {

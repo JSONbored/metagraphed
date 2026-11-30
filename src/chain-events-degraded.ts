@@ -56,7 +56,7 @@ import { answerSubnetOwnershipHistory } from "./subnet-ownership-answer.ts";
 import {
   type ChainEventsQuery,
   loadChainEventsColdTier,
-  loadChainEventsStatsColdTier,
+  loadChainEventsStatsAnswer,
   loadSubnetLeaseHistoryColdTier,
 } from "./chain-events-cold-tier.ts";
 
@@ -289,8 +289,11 @@ export function parseCachedColdTierAnswer(
   return parsed.success ? (parsed.data as ColdTierAnswer) : null;
 }
 
-/** Every branch below except conviction reads the lakehouse. */
+/** Every branch below except conviction and the chain core's stats reads the
+ * lakehouse. */
 const LAKEHOUSE_TIER = "lakehouse-cold-tier";
+/** The chain core, where the stats aggregate's window lies inside it. */
+const CHAIN_CORE_TIER = "chain-detail-hot-tier";
 /** Conviction reads chain storage at request time -- no captured tier exists. */
 const LIVE_CHAIN_TIER = "live-chain-storage";
 
@@ -357,13 +360,18 @@ export async function coldTierChainEventsPayload(
       : null;
   }
   if (url.pathname === "/api/v1/chain-events/stats") {
-    return lake(
-      (await loadChainEventsStatsColdTier(
-        env,
-        url.searchParams.get("blocks"),
-        network,
-      )) as Row | null,
+    // The chain core answers the recent window it holds whole (#13360); the
+    // label says which tier did, as the block route's hot answers do.
+    const stats = await loadChainEventsStatsAnswer(
+      env,
+      url.searchParams.get("blocks"),
+      network,
     );
+    if (!stats) return null;
+    return {
+      data: { ...stats.stats },
+      source: stats.tier === "hot" ? CHAIN_CORE_TIER : LAKEHOUSE_TIER,
+    };
   }
   const conviction = SUBNET_CONVICTION.exec(url.pathname);
   if (conviction) {

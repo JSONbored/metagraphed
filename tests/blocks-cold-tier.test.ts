@@ -342,6 +342,93 @@ describe("retained publication bounds block routing", () => {
       );
   });
 
+  test("a read routes every block the chain core holds whole to it, even where the retained copy answers", async () => {
+    // Measured 2026-11-30: block 9,450,123 went to the archive (6.4 s, 59
+    // reads) while the chain core held it whole from ~9,380,000.
+    const core = (floor: number | null | Error) => ({
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string) => {
+            assert.equal(text, CHAIN_CORE_DETAIL.coverage);
+            if (floor instanceof Error) throw floor;
+            return floor === null
+              ? []
+              : [{ floor: String(floor), head: "9602400", observed: null }];
+          },
+        },
+      },
+    });
+    const answering = {
+      ...archive({ decoded_through: SEAM + 4_000 }),
+      ...retained(SEAM + 4_000),
+    };
+    // Below the archive's seam, the core's floor wins; above it, the seam
+    // stands: the archive still answers what the core does not hold.
+    assert.equal(
+      await resolveReadBlocksSeam({ ...answering, ...core(SEAM + 1_000) }),
+      SEAM + 999,
+    );
+    assert.equal(
+      await resolveReadBlocksSeam({ ...answering, ...core(SEAM + 9_000) }),
+      SEAM + 4_000,
+    );
+    // A core holding every block from genesis leaves the archive nothing.
+    assert.equal(await resolveReadBlocksSeam({ ...answering, ...core(0) }), -1);
+    // A core whose head is unknown, or below the archive's seam, holds none
+    // of the blocks between: the archive's seam stands.
+    for (const head of [null, String(SEAM + 3_999)])
+      assert.equal(
+        await resolveReadBlocksSeam({
+          ...answering,
+          NATIVE_CHAIN_READ_STORE: {
+            tables: [],
+            store: {
+              query: async () => [{ floor: String(SEAM + 1_000), head }],
+            },
+          },
+        }),
+        SEAM + 4_000,
+      );
+    // No whole window, or an unreadable one: the archive's seam stands.
+    for (const floor of [null, new Error("pool")])
+      assert.equal(
+        await resolveReadBlocksSeam({ ...answering, ...core(floor) }),
+        SEAM + 4_000,
+      );
+  });
+
+  test("a read bounded inside the configured floor asks only the chain core's floor", async () => {
+    const reads: string[] = [];
+    const floor = (value: number | null) => ({
+      ...archive({ decoded_through: SEAM + 4_000 }, reads),
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async () =>
+            value === null
+              ? []
+              : [{ floor: String(value), head: "9602400", observed: null }],
+        },
+      },
+    });
+    assert.equal(
+      await resolveReadBlocksSeam(floor(SEAM - 100), {}, "mainnet", SEAM - 5),
+      SEAM - 101,
+    );
+    assert.equal(
+      await resolveReadBlocksSeam(floor(null), {}, "mainnet", SEAM),
+      SEAM,
+    );
+    assert.equal(reads.length, 0, "no watermark read inside the floor");
+    // Above the configured floor the full seam is resolved.
+    assert.equal(
+      await resolveReadBlocksSeam(floor(null), {}, "mainnet", SEAM + 1),
+      SEAM + 4_000,
+    );
+    assert.equal(reads.length, 1);
+  });
+
   test("an answering retained copy, and any other failure, pass through untouched", async () => {
     const env = {
       ...archive({ decoded_through: SEAM + 1 }),
