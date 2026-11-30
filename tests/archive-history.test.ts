@@ -857,11 +857,12 @@ describe("the archive's account index", () => {
     const identity = createHash("sha256")
       .update("archive:mainnet:account_events:0-7")
       .digest("hex");
-    // Row 0's lines alone: more entries than rows, so only the ordinals show
-    // the other seven rows are missing.
-    const row = blocks(0, 0)[0].rows.account_events[0];
-    const lines = accountFeedLines(row, identity, 0);
-    assert.ok(lines.length >= rows);
+    // Blocks 0 and 1 alone: more entries than rows, so only the ordinals
+    // show that the other rows are missing.
+    const lines = blocks(0, 1)
+      .flatMap((block) => block.rows.account_events)
+      .flatMap((row, ordinal) => accountFeedLines(row, identity, ordinal));
+    assert.ok(lines.length >= rows && rows > 4);
     await mkdir(join(state, "feed-0"));
     for (const line of lines)
       await writeFile(
