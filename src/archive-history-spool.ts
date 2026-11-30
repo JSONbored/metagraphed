@@ -79,6 +79,7 @@ import {
 } from "./history-generation.ts";
 import { HistoryFileSchema } from "../schemas-src/artifacts/history-generation.ts";
 import {
+  ArchiveFeedCutSchema,
   ArchiveFeedSealSchema,
   ArchivePendingSchema,
   ArchiveSavedPartitionSchema,
@@ -510,6 +511,31 @@ export class ArchiveSpool {
         join(dir, `${bucket}.gz`),
         await gzip(lines.join("\n") + "\n", { level: 1 }),
       );
+    // The rows this cut holds, after its lines: a build checks that the cuts
+    // cover the partition's rows before it stages anything.
+    await appendFile(
+      join(dir, "cuts.jsonl"),
+      JSON.stringify([cut.rowStart, cut.rows.length]) + "\n",
+    );
+  }
+
+  /** Whether a spill's recorded cuts hold every one of `rows` rows. */
+  private async spillCovers(dir: string, rows: number): Promise<boolean> {
+    if (rows === 0) return true;
+    const text = await readFile(join(dir, "cuts.jsonl"), "utf8").catch(
+      () => "",
+    );
+    const cuts = text
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => ArchiveFeedCutSchema.parse(JSON.parse(line)))
+      .sort((a, b) => a[0] - b[0]);
+    let next = 0;
+    for (const [start, count] of cuts) {
+      if (start > next) return false;
+      next = Math.max(next, start + count);
+    }
+    return next === rows;
   }
 
   private startFeeds() {
@@ -693,6 +719,19 @@ export class ArchiveSpool {
       "account_events",
     );
     const base = `${generations}${seal.segment.generation}/accounts/v1/`;
+    if (!(await this.spillCovers(dir, seal.rows))) {
+      // Discarded before anything is staged: the backfill rebuilds it.
+      await rm(dir, { recursive: true, force: true });
+      console.error(
+        JSON.stringify({
+          event: "archive-account-feed",
+          ok: false,
+          partition: seal.partition,
+          reason: "the spill's cuts miss rows; rebuilding from its parts",
+        }),
+      );
+      return;
+    }
     const roots: HistoryFeedNode[] = [];
     const filters: PartitionFilters = {};
     // Every row has at least its all-accounts line, so a spill that misses
@@ -733,7 +772,8 @@ export class ArchiveSpool {
     for (let row = 0; whole && row < seal.rows; row++)
       whole = (seen[row >>> 3] & (1 << (row & 7))) !== 0;
     if (!whole) {
-      // Discarded unpublished: the backfill rebuilds it from its parts.
+      // The cuts said whole and the lines did not. Nothing names what was
+      // staged, so the manifest stays unpublished and the backfill rebuilds.
       await rm(dir, { recursive: true, force: true });
       console.error(
         JSON.stringify({

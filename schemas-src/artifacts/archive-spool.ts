@@ -39,6 +39,10 @@ export const ArchiveSavedPartitionSchema = z.strictObject({
   hashBytes: z.partialRecord(table, count),
 });
 
+/** One checkpoint's rows in a partition's account feed spill: its first row
+ * and its row count (ADR 0031). */
+export const ArchiveFeedCutSchema = z.tuple([count, count.positive()]);
+
 /** What a sealed partition's account feed is built from (ADR 0031). */
 export const ArchiveFeedSealSchema = z.strictObject({
   partition: count,

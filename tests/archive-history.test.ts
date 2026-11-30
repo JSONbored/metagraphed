@@ -817,14 +817,17 @@ describe("the archive's account index", () => {
     await upload(at, bucket);
   }
 
+  /** `built` holds every feed object of `live`, byte for byte, and with
+   * `exact` no other. */
   function assertSameFeed(
     built: ReturnType<typeof memoryBucket>,
     live: ReturnType<typeof memoryBucket>,
+    exact = true,
   ) {
     const keys = (bucket: ReturnType<typeof memoryBucket>) =>
       [...bucket.objects.keys()].filter((k) => k.includes("/accounts/")).sort();
     assert.ok(keys(live).length > 3, "the live build published a feed");
-    assert.deepEqual(keys(built), keys(live));
+    if (exact) assert.deepEqual(keys(built), keys(live));
     for (const key of keys(live))
       assert.deepEqual(built.objects.get(key), live.objects.get(key), key);
   }
@@ -841,47 +844,57 @@ describe("the archive's account index", () => {
   test("a spill that misses rows is discarded and rebuilt from the partition's parts", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
     const live = await sealedPartition(join(dir, "live"), true);
-    const at = join(dir, "partial");
-    const bucket = await sealedPartition(at, false);
-    const state = join(at, "state", "mainnet");
-    const pending = JSON.parse(
-      await readFile(join(state, "pending.json"), "utf8"),
-    );
-    const work: {
-      table: string;
-      segment: ArchiveSegment & { rows: number };
-    }[] = pending.work;
-    const { rows, ...segment } = work.find(
-      (w) => w.table === "account_events",
-    )!.segment;
-    const identity = createHash("sha256")
-      .update("archive:mainnet:account_events:0-7")
-      .digest("hex");
-    // Blocks 0 and 1 alone: more entries than rows, so only the ordinals
-    // show that the other rows are missing.
-    const lines = blocks(0, 1)
-      .flatMap((block) => block.rows.account_events)
-      .flatMap((row, ordinal) => accountFeedLines(row, identity, ordinal));
-    assert.ok(lines.length >= rows && rows > 4);
-    await mkdir(join(state, "feed-0"));
-    for (const line of lines)
-      await writeFile(
-        join(state, "feed-0", `${line.slice(0, 2)}.gz`),
-        gzipSync(line + "\n"),
-        { flag: "a" },
+    // With no cuts recorded, the build discards it before staging anything.
+    // With cuts that claim every row, the row ordinals catch it after its
+    // shards are staged: the manifest and index still name only the rebuild.
+    for (const claimed of [false, true]) {
+      const at = join(dir, claimed ? "claimed" : "partial");
+      const bucket = await sealedPartition(at, false);
+      const state = join(at, "state", "mainnet");
+      const pending = JSON.parse(
+        await readFile(join(state, "pending.json"), "utf8"),
       );
-    await writeFile(
-      join(state, "feed-0", "seal.json"),
-      JSON.stringify({
-        partition: 0,
-        segment,
-        sourceSnapshot: "7",
-        rows,
-        sourceIdentity: identity,
-      }),
-    );
-    await backfill(at, bucket);
-    assertSameFeed(bucket, live);
+      const work: {
+        table: string;
+        segment: ArchiveSegment & { rows: number };
+      }[] = pending.work;
+      const { rows, ...segment } = work.find(
+        (w) => w.table === "account_events",
+      )!.segment;
+      const identity = createHash("sha256")
+        .update("archive:mainnet:account_events:0-7")
+        .digest("hex");
+      // Blocks 0 and 1 alone: more entries than rows, so only the ordinals
+      // show that the other rows are missing.
+      const lines = blocks(0, 1)
+        .flatMap((block) => block.rows.account_events)
+        .flatMap((row, ordinal) => accountFeedLines(row, identity, ordinal));
+      assert.ok(lines.length >= rows && rows > 4);
+      await mkdir(join(state, "feed-0"));
+      for (const line of lines)
+        await writeFile(
+          join(state, "feed-0", `${line.slice(0, 2)}.gz`),
+          gzipSync(line + "\n"),
+          { flag: "a" },
+        );
+      await writeFile(
+        join(state, "feed-0", "seal.json"),
+        JSON.stringify({
+          partition: 0,
+          segment,
+          sourceSnapshot: "7",
+          rows,
+          sourceIdentity: identity,
+        }),
+      );
+      if (claimed)
+        await writeFile(
+          join(state, "feed-0", "cuts.jsonl"),
+          JSON.stringify([0, rows]) + "\n",
+        );
+      await backfill(at, bucket);
+      assertSameFeed(bucket, live, !claimed);
+    }
   });
 
   test("a Bloom filter admits every key it holds and few it does not", () => {
