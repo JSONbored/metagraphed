@@ -738,8 +738,7 @@ describe("the archive's account postings", () => {
               const block = row.block_number as number;
               return block > above && block <= through;
             });
-            if (!text.includes("GROUP BY event_kind, netuid"))
-              return held.slice(0, limit);
+            if (!text.includes("GROUP BY")) return held.slice(0, limit);
             // The grouped totals, as PostgreSQL hands them back: the sums
             // as numeric text, the bounds as bigint text.
             const groups = new Map<string, Record<string, unknown>>();
@@ -1048,12 +1047,11 @@ describe("the archive's account postings", () => {
       );
   });
 
-  test("an account's totals cut at the partition the core's floor falls in, or at the archive's top past the core's bound", async () => {
+  test("an account's totals keep the postings through the archive's top, and the core's bounded totals above it", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
     const { bucket, spool } = await indexed(15, [1, 0]);
     await build(spool, bucket);
-    // The core holds 6 to 17 whole, tagged 2.5 TAO: its floor falls in
-    // partition 0 (0 to 7).
+    // The core holds 6 to 17 whole, tagged 2.5 TAO; the archive 0 to 15.
     const core = chainCore(6, 17, 2.5);
     const sides: AccountFeedSelector[] = [
       { side: "hotkey", account: COLDKEY },
@@ -1063,24 +1061,23 @@ describe("the archive's account postings", () => {
       (await loadIndexedAccountFeedGroups(env, sides))
         ?.filter((g) => g.event_kind === "StakeAdded")
         .map((g) => [g.event_count, g.total_tao]);
-    // The postings' totals through 7, the core's from 8.
     assert.deepEqual(await stakes({ METAGRAPH_ARCHIVE: bucket, ...core }), [
-      [18, 8 * 1.5 + 10 * 2.5],
+      [18, 16 * 1.5 + 2 * 2.5],
     ]);
-    // Past the core's row bound from that cut, the archive's top (15).
+    // The core's rows above that top past an aggregate's bound: no total.
     const busy = {
       METAGRAPH_ARCHIVE: bucket,
       NATIVE_CHAIN_READ_STORE: {
         tables: [],
         store: {
           query: async (text: string, values: unknown[] = []) =>
-            text.includes("GROUP BY") && (values[1] as number) < 15
+            text.includes("GROUP BY")
               ? [{ event_kind: "StakeAdded", netuid: 7, event_count: 50_001 }]
               : core.NATIVE_CHAIN_READ_STORE.store.query(text, values),
         },
       },
     };
-    assert.deepEqual(await stakes(busy), [[18, 16 * 1.5 + 2 * 2.5]]);
+    assert.equal(await loadIndexedAccountWindowGroups(busy, sides), undefined);
   });
 
   test("a chain core whose head is below the archive's top leaves the archive its blocks", async () => {
