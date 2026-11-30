@@ -168,6 +168,9 @@ function feedSealOf(
   };
 }
 
+const objectBytes = (object: ArchiveObject | StagedFile) =>
+  typeof object.bytes === "number" ? object.bytes : object.bytes.byteLength;
+
 const present = (path: string) =>
   stat(path).then(
     () => true,
@@ -739,6 +742,7 @@ export class ArchiveSpool {
     const seen = new Uint8Array(Math.ceil(seal.rows / 8));
     let whole = true;
     let entries = 0;
+    let staged = 0;
     for (const high of HEX) {
       const writer = new AccountFeedShardWriter(base + high);
       for (const low of HEX) {
@@ -766,6 +770,7 @@ export class ArchiveSpool {
       const root = await writer.finish();
       if (root) roots.push(root);
       entries += writer.rows;
+      staged += writer.objects.reduce((sum, o) => sum + objectBytes(o), 0);
       if (writer.objects.length)
         await this.stage(`feed-${seal.partition}-${high}`, writer.objects);
     }
@@ -821,12 +826,14 @@ export class ArchiveSpool {
       ...index.groups.filter((g) => g.group !== group),
       { group, manifest: blooms.manifest },
     ];
-    await this.stage(`feed-${seal.partition}`, [
+    const last = [
       ...joined.objects,
       ...feed,
       ...blooms.objects,
       accountIndexObject(index),
-    ]);
+    ];
+    staged += last.reduce((sum, o) => sum + objectBytes(o), 0);
+    await this.stage(`feed-${seal.partition}`, last);
     await this.writeJson(`accounts-group-${group}.json`, state);
     await this.writeJson("accounts-index.json", index);
     await rm(dir, { recursive: true, force: true });
@@ -837,6 +844,7 @@ export class ArchiveSpool {
         partition: seal.partition,
         rows: seal.rows,
         entries,
+        bytes: staged,
         ms: Date.now() - started,
       }),
     );
@@ -951,6 +959,9 @@ export class ArchiveSpool {
             lastBlock: segments[segments.length - 1].lastBlock,
             segments: segments.length,
             merged: plan.merge !== null,
+            // What the bucket grows by: a merge's rewritten indexes and the
+            // selection, measured for the archive bucket's sizing.
+            bytes: objects.reduce((sum, o) => sum + objectBytes(o), 0),
             ms: Date.now() - started,
             pending: left.work.length,
           }),
