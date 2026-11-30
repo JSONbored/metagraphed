@@ -73,11 +73,7 @@ function immutableJson(
     if (object.bytes > bound)
       throw new Error("Archive account index object exceeds budget");
     const found = await bucket.get(object.key);
-    if (
-      !found ||
-      found.etag !== object.etag ||
-      found.size !== object.bytes
-    )
+    if (!found || found.etag !== object.etag || found.size !== object.bytes)
       throw new Error("Archive account index object differs from its name");
     return found.json();
   })();
