@@ -741,7 +741,10 @@ describe("the archive's account index", () => {
     assert.deepEqual(await rows(bucket, feed, nobody), []);
     // The spill is gone once the feed is staged.
     const left = await readdir(join(dir, "state", "mainnet"));
-    assert.deepEqual(left.filter((name) => name.startsWith("feed-")), []);
+    assert.deepEqual(
+      left.filter((name) => name.startsWith("feed-")),
+      [],
+    );
   });
 
   test("a shard past 64 pages builds a two-level tree the readers walk whole", async () => {
