@@ -199,6 +199,7 @@ describe("handleWalletAuthorize", () => {
       accountId: 7,
       ss58: wallet.ss58,
     });
+    assert.equal(completed[0]!.revokeExistingGrants, false);
 
     // Single use: the same signature again finds nothing pending.
     const replayed = await handleWalletAuthorize(

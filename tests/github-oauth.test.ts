@@ -758,6 +758,8 @@ describe("handleGithubOAuthCallback", () => {
       githubLogin: "octocat",
       accountId: 7,
     });
+    // A sign-in leaves the account's other grants for this client alone.
+    assert.equal(completeAuthorizationArgs!.revokeExistingGrants, false);
   });
 
   // #8820: the callback authenticates its own DATA_API hop with the

@@ -260,6 +260,9 @@ export async function handleWalletAuthorize(
     scope: authRequest.scope,
     metadata: { ss58 },
     props: { accountKind: "rpc", accountId, ss58 },
+    // As the GitHub sign-in does (src/github-oauth.ts): a new sign-in leaves
+    // the account's other grants for this client to their own lifetimes.
+    revokeExistingGrants: false,
   });
   return Response.redirect(redirectTo, 302);
 }

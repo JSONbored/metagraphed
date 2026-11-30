@@ -53,7 +53,11 @@ async function register() {
   return ((await response.json()) as { client_id: string }).client_id;
 }
 
-async function authorize(clientId: string, scope = ["profile"]) {
+async function authorize(
+  clientId: string,
+  scope = ["profile"],
+  settings: { revokeExistingGrants?: boolean } = {},
+) {
   const helpers = provider.helpers({});
   const request = await helpers.parseAuthRequest(authorizeRequest(clientId));
   const completed = await helpers.completeAuthorization({
@@ -62,6 +66,7 @@ async function authorize(clientId: string, scope = ["profile"]) {
     scope,
     props: { login: "fixture", accountId: 7 },
     metadata: { label: "fixture" },
+    ...settings,
   });
   return new URL(completed.redirectTo).searchParams.get("code")!;
 }
@@ -305,6 +310,39 @@ describe(
       await helpers.deleteClient(client.clientId);
       assert.equal(await helpers.lookupClient(client.clientId), null);
       assert.ok(await helpers.purgeExpiredData());
+    });
+
+    it("a second sign-in of one client revokes the first grant by default, and keeps it with revokeExistingGrants false", async () => {
+      // The sign-in handlers pass revokeExistingGrants: false so token holders
+      // sharing one client registration do not revoke each other. The default
+      // half is the discriminating case: without the option the first
+      // holder's refresh is refused as the grant it names is gone.
+      const signIn = async (settings = {}) => {
+        const code = await authorize(clientId, ["profile"], settings);
+        return (await (await exchange(clientId, code)).json()) as Tokens;
+      };
+      const clientId = await register();
+      const revokedFirst = await signIn();
+      const revokingSecond = await signIn();
+      const refused = await refresh(clientId, revokedFirst.refresh_token);
+      assert.equal(refused.status, 400);
+      assert.equal(((await refused.json()) as Tokens).error, "invalid_grant");
+      assert.equal(
+        (await refresh(clientId, revokingSecond.refresh_token)).status,
+        200,
+      );
+
+      const keptFirst = await signIn({ revokeExistingGrants: false });
+      const keptSecond = await signIn({ revokeExistingGrants: false });
+      assert.equal(
+        (await refresh(clientId, keptFirst.refresh_token)).status,
+        200,
+      );
+      assert.equal(
+        (await refresh(clientId, keptSecond.refresh_token)).status,
+        200,
+      );
+      assert.equal((await bearer(keptFirst.access_token)).status, 200);
     });
 
     it("rolls back grant rotation when the actual token write fails, then permits retry", async () => {
