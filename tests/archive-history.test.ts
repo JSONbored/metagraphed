@@ -670,6 +670,11 @@ describe("the archive's account index", () => {
   const HOTKEY = "5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u";
   const COLDKEY = "5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9";
 
+  function feedBase(generation: string) {
+    const root = "metagraph/indexed-history/v1/mainnet/account_events";
+    return `${root}/generations/${generation}/accounts/v1/`;
+  }
+
   async function rows(
     bucket: ReturnType<typeof memoryBucket>,
     feed: Parameters<typeof iterateAccountFeed>[1],
@@ -700,12 +705,9 @@ describe("the archive's account index", () => {
     const pending = JSON.parse(
       await readFile(join(dir, "state", "mainnet", "pending.json"), "utf8"),
     );
-    const selection = pending.work.find(
-      (w: { table: string }) => w.table === "account_events",
-    ).segment;
-    const base =
-      "metagraph/indexed-history/v1/mainnet/account_events/generations/" +
-      `${selection.generation}/accounts/v1/`;
+    const work: { table: string; segment: ArchiveSegment }[] = pending.work;
+    const selection = work.find((w) => w.table === "account_events")!.segment;
+    const base = feedBase(selection.generation);
     const object = await bucket.get(`${base}manifest.json`);
     assert.ok(object, "the manifest was published");
     const feed = validateAccountFeed(await object.json(), {
@@ -763,9 +765,7 @@ describe("the archive's account index", () => {
     const key = accountFeedKey("coldkey", COLDKEY, null, null);
     const shard = lines.filter((line) => line[0] === key[0]).sort();
     const generation = "b".repeat(64);
-    const base =
-      "metagraph/indexed-history/v1/mainnet/account_events/generations/" +
-      `${generation}/accounts/v1/`;
+    const base = feedBase(generation);
     const writer = new AccountFeedShardWriter(base + key[0]);
     for (const line of shard) await writer.add(line);
     const root = await writer.finish();
