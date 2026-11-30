@@ -869,7 +869,9 @@ describe("the archive's account postings", () => {
     assert.ok(totals && totals.length > 0);
     assert.equal(byKind(totals), byKind(folded));
     // A part gone: the archive's read declines, and the chain core answers
-    // its own window instead of the request failing.
+    // its own window instead of the request failing. The process's caches
+    // are emptied first, as a fresh process would hold none of the pages.
+    resetModuleState();
     for (const key of [...bucket.objects.keys()])
       if (key.includes("/account_events/") && key.endsWith(".parquet"))
         bucket.objects.delete(key);

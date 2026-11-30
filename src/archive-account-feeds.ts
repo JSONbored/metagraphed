@@ -81,9 +81,9 @@ const MANIFEST_BYTES = 1024 * 1024;
 const PAGE_INDEX_BYTES = 1024 * 1024;
 const SHARD_BYTES = 8 * 1024 * 1024;
 /** Row groups a selector's stream reads ahead of the one it yields. */
-const READ_AHEAD = 16;
+const READ_AHEAD = 32;
 /** Candidate partitions whose postings a stream reads ahead. */
-const PARTITIONS_AHEAD = 8;
+const PARTITIONS_AHEAD = 16;
 /** Shards a lifetime fold reads at once. */
 const TOTALS_AT_ONCE = 16;
 const CACHED_OBJECTS = 1024;
@@ -97,6 +97,24 @@ const immutable = new Map<string, Promise<unknown>>();
 const shards = new Map<string, { read: Promise<Uint8Array>; bytes: number }>();
 let shardBytes = 0;
 const SHARD_CACHE_BYTES = 32 * 1024 * 1024;
+/** Decoded row groups, immutable under their part's key and ETag: an archive
+ * read is a few hundred milliseconds, so a page viewed again, or paged
+ * through, reads none. Kept to ROW_CACHE_BYTES, oldest first, by an estimate
+ * of each group's decoded size. */
+const rowGroups = new Map<
+  string,
+  { read: Promise<Record<string, unknown>[]>; bytes: number }
+>();
+let rowGroupBytes = 0;
+const ROW_CACHE_BYTES = 64 * 1024 * 1024;
+const ROW_BYTES_ESTIMATE = 512;
+
+function forgetRowGroup(id: string) {
+  const entry = rowGroups.get(id);
+  if (!entry) return;
+  rowGroups.delete(id);
+  rowGroupBytes -= entry.bytes;
+}
 
 function forgetShard(id: string) {
   const entry = shards.get(id);
@@ -115,6 +133,8 @@ registerModuleStateReset("src/archive-account-feeds.ts", () => {
   immutable.clear();
   shards.clear();
   shardBytes = 0;
+  rowGroups.clear();
+  rowGroupBytes = 0;
   indexes = new WeakMap();
 });
 
@@ -334,15 +354,37 @@ async function* rowGroupRows(
     if (!part || start >= part.rows)
       throw new Error("Archive account posting names no row group");
     const end = Math.min(part.rows, start + POSTING_GROUP_ROWS);
-    const index = await immutableJson(bucket, part.index, PAGE_INDEX_BYTES);
-    const rows = await readIndexedParquet(
-      source,
-      index,
-      start,
-      end,
-      [...ACCOUNT_EVENTS_COLUMNS],
-      budget,
-    );
+    const id = `${part.key} ${part.etag} ${start}`;
+    let cached = rowGroups.get(id);
+    if (!cached) {
+      const entry = {
+        read: (async () => {
+          const index = await immutableJson(
+            bucket,
+            part.index,
+            PAGE_INDEX_BYTES,
+          );
+          return readIndexedParquet(
+            source,
+            index,
+            start,
+            end,
+            [...ACCOUNT_EVENTS_COLUMNS],
+            budget,
+          );
+        })(),
+        bytes: (end - start) * ROW_BYTES_ESTIMATE,
+      };
+      rowGroups.set(id, entry);
+      rowGroupBytes += entry.bytes;
+      while (rowGroupBytes > ROW_CACHE_BYTES && rowGroups.size > 1)
+        forgetRowGroup(rowGroups.keys().next().value!);
+      entry.read.catch(() => {
+        if (rowGroups.get(id) === entry) forgetRowGroup(id);
+      });
+      cached = entry;
+    }
+    const rows = await cached.read;
     return { postings, part, start, rows };
   };
   // Each read is marked handled when it starts, so one a page no longer
