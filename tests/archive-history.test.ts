@@ -915,7 +915,8 @@ describe("the archive's account index", () => {
         store: {
           query: async (text: string, values: unknown[] = []) => {
             if (text.includes("chain.coverage")) return [{ floor, head }];
-            const [, above, through] = values as number[];
+            const [, low, through] = values as number[];
+            const above = text.includes("block_number > ?") ? low : low - 1;
             const limit = values[values.length - 1] as number;
             return rows
               .filter((row) => {
@@ -937,10 +938,8 @@ describe("the archive's account index", () => {
 
   test("an account page reads the chain core above the index and the partition feeds below it", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
-    const env = {
-      METAGRAPH_ARCHIVE: await sealedPartition(dir, true),
-      ...chainCore(8, 9),
-    };
+    const bucket = await sealedPartition(dir, true);
+    const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(8, 9) };
     const page = await loadIndexedAccountFeedPage(env, staked, 3);
     assert.deepEqual(numbers(page), [9, 8, 7]);
     const before = currentChainCoreWindowAnswerGeneration();
@@ -965,6 +964,13 @@ describe("the archive's account index", () => {
       [["StakeAdded", 5, 5]],
       "a time window ends at its first older row",
     );
+    // A feed's pages gone: the archive's read declines, and the chain core
+    // answers its own window instead of the request failing.
+    for (const key of [...bucket.objects.keys()])
+      if (key.includes("/accounts/v1/") && !key.endsWith("manifest.json"))
+        bucket.objects.delete(key);
+    const fallback = await loadIndexedAccountFeedPage(env, staked, 50);
+    assert.deepEqual(numbers(fallback), [9, 8]);
   });
 
   test("below the index's newest contiguous run, a page is labelled and an aggregate declines", async () => {
