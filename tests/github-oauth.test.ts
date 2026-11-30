@@ -762,6 +762,47 @@ describe("handleGithubOAuthCallback", () => {
     assert.equal(completeAuthorizationArgs!.revokeExistingGrants, false);
   });
 
+  test("a consent that chose to sign the client's other sessions out revokes them on completion", async () => {
+    const env = baseEnv({
+      DATA_API: {
+        fetch: async () =>
+          new Response(JSON.stringify({ id: 7, github_login: "octocat" })),
+      },
+    });
+    const revoked: unknown[] = [];
+    const deps = {
+      fetch: fakeGithubFetch(),
+      getHelpers: async () =>
+        fakeHelpers({
+          completeAuthorization: async (opts: Row) => {
+            revoked.push(opts.revokeExistingGrants);
+            return { redirectTo: "https://client.example/callback?code=xyz" };
+          },
+        }),
+    };
+    for (const [nonce, choice] of [
+      ["chose", { sign_out_others: "yes" }],
+      ["kept", {}],
+    ] as const) {
+      await seedPendingState(env, nonce);
+      const approved = await handleAuthorizeConsent(
+        new Request("https://api.metagraph.sh/authorize", {
+          method: "POST",
+          body: new URLSearchParams({ consent_nonce: nonce, ...choice }),
+        }),
+        env,
+      );
+      assert.equal(approved.status, 302);
+      const res = await handleGithubOAuthCallback(
+        new Request(githubCallbackUrl({ code: "c", state: nonce })),
+        env,
+        deps,
+      );
+      assert.equal(res.status, 302);
+    }
+    assert.deepEqual(revoked, [true, false]);
+  });
+
   // #8820: the callback authenticates its own DATA_API hop with the
   // internal-token header the upsert route now requires.
   test("the DATA_API upsert request carries the x-api-key-lookup-token header", async () => {

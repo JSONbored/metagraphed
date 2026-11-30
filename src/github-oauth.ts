@@ -58,6 +58,7 @@ import { API_KEY_LOOKUP_TOKEN_HEADER } from "./api-key-validation.ts";
 import {
   consumeKvText,
   oauthPendingKv,
+  type AppKv,
   type OAuthPendingEnv,
 } from "./app-kv.ts";
 
@@ -450,6 +451,41 @@ export function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** Where a consent records that the person chose to sign the client's other
+ * sessions out of their account, beside the pending request it belongs to. */
+const signOutKey = (nonce: string) =>
+  `${OAUTH_PENDING_KV_PREFIX}${nonce}:sign-out-others`;
+
+/**
+ * Record the consent form's "sign this client's other sessions out" choice.
+ *
+ * A new sign-in leaves the account's other grants for its client to their own
+ * lifetimes, since one client registration is often shared by several token
+ * holders. A person who thinks one of them is in someone else's hands chooses
+ * this, and the sign-in then ends every other grant that client holds for the
+ * account.
+ */
+export async function recordSignOutChoice(
+  store: AppKv,
+  nonce: string,
+  form: FormData | null,
+): Promise<void> {
+  if (form?.get("sign_out_others") === "yes")
+    await store.put(signOutKey(nonce), "yes", {
+      expirationTtl: OAUTH_PENDING_TTL_SECONDS,
+    });
+  else await store.delete(signOutKey(nonce));
+}
+
+/** Whether the consent chose to sign the client's other sessions out; read
+ * once, as the pending request is. */
+export async function consumeSignOutChoice(
+  store: AppKv,
+  nonce: string,
+): Promise<boolean> {
+  return (await consumeKvText(store, signOutKey(nonce))) === "yes";
+}
+
 /**
  * POST /authorize -- the user approved. Hand off to GitHub (#11569).
  *
@@ -483,6 +519,7 @@ export async function handleAuthorizeConsent(
       { status: 400 },
     );
   }
+  await recordSignOutChoice(pendingStore, nonce, form);
   const redirectUri = new URL("/oauth/callback/github", request.url).toString();
   const githubUrl = new URL(GITHUB_AUTHORIZE_URL);
   githubUrl.searchParams.set("client_id", env.GITHUB_OAUTH_CLIENT_ID);
@@ -630,10 +667,10 @@ export async function handleGithubOAuthCallback(
     // client on each new sign-in. One client registration is often shared by
     // several token holders (sessions or installs of one app), so a sign-in in
     // one of them broke every other, which then refreshed into
-    // "Grant not found". Each grant keeps its own lifetime instead: the
-    // provider's refresh-token TTL (30 days from sign-in) still ends it, and
-    // the token endpoint still revokes one on request.
-    revokeExistingGrants: false,
+    // "Grant not found". Each grant keeps its own lifetime instead (the
+    // refresh-token TTL, 30 days from sign-in), unless the consent chose to
+    // sign the client's other sessions out (recordSignOutChoice).
+    revokeExistingGrants: await consumeSignOutChoice(pendingStore, state),
   });
   return Response.redirect(redirectTo, 302);
 }

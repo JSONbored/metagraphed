@@ -329,6 +329,15 @@ describe("renderConsentPage", () => {
     assert.match(style, /:focus-visible/);
   });
 
+  test("signing the client's other sessions out is a choice, off unless ticked", () => {
+    const html = renderConsentPage(base);
+    assert.match(
+      html,
+      /<input type="checkbox" name="sign_out_others" value="yes" \/>/,
+    );
+    assert.doesNotMatch(html, /name="sign_out_others"[^>]*checked/);
+  });
+
   test("approval stays an explicit POST, with an unchanged nonce and Cancel destination", () => {
     const html = renderConsentPage(base);
     assert.match(html, /<form method="POST" action="\/authorize">/);
@@ -344,10 +353,17 @@ describe("renderConsentPage", () => {
 describe("wallet sign-in on the consent screen", () => {
   test("offers the wallet beside GitHub, on the same nonce, with no script", () => {
     const html = renderConsentPage(base);
-    assert.match(html, /<form method="POST" action="\/authorize\/wallet">/);
+    // One form: GitHub skips the address's validation, the wallet button
+    // posts the same nonce and choice to its own route.
+    assert.equal(html.match(/<form /g)?.length, 1);
+    assert.match(
+      html,
+      /type="submit" name="approve" value="yes" formnovalidate>/,
+    );
+    assert.match(html, /type="submit" formaction="\/authorize\/wallet">/);
     assert.equal(
       html.match(/name="consent_nonce" value="nonce-123"/g)?.length,
-      2,
+      1,
     );
     assert.match(html, /name="ss58" type="text" required/);
     assert.match(html, /Your GitHub account or a Bittensor wallet/);

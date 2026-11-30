@@ -142,6 +142,28 @@ async function challenge(
 }
 
 describe("handleWalletAuthorize", () => {
+  test("the consent's choice to sign the client's other sessions out reaches the signed step", async () => {
+    const wallet = makeWallet(43);
+    const env = walletEnv();
+    await seed(env);
+    const first = await handleWalletAuthorize(
+      post({ consent_nonce: NONCE, ss58: wallet.ss58, sign_out_others: "yes" }),
+      env,
+    );
+    const html = await first.text();
+    const message = /<pre id="wallet-challenge">([^<]*)<\/pre>/.exec(html)![1]!;
+    const signed = await handleWalletAuthorize(
+      post({
+        consent_nonce: NONCE,
+        ss58: wallet.ss58,
+        signature: `0x${signHex(wallet.secretKey, message)}`,
+      }),
+      env,
+    );
+    assert.equal(signed.status, 302);
+    assert.equal(completed[0]!.revokeExistingGrants, true);
+  });
+
   test("signs in: the rendered challenge, signed, mints a grant for the wallet's rpc account", async () => {
     const wallet = makeWallet(41);
     const env = walletEnv();
