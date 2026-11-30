@@ -21,8 +21,9 @@
 -- include the chunking column.
 --
 -- The extension is created by the deployment as the superuser before this
--- file runs (it is not a trusted extension), and so is the columnstore policy:
--- TimescaleDB runs a policy as its owner, and the schema owner has no login.
+-- file runs (it is not a trusted extension), and the job that compresses
+-- chunks (chain.compress_covered_chunks) is scheduled by it too: TimescaleDB
+-- runs a job as the role that adds it, and the schema owner has no login.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_extension WHERE extname = 'timescaledb') THEN
@@ -157,6 +158,35 @@ JOIN chain.blocks b ON b.network_id = e.network_id AND b.block_number = e.block_
 JOIN chain.event_kinds k ON k.kind = e.kind
 LEFT JOIN chain.accounts h ON h.account = e.hotkey
 LEFT JOIN chain.accounts c ON c.account = e.coldkey;
+
+-- A chunk moves into the columnstore once the chain core holds it whole and
+-- two newer chunks exist (100,800 blocks behind coverage's top). The backfill
+-- fills a chunk down to its first block before the chunk is compressed, so no
+-- chunk is compressed and then rewritten by rows that are still arriving: a
+-- stock time-based policy would compress the chunk the backfill is filling.
+-- Scheduled by the deployment's superuser as a TimescaleDB job (a job runs as
+-- the role that adds it, and the schema owner cannot log in).
+CREATE PROCEDURE chain.compress_covered_chunks(job_id integer, config jsonb)
+LANGUAGE plpgsql
+SET search_path = pg_catalog, chain, public
+AS $$
+DECLARE
+  part record;
+BEGIN
+  FOR part IN
+    SELECT c.chunk_schema, c.chunk_name
+    FROM timescaledb_information.chunks c
+    JOIN (SELECT family, max(complete_from) AS held_from, min(complete_through) AS held_through
+          FROM chain.coverage GROUP BY family) held ON held.family = c.hypertable_name
+    WHERE c.hypertable_schema = 'chain' AND NOT c.is_compressed
+      AND c.range_start_integer >= held.held_from
+      AND c.range_end_integer - 1 <= held.held_through - 100800
+    ORDER BY c.range_start_integer DESC
+  LOOP
+    PERFORM compress_chunk(format('%I.%I', part.chunk_schema, part.chunk_name)::regclass, true);
+    COMMIT;
+  END LOOP;
+END $$;
 
 -- TimescaleDB makes a hypertable's chunks as rows arrive, so the writer's
 -- call before each batch only checks its arguments now. Its signature and
