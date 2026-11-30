@@ -66,6 +66,7 @@ import {
 } from "./history-generation.ts";
 import { HistoryFileSchema } from "../schemas-src/artifacts/history-generation.ts";
 import {
+  ArchiveFeedSealSchema,
   ArchivePendingSchema,
   ArchiveSavedPartitionSchema,
   ArchiveSealedSchema,
@@ -126,13 +127,7 @@ const HEX = "0123456789abcdef";
 
 /** What a sealed partition's account feed is built from: its account_events
  * segment and its one source file. */
-interface FeedSeal {
-  partition: number;
-  segment: AccountFeedSegment;
-  sourceSnapshot: string;
-  rows: number;
-  sourceIdentity: string;
-}
+type FeedSeal = ReturnType<typeof ArchiveFeedSealSchema.parse>;
 
 export class ArchiveSpoolFullError extends Error {
   readonly pendingBytes: number;
@@ -498,7 +493,7 @@ export class ArchiveSpool {
         join(this.stateDir, name, "seal.json"),
         "utf8",
       );
-      return JSON.parse(text) as FeedSeal;
+      return ArchiveFeedSealSchema.parse(JSON.parse(text));
     } catch {
       return null;
     }

@@ -17,6 +17,7 @@ import { feedOrder } from "./history-feed-tree.ts";
 import { historySha256 } from "./history-sha256.ts";
 import { archiveEtag, type ArchiveObject } from "./archive-history-sealer.ts";
 import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
+import type { HistoryObject } from "../schemas-src/artifacts/history-generation.ts";
 
 const gzip = promisify(gzipCallback);
 const encoder = new TextEncoder();
@@ -29,7 +30,7 @@ export const FEED_FANOUT = 64;
 export const FEED_ENCODING = "jsonl-gzip-v1";
 
 type Row = Record<string, unknown>;
-type Descriptor = { key: string; etag: string; bytes: number };
+type Descriptor = HistoryObject;
 type Page = Extract<HistoryFeedNode, { height: 0 }>;
 type PendingPage = Omit<Page, "object">;
 
