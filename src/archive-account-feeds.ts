@@ -12,6 +12,8 @@
 // - Above the newest indexed partition the chain core's `account_event_rows`
 //   answers, and it must reach down to that partition, so the two never
 //   overlap and no block between them goes unread.
+// - A time window (`observedStart`) ends at its first older row, so the
+//   partitions below it are never opened.
 // - Only the newest run of contiguous partitions is read. A page that fills
 //   inside it is exact. One that runs out of it while the request reaches
 //   lower answers what it holds and is labelled, as the chain core's window
@@ -261,9 +263,25 @@ export async function loadArchiveAccountFeed<T>(
   const streams: AsyncGenerator<IndexedAccountFeedEntry>[] = selectors.map(
     (selector, i) =>
       (async function* () {
+        // Rows run newest first across the partitions, so the first one
+        // older than a time window's start ends the window: the partitions
+        // below it are never opened.
+        const cutoff = selector.observedStart;
+        const open = { ...selector, observedStart: undefined };
         for (const partition of plan.partitions[i]) {
           const feed = await partitionFeed(bucket, network, partition);
-          yield* iterateAccountFeed(source, feed, selector, budget, readPage);
+          for await (const entry of iterateAccountFeed(
+            source,
+            feed,
+            cutoff == null ? selector : open,
+            budget,
+            readPage,
+          )) {
+            const observed = entry.row.observed_at;
+            if (cutoff != null && observed !== null && observed < cutoff)
+              return;
+            yield entry;
+          }
         }
         exhausted += 1;
       })(),

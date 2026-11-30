@@ -957,6 +957,14 @@ describe("the archive's account index", () => {
       groups?.map((g) => [g.event_kind, g.event_count, g.first_block]),
       [["StakeAdded", 10, 0]],
     );
+    const windowed = await loadIndexedAccountFeedGroups(env, [
+      { ...staked[0], observedStart: T0 + 5 * 12_000 },
+    ]);
+    assert.deepEqual(
+      windowed?.map((g) => [g.event_kind, g.event_count, g.first_block]),
+      [["StakeAdded", 5, 5]],
+      "a time window ends at its first older row",
+    );
   });
 
   test("below the index's newest contiguous run, a page is labelled and an aggregate declines", async () => {
