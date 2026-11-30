@@ -9,7 +9,7 @@ import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { createPgValidatorHistoryStore } from "../src/pg-validator-history.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
-import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
   connectionString,
@@ -163,9 +163,7 @@ describe(
       await control.query(snapshots[0]);
       db = await source.getD1Database("DB");
       const root = new URL("../migrations/d1/", import.meta.url);
-      for (const file of readdirSync(root)
-        .filter((name) => name.endsWith(".sql"))
-        .sort())
+      for (const file of readdirSync(root).filter(pg18Applies).sort())
         for (const sql of readFileSync(new URL(file, root), "utf8").split(
           "-- statement-breakpoint",
         ))

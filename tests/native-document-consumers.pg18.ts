@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { before, after, describe, it, mock } from "node:test";
 import { Client } from "pg";
-import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { prepareNeuronDocument } from "../src/neuron-document-preparation.ts";
@@ -129,9 +129,7 @@ describe(
       created = true;
       await control.connect();
       const directory = new URL("../migrations/postgres/", import.meta.url);
-      for (const file of readdirSync(directory)
-        .filter((name) => name.endsWith(".sql"))
-        .sort()) {
+      for (const file of readdirSync(directory).filter(pg18Applies).sort()) {
         await control.query("BEGIN");
         try {
           if (file === "0019_raw_capture_activate.sql")

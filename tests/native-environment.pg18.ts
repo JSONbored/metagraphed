@@ -33,7 +33,7 @@ import {
   tokenRequest,
   verifier,
 } from "./helpers/native-oauth-fixture.ts";
-import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const url = pg18FixtureUrl();
 const database = "native_environment_" + randomUUID().replaceAll("-", "");
@@ -94,9 +94,7 @@ describe(
       created = true;
       await control.connect();
       const root = new URL("../migrations/postgres/", import.meta.url);
-      for (const file of readdirSync(root)
-        .filter((name) => name.endsWith(".sql"))
-        .sort()) {
+      for (const file of readdirSync(root).filter(pg18Applies).sort()) {
         await control.query("BEGIN");
         try {
           if (file === "0019_raw_capture_activate.sql")

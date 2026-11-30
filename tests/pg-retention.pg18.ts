@@ -6,7 +6,7 @@ import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgRetentionStore } from "../src/pg-retention.ts";
 import { NEON_PRUNE_PLANS } from "../src/neon-prune.ts";
-import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -88,9 +88,7 @@ describe("native rolling-window retention", { concurrency: false }, () => {
     }
     db = await source.getD1Database("DB");
     const root = new URL("../migrations/d1/", import.meta.url);
-    for (const file of readdirSync(root)
-      .filter((name) => name.endsWith(".sql"))
-      .sort())
+    for (const file of readdirSync(root).filter(pg18Applies).sort())
       for (const sql of readFileSync(new URL(file, root), "utf8").split(
         "-- statement-breakpoint",
       ))

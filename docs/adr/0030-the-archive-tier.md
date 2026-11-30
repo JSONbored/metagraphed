@@ -1,6 +1,6 @@
 # ADR 0030 — The archive tier: every block since genesis, indexed, and kept current
 
-- **Status:** Proposed
+- **Status:** Superseded by [0033](0033-one-database.md)
 - **Date:** 2026-11-29
 - **Amends:** [0029](0029-the-database-rebuilt.md) §7 (hot and cold) and §10
   (phase 8 moves first for the chain core).

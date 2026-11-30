@@ -257,6 +257,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-queue.ts", symbol: "NATIVE_QUEUE_MESSAGE_MAX_BYTES" },
     ],
   },
+  // The chain core's fact tables as TimescaleDB hypertables, compressed in
+  // place (ADR 0033): the same tables, columns and views 0057-0059 served,
+  // recreated, so their contracts are the chain core's own.
+  "0063_chain_core_columnstore.sql": {
+    tables: ["chain.extrinsics", "chain.events", "chain.account_events"],
+    anchors: [
+      { file: "src/chain-core-pg.ts", symbol: "INSERT INTO chain.events" },
+      { file: "src/chain-core-pg.ts", symbol: "INSERT INTO chain.extrinsics" },
+      {
+        file: "src/chain-core-pg.ts",
+        symbol: "INSERT INTO chain.account_events",
+      },
+    ],
+  },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
   // as validity ranges, read by the commitment routes.
   "0061_subnet_commitments.sql": {
