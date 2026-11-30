@@ -36,8 +36,11 @@ name: Check Clock Skew
 # test refuses with "the artifact tree is not built", and a Node other than
 # .nvmrc's carries a SQLite other than the pinned document decoder's. Both
 # failures read as time bombs and are not; between them they buried the
-# signal under 960 failures. So this builds, installs and splits exactly as
-# validate.yml's `test` job does, and only the clock differs.
+# signal under 960 failures. So this builds, installs, splits and SHARDS
+# exactly as validate.yml's `test` job does, and only the clock differs. The
+# shards matter too: the whole shared pass on one runner is three CI shards'
+# load at once, and the short real-timer deadline tests (20 ms aborts, 250 ms
+# retries) timed out under it in a different handful of files each run.
 on:
   schedule:
     # Weekly. These fuses burn in days-to-months, so a daily run would spend CI
@@ -64,9 +67,15 @@ jobs:
       fail-fast: false
       matrix:
         days: [30, 90]
-    name: suite at +${{ matrix.days }}d
-    # The whole suite on one runner; CI's test job spreads it over five.
-    timeout-minutes: 60
+        # validate.yml's `test` matrix, shard for shard.
+        shard:
+          - { name: "shared 1/3", args: "--pass=shared --shard=1/3" }
+          - { name: "shared 2/3", args: "--pass=shared --shard=2/3" }
+          - { name: "shared 3/3", args: "--pass=shared --shard=3/3" }
+          - { name: "mocked 1/2", args: "--pass=mocked --shard=1/2" }
+          - { name: "mocked 2/2", args: "--pass=mocked --shard=2/2" }
+    name: suite at +${{ matrix.days }}d (${{ matrix.shard.name }})
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,4 +102,4 @@ jobs:
       - name: Run the suite as if it were +${{ matrix.days }} days from now
         env:
           TEST_CLOCK_SKEW_DAYS: ${{ matrix.days }}
-        run: node scripts/run-ci-tests.ts
+        run: node scripts/run-ci-tests.ts ${{ matrix.shard.args }}
