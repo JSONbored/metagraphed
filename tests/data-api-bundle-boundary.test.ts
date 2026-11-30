@@ -475,11 +475,13 @@ describe("data-api's bundle boundary", () => {
     // 5,198,133 bytes. Same margin.
     // Row-group reads pipelined across partition boundaries: 5,198,638 bytes.
     // Same margin.
+    // Wider read-ahead and a 64 MiB cache of decoded row groups: 5,199,981
+    // bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_201_150,
+      firstParty < 5_202_493,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
