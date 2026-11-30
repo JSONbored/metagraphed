@@ -33,6 +33,19 @@ import {
   type AccountFeedSegment,
 } from "./archive-account-feed.ts";
 import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
+import {
+  accountIndexObject,
+  bloomFilter,
+  bloomGroupObjects,
+  bloomGroupOf,
+  type BloomGroupState,
+  type PartitionFilters,
+} from "./archive-account-index.ts";
+import {
+  ArchiveAccountIndexSchema,
+  ArchiveBloomGroupStateSchema,
+  type ArchiveAccountIndex,
+} from "../schemas-src/artifacts/archive-account-index.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 import {
   ARCHIVE_PARTITION_BLOCKS,
@@ -499,6 +512,31 @@ export class ArchiveSpool {
     }
   }
 
+  /** A Bloom group's filters as this spool last published them. */
+  private async bloomGroup(group: number): Promise<BloomGroupState> {
+    const saved = await this.readJson(
+      `accounts-group-${group}.json`,
+      ArchiveBloomGroupStateSchema,
+    );
+    return saved ?? {};
+  }
+
+  /** The account index as this spool last published it. */
+  private async accountIndex(): Promise<ArchiveAccountIndex> {
+    const saved = await this.readJson(
+      "accounts-index.json",
+      ArchiveAccountIndexSchema,
+    );
+    return (
+      saved ?? {
+        version: 1,
+        network: this.config.network,
+        partitions: [],
+        groups: [],
+      }
+    );
+  }
+
   /** One spill bucket's lines, none when the partition had none there. */
   private async spillBucket(dir: string, bucket: string): Promise<string[]> {
     let raw: Buffer;
@@ -552,6 +590,7 @@ export class ArchiveSpool {
     );
     const base = `${generations}${seal.segment.generation}/accounts/v1/`;
     const roots: HistoryFeedNode[] = [];
+    const filters: PartitionFilters = {};
     let entries = 0;
     for (const high of HEX) {
       const writer = new AccountFeedShardWriter(base + high);
@@ -561,13 +600,17 @@ export class ArchiveSpool {
         // of the same row lands beside its first copy.
         lines.sort();
         let previous: string | undefined;
+        const keys: string[] = [];
         for (const line of lines) {
           if (line === previous) continue;
           if (previous?.slice(0, 166) === line.slice(0, 166))
             throw new Error("Two account feed rows share one token");
           await writer.add(line);
           previous = line;
+          const key = line.slice(0, 64);
+          if (keys[keys.length - 1] !== key) keys.push(key);
         }
+        filters[high + low] = bloomFilter(keys);
         await new Promise((resolve) => setImmediate(resolve));
       }
       const root = await writer.finish();
@@ -579,17 +622,47 @@ export class ArchiveSpool {
     if (entries < seal.rows || entries > seal.rows * 13)
       throw new Error("Account feed census is outside its rows");
     const joined = joinAccountFeedRoots(base, roots);
+    const feed = accountFeedManifest(
+      base,
+      seal.segment,
+      seal.sourceSnapshot,
+      seal.rows,
+      [{ sourceIdentity: seal.sourceIdentity, rows: seal.rows }],
+      joined.root,
+    );
+    // The partition joins its Bloom group and the index, published after
+    // its feed so the index never names an unpublished manifest.
+    const group = bloomGroupOf(seal.partition);
+    const state = await this.bloomGroup(group);
+    state[String(seal.partition)] = filters;
+    const blooms = bloomGroupObjects(this.config.network, group, state);
+    const index = await this.accountIndex();
+    const manifest = feed[feed.length - 1];
+    index.partitions = [
+      ...index.partitions.filter((p) => p.partition !== seal.partition),
+      {
+        partition: seal.partition,
+        firstBlock: seal.segment.firstBlock,
+        lastBlock: seal.segment.lastBlock,
+        manifest: {
+          key: manifest.key,
+          etag: archiveEtag(manifest.bytes),
+          bytes: manifest.bytes.byteLength,
+        },
+      },
+    ];
+    index.groups = [
+      ...index.groups.filter((g) => g.group !== group),
+      { group, manifest: blooms.manifest },
+    ];
     await this.stage(`feed-${seal.partition}`, [
       ...joined.objects,
-      ...accountFeedManifest(
-        base,
-        seal.segment,
-        seal.sourceSnapshot,
-        seal.rows,
-        [{ sourceIdentity: seal.sourceIdentity, rows: seal.rows }],
-        joined.root,
-      ),
+      ...feed,
+      ...blooms.objects,
+      accountIndexObject(index),
     ]);
+    await this.writeJson(`accounts-group-${group}.json`, state);
+    await this.writeJson("accounts-index.json", index);
     await rm(dir, { recursive: true, force: true });
     console.log(
       JSON.stringify({

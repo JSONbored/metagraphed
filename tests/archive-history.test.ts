@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -49,6 +50,16 @@ import {
 } from "../src/history-account-feed.ts";
 import { parquetReadBudget, r2ParquetSource } from "../src/indexed-parquet.ts";
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
+import {
+  accountIndexKey,
+  bloomFilter,
+  bloomHas,
+} from "../src/archive-account-index.ts";
+import {
+  ArchiveAccountBloomSchema,
+  ArchiveAccountGroupSchema,
+  ArchiveAccountIndexSchema,
+} from "../schemas-src/artifacts/archive-account-index.ts";
 import { handleRequest } from "../workers/api.ts";
 
 const T0 = 1_700_000_000_000;
@@ -739,12 +750,41 @@ describe("the archive's account index", () => {
     }
     const nobody = { side: "coldkey" as const, account: `${HOTKEY}x` };
     assert.deepEqual(await rows(bucket, feed, nobody), []);
+    // The index names the partition's feed, and its Bloom group admits the
+    // account's key.
+    const indexObject = await bucket.get(accountIndexKey("mainnet"));
+    const index = ArchiveAccountIndexSchema.parse(await indexObject!.json!());
+    assert.deepEqual(
+      index.partitions.map((p) => [p.partition, p.manifest.key]),
+      [[0, `${base}manifest.json`]],
+    );
+    const groupObject = await bucket.get(index.groups[0].manifest.key);
+    const group = ArchiveAccountGroupSchema.parse(await groupObject!.json!());
+    const key = accountFeedKey("coldkey", COLDKEY, "StakeAdded", 7);
+    const prefix = group.prefixes[Number.parseInt(key.slice(0, 2), 16)];
+    const bloomObject = await bucket.get(prefix.key);
+    const bloom = ArchiveAccountBloomSchema.parse(await bloomObject!.json!());
+    const [filter] = bloom.partitions;
+    assert.equal(filter.partition, 0);
+    assert.ok(bloomHas(filter.bits, filter.filter, key));
     // The spill is gone once the feed is staged.
     const left = await readdir(join(dir, "state", "mainnet"));
     assert.deepEqual(
       left.filter((name) => name.startsWith("feed-")),
       [],
     );
+  });
+
+  test("a Bloom filter admits every key it holds and few it does not", () => {
+    const key = (n: number, salt: string) =>
+      createHash("sha256").update(`${salt}${n}`).digest("hex");
+    const held = Array.from({ length: 2_000 }, (_, n) => key(n, "held"));
+    const { bits, filter } = bloomFilter(held);
+    assert.ok(held.every((k) => bloomHas(bits, filter, k)));
+    let falsePositives = 0;
+    for (let n = 0; n < 10_000; n++)
+      if (bloomHas(bits, filter, key(n, "absent"))) falsePositives++;
+    assert.ok(falsePositives < 300, `${falsePositives} of 10,000`);
   });
 
   test("a shard past 64 pages builds a two-level tree the readers walk whole", async () => {
