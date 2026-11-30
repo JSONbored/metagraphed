@@ -216,6 +216,7 @@ function renderDocument(title: string, main: string, script = ""): string {
       footer a { color: var(--ink-strong); text-underline-offset: 3px; }
       .return-note { max-width: 560px; margin-top: 16px; color: var(--ink-muted); text-align: center; }
       label { display: block; color: var(--ink-strong); font-weight: 500; margin-bottom: 8px; }
+      label.choice { display: flex; gap: 8px; align-items: center; margin: 24px 0 0; font-weight: 400; }
       .divider { display: flex; align-items: center; gap: 12px; margin: 24px 0; color: var(--ink-muted); }
       .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
       .wallet-row { display: flex; gap: 12px; }
@@ -312,18 +313,17 @@ export function renderConsentPage(view: ConsentView): string {
       </section>
       <form method="POST" action="/authorize">
         <input type="hidden" name="consent_nonce" value="${nonce}" />
+        <label class="choice"><input type="checkbox" name="sign_out_others" value="yes" /> Sign this client's other sessions out of your account</label>
+        <p class="hint">For a session that may be in someone else's hands: every other grant this client holds for your account ends when you finish signing in.</p>
         <div class="actions">
-          <button class="button primary" type="submit" name="approve" value="yes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 19c-4 1-4-2-6-2m12 4v-4a3.5 3.5 0 0 0-1-3c3 0 6-2 6-5a5 5 0 0 0-1-3c0-1 0-2-1-3-2 0-3 1-3 1a11 11 0 0 0-6 0S8 3 6 3c-1 1-1 2-1 3a5 5 0 0 0-1 3c0 3 3 5 6 5a3.5 3.5 0 0 0-1 3v4" /></svg>Continue to GitHub</button>
+          <button class="button primary" type="submit" name="approve" value="yes" formnovalidate><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 19c-4 1-4-2-6-2m12 4v-4a3.5 3.5 0 0 0-1-3c3 0 6-2 6-5a5 5 0 0 0-1-3c0-1 0-2-1-3-2 0-3 1-3 1a11 11 0 0 0-6 0S8 3 6 3c-1 1-1 2-1 3a5 5 0 0 0-1 3c0 3 3 5 6 5a3.5 3.5 0 0 0-1 3v4" /></svg>Continue to GitHub</button>
           <a class="button secondary" href="/">Cancel</a>
         </div>
-      </form>
-      <div class="divider" role="separator"><span>or</span></div>
-      <form method="POST" action="/authorize/wallet">
-        <input type="hidden" name="consent_nonce" value="${nonce}" />
+        <div class="divider" role="separator"><span>or</span></div>
         <label for="wallet-ss58">Bittensor wallet address</label>
         <div class="wallet-row">
           <input class="field" id="wallet-ss58" name="ss58" type="text" required maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="5…" />
-          <button class="button secondary" type="submit">Continue with wallet</button>
+          <button class="button secondary" type="submit" formaction="/authorize/wallet">Continue with wallet</button>
         </div>
         <p class="hint">You sign a one-time message with a browser wallet or <code>btcli</code>. Nothing is submitted to the chain and nothing is spent.</p>
       </form>

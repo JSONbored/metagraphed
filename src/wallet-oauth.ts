@@ -52,8 +52,10 @@ import {
 import {
   authorizationPageResponse,
   consentPageResponse,
+  consumeSignOutChoice,
   defaultGetOAuthHelpers,
   OAUTH_PENDING_KV_PREFIX,
+  recordSignOutChoice,
   stringOrNull,
 } from "./github-oauth.ts";
 import { oauthAccountIdFrom } from "./oauth-account-tier.ts";
@@ -203,6 +205,9 @@ export async function handleWalletAuthorize(
   const ss58 = formText(form, "ss58");
   const signature = formText(form, "signature");
   if (!signature) {
+    // The consent screen's choice arrives with the address; the signing page
+    // that follows does not repeat it.
+    await recordSignOutChoice(pendingStore, nonce, form);
     const issued = await issueWalletChallenge(env, ss58, "oauth", binding);
     if (!issued.ok) return retry(issued.code, authRequest, client, nonce);
     return authorizationPageResponse(
@@ -261,8 +266,9 @@ export async function handleWalletAuthorize(
     metadata: { ss58 },
     props: { accountKind: "rpc", accountId, ss58 },
     // As the GitHub sign-in does (src/github-oauth.ts): a new sign-in leaves
-    // the account's other grants for this client to their own lifetimes.
-    revokeExistingGrants: false,
+    // the account's other grants for this client to their own lifetimes,
+    // unless the consent chose to sign them out.
+    revokeExistingGrants: await consumeSignOutChoice(pendingStore, nonce),
   });
   return Response.redirect(redirectTo, 302);
 }
