@@ -334,6 +334,23 @@ export async function loadChainCoreAccountTail(
   return rows.map((record) => entry({ ...record }));
 }
 
+/** One grouped row of `loadChainCoreAccountTotals`, as the driver returns
+ * it: counts and bounds possibly as text until they are parsed. */
+type ChainCoreAccountTotalsRow = {
+  [
+    Column in
+      | "event_kind"
+      | "netuid"
+      | "event_count"
+      | "total_tao"
+      | "total_alpha"
+      | "first_block"
+      | "last_block"
+      | "first_observed"
+      | "last_observed"
+  ]: unknown;
+};
+
 /**
  * The core's (kind, subnet) totals above `above`, through its head: the
  * account summary's fold (src/history-account-feed-groups.ts) as one grouped
@@ -352,7 +369,7 @@ export async function loadChainCoreAccountTotals(
   const { store, core, head } = window;
   if (head <= above) return [];
   const predicates = selectors.map(selectorPredicate);
-  const rows = await store.query<Record<string, unknown>>(
+  const rows = await store.query<ChainCoreAccountTotalsRow>(
     "SELECT event_kind, netuid, COUNT(*)::integer AS event_count, " +
       "SUM(amount_tao::numeric)::text AS total_tao, " +
       "SUM(alpha_amount::numeric)::text AS total_alpha, " +
