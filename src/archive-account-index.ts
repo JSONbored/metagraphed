@@ -30,7 +30,9 @@ type Filter = PartitionFilters[string];
  * every key in one filter shares. */
 export function bloomPositions(key: string, bits: number): number[] {
   const h1 = Number.parseInt(key.slice(2, 10), 16);
-  const h2 = Number.parseInt(key.slice(10, 18), 16) | 1;
+  // `| 1` makes the step odd; `>>> 0` keeps it unsigned, since a 32-bit OR
+  // of a value of 2^31 or more is negative and its positions would be too.
+  const h2 = (Number.parseInt(key.slice(10, 18), 16) | 1) >>> 0;
   const positions: number[] = [];
   for (let i = 0; i < BLOOM_PROBES; i++) positions.push((h1 + i * h2) % bits);
   return positions;
