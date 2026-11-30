@@ -656,7 +656,10 @@ export class ArchiveSpool {
           })) as Record<string, unknown>[];
           if (rows.length !== end - start)
             throw new Error("Archive part rows differ from its record");
-          await this.spillFeed(state, { rowStart: part.rowStart + start, rows });
+          await this.spillFeed(state, {
+            rowStart: part.rowStart + start,
+            rows,
+          });
           await new Promise((resolve) => setImmediate(resolve));
         }
       }
