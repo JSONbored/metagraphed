@@ -620,6 +620,16 @@ describe("the chain core asked first", () => {
       await loadChainCoreAccountTotals({}, both(ALICE), "mainnet", BASE - 1),
       undefined,
     );
+    // A total is one account's sides with no other bound.
+    for (const selectors of [
+      [],
+      [{ side: "coldkey" as const, account: ALICE, kind: "StakeAdded" }],
+      [{ side: "all" as const, account: "*" }],
+    ])
+      assert.equal(
+        await loadChainCoreAccountTotals(env, selectors, "mainnet", BASE - 1),
+        undefined,
+      );
     // More rows than any aggregate may read decline rather than group part.
     const busy = {
       NATIVE_CHAIN_READ_STORE: {

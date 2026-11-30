@@ -343,14 +343,34 @@ type ChainCoreAccountTotalsRow = {
   ]: unknown;
 };
 
+/** The selectors a total reads: sides of one account, with no other bound. */
+function accountSides(
+  selectors: readonly AccountFeedSelector[],
+): { column: "hotkey" | "coldkey"; account: string }[] | null {
+  const sides = [];
+  for (const selector of selectors) {
+    const { side, account, ...rest } = selector;
+    if (
+      (side !== "hotkey" && side !== "coldkey") ||
+      Object.values(rest).some((value) => value != null)
+    )
+      return null;
+    sides.push({ column: side, account });
+  }
+  return sides;
+}
+
 /**
  * The core's (kind, subnet) totals above `above`, through its head: the
  * account summary's fold (src/history-account-feed-groups.ts) as one grouped
- * read. Bounded like any aggregate it reads: at most
- * CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS rows enter the grouping, and one more
- * declines, so no caller can make it scan an account's whole history.
- * Undefined when the core does not reach down to `above + 1`, or the rows or
- * the groups exceed their bounds.
+ * read of the base table, its account named by id on each side's index, the
+ * view's renderings (the kind's name, the TAO text, the block's time) applied
+ * once a group rather than once a row. Bounded like any aggregate it reads:
+ * at most CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS rows enter the grouping, and one
+ * more declines, so no caller can make it scan an account's whole history.
+ * Undefined for selectors other than one account's sides, when the core does
+ * not reach down to `above + 1`, or when the rows or groups exceed their
+ * bounds.
  */
 export async function loadChainCoreAccountTotals(
   env: unknown,
@@ -358,28 +378,38 @@ export async function loadChainCoreAccountTotals(
   network: ChainNetworkId,
   above: number,
 ): Promise<AccountFeedGroup[] | undefined> {
+  const sides = accountSides(selectors);
+  if (!sides?.length) return undefined;
   const window = await accountWindow(env, network);
   if (!window || window.floor > above + 1) return undefined;
   const { store, core, head } = window;
   if (head <= above) return [];
-  const predicates = selectors.map(selectorPredicate);
   const rows = await store.query<ChainCoreAccountTotalsRow>(
-    "SELECT event_kind, netuid, COUNT(*)::integer AS event_count, " +
-      "SUM(amount_tao::numeric)::text AS total_tao, " +
-      "SUM(alpha_amount::numeric)::text AS total_alpha, " +
-      "MIN(block_number) AS first_block, MAX(block_number) AS last_block, " +
-      "MIN(observed_at) AS first_observed, MAX(observed_at) AS last_observed " +
-      "FROM (SELECT event_kind, netuid, amount_tao, alpha_amount, block_number, observed_at " +
-      "FROM chain.account_event_rows " +
-      "WHERE network_id = ? AND block_number > ? AND block_number <= ? " +
-      `AND (${predicates.map((p) => `(${p.text})`).join(" OR ")}) LIMIT ?) bounded ` +
-      "GROUP BY event_kind, netuid LIMIT ?",
+    "SELECT t.event_kind, t.netuid, t.event_count, t.total_tao, t.total_alpha, " +
+      "t.first_block, t.last_block, " +
+      "chain.epoch_ms(COALESCE(f.produced_at, f.observed_at)) AS first_observed, " +
+      "chain.epoch_ms(COALESCE(l.produced_at, l.observed_at)) AS last_observed " +
+      "FROM (SELECT k.name AS event_kind, g.netuid, SUM(g.n)::integer AS event_count, " +
+      "(SUM(g.tao) / 1000000000)::text AS total_tao, " +
+      "(SUM(g.alpha) / 1000000000)::text AS total_alpha, " +
+      "MIN(g.first_block) AS first_block, MAX(g.last_block) AS last_block " +
+      "FROM (SELECT kind, netuid, COUNT(*) AS n, SUM(amount_rao) AS tao, SUM(alpha_rao) AS alpha, " +
+      "MIN(block_number) AS first_block, MAX(block_number) AS last_block " +
+      "FROM (SELECT kind, netuid, amount_rao, alpha_rao, block_number FROM chain.account_events " +
+      "WHERE network_id = ? AND block_number > ? AND block_number <= ? AND (" +
+      sides.map(({ column }) => `${column} = ${ACCOUNT_ID}`).join(" OR ") +
+      ") LIMIT ?) e GROUP BY kind, netuid) g " +
+      "JOIN chain.event_kinds k ON k.kind = g.kind GROUP BY k.name, g.netuid) t " +
+      "JOIN chain.blocks f ON f.network_id = ? AND f.block_number = t.first_block " +
+      "JOIN chain.blocks l ON l.network_id = ? AND l.block_number = t.last_block LIMIT ?",
     [
       core,
       above,
       head,
-      ...predicates.flatMap((p) => p.values),
+      ...sides.map(({ account }) => account),
       CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1,
+      core,
+      core,
       CHAIN_CORE_ACCOUNT_GROUPS + 1,
     ],
   );

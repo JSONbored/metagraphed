@@ -94,6 +94,12 @@ test("MCP consent supports keyboard approval with the unchanged nonce", async ({
   await openConsent(page);
   const button = page.getByRole("button", { name: "Continue to GitHub" });
   const cancel = page.getByRole("link", { name: "Cancel", exact: true });
+  const signOutOthers = page.getByRole("checkbox", {
+    name: "Sign this client's other sessions out of your account",
+  });
+  // The first stop is the sign-out-others choice, which precedes the approval it qualifies.
+  await page.keyboard.press("Tab");
+  await expect(signOutOthers).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
   expect(await button.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
@@ -162,9 +168,12 @@ for (const colorScheme of ["light", "dark"] as const) {
     );
     await page.getByRole("button", { name: "Continue to GitHub" }).click();
     const form = new URLSearchParams((await submitted).postData()!);
+    // The wallet address field shares the form and is submitted empty; the GitHub path ignores it. Nothing a scope
+    // name supplies reaches the submission.
     expect([...form.entries()]).toEqual([
       ["consent_nonce", view.nonce],
       ["approve", "yes"],
+      ["ss58", ""],
     ]);
   });
 }

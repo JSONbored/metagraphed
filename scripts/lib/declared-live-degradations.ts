@@ -1,39 +1,20 @@
 // PRODUCTION DEGRADATION CONTRACT (#13146, #13159 — declared 2026-11-15).
 //
-// The raw-capture lane has landed nothing since metagraphed-state D1 hit its
-// 10 GB cap (2026-10-12) and was formally killed in phase-0 (#13187);
-// decode-r2's cron is paused by owner decision (metagraphed-infra#870), so
-// the lakehouse history tier is starving and these routes answer 503 in
-// production. The owner accepted that until the fleet producer serves them
-// from PostgreSQL — resuming metered legacy ingestion would contradict the
-// migration (#13146).
-//
 // THIS LIST IS A CONTRACT, NOT A SKIP. smoke:live enforces it exactly:
 // a declared route MUST answer 503 with precisely the declared error code —
 // a 200 fails the publish as a STALE DECLARATION (remove the row), any other
 // status/code fails as a new defect, and every route NOT listed here still
-// fails the publish on any non-200. The list expires at cutover: the fleet
-// serving path turns every row stale at once, and deleting this file is part
-// of the #13143/#13146 cutover checklist. Expiry began 2026-11-16: the fleet
-// backfill reached extrinsics first and its row came off when the route
-// answered 200 again (the stale-declaration tripwire in the 02:11Z publish).
+// fails the publish on any non-200.
+//
+// The history rows declared while the lakehouse tier starved have all expired:
+// the chain core answers every block, extrinsic, event and account read
+// wherever it holds the block (#13361), and each of those routes answered 200
+// across the 2026-11-30 publishes, tripping the stale-declaration check.
 export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map([
-  ["/api/v1/accounts/{ss58}", "account_summary_unavailable"],
   // Declared 2026-11-27: the fleet deployment has no inference model yet
   // (provider "unconfigured"), so semantic search answers 503 ai_unavailable.
   // Expires when a model is configured: a 200 fails the publish as stale.
   ["/api/v1/search/semantic", "ai_unavailable"],
-  ...[
-    "/api/v1/blocks/{ref}/chain-events",
-    "/api/v1/blocks/{ref}/events",
-    "/api/v1/blocks/{ref}/extrinsics",
-    "/api/v1/governance/config-changes",
-    "/api/v1/subnets/{netuid}/event-summary",
-    "/api/v1/subnets/{netuid}/events",
-    "/api/v1/subnets/{netuid}/owner-cut",
-    "/api/v1/sudo",
-    "/api/v1/validators/{hotkey}/nominators",
-  ].map((route): [string, string] => [route, "history_unavailable"]),
 ]);
 
 // Routes the fleet backfill is ACTIVELY converging: they oscillate between
@@ -46,6 +27,11 @@ export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map([
 // and the whole file dies at cutover.
 export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map([
   ["/api/v1/extrinsics", "history_unavailable"],
+  // The Sudo call table left the declared list on 2026-11-30 after answering
+  // 200 (20:5xZ, 22:09Z), then answered 503 history_unavailable again from
+  // 22:25Z: the extrinsics feed filtered to one module, still flipping as the
+  // chain core takes the reads over. A day of 200s removes the row.
+  ["/api/v1/sudo", "history_unavailable"],
   // The block feed's newest page is the chain core's once reads route past an
   // unanswerable retained copy (resolveReadBlocksSeam): 503 until the fleet
   // runs that change, 200 after. A day of 200s removes the row.

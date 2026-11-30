@@ -2152,6 +2152,63 @@ for (const [toolName, directory] of Object.entries(SLUG_REGISTRIES)) {
   );
 }
 
+// --- call_subnet_surface against a fixture that cannot expire --------------
+//
+// The sweep below calls each tool in-process with its own schema examples, so
+// call_subnet_surface used to issue a REAL request: DNS-over-HTTPS lookups and
+// a GET to the example surface's third-party host. It was the one verdict in
+// this gate that rode on someone else's uptime. On 2026-11-30 that host's TLS
+// certificate expired, the call declined, the sweep skipped it, and the
+// coverage assertion below failed every branch's validate job for a reason no
+// diff explained.
+//
+// What this gate checks is the tool's envelope against its outputSchema, not
+// the host. So the call runs here with fetch stubbed: DoH answers a public
+// address, the surface's own request answers a fixed JSON body, and the run
+// asserts exactly one surface request was made, to the url the tool reports.
+// Nothing in the fixture carries a date, and nothing leaves the process.
+{
+  const def = listToolDefinitions().find(
+    (entry) => entry.name === "call_subnet_surface",
+  );
+  assert.ok(def, "call_subnet_surface must be registered");
+  const { args, undocumented } = buildToolArguments(
+    def.inputSchema as Row | undefined,
+  );
+  assert.deepEqual(undocumented, [], "call_subnet_surface: undocumented args");
+  const dohEndpoint = "https://cloudflare-dns.com/dns-query";
+  const surfaceRequests: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.startsWith(`${dohEndpoint}?`)) {
+      const type = new URL(url).searchParams.get("type");
+      return Response.json(
+        type === "A"
+          ? { Status: 0, Answer: [{ type: 1, TTL: 300, data: "1.1.1.1" }] }
+          : { Status: 0 },
+        { headers: { "content-type": "application/dns-json" } },
+      );
+    }
+    surfaceRequests.push(url);
+    return Response.json({
+      object: "list",
+      data: [{ id: "fixture-model", object: "model" }],
+    });
+  }) as typeof fetch;
+  try {
+    const result = await callOk("call_subnet_surface", args);
+    assert.deepEqual(
+      surfaceRequests,
+      [result.url],
+      "call_subnet_surface: expected exactly one surface request, to the url it reports",
+    );
+    assert.equal(result.status_code, 200);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
 for (const def of listToolDefinitions()) {
   if (RESPONSE_VALIDATED.has(def.name)) continue;
   if (RESPONSE_UNVALIDATED_REASONS.has(def.name)) continue;
