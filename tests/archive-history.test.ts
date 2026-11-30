@@ -847,8 +847,10 @@ describe("the archive's account index", () => {
     const pending = JSON.parse(
       await readFile(join(state, "pending.json"), "utf8"),
     );
-    const work: { table: string; segment: ArchiveSegment & { rows: number } }[] =
-      pending.work;
+    const work: {
+      table: string;
+      segment: ArchiveSegment & { rows: number };
+    }[] = pending.work;
     const { rows, ...segment } = work.find(
       (w) => w.table === "account_events",
     )!.segment;
