@@ -50,6 +50,7 @@ import {
 import { accountFeedReadAhead } from "./history-account-feed-groups.ts";
 import { historyAssetSource } from "./history-asset-source.ts";
 import { parquetReadBudget, r2ParquetSource } from "./indexed-parquet.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import { TESTNET_RAW_CAPTURE_GENESIS_FLOOR } from "./raw-capture-floors.ts";
 
 type Bucket = Pick<R2Bucket, "get">;
@@ -63,6 +64,9 @@ const CACHED_OBJECTS = 1024;
 /** Group manifests, Bloom objects and feed manifests never change under one
  * key and ETag, so a process reads each once. */
 const immutable = new Map<string, Promise<unknown>>();
+registerModuleStateReset("src/archive-account-feeds.ts", () => {
+  immutable.clear();
+});
 
 function immutableJson(
   bucket: Bucket,
