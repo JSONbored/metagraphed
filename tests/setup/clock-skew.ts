@@ -47,7 +47,17 @@ if (raw) {
   }
 
   const offsetMs = days * 86_400_000;
-  const RealDate = Date;
+  // ONE offset per worker, however many files share it. Setup files run once
+  // per test FILE, and under `isolate: false` (scripts/run-ci-tests.ts's shared
+  // pass) every file in a worker shares one global scope -- so taking `Date`
+  // as the real clock here made each file skew the previous file's SkewedDate
+  // again. A +30d run reached 2039 and a +90d run 2147 within one worker, and
+  // the timeouts that produced read as time bombs. The true clock is kept
+  // once, on the global, and every file skews from it.
+  const store = globalThis as typeof globalThis & {
+    __clockSkewRealDate?: DateConstructor;
+  };
+  const RealDate = (store.__clockSkewRealDate ??= Date);
   const realNow = RealDate.now;
 
   // Subclassed rather than patched in place: `new Date()` with no arguments

@@ -292,7 +292,18 @@ test("concurrent replays share one receipt, while a reused identity cannot chang
 
 test("expired invocations cannot apply after their receipts have been pruned", async () => {
   const f = fixture();
-  const deps = { batchId: "expired-batch", now: () => Date.now() - 3_600_000 };
+  // An hour behind the DATABASE's clock, which is the one the writer's SQL
+  // guard reads (julianday('now')). Taken from Date.now() instead, the test
+  // held only while the two clocks agreed, and the clock-skew run, which
+  // moves Date alone, made the invocation look current.
+  const databaseNow = Number(
+    f.sql
+      .prepare(
+        "SELECT CAST((julianday('now')-2440587.5)*86400000 AS INTEGER) AS now",
+      )
+      .get()?.now,
+  );
+  const deps = { batchId: "expired-batch", now: () => databaseNow - 3_600_000 };
   await assert.rejects(
     writeUsageRollupD1(f.store, buckets, deps),
     /not acknowledged/,
