@@ -25,12 +25,12 @@ import {
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { gunzip as gunzipCallback, gzip as gzipCallback } from "node:zlib";
+import { parquetReadObjects } from "hyparquet/src/index.js";
 import {
   AccountFeedShardWriter,
   accountFeedLines,
   accountFeedManifest,
   joinAccountFeedRoots,
-  type AccountFeedSegment,
 } from "./archive-account-feed.ts";
 import type { HistoryFeedNode } from "../schemas-src/artifacts/history-account-feed.ts";
 import {
@@ -141,6 +141,35 @@ const HEX = "0123456789abcdef";
 /** What a sealed partition's account feed is built from: its account_events
  * segment and its one source file. */
 type FeedSeal = ReturnType<typeof ArchiveFeedSealSchema.parse>;
+
+/** A sealed partition's feed seal: its account_events generation and the
+ * one source file every feed line names. */
+function feedSealOf(
+  state: ArchivePartitionState,
+  sealed: ArchiveSegment,
+): FeedSeal {
+  return {
+    partition: state.partition,
+    segment: {
+      network: sealed.network,
+      table: "account_events",
+      generation: sealed.generation,
+      firstBlock: sealed.firstBlock,
+      lastBlock: sealed.lastBlock,
+      blockManifest: sealed.blockManifest,
+      ...(sealed.hashManifest ? { hashManifest: sealed.hashManifest } : {}),
+    },
+    sourceSnapshot: String(state.lastBlock),
+    rows: state.tables.account_events.rows,
+    sourceIdentity: archiveSourceIdentity(state, "account_events"),
+  };
+}
+
+const present = (path: string) =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
 
 export class ArchiveSpoolFullError extends Error {
   readonly pendingBytes: number;
@@ -415,27 +444,18 @@ export class ArchiveSpool {
       });
     }
     const sequence = await this.stage(`seal-${state.partition}`, objects);
-    if (this.config.accountFeeds) {
+    const feed = this.path(`feed-${state.partition}`);
+    // A partition with account rows and no spill was joined part way through:
+    // the backfill rebuilds its feed from its parts, so it gets no seal here.
+    if (
+      this.config.accountFeeds &&
+      (!state.tables.account_events.rows || (await present(feed)))
+    ) {
       const sealed = work.find((w) => w.table === "account_events")!.segment;
-      const segment: AccountFeedSegment = {
-        network: sealed.network,
-        table: "account_events",
-        generation: sealed.generation,
-        firstBlock: sealed.firstBlock,
-        lastBlock: sealed.lastBlock,
-        blockManifest: sealed.blockManifest,
-        ...(sealed.hashManifest ? { hashManifest: sealed.hashManifest } : {}),
-      };
-      await mkdir(this.path(`feed-${state.partition}`), { recursive: true });
+      await mkdir(feed, { recursive: true });
       await writeFile(
-        this.path(`feed-${state.partition}/seal.json`),
-        JSON.stringify({
-          partition: state.partition,
-          segment,
-          sourceSnapshot: String(state.lastBlock),
-          rows: state.tables.account_events.rows,
-          sourceIdentity: archiveSourceIdentity(state, "account_events"),
-        } satisfies FeedSeal),
+        join(feed, "seal.json"),
+        JSON.stringify(feedSealOf(state, sealed)),
       );
     }
     await this.updatePending((pending) => {
@@ -468,6 +488,10 @@ export class ArchiveSpool {
     state: ArchivePartitionState,
     cut: { rowStart: number; rows: Record<string, unknown>[] },
   ) {
+    const dir = this.path(`feed-${state.partition}`);
+    // A spill holds a partition from its first row: one the builder joined
+    // part way through is left to the backfill once it seals.
+    if (cut.rowStart > 0 && !(await present(dir))) return;
     const identity = archiveSourceIdentity(state, "account_events");
     const buckets = new Map<string, string[]>();
     cut.rows.forEach((row, i) => {
@@ -478,7 +502,6 @@ export class ArchiveSpool {
         else buckets.set(bucket, [line]);
       }
     });
-    const dir = this.path(`feed-${state.partition}`);
     await mkdir(dir, { recursive: true });
     for (const [bucket, lines] of buckets)
       await appendFile(
@@ -576,9 +599,71 @@ export class ArchiveSpool {
         next = await this.feedSeal(name);
         if (next) break;
       }
-      if (!next) return;
-      await this.buildFeed(next);
+      if (next) await this.buildFeed(next);
+      else if (!(await this.backfillFeed(names))) return;
     }
+  }
+
+  /** Respill one sealed partition that has no feed, newest first: one sealed
+   * before the builder ran, or whose spill missed rows. Its published
+   * account_events parts are read in file order, so its lines are the ones a
+   * whole live spill holds; its seal goes last, so an interrupted backfill
+   * starts over. False when every sealed partition has a feed. */
+  private async backfillFeed(names: readonly string[]): Promise<boolean> {
+    const fed = new Set(
+      (await this.accountIndex()).partitions.map((p) => p.partition),
+    );
+    const unfed = names
+      .map((name) => /^sealed-(\d+)\.json$/.exec(name))
+      .filter((match): match is RegExpExecArray => match !== null)
+      .map((match) => Number(match[1]))
+      .filter((partition) => !fed.has(partition))
+      .sort((a, b) => b - a);
+    for (const partition of unfed) {
+      const saved = await this.readJson(
+        `sealed-${partition}.json`,
+        ArchiveSavedPartitionSchema,
+      );
+      if (!saved) continue;
+      const { state } = saved;
+      const started = Date.now();
+      const dir = this.path(`feed-${partition}`);
+      await rm(dir, { recursive: true, force: true });
+      await mkdir(dir, { recursive: true });
+      for (const part of state.tables.account_events.parts) {
+        const bytes = await this.originRange(part, 0, part.bytes);
+        const rows = (await parquetReadObjects({
+          file: {
+            byteLength: bytes.byteLength,
+            slice: (start: number, end?: number) =>
+              bytes.slice(start, end).buffer as ArrayBuffer,
+          },
+        })) as Record<string, unknown>[];
+        if (rows.length !== part.rows)
+          throw new Error("Archive part rows differ from its record");
+        await this.spillFeed(state, { rowStart: part.rowStart, rows });
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      const { segment } = buildArchiveGeneration(
+        partitionGenerationInputs(state, "account_events"),
+      );
+      // The published generation is the one these parts make.
+      await this.originJson(segment.blockManifest);
+      await writeFile(
+        join(dir, "seal.json"),
+        JSON.stringify(feedSealOf(state, segment)),
+      );
+      console.log(
+        JSON.stringify({
+          event: "archive-account-feed-backfill",
+          partition,
+          rows: state.tables.account_events.rows,
+          ms: Date.now() - started,
+        }),
+      );
+      return true;
+    }
+    return false;
   }
 
   private async buildFeed(seal: FeedSeal) {
@@ -591,6 +676,10 @@ export class ArchiveSpool {
     const base = `${generations}${seal.segment.generation}/accounts/v1/`;
     const roots: HistoryFeedNode[] = [];
     const filters: PartitionFilters = {};
+    // Every row has at least its all-accounts line, so a spill that misses
+    // an ordinal missed a row, which the entry census cannot see.
+    const seen = new Uint8Array(Math.ceil(seal.rows / 8));
+    let whole = true;
     let entries = 0;
     for (const high of HEX) {
       const writer = new AccountFeedShardWriter(base + high);
@@ -607,6 +696,9 @@ export class ArchiveSpool {
             throw new Error("Two account feed rows share one token");
           await writer.add(line);
           previous = line;
+          const ordinal = Number.parseInt(line.slice(158, 166), 16);
+          if (ordinal < seal.rows) seen[ordinal >>> 3] |= 1 << (ordinal & 7);
+          else whole = false;
           const key = line.slice(0, 64);
           if (keys[keys.length - 1] !== key) keys.push(key);
         }
@@ -618,6 +710,21 @@ export class ArchiveSpool {
       entries += writer.rows;
       if (writer.objects.length)
         await this.stage(`feed-${seal.partition}-${high}`, writer.objects);
+    }
+    for (let row = 0; whole && row < seal.rows; row++)
+      whole = (seen[row >>> 3] & (1 << (row & 7))) !== 0;
+    if (!whole) {
+      // Discarded unpublished: the backfill rebuilds it from its parts.
+      await rm(dir, { recursive: true, force: true });
+      console.error(
+        JSON.stringify({
+          event: "archive-account-feed",
+          ok: false,
+          partition: seal.partition,
+          reason: "the spill misses rows; rebuilding from its parts",
+        }),
+      );
+      return;
     }
     if (entries < seal.rows || entries > seal.rows * 13)
       throw new Error("Account feed census is outside its rows");

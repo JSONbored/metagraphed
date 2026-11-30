@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import { parseChainDetailSync } from "../src/chain-detail-sync-payload.ts";
@@ -773,6 +781,104 @@ describe("the archive's account index", () => {
       left.filter((name) => name.startsWith("feed-")),
       [],
     );
+  });
+
+  const PARTITION = {
+    network: "mainnet" as const,
+    throughBlock: 7,
+    partitionBlocks: 8,
+  };
+
+  /** One partition sealed and published, its feed built when `feeds`. */
+  async function sealedPartition(at: string, feeds: boolean) {
+    await mkdir(at, { recursive: true });
+    const bucket = memoryBucket();
+    const spool = new ArchiveSpool({
+      ...PARTITION,
+      dir: at,
+      origin: bucket,
+      accountFeeds: feeds,
+    });
+    await spool.accept(0, blocks(0, 7));
+    if (feeds) await spool.buildFeeds();
+    await upload(at, bucket);
+    return bucket;
+  }
+
+  /** Build the feeds of a spool that sealed without them, and publish. */
+  async function backfill(at: string, bucket: ReturnType<typeof memoryBucket>) {
+    const spool = new ArchiveSpool({
+      ...PARTITION,
+      dir: at,
+      origin: bucket,
+      accountFeeds: true,
+    });
+    await spool.buildFeeds();
+    await upload(at, bucket);
+  }
+
+  function assertSameFeed(
+    built: ReturnType<typeof memoryBucket>,
+    live: ReturnType<typeof memoryBucket>,
+  ) {
+    const keys = (bucket: ReturnType<typeof memoryBucket>) =>
+      [...bucket.objects.keys()].filter((k) => k.includes("/accounts/")).sort();
+    assert.ok(keys(live).length > 3, "the live build published a feed");
+    assert.deepEqual(keys(built), keys(live));
+    for (const key of keys(live))
+      assert.deepEqual(built.objects.get(key), live.objects.get(key), key);
+  }
+
+  test("a partition sealed before the builder ran gets the live build's feed from its parts", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const live = await sealedPartition(join(dir, "live"), true);
+    const later = await sealedPartition(join(dir, "later"), false);
+    assert.ok(![...later.objects.keys()].some((k) => k.includes("/accounts/")));
+    await backfill(join(dir, "later"), later);
+    assertSameFeed(later, live);
+  });
+
+  test("a spill that misses rows is discarded and rebuilt from the partition's parts", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const live = await sealedPartition(join(dir, "live"), true);
+    const at = join(dir, "partial");
+    const bucket = await sealedPartition(at, false);
+    const state = join(at, "state", "mainnet");
+    const pending = JSON.parse(
+      await readFile(join(state, "pending.json"), "utf8"),
+    );
+    const work: { table: string; segment: ArchiveSegment & { rows: number } }[] =
+      pending.work;
+    const { rows, ...segment } = work.find(
+      (w) => w.table === "account_events",
+    )!.segment;
+    const identity = createHash("sha256")
+      .update("archive:mainnet:account_events:0-7")
+      .digest("hex");
+    // Row 0's lines alone: more entries than rows, so only the ordinals show
+    // the other seven rows are missing.
+    const row = blocks(0, 0)[0].rows.account_events[0];
+    const lines = accountFeedLines(row, identity, 0);
+    assert.ok(lines.length >= rows);
+    await mkdir(join(state, "feed-0"));
+    for (const line of lines)
+      await writeFile(
+        join(state, "feed-0", `${line.slice(0, 2)}.gz`),
+        gzipSync(line + "\n"),
+        { flag: "a" },
+      );
+    await writeFile(
+      join(state, "feed-0", "seal.json"),
+      JSON.stringify({
+        partition: 0,
+        segment,
+        sourceSnapshot: "7",
+        rows,
+        sourceIdentity: identity,
+      }),
+    );
+    await backfill(at, bucket);
+    assertSameFeed(bucket, live);
   });
 
   test("a Bloom filter admits every key it holds and few it does not", () => {
