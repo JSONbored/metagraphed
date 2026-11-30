@@ -212,10 +212,7 @@ async function shardEntry(
  * a selector admits, or null for every row. Version 2 names a side's events
  * of one kind and one kind's events in one subnet; the Bloom groups are
  * pruned by selectorKey, which every version holds. */
-function rowKey(
-  selector: AccountFeedSelector,
-  version: number,
-): string | null {
+function rowKey(selector: AccountFeedSelector, version: number): string | null {
   if (version >= 2 && selector.kind != null) {
     if (selector.side === "hotkey")
       return postingKey("H", `${selector.account}:${selector.kind}`);
@@ -281,7 +278,8 @@ async function partitionGroups(
   postings: ArchiveAccountPostings,
   selector: AccountFeedSelector,
 ): Promise<number[]> {
-  const key = selectorKey(selector) === null ? null : rowKey(selector, postings.version);
+  const key =
+    selectorKey(selector) === null ? null : rowKey(selector, postings.version);
   if (key === null)
     return postings.parts.flatMap((part, ordinal) =>
       Array.from(
@@ -675,13 +673,15 @@ export async function loadArchiveAccountGroups(
     for (let at = 0; at < found.length; at += TOTALS_AT_ONCE)
       entries.push(
         ...(await Promise.all(
-          found.slice(at, at + TOTALS_AT_ONCE).map(async (partition) =>
-            shardEntry(
-              bucket,
-              await partitionPostings(bucket, network, partition),
-              key,
+          found
+            .slice(at, at + TOTALS_AT_ONCE)
+            .map(async (partition) =>
+              shardEntry(
+                bucket,
+                await partitionPostings(bucket, network, partition),
+                key,
+              ),
             ),
-          ),
         )),
       );
     for (const entry of entries) {
