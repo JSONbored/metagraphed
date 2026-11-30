@@ -710,7 +710,7 @@ describe("the archive's account index", () => {
     const base = feedBase(selection.generation);
     const object = await bucket.get(`${base}manifest.json`);
     assert.ok(object, "the manifest was published");
-    const feed = validateAccountFeed(await object.json(), {
+    const feed = validateAccountFeed(await object.json!(), {
       ...selection,
       table: "account_events",
     });
@@ -792,7 +792,7 @@ describe("the archive's account index", () => {
     for (const object of [...writer.objects, ...joined.objects, ...tail])
       bucket.put(object.key, object.bytes);
     const manifest = await bucket.get(`${base}manifest.json`);
-    const feed = validateAccountFeed(await manifest!.json(), segment);
+    const feed = validateAccountFeed(await manifest!.json!(), segment);
     const nominal = { side: "coldkey" as const, account: COLDKEY };
     const found = await rows(bucket, feed, nominal);
     assert.equal(found.length, 20_000);
