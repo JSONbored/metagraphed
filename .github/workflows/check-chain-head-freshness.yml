@@ -1,0 +1,47 @@
+name: Check Chain Head Freshness
+
+# Staleness alarm for the chain core's head. Every block, extrinsic, event and
+# account read answers from the chain core, and the lakehouse archive the
+# retired table and lane checks watched receives nothing new, so the question
+# those checks asked -- is the history store still being written -- is now
+# asked of the chain core.
+#
+# Reads the LIVE PUBLIC block feed (the newest block's observed_at on
+# /api/v1/blocks), the same signal a visitor sees, so it needs no secrets and
+# cannot pass while the public surface is frozen. No install: the script runs
+# on Node alone, like check-publish-freshness.
+#
+# HOURLY. The bound is 30 minutes of a 12-second chain, so a red run is a
+# stopped head rather than a lagging one, and an hour is the longest a stopped
+# head goes unreported.
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-chain-head-freshness
+  cancel-in-progress: false
+
+jobs:
+  check-head:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+
+      - name: Check the chain core's head
+        run: node scripts/check-chain-head-freshness.ts

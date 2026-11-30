@@ -192,8 +192,6 @@
     "validate:ui-route-coverage": "node scripts/validate-ui-route-coverage.ts",
     "validate:untyped-db-reads": "node scripts/validate-untyped-db-reads.ts",
     "validate:lakehouse-readers": "node scripts/validate-lakehouse-readers.ts",
-    "check:lakehouse-freshness": "node scripts/check-lakehouse-freshness.ts",
-    "check:lane-status": "node scripts/check-lane-status.ts",
     "validate:store-type-parity": "node scripts/validate-store-type-parity.ts",
     "validate:featured-validators-drift": "node scripts/validate-featured-validators-drift.ts",
     "build:featured-validators": "node scripts/generate-featured-validators.ts",
