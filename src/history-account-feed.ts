@@ -74,10 +74,7 @@ export function validateAccountFeed(
   return feed;
 }
 
-/** The feed key a selector names: the first 64 digits of each of its tokens. */
-export async function accountFeedQueryKey(
-  selector: AccountFeedSelector,
-): Promise<string> {
+async function queryKey(selector: AccountFeedSelector): Promise<string> {
   if (
     !/^[\x20-\x7e]+$/.test(selector.account) ||
     !["hotkey", "coldkey", "all"].includes(selector.side) ||
@@ -125,7 +122,7 @@ export async function* iterateAccountFeed(
     node: Extract<HistoryFeedNode, { height: 0 }>,
   ) => Promise<ArrayBuffer>,
 ): AsyncGenerator<IndexedAccountFeedEntry> {
-  const key = await accountFeedQueryKey(selector);
+  const key = await queryKey(selector);
   const decode = (values: unknown, token: string): AccountEventsRow => {
     if (
       !Array.isArray(values) ||

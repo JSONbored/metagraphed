@@ -1,10 +1,12 @@
-// The archive's account feeds, read through its index (ADR 0031).
+// The archive's account history, read through its postings (ADR 0032).
 //
-// Every sealed partition has its own immutable feed, and the index
-// (`…/account_events/accounts/current.json`) names each one with its block
-// range, and every Bloom group. A selector's key picks its candidate
-// partitions from one Bloom object per group, so a sparse account costs those
-// reads plus one tree descent per partition it appears in.
+// Every sealed partition's account_events rows stay in its Parquet parts, and
+// its postings name the row groups that hold each account, event kind and
+// subnet. The index (`…/account_events/accounts/current.json`) names each
+// partition's postings with its block range, and every Bloom group. A
+// selector's token picks its candidate partitions from one Bloom object per
+// group; each candidate's shard names its row groups, which are read newest
+// first through the parts' page indexes.
 //
 // - Partitions are disjoint in blocks and so in time: one selector's
 //   candidates stream newest first one after another, and the merge across
@@ -12,12 +14,14 @@
 // - Above the newest indexed partition the chain core's `account_event_rows`
 //   answers, and it must reach down to that partition, so the two never
 //   overlap and no block between them goes unread.
-// - A time window (`observedStart`) ends at its first older row, so the
-//   partitions below it are never opened.
+// - A selector's stream ends at its first row below its block or time
+//   window, so the partitions under it are never opened.
 // - Only the newest run of contiguous partitions is read. A page that fills
 //   inside it is exact. One that runs out of it while the request reaches
 //   lower answers what it holds and is labelled, as the chain core's window
 //   is. An aggregate needs the run to reach the request's start.
+// - An account's lifetime groups (the account summary) fold the postings'
+//   per-kind totals and the chain core's rows above them, reading no rows.
 // - Anything else declines (undefined), and the caller answers as it did
 //   before the index existed: before a row is consumed, or after a read that
 //   ran past its budget or met an object failing its checks.
@@ -25,31 +29,46 @@ import {
   ArchiveAccountBloomSchema,
   ArchiveAccountGroupSchema,
   ArchiveAccountIndexSchema,
+  ArchiveAccountPostingsSchema,
   type ArchiveAccountIndex,
+  type ArchiveAccountPostings,
 } from "../schemas-src/artifacts/archive-account-index.ts";
+import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import {
-  HistoryAccountFeedSchema,
-  type HistoryAccountFeed,
-} from "../schemas-src/artifacts/history-account-feed.ts";
+  ACCOUNT_EVENTS_COLUMNS,
+  type AccountEventsRow,
+} from "../generated/lakehouse/types.ts";
 import type { HistoryObject } from "../schemas-src/artifacts/history-generation.ts";
 import {
   BLOOM_GROUP_PARTITIONS,
   accountIndexKey,
   bloomHas,
 } from "./archive-account-index.ts";
+import {
+  POSTING_GROUP_ROWS,
+  POSTING_GROUPS_PER_PART,
+  postingEntry,
+  postingKey,
+  postingShard,
+  type PostingEntry,
+} from "./archive-account-postings.ts";
 import { loadChainCoreAccountTail } from "./chain-core-account-feed.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
-import {
-  accountFeedQueryKey,
-  iterateAccountFeed,
-  validateAccountFeed,
-  type AccountFeedSelector,
-  type IndexedAccountFeedEntry,
+import type {
+  AccountFeedSelector,
+  IndexedAccountFeedEntry,
 } from "./history-account-feed.ts";
-import { accountFeedReadAhead } from "./history-account-feed-groups.ts";
+import type { AccountFeedGroup } from "./history-account-feed-groups.ts";
+import { feedOrder } from "./history-feed-tree.ts";
 import { historyAssetSource } from "./history-asset-source.ts";
-import { parquetReadBudget, r2ParquetSource } from "./indexed-parquet.ts";
+import {
+  parquetReadBudget,
+  r2ParquetSource,
+  readIndexedParquet,
+  type ParquetRangeSource,
+  type ParquetReadBudget,
+} from "./indexed-parquet.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { TESTNET_RAW_CAPTURE_GENESIS_FLOOR } from "./raw-capture-floors.ts";
 
@@ -58,11 +77,13 @@ type IndexedPartition = ArchiveAccountIndex["partitions"][number];
 
 const INDEX_BYTES = 4 * 1024 * 1024;
 const BLOOM_BYTES = 1024 * 1024;
-const MANIFEST_BYTES = 16 * 1024;
+const MANIFEST_BYTES = 1024 * 1024;
+const PAGE_INDEX_BYTES = 1024 * 1024;
+const SHARD_BYTES = 8 * 1024 * 1024;
 const CACHED_OBJECTS = 1024;
 
-/** Group manifests, Bloom objects and feed manifests never change under one
- * key and ETag, so a process reads each once. */
+/** Group manifests, Bloom objects, postings manifests and page indexes never
+ * change under one key and ETag, so a process reads each once. */
 const immutable = new Map<string, Promise<unknown>>();
 /** The index only grows, so a request may read one up to INDEX_TTL_MS old:
  * a partition published since is read by the next. */
@@ -122,23 +143,166 @@ function immutableJson(
   return read;
 }
 
-/** A partition's feed, checked against the index entry that names it. */
-async function partitionFeed(
+/** A partition's postings, checked against the index entry that names them. */
+async function partitionPostings(
   bucket: Bucket,
   network: ChainNetworkId,
   partition: IndexedPartition,
-): Promise<HistoryAccountFeed> {
-  const input = await immutableJson(bucket, partition.manifest, MANIFEST_BYTES);
-  const { generation, selection } = HistoryAccountFeedSchema.parse(input);
+): Promise<ArchiveAccountPostings> {
+  const postings = ArchiveAccountPostingsSchema.parse(
+    await immutableJson(bucket, partition.manifest, MANIFEST_BYTES),
+  );
   if (
-    selection.network !== network ||
-    selection.firstBlock !== partition.firstBlock ||
-    selection.lastBlock !== partition.lastBlock ||
+    postings.network !== network ||
+    postings.partition !== partition.partition ||
+    postings.firstBlock !== partition.firstBlock ||
+    postings.lastBlock !== partition.lastBlock ||
     partition.manifest.key !==
-      `metagraph/indexed-history/v1/${network}/account_events/generations/${generation}/accounts/v1/manifest.json`
+      `metagraph/indexed-history/v1/${network}/account_events/generations/${postings.generation}/accounts/postings-v1/manifest.json`
   )
-    throw new Error("Archive account feed differs from its index entry");
-  return validateAccountFeed(input, selection);
+    throw new Error("Archive account postings differ from their index entry");
+  return postings;
+}
+
+/** One token's entry in a partition's postings, or null. */
+async function shardEntry(
+  bucket: Bucket,
+  postings: ArchiveAccountPostings,
+  key: string,
+): Promise<PostingEntry | null> {
+  const shard = postingShard(key);
+  const offset = postings.offsets[shard];
+  const length = postings.offsets[shard + 1] - offset;
+  if (length < 0 || length > SHARD_BYTES)
+    throw new Error("Archive account posting shard exceeds budget");
+  if (length === 0) return null;
+  const found = await bucket.get(postings.pack.key, {
+    range: { offset, length },
+  });
+  if (!found || found.etag !== postings.pack.etag)
+    throw new Error("Archive account postings pack differs from its name");
+  const bytes = new Uint8Array(await found.arrayBuffer());
+  if (bytes.byteLength !== length)
+    throw new Error("Archive account postings pack truncated");
+  return postingEntry(bytes, key);
+}
+
+/** The token a selector's rows all carry, or null for every row. */
+function selectorKey(selector: AccountFeedSelector): string | null {
+  if (selector.side === "hotkey") return postingKey("h", selector.account);
+  if (selector.side === "coldkey") return postingKey("c", selector.account);
+  if (selector.kind != null) return postingKey("k", selector.kind);
+  if (selector.netuid != null) return postingKey("n", selector.netuid);
+  return null;
+}
+
+const NUMERIC = new Set([
+  "block_number",
+  "event_index",
+  "extrinsic_index",
+  "netuid",
+  "uid",
+  "amount_tao",
+  "alpha_amount",
+  "observed_at",
+]);
+const rowSchema = AccountEventsRowSchema.required();
+
+/** Whether a row is one the selector's SQL predicate admits
+ * (src/history-feed-hot-bridge.ts's hotHistoryPredicate). */
+function admits(selector: AccountFeedSelector, row: AccountEventsRow) {
+  const block = row.block_number!,
+    observed = row.observed_at!,
+    event = row.event_index!;
+  if (
+    (selector.side !== "all" && row[selector.side] !== selector.account) ||
+    (selector.kind != null && row.event_kind !== selector.kind) ||
+    (selector.netuid != null && row.netuid !== selector.netuid) ||
+    (selector.counterparty !== undefined &&
+      (selector.side === "hotkey" ? row.coldkey : row.hotkey) !==
+        selector.counterparty) ||
+    block > (selector.blockEnd ?? 0xffffffff) ||
+    observed > (selector.observedEnd ?? Number.MAX_SAFE_INTEGER)
+  )
+    return false;
+  const cursor = selector.cursor;
+  return (
+    !cursor ||
+    observed < cursor[0] ||
+    (observed === cursor[0] &&
+      (block < cursor[1] || (block === cursor[1] && event < cursor[2])))
+  );
+}
+
+/** One selector's rows in one partition, newest first: the row groups its
+ * token names (every group for a selector with none), read through their
+ * parts' page indexes. Returns early, with `ended` set, at the first row below
+ * the selector's block or time window. */
+async function* partitionRows(
+  bucket: Bucket,
+  source: ParquetRangeSource,
+  budget: ParquetReadBudget,
+  postings: ArchiveAccountPostings,
+  selector: AccountFeedSelector,
+  key: string | null,
+  window: { ended: boolean },
+): AsyncGenerator<IndexedAccountFeedEntry> {
+  let groups: number[];
+  if (key === null) {
+    groups = postings.parts.flatMap((part, ordinal) =>
+      Array.from(
+        { length: Math.ceil(part.rows / POSTING_GROUP_ROWS) },
+        (_, group) => ordinal * POSTING_GROUPS_PER_PART + group,
+      ),
+    );
+  } else {
+    groups = (await shardEntry(bucket, postings, key))?.groups ?? [];
+  }
+  for (let at = groups.length - 1; at >= 0; at--) {
+    const part =
+      postings.parts[Math.floor(groups[at] / POSTING_GROUPS_PER_PART)];
+    const start = (groups[at] % POSTING_GROUPS_PER_PART) * POSTING_GROUP_ROWS;
+    if (!part || start >= part.rows)
+      throw new Error("Archive account posting names no row group");
+    const end = Math.min(part.rows, start + POSTING_GROUP_ROWS);
+    const index = await immutableJson(bucket, part.index, PAGE_INDEX_BYTES);
+    const rows = await readIndexedParquet(
+      source,
+      index,
+      start,
+      end,
+      [...ACCOUNT_EVENTS_COLUMNS],
+      budget,
+    );
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const raw: Record<string, unknown> = { ...rows[i] };
+      for (const column of NUMERIC)
+        if (typeof raw[column] === "bigint") raw[column] = Number(raw[column]);
+      const row = rowSchema.parse(raw);
+      if (
+        row.block_number === null ||
+        row.observed_at === null ||
+        row.event_index === null
+      )
+        throw new Error("Archive account row lacks its feed order");
+      if (
+        row.block_number < (selector.blockStart ?? 0) ||
+        row.observed_at < (selector.observedStart ?? 0)
+      ) {
+        window.ended = true;
+        return;
+      }
+      if (!admits(selector, row)) continue;
+      yield {
+        token:
+          "0".repeat(64) +
+          feedOrder(row.observed_at, row.block_number, row.event_index) +
+          postings.sourceIdentity +
+          (part.rowStart + start + i).toString(16).padStart(8, "0"),
+        row,
+      };
+    }
+  }
 }
 
 /** Which of `partitions` may hold `key`: those a filter admits, and any no
@@ -147,8 +311,9 @@ async function candidates(
   bucket: Bucket,
   index: ArchiveAccountIndex,
   partitions: readonly IndexedPartition[],
-  key: string,
+  key: string | null,
 ): Promise<IndexedPartition[]> {
+  if (key === null) return [...partitions];
   const prefix = Number.parseInt(key.slice(0, 2), 16);
   const groups = new Map(index.groups.map((g) => [g.group, g.manifest]));
   const admitted = new Set<number>();
@@ -197,8 +362,12 @@ function declined(error: unknown): undefined {
 }
 
 interface ArchiveRead {
+  index: ArchiveAccountIndex;
+  /** The run's partitions the request's blocks reach, newest first. */
+  run: IndexedPartition[];
   tail: IndexedAccountFeedEntry[];
-  /** Per selector, its candidate partitions, newest first. */
+  /** Per selector, its token and its candidate partitions, newest first. */
+  keys: (string | null)[];
   partitions: IndexedPartition[][];
   /** Whether the run reaches the request's start. */
   whole: boolean;
@@ -245,17 +414,11 @@ async function planArchiveRead(
   const inRange = run.filter(
     (p) => p.lastBlock >= requestedStart && p.firstBlock <= requestedEnd,
   );
+  const keys = selectors.map(selectorKey);
   const partitions = [];
-  for (const selector of selectors)
-    partitions.push(
-      await candidates(
-        bucket,
-        index,
-        inRange,
-        await accountFeedQueryKey(selector),
-      ),
-    );
-  return { tail, partitions, whole };
+  for (const key of keys)
+    partitions.push(await candidates(bucket, index, inRange, key));
+  return { index, run: inRange, tail, keys, partitions, whole };
 }
 
 /**
@@ -291,30 +454,26 @@ export async function loadArchiveAccountFeed<T>(
   const budget = aggregate
     ? parquetReadBudget(128 * 1024 * 1024, 1024)
     : parquetReadBudget(24 * 1024 * 1024, 128);
-  const readPage = aggregate ? accountFeedReadAhead(source, budget) : undefined;
   let exhausted = 0;
   const streams: AsyncGenerator<IndexedAccountFeedEntry>[] = selectors.map(
     (selector, i) =>
       (async function* () {
         // Rows run newest first across the partitions, so the first one
-        // older than a time window's start ends the window: the partitions
-        // below it are never opened.
-        const cutoff = selector.observedStart;
-        const open = { ...selector, observedStart: undefined };
+        // below the selector's window ends it: the partitions under it are
+        // never opened.
+        const window = { ended: false };
         for (const partition of plan.partitions[i]) {
-          const feed = await partitionFeed(bucket, network, partition);
-          for await (const entry of iterateAccountFeed(
+          const postings = await partitionPostings(bucket, network, partition);
+          yield* partitionRows(
+            bucket,
             source,
-            feed,
-            cutoff == null ? selector : open,
             budget,
-            readPage,
-          )) {
-            const observed = entry.row.observed_at;
-            if (cutoff != null && observed !== null && observed < cutoff)
-              return;
-            yield entry;
-          }
+            postings,
+            selector,
+            plan.keys[i],
+            window,
+          );
+          if (window.ended) return;
         }
         exhausted += 1;
       })(),
@@ -336,4 +495,117 @@ export async function loadArchiveAccountFeed<T>(
   if (!plan.whole && exhausted === selectors.length)
     recordChainCoreWindowAnswer();
   return answer;
+}
+
+/**
+ * An account's lifetime groups (the account summary) from the postings'
+ * per-kind totals and the chain core's rows above them, reading no rows of
+ * the archive. Undefined unless the selectors are one account's hotkey
+ * and/or coldkey sides with no bounds and the run reaches genesis.
+ */
+export async function loadArchiveAccountGroups(
+  env: unknown,
+  selectors: readonly AccountFeedSelector[],
+  network: ChainNetworkId,
+): Promise<AccountFeedGroup[] | undefined> {
+  const bucket = (env as { METAGRAPH_ARCHIVE?: Bucket } | null | undefined)
+    ?.METAGRAPH_ARCHIVE;
+  const account = selectors[0]?.account;
+  const sides = new Set(selectors.map((s) => s.side));
+  if (
+    !bucket ||
+    selectors.length < 1 ||
+    selectors.length > 2 ||
+    sides.size !== selectors.length ||
+    selectors.some(
+      (s) =>
+        s.side === "all" ||
+        s.account !== account ||
+        s.kind != null ||
+        s.netuid != null ||
+        s.counterparty !== undefined ||
+        s.blockStart !== undefined ||
+        s.blockEnd !== undefined ||
+        s.observedStart !== undefined ||
+        s.observedEnd !== undefined ||
+        s.cursor != null,
+    )
+  )
+    return undefined;
+  try {
+    const plan = await planArchiveRead(env, bucket, selectors, network, true);
+    if (!plan?.whole) return undefined;
+    const side = sides.size === 2 ? "a" : sides.has("hotkey") ? "h" : "c";
+    const key = postingKey(side, account);
+    const groups = new Map<string, AccountFeedGroup>();
+    const fold = (
+      kind: string | null,
+      netuid: number | null,
+      count: number,
+      blocks: [number, number],
+      observed: [number, number],
+      tao: number | null,
+      alpha: number | null,
+    ) => {
+      const id = JSON.stringify([kind, netuid]);
+      let group = groups.get(id);
+      if (!group) {
+        if (groups.size >= 4096)
+          throw new Error("Account feed aggregate group budget exceeded");
+        group = {
+          event_kind: kind,
+          netuid,
+          event_count: 0,
+          total_tao: null,
+          total_alpha: null,
+          first_block: blocks[0],
+          last_block: blocks[1],
+          first_observed: observed[0],
+          last_observed: observed[1],
+        };
+        groups.set(id, group);
+      }
+      group.event_count += count;
+      if (tao !== null) group.total_tao = (group.total_tao ?? 0) + tao;
+      if (alpha !== null) group.total_alpha = (group.total_alpha ?? 0) + alpha;
+      group.first_block = Math.min(group.first_block, blocks[0]);
+      group.last_block = Math.max(group.last_block, blocks[1]);
+      group.first_observed = Math.min(group.first_observed, observed[0]);
+      group.last_observed = Math.max(group.last_observed, observed[1]);
+    };
+    for (const partition of await candidates(
+      bucket,
+      plan.index,
+      plan.run,
+      key,
+    )) {
+      const postings = await partitionPostings(bucket, network, partition);
+      const entry = await shardEntry(bucket, postings, key);
+      for (const [
+        kind,
+        netuid,
+        count,
+        fb,
+        lb,
+        fo,
+        lo,
+        tao,
+        alpha,
+      ] of entry?.totals ?? [])
+        fold(kind, netuid, count, [fb, lb], [fo, lo], tao, alpha);
+    }
+    for (const { row } of plan.tail)
+      fold(
+        row.event_kind,
+        row.netuid,
+        1,
+        [row.block_number!, row.block_number!],
+        [row.observed_at!, row.observed_at!],
+        row.amount_tao,
+        row.alpha_amount,
+      );
+    return [...groups.values()];
+  } catch (error) {
+    return declined(error);
+  }
 }
