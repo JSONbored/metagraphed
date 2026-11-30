@@ -27,6 +27,14 @@
 // A read that declines returns undefined, which the caller turns into
 // history_unavailable: the honest answer for an aggregate the window cannot
 // hold whole, or a request wholly below the floor.
+//
+// The core is asked FIRST (src/indexed-account-feeds.ts), in its complete
+// mode: a page it fills, or a request inside its window, is answered from it
+// alone and the archive is never opened. Only what reaches below its floor
+// goes to the archive, which then reads just the blocks below that floor
+// (src/archive-account-feeds.ts), so a block both hold is always the core's.
+// Measured 2026-11-30 before this: an account's events for 9,440,000 to
+// 9,460,000, all inside the core's window, took 6.5 s and 128 archive reads.
 import type { ChainNetworkId } from "./chain-network.ts";
 import {
   CHAIN_CORE_DETAIL,
@@ -44,12 +52,42 @@ import type {
   AccountFeedSelector,
   IndexedAccountFeedEntry,
 } from "./history-account-feed.ts";
+import type { AccountFeedGroup } from "./history-account-feed-groups.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
+import { numberOrNull } from "./read-store.ts";
 
 /** The most rows an aggregate reads whole from the core. One more is the
  * sentinel that says the fold would not have been whole. */
 export const CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS = 50_000;
+/** The most (kind, subnet) groups a total holds, the fold's own bound
+ * (src/history-account-feed-groups.ts). */
+const CHAIN_CORE_ACCOUNT_GROUPS = 4096;
+
+/** The core's handle, its name for the network, and the block range its
+ * account index holds whole; null when no core is bound or it holds none. */
+async function accountWindow(env: unknown, network: ChainNetworkId) {
+  const store = chainViewsStore(env);
+  if (!store) return null;
+  const core = chainCoreNetwork(network);
+  const [coverage] = await store.query<{ floor?: unknown; head?: unknown }>(
+    CHAIN_CORE_DETAIL.accountEventsCoverage,
+    [core],
+  );
+  const floor = safeBlockNumber(coverage?.floor);
+  const head = safeBlockNumber(coverage?.head);
+  if (floor === null || head === null || floor > head) return null;
+  return { store, core, floor, head };
+}
+
+/** The lowest block the core's account index holds whole, or null: below it
+ * an account's history is the archive's, at and above it the core's. */
+export async function chainCoreAccountFloor(
+  env: unknown,
+  network: ChainNetworkId,
+): Promise<number | null> {
+  return (await accountWindow(env, network))?.floor ?? null;
+}
 
 /** Every numeric column of the row, which PostgreSQL may hand back as text. */
 const NUMERIC_COLUMNS = [
@@ -123,7 +161,9 @@ async function insideWindow(
  * is absent, holds no whole window, or cannot answer this request completely.
  *
  * `pageSize` is the rows the page needs (its limit plus its offset); an
- * aggregate passes none and reads the whole selection.
+ * aggregate passes none and reads the whole selection. `complete` declines
+ * the short page of a request reaching below the floor instead of answering
+ * it labelled, so the caller can read the rest from the archive.
  */
 export async function loadChainCoreAccountFeed<T>(
   env: unknown,
@@ -132,17 +172,11 @@ export async function loadChainCoreAccountFeed<T>(
   aggregate: boolean,
   consume: (streams: AsyncGenerator<IndexedAccountFeedEntry>[]) => Promise<T>,
   pageSize?: number,
+  complete = false,
 ): Promise<T | undefined> {
-  const store = chainViewsStore(env);
-  if (!store) return undefined;
-  const core = chainCoreNetwork(network);
-  const [coverage] = await store.query<{ floor?: unknown; head?: unknown }>(
-    CHAIN_CORE_DETAIL.accountEventsCoverage,
-    [core],
-  );
-  const floor = safeBlockNumber(coverage?.floor);
-  const head = safeBlockNumber(coverage?.head);
-  if (floor === null || head === null || floor > head) return undefined;
+  const window = await accountWindow(env, network);
+  if (!window) return undefined;
+  const { store, core, floor, head } = window;
   const requestedEnd = Math.min(
     head,
     Math.max(...selectors.map((selector) => selector.blockEnd ?? head)),
@@ -170,9 +204,12 @@ export async function loadChainCoreAccountFeed<T>(
   );
   if (aggregate && rows.length > limit) return undefined;
   // A short page for a request reaching below the floor: the newest rows the
-  // window holds, labelled, never presented as the account's whole history.
-  if (!aggregate && rows.length < limit && !whole)
+  // window holds, labelled, never presented as the account's whole history --
+  // or, asked for a complete answer, none.
+  if (!aggregate && rows.length < limit && !whole) {
+    if (complete) return undefined;
     recordChainCoreWindowAnswer();
+  }
   const entries = rows.map((record) => entry({ ...record }));
   return consume([
     (async function* () {
@@ -196,16 +233,9 @@ export async function loadChainCoreAccountTail(
   aggregate: boolean,
   pageSize?: number,
 ): Promise<IndexedAccountFeedEntry[] | undefined> {
-  const store = chainViewsStore(env);
-  if (!store) return undefined;
-  const core = chainCoreNetwork(network);
-  const [coverage] = await store.query<{ floor?: unknown; head?: unknown }>(
-    CHAIN_CORE_DETAIL.accountEventsCoverage,
-    [core],
-  );
-  const floor = safeBlockNumber(coverage?.floor);
-  const head = safeBlockNumber(coverage?.head);
-  if (floor === null || head === null || floor > above + 1) return undefined;
+  const window = await accountWindow(env, network);
+  if (!window || window.floor > above + 1) return undefined;
+  const { store, core, head } = window;
   const requestedEnd = Math.min(
     head,
     Math.max(...selectors.map((selector) => selector.blockEnd ?? head)),
@@ -230,4 +260,47 @@ export async function loadChainCoreAccountTail(
   );
   if (aggregate && rows.length > limit) return undefined;
   return rows.map((record) => entry({ ...record }));
+}
+
+/**
+ * The core's (kind, subnet) totals above `above`, through its head: the
+ * account summary's fold (src/history-account-feed-groups.ts) as one grouped
+ * read, so no row bound applies however busy the account. Undefined when the
+ * core does not reach down to `above + 1`, or the groups exceed the fold's
+ * own bound.
+ */
+export async function loadChainCoreAccountTotals(
+  env: unknown,
+  selectors: readonly AccountFeedSelector[],
+  network: ChainNetworkId,
+  above: number,
+): Promise<AccountFeedGroup[] | undefined> {
+  const window = await accountWindow(env, network);
+  if (!window || window.floor > above + 1) return undefined;
+  const { store, core, head } = window;
+  if (head <= above) return [];
+  const predicate = hotAccountPredicate(selectors);
+  const rows = await store.query<Record<string, unknown>>(
+    "SELECT event_kind, netuid, COUNT(*)::integer AS event_count, " +
+      "SUM(amount_tao::numeric)::text AS total_tao, " +
+      "SUM(alpha_amount::numeric)::text AS total_alpha, " +
+      "MIN(block_number) AS first_block, MAX(block_number) AS last_block, " +
+      "MIN(observed_at) AS first_observed, MAX(observed_at) AS last_observed " +
+      "FROM chain.account_event_rows " +
+      "WHERE network_id = ? AND block_number > ? AND block_number <= ? " +
+      `AND (${predicate.text}) GROUP BY event_kind, netuid LIMIT ?`,
+    [core, above, head, ...predicate.values, CHAIN_CORE_ACCOUNT_GROUPS + 1],
+  );
+  if (rows.length > CHAIN_CORE_ACCOUNT_GROUPS) return undefined;
+  return rows.map((row) => ({
+    event_kind: typeof row.event_kind === "string" ? row.event_kind : null,
+    netuid: numberOrNull(row.netuid),
+    event_count: Number(row.event_count),
+    total_tao: numberOrNull(row.total_tao),
+    total_alpha: numberOrNull(row.total_alpha),
+    first_block: Number(row.first_block),
+    last_block: Number(row.last_block),
+    first_observed: Number(row.first_observed),
+    last_observed: Number(row.last_observed),
+  }));
 }

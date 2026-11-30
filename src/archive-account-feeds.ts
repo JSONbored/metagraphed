@@ -11,9 +11,13 @@
 // - Partitions are disjoint in blocks and so in time: one selector's
 //   candidates stream newest first one after another, and the merge across
 //   selectors and the chain core is the one the readers already use.
-// - Above the newest indexed partition the chain core's `account_event_rows`
-//   answers, and it must reach down to that partition, so the two never
-//   overlap and no block between them goes unread.
+// - The chain core's `account_event_rows` answers every block from its own
+//   floor up, and the archive only the blocks below it (ADR 0033): a block
+//   both hold is the core's. The core must reach down to the newest indexed
+//   partition, so the two never overlap and no block between them goes
+//   unread. A partition the floor falls inside is read up to the block below
+//   the floor; a total, which a partition's postings hold whole, cuts at the
+//   end of that partition instead.
 // - A selector's stream ends at its first row below its block or time
 //   window, so the partitions under it are never opened.
 // - Only the newest run of contiguous partitions is read. A page that fills
@@ -21,7 +25,8 @@
 //   lower answers what it holds and is labelled, as the chain core's window
 //   is. An aggregate needs the run to reach the request's start.
 // - An account's lifetime groups (the account summary) fold the postings'
-//   per-kind totals and the chain core's rows above them, reading no rows.
+//   per-kind totals and the chain core's grouped totals above them, reading
+//   no rows; a core holding every block from genesis answers them alone.
 // - Anything else declines (undefined), and the caller answers as it did
 //   before the index existed: before a row is consumed, or after a read that
 //   ran past its budget or met an object failing its checks.
@@ -52,7 +57,11 @@ import {
   postingShard,
   type PostingEntry,
 } from "./archive-account-postings.ts";
-import { loadChainCoreAccountTail } from "./chain-core-account-feed.ts";
+import {
+  chainCoreAccountFloor,
+  loadChainCoreAccountTail,
+  loadChainCoreAccountTotals,
+} from "./chain-core-account-feed.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import type {
@@ -498,6 +507,9 @@ interface ArchiveRead {
   index: ArchiveAccountIndex;
   /** The run's partitions the request's blocks reach, newest first. */
   run: IndexedPartition[];
+  /** The newest block the archive answers; the chain core answers above. */
+  top: number;
+  /** The core's rows above `top`; none for a total, which reads its own. */
   tail: IndexedAccountFeedEntry[];
   /** Per selector, its candidate partitions, newest first. */
   partitions: IndexedPartition[][];
@@ -513,6 +525,7 @@ async function planArchiveRead(
   aggregate: boolean,
   pageSize?: number,
   partial = false,
+  totals = false,
 ): Promise<ArchiveRead | undefined> {
   const index = await accountIndex(bucket, network);
   if (!index) return undefined;
@@ -525,33 +538,51 @@ async function planArchiveRead(
     if (partition.lastBlock + 1 !== run[run.length - 1].firstBlock) break;
     run.push(partition);
   }
+  // The core answers from its floor up and must reach the run's top: the
+  // archive keeps only the blocks below that floor. A total cuts at the end
+  // of the partition the floor falls inside, since its postings total the
+  // partition whole.
+  const coreFloor = await chainCoreAccountFloor(env, network);
+  if (coreFloor === null || coreFloor > run[0].lastBlock + 1) return undefined;
+  const top = totals
+    ? Math.min(
+        ...run
+          .filter((p) => p.lastBlock >= coreFloor - 1)
+          .map((p) => p.lastBlock),
+      )
+    : Math.min(run[0].lastBlock, coreFloor - 1);
+  const held = run.filter((p) => p.firstBlock <= top);
   const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
   const requestedStart = Math.max(
     floor,
     Math.min(...selectors.map((s) => s.blockStart ?? floor)),
   );
-  const whole = run[run.length - 1].firstBlock <= requestedStart;
+  const whole =
+    (held.length ? held[held.length - 1].firstBlock : coreFloor) <=
+    requestedStart;
   if (aggregate && !whole && !partial) return undefined;
-  const tail = await loadChainCoreAccountTail(
-    env,
-    selectors,
-    network,
-    run[0].lastBlock,
-    aggregate,
-    pageSize,
-  );
+  const tail = totals
+    ? []
+    : await loadChainCoreAccountTail(
+        env,
+        selectors,
+        network,
+        top,
+        aggregate,
+        pageSize,
+      );
   if (!tail) return undefined;
   const requestedEnd = Math.max(
     ...selectors.map((s) => s.blockEnd ?? Number.MAX_SAFE_INTEGER),
   );
-  const inRange = run.filter(
+  const inRange = held.filter(
     (p) => p.lastBlock >= requestedStart && p.firstBlock <= requestedEnd,
   );
   const keys = selectors.map(selectorKey);
   const partitions = [];
   for (const key of keys)
     partitions.push(await candidates(bucket, index, inRange, key));
-  return { index, run: inRange, tail, partitions, whole };
+  return { index, run: inRange, top, tail, partitions, whole };
 }
 
 /**
@@ -589,8 +620,14 @@ export async function loadArchiveAccountFeed<T>(
     : parquetReadBudget(24 * 1024 * 1024, 128);
   let exhausted = 0;
   const streams: AsyncGenerator<IndexedAccountFeedEntry>[] = selectors.map(
-    (selector, i) =>
+    (requested, i) =>
       (async function* () {
+        // The archive's rows stop below the core's floor, where the core's
+        // own rows begin: a partition the floor falls inside holds both.
+        const selector = {
+          ...requested,
+          blockEnd: Math.min(requested.blockEnd ?? plan.top, plan.top),
+        };
         // Rows run newest first across the partitions, so the first one
         // below the selector's window ends it: the partitions under it are
         // never opened. The next PARTITIONS_AHEAD candidates' postings and
@@ -656,10 +693,11 @@ export async function loadArchiveAccountFeed<T>(
 
 /**
  * An account's groups (the account summary) from the postings' per-kind
- * totals and the chain core's rows above them, reading no rows of the
- * archive. Undefined unless the selectors are one account's hotkey and/or
- * coldkey sides with no bounds; and, unless `partial`, unless the run reaches
- * genesis. `whole` says whether they are the account's lifetime.
+ * totals below the chain core's floor and the core's grouped totals from it
+ * up, reading no rows of the archive; from the core alone once it holds every
+ * block from genesis. Undefined unless the selectors are one account's hotkey
+ * and/or coldkey sides with no bounds; and, unless `partial`, unless the two
+ * reach genesis. `whole` says whether they are the account's lifetime.
  */
 export async function loadArchiveAccountGroups(
   env: unknown,
@@ -672,7 +710,6 @@ export async function loadArchiveAccountGroups(
   const account = selectors[0]?.account;
   const sides = new Set(selectors.map((s) => s.side));
   if (
-    !bucket ||
     selectors.length < 1 ||
     selectors.length > 2 ||
     sides.size !== selectors.length ||
@@ -692,6 +729,20 @@ export async function loadArchiveAccountGroups(
   )
     return undefined;
   try {
+    // Once the core reaches genesis it holds the lifetime whole.
+    const genesis =
+      network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
+    const coreFloor = await chainCoreAccountFloor(env, network);
+    if (coreFloor !== null && coreFloor <= genesis) {
+      const totals = await loadChainCoreAccountTotals(
+        env,
+        selectors,
+        network,
+        coreFloor - 1,
+      );
+      return totals && { groups: totals, whole: true };
+    }
+    if (!bucket) return undefined;
     const plan = await planArchiveRead(
       env,
       bucket,
@@ -700,8 +751,16 @@ export async function loadArchiveAccountGroups(
       true,
       undefined,
       partial,
+      true,
     );
     if (!plan || (!plan.whole && !partial)) return undefined;
+    const above = await loadChainCoreAccountTotals(
+      env,
+      selectors,
+      network,
+      plan.top,
+    );
+    if (!above) return undefined;
     const side = sides.size === 2 ? "a" : sides.has("hotkey") ? "h" : "c";
     const key = postingKey(side, account);
     const groups = new Map<string, AccountFeedGroup>();
@@ -770,15 +829,15 @@ export async function loadArchiveAccountGroups(
       ] of entry?.totals ?? [])
         fold(kind, netuid, count, [fb, lb], [fo, lo], tao, alpha);
     }
-    for (const { row } of plan.tail)
+    for (const group of above)
       fold(
-        row.event_kind,
-        row.netuid,
-        1,
-        [row.block_number!, row.block_number!],
-        [row.observed_at!, row.observed_at!],
-        row.amount_tao,
-        row.alpha_amount,
+        group.event_kind,
+        group.netuid,
+        group.event_count,
+        [group.first_block, group.last_block],
+        [group.first_observed, group.last_observed],
+        group.total_tao,
+        group.total_alpha,
       );
     return { groups: [...groups.values()], whole: plan.whole };
   } catch (error) {

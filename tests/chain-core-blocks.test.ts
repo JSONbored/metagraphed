@@ -10,6 +10,7 @@ import {
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeBlockFeedCursor } from "../src/block-feed-cursor.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 
 // The block routes' store leg over the chain core (ADR 0029 phase 1b): the
 // same feed and detail shapes, from the typed tables through their views.
@@ -243,4 +244,72 @@ test("a hash the chain core does not hold, a failing hash lookup and another net
   } as never;
   assert.equal(await loadBlockColdTier(failing, hash(BASE + 1)), null);
   assert.equal(await loadBlockColdTier(env, String(BASE + 1), "testnet"), null);
+});
+
+test("a height the chain core holds is its own inside the configured floor too; below its floor, or with no core, the archive's", async () => {
+  // The fleet's configured floor (ICEBERG_BLOCKS_MAX) sat above the chain
+  // core's own floor, and every height under it went to the archive: block
+  // 9,450,123 took 6.4 s and 59 archive reads (measured 2026-11-30).
+  const floored = { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 100) };
+  const lake = nativeDetailReaders({ blocks: [] });
+  const held = await loadBlockColdTier(floored, String(BASE + 2));
+  assert.equal(
+    (held?.block as { block_hash?: string } | undefined)?.block_hash,
+    hash(BASE + 2),
+  );
+  // A range inside the core's window is its alone, short page and all.
+  assert.deepEqual(
+    numbers(
+      await loadBlockFeedColdTier(floored, {
+        limit: 10,
+        offset: 0,
+        blockStart: BASE + 1,
+        blockEnd: BASE + 3,
+      }),
+    ),
+    [BASE + 3, BASE + 2, BASE + 1],
+  );
+  assert.equal(
+    lake.length,
+    0,
+    "the archive is not read for what the core holds",
+  );
+  // Below the core's floor the archive answers, as it does with no core.
+  await loadBlockColdTier(floored, String(BASE - 1));
+  assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE - 1);
+  await loadBlockColdTier(
+    { ICEBERG_BLOCKS_MAX: String(BASE + 100) },
+    String(BASE + 2),
+  );
+  assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 2);
+  // A feed reaching below the floor reads the archive for the rest.
+  await loadBlockFeedColdTier(floored, { limit: 10, offset: 0 });
+  assert.equal(lake.blockFeed.mock.calls.length, 1);
+});
+
+test("a chain core holding every block from genesis leaves the archive nothing to read", async () => {
+  const genesis = {
+    NATIVE_CHAIN_READ_STORE: {
+      tables: [],
+      store: {
+        query: async (text: string, values: unknown[] = []) =>
+          text.includes("chain.coverage")
+            ? [{ floor: "0", head: String(BASE + 4), observed: null }]
+            : (await db.query(toPositionalPlaceholders(text), values)).rows,
+      },
+    },
+  };
+  const lake = nativeDetailReaders({ blocks: [] });
+  assert.deepEqual(
+    numbers(await loadBlockFeedColdTier(genesis, { limit: 10, offset: 0 })),
+    [BASE + 4, BASE + 3, BASE + 2, BASE + 1, BASE],
+  );
+  assert.equal(
+    (
+      (await loadBlockColdTier(genesis, "5"))?.block as
+        { block_number?: number } | null | undefined
+    )?.block_number ?? null,
+    null,
+  );
+  assert.equal(lake.length, 0);
 });

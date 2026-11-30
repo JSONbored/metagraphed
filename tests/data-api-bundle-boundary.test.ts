@@ -477,11 +477,14 @@ describe("data-api's bundle boundary", () => {
     // Same margin.
     // Wider read-ahead and a 64 MiB cache of decoded row groups: 5,199,981
     // bytes. Same margin.
+    // Account reads ask the chain core first and the archive only below its
+    // floor, with the core's grouped totals, and the chain-activity
+    // aggregate names its tier: 5,209,218 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_202_493,
+      firstParty < 5_211_730,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

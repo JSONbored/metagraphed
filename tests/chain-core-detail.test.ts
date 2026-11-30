@@ -503,6 +503,38 @@ test("with the retained copy unanswerable, the chain core still answers what it 
   assert.equal(below.kind, "miss");
 });
 
+test("a block the chain core holds whole answers hot even below the archive's own seam", async () => {
+  // The archive's seam (here the configured floor) sat above the core's floor,
+  // and every height between them read the archive although the core held it.
+  const archived = { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 100) };
+  let coldReads = 0;
+  const ops = {
+    hot: (height: number) => loadBlockChainEventsHotTier(archived, height),
+    cold: async () => {
+      coldReads += 1;
+      return null;
+    },
+    isEmpty: () => true,
+  };
+  const covered = await answerBlockDetail(archived, String(BASE + 2), ops);
+  assert.equal(covered.kind, "answer");
+  assert.equal(covered.kind === "answer" && covered.tier, "hot");
+  assert.equal(coldReads, 0);
+  // Below the core's floor the archive still answers.
+  assert.equal(
+    (await answerBlockDetail(archived, String(BASE - 1), ops)).kind,
+    "miss",
+  );
+  assert.equal(coldReads, 1);
+  // With no chain core bound, the archive keeps every height under its seam.
+  const unbound = { ICEBERG_BLOCKS_MAX: String(BASE + 100) };
+  await answerBlockDetail(unbound, String(BASE + 2), {
+    ...ops,
+    hot: (height: number) => loadBlockChainEventsHotTier(unbound, height),
+  });
+  assert.equal(coldReads, 2);
+});
+
 test("a failed chain-core read answers nothing rather than guessing", async () => {
   const broken = {
     NATIVE_CHAIN_READ_STORE: {

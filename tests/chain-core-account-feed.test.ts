@@ -5,8 +5,12 @@ import { beforeAll, describe, test } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import {
   CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS,
+  chainCoreAccountFloor,
   loadChainCoreAccountFeed,
+  loadChainCoreAccountTail,
+  loadChainCoreAccountTotals,
 } from "../src/chain-core-account-feed.ts";
+import { loadArchiveAccountGroups } from "../src/archive-account-feeds.ts";
 import {
   loadIndexedAccountFeedAggregate,
   loadIndexedAccountFeedGroups,
@@ -456,5 +460,197 @@ describe("loadChainCoreAccountFeed", () => {
       page,
     );
     assert.deepEqual(positions(served), [[5, 1]]);
+  });
+});
+
+describe("the chain core asked first", () => {
+  const page =
+    (limit: number) => (streams: Parameters<typeof mergeAccountFeedPage>[0]) =>
+      mergeAccountFeedPage(streams, limit, 0);
+
+  test("it answers a page it fills and a request inside its window, and leaves a short page reaching below its floor to the archive", async () => {
+    const before = currentChainCoreWindowAnswerGeneration();
+    const filled = await loadChainCoreAccountFeed(
+      env,
+      both(ALICE),
+      "mainnet",
+      false,
+      page(3),
+      3,
+      true,
+    );
+    assert.equal(filled?.length, 3);
+    assert.equal(
+      await loadChainCoreAccountFeed(
+        env,
+        both(ALICE),
+        "mainnet",
+        false,
+        page(50),
+        50,
+        true,
+      ),
+      undefined,
+    );
+    const inside = await loadChainCoreAccountFeed(
+      env,
+      both(ALICE).map((selector) => ({ ...selector, blockStart: BASE })),
+      "mainnet",
+      false,
+      page(50),
+      50,
+      true,
+    );
+    assert.equal(inside?.length, 8);
+    assert.equal(
+      currentChainCoreWindowAnswerGeneration(),
+      before,
+      "nothing it answers is a labelled window",
+    );
+  });
+
+  test("its floor is where the archive stops", async () => {
+    assert.equal(await chainCoreAccountFloor(env, "mainnet"), BASE);
+    assert.equal(await chainCoreAccountFloor({}, "mainnet"), null);
+    // Its rows above a cut it reaches down to, and none it does not.
+    assert.equal(
+      (
+        await loadChainCoreAccountTail(
+          env,
+          both(ALICE),
+          "mainnet",
+          BASE + 1,
+          false,
+        )
+      )?.length,
+      4,
+    );
+    for (const [store, above] of [
+      [env, BASE - 2],
+      [{}, BASE],
+    ] as const)
+      assert.equal(
+        await loadChainCoreAccountTail(
+          store,
+          both(ALICE),
+          "mainnet",
+          above,
+          false,
+        ),
+        undefined,
+      );
+  });
+
+  test("its totals are the fold of its rows, grouped in one read", async () => {
+    const byGroup = (groups: Record<string, unknown>[] | null | undefined) =>
+      [...(groups ?? [])]
+        .map((g) => [
+          g.event_kind,
+          g.netuid,
+          g.event_count,
+          g.first_block,
+          g.last_block,
+          g.first_observed,
+          g.last_observed,
+          Number((g.total_tao as number | null)?.toFixed(9) ?? NaN),
+          g.total_alpha,
+        ])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    const totals = await loadChainCoreAccountTotals(
+      env,
+      both(ALICE),
+      "mainnet",
+      BASE - 1,
+    );
+    const folded = await loadIndexedAccountFeedGroups(
+      env,
+      both(ALICE).map((selector) => ({ ...selector, blockStart: BASE })),
+    );
+    assert.deepEqual(byGroup(totals), byGroup(folded));
+    assert.deepEqual(
+      byGroup(totals).map((g) => g.slice(0, 5)),
+      [
+        ["StakeAdded", 7, 4, BASE, BASE + 3],
+        ["Withdraw", null, 4, BASE, BASE + 3],
+      ],
+    );
+    // Above the head there is nothing; a cut the core does not reach down
+    // to, or no core, declines.
+    assert.deepEqual(
+      await loadChainCoreAccountTotals(env, both(ALICE), "mainnet", BASE + 3),
+      [],
+    );
+    assert.equal(
+      await loadChainCoreAccountTotals(env, both(ALICE), "mainnet", BASE - 2),
+      undefined,
+    );
+    assert.equal(
+      await loadChainCoreAccountTotals({}, both(ALICE), "mainnet", BASE - 1),
+      undefined,
+    );
+  });
+
+  test("a core holding every block from genesis answers an account's lifetime alone", async () => {
+    const genesis = (rows?: unknown[]) => ({
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string, values: unknown[] = []) => {
+            if (text.includes("chain.coverage"))
+              return [{ floor: "0", head: String(BASE + 3) }];
+            if (rows) return rows;
+            return (await db.query(toPositionalPlaceholders(text), values))
+              .rows;
+          },
+        },
+      },
+    });
+    const lifetime = await loadArchiveAccountGroups(
+      genesis(),
+      both(ALICE),
+      "mainnet",
+    );
+    assert.equal(lifetime?.whole, true);
+    assert.deepEqual(
+      lifetime?.groups.map((g) => [g.event_kind, g.event_count]).sort(),
+      [
+        ["StakeAdded", 4],
+        ["Withdraw", 4],
+      ],
+    );
+    // Past the fold's group bound it declines rather than answer part; a
+    // group with no kind reads as such.
+    const group = {
+      event_kind: null,
+      netuid: null,
+      event_count: 1,
+      total_tao: null,
+      total_alpha: null,
+      first_block: "1",
+      last_block: "1",
+      first_observed: "60000",
+      last_observed: "60000",
+    };
+    assert.equal(
+      await loadArchiveAccountGroups(
+        genesis(new Array(4097).fill(group)),
+        both(ALICE),
+        "mainnet",
+      ),
+      undefined,
+    );
+    assert.deepEqual(
+      (
+        await loadArchiveAccountGroups(genesis([group]), both(ALICE), "mainnet")
+      )?.groups.map((g) => [g.event_kind, g.first_observed]),
+      [[null, 60000]],
+    );
+    // Short of genesis, with no archive bound, or on a network the core
+    // does not hold: nothing to answer from.
+    for (const network of ["mainnet", "testnet"] as const)
+      assert.equal(
+        await loadArchiveAccountGroups(env, both(ALICE), network),
+        undefined,
+      );
   });
 });

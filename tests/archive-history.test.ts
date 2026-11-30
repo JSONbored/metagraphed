@@ -44,6 +44,7 @@ import {
 } from "../src/indexed-history-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import type { AccountFeedSelector } from "../src/history-account-feed.ts";
+import { loadArchiveAccountFeed } from "../src/archive-account-feeds.ts";
 import {
   loadIndexedAccountFeedGroups,
   loadIndexedAccountFeedPage,
@@ -716,10 +717,13 @@ describe("the archive's account postings", () => {
 
   /** The chain core above the archive: its account coverage, and its
    * StakeAdded rows of blocks `floor` through `head`, newest first. */
-  function chainCore(floor: number, head: number) {
+  function chainCore(floor: number, head: number, amount?: number) {
     const rows = blocks(floor, head)
       .flatMap((block) => block.rows.account_events)
       .filter((row) => row.event_kind === "StakeAdded")
+      .map((row) =>
+        amount === undefined ? row : { ...row, amount_tao: amount },
+      )
       .reverse();
     return {
       NATIVE_CHAIN_READ_STORE: {
@@ -730,12 +734,50 @@ describe("the archive's account postings", () => {
             const [, low, through] = values as number[];
             const above = text.includes("block_number > ?") ? low : low - 1;
             const limit = values[values.length - 1] as number;
-            return rows
-              .filter((row) => {
-                const block = row.block_number as number;
-                return block > above && block <= through;
-              })
-              .slice(0, limit);
+            const held = rows.filter((row) => {
+              const block = row.block_number as number;
+              return block > above && block <= through;
+            });
+            if (!text.includes("GROUP BY event_kind, netuid"))
+              return held.slice(0, limit);
+            // The grouped totals, as PostgreSQL hands them back: the sums
+            // as numeric text, the bounds as bigint text.
+            const groups = new Map<string, Record<string, unknown>>();
+            for (const row of held) {
+              const id = JSON.stringify([row.event_kind, row.netuid]);
+              const block = row.block_number as number;
+              const at = row.observed_at as number;
+              const group = groups.get(id) ?? {
+                event_kind: row.event_kind,
+                netuid: row.netuid,
+                event_count: 0,
+                total_tao: null,
+                total_alpha: null,
+                first_block: String(block),
+                last_block: String(block),
+                first_observed: String(at),
+                last_observed: String(at),
+              };
+              group.event_count = (group.event_count as number) + 1;
+              if (row.amount_tao != null)
+                group.total_tao = String(
+                  Number(group.total_tao ?? 0) + Number(row.amount_tao),
+                );
+              group.first_block = String(
+                Math.min(Number(group.first_block), block),
+              );
+              group.last_block = String(
+                Math.max(Number(group.last_block), block),
+              );
+              group.first_observed = String(
+                Math.min(Number(group.first_observed), at),
+              );
+              group.last_observed = String(
+                Math.max(Number(group.last_observed), at),
+              );
+              groups.set(id, group);
+            }
+            return [...groups.values()].slice(0, limit);
           },
         },
       },
@@ -910,6 +952,129 @@ describe("the archive's account postings", () => {
     assert.deepEqual(
       [stakes?.event_count, stakes?.first_block, stakes?.last_block],
       [10, 8, 17],
+    );
+  });
+
+  test("a chain core floor inside a partition: the core answers from it, the archive only below", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(15, [1, 0]);
+    await build(spool, bucket);
+    resetModuleState();
+    let reads = 0;
+    const counted = {
+      get: (...args: Parameters<typeof bucket.get>) => {
+        reads += 1;
+        return bucket.get(...args);
+      },
+    };
+    // The core holds blocks 12 to 17 whole, its rows tagged 2.5 TAO; the
+    // archive's partition 1 (8 to 15) holds 12 to 15 too.
+    const env = { METAGRAPH_ARCHIVE: counted, ...chainCore(12, 17, 2.5) };
+    const amounts = (rows: AccountEventsRow[] | null | undefined) =>
+      (rows ?? []).map((row) => [row.block_number, row.amount_tao]);
+    // A page the core fills, and a range inside its window, never open the
+    // archive.
+    assert.deepEqual(
+      numbers(await loadIndexedAccountFeedPage(env, staked, 3)),
+      [17, 16, 15],
+    );
+    assert.deepEqual(
+      numbers(
+        await loadIndexedAccountFeedPage(
+          env,
+          [{ ...staked[0], blockStart: 12, blockEnd: 14 }],
+          50,
+        ),
+      ),
+      [14, 13, 12],
+    );
+    assert.equal(reads, 0, "the archive is not read for what the core holds");
+    // A page reaching below the floor: every block once, the core's from 12
+    // up, the archive's below.
+    const all = await loadIndexedAccountFeedPage(env, staked, 50);
+    assert.deepEqual(
+      amounts(all),
+      Array.from({ length: 18 }, (_, i) => [17 - i, 17 - i >= 12 ? 2.5 : 1.5]),
+    );
+    assert.ok(reads > 0);
+    // The lifetime's totals cut at the end of the partition the floor falls
+    // in: the postings' totals through 15, the core's grouped totals above.
+    const sides: AccountFeedSelector[] = [
+      { side: "hotkey", account: COLDKEY },
+      { side: "coldkey", account: COLDKEY },
+    ];
+    const totals = await loadIndexedAccountFeedGroups(env, sides);
+    const stakes = totals?.find((g) => g.event_kind === "StakeAdded");
+    assert.deepEqual(
+      [
+        stakes?.event_count,
+        stakes?.first_block,
+        stakes?.last_block,
+        stakes?.total_tao,
+      ],
+      [18, 0, 17, 16 * 1.5 + 2 * 2.5],
+    );
+    // Core totals past the fold's group bound decline the whole total.
+    const crowded = {
+      ...env,
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string, values: unknown[] = []) =>
+            text.includes("GROUP BY")
+              ? new Array(4097).fill({})
+              : env.NATIVE_CHAIN_READ_STORE.store.query(text, values),
+        },
+      },
+    };
+    assert.equal(
+      await loadIndexedAccountWindowGroups(crowded, sides),
+      undefined,
+    );
+    // A core that does not reach the archive's top, or none: the archive's
+    // read declines rather than leave the blocks between unread.
+    const consume = async () => "answered";
+    for (const core of [chainCore(17, 17), {}])
+      assert.equal(
+        await loadArchiveAccountFeed(
+          { METAGRAPH_ARCHIVE: bucket, ...core },
+          staked,
+          "mainnet",
+          false,
+          consume,
+          50,
+        ),
+        undefined,
+      );
+  });
+
+  test("a chain core floor below the archive's run leaves the archive no rows to read", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(15, [1]);
+    await build(spool, bucket);
+    const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(4, 17) };
+    const before = currentChainCoreWindowAnswerGeneration();
+    const all = await loadArchiveAccountFeed(
+      env,
+      staked,
+      "mainnet",
+      false,
+      async (streams) => {
+        const rows = [];
+        for (const stream of streams)
+          for await (const entry of stream) rows.push(entry.row.block_number);
+        return rows;
+      },
+      50,
+    );
+    assert.deepEqual(
+      all,
+      Array.from({ length: 14 }, (_, i) => 17 - i),
+    );
+    assert.equal(
+      currentChainCoreWindowAnswerGeneration(),
+      before + 1,
+      "blocks 0 to 3 are in neither: the answer is labelled",
     );
   });
 

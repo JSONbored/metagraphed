@@ -17,8 +17,9 @@
 // ONE SEAM, AND IT IS THE SAME SEAM. `resolveBlocksSeam` (src/blocks-seam.ts,
 // #9217) resolves the decoder's own published watermark, floored by the
 // configured constant, and every read -- this module's and the block feed's --
-// routes on it through `resolveReadBlocksSeam`, which adds only the chain
-// core's own whole-coverage floor when the retained copy cannot answer. No
+// routes on it through `resolveReadBlocksSeam`, which lowers it to just below
+// the chain core's own whole-coverage floor whenever the core reports one, so
+// every block the core holds whole is answered from it. No
 // second knob -- "how far is decoded" has exactly one derived answer, and a
 // hot tier with its own idea of that answer would be a second source of truth
 // that drifts silently in whichever direction nobody is watching.

@@ -125,8 +125,22 @@ async function loadSelectedAccountFeed<T>(
   try {
     if (selectors.length < 1 || selectors.length > (aggregate ? 4 : 2))
       throw new Error("Account feed selector count exceeds budget");
-    // The archive's account index with the chain core above it (ADR 0031),
-    // when the two answer this request; otherwise the reads below.
+    // The chain core first, wherever it answers whole: a page it fills, or a
+    // request inside its window (src/chain-core-account-feed.ts). The archive
+    // is opened only for what lies below the core's floor.
+    const covered = await loadChainCoreAccountFeed(
+      env,
+      selectors,
+      network,
+      aggregate,
+      consume,
+      pageSize,
+      true,
+    );
+    if (covered !== undefined) return covered;
+    // The archive's account index below the chain core's floor, with the core
+    // above it (ADR 0031), when the two answer this request; otherwise the
+    // reads below.
     const archived = await loadArchiveAccountFeed(
       env,
       selectors,
