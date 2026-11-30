@@ -57,6 +57,11 @@ import {
   type AccountFeedSelector,
 } from "../src/history-account-feed.ts";
 import { parquetReadBudget, r2ParquetSource } from "../src/indexed-parquet.ts";
+import {
+  loadIndexedAccountFeedGroups,
+  loadIndexedAccountFeedPage,
+} from "../src/indexed-account-feeds.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
 import {
   accountIndexKey,
@@ -895,6 +900,138 @@ describe("the archive's account index", () => {
       await backfill(at, bucket);
       assertSameFeed(bucket, live, !claimed);
     }
+  });
+
+  /** The chain core above the archive: its account coverage, and its
+   * StakeAdded rows of blocks `floor` through `head`, newest first. */
+  function chainCore(floor: number, head: number) {
+    const rows = blocks(floor, head)
+      .flatMap((block) => block.rows.account_events)
+      .filter((row) => row.event_kind === "StakeAdded")
+      .reverse();
+    return {
+      NATIVE_CHAIN_READ_STORE: {
+        tables: ["account_event_rows"],
+        store: {
+          query: async (text: string, values: unknown[] = []) => {
+            if (text.includes("chain.coverage")) return [{ floor, head }];
+            const [, low, through] = values as number[];
+            const above = text.includes("block_number > ?") ? low : low - 1;
+            const limit = values[values.length - 1] as number;
+            return rows
+              .filter((row) => {
+                const block = row.block_number as number;
+                return block > above && block <= through;
+              })
+              .slice(0, limit);
+          },
+        },
+      },
+    };
+  }
+
+  const staked = [
+    { side: "coldkey" as const, account: COLDKEY, kind: "StakeAdded" },
+  ];
+  const numbers = (rows: AccountEventsRow[] | null | undefined) =>
+    (rows ?? []).map((row) => row.block_number);
+
+  test("an account page reads the chain core above the index and the partition feeds below it", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const bucket = await sealedPartition(dir, true);
+    const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(8, 9) };
+    const page = await loadIndexedAccountFeedPage(env, staked, 3);
+    assert.deepEqual(numbers(page), [9, 8, 7]);
+    const before = currentChainCoreWindowAnswerGeneration();
+    const all = await loadIndexedAccountFeedPage(env, staked, 50);
+    assert.deepEqual(numbers(all), [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    assert.equal(all![9].amount_tao, 1.5, "typed as the retained rows are");
+    assert.equal(
+      currentChainCoreWindowAnswerGeneration(),
+      before,
+      "the index reaches genesis, so a short page is whole",
+    );
+    const groups = await loadIndexedAccountFeedGroups(env, staked);
+    assert.deepEqual(
+      groups?.map((g) => [g.event_kind, g.event_count, g.first_block]),
+      [["StakeAdded", 10, 0]],
+    );
+    const windowed = await loadIndexedAccountFeedGroups(env, [
+      { ...staked[0], observedStart: T0 + 5 * 12_000 },
+    ]);
+    assert.deepEqual(
+      windowed?.map((g) => [g.event_kind, g.event_count, g.first_block]),
+      [["StakeAdded", 5, 5]],
+      "a time window ends at its first older row",
+    );
+    // A feed's pages gone: the archive's read declines, and the chain core
+    // answers its own window instead of the request failing.
+    for (const key of [...bucket.objects.keys()])
+      if (key.includes("/accounts/v1/") && !key.endsWith("manifest.json"))
+        bucket.objects.delete(key);
+    const fallback = await loadIndexedAccountFeedPage(env, staked, 50);
+    assert.deepEqual(numbers(fallback), [9, 8]);
+  });
+
+  test("below the index's newest contiguous run, a page is labelled and an aggregate declines", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const bucket = memoryBucket();
+    const spool = new ArchiveSpool({
+      network: "mainnet",
+      throughBlock: 15,
+      partitionBlocks: 8,
+      dir,
+      origin: bucket,
+      accountFeeds: true,
+    });
+    await spool.accept(1, blocks(8, 15));
+    await spool.buildFeeds();
+    await upload(dir, bucket);
+    const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(16, 17) };
+    const before = currentChainCoreWindowAnswerGeneration();
+    const page = await loadIndexedAccountFeedPage(env, staked, 3);
+    assert.deepEqual(numbers(page), [17, 16, 15]);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before);
+    const all = await loadIndexedAccountFeedPage(env, staked, 50);
+    assert.deepEqual(numbers(all), [17, 16, 15, 14, 13, 12, 11, 10, 9, 8]);
+    assert.equal(
+      currentChainCoreWindowAnswerGeneration(),
+      before + 1,
+      "blocks 0 to 7 have no feed: the short page is labelled",
+    );
+    assert.equal(await loadIndexedAccountFeedGroups(env, staked), undefined);
+  });
+
+  test("a partition that cannot be respilled holds none older", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const bucket = memoryBucket();
+    const options = {
+      network: "mainnet" as const,
+      throughBlock: 15,
+      partitionBlocks: 8,
+      dir,
+      origin: bucket,
+    };
+    const sealer = new ArchiveSpool(options);
+    await sealer.accept(1, blocks(8, 15));
+    await sealer.accept(0, blocks(0, 7));
+    await upload(dir, bucket);
+    // Partition 1's account parts are missing from the origin.
+    const identity = createHash("sha256")
+      .update("archive:mainnet:account_events:8-15")
+      .digest("hex");
+    for (const key of [...bucket.objects.keys()])
+      if (key.includes(`/${identity}/`)) bucket.objects.delete(key);
+    const spool = new ArchiveSpool({ ...options, accountFeeds: true });
+    await spool.buildFeeds();
+    await upload(dir, bucket);
+    const index = ArchiveAccountIndexSchema.parse(
+      await (await bucket.get(accountIndexKey("mainnet")))!.json!(),
+    );
+    assert.deepEqual(
+      index.partitions.map((p) => p.partition),
+      [0],
+    );
   });
 
   test("a Bloom filter admits every key it holds and few it does not", () => {
