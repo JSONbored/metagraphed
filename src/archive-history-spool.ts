@@ -25,7 +25,7 @@ import {
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { gunzip as gunzipCallback, gzip as gzipCallback } from "node:zlib";
-import { parquetReadObjects } from "hyparquet/src/index.js";
+import { parquetMetadata, parquetReadObjects } from "hyparquet/src/index.js";
 import {
   AccountFeedShardWriter,
   accountFeedLines,
@@ -137,6 +137,8 @@ const gzip = promisify(gzipCallback);
 const gunzip = promisify(gunzipCallback);
 const decoder = new TextDecoder();
 const HEX = "0123456789abcdef";
+/** Rows a backfill decodes between yields to the event loop. */
+const BACKFILL_ROWS = 8192;
 
 /** What a sealed partition's account feed is built from: its account_events
  * segment and its one source file. */
@@ -588,6 +590,9 @@ export class ArchiveSpool {
 
   private async runFeeds(): Promise<void> {
     for (;;) {
+      // A build stages its feed like any set: past the spool's disk bound it
+      // waits for the uploader, and advance() starts it again.
+      if ((await this.pendingBytes()) > this.config.maxPendingBytes) return;
       let names: string[] = [];
       try {
         names = await readdir(this.stateDir);
@@ -632,17 +637,28 @@ export class ArchiveSpool {
       await mkdir(dir, { recursive: true });
       for (const part of state.tables.account_events.parts) {
         const bytes = await this.originRange(part, 0, part.bytes);
-        const rows = (await parquetReadObjects({
-          file: {
-            byteLength: bytes.byteLength,
-            slice: (start: number, end?: number) =>
-              bytes.slice(start, end).buffer as ArrayBuffer,
-          },
-        })) as Record<string, unknown>[];
-        if (rows.length !== part.rows)
+        const file = {
+          byteLength: bytes.byteLength,
+          slice: (start: number, end?: number) =>
+            bytes.slice(start, end).buffer as ArrayBuffer,
+        };
+        const metadata = parquetMetadata(file.slice(0));
+        if (Number(metadata.num_rows) !== part.rows)
           throw new Error("Archive part rows differ from its record");
-        await this.spillFeed(state, { rowStart: part.rowStart, rows });
-        await new Promise((resolve) => setImmediate(resolve));
+        // A slice at a time, so the decode never holds the event loop long.
+        for (let start = 0; start < part.rows; start += BACKFILL_ROWS) {
+          const end = Math.min(part.rows, start + BACKFILL_ROWS);
+          const rows = (await parquetReadObjects({
+            file,
+            metadata,
+            rowStart: start,
+            rowEnd: end,
+          })) as Record<string, unknown>[];
+          if (rows.length !== end - start)
+            throw new Error("Archive part rows differ from its record");
+          await this.spillFeed(state, { rowStart: part.rowStart + start, rows });
+          await new Promise((resolve) => setImmediate(resolve));
+        }
       }
       const { segment } = buildArchiveGeneration(
         partitionGenerationInputs(state, "account_events"),
