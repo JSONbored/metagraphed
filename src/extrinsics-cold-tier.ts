@@ -13,7 +13,11 @@ import {
 import { formatAccountEvent } from "./account-events.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
-import { loadExtrinsicsHeadHotTier } from "./chain-detail-hot-tier.ts";
+import {
+  chainDetailCoverage,
+  loadExtrinsicsHeadHotTier,
+} from "./chain-detail-hot-tier.ts";
+import { chainViewsStore } from "./chain-core-read.ts";
 import {
   safeBlockNumber,
   safeHexLiteral,
@@ -129,6 +133,18 @@ async function feedRows(
       blockEnd: query.blockEnd == null ? null : safeBlockNumber(query.blockEnd),
     });
     if (hot !== null) windowRows = hot;
+    // A short page is the whole answer when the request starts inside the
+    // chain core's window, which holds every extrinsic there: the history
+    // below its floor has nothing for it.
+    const start = query.block ?? query.blockStart;
+    const inside =
+      hot !== null &&
+      hot.length < limit &&
+      start != null &&
+      chainViewsStore(env) !== null &&
+      safeBlockNumber(start)! >=
+        ((await chainDetailCoverage(env))?.floor ?? Infinity);
+    if (inside) return { rows: hot, limit, offset, nextCursor: null };
     if (hot !== null && hot.length === limit) {
       const page = hot as ExtrinsicsRow[];
       const tail = page[page.length - 1]!;

@@ -176,11 +176,6 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
     "SELECT COUNT(*)::integer AS account_event_count FROM chain.account_events " +
     "WHERE network_id = ? AND block_number = ?",
   /** (network, ...the where's own values, limit). */
-  extrinsicFeed: (columns: string, where: readonly string[]) =>
-    `SELECT ${columns} FROM chain.extrinsic_rows WHERE ` +
-    ["network_id = ?", ...where].join(" AND ") +
-    " ORDER BY block_number DESC, extrinsic_index DESC LIMIT ?",
-  /** (network, ...the where's own values, limit). */
   chainEventFeed: (columns: string, where: readonly string[]) =>
     `SELECT ${columns} FROM chain.chain_event_rows WHERE ` +
     ["network_id = ?", ...where].join(" AND ") +
@@ -213,3 +208,100 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
     "WHERE network_id = ? AND block_number = ? AND extrinsic_index = ? " +
     "ORDER BY event_index ASC LIMIT ?",
 });
+
+/** An account's id, from its address: the base tables' indexes and Bloom
+ * filters are on the id, never on the address a view renders by a join. */
+export const CHAIN_CORE_ACCOUNT_ID =
+  "(SELECT account FROM chain.accounts WHERE ss58 = ?)";
+
+/** The filters an extrinsic feed page takes, every one optional but the page. */
+export interface ChainCoreExtrinsicFeed {
+  network: string;
+  limit: number;
+  blockStart?: number | null;
+  blockEnd?: number | null;
+  block?: number | null;
+  floorObservedAt?: number | null;
+  ceilingObservedAt?: number | null;
+  /** Strictly below this (block, index). */
+  cursor?: readonly [number, number] | null;
+  signer?: string | null;
+  module?: string | null;
+  callFunction?: string | null;
+  success?: boolean | null;
+}
+
+/**
+ * A page of extrinsics, newest first, chosen on the base table through the
+ * index its filters name and rendered through the view afterwards.
+ *
+ * A filter on the view's rendered columns (`signer = ?`, `call_module = ?`) is
+ * a join output no index answers, so the read walked the window newest first
+ * until the page filled: a rare signer or call never fills it, and the
+ * account extrinsics and sudo routes ran 15 to 31 s and answered 503 (measured
+ * 2026-11-30). Here a signer is its account id on `extrinsics_signer`, and a
+ * call is each matching `chain.calls` row's own walk of `extrinsics_call`,
+ * newest first and stopping at the page, merged: one walk per call, so a
+ * common call stops as soon as a rare one does.
+ */
+export function chainCoreExtrinsicFeed(
+  columns: string,
+  feed: ChainCoreExtrinsicFeed,
+): { sql: string; params: unknown[] } {
+  const preds: string[] = [];
+  const values: unknown[] = [];
+  const add = (pred: string, ...value: unknown[]) => {
+    preds.push(pred);
+    values.push(...value);
+  };
+  const time =
+    "(SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) FROM chain.blocks b " +
+    "WHERE b.network_id = x.network_id AND b.block_number = x.block_number)";
+  if (feed.blockStart != null) add("x.block_number >= ?", feed.blockStart);
+  if (feed.blockEnd != null) add("x.block_number <= ?", feed.blockEnd);
+  if (feed.block != null) add("x.block_number = ?", feed.block);
+  if (feed.cursor)
+    add("(x.block_number, x.extrinsic_index) < (?, ?)", ...feed.cursor);
+  if (feed.floorObservedAt != null) add(`${time} >= ?`, feed.floorObservedAt);
+  if (feed.ceilingObservedAt != null)
+    add(`${time} <= ?`, feed.ceilingObservedAt);
+  if (feed.signer != null)
+    add(`x.signer = ${CHAIN_CORE_ACCOUNT_ID}`, feed.signer);
+  if (feed.success != null) add("x.success = ?", feed.success);
+  const walk = (call: boolean) =>
+    "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x " +
+    `WHERE ${["x.network_id = ?", ...(call ? ["x.call = c.call"] : []), ...preds].join(" AND ")} ` +
+    "ORDER BY x.block_number DESC, x.extrinsic_index DESC LIMIT ?";
+  const calls: string[] = [];
+  const callValues: unknown[] = [];
+  if (feed.module != null) {
+    calls.push("c.pallet = ?");
+    callValues.push(feed.module);
+  }
+  if (feed.callFunction != null) {
+    calls.push("c.name = ?");
+    callValues.push(feed.callFunction);
+  }
+  const page = calls.length
+    ? {
+        sql:
+          "SELECT h.block_number, h.extrinsic_index FROM chain.calls c " +
+          `CROSS JOIN LATERAL (${walk(true)}) h WHERE ${calls.join(" AND ")} ` +
+          "ORDER BY h.block_number DESC, h.extrinsic_index DESC LIMIT ?",
+        params: [
+          feed.network,
+          ...values,
+          feed.limit,
+          ...callValues,
+          feed.limit,
+        ],
+      }
+    : { sql: walk(false), params: [feed.network, ...values, feed.limit] };
+  return {
+    sql:
+      `SELECT ${qualified(columns, "r")} FROM chain.extrinsic_rows r ` +
+      `JOIN (${page.sql}) p ON p.block_number = r.block_number AND p.extrinsic_index = r.extrinsic_index ` +
+      "WHERE r.network_id = ? ORDER BY r.block_number DESC, r.extrinsic_index DESC",
+    params: [...page.params, feed.network],
+  };
+}

@@ -19,6 +19,11 @@ import {
   loadExtrinsicsHeadHotTier,
 } from "../src/chain-detail-hot-tier.ts";
 import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
+import {
+  loadAccountExtrinsicsColdTier,
+  loadExtrinsicFeedColdTier,
+} from "../src/extrinsics-cold-tier.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 
@@ -284,6 +289,85 @@ test("every extrinsic filter narrows the chain core's feed", async () => {
     blockEnd: BASE + 3,
   });
   assert.deepEqual(blocks(windowed), [BASE + 2, BASE + 2, BASE + 1, BASE + 1]);
+  // A pallet alone, or a call's name alone, walks each matching call.
+  const pallet = await loadExtrinsicsHeadHotTier(env, {
+    limit: 10,
+    ceilingObservedAt: null,
+    module: "SubtensorModule",
+  });
+  assert.deepEqual(blocks(pallet), [BASE + 2, BASE]);
+  const named = await loadExtrinsicsHeadHotTier(env, {
+    limit: 1,
+    ceilingObservedAt: null,
+    callFunction: "set",
+    block: BASE + 1,
+  });
+  assert.deepEqual(
+    named?.map((row) => [row.call_module, Number(row.block_number)]),
+    [["Timestamp", BASE + 1]],
+  );
+  // A signer the core has never seen has no rows.
+  assert.deepEqual(
+    await loadExtrinsicsHeadHotTier(env, {
+      limit: 10,
+      ceilingObservedAt: null,
+      signer: CAROL,
+    }),
+    [],
+  );
+});
+
+test("a short extrinsic page inside the chain core's window is the whole answer", async () => {
+  // The sudo route and an account's extrinsics: a rare call or signer leaves
+  // the page short, and inside the core's window nothing older is missing.
+  const before = currentChainCoreWindowAnswerGeneration();
+  const inside = await loadExtrinsicFeedColdTier(env, {
+    limit: 10,
+    module: "SubtensorModule",
+    blockStart: BASE,
+  });
+  assert.deepEqual(
+    (inside?.extrinsics ?? []).map((row) => row.block_number),
+    [BASE + 2, BASE],
+  );
+  const account = await loadAccountExtrinsicsColdTier(env, BOB, {
+    limit: 10,
+    blockStart: BASE + 1,
+  });
+  assert.deepEqual(
+    (account?.extrinsics ?? []).map((row) => row.block_number),
+    [BASE + 3, BASE + 1],
+  );
+  assert.equal(currentChainCoreWindowAnswerGeneration(), before);
+  // Reaching below the floor, the short page is the window's, labelled.
+  await loadExtrinsicFeedColdTier(env, {
+    limit: 10,
+    module: "SubtensorModule",
+    blockStart: BASE - 10,
+  });
+  await loadExtrinsicFeedColdTier(env, {
+    limit: 10,
+    module: "SubtensorModule",
+  });
+  assert.equal(currentChainCoreWindowAnswerGeneration(), before + 2);
+  // A core that holds no whole window claims none of the request.
+  const windowless: Record<string, unknown> = {
+    NATIVE_CHAIN_READ_STORE: {
+      tables: [],
+      store: {
+        query: async (text: string, values: unknown[] = []) =>
+          text.includes("chain.coverage")
+            ? []
+            : (await db.query(toPositionalPlaceholders(text), values)).rows,
+      },
+    },
+  };
+  await loadExtrinsicFeedColdTier(windowless, {
+    limit: 10,
+    module: "SubtensorModule",
+    blockStart: BASE,
+  });
+  assert.equal(currentChainCoreWindowAnswerGeneration(), before + 3);
 });
 
 test("chain events page across blocks and filter by pallet and method", async () => {

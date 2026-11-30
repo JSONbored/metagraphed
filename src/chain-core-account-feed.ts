@@ -37,6 +37,7 @@
 // 9,460,000, all inside the core's window, took 6.5 s and 128 archive reads.
 import type { ChainNetworkId } from "./chain-network.ts";
 import {
+  CHAIN_CORE_ACCOUNT_ID,
   CHAIN_CORE_DETAIL,
   chainCoreNetwork,
   chainViewsStore,
@@ -129,9 +130,8 @@ function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
   };
 }
 
-/** An account's id, from its address: the base table's indexes and Bloom
- * filters are on the id, never on the address the view renders by a join. */
-const ACCOUNT_ID = "(SELECT account FROM chain.accounts WHERE ss58 = ?)";
+/** An account's id, from its address (src/chain-core-read.ts). */
+const ACCOUNT_ID = CHAIN_CORE_ACCOUNT_ID;
 
 /**
  * One selector's predicate over `chain.account_event_rows`, its account named
