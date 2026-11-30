@@ -22,8 +22,13 @@ export const POSTING_GROUP_ROWS = 512;
 export const POSTING_GROUPS_PER_PART = 128;
 
 /** What a token names: an account as hotkey, as coldkey or as either, an
- * event kind, or a subnet. */
-export type PostingSide = "h" | "c" | "a" | "k" | "n";
+ * event kind, a subnet; and (version 2) a hotkey's or a coldkey's events of
+ * one kind, and one kind's events in one subnet. */
+export type PostingSide = "h" | "c" | "a" | "k" | "n" | "H" | "C" | "K";
+
+/** The postings version this build writes, and its path segment. */
+export const POSTINGS_VERSION = 2;
+export const POSTINGS_PATH = `postings-v${POSTINGS_VERSION}`;
 
 export const postingKey = (side: PostingSide, value: string | number) =>
   createHash("sha256").update(`${side}:${value}`).digest("hex");
@@ -113,7 +118,13 @@ export class PartitionPostings {
         if (alpha !== null) total[8] = (total[8] ?? 0) + alpha;
       }
     }
-    if (kind) this.mark(postingKey("k", kind), group);
+    if (kind) {
+      this.mark(postingKey("k", kind), group);
+      if (hotkey) this.mark(postingKey("H", `${hotkey}:${kind}`), group);
+      if (coldkey) this.mark(postingKey("C", `${coldkey}:${kind}`), group);
+      if (netuid !== null)
+        this.mark(postingKey("K", `${kind}:${netuid}`), group);
+    }
     if (netuid !== null) this.mark(postingKey("n", netuid), group);
   }
 
