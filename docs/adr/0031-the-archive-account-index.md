@@ -60,8 +60,13 @@ churn is the cost to design out.
      window, labelled, never a silent gap.
    - This replaces the D1 hot bridge and the source-ceiling dependency for
      account reads.
-5. **Backfill.** Partitions sealed before the builder runs get their feeds
-   from their published parts, oldest first.
+5. **Backfill.** A sealed partition without a feed gets one from its
+   published parts, read in file order, so its lines are the ones a whole
+   live spill holds: one sealed before the builder ran, one the builder
+   joined part way through (a spill starts only at a partition's first row),
+   and one whose spill misses a row ordinal, which the entry census of 1 to
+   13 a row cannot see. Newest first, so a newest-first page meets a gap as
+   late as possible.
 
 ## Consequences
 
@@ -82,4 +87,4 @@ churn is the cost to design out.
 1. The per-partition feed builder, behind `ARCHIVE_ACCOUNT_FEEDS` (#13346).
 2. Bloom groups and the feed index, written by the builder.
 3. The reader: chain core above the seam, pruned partition feeds below it.
-4. The backfill of partitions sealed before step 1.
+4. The backfill of partitions sealed without a feed.

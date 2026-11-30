@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import { parseChainDetailSync } from "../src/chain-detail-sync-payload.ts";
@@ -49,6 +58,16 @@ import {
 } from "../src/history-account-feed.ts";
 import { parquetReadBudget, r2ParquetSource } from "../src/indexed-parquet.ts";
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
+import {
+  accountIndexKey,
+  bloomFilter,
+  bloomHas,
+} from "../src/archive-account-index.ts";
+import {
+  ArchiveAccountBloomSchema,
+  ArchiveAccountGroupSchema,
+  ArchiveAccountIndexSchema,
+} from "../schemas-src/artifacts/archive-account-index.ts";
 import { handleRequest } from "../workers/api.ts";
 
 const T0 = 1_700_000_000_000;
@@ -739,12 +758,155 @@ describe("the archive's account index", () => {
     }
     const nobody = { side: "coldkey" as const, account: `${HOTKEY}x` };
     assert.deepEqual(await rows(bucket, feed, nobody), []);
+    // The index names the partition's feed, and its Bloom group admits the
+    // account's key.
+    const indexObject = await bucket.get(accountIndexKey("mainnet"));
+    const index = ArchiveAccountIndexSchema.parse(await indexObject!.json!());
+    assert.deepEqual(
+      index.partitions.map((p) => [p.partition, p.manifest.key]),
+      [[0, `${base}manifest.json`]],
+    );
+    const groupObject = await bucket.get(index.groups[0].manifest.key);
+    const group = ArchiveAccountGroupSchema.parse(await groupObject!.json!());
+    const key = accountFeedKey("coldkey", COLDKEY, "StakeAdded", 7);
+    const prefix = group.prefixes[Number.parseInt(key.slice(0, 2), 16)];
+    const bloomObject = await bucket.get(prefix.key);
+    const bloom = ArchiveAccountBloomSchema.parse(await bloomObject!.json!());
+    const [filter] = bloom.partitions;
+    assert.equal(filter.partition, 0);
+    assert.ok(bloomHas(filter.bits, filter.filter, key));
     // The spill is gone once the feed is staged.
     const left = await readdir(join(dir, "state", "mainnet"));
     assert.deepEqual(
       left.filter((name) => name.startsWith("feed-")),
       [],
     );
+  });
+
+  const PARTITION = {
+    network: "mainnet" as const,
+    throughBlock: 7,
+    partitionBlocks: 8,
+  };
+
+  /** One partition sealed and published, its feed built when `feeds`. */
+  async function sealedPartition(at: string, feeds: boolean) {
+    await mkdir(at, { recursive: true });
+    const bucket = memoryBucket();
+    const spool = new ArchiveSpool({
+      ...PARTITION,
+      dir: at,
+      origin: bucket,
+      accountFeeds: feeds,
+    });
+    await spool.accept(0, blocks(0, 7));
+    if (feeds) await spool.buildFeeds();
+    await upload(at, bucket);
+    return bucket;
+  }
+
+  /** Build the feeds of a spool that sealed without them, and publish. */
+  async function backfill(at: string, bucket: ReturnType<typeof memoryBucket>) {
+    const spool = new ArchiveSpool({
+      ...PARTITION,
+      dir: at,
+      origin: bucket,
+      accountFeeds: true,
+    });
+    await spool.buildFeeds();
+    await upload(at, bucket);
+  }
+
+  /** `built` holds every feed object of `live`, byte for byte, and with
+   * `exact` no other. */
+  function assertSameFeed(
+    built: ReturnType<typeof memoryBucket>,
+    live: ReturnType<typeof memoryBucket>,
+    exact = true,
+  ) {
+    const keys = (bucket: ReturnType<typeof memoryBucket>) =>
+      [...bucket.objects.keys()].filter((k) => k.includes("/accounts/")).sort();
+    assert.ok(keys(live).length > 3, "the live build published a feed");
+    if (exact) assert.deepEqual(keys(built), keys(live));
+    for (const key of keys(live))
+      assert.deepEqual(built.objects.get(key), live.objects.get(key), key);
+  }
+
+  test("a partition sealed before the builder ran gets the live build's feed from its parts", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const live = await sealedPartition(join(dir, "live"), true);
+    const later = await sealedPartition(join(dir, "later"), false);
+    assert.ok(![...later.objects.keys()].some((k) => k.includes("/accounts/")));
+    await backfill(join(dir, "later"), later);
+    assertSameFeed(later, live);
+  });
+
+  test("a spill that misses rows is discarded and rebuilt from the partition's parts", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-feed-"));
+    const live = await sealedPartition(join(dir, "live"), true);
+    // With no cuts recorded, the build discards it before staging anything.
+    // With cuts that claim every row, the row ordinals catch it after its
+    // shards are staged: the manifest and index still name only the rebuild.
+    for (const claimed of [false, true]) {
+      const at = join(dir, claimed ? "claimed" : "partial");
+      const bucket = await sealedPartition(at, false);
+      const state = join(at, "state", "mainnet");
+      const pending = JSON.parse(
+        await readFile(join(state, "pending.json"), "utf8"),
+      );
+      const work: {
+        table: string;
+        segment: ArchiveSegment & { rows: number };
+      }[] = pending.work;
+      const { rows, ...segment } = work.find(
+        (w) => w.table === "account_events",
+      )!.segment;
+      const identity = createHash("sha256")
+        .update("archive:mainnet:account_events:0-7")
+        .digest("hex");
+      // Blocks 0 and 1 alone: more entries than rows, so only the ordinals
+      // show that the other rows are missing.
+      const lines = blocks(0, 1)
+        .flatMap((block) => block.rows.account_events)
+        .flatMap((row, ordinal) => accountFeedLines(row, identity, ordinal));
+      assert.ok(lines.length >= rows && rows > 4);
+      await mkdir(join(state, "feed-0"));
+      for (const line of lines)
+        await writeFile(
+          join(state, "feed-0", `${line.slice(0, 2)}.gz`),
+          gzipSync(line + "\n"),
+          { flag: "a" },
+        );
+      await writeFile(
+        join(state, "feed-0", "seal.json"),
+        JSON.stringify({
+          partition: 0,
+          segment,
+          sourceSnapshot: "7",
+          rows,
+          sourceIdentity: identity,
+        }),
+      );
+      if (claimed)
+        await writeFile(
+          join(state, "feed-0", "cuts.jsonl"),
+          JSON.stringify([0, rows]) + "\n",
+        );
+      await backfill(at, bucket);
+      assertSameFeed(bucket, live, !claimed);
+    }
+  });
+
+  test("a Bloom filter admits every key it holds and few it does not", () => {
+    const key = (n: number, salt: string) =>
+      createHash("sha256").update(`${salt}${n}`).digest("hex");
+    const held = Array.from({ length: 2_000 }, (_, n) => key(n, "held"));
+    const { bits, filter } = bloomFilter(held);
+    assert.ok(held.every((k) => bloomHas(bits, filter, k)));
+    let falsePositives = 0;
+    for (let n = 0; n < 10_000; n++)
+      if (bloomHas(bits, filter, key(n, "absent"))) falsePositives++;
+    assert.ok(falsePositives < 300, `${falsePositives} of 10,000`);
   });
 
   test("a shard past 64 pages builds a two-level tree the readers walk whole", async () => {
