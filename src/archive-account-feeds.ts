@@ -64,9 +64,40 @@ const CACHED_OBJECTS = 1024;
 /** Group manifests, Bloom objects and feed manifests never change under one
  * key and ETag, so a process reads each once. */
 const immutable = new Map<string, Promise<unknown>>();
+/** The index only grows, so a request may read one up to INDEX_TTL_MS old:
+ * a partition published since is read by the next. */
+let indexes = new WeakMap<
+  Bucket,
+  Map<string, { expires: number; value: Promise<ArchiveAccountIndex | null> }>
+>();
+const INDEX_TTL_MS = 30_000;
 registerModuleStateReset("src/archive-account-feeds.ts", () => {
   immutable.clear();
+  indexes = new WeakMap();
 });
+
+function accountIndex(
+  bucket: Bucket,
+  network: ChainNetworkId,
+): Promise<ArchiveAccountIndex | null> {
+  const entries = indexes.get(bucket) ?? new Map();
+  indexes.set(bucket, entries);
+  const prior = entries.get(network);
+  if (prior && prior.expires > Date.now()) return prior.value;
+  const value = (async () => {
+    const object = await bucket.get(accountIndexKey(network));
+    if (!object) return null;
+    if (object.size > INDEX_BYTES)
+      throw new Error("Archive account index exceeds budget");
+    const index = ArchiveAccountIndexSchema.parse(await object.json());
+    if (index.network !== network)
+      throw new Error("Archive account index scope mismatch");
+    return index;
+  })();
+  value.catch(() => entries.delete(network));
+  entries.set(network, { expires: Date.now() + INDEX_TTL_MS, value });
+  return value;
+}
 
 function immutableJson(
   bucket: Bucket,
@@ -181,13 +212,8 @@ async function planArchiveRead(
   aggregate: boolean,
   pageSize?: number,
 ): Promise<ArchiveRead | undefined> {
-  const object = await bucket.get(accountIndexKey(network));
-  if (!object) return undefined;
-  if (object.size > INDEX_BYTES)
-    throw new Error("Archive account index exceeds budget");
-  const index = ArchiveAccountIndexSchema.parse(await object.json());
-  if (index.network !== network)
-    throw new Error("Archive account index scope mismatch");
+  const index = await accountIndex(bucket, network);
+  if (!index) return undefined;
   const newest = [...index.partitions].sort(
     (a, b) => b.firstBlock - a.firstBlock,
   );
