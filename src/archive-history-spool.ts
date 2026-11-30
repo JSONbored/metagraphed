@@ -27,6 +27,8 @@ import { parquetMetadata, parquetReadObjects } from "hyparquet/src/index.js";
 import {
   PartitionPostings,
   POSTING_GROUP_ROWS,
+  POSTINGS_PATH,
+  POSTINGS_VERSION,
   postingGroupId,
 } from "./archive-account-postings.ts";
 import {
@@ -512,8 +514,12 @@ export class ArchiveSpool {
       // Postings stage like any set: past the spool's disk bound they wait
       // for the uploader, and advance() starts the run again.
       if ((await this.pendingBytes()) > this.config.maxPendingBytes) return;
+      // A partition indexed by an earlier postings version is indexed again:
+      // its entry stays readable until the new one replaces it.
       const done = new Set(
-        (await this.accountIndex()).partitions.map((p) => p.partition),
+        (await this.accountIndex()).partitions
+          .filter((p) => p.manifest.key.includes(`/${POSTINGS_PATH}/`))
+          .map((p) => p.partition),
       );
       const next = sealed.find((p) => !done.has(p) && !held.has(p));
       if (next === undefined) return;
@@ -588,7 +594,7 @@ export class ArchiveSpool {
     }
     if (postings.rows !== state.tables.account_events.rows)
       throw new Error("Account postings census differs from its rows");
-    const base = `${archiveGenerationsPrefix(this.config.network, "account_events")}${segment.generation}/accounts/postings-v1/`;
+    const base = `${archiveGenerationsPrefix(this.config.network, "account_events")}${segment.generation}/accounts/${POSTINGS_PATH}/`;
     const packed = postings.pack();
     const pack: ArchiveObject = {
       key: `${base}pack-${createHash("sha256").update(packed.bytes).digest("hex")}.bin`,
@@ -600,7 +606,7 @@ export class ArchiveSpool {
       bytes: item.bytes.byteLength,
     });
     const value: ArchiveAccountPostings = {
-      version: 1,
+      version: POSTINGS_VERSION,
       network: this.config.network,
       partition,
       generation: segment.generation,

@@ -82,11 +82,28 @@ const PAGE_INDEX_BYTES = 1024 * 1024;
 const SHARD_BYTES = 8 * 1024 * 1024;
 /** Row groups a selector's stream reads ahead of the one it yields. */
 const READ_AHEAD = 8;
+/** Candidate partitions whose postings a stream reads ahead. */
+const PARTITIONS_AHEAD = 4;
+/** Shards a lifetime fold reads at once. */
+const TOTALS_AT_ONCE = 16;
 const CACHED_OBJECTS = 1024;
 
 /** Group manifests, Bloom objects, postings manifests and page indexes never
  * change under one key and ETag, so a process reads each once. */
 const immutable = new Map<string, Promise<unknown>>();
+/** Postings shards, immutable under their pack's key and ETag, kept to
+ * SHARD_CACHE_BYTES by their own size, oldest first: a count alone would let
+ * a few large shards hold far more than it suggests. */
+const shards = new Map<string, { read: Promise<Uint8Array>; bytes: number }>();
+let shardBytes = 0;
+const SHARD_CACHE_BYTES = 32 * 1024 * 1024;
+
+function forgetShard(id: string) {
+  const entry = shards.get(id);
+  if (!entry) return;
+  shards.delete(id);
+  shardBytes -= entry.bytes;
+}
 /** The index only grows, so a request may read one up to INDEX_TTL_MS old:
  * a partition published since is read by the next. */
 let indexes = new WeakMap<
@@ -96,6 +113,8 @@ let indexes = new WeakMap<
 const INDEX_TTL_MS = 30_000;
 registerModuleStateReset("src/archive-account-feeds.ts", () => {
   immutable.clear();
+  shards.clear();
+  shardBytes = 0;
   indexes = new WeakMap();
 });
 
@@ -160,7 +179,7 @@ async function partitionPostings(
     postings.firstBlock !== partition.firstBlock ||
     postings.lastBlock !== partition.lastBlock ||
     partition.manifest.key !==
-      `metagraph/indexed-history/v1/${network}/account_events/generations/${postings.generation}/accounts/postings-v1/manifest.json`
+      `metagraph/indexed-history/v1/${network}/account_events/generations/${postings.generation}/accounts/postings-v${postings.version}/manifest.json`
   )
     throw new Error("Archive account postings differ from their index entry");
   return postings;
@@ -178,15 +197,53 @@ async function shardEntry(
   if (length < 0 || length > SHARD_BYTES)
     throw new Error("Archive account posting shard exceeds budget");
   if (length === 0) return null;
-  const found = await bucket.get(postings.pack.key, {
-    range: { offset, length },
-  });
-  if (!found || found.etag !== postings.pack.etag)
-    throw new Error("Archive account postings pack differs from its name");
-  const bytes = new Uint8Array(await found.arrayBuffer());
-  if (bytes.byteLength !== length)
-    throw new Error("Archive account postings pack truncated");
-  return postingEntry(bytes, key);
+  const id = `${postings.pack.key} ${postings.pack.etag} ${shard}`;
+  let cached = shards.get(id);
+  if (!cached) {
+    const read = (async () => {
+      const found = await bucket.get(postings.pack.key, {
+        range: { offset, length },
+      });
+      if (!found || found.etag !== postings.pack.etag)
+        throw new Error("Archive account postings pack differs from its name");
+      const bytes = new Uint8Array(await found.arrayBuffer());
+      if (bytes.byteLength !== length)
+        throw new Error("Archive account postings pack truncated");
+      return bytes;
+    })();
+    const entry = { read, bytes: 0 };
+    shards.set(id, entry);
+    cached = entry;
+    read.then(
+      (bytes) => {
+        if (shards.get(id) !== entry) return;
+        entry.bytes = bytes.byteLength;
+        shardBytes += entry.bytes;
+        while (shardBytes > SHARD_CACHE_BYTES && shards.size > 1)
+          forgetShard(shards.keys().next().value!);
+      },
+      () => {
+        if (shards.get(id) === entry) forgetShard(id);
+      },
+    );
+  }
+  return postingEntry(await cached.read, key);
+}
+
+/** The narrowest token a partition of postings `version` holds for every row
+ * a selector admits, or null for every row. Version 2 names a side's events
+ * of one kind and one kind's events in one subnet; the Bloom groups are
+ * pruned by selectorKey, which every version holds. */
+function rowKey(selector: AccountFeedSelector, version: number): string | null {
+  if (version >= 2 && selector.kind != null) {
+    if (selector.side === "hotkey")
+      return postingKey("H", `${selector.account}:${selector.kind}`);
+    if (selector.side === "coldkey")
+      return postingKey("C", `${selector.account}:${selector.kind}`);
+    if (selector.netuid != null)
+      return postingKey("K", `${selector.kind}:${selector.netuid}`);
+  }
+  return selectorKey(selector);
 }
 
 /** The token a selector's rows all carry, or null for every row. */
@@ -236,30 +293,37 @@ function admits(selector: AccountFeedSelector, row: AccountEventsRow) {
   );
 }
 
+/** The row groups of a partition a selector's narrowest token names, every
+ * group for a selector with none. */
+async function partitionGroups(
+  bucket: Bucket,
+  postings: ArchiveAccountPostings,
+  selector: AccountFeedSelector,
+): Promise<number[]> {
+  const key =
+    selectorKey(selector) === null ? null : rowKey(selector, postings.version);
+  if (key === null)
+    return postings.parts.flatMap((part, ordinal) =>
+      Array.from(
+        { length: Math.ceil(part.rows / POSTING_GROUP_ROWS) },
+        (_, group) => ordinal * POSTING_GROUPS_PER_PART + group,
+      ),
+    );
+  return (await shardEntry(bucket, postings, key))?.groups ?? [];
+}
+
 /** One selector's rows in one partition, newest first: the row groups its
- * token names (every group for a selector with none), read through their
- * parts' page indexes. Returns early, with `ended` set, at the first row below
+ * token names, read through their parts' page indexes. Returns early, with `ended` set, at the first row below
  * the selector's block or time window. */
 async function* partitionRows(
   bucket: Bucket,
   source: ParquetRangeSource,
   budget: ParquetReadBudget,
   postings: ArchiveAccountPostings,
+  groups: readonly number[],
   selector: AccountFeedSelector,
-  key: string | null,
   window: { ended: boolean },
 ): AsyncGenerator<IndexedAccountFeedEntry> {
-  let groups: number[];
-  if (key === null) {
-    groups = postings.parts.flatMap((part, ordinal) =>
-      Array.from(
-        { length: Math.ceil(part.rows / POSTING_GROUP_ROWS) },
-        (_, group) => ordinal * POSTING_GROUPS_PER_PART + group,
-      ),
-    );
-  } else {
-    groups = (await shardEntry(bucket, postings, key))?.groups ?? [];
-  }
   const read = async (group: number) => {
     const part = postings.parts[Math.floor(group / POSTING_GROUPS_PER_PART)];
     const start = (group % POSTING_GROUPS_PER_PART) * POSTING_GROUP_ROWS;
@@ -386,8 +450,7 @@ interface ArchiveRead {
   /** The run's partitions the request's blocks reach, newest first. */
   run: IndexedPartition[];
   tail: IndexedAccountFeedEntry[];
-  /** Per selector, its token and its candidate partitions, newest first. */
-  keys: (string | null)[];
+  /** Per selector, its candidate partitions, newest first. */
   partitions: IndexedPartition[][];
   /** Whether the run reaches the request's start. */
   whole: boolean;
@@ -439,7 +502,7 @@ async function planArchiveRead(
   const partitions = [];
   for (const key of keys)
     partitions.push(await candidates(bucket, index, inRange, key));
-  return { index, run: inRange, tail, keys, partitions, whole };
+  return { index, run: inRange, tail, partitions, whole };
 }
 
 /**
@@ -481,17 +544,40 @@ export async function loadArchiveAccountFeed<T>(
       (async function* () {
         // Rows run newest first across the partitions, so the first one
         // below the selector's window ends it: the partitions under it are
-        // never opened.
+        // never opened. The next PARTITIONS_AHEAD candidates' postings and
+        // row-group lists are read while one is consumed.
         const window = { ended: false };
-        for (const partition of plan.partitions[i]) {
-          const postings = await partitionPostings(bucket, network, partition);
+        const queue = plan.partitions[i];
+        const prepare = (partition: IndexedPartition) => {
+          const prepared = (async () => {
+            const postings = await partitionPostings(
+              bucket,
+              network,
+              partition,
+            );
+            const groups = await partitionGroups(bucket, postings, selector);
+            return { postings, groups };
+          })();
+          prepared.catch(() => {});
+          return prepared;
+        };
+        const pending: ReturnType<typeof prepare>[] = [];
+        let next = 0;
+        const fill = () => {
+          while (pending.length < PARTITIONS_AHEAD && next < queue.length)
+            pending.push(prepare(queue[next++]));
+        };
+        fill();
+        while (pending.length) {
+          const { postings, groups } = await pending.shift()!;
+          fill();
           yield* partitionRows(
             bucket,
             source,
             budget,
             postings,
+            groups,
             selector,
-            plan.keys[i],
             window,
           );
           if (window.ended) return;
@@ -604,14 +690,23 @@ export async function loadArchiveAccountGroups(
       group.first_observed = Math.min(group.first_observed, observed[0]);
       group.last_observed = Math.max(group.last_observed, observed[1]);
     };
-    for (const partition of await candidates(
-      bucket,
-      plan.index,
-      plan.run,
-      key,
-    )) {
-      const postings = await partitionPostings(bucket, network, partition);
-      const entry = await shardEntry(bucket, postings, key);
+    const found = await candidates(bucket, plan.index, plan.run, key);
+    const entries: (PostingEntry | null)[] = [];
+    for (let at = 0; at < found.length; at += TOTALS_AT_ONCE)
+      entries.push(
+        ...(await Promise.all(
+          found
+            .slice(at, at + TOTALS_AT_ONCE)
+            .map(async (partition) =>
+              shardEntry(
+                bucket,
+                await partitionPostings(bucket, network, partition),
+                key,
+              ),
+            ),
+        )),
+      );
+    for (const entry of entries) {
       for (const [
         kind,
         netuid,

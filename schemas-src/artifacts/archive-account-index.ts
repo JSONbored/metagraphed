@@ -78,7 +78,8 @@ export const ArchiveAccountPostingShardSchema = z.array(
 /** A sealed partition's postings: its parts (whose row groups the postings
  * name), its packed shards and each shard's end offset. */
 export const ArchiveAccountPostingsSchema = z.strictObject({
-  version: z.literal(1),
+  /** 2 adds the (account, kind) and (kind, subnet) tokens. */
+  version: z.union([z.literal(1), z.literal(2)]),
   network,
   partition: count,
   generation: hex64,

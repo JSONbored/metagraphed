@@ -775,6 +775,18 @@ describe("the archive's account postings", () => {
     ]);
     const kind = postingKey("k", "StakeRemoved");
     assert.deepEqual(postingEntry(shardOf(kind), kind)?.groups, [130]);
+    // Version 2's narrower tokens: a side's events of one kind, and one
+    // kind's events in one subnet.
+    const coldStakes = postingKey("C", `${COLDKEY}:StakeAdded`);
+    assert.deepEqual(
+      postingEntry(shardOf(coldStakes), coldStakes)?.groups,
+      [0],
+    );
+    const subnetRemovals = postingKey("K", "StakeRemoved:7");
+    assert.deepEqual(
+      postingEntry(shardOf(subnetRemovals), subnetRemovals)?.groups,
+      [130],
+    );
     const nobody = postingKey("h", `${HOTKEY}x`);
     assert.equal(postingEntry(shardOf(nobody), nobody), null);
   });
