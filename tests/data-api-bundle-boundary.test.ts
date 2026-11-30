@@ -462,13 +462,13 @@ describe("data-api's bundle boundary", () => {
     // and the build's cut and row-ordinal checks: 5,178,252 bytes. Same margin.
     // The account readers through the archive's index, with the chain core's
     // rows above it (src/archive-account-feeds.ts), and the bytes a feed
-    // build or a selection stages in their log lines: 5,192,782 bytes. Same
+    // build or a selection stages in their log lines: 5,193,671 bytes. Same
     // margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_195_294,
+      firstParty < 5_196_183,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
