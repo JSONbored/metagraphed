@@ -5,7 +5,7 @@ import { beforeAll, describe, test } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import {
   CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS,
-  chainCoreAccountFloor,
+  chainCoreAccountWindow,
   loadChainCoreAccountFeed,
   loadChainCoreAccountTail,
   loadChainCoreAccountTotals,
@@ -417,6 +417,16 @@ describe("loadChainCoreAccountFeed", () => {
   test("an aggregate past its bound declines rather than folding part of the window", async () => {
     const rows = new Array(CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1).fill({});
     assert.equal(
+      await loadChainCoreAccountTail(
+        fake([{ floor: 1, head: 9 }], rows),
+        selectors,
+        "mainnet",
+        4,
+        true,
+      ),
+      undefined,
+    );
+    assert.equal(
       await loadChainCoreAccountFeed(
         fake([{ floor: 1, head: 9 }], rows),
         [{ ...selectors[0]!, blockStart: 1 }],
@@ -509,9 +519,31 @@ describe("the chain core asked first", () => {
     );
   });
 
+  test("a page continues from its cursor through the core's index", async () => {
+    const first = await loadIndexedAccountFeedPage(env, both(ALICE), 3);
+    const last = first!.at(-1)!;
+    const next = await loadIndexedAccountFeedPage(
+      env,
+      both(ALICE).map((selector) => ({
+        ...selector,
+        blockStart: BASE,
+        cursor: [last.observed_at!, last.block_number!, last.event_index!],
+      })),
+      3,
+    );
+    assert.deepEqual(positions(next), [
+      [BASE + 2, 1],
+      [BASE + 1, 2],
+      [BASE + 1, 1],
+    ]);
+  });
+
   test("its floor is where the archive stops", async () => {
-    assert.equal(await chainCoreAccountFloor(env, "mainnet"), BASE);
-    assert.equal(await chainCoreAccountFloor({}, "mainnet"), null);
+    assert.deepEqual(await chainCoreAccountWindow(env, "mainnet"), {
+      floor: BASE,
+      head: BASE + 3,
+    });
+    assert.equal(await chainCoreAccountWindow({}, "mainnet"), null);
     // Its rows above a cut it reaches down to, and none it does not.
     assert.equal(
       (

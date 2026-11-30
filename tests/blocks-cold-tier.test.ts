@@ -375,6 +375,21 @@ describe("retained publication bounds block routing", () => {
     );
     // A core holding every block from genesis leaves the archive nothing.
     assert.equal(await resolveReadBlocksSeam({ ...answering, ...core(0) }), -1);
+    // A core whose head is unknown, or below the archive's seam, holds none
+    // of the blocks between: the archive's seam stands.
+    for (const head of [null, String(SEAM + 3_999)])
+      assert.equal(
+        await resolveReadBlocksSeam({
+          ...answering,
+          NATIVE_CHAIN_READ_STORE: {
+            tables: [],
+            store: {
+              query: async () => [{ floor: String(SEAM + 1_000), head }],
+            },
+          },
+        }),
+        SEAM + 4_000,
+      );
     // No whole window, or an unreadable one: the archive's seam stands.
     for (const floor of [null, new Error("pool")])
       assert.equal(

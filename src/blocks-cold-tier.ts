@@ -41,6 +41,7 @@
 import {
   CHAIN_CORE_BLOCK_BY_HASH,
   CHAIN_CORE_BLOCK_BY_HEIGHT,
+  CHAIN_CORE_BLOCK_NEIGHBOURS,
   chainCoreBlockFeedSql,
   chainCoreNetwork,
   chainViewsStore,
@@ -62,7 +63,10 @@ import {
 } from "./block-feed-cursor.ts";
 import { readStore, recordOrNull } from "./read-store.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
-import { resolveReadBlocksSeam } from "./blocks-seam.ts";
+import {
+  resolveArchiveBlocksSeam,
+  resolveReadBlocksSeam,
+} from "./blocks-seam.ts";
 export {
   DEFAULT_BLOCKS_SEAM,
   blocksSeamFloor,
@@ -325,8 +329,15 @@ export async function loadBlockFeedColdTier(
 
   // One seam for the whole page, bounded by the range's own top: a range
   // inside the configured floor asks only the chain core's floor, never the
-  // watermark (src/blocks-seam.ts).
-  const seam = await resolveReadBlocksSeam(env, {}, network, hi);
+  // watermark (src/blocks-seam.ts). A filter the store leg cannot answer (the
+  // chain core holds no author) keeps the archive's own seam: the blocks
+  // above the core's floor that the archive holds are still its to answer.
+  const storeAnswers =
+    storeCanServe(query) ||
+    (chainViewsStore(env) !== null && query.author == null);
+  const seam = storeAnswers
+    ? await resolveReadBlocksSeam(env, {}, network, hi)
+    : await resolveArchiveBlocksSeam(env, {}, network, hi);
   // Cursor pages never carry an offset (the cursor already narrows past prior
   // pages), mirroring data-api. Both legs are asked for the full window and
   // the slice happens once, after they are concatenated, because the rows an
@@ -338,23 +349,26 @@ export async function loadBlockFeedColdTier(
   // consulting it for another chain would splice mainnet blocks into that
   // chain's feed -- indistinguishable from real ones, since both are just
   // heights and hashes.
+  const mainnet = network === DEFAULT_CHAIN_NETWORK;
   const stored =
-    network === DEFAULT_CHAIN_NETWORK &&
-    (hi === null || hi > seam) &&
-    (storeCanServe(query) ||
-      (chainViewsStore(env) !== null && query.author == null))
+    mainnet && (hi === null || hi > seam) && storeAnswers
       ? await storeHeadRows(env, query, cursor, seam, want)
       : [];
 
   let rows = stored ?? [];
-  // The lake leg holds nothing for a range starting above the seam, nor
+  // A store leg that failed leaves the lake its own seam: the blocks above
+  // the core's floor it holds are still its to serve, rather than a page
+  // that stops at the floor.
+  const lakeSeam =
+    mainnet && stored === null
+      ? await resolveArchiveBlocksSeam(env, {}, network, hi)
+      : seam;
+  // The lake leg holds nothing for a range starting above its seam, nor
   // anything at all under a seam below 0 (a chain core holding every block
-  // from genesis) -- unless the head leg failed, when the lake answers what
-  // it can or the page declines, as before.
+  // from genesis). With the store leg failed too, nothing answered: decline.
   const lakeHolds =
-    network !== DEFAULT_CHAIN_NETWORK ||
-    stored === null ||
-    (seam >= 0 && (lo === null || lo <= seam));
+    !mainnet || (lakeSeam >= 0 && (lo === null || lo <= lakeSeam));
+  if (stored === null && !lakeHolds) return null;
   if (rows.length < want && lakeHolds) {
     // Continue strictly BELOW whatever the head leg returned so a block cannot
     // appear twice. With head rows, the continuation is the last row's OWN
@@ -382,7 +396,7 @@ export async function loadBlockFeedColdTier(
           network !== DEFAULT_CHAIN_NETWORK ||
           (lastHead && cursor?.mode === "observed")
             ? null
-            : seam + 1,
+            : lakeSeam + 1,
       },
       network,
     );
@@ -462,9 +476,26 @@ export async function loadBlockColdTier(
             ],
       );
       const row = rows[0];
-      if (row) return buildBlock(recordOrNull(row), ref);
+      if (row)
+        return buildBlock(
+          recordOrNull(row),
+          ref,
+          await coreNeighbours(core, network, row.block_number),
+        );
     } catch {
-      if (aboveSeam) return declineBlock(ref);
+      // A failed read is no evidence of absence. A height the archive's own
+      // seam covers is still its to answer; any other declines.
+      if (aboveSeam) {
+        const archived = await resolveArchiveBlocksSeam(
+          env,
+          {},
+          network,
+          asNumber,
+        );
+        return asNumber! <= archived
+          ? loadBlockWithEconomicsFromR2Sql(env, ref, network)
+          : declineBlock(ref);
+      }
     }
     if (aboveSeam) return buildBlock(undefined, ref);
   }
@@ -491,4 +522,32 @@ export async function loadBlockColdTier(
   // reason to scan the lakehouse for a block it cannot contain.
   if (aboveSeam) return buildBlock(undefined, ref);
   return loadBlockWithEconomicsFromR2Sql(env, ref, network);
+}
+
+/** The heights either side of `height` the chain core holds, for the block
+ * page's navigation, as the archive derives them from the heights it holds.
+ * A failed read leaves them unknown rather than failing the block. */
+async function coreNeighbours(
+  core: ChainViewsStore,
+  network: ChainNetworkId,
+  height: unknown,
+): Promise<{ prev?: number; next?: number }> {
+  const n = safeBlockNumber(height);
+  if (n === null) return {};
+  try {
+    const held = new Set(
+      (
+        await core.query<{ block_number: unknown }>(
+          CHAIN_CORE_BLOCK_NEIGHBOURS,
+          [chainCoreNetwork(network), n - 1, n + 1],
+        )
+      ).map((row) => safeBlockNumber(row.block_number)),
+    );
+    return {
+      ...(held.has(n - 1) ? { prev: n - 1 } : {}),
+      ...(held.has(n + 1) ? { next: n + 1 } : {}),
+    };
+  } catch {
+    return {};
+  }
 }

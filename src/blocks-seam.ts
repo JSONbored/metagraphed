@@ -119,43 +119,47 @@ export async function resolveBlocksSeam(
   );
 }
 
-/** The lowest block every chain-core detail family holds whole
+/** The block range every chain-core detail family holds whole
  * (chain.coverage), or null when no chain core is bound or none holds a whole
  * window yet. */
-async function chainCoreFloor(
+async function chainCoreWindow(
   env: unknown,
   network: ChainNetworkId,
-): Promise<number | null> {
+): Promise<{ floor: number; head: number | null } | null> {
   const store = chainViewsStore(env);
   if (!store) return null;
   const core = chainCoreNetwork(network);
-  const [row] = await store.query<{ floor?: unknown }>(
+  const [row] = await store.query<{ floor?: unknown; head?: unknown }>(
     CHAIN_CORE_DETAIL.coverage,
     [core, core],
   );
-  return safeBlockNumber(row?.floor);
+  const floor = safeBlockNumber(row?.floor);
+  return floor === null ? null : { floor, head: safeBlockNumber(row?.head) };
 }
 
 /**
  * The seam a READ routes on (ADR 0029 phase 1b, ADR 0033): the chain core
  * answers every block it holds whole, and the archive only what lies below
  * the core's floor -- `min(resolveBlocksSeam, floor - 1)` whenever the core
- * reports a floor, so as the backfill walks down to genesis the archive's
- * share shrinks to nothing (the seam reaches -1 at a floor of 0).
+ * reports a window reaching the archive's seam, so as the backfill walks down
+ * to genesis the archive's share shrinks to nothing (the seam reaches -1 at a
+ * floor of 0).
  *
  * The seam used to drop to the core's floor only when the retained copy could
  * not answer, so a height both held went to the archive: block 9,450,123 took
  * 6.4 s and 59 archive reads where the chain core answers the same block in
  * under half a second (measured 2026-11-30).
  *
- * A retained owner with no census still raises history_unavailable for the
- * heights below the core's floor, and a core that cannot say what it holds
- * leaves the archive's seam standing: an unreadable floor is never a reason to
- * route a height into a gap.
+ * A core whose head is below the archive's seam (its follower stalled) leaves
+ * the seam where it was, so the blocks between are not routed to a store that
+ * lacks them. A retained owner with no census still raises
+ * history_unavailable for the heights below the core's floor, and a core that
+ * cannot say what it holds leaves the archive's seam standing: an unreadable
+ * window is never a reason to route a height into a gap.
  *
  * `through` is the highest height the read can reach, when it is bounded. At
  * or below the configured floor the strict seam is known to be at least that
- * floor (`publishedBlocksSeam`), so only the core's floor can move the
+ * floor (`publishedBlocksSeam`), so only the core's window can move the
  * routing, and neither the watermark nor the census is read.
  *
  * READS ONLY. Retention (src/chain-detail-prune.ts) keeps the strict seam: it
@@ -168,27 +172,56 @@ export async function resolveReadBlocksSeam(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
   through: number | null = null,
 ): Promise<number> {
+  return resolveSeam(env, deps, network, through, true);
+}
+
+/**
+ * The ARCHIVE's own seam, for a read the chain core cannot answer: a filter
+ * the core holds no column for (a block's author), or a core read that
+ * failed. The strict seam, dropping to the core's floor only where the
+ * retained copy cannot answer -- what every read routed on before the core
+ * took the blocks it holds whole.
+ */
+export async function resolveArchiveBlocksSeam(
+  env: unknown,
+  deps: DecodeWatermarkDeps = {},
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+  through: number | null = null,
+): Promise<number> {
+  return resolveSeam(env, deps, network, through, false);
+}
+
+async function resolveSeam(
+  env: unknown,
+  deps: DecodeWatermarkDeps,
+  network: ChainNetworkId,
+  through: number | null,
+  coreFirst: boolean,
+): Promise<number> {
   // Off mainnet there is one source and the seam is 0 (resolveBlocksSeam).
   if (network !== DEFAULT_CHAIN_NETWORK)
     return resolveBlocksSeam(env, deps, network);
   // Read beside the archive's seam, and never rejected: a failed read is no
-  // floor at all.
-  const reading = chainCoreFloor(env, network).catch(() => null);
-  const below = (seam: number, floor: number | null) =>
-    floor === null ? seam : Math.min(seam, floor - 1);
+  // window at all.
+  const reading = chainCoreWindow(env, network).catch(() => null);
+  const below = async (seam: number) => {
+    const window = coreFirst ? await reading : null;
+    return window && window.head !== null && window.head >= seam
+      ? Math.min(seam, window.floor - 1)
+      : seam;
+  };
   const configured = blocksSeamFloor(env);
-  if (through !== null && through <= configured)
-    return below(configured, await reading);
+  if (through !== null && through <= configured) return below(configured);
   let seam: number;
   try {
     seam = await resolveBlocksSeam(env, deps, network);
   } catch (error) {
     if (!(error instanceof RetainedHistoryUnavailableError)) throw error;
-    const floor = await reading;
-    if (floor === null) throw error;
-    return floor - 1;
+    const window = await reading;
+    if (window === null) throw error;
+    return window.floor - 1;
   }
-  return below(seam, await reading);
+  return below(seam);
 }
 
 /**

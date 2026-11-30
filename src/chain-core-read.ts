@@ -58,6 +58,11 @@ export function chainCoreBlockFeedSql(
 /** One block by height: (network, height). */
 export const CHAIN_CORE_BLOCK_BY_HEIGHT = `SELECT ${BLOCK_SELECT} FROM chain.block_rows WHERE network_id = ? AND block_number = ? LIMIT 1`;
 
+/** (network, height - 1, height + 1): which of a block's two neighbours the
+ * core holds, through the base table's primary key. */
+export const CHAIN_CORE_BLOCK_NEIGHBOURS =
+  "SELECT block_number FROM chain.blocks WHERE network_id = ? AND block_number IN (?, ?)";
+
 /** One block by hash: (network, network, hex without 0x). The hash resolves
  * through the base table's own index; the view renders it as text, which no
  * index of it can answer. */

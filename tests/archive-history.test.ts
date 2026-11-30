@@ -1048,6 +1048,20 @@ describe("the archive's account postings", () => {
       );
   });
 
+  test("a chain core whose head is below the archive's top leaves the archive its blocks", async () => {
+    dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
+    const { bucket, spool } = await indexed(15, [1, 0]);
+    await build(spool, bucket);
+    // The core holds 12 to 14 whole, its follower stalled below the
+    // archive's top (15): the archive keeps every block it holds.
+    const env = { METAGRAPH_ARCHIVE: bucket, ...chainCore(12, 14, 2.5) };
+    const all = await loadIndexedAccountFeedPage(env, staked, 50);
+    assert.deepEqual(
+      (all ?? []).map((row) => [row.block_number, row.amount_tao]),
+      Array.from({ length: 16 }, (_, i) => [15 - i, 1.5]),
+    );
+  });
+
   test("a chain core floor below the archive's run leaves the archive no rows to read", async () => {
     dir = await mkdtemp(join(tmpdir(), "archive-postings-"));
     const { bucket, spool } = await indexed(15, [1]);

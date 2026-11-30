@@ -250,7 +250,10 @@ test("a height the chain core holds is its own inside the configured floor too; 
   // The fleet's configured floor (ICEBERG_BLOCKS_MAX) sat above the chain
   // core's own floor, and every height under it went to the archive: block
   // 9,450,123 took 6.4 s and 59 archive reads (measured 2026-11-30).
-  const floored = { ...env, ICEBERG_BLOCKS_MAX: String(BASE + 100) };
+  const floored: Record<string, unknown> = {
+    ...env,
+    ICEBERG_BLOCKS_MAX: String(BASE + 3),
+  };
   const lake = nativeDetailReaders({ blocks: [] });
   const held = await loadBlockColdTier(floored, String(BASE + 2));
   assert.equal(
@@ -277,18 +280,26 @@ test("a height the chain core holds is its own inside the configured floor too; 
   // Below the core's floor the archive answers, as it does with no core.
   await loadBlockColdTier(floored, String(BASE - 1));
   assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE - 1);
-  await loadBlockColdTier(
-    { ICEBERG_BLOCKS_MAX: String(BASE + 100) },
-    String(BASE + 2),
-  );
+  const unbound: Record<string, unknown> = {
+    ICEBERG_BLOCKS_MAX: String(BASE + 3),
+  };
+  await loadBlockColdTier(unbound, String(BASE + 2));
   assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 2);
+  // A core whose head is below the archive's seam (its follower stalled)
+  // leaves the archive the heights it holds.
+  const stalled: Record<string, unknown> = {
+    ...floored,
+    ICEBERG_BLOCKS_MAX: String(BASE + 100),
+  };
+  await loadBlockColdTier(stalled, String(BASE + 1));
+  assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 1);
   // A feed reaching below the floor reads the archive for the rest.
   await loadBlockFeedColdTier(floored, { limit: 10, offset: 0 });
   assert.equal(lake.blockFeed.mock.calls.length, 1);
 });
 
 test("a chain core holding every block from genesis leaves the archive nothing to read", async () => {
-  const genesis = {
+  const genesis: Record<string, unknown> = {
     NATIVE_CHAIN_READ_STORE: {
       tables: [],
       store: {
@@ -312,4 +323,101 @@ test("a chain core holding every block from genesis leaves the archive nothing t
     null,
   );
   assert.equal(lake.length, 0);
+});
+
+test("what the chain core cannot answer keeps the archive's own seam", async () => {
+  const floored: Record<string, unknown> = {
+    ...env,
+    ICEBERG_BLOCKS_MAX: String(BASE + 3),
+  };
+  const lake = nativeDetailReaders({ blocks: [] });
+  const ceiling = () =>
+    (lake.blockFeed.mock.calls.at(-1)?.[1] as string[] | undefined)?.find(
+      (clause) => clause.includes("block_number <"),
+    );
+  // The core holds no author: an author's blocks stay the archive's through
+  // its own seam, not just below the core's floor.
+  await loadBlockFeedColdTier(floored, {
+    limit: 10,
+    offset: 0,
+    author: ALICE,
+  });
+  assert.match(ceiling() ?? "", new RegExp(`block_number < ${BASE + 4}\\b`));
+  // Every other feed reads the archive only below the core's floor.
+  await loadBlockFeedColdTier(floored, { limit: 10, offset: 0 });
+  assert.match(ceiling() ?? "", new RegExp(`block_number < ${BASE}\\b`));
+  // The core's window is readable but its rows are not: the archive answers
+  // through its own seam, and a range above that seam declines.
+  const failing: Record<string, unknown> = {
+    ICEBERG_BLOCKS_MAX: String(BASE + 3),
+    NATIVE_CHAIN_READ_STORE: {
+      tables: [],
+      store: {
+        query: async (text: string, values: unknown[] = []) => {
+          if (!text.includes("chain.coverage"))
+            throw new Error("statement timeout");
+          return (await db.query(toPositionalPlaceholders(text), values)).rows;
+        },
+      },
+    },
+  };
+  await loadBlockFeedColdTier(failing, { limit: 10, offset: 0 });
+  assert.match(ceiling() ?? "", new RegExp(`block_number < ${BASE + 4}\\b`));
+  const feeds = lake.blockFeed.mock.calls.length;
+  assert.equal(
+    await loadBlockFeedColdTier(failing, {
+      limit: 10,
+      offset: 0,
+      blockStart: BASE + 4,
+    }),
+    null,
+  );
+  assert.equal(lake.blockFeed.mock.calls.length, feeds);
+  // One block: the archive answers a height its seam covers, and a failed
+  // read above it declines rather than reading as absent.
+  await loadBlockColdTier(failing, String(BASE + 2));
+  assert.equal(lake.block.mock.calls.at(-1)?.[2], BASE + 2);
+  const blocks = lake.block.mock.calls.length;
+  const declined = await loadBlockColdTier(failing, String(BASE + 4));
+  assert.equal(lake.block.mock.calls.length, blocks);
+  assert.equal((declined as { block?: unknown } | null)?.block ?? null, null);
+});
+
+test("a block the chain core answers names the neighbours it holds", async () => {
+  const at = async (n: number) => {
+    const found = await loadBlockColdTier(env, String(n));
+    return [found?.prev_block_number, found?.next_block_number];
+  };
+  assert.deepEqual(await at(BASE + 2), [BASE + 1, BASE + 3]);
+  assert.deepEqual(await at(BASE), [null, BASE + 1]);
+  assert.deepEqual(await at(BASE + 4), [BASE + 3, null]);
+  // A neighbour read that fails leaves the navigation unknown, not the block.
+  const flaky: Record<string, unknown> = {
+    NATIVE_CHAIN_READ_STORE: {
+      tables: [],
+      store: {
+        query: async (text: string, values: unknown[] = []) => {
+          if (text.includes("IN (?, ?)")) throw new Error("pool");
+          return (await db.query(toPositionalPlaceholders(text), values)).rows;
+        },
+      },
+    },
+  };
+  // A row the core hands back without its height has no neighbours to name.
+  const headless: Record<string, unknown> = {
+    NATIVE_CHAIN_READ_STORE: {
+      tables: [],
+      store: { query: async () => [{ block_number: null }] },
+    },
+  };
+  assert.equal(
+    (await loadBlockColdTier(headless, hash(BASE + 1)))?.prev_block_number,
+    null,
+  );
+  const found = await loadBlockColdTier(flaky, String(BASE + 2));
+  assert.equal(
+    (found?.block as { block_number?: number } | undefined)?.block_number,
+    BASE + 2,
+  );
+  assert.equal(found?.prev_block_number, null);
 });

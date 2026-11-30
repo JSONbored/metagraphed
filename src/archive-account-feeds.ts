@@ -58,7 +58,7 @@ import {
   type PostingEntry,
 } from "./archive-account-postings.ts";
 import {
-  chainCoreAccountFloor,
+  chainCoreAccountWindow,
   loadChainCoreAccountTail,
   loadChainCoreAccountTotals,
 } from "./chain-core-account-feed.ts";
@@ -541,9 +541,12 @@ async function planArchiveRead(
   // The core answers from its floor up and must reach the run's top: the
   // archive keeps only the blocks below that floor. A total cuts at the end
   // of the partition the floor falls inside, since its postings total the
-  // partition whole.
-  const coreFloor = await chainCoreAccountFloor(env, network);
-  if (coreFloor === null || coreFloor > run[0].lastBlock + 1) return undefined;
+  // partition whole. A core whose head is below the run's top (its follower
+  // stalled) answers only above the run, as before it took what it holds.
+  const window = await chainCoreAccountWindow(env, network);
+  if (window === null || window.floor > run[0].lastBlock + 1) return undefined;
+  const coreFloor =
+    window.head >= run[0].lastBlock ? window.floor : run[0].lastBlock + 1;
   const top = totals
     ? Math.min(
         ...run
@@ -732,13 +735,13 @@ export async function loadArchiveAccountGroups(
     // Once the core reaches genesis it holds the lifetime whole.
     const genesis =
       network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
-    const coreFloor = await chainCoreAccountFloor(env, network);
-    if (coreFloor !== null && coreFloor <= genesis) {
+    const window = await chainCoreAccountWindow(env, network);
+    if (window !== null && window.floor <= genesis) {
       const totals = await loadChainCoreAccountTotals(
         env,
         selectors,
         network,
-        coreFloor - 1,
+        window.floor - 1,
       );
       return totals && { groups: totals, whole: true };
     }

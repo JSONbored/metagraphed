@@ -44,10 +44,7 @@ import {
 import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import { feedOrder } from "./history-feed-tree.ts";
-import {
-  hotAccountPredicate,
-  hotHistoryNumbers,
-} from "./history-feed-hot-bridge.ts";
+import { hotHistoryNumbers } from "./history-feed-hot-bridge.ts";
 import type {
   AccountFeedSelector,
   IndexedAccountFeedEntry,
@@ -80,13 +77,14 @@ async function accountWindow(env: unknown, network: ChainNetworkId) {
   return { store, core, floor, head };
 }
 
-/** The lowest block the core's account index holds whole, or null: below it
- * an account's history is the archive's, at and above it the core's. */
-export async function chainCoreAccountFloor(
+/** The block range the core's account index holds whole, or null: below its
+ * floor an account's history is the archive's, from it up the core's. */
+export async function chainCoreAccountWindow(
   env: unknown,
   network: ChainNetworkId,
-): Promise<number | null> {
-  return (await accountWindow(env, network))?.floor ?? null;
+): Promise<{ floor: number; head: number } | null> {
+  const window = await accountWindow(env, network);
+  return window && { floor: window.floor, head: window.head };
 }
 
 /** Every numeric column of the row, which PostgreSQL may hand back as text. */
@@ -125,6 +123,86 @@ function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
       feedOrder(row.observed_at, row.block_number, row.event_index) +
       "0".repeat(72),
     row,
+  };
+}
+
+/** An account's id, from its address: the base table's indexes and Bloom
+ * filters are on the id, never on the address the view renders by a join. */
+const ACCOUNT_ID = "(SELECT account FROM chain.accounts WHERE ss58 = ?)";
+
+/**
+ * One selector's predicate over `chain.account_event_rows`, its account named
+ * by id so the read walks that side's (account, block) index. A predicate on
+ * the rendered address (`hotkey = ?`) is a join output no index answers: an
+ * account with no rows in a 20,000-block range took 1.6 to 3.2 s to say so
+ * (measured 2026-11-30), every account's rows in the range being read.
+ */
+function selectorPredicate(selector: AccountFeedSelector) {
+  const clauses = [
+    "block_number >= ?",
+    "block_number <= ?",
+    "observed_at >= ?",
+    "observed_at <= ?",
+  ];
+  const values: unknown[] = [
+    selector.blockStart ?? 0,
+    selector.blockEnd ?? 0xffffffff,
+    selector.observedStart ?? 0,
+    selector.observedEnd ?? Number.MAX_SAFE_INTEGER,
+  ];
+  const other = selector.side === "hotkey" ? "coldkey" : "hotkey";
+  for (const [clause, value] of [
+    [
+      `${selector.side}_account = ${ACCOUNT_ID}`,
+      selector.side === "all" ? null : selector.account,
+    ],
+    [`${other}_account = ${ACCOUNT_ID}`, selector.counterparty],
+    ["event_kind = ?", selector.kind],
+    ["netuid = ?", selector.netuid],
+  ] as const) {
+    if (value == null) continue;
+    clauses.push(clause);
+    values.push(value);
+  }
+  if (selector.cursor) {
+    clauses.push("(observed_at, block_number, event_index) < (?, ?, ?)");
+    values.push(...selector.cursor);
+  }
+  return { text: clauses.join(" AND "), values };
+}
+
+/**
+ * The selectors' rows in blocks `from` to `through`, newest first, at most
+ * `limit`: each selector's own newest `limit` through its index, then merged.
+ * The feed's time order is the block's (0059), so newest by block is newest
+ * by time.
+ */
+function accountRowsQuery(
+  selectors: readonly AccountFeedSelector[],
+  core: string,
+  from: number,
+  through: number,
+  limit: number,
+) {
+  const columns = ACCOUNT_EVENTS_COLUMNS.join(", ");
+  const parts = selectors.map(selectorPredicate);
+  return {
+    text:
+      `SELECT ${columns} FROM (` +
+      parts
+        .map(
+          (part) =>
+            `(SELECT ${columns} FROM chain.account_event_rows ` +
+            "WHERE network_id = ? AND block_number >= ? AND block_number <= ? " +
+            `AND ${part.text} ` +
+            "ORDER BY block_number DESC, event_index DESC LIMIT ?)",
+        )
+        .join(" UNION ") +
+      ") selected ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
+    values: [
+      ...parts.flatMap((part) => [core, from, through, ...part.values, limit]),
+      limit,
+    ],
   };
 }
 
@@ -188,19 +266,16 @@ export async function loadChainCoreAccountFeed<T>(
   const limit = aggregate
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
     : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
-  const predicate = hotAccountPredicate(selectors);
+  const read = accountRowsQuery(
+    selectors,
+    core,
+    floor,
+    requestedEnd,
+    aggregate ? limit + 1 : limit,
+  );
   const rows = await store.query<ChainCoreAccountEventRecord>(
-    `SELECT ${ACCOUNT_EVENTS_COLUMNS.join(", ")} FROM chain.account_event_rows ` +
-      "WHERE network_id = ? AND block_number >= ? AND block_number <= ? " +
-      `AND (${predicate.text}) ` +
-      "ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
-    [
-      core,
-      floor,
-      requestedEnd,
-      ...predicate.values,
-      aggregate ? limit + 1 : limit,
-    ],
+    read.text,
+    read.values,
   );
   if (aggregate && rows.length > limit) return undefined;
   // A short page for a request reaching below the floor: the newest rows the
@@ -244,19 +319,16 @@ export async function loadChainCoreAccountTail(
   const limit = aggregate
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
     : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
-  const predicate = hotAccountPredicate(selectors);
+  const read = accountRowsQuery(
+    selectors,
+    core,
+    above + 1,
+    requestedEnd,
+    aggregate ? limit + 1 : limit,
+  );
   const rows = await store.query<ChainCoreAccountEventRecord>(
-    `SELECT ${ACCOUNT_EVENTS_COLUMNS.join(", ")} FROM chain.account_event_rows ` +
-      "WHERE network_id = ? AND block_number > ? AND block_number <= ? " +
-      `AND (${predicate.text}) ` +
-      "ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
-    [
-      core,
-      above,
-      requestedEnd,
-      ...predicate.values,
-      aggregate ? limit + 1 : limit,
-    ],
+    read.text,
+    read.values,
   );
   if (aggregate && rows.length > limit) return undefined;
   return rows.map((record) => entry({ ...record }));
@@ -279,7 +351,7 @@ export async function loadChainCoreAccountTotals(
   if (!window || window.floor > above + 1) return undefined;
   const { store, core, head } = window;
   if (head <= above) return [];
-  const predicate = hotAccountPredicate(selectors);
+  const predicates = selectors.map(selectorPredicate);
   const rows = await store.query<Record<string, unknown>>(
     "SELECT event_kind, netuid, COUNT(*)::integer AS event_count, " +
       "SUM(amount_tao::numeric)::text AS total_tao, " +
@@ -288,8 +360,15 @@ export async function loadChainCoreAccountTotals(
       "MIN(observed_at) AS first_observed, MAX(observed_at) AS last_observed " +
       "FROM chain.account_event_rows " +
       "WHERE network_id = ? AND block_number > ? AND block_number <= ? " +
-      `AND (${predicate.text}) GROUP BY event_kind, netuid LIMIT ?`,
-    [core, above, head, ...predicate.values, CHAIN_CORE_ACCOUNT_GROUPS + 1],
+      `AND (${predicates.map((p) => `(${p.text})`).join(" OR ")}) ` +
+      "GROUP BY event_kind, netuid LIMIT ?",
+    [
+      core,
+      above,
+      head,
+      ...predicates.flatMap((p) => p.values),
+      CHAIN_CORE_ACCOUNT_GROUPS + 1,
+    ],
   );
   if (rows.length > CHAIN_CORE_ACCOUNT_GROUPS) return undefined;
   return rows.map((row) => ({
