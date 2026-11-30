@@ -11,24 +11,36 @@ export interface HotHistoryPredicate {
   netuids?: readonly number[];
 }
 
+/** A feed range's block and time bounds as bound clauses, every bound
+ * present (an open end reads as the widest value), so every reader of a
+ * feed's rows states the same window. */
+export function feedRangeClauses(range: FeedRange): {
+  clauses: string[];
+  values: unknown[];
+} {
+  return {
+    clauses: [
+      "block_number >= ?",
+      "block_number <= ?",
+      "observed_at >= ?",
+      "observed_at <= ?",
+    ],
+    values: [
+      range.blockStart ?? 0,
+      range.blockEnd ?? 0xffffffff,
+      range.observedStart ?? 0,
+      range.observedEnd ?? Number.MAX_SAFE_INTEGER,
+    ],
+  };
+}
+
 /** Bind caller values. */
 export function hotHistoryPredicate(
   range: FeedRange,
   index: "event_index" | "extrinsic_index",
   matches: Record<string, unknown>,
 ): HotHistoryPredicate {
-  const clauses = [
-    "block_number >= ?",
-    "block_number <= ?",
-    "observed_at >= ?",
-    "observed_at <= ?",
-  ];
-  const values: unknown[] = [
-    range.blockStart ?? 0,
-    range.blockEnd ?? 0xffffffff,
-    range.observedStart ?? 0,
-    range.observedEnd ?? Number.MAX_SAFE_INTEGER,
-  ];
+  const { clauses, values } = feedRangeClauses(range);
   for (const [column, value] of Object.entries(matches)) {
     if (value == null) continue;
     clauses.push(`${column} = ?`);

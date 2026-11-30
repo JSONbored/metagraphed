@@ -44,7 +44,10 @@ import {
 import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import { feedOrder } from "./history-feed-tree.ts";
-import { hotHistoryNumbers } from "./history-feed-hot-bridge.ts";
+import {
+  feedRangeClauses,
+  hotHistoryNumbers,
+} from "./history-feed-hot-bridge.ts";
 import type {
   AccountFeedSelector,
   IndexedAccountFeedEntry,
@@ -138,18 +141,7 @@ const ACCOUNT_ID = "(SELECT account FROM chain.accounts WHERE ss58 = ?)";
  * (measured 2026-11-30), every account's rows in the range being read.
  */
 function selectorPredicate(selector: AccountFeedSelector) {
-  const clauses = [
-    "block_number >= ?",
-    "block_number <= ?",
-    "observed_at >= ?",
-    "observed_at <= ?",
-  ];
-  const values: unknown[] = [
-    selector.blockStart ?? 0,
-    selector.blockEnd ?? 0xffffffff,
-    selector.observedStart ?? 0,
-    selector.observedEnd ?? Number.MAX_SAFE_INTEGER,
-  ];
+  const { clauses, values } = feedRangeClauses(selector);
   const other = selector.side === "hotkey" ? "coldkey" : "hotkey";
   for (const [clause, value] of [
     [
