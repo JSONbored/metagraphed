@@ -26,6 +26,8 @@ const TOKEN_HEADER = "x-archive-sync-token";
 const PATH = /^\/api\/v1\/internal\/archive-sync\/(head|blocks)$/;
 
 export interface ArchiveSyncEnv {
+  /** "on" builds each sealed partition's account feed (the account index). */
+  ARCHIVE_ACCOUNT_FEEDS?: string;
   ARCHIVE_SYNC_SECRET?: string;
   ARCHIVE_SPOOL_DIR?: string;
   ARCHIVE_HISTORY_ENDPOINT?: string;
@@ -55,7 +57,8 @@ function spoolFor(env: ArchiveSyncEnv) {
     through < 0
   )
     return null;
-  const key = `${env.ARCHIVE_SPOOL_DIR}\u0000${through}`;
+  const accountFeeds = env.ARCHIVE_ACCOUNT_FEEDS === "on";
+  const key = `${env.ARCHIVE_SPOOL_DIR}\u0000${through}\u0000${accountFeeds}`;
   let entry = spools.get(key);
   if (!entry) {
     entry = {
@@ -63,6 +66,7 @@ function spoolFor(env: ArchiveSyncEnv) {
         dir: join(env.ARCHIVE_SPOOL_DIR),
         network: DEFAULT_CHAIN_NETWORK,
         throughBlock: through,
+        accountFeeds,
         origin: historyOriginBucket({
           origin: env.ARCHIVE_HISTORY_ENDPOINT,
           host: env.ARCHIVE_HISTORY_HOSTNAME || undefined,
