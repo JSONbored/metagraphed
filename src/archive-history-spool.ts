@@ -653,7 +653,12 @@ export class ArchiveSpool {
       ...index.groups.filter((g) => g.group !== group),
       { group, manifest: blooms.manifest },
     ];
-    const objects = [pack, manifest, ...blooms.objects, accountIndexObject(index)];
+    const objects = [
+      pack,
+      manifest,
+      ...blooms.objects,
+      accountIndexObject(index),
+    ];
     await this.stage(`postings-${partition}`, objects);
     await this.writeJson(`accounts-group-${group}.json`, groupState);
     await this.writeJson("accounts-index.json", index);

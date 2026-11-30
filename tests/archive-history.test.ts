@@ -695,10 +695,7 @@ describe("the archive's account postings", () => {
     };
     const sealer = new ArchiveSpool(options);
     for (const partition of partitions)
-      await sealer.accept(
-        partition,
-        blocks(partition * 8, partition * 8 + 7),
-      );
+      await sealer.accept(partition, blocks(partition * 8, partition * 8 + 7));
     await upload(dir, bucket);
     const spool = new ArchiveSpool({ ...options, accountFeeds: true });
     return { bucket, spool };

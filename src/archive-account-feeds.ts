@@ -259,7 +259,8 @@ async function* partitionRows(
     groups = (await shardEntry(bucket, postings, key))?.groups ?? [];
   }
   for (let at = groups.length - 1; at >= 0; at--) {
-    const part = postings.parts[Math.floor(groups[at] / POSTING_GROUPS_PER_PART)];
+    const part =
+      postings.parts[Math.floor(groups[at] / POSTING_GROUPS_PER_PART)];
     const start = (groups[at] % POSTING_GROUPS_PER_PART) * POSTING_GROUP_ROWS;
     if (!part || start >= part.rows)
       throw new Error("Archive account posting names no row group");
@@ -580,8 +581,17 @@ export async function loadArchiveAccountGroups(
     )) {
       const postings = await partitionPostings(bucket, network, partition);
       const entry = await shardEntry(bucket, postings, key);
-      for (const [kind, netuid, count, fb, lb, fo, lo, tao, alpha] of entry
-        ?.totals ?? [])
+      for (const [
+        kind,
+        netuid,
+        count,
+        fb,
+        lb,
+        fo,
+        lo,
+        tao,
+        alpha,
+      ] of entry?.totals ?? [])
         fold(kind, netuid, count, [fb, lb], [fo, lo], tao, alpha);
     }
     for (const { row } of plan.tail)
