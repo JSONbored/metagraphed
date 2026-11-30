@@ -25,7 +25,12 @@ bucket's quota at genesis, for a copy of rows the archive already holds.
    with their page indexes, are the only copy. Nothing re-encodes a row.
 2. **Postings per partition.** For each token a row carries — the account as
    hotkey (`h:`), as coldkey (`c:`), as either (`a:`), the event kind (`k:`)
-   and the subnet (`n:`) — the row groups (512 rows) that hold it.
+   and the subnet (`n:`) — the row groups (512 rows) that hold it. Version 2
+   adds a hotkey's or a coldkey's events of one kind (`H:`, `C:`) and one
+   kind's events in one subnet (`K:`), so a selector by side and kind reads
+   only the row groups that hold that kind. A partition indexed by an earlier
+   version is indexed again, its entry readable until replaced; the Bloom
+   groups prune by the tokens every version holds.
    - Every account token also keeps its totals per (kind, subnet): count,
      first and last block and time, TAO and alpha sums.
    - Tokens are keyed by SHA-256, packed in 4,096 gzipped JSON shards by the
