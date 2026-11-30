@@ -18,8 +18,9 @@
 //   inside it is exact. One that runs out of it while the request reaches
 //   lower answers what it holds and is labelled, as the chain core's window
 //   is. An aggregate needs the run to reach the request's start.
-// - Anything else declines (undefined) before a row is consumed, and the
-//   caller answers as it did before the index existed.
+// - Anything else declines (undefined), and the caller answers as it did
+//   before the index existed: before a row is consumed, or after a read that
+//   ran past its budget or met an object failing its checks.
 import {
   ArchiveAccountBloomSchema,
   ArchiveAccountGroupSchema,
@@ -148,6 +149,18 @@ async function candidates(
   );
 }
 
+function declined(error: unknown): undefined {
+  const reason = error instanceof Error ? error.message : String(error);
+  console.error(
+    JSON.stringify({
+      event: "archive-account-read",
+      ok: false,
+      reason: reason.slice(0, 300),
+    }),
+  );
+  return undefined;
+}
+
 interface ArchiveRead {
   tail: IndexedAccountFeedEntry[];
   /** Per selector, its candidate partitions, newest first. */
@@ -238,17 +251,7 @@ export async function loadArchiveAccountFeed<T>(
     network,
     aggregate,
     pageSize,
-  ).catch((error: unknown) => {
-    const reason = error instanceof Error ? error.message : String(error);
-    console.error(
-      JSON.stringify({
-        event: "archive-account-read",
-        ok: false,
-        reason: reason.slice(0, 300),
-      }),
-    );
-    return undefined;
-  });
+  ).catch(declined);
   if (!plan) return undefined;
   const source = historyAssetSource(
     env,
@@ -293,7 +296,11 @@ export async function loadArchiveAccountFeed<T>(
         yield* tail;
       })(),
     );
-  const answer = await consume(streams);
+  // A read past its budget, or an object that fails its checks, declines
+  // too: every consumer folds fresh state per call, so the reads below can
+  // answer in its place.
+  const answer = await consume(streams).catch(declined);
+  if (answer === undefined) return undefined;
   // Every selector read to the run's oldest partition while the request
   // reaches lower: what lies below is not in this answer.
   if (!plan.whole && exhausted === selectors.length)
