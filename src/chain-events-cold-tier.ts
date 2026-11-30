@@ -39,6 +39,7 @@
 import {
   formatChainEvent,
   loadChainEventsHeadHotTier,
+  loadChainEventsStatsHotTier,
 } from "./chain-detail-hot-tier.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
@@ -365,6 +366,22 @@ export async function loadChainEventsStatsColdTier(
     requested === null || requested < 1
       ? CHAIN_EVENTS_STATS_BLOCKS_DEFAULT
       : Math.min(requested, CHAIN_EVENTS_STATS_BLOCKS_MAX);
+
+  // THE HOT STORE FIRST, as the feed above does: mainnet's chain core holds
+  // the newest blocks whole and tracks the chain head, so the window it
+  // answers is the recent one the route promises, and the aggregate is one
+  // grouped read rather than a scan of the archive's segments. It declines a
+  // window reaching below its floor, which falls through to the lakehouse.
+  if (network === undefined || network === DEFAULT_CHAIN_NETWORK) {
+    const hot = await loadChainEventsStatsHotTier(env, window);
+    if (hot) {
+      return {
+        window_blocks: window,
+        groups: hot.groups.length,
+        activity: hot.groups.map((group) => ({ ...group })),
+      };
+    }
+  }
 
   // "The most recent N blocks" means the most recent the LAKEHOUSE holds. The
   // seam floor is a constant, so this window used to recede further into

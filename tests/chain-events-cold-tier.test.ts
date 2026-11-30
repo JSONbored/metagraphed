@@ -19,6 +19,7 @@ const block = vi.spyOn(history, "readSelectedHistoryBlock"),
   stats = vi.spyOn(windows, "loadIndexedChainWindowStats"),
   head = vi.spyOn(seam, "lakehouseHeadBlock"),
   hotPage = vi.spyOn(hot, "loadChainEventsHeadHotTier"),
+  hotStats = vi.spyOn(hot, "loadChainEventsStatsHotTier"),
   presence = vi.spyOn(lease, "loadNativeLeasePresence");
 const row = (height = 10000, index = 1) =>
   ChainEventsRowSchema.required().parse({
@@ -37,6 +38,7 @@ beforeEach(() => {
   stats.mockReset().mockResolvedValue([]);
   head.mockReset().mockResolvedValue(10000);
   hotPage.mockReset().mockResolvedValue(null);
+  hotStats.mockReset().mockResolvedValue(null);
   presence.mockReset().mockResolvedValue(false);
   vi.stubGlobal(
     "fetch",
@@ -213,6 +215,32 @@ describe("native event stats and lease presence", () => {
     head.mockResolvedValue(5);
     stats.mockResolvedValue(null);
     assert.equal(await loadChainEventsStatsColdTier({}), null);
+  });
+  test("mainnet stats answer from the chain core first and fall through when it declines", async () => {
+    hotStats.mockResolvedValue({
+      first: 9001,
+      last: 10000,
+      groups: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
+    });
+    assert.deepEqual(await loadChainEventsStatsColdTier({}, 1000), {
+      window_blocks: 1000,
+      groups: 1,
+      activity: [{ pallet: "System", method: "ExtrinsicSuccess", count: 7 }],
+    });
+    assert.deepEqual(hotStats.mock.lastCall, [{}, 1000]);
+    assert.equal(stats.mock.calls.length, 0);
+    // Testnet has no hot tier: the core is never asked for another chain.
+    hotStats.mockClear();
+    await loadChainEventsStatsColdTier({}, 1000, "testnet");
+    assert.equal(hotStats.mock.calls.length, 0);
+    // A window the core declines (below its floor) is the lakehouse's.
+    hotStats.mockResolvedValue(null);
+    stats.mockClear();
+    stats.mockResolvedValue([
+      { pallet: "Balances", method: "Transfer", event_count: 3 },
+    ]);
+    assert.equal((await loadChainEventsStatsColdTier({}, 1000))?.groups, 1);
+    assert.equal(stats.mock.calls.length, 1);
   });
   test("only verified global absence proves an empty subnet lease history", async () => {
     assert.deepEqual(await loadSubnetLeaseHistoryColdTier({}, 7, "testnet"), {

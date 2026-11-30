@@ -813,6 +813,67 @@ export async function loadChainEventsHeadHotTier(
   );
 }
 
+/** One pallet.method group of the chain-activity aggregate. */
+export interface ChainEventStatsGroup {
+  pallet: string | null;
+  method: string | null;
+  count: number;
+}
+
+/**
+ * The pallet.method distribution over the newest `blocks` blocks the hot tier
+ * holds completely, busiest first, or null when it cannot answer: no chain
+ * core and no legacy rows, a failed read, or a window reaching below the
+ * tier's floor (the caller then tries the lakehouse, which holds older
+ * history).
+ *
+ * The window ends at the hot tier's own head, not the decode seam: "the most
+ * recent N blocks" means the newest the chain holds, and the core tracks the
+ * chain head.
+ */
+export async function loadChainEventsStatsHotTier(
+  env: unknown,
+  blocks: number,
+): Promise<{
+  first: number;
+  last: number;
+  groups: ChainEventStatsGroup[];
+} | null> {
+  const window = safeBlockNumber(blocks);
+  if (window === null || window < 1) return null;
+  const coverage = await chainDetailCoverage(env);
+  if (!coverage) return null;
+  const last = coverage.head;
+  const first = Math.max(0, last - window + 1);
+  if (first < coverage.floor) return null;
+  const rows = await read(
+    env,
+    {
+      sql:
+        "SELECT pallet, method, COUNT(*) AS count FROM chain_detail_chain_events " +
+        "WHERE block_number BETWEEN ? AND ? GROUP BY pallet, method " +
+        "ORDER BY count DESC, pallet, method",
+      params: [first, last],
+    },
+    {
+      sql: CHAIN_CORE_DETAIL.chainEventStats,
+      params: [CORE_NETWORK, first, last],
+    },
+  );
+  if (rows === null) return null;
+  const groups: ChainEventStatsGroup[] = [];
+  for (const row of rows) {
+    const count = safeBlockNumber(row.count);
+    if (count === null) return null;
+    groups.push({
+      pallet: typeof row.pallet === "string" ? row.pallet : null,
+      method: typeof row.method === "string" ? row.method : null,
+      count,
+    });
+  }
+  return { first, last, groups };
+}
+
 export async function loadBlockChainEventsHotTier(
   env: unknown,
   height: number,
