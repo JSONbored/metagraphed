@@ -22,8 +22,8 @@ export const POSTING_GROUP_ROWS = 512;
 export const POSTING_GROUPS_PER_PART = 128;
 
 /** What a token names: an account as hotkey, as coldkey or as either, an
- * event kind, a subnet; and (version 2) a hotkey's or a coldkey's events of
- * one kind, and one kind's events in one subnet. */
+ * event kind, a subnet; and (version 2) an account's events of one kind on
+ * each side, and one kind's events in one subnet. */
 export type PostingSide = "h" | "c" | "a" | "k" | "n" | "H" | "C" | "K";
 
 /** The postings version this build writes, and its path segment. */
