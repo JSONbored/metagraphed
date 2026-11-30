@@ -30,6 +30,17 @@ name: Check Clock Skew
 #
 # Reads nothing external and needs no secrets: it is the repo's own suite with
 # one environment variable set (tests/setup/clock-skew.ts, a no-op when unset).
+#
+# THE SAME RUN AS CI'S TEST JOB, SKEWED. A bare `vitest run tests/` on a fresh
+# checkout is not that run: it has no built artifact tree, so every reader
+# test refuses with "the artifact tree is not built", and a Node other than
+# .nvmrc's carries a SQLite other than the pinned document decoder's. Both
+# failures read as time bombs and are not; between them they buried the
+# signal under 960 failures. So this builds, installs, splits and SHARDS
+# exactly as validate.yml's `test` job does, and only the clock differs. The
+# shards matter too: the whole shared pass on one runner is three CI shards'
+# load at once, and the short real-timer deadline tests (20 ms aborts, 250 ms
+# retries) timed out under it in a different handful of files each run.
 on:
   schedule:
     # Weekly. These fuses burn in days-to-months, so a daily run would spend CI
@@ -56,7 +67,15 @@ jobs:
       fail-fast: false
       matrix:
         days: [30, 90]
-    name: suite at +${{ matrix.days }}d
+        # validate.yml's `test` matrix, shard for shard.
+        shard:
+          - { name: "shared 1/3", args: "--pass=shared --shard=1/3" }
+          - { name: "shared 2/3", args: "--pass=shared --shard=2/3" }
+          - { name: "shared 3/3", args: "--pass=shared --shard=3/3" }
+          - { name: "mocked 1/2", args: "--pass=mocked --shard=1/2" }
+          - { name: "mocked 2/2", args: "--pass=mocked --shard=2/2" }
+    name: suite at +${{ matrix.days }}d (${{ matrix.shard.name }})
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,14 +85,21 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22.23.2
-          cache: npm
-          cache-dependency-path: package-lock.json
+          # .nvmrc's Node carries the SQLite the document decoder pins
+          # (src/sqlite-document-decoder.ts); another one refuses to decode.
+          node-version-file: .nvmrc
 
       - name: Install
-        run: npm ci
+        uses: ./.github/actions/install-deps
+
+      # Built at the real time, before the skew: the artifact tree every
+      # reader test serves is rebuilt on every CI run, so its age is not a fuse.
+      - name: Build artifacts
+        env:
+          METAGRAPH_PRESERVE_PROBE_HEALTH: "1"
+        run: npm run build
 
       - name: Run the suite as if it were +${{ matrix.days }} days from now
         env:
           TEST_CLOCK_SKEW_DAYS: ${{ matrix.days }}
-        run: npx vitest run tests/
+        run: node scripts/run-ci-tests.ts ${{ matrix.shard.args }}
