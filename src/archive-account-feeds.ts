@@ -91,9 +91,19 @@ const CACHED_OBJECTS = 1024;
 /** Group manifests, Bloom objects, postings manifests and page indexes never
  * change under one key and ETag, so a process reads each once. */
 const immutable = new Map<string, Promise<unknown>>();
-/** Postings shards, immutable under their pack's key and ETag. */
-const shards = new Map<string, Promise<Uint8Array>>();
-const CACHED_SHARDS = 4096;
+/** Postings shards, immutable under their pack's key and ETag, kept to
+ * SHARD_CACHE_BYTES by their own size, oldest first: a count alone would let
+ * a few large shards hold far more than it suggests. */
+const shards = new Map<string, { read: Promise<Uint8Array>; bytes: number }>();
+let shardBytes = 0;
+const SHARD_CACHE_BYTES = 32 * 1024 * 1024;
+
+function forgetShard(id: string) {
+  const entry = shards.get(id);
+  if (!entry) return;
+  shards.delete(id);
+  shardBytes -= entry.bytes;
+}
 /** The index only grows, so a request may read one up to INDEX_TTL_MS old:
  * a partition published since is read by the next. */
 let indexes = new WeakMap<
@@ -104,6 +114,7 @@ const INDEX_TTL_MS = 30_000;
 registerModuleStateReset("src/archive-account-feeds.ts", () => {
   immutable.clear();
   shards.clear();
+  shardBytes = 0;
   indexes = new WeakMap();
 });
 
@@ -187,9 +198,9 @@ async function shardEntry(
     throw new Error("Archive account posting shard exceeds budget");
   if (length === 0) return null;
   const id = `${postings.pack.key} ${postings.pack.etag} ${shard}`;
-  let read = shards.get(id);
-  if (!read) {
-    read = (async () => {
+  let cached = shards.get(id);
+  if (!cached) {
+    const read = (async () => {
       const found = await bucket.get(postings.pack.key, {
         range: { offset, length },
       });
@@ -200,12 +211,23 @@ async function shardEntry(
         throw new Error("Archive account postings pack truncated");
       return bytes;
     })();
-    read.catch(() => shards.delete(id));
-    if (shards.size >= CACHED_SHARDS)
-      shards.delete(shards.keys().next().value!);
-    shards.set(id, read);
+    const entry = { read, bytes: 0 };
+    shards.set(id, entry);
+    cached = entry;
+    read.then(
+      (bytes) => {
+        if (shards.get(id) !== entry) return;
+        entry.bytes = bytes.byteLength;
+        shardBytes += entry.bytes;
+        while (shardBytes > SHARD_CACHE_BYTES && shards.size > 1)
+          forgetShard(shards.keys().next().value!);
+      },
+      () => {
+        if (shards.get(id) === entry) forgetShard(id);
+      },
+    );
   }
-  return postingEntry(await read, key);
+  return postingEntry(await cached.read, key);
 }
 
 /** The narrowest token a partition of postings `version` holds for every row
