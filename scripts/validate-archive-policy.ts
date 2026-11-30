@@ -7,9 +7,10 @@
 //   lakehouse-types-drift   the catalog -> its generated types + Zod
 //   store-type-parity       shared COLUMNS, both directions (#11060)
 //   check-lakehouse-freshness   every lakehouse table is classified and fresh
+//                               (retired with the lakehouse archive)
 //
-// The freshness watchdog already reconciles the LAKEHOUSE side: all 26 `chain`
-// tables carry a declared cadence and an unclassified one fails. Nothing
+// The freshness watchdog reconciled the LAKEHOUSE side: all 26 `chain`
+// tables carried a declared cadence and an unclassified one failed. Nothing
 // reconciles the NEON side. Neon holds 64 tables, the lakehouse holds 26, and
 // 18 are shared -- so 46 Neon tables have no copy in the archive and, until
 // now, no recorded reason. "It is not there" and "it is not meant to be there"
