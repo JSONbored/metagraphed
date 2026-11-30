@@ -1,6 +1,6 @@
 # ADR 0032 — The archive's account postings: the rows stay in Parquet, postings name their row groups
 
-- **Status:** Proposed
+- **Status:** Superseded by [0033](0033-one-database.md)
 - **Date:** 2026-11-30
 - **Supersedes:** [0031](0031-the-archive-account-index.md) (its feeds)
 - **Amends:** [0030](0030-the-archive-tier.md) (its account shards)
