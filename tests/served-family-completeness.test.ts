@@ -338,6 +338,27 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Each account's (side, UTC day, kind, subnet) totals beside the
+  // columnstore, kept by 0076's trigger, and the record of the writer's fill
+  // of the rows held before it: the account summary and the windowed account
+  // aggregates sum their whole days from it.
+  "0076_chain_core_account_rollups.sql": {
+    tables: ["chain.account_event_rollups", "chain.account_event_rollup_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-account-rollups.ts",
+        symbol: "FROM chain.account_event_rollups",
+      },
+      {
+        file: "src/chain-core-account-rollups.ts",
+        symbol: "FROM chain.account_event_rollup_fill",
+      },
+      {
+        file: "src/chain-core-account-feed.ts",
+        symbol: "loadChainCoreAccountGroups",
+      },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.

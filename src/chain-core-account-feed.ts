@@ -22,7 +22,10 @@
 //   window: the explorer's account page, its events, extrinsics and transfers.
 // - An aggregate (counterparties, an activity fold) reads every matching row,
 //   so it is answered only for a request wholly inside the window, by block or
-//   by time, and only when the rows fit the aggregate's bound.
+//   by time, and only when the rows fit the aggregate's bound. An account's
+//   (kind, subnet) groups -- its summary and its windowed footprints -- sum
+//   the day rollup instead (migration 0076), so no bound on its rows applies,
+//   and still only for a request wholly inside the window.
 //
 // A read that declines returns undefined, which the caller turns into
 // history_unavailable: the honest answer for an aggregate the window cannot
@@ -56,18 +59,24 @@ import type {
 import type { AccountFeedGroup } from "./history-account-feed-groups.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
-import { numberOrNull } from "./read-store.ts";
 import {
   readAccountRowsThroughSpans,
   spanSelectors,
 } from "./chain-core-account-spans.ts";
+import {
+  accountGroup,
+  CHAIN_CORE_ACCOUNT_GROUPS,
+  readAccountRollupGroups,
+  type AccountGroupRow,
+  type AccountRollupRequest,
+  type AccountRollupSide,
+} from "./chain-core-account-rollups.ts";
 
 /** The most rows an aggregate reads whole from the core. One more is the
- * sentinel that says the fold would not have been whole. */
+ * sentinel that says the fold would not have been whole. An aggregate the
+ * day rollup answers (migration 0076) reads no such rows, and has no bound
+ * but the fold's groups. */
 export const CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS = 50_000;
-/** The most (kind, subnet) groups a total holds, the fold's own bound
- * (src/history-account-feed-groups.ts). */
-const CHAIN_CORE_ACCOUNT_GROUPS = 4096;
 
 /** The core's handle, its name for the network, and the block range its
  * account index holds whole; null when no core is bound or it holds none. */
@@ -358,23 +367,6 @@ export async function loadChainCoreAccountTail(
   return rows.map((record) => entry({ ...record }));
 }
 
-/** One grouped row of `loadChainCoreAccountTotals`, as the driver returns
- * it: counts and bounds possibly as text until they are parsed. */
-type ChainCoreAccountTotalsRow = {
-  [
-    Column in
-      | "event_kind"
-      | "netuid"
-      | "event_count"
-      | "total_tao"
-      | "total_alpha"
-      | "first_block"
-      | "last_block"
-      | "first_observed"
-      | "last_observed"
-  ]: unknown;
-};
-
 /** The selectors a total reads: sides of one account, with no other bound. */
 function accountSides(
   selectors: readonly AccountFeedSelector[],
@@ -392,9 +384,40 @@ function accountSides(
   return sides;
 }
 
+/** A failed rollup read, logged: the caller reads as it did before. */
+function rollupDeclined(error: unknown): undefined {
+  const reason = error instanceof Error ? error.message : String(error);
+  console.error(
+    JSON.stringify({
+      event: "chain-core-account-rollup",
+      ok: false,
+      reason: reason.slice(0, 300),
+    }),
+  );
+  return undefined;
+}
+
+/** The rollup's answer, or undefined when it has none or its read failed. */
+async function rollupGroups(
+  store: NonNullable<ReturnType<typeof chainViewsStore>>,
+  core: string,
+  request: AccountRollupRequest,
+): Promise<AccountFeedGroup[] | undefined> {
+  try {
+    return await readAccountRollupGroups(store, core, request);
+  } catch (error) {
+    return rollupDeclined(error);
+  }
+}
+
 /**
  * The core's (kind, subnet) totals above `above`, through its head: the
- * account summary's fold (src/history-account-feed-groups.ts) as one grouped
+ * account summary's fold (src/history-account-feed-groups.ts).
+ *
+ * From the day rollup (migration 0076) once its fill has folded every block
+ * above `above`, whatever the account's rows
+ * (src/chain-core-account-rollups.ts).
+ * Until then, or for selectors naming more than one account, as one grouped
  * read of the base table, its account named by id on each side's index, the
  * view's renderings (the kind's name, the TAO text, the block's time) applied
  * once a group rather than once a row. Bounded like any aggregate it reads:
@@ -416,7 +439,18 @@ export async function loadChainCoreAccountTotals(
   if (!window || window.floor > above + 1) return undefined;
   const { store, core, head } = window;
   if (head <= above) return [];
-  const rows = await store.query<ChainCoreAccountTotalsRow>(
+  const accounts = new Set(sides.map(({ account }) => account));
+  if (accounts.size === 1) {
+    const rolled = await rollupGroups(store, core, {
+      account: sides[0]!.account,
+      sides: new Set(sides.map(({ column }) => column)),
+      kinds: null,
+      low: above + 1,
+      head,
+    });
+    if (rolled) return rolled;
+  }
+  const rows = await store.query<AccountGroupRow>(
     "SELECT t.event_kind, t.netuid, t.event_count, t.total_tao, t.total_alpha, " +
       "t.first_block, t.last_block, " +
       "chain.epoch_ms(COALESCE(f.produced_at, f.observed_at)) AS first_observed, " +
@@ -451,15 +485,78 @@ export async function loadChainCoreAccountTotals(
       CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
   )
     return undefined;
-  return rows.map((row) => ({
-    event_kind: typeof row.event_kind === "string" ? row.event_kind : null,
-    netuid: numberOrNull(row.netuid),
-    event_count: Number(row.event_count),
-    total_tao: numberOrNull(row.total_tao),
-    total_alpha: numberOrNull(row.total_alpha),
-    first_block: Number(row.first_block),
-    last_block: Number(row.last_block),
-    first_observed: Number(row.first_observed),
-    last_observed: Number(row.last_observed),
-  }));
+  return rows.map(accountGroup);
+}
+
+/**
+ * What a windowed fold asks of the rollup: one account's sides crossed with
+ * its kinds (every side with every kind, each once), all from one start time
+ * or none, with no other bound. Null for any other selection, which the rows
+ * answer as before.
+ */
+function rollupRequest(
+  selectors: readonly AccountFeedSelector[],
+): Omit<AccountRollupRequest, "low" | "head"> | null {
+  const [first] = selectors;
+  if (!first) return null;
+  const sides = new Set<AccountRollupSide>();
+  const kinds = new Set<string | null>();
+  const pairs = new Set<string>();
+  for (const selector of selectors) {
+    const { side, account, kind, observedStart, ...rest } = selector;
+    if (
+      (side !== "hotkey" && side !== "coldkey") ||
+      account !== first.account ||
+      observedStart !== first.observedStart ||
+      Object.values(rest).some((value) => value != null)
+    )
+      return null;
+    sides.add(side);
+    kinds.add(kind ?? null);
+    pairs.add(JSON.stringify([side, kind ?? null]));
+  }
+  if (
+    pairs.size !== selectors.length ||
+    pairs.size !== sides.size * kinds.size ||
+    (kinds.has(null) && kinds.size > 1)
+  )
+    return null;
+  return {
+    account: first.account,
+    sides,
+    kinds: kinds.has(null) ? null : [...kinds].map(String),
+    observedStart: first.observedStart,
+  };
+}
+
+/**
+ * An account's (kind, subnet) groups over a request wholly inside the core's
+ * window -- a windowed footprint's (stake flow, stake moves, registrations,
+ * serving, prometheus) or a summary's above its fold -- from the day rollup
+ * (migration 0076), whatever the account's rows. Undefined wherever the rows'
+ * fold (loadChainCoreAccountFeed with `aggregate`) would not answer whole, for
+ * selections the rollup does not hold, while its fill has blocks of the
+ * window still to fold, and on a failed read: the caller then folds the rows
+ * as before.
+ */
+export async function loadChainCoreAccountGroups(
+  env: unknown,
+  selectors: readonly AccountFeedSelector[],
+  network: ChainNetworkId,
+): Promise<AccountFeedGroup[] | undefined> {
+  const request = rollupRequest(selectors);
+  if (!request) return undefined;
+  try {
+    const window = await accountWindow(env, network);
+    if (!window) return undefined;
+    const { store, core, floor, head } = window;
+    if (!(await insideWindow(store, core, selectors, floor))) return undefined;
+    return await readAccountRollupGroups(store, core, {
+      ...request,
+      low: floor,
+      head,
+    });
+  } catch (error) {
+    return rollupDeclined(error);
+  }
 }
