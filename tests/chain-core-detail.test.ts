@@ -169,6 +169,8 @@ beforeAll(async () => {
     "0057_chain_core.sql",
     "0058_chain_core_reads.sql",
     "0059_chain_core_block_time.sql",
+    "0064_chain_core_extrinsic_keys.sql",
+    "0065_chain_core_extrinsic_keys_fill.sql",
   ])
     await db.exec(sql(file));
   const core = createPgChainCore({
@@ -355,7 +357,11 @@ test("a feed's signer and calls are ids read once, then one walk to the page", a
   });
   assert.deepEqual(blocks(pallet), [BASE + 2]);
   assert.equal(
-    seen.filter((text) => text.includes("FROM chain.extrinsics x")).length,
+    seen.filter((text) =>
+      text.includes(
+        "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x",
+      ),
+    ).length,
     1,
   );
   assert.deepEqual(

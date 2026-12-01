@@ -56,13 +56,13 @@ import { parseJsonPreservingBigInts } from "./big-int-safe-json.ts";
 import { resolveReadBlocksSeam } from "./blocks-seam.ts";
 import {
   CHAIN_CORE_DETAIL,
-  chainCoreExtrinsicFeed,
-  chainCoreExtrinsicIds,
-  chainCoreExtrinsicIdsQuery,
+  CHAIN_CORE_EXTRINSIC_HASH_KEYS,
+  chainCoreExtrinsicKeys,
   chainCoreExtrinsicRows,
   chainCoreNetwork,
   chainViewsStore,
   type ChainCoreExtrinsicFeed,
+  type ChainViewsStore,
 } from "./chain-core-read.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { type ChainFirehoseTopic } from "./chain-firehose-topics.ts";
@@ -124,14 +124,18 @@ const CORE_NETWORK = chainCoreNetwork(DEFAULT_CHAIN_NETWORK);
 async function read(
   env: unknown,
   legacy: { sql: string; params: unknown[] },
-  core: { sql: string; params: unknown[] },
+  core:
+    | { sql: string; params: unknown[] }
+    | ((store: ChainViewsStore) => Promise<Row[]>),
 ): Promise<Row[] | null> {
   const store = chainViewsStore(env);
   if (!store) return query(env, legacy.sql, legacy.params);
   try {
-    return (await store.query<Row>(core.sql, core.params)).map((row) => ({
-      ...row,
-    }));
+    const rows =
+      typeof core === "function"
+        ? await core(store)
+        : await store.query<Row>(core.sql, core.params);
+    return rows.map((row) => ({ ...row }));
   } catch {
     return null;
   }
@@ -752,30 +756,9 @@ export async function loadExtrinsicsHeadHotTier(
         " LIMIT ?",
       [...params, need],
     );
-  // The chain core: the filters' ids, the page's keys, then exactly those rows.
+  // The chain core: the page's keys, then exactly those rows.
   try {
-    const lookup = chainCoreExtrinsicIdsQuery(core);
-    const ids = lookup
-      ? chainCoreExtrinsicIds(
-          core,
-          (
-            await store.query<{ signer: unknown; calls: unknown }>(
-              lookup.sql,
-              lookup.params,
-            )
-          )[0],
-        )
-      : undefined;
-    if (ids === null) return [];
-    const page = chainCoreExtrinsicFeed(core, ids);
-    const keys = (
-      await store.query<{ block_number: unknown; extrinsic_index: unknown }>(
-        page.sql,
-        page.params,
-      )
-    ).map(
-      (key) => [Number(key.block_number), Number(key.extrinsic_index)] as const,
-    );
+    const keys = await chainCoreExtrinsicKeys(store, core);
     if (keys.length === 0) return [];
     const rows = chainCoreExtrinsicRows(EXTRINSIC_COLUMNS, CORE_NETWORK, keys);
     return (await store.query<Row>(rows.sql, rows.params)).map((row) => ({
@@ -980,9 +963,27 @@ export async function loadExtrinsicHotTier(
           "WHERE lower(extrinsic_hash) = ? LIMIT 1",
         params: [hash.toLowerCase()],
       },
-      {
-        sql: CHAIN_CORE_DETAIL.extrinsicByHash(EXTRINSIC_COLUMNS),
-        params: [CORE_NETWORK, CORE_NETWORK, hash.slice(2).toLowerCase()],
+      // The hash's keys from its own table (migration 0064), then the newest
+      // of those rows whose whole hash is this one.
+      async (store) => {
+        const hex = hash.slice(2).toLowerCase();
+        const keys = (
+          await store.query<{
+            block_number: unknown;
+            extrinsic_index: unknown;
+          }>(CHAIN_CORE_EXTRINSIC_HASH_KEYS, [CORE_NETWORK, hex])
+        ).map(
+          (key) =>
+            [Number(key.block_number), Number(key.extrinsic_index)] as const,
+        );
+        if (keys.length === 0) return [];
+        const rows = chainCoreExtrinsicRows(
+          EXTRINSIC_COLUMNS,
+          CORE_NETWORK,
+          keys,
+          hex,
+        );
+        return (await store.query<Row>(rows.sql, rows.params)).slice(0, 1);
       },
     );
   }

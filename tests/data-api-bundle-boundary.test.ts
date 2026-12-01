@@ -487,11 +487,13 @@ describe("data-api's bundle boundary", () => {
     // whole: 5,219,520 bytes. Same margin.
     // Its signer and calls are ids read once, one walk to the page, and every
     // core read is timed: 5,224,200 bytes. Same margin.
+    // A signer's page from its own keys, a call's from its spans and a hash
+    // from its keys (migration 0064): 5,231,522 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_226_712,
+      firstParty < 5_234_034,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

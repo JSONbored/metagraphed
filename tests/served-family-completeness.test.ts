@@ -271,6 +271,33 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The chain core's extrinsics by signer, hash and call, beside the
+  // columnstore (ADR 0033): each table is the key a feed or a lookup reads
+  // first, written by 0064's trigger.
+  "0064_chain_core_extrinsic_keys.sql": {
+    tables: [
+      "chain.extrinsic_signers",
+      "chain.extrinsic_hashes",
+      "chain.extrinsic_call_spans",
+    ],
+    anchors: [
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "FROM chain.extrinsic_signers",
+      },
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "FROM chain.extrinsic_hashes",
+      },
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "FROM chain.extrinsic_call_spans",
+      },
+    ],
+  },
+  // Fills 0064's tables from the rows held before its trigger: data only,
+  // no table and no surface of its own.
+  "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
   // as validity ranges, read by the commitment routes.
   "0061_subnet_commitments.sql": {

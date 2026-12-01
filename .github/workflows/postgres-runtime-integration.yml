@@ -14,6 +14,7 @@ on:
       - schemas-src/**
       - generated/db/d1-schema.json
       - tests/*.pg18.ts
+      - tests/*.tsdb.ts
       - tests/helpers/**
       - tests/fixtures/**
       - migrations/postgres/**
@@ -31,6 +32,7 @@ on:
       - schemas-src/**
       - generated/db/d1-schema.json
       - tests/*.pg18.ts
+      - tests/*.tsdb.ts
       - tests/helpers/**
       - tests/fixtures/**
       - migrations/postgres/**
@@ -116,4 +118,83 @@ jobs:
         run: |
           if timeout 5 docker container inspect "$PG18_CONTAINER" >/dev/null 2>&1; then
             timeout 20 docker rm --force --volumes "$PG18_CONTAINER"
+          fi
+
+  # The chain core's columnstore on TimescaleDB itself (ADR 0033): what a
+  # lookup costs on compressed chunks is the engine's, so it is measured here
+  # rather than assumed from stock PostgreSQL.
+  tsdb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Official timescale/timescaledb:2.32.1-pg18 linux/amd64 manifest (the
+      # TimescaleDB release the fleet's database image builds), verified from Docker Hub.
+      TSDB_IMAGE: timescale/timescaledb@sha256:72838eb4cca0cad96ce524f012661c11a3ccf3749187f9c8d2f13ff37708d629
+      TSDB_CONTAINER: metagraphed-tsdb-fixture
+      METAGRAPH_TSDB_URL: postgresql://metagraphed_fixture:fixture-only@127.0.0.1:54330/metagraphed_tsdb_fixture
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install fixture dependencies
+        timeout-minutes: 5
+        uses: ./.github/actions/install-deps
+      - name: Start bounded disposable TimescaleDB
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          timeout 120 docker pull --platform linux/amd64 "$TSDB_IMAGE"
+          timeout 20 docker run --detach --platform linux/amd64 --name "$TSDB_CONTAINER" \
+            --cpus 2 --memory 3g --memory-swap 3g --pids-limit 128 \
+            --read-only --shm-size 256m \
+            --tmpfs /var/lib/postgresql:rw,size=2g \
+            --tmpfs /var/run/postgresql:rw,size=8m \
+            --tmpfs /tmp:rw,size=64m \
+            --publish 127.0.0.1:54330:5432 \
+            --env POSTGRES_USER=metagraphed_fixture \
+            --env POSTGRES_PASSWORD=fixture-only \
+            --env POSTGRES_DB=metagraphed_tsdb_fixture \
+            --env NO_TS_TUNE=true \
+            "$TSDB_IMAGE" \
+            -c shared_preload_libraries=timescaledb -c timescaledb.telemetry_level=off \
+            -c max_connections=12 -c shared_buffers=64MB \
+            -c max_wal_size=512MB -c min_wal_size=64MB
+          for _ in $(seq 1 60); do
+            if timeout 1 docker exec "$TSDB_CONTAINER" \
+              pg_isready --host 127.0.0.1 --username metagraphed_fixture --dbname metagraphed_tsdb_fixture; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Verify fixture image and containment
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          expected_image_id=$(docker image inspect --format '{{.Id}}' "$TSDB_IMAGE")
+          running_image_id=$(docker inspect --format '{{.Image}}' "$TSDB_CONTAINER")
+          test "$running_image_id" = "$expected_image_id"
+          test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}' "$TSDB_CONTAINER")" = 'true 3221225472 3221225472 2000000000 128'
+          test "$(docker inspect --format '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostIp}}' "$TSDB_CONTAINER")" = 127.0.0.1
+          test "$(docker inspect --format '{{index .HostConfig.Tmpfs "/var/lib/postgresql"}}' "$TSDB_CONTAINER")" = rw,size=2g
+          docker image inspect --format '{{json .RepoDigests}}' "$TSDB_IMAGE"
+      - name: Measure the columnstore's lookups
+        timeout-minutes: 12
+        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=600000 tests/*.tsdb.ts
+      - name: Show failed fixture logs
+        if: failure()
+        run: timeout 10 docker logs --tail 80 "$TSDB_CONTAINER" || true
+      - name: Remove the task's fixture container
+        if: always()
+        run: |
+          if timeout 5 docker container inspect "$TSDB_CONTAINER" >/dev/null 2>&1; then
+            timeout 20 docker rm --force --volumes "$TSDB_CONTAINER"
           fi
