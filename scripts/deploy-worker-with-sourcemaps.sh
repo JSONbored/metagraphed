@@ -7,10 +7,10 @@
 # product (its own dashboard/logs symbolication) -- it does not push
 # anything to PostHog; that needs the posthog-cli steps below.
 #
-# Two modes, matching the two Cloudflare Workers Builds command slots the
-# Worker project has (Settings -> Build):
-#   Deploy command:                      scripts/deploy-worker-with-sourcemaps.sh <config.jsonc>
-#   Non-production branch deploy command: scripts/deploy-worker-with-sourcemaps.sh <config.jsonc> --preview
+# Two modes. .github/workflows/deploy-wss-lb.yml runs the first on a merge
+# that changes the Worker's sources; the second uploads a version by hand:
+#   Deploy:  scripts/deploy-worker-with-sourcemaps.sh <config.jsonc>
+#   Preview: scripts/deploy-worker-with-sourcemaps.sh <config.jsonc> --preview
 # --preview uses `wrangler versions upload` (a non-promoting version, not
 # live traffic) instead of `wrangler deploy`, and tags the release as
 # preview so these don't dilute production release data -- the wrangler
@@ -18,11 +18,10 @@
 # so this is the one thing that keeps a branch build's errors
 # distinguishable from production's despite sharing the same bindings.
 #
-# Needs POSTHOG_CLI_API_KEY/POSTHOG_CLI_PROJECT_ID set as Workers BUILD
-# secrets/vars (not a runtime Variable/Secret -- posthog-cli only runs
-# during the build, never reaches the deployed Worker) on the Worker
-# project. Fully inert -- a plain build+deploy, no sourcemap
-# upload attempted -- when either is unset.
+# Needs POSTHOG_CLI_API_KEY/POSTHOG_CLI_PROJECT_ID in the deploying
+# environment (not a runtime Variable/Secret -- posthog-cli only runs
+# during the build, never reaches the deployed Worker). Fully inert -- a
+# plain build+deploy, no sourcemap upload attempted -- when either is unset.
 #
 # `posthog-cli` embeds a `//# chunkId=...` marker directly into the shipped
 # JS: that marker MUST be present in the EXACT bytes Cloudflare actually
