@@ -154,7 +154,8 @@ export async function runLinkStatusSync(
         (record) => [record.url, record],
       ),
     );
-    const githubAuth = githubAuthHeader(env);
+    // Read at every tick, never cached: a token file is replaced in place.
+    const githubAuth = await githubAuthHeader(env);
 
     // Route every target, then spend the network budget only on what is left.
     const resolved = new Map<string, LinkStatusRecord>();

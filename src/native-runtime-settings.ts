@@ -96,6 +96,7 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "GITHUB_OAUTH_CLIENT_ID",
   "GITHUB_OAUTH_CLIENT_SECRET",
   "GITHUB_SIGNALS_TOKEN",
+  "GITHUB_SIGNALS_TOKEN_FILE",
   "GITHUB_TOKEN",
   "HEALTH_CHECKS_SYNC_SECRET",
   "HOTKEY_ALPHA_SYNC_SECRET",
@@ -229,7 +230,8 @@ export const NATIVE_REQUIRED_SECRETS = Object.freeze({
     "RPC_USAGE_SYNC_SECRET",
     "WEBHOOK_DISPATCH_SECRET",
     "METAGRAPH_WEBHOOK_SUBSCRIPTION_TOKEN",
-    // GITHUB_TOKEN and GITHUB_SIGNALS_TOKEN are deliberately NOT required.
+    // GITHUB_TOKEN and GITHUB_SIGNALS_TOKEN (or its _FILE form) are
+    // deliberately NOT required.
     // Every reader of them treats a missing token as "read unauthenticated"
     // (the registry lanes, the upgrade radar, link status), which works for
     // the public repositories they read. Requiring them forced a deployment

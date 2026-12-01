@@ -8,13 +8,24 @@ import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
 // fails here instead of passing on a canned answer.
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import {
   checkLink,
   checkLinks,
   collectLinkTargets,
   githubApiUrl,
+  githubAuthHeader,
+  githubSignalsToken,
+  GITHUB_TOKEN_FILE_MAX_BYTES,
   isConfirmedDeadLink,
   isSelfHostedUrl,
   linkCheckStrategy,
@@ -863,6 +874,69 @@ describe("runLinkStatusSync", () => {
 });
 
 // --- registration ------------------------------------------------------------
+
+describe("githubSignalsToken", () => {
+  test("without a file setting, GITHUB_SIGNALS_TOKEN trimmed, as before", async () => {
+    assert.equal(
+      await githubSignalsToken({ GITHUB_SIGNALS_TOKEN: " t " }),
+      "t",
+    );
+    assert.equal(await githubSignalsToken({}), "");
+    assert.equal(await githubSignalsToken({ GITHUB_SIGNALS_TOKEN: 7 }), "");
+    assert.equal(await githubAuthHeader({}), null);
+  });
+
+  test("a named file is read at every call, and wins over GITHUB_SIGNALS_TOKEN", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "github-token-"));
+    try {
+      const file = join(dir, "token");
+      const env = {
+        GITHUB_SIGNALS_TOKEN_FILE: file,
+        GITHUB_SIGNALS_TOKEN: "s",
+      };
+      writeFileSync(file, "one\n");
+      assert.equal(await githubAuthHeader(env), "Bearer one");
+      writeFileSync(file, "two");
+      assert.equal(await githubAuthHeader(env), "Bearer two");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a named file that is missing, empty, oversized or not one token is no token", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "github-token-"));
+    try {
+      const cases: Record<string, string | null> = {
+        missing: null,
+        empty: " \n",
+        split: "one\ntwo",
+        spaced: "one two",
+        oversized: "t".repeat(GITHUB_TOKEN_FILE_MAX_BYTES + 1),
+      };
+      for (const [name, body] of Object.entries(cases)) {
+        const file = join(dir, name);
+        if (body !== null) writeFileSync(file, body);
+        assert.equal(
+          await githubSignalsToken({
+            GITHUB_SIGNALS_TOKEN_FILE: file,
+            GITHUB_SIGNALS_TOKEN: "s",
+          }),
+          "",
+          name,
+        );
+      }
+      // A file of exactly the bound is still read.
+      const bound = join(dir, "bound");
+      writeFileSync(bound, "t".repeat(GITHUB_TOKEN_FILE_MAX_BYTES));
+      assert.equal(
+        (await githubSignalsToken({ GITHUB_SIGNALS_TOKEN_FILE: bound })).length,
+        GITHUB_TOKEN_FILE_MAX_BYTES,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("cron registration", () => {
   test("the registered cron matches the wrangler trigger", async () => {
