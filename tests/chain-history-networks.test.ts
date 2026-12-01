@@ -498,7 +498,6 @@ const NAMESPACE_HARDCODED_READERS: Readonly<Record<string, readonly string[]>> =
     "src/nominator-positions-cold-tier.ts": [
       "/api/v1/validators/{hotkey}/nominators",
     ],
-    "src/self-health-cold-tier.ts": ["/api/v1/self-health"],
     "src/subnet-ohlc-cold-tier.ts": ["/api/v1/subnets/{netuid}/ohlc"],
   };
 

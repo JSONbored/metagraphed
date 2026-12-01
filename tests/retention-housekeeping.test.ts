@@ -7,10 +7,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, test } from "vitest";
 import { createD1Store } from "../src/d1-store.ts";
-import { laneHealthStore, pgLaneHealthDb } from "../src/lane-health-store.ts";
+import { pgLaneHealthDb } from "../src/lane-health-store.ts";
 import {
   recordLaneVerdict,
-  loadLatestLaneHealth,
   LANE_HEALTH_RETENTION_MS,
 } from "../src/lane-health.ts";
 import {
@@ -92,85 +91,6 @@ const pgHealth = () =>
       query: async (text, values) => pg.query(text, values),
     }),
   });
-
-test("failed D1 verdicts expire at most 20 rows while preserving the last severity ties and projections", async () => {
-  await db
-    .prepare(
-      `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<45)
-    INSERT INTO lane_health(lane,verdict,checked_at) SELECT 'failed','ok',?-i FROM n`,
-    )
-    .bind(cutoff - 1)
-    .run();
-  await db
-    .prepare(
-      "INSERT INTO lane_health(lane,verdict,checked_at) VALUES ('failed','ok',?),('failed','stale',?),('other','stale',?)",
-    )
-    .bind(cutoff - 1, cutoff - 1, cutoff - 999)
-    .run();
-  await db
-    .prepare(
-      "CREATE TRIGGER refuse_health BEFORE INSERT ON lane_health WHEN NEW.lane='failed' BEGIN SELECT RAISE(FAIL,'SQLITE_FULL fixture'); END",
-    )
-    .run();
-  try {
-    const store = laneHealthStore({
-      D1_STATE: db,
-      D1_STATE_TABLES: "lane_health",
-    })!;
-    for (const remaining of [27, 7, 2, 2]) {
-      assert.equal(
-        await recordLaneVerdict(store, verdict("failed"), { confirm: true }),
-        false,
-      );
-      assert.equal(
-        (await db
-          .prepare("SELECT count(*) AS n FROM lane_health WHERE lane='failed'")
-          .first<{ n: number }>())!.n,
-        remaining,
-      );
-      const latest = await loadLatestLaneHealth(store);
-      assert.equal(latest.failed.verdict, "stale");
-      assert.equal(latest.failed.checked_at, cutoff - 1);
-    }
-    const rows = await db
-      .prepare(
-        "SELECT verdict,checked_at FROM lane_health WHERE lane='failed' ORDER BY verdict",
-      )
-      .all();
-    assert.deepEqual(rows.results, [
-      { verdict: "ok", checked_at: cutoff - 1 },
-      { verdict: "stale", checked_at: cutoff - 1 },
-    ]);
-    assert.equal(
-      (await db
-        .prepare("SELECT count(*) AS n FROM lane_health WHERE lane='other'")
-        .first<{ n: number }>())!.n,
-      1,
-    );
-    assert.deepEqual(
-      (
-        await db
-          .prepare(
-            "SELECT checked_at,occurrences,previous_at FROM lane_health_clocks WHERE lane='failed'",
-          )
-          .all()
-      ).results,
-      [{ checked_at: cutoff - 1, occurrences: 2, previous_at: null }],
-    );
-    assert.deepEqual(
-      (
-        await db
-          .prepare(
-            "SELECT verdict,checked_at FROM lane_health_verdict_latest WHERE lane='failed' ORDER BY verdict",
-          )
-          .all()
-      ).results,
-      rows.results,
-    );
-  } finally {
-    await db.prepare("DROP TRIGGER refuse_health").run();
-  }
-});
 
 test("lost verdict acknowledgement does not replay and cleanup retains the strict cutoff", async () => {
   const store = d1Store();

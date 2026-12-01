@@ -398,7 +398,6 @@ import {
   loadAccountIdentityHistoryColdTier,
 } from "../../src/account-identity-cold-tier.ts";
 import { answerAccountEntities } from "../../src/account-entities-answer.ts";
-import { loadSelfHealthColdTier } from "../../src/self-health-cold-tier.ts";
 import { loadLatestLaneHealth } from "../../src/lane-health.ts";
 import { withLaneHealth } from "../../src/self-health.ts";
 import {
@@ -2272,11 +2271,6 @@ export async function handleSelfHealth(
     // the cold tier can only ever answer current_ok:null, and once the probe
     // lane is running there is a current reading to give.
     (await loadSelfHealthNeon(selfHealthSql(env, ctx))) ??
-    // Lakehouse cold tier (src/self-health-cold-tier.ts): the preserved daily
-    // rollup, ending 2026-08-02, with NO current readings. Kept because those
-    // 90 days are real history nothing else holds -- but second, because it
-    // cannot answer "are we up right now".
-    (await loadSelfHealthColdTier(env)) ??
     buildSelfHealth([], []);
   // #9330/#9340: the lane verdicts ride alongside whichever tier answered above.
   // They come from the store rather than from that tier, because the point of the change is
@@ -4959,15 +4953,7 @@ export async function buildValidatorEconomicsRankingPayload(
     params,
   ] = await Promise.all([
     neuronRead,
-    neuronRead.then((rows) =>
-      db
-        ? readLatestSubnetBurns(
-            db,
-            env,
-            rows.map((row) => Number(row.netuid)),
-          )
-        : [],
-    ),
+    db ? readLatestSubnetBurns(db) : [],
     db
       ? db.query(
           "SELECT netuid, min_childkey_take_ratio FROM subnet_hyperparams",
@@ -7066,10 +7052,7 @@ export async function handleChainHolders(request: Request, env: Env, url: URL) {
   }
   const limit = pageLimit(url);
 
-  const read = await loadChainHolders(
-    readStore(env, ALPHA_PRICING_TABLES),
-    env,
-  );
+  const read = await loadChainHolders(readStore(env, ALPHA_PRICING_TABLES));
   const data = buildChainHolders(read, { sort, limit: limit });
   return envelopeResponse(
     request,

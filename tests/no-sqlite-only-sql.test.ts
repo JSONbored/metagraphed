@@ -258,10 +258,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     why: "The native branch has an explicit neurons owner check; the portable branch is exercised by the PostgreSQL route suite.",
   },
   {
-    file: "src/subnet-burn-read.ts",
-    why: "Latest burn seeks require explicit subnet_burn_history ownership. D1 parity tests reject calls to the portable runner in that branch.",
-  },
-  {
     file: "src/chain-concentration-rollup.ts",
     why: "The document branch requires explicit neuron_daily D1 ownership; native parity tests also execute the portable rollup branch.",
   },

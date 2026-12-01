@@ -63,7 +63,6 @@
 // thing standing between here and a fifth repeat.
 
 import type { StorageReadResult } from "../workers/storage.ts";
-import { loadSelfHealthColdTier } from "./self-health-cold-tier.ts";
 import { loadSelfHealthNeon } from "./self-health-neon.ts";
 import { canWaitUntil, createPgSql } from "./pg-sql.ts";
 import { selfHealthSql } from "./self-health-store.ts";
@@ -146,22 +145,7 @@ async function resolveSelfHealthCard(
   const live = await loadSelfHealthNeon(selfHealthNeonSql(ctx));
   if (live) return live;
 
-  // 2. Lakehouse cold tier — the same one REST falls through to.
-  //
-  // #9153 gave the REST route this step and did not give it to us, and when
-  // METAGRAPH_SELF_HEALTH_SOURCE went to "retired" the DATA_API tier that used to
-  // sit above this one stopped answering for both. REST kept serving the preserved
-  // 90-day rollup; this loader dropped straight past to the empty card. Measured
-  // 2026-08-04, the same minute: GET /api/v1/self-health returned seven days per
-  // component, `get_self_health` returned `days: []` and `uptime_90d: null` for all
-  // three.
-  //
-  // Kept below Neon rather than removed: those 90 days are real history nothing
-  // else holds, and a deployment with no Hyperdrive binding still gets them.
-  const cold = await loadSelfHealthColdTier(ctx.env);
-  if (cold) return cold;
-
-  // 3. Baked artifact — dev/test/fixture environments, and any future bake.
+  // 2. Baked artifact — dev/test/fixture environments, and any future bake.
   const read = readArtifact ?? ctx.readArtifact;
   const result = await read(ctx.env, SELF_HEALTH_ARTIFACT);
   if (result?.ok) return result.data;
@@ -169,7 +153,7 @@ async function resolveSelfHealthCard(
   const code =
     (result as { code?: string } | undefined)?.code || "artifact_unavailable";
 
-  // 4. An ABSENT artifact is not an error: it is production's normal state,
+  // 3. An ABSENT artifact is not an error: it is production's normal state,
   //    and "we have no readings" is a real answer. Returning the schema-stable
   //    empty shape (three components, current_ok null, verdict "degraded") is
   //    precisely handleSelfHealth's own documented convention -- it never 404s

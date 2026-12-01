@@ -317,68 +317,10 @@ describe("self-health-mcp", () => {
   // this surface: with METAGRAPH_SELF_HEALTH_SOURCE at "retired" the live tier never
   // answers, so everything an agent sees comes from the tiers below it.
   describe("parity with the REST route", () => {
-    function coldTierEnv(rows: Record<string, unknown>[]) {
-      const env = mockEnv() as unknown as Row;
-      env.NATIVE_HISTORY_FIXTURE = "legacy-test";
-      env.D1_STATE_TABLES = "self_health_daily,self_health_checks";
-      env.D1_STATE = {
-        async batch() {
-          return [];
-        },
-        prepare(sql: string) {
-          return {
-            bind() {
-              return this;
-            },
-            async all() {
-              return {
-                success: true,
-                results: sql.includes("FROM self_health_daily") ? rows : [],
-              };
-            },
-          };
-        },
-      };
-      return { env: env as unknown as Env, restore: () => {} };
-    }
-
     const NOT_FOUND = (async () => ({
       ok: false,
       code: "artifact_not_found",
     })) as unknown as ReadArtifact;
-
-    test("serves the D1 rollup instead of an empty card", async () => {
-      // The live regression: REST returned seven days per component while this loader
-      // returned days: [] and uptime_90d: null for all three, because #9153 gave the
-      // cold tier to the route and not to us.
-      // DAYS RELATIVE TO NOW (#9689). The cold-tier loader filters to a
-      // trailing 90 calendar days off `Date.now()`, and nothing threads a
-      // clock into loadSelfHealth, so pinned days slide out of the window as
-      // the calendar moves: "2026-08-01"/"2026-08-02" would have started
-      // returning days: [] around 2026-10-30 and failed every run after.
-      // What this test asserts is PARITY -- that the rollup comes back at all
-      // -- not which dates it carries, so anchoring them keeps the assertion
-      // and drops the expiry.
-      const asDay = (daysAgo: number) =>
-        new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
-      const { env, restore } = coldTierEnv([
-        { day: asDay(2), component: "api", checks: 1440, ok_count: 1439 },
-        { day: asDay(1), component: "api", checks: 482, ok_count: 482 },
-      ]);
-      try {
-        const result = (await loadSelfHealth({
-          env,
-          readArtifact: NOT_FOUND,
-        })) as Row;
-        const api = (result.components as Row[]).find(
-          (c) => c.component === "api",
-        ) as Row;
-        assert.equal((api.days as unknown[]).length, 2);
-        assert.ok((api.uptime_90d as number) > 0.99);
-      } finally {
-        restore();
-      }
-    });
 
     test("an unreachable D1 owner still yields the empty card, not an error", async () => {
       const env = mockEnv() as unknown as Row;
