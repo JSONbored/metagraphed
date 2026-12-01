@@ -33,6 +33,38 @@ import type {
 } from "../../schemas-src/state-sync.ts";
 import type { z } from "zod";
 import {
+  add,
+  type Applied,
+  applyRanges,
+  changedAfter,
+  countOf,
+  type Counted,
+  distinct,
+  fail,
+  key,
+  keyIn,
+  keyScope,
+  netuidIn,
+  netuidScope,
+  NONE,
+  paramIds,
+  typedArray,
+  WHOLE,
+  ZERO_KEY,
+} from "./state-sync-sql.ts";
+import {
+  writeAxonExtras,
+  writeBonds,
+  writeChainValues,
+  writeChildkeyThresholds,
+  writeHotkeyOwners,
+  writeStakeLocks,
+  writeSubnetAccounts,
+  writeSubnetValues,
+  writeWeightCommits,
+  writeWeights,
+} from "./state-sync-census.ts";
+import {
   STATE_SYNC_CONFLICT,
   STATE_SYNC_INVALID,
   STATE_SYNC_STALE,
@@ -41,10 +73,6 @@ import {
   type StateSyncReceipt,
   type StateSyncStore,
 } from "../state-sync-store.ts";
-
-const fail = (kind: string, reason: string): never => {
-  throw new Error(`${kind}: ${reason}`);
-};
 
 /** Each family's table name in state.walks and state.observations, and the
  * advisory lock its chunks serialize on (ADR 0029, migration 0070). */
@@ -61,128 +89,17 @@ const FAMILIES: Readonly<
   balances: { name: "balances", lock: 74_660_697 },
   "child-keys": { name: "child_keys", lock: 74_660_698 },
   takes: { name: "takes", lock: 74_660_699 },
-});
-
-const ZERO_KEY = `0x${"0".repeat(64)}`;
-const KEY_FLOOR = ZERO_KEY;
-const KEY_CEILING = `0x${"f".repeat(64)}`;
-
-/** A 0x-prefixed key as the bytea it names, in SQL over a recordset row. */
-const key = (column: string) => `decode(substr(r.${column}, 3), 'hex')`;
-
-interface RangeTable {
-  table: string;
-  /** The recordset's column definitions. */
-  record: string;
-  /** [column, expression over the recordset row `r`]. */
-  keys: readonly (readonly [string, string])[];
-  values: readonly (readonly [string, string])[];
-  /** Written when a row opens, never compared; `extraValues` bind its
-   * placeholders. */
-  extra?: readonly (readonly [string, string])[];
-  extraValues?: readonly unknown[];
-  /** The chunk's key range, as a predicate over the stored row `t`. */
-  scope: string;
-  scopeValues: readonly unknown[];
-}
-
-interface Counted {
-  n: number;
-}
-
-/** A `count(*)` statement's answer; a statement that answers no row wrote
- * nothing. */
-const countOf = (rows: readonly Counted[]): number => Number(rows[0]?.n ?? 0);
-
-/** Diff one validity-range table against a chunk's rows inside its range:
- * close what changed or left, then open what has no equal current row. Two
- * statements, so the partial unique index sees each closed row before its
- * successor opens. */
-async function applyRanges(
-  tx: StateSyncQuery,
-  spec: RangeTable,
-  rows: readonly object[],
-  block: number,
-): Promise<{ opened: number; closed: number }> {
-  const json = JSON.stringify(rows);
-  const keyMatch = spec.keys
-    .map(([column, expression]) => `t.${column} = ${expression}`)
-    .join(" AND ");
-  const stored = spec.values.map(([column]) => `t.${column}`).join(", ");
-  const carried = spec.values.map(([, expression]) => expression).join(", ");
-  const closed = await tx.query<Counted>(
-    `WITH closed AS (UPDATE ${spec.table} t SET valid_to = ? ` +
-      `WHERE t.valid_to IS NULL AND t.valid_from < ? AND ${spec.scope} ` +
-      `AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS r(${spec.record}) ` +
-      `WHERE ${keyMatch} AND ROW(${stored}) IS NOT DISTINCT FROM ROW(${carried})) ` +
-      "RETURNING 1) SELECT count(*)::integer AS n FROM closed",
-    [block, block, ...spec.scopeValues, json],
-  );
-  const columns = [...spec.keys, ...spec.values, ...(spec.extra ?? [])];
-  const opened = await tx.query<Counted>(
-    `WITH opened AS (INSERT INTO ${spec.table} ` +
-      `(${columns.map(([column]) => column).join(", ")}, valid_from) ` +
-      `SELECT ${columns.map(([, expression]) => expression).join(", ")}, ? ` +
-      `FROM jsonb_to_recordset(?::jsonb) AS r(${spec.record}) ` +
-      `WHERE NOT EXISTS (SELECT 1 FROM ${spec.table} t WHERE t.valid_to IS NULL AND ${keyMatch}) ` +
-      "RETURNING 1) SELECT count(*)::integer AS n FROM opened",
-    [...(spec.extraValues ?? []), block, json],
-  );
-  return { opened: countOf(opened), closed: countOf(closed) };
-}
-
-const netuidScope = (range: { from: number | null; to: number | null }) => ({
-  scope: "t.netuid BETWEEN ? AND ?",
-  scopeValues: [range.from ?? 0, range.to ?? 65_535],
-});
-
-const keyScope = (
-  column: string,
-  range: { from: string | null; to: string | null },
-) => ({
-  scope: `t.${column} BETWEEN decode(?, 'hex') AND decode(?, 'hex')`,
-  scopeValues: [
-    (range.from ?? KEY_FLOOR).slice(2),
-    (range.to ?? KEY_CEILING).slice(2),
-  ],
-});
-
-const WHOLE = { scope: "TRUE", scopeValues: [] } as const;
-
-/** A chunk's rows must lie in its range and name each key once: a row
- * outside the range would leave its stored predecessor unclosed, and a
- * repeated key would open two current rows. */
-function distinct(
-  family: string,
-  keys: readonly string[],
-  inRange: (index: number) => boolean,
-): void {
-  const seen = new Set<string>();
-  keys.forEach((value, index) => {
-    if (!inRange(index))
-      fail(STATE_SYNC_INVALID, `${family} row ${index} is outside its range`);
-    if (seen.has(value))
-      fail(STATE_SYNC_INVALID, `${family} names ${value} twice`);
-    seen.add(value);
-  });
-}
-
-const netuidIn =
-  (range: { from: number | null; to: number | null }) => (netuid: number) =>
-    (range.from === null || netuid >= range.from) &&
-    (range.to === null || netuid <= range.to);
-
-const keyIn =
-  (range: { from: string | null; to: string | null }) => (value: string) =>
-    (range.from === null || value >= range.from) &&
-    (range.to === null || value <= range.to);
-
-type Applied = { opened: number; closed: number; written: number };
-const NONE: Applied = { opened: 0, closed: 0, written: 0 };
-const add = (left: Applied, right: Partial<Applied>): Applied => ({
-  opened: left.opened + (right.opened ?? 0),
-  closed: left.closed + (right.closed ?? 0),
-  written: left.written + (right.written ?? 0),
+  "subnet-values": { name: "subnet_values", lock: 74_660_701 },
+  "chain-values": { name: "chain_values", lock: 74_660_702 },
+  "subnet-accounts": { name: "subnet_accounts", lock: 74_660_703 },
+  "account-subnets": { name: "account_subnets", lock: 74_660_704 },
+  "stake-locks": { name: "stake_locks", lock: 74_660_705 },
+  weights: { name: "weights", lock: 74_660_706 },
+  bonds: { name: "bonds", lock: 74_660_707 },
+  "axon-extras": { name: "axon_extras", lock: 74_660_708 },
+  "weight-commits": { name: "weight_commits", lock: 74_660_709 },
+  "childkey-thresholds": { name: "childkey_thresholds", lock: 74_660_710 },
+  "hotkey-owners": { name: "hotkey_owners", lock: 74_660_711 },
 });
 
 async function writeSubnets(
@@ -260,57 +177,6 @@ async function writeSubnetIdentities(
   );
 }
 
-/** The dimension ids of a chunk's parameter names, adding the names the
- * dimension has not seen. A name the runtime re-typed would make its stored
- * values mean something else: it is refused, so the change is seen rather
- * than absorbed. */
-async function paramIds(
-  tx: StateSyncQuery,
-  rows: readonly { name: string; kind: string }[],
-): Promise<Map<string, number>> {
-  const kinds = new Map<string, string>();
-  for (const row of rows) {
-    const kind = kinds.get(row.name);
-    if (kind !== undefined && kind !== row.kind)
-      fail(STATE_SYNC_INVALID, `parameter ${row.name} carries two kinds`);
-    kinds.set(row.name, row.kind);
-  }
-  const names = JSON.stringify(
-    [...kinds].map(([name, kind]) => ({ name, kind })),
-  );
-  const retyped = await tx.query<{ name: string }>(
-    "SELECT h.name FROM hyperparams h JOIN jsonb_to_recordset(?::jsonb) AS p(name text, kind text) " +
-      "ON p.name = h.name WHERE p.kind <> h.kind ORDER BY h.name",
-    [names],
-  );
-  if (retyped.length > 0)
-    fail(
-      STATE_SYNC_CONFLICT,
-      `parameter ${retyped.map((row) => row.name).join(", ")} changed kind`,
-    );
-  await tx.query(
-    "INSERT INTO hyperparams (id, name, kind) " +
-      "SELECT (SELECT coalesce(max(id), 0) FROM hyperparams) + row_number() OVER (ORDER BY p.name), " +
-      "p.name, p.kind FROM jsonb_to_recordset(?::jsonb) AS p(name text, kind text) " +
-      "WHERE NOT EXISTS (SELECT 1 FROM hyperparams h WHERE h.name = p.name)",
-    [names],
-  );
-  return new Map(
-    (
-      await tx.query<{ id: number; name: string }>(
-        "SELECT id, name FROM hyperparams",
-      )
-    ).map((row) => [row.name, Number(row.id)]),
-  );
-}
-
-/** The previous observation bounds a parameter's change; a first
- * observation records a value, not a change. */
-const changedAfter = (previous: number | null) => ({
-  extra: [["changed_after", "?::bigint"]] as const,
-  extraValues: [previous],
-});
-
 async function writeSubnetHyperparams(
   tx: StateSyncQuery,
   body: z.infer<typeof SubnetHyperparamsSyncSchema>,
@@ -375,11 +241,6 @@ async function writeChainParams(
     ),
   );
 }
-
-/** One `?::jsonb` array of text as a typed, ordered SQL array. */
-const typedArray = (column: string, type: string) =>
-  `ARRAY(SELECT e.v::${type} FROM jsonb_array_elements_text(r.${column}) ` +
-  `WITH ORDINALITY AS e(v, o) ORDER BY e.o)`;
 
 const EPOCH_ARRAYS = [
   ["active", "boolean"],
@@ -810,6 +671,27 @@ function apply(
       return writeChildKeys(tx, body);
     case "takes":
       return writeTakes(tx, body);
+    case "subnet-values":
+      return writeSubnetValues(tx, body);
+    case "chain-values":
+      return writeChainValues(tx, body);
+    case "subnet-accounts":
+    case "account-subnets":
+      return writeSubnetAccounts(tx, body);
+    case "stake-locks":
+      return writeStakeLocks(tx, body);
+    case "weights":
+      return writeWeights(tx, body);
+    case "bonds":
+      return writeBonds(tx, body);
+    case "axon-extras":
+      return writeAxonExtras(tx, body);
+    case "weight-commits":
+      return writeWeightCommits(tx, body);
+    case "childkey-thresholds":
+      return writeChildkeyThresholds(tx, body);
+    case "hotkey-owners":
+      return writeHotkeyOwners(tx, body);
   }
 }
 
