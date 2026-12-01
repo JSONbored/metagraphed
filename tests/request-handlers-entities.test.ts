@@ -4091,15 +4091,19 @@ describe("handleBlocks", () => {
   });
 
   test("adds one fresh response-level TAO/USD conversion to complete mainnet blocks", async () => {
-    const { env } = dbWith({
-      blocksFeed: [
-        blockRow({
-          decode_status: "complete",
-          economic_activity_tao: "2.5",
-          economics_complete: true,
-        }),
-      ],
+    const row = blockRow({
+      decode_status: "complete",
+      economic_activity_tao: "2.5",
+      economics_complete: true,
     });
+    const { env } = dbWith({ blocksFeed: [row] });
+    // Mainnet's blocks above the seam are the chain core's.
+    env.NATIVE_CHAIN_READ_STORE = {
+      store: {
+        query: async (sql: string) =>
+          /FROM chain\.block_rows/.test(sql) ? [row] : [],
+      },
+    };
     const observedAt = new Date().toISOString();
     env.METAGRAPH_CONTROL = {
       get: async () => ({

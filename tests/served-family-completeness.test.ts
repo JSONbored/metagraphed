@@ -298,6 +298,8 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Fills 0064's tables from the rows held before its trigger: data only,
   // no table and no surface of its own.
   "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
+  // Drops the chain-detail lane's D1-era hot tier; creates nothing.
+  "0071_drop_chain_detail_hot_tier.sql": { tables: [], anchors: [] },
   // API keys in the application's own database (ADR 0029 phase 6): the
   // dashboard's /api/v1/keys routes mint, list and revoke through the store,
   // and the router verifies every presented key against it.
