@@ -414,3 +414,93 @@ describe("emission changes from the state schema", () => {
     );
   });
 });
+
+describe("the emission-changes loader asks the state seam first", () => {
+  const db = (rows: Record<string, unknown>[]) => {
+    const seen: string[] = [];
+    return {
+      seen,
+      query: async <T>(text: string) => {
+        seen.push(text);
+        return rows as T[];
+      },
+    };
+  };
+  const stateEnv = (rows: Record<string, unknown>[] | null) => ({
+    EMISSION_CHANGES_STATE_STORE: { rows: async () => rows },
+  });
+
+  test("the seam is a store only when it can answer rows", () => {
+    assert.equal(selectedEmissionChangesStateStore(undefined), null);
+    assert.equal(selectedEmissionChangesStateStore({}), null);
+    assert.equal(
+      selectedEmissionChangesStateStore({ EMISSION_CHANGES_STATE_STORE: {} }),
+      null,
+    );
+    const env = stateEnv([]);
+    assert.equal(
+      selectedEmissionChangesStateStore(env),
+      env.EMISSION_CHANGES_STATE_STORE,
+    );
+  });
+
+  test("held state rows merge with the flow leg, newest first, under the limit", async () => {
+    const flow = db([{ kind: "flow", observed_at: 20 }]);
+    const rows = await loadEmissionChanges(
+      flow,
+      { limit: 2 },
+      stateEnv([
+        { kind: "param", observed_at: 30 },
+        { kind: "subnet", observed_at: 10 },
+      ]),
+    );
+    assert.deepEqual(
+      rows?.map((row) => row.observed_at),
+      [30, 20],
+    );
+    assert.equal(flow.seen.length, 1);
+    assert.match(flow.seen[0], /emission_flow_watch/);
+    // A kind other than flow never reads the flow table.
+    const none = db([]);
+    assert.deepEqual(
+      await loadEmissionChanges(
+        none,
+        { kind: "param" },
+        stateEnv([{ kind: "param", observed_at: 1 }]),
+      ),
+      [{ kind: "param", observed_at: 1 }],
+    );
+    assert.equal(none.seen.length, 0);
+    // No table store: the state rows alone, and a missing time sorts last.
+    assert.deepEqual(
+      await loadEmissionChanges(
+        null,
+        {},
+        stateEnv([{ kind: "param" }, { kind: "param", observed_at: 5 }]),
+      ),
+      [{ kind: "param", observed_at: 5 }, { kind: "param" }],
+    );
+  });
+
+  test("before the state is observed the tables answer, and a failure is null", async () => {
+    const old = db([{ kind: "param", observed_at: 1 }]);
+    assert.deepEqual(await loadEmissionChanges(old, {}, stateEnv(null)), [
+      { kind: "param", observed_at: 1 },
+    ]);
+    assert.equal(await loadEmissionChanges(null, {}, stateEnv(null)), null);
+    assert.equal(
+      await loadEmissionChanges(
+        old,
+        {},
+        {
+          EMISSION_CHANGES_STATE_STORE: {
+            rows: async () => {
+              throw new Error("down");
+            },
+          },
+        },
+      ),
+      null,
+    );
+  });
+});
