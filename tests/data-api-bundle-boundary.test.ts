@@ -482,11 +482,14 @@ describe("data-api's bundle boundary", () => {
     // aggregate names its tier, with the core's account reads through its
     // indexes and the archive's own seam for what the core cannot answer:
     // 5,213,295 bytes. Same margin.
+    // The chain core's extrinsic feed chooses its page on the base table's
+    // signer and call indexes, and a short page inside its window answers
+    // whole: 5,219,520 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_215_807,
+      firstParty < 5_222_032,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

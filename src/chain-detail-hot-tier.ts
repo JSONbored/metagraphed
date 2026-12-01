@@ -56,8 +56,10 @@ import { parseJsonPreservingBigInts } from "./big-int-safe-json.ts";
 import { resolveReadBlocksSeam } from "./blocks-seam.ts";
 import {
   CHAIN_CORE_DETAIL,
+  chainCoreExtrinsicFeed,
   chainCoreNetwork,
   chainViewsStore,
+  type ChainCoreExtrinsicFeed,
 } from "./chain-core-read.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { type ChainFirehoseTopic } from "./chain-firehose-topics.ts";
@@ -666,11 +668,10 @@ export async function loadExtrinsicsHeadHotTier(
   if (need === null || need <= 0) return null;
   const where: string[] = [];
   const params: unknown[] = [];
-  // The chain core's reads carry every predicate below except the cursor,
-  // which it seeks by (block, index): its observed_at is the block's own time,
-  // so that order is the feed's order, and it is the one its indexes hold.
-  const coreWhere: string[] = [];
-  const coreParams: unknown[] = [];
+  // The chain core's read takes every filter below, the cursor by (block,
+  // index): its observed_at is the block's own time, so that order is the
+  // feed's order, and it is the one its indexes hold.
+  const core: ChainCoreExtrinsicFeed = { network: CORE_NETWORK, limit: need };
   // THE BLOCK WINDOW IS PART OF THE QUESTION, and the first version of this
   // dropped it -- which is a WRONG ANSWER, not a slow one: a windowed request
   // would have been handed the newest N regardless of the window. The full
@@ -688,22 +689,23 @@ export async function loadExtrinsicsHeadHotTier(
   if (startBlock !== null && endBlock !== null && startBlock > endBlock) {
     return null;
   }
-  const both = (predicate: string, value: unknown) => {
+  const legacy = (predicate: string, value: unknown) => {
     where.push(predicate);
     params.push(value);
-    coreWhere.push(predicate);
-    coreParams.push(value);
   };
-  if (startBlock !== null) both("block_number >= ?", startBlock);
-  if (endBlock !== null) both("block_number <= ?", endBlock);
-  for (const [value, predicate] of [
-    [options.block, "block_number = ?"],
-    [options.floorObservedAt, "observed_at >= ?"],
+  if (startBlock !== null) legacy("block_number >= ?", startBlock);
+  if (endBlock !== null) legacy("block_number <= ?", endBlock);
+  core.blockStart = startBlock;
+  core.blockEnd = endBlock;
+  for (const [value, predicate, key] of [
+    [options.block, "block_number = ?", "block"],
+    [options.floorObservedAt, "observed_at >= ?", "floorObservedAt"],
   ] as const) {
     if (value == null) continue;
     const parsed = safeBlockNumber(value);
     if (parsed === null) return null;
-    both(predicate, parsed);
+    legacy(predicate, parsed);
+    core[key] = parsed;
   }
   if (options.cursor != null) {
     if (
@@ -714,26 +716,28 @@ export async function loadExtrinsicsHeadHotTier(
       return null;
     where.push("(observed_at, block_number, extrinsic_index) < (?, ?, ?)");
     params.push(...options.cursor);
-    coreWhere.push("(block_number, extrinsic_index) < (?, ?)");
-    coreParams.push(options.cursor[1], options.cursor[2]);
+    core.cursor = [options.cursor[1], options.cursor[2]];
   }
   if (options.ceilingObservedAt !== null) {
     const ceiling = safeBlockNumber(options.ceilingObservedAt);
     if (ceiling === null) return null;
-    both("observed_at <= ?", ceiling);
+    legacy("observed_at <= ?", ceiling);
+    core.ceilingObservedAt = ceiling;
   }
-  for (const [value, column] of [
-    [options.signer, "signer"],
-    [options.module, "call_module"],
-    [options.callFunction, "call_function"],
-  ] as [unknown, string][]) {
+  for (const [value, column, key] of [
+    [options.signer, "signer", "signer"],
+    [options.module, "call_module", "module"],
+    [options.callFunction, "call_function", "callFunction"],
+  ] as const) {
     if (value == null) continue;
     if (typeof value !== "string" || value === "") return null;
-    both(`${column} = ?`, value);
+    legacy(`${column} = ?`, value);
+    core[key] = value;
   }
   if (options.success != null) {
     if (typeof options.success !== "boolean") return null;
-    both("success = ?", options.success);
+    legacy("success = ?", options.success);
+    core.success = options.success;
   }
   return read(
     env,
@@ -745,10 +749,7 @@ export async function loadExtrinsicsHeadHotTier(
         " LIMIT ?",
       params: [...params, need],
     },
-    {
-      sql: CHAIN_CORE_DETAIL.extrinsicFeed(EXTRINSIC_COLUMNS, coreWhere),
-      params: [CORE_NETWORK, ...coreParams, need],
-    },
+    chainCoreExtrinsicFeed(EXTRINSIC_COLUMNS, core),
   );
 }
 
