@@ -379,6 +379,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Data only: marks the embedding sync's schedule pending once, so an empty
+  // semantic index fills at the next cron tick. No table of its own.
+  "0076_search_first_fill.sql": {
+    tables: [],
+    anchors: [{ file: "workers/config.ts", symbol: "EMBEDDING_SYNC_CRON" }],
+  },
   // Subnets, the metagraph, stake and balances as decoded state over time
   // (ADR 0029 phases 2 and 3): the producer's state lanes write them through
   // the state-sync route, one pass of chunks at a time.
