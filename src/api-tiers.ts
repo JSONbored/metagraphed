@@ -62,7 +62,7 @@ export const API_TIERS = ["free", "community", "paid"] as const;
 export type ApiTier = (typeof API_TIERS)[number];
 
 /** A tier this module prices: the vocabulary a user's tier is held to
- * (migrations/postgres/0076_users_and_usage.sql). */
+ * (migrations/postgres/0077_users_and_usage.sql). */
 export function isApiTier(value: unknown): value is ApiTier {
   return (
     typeof value === "string" &&

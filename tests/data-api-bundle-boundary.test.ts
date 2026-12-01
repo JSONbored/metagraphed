@@ -516,7 +516,7 @@ describe("data-api's bundle boundary", () => {
     // whose PostgreSQL stores stay outside the graph, and the index tick's
     // typed write beside its app row in workers/data-api.ts (+550). Same
     // margin.
-    // Users, usage, quotas and blocks on the typed tables (migration 0076):
+    // Users, usage, quotas and blocks on the typed tables (migration 0077):
     // each account route's native branch through the typed store, and the
     // tier vocabulary check: +4,147 source bytes over main (measured
     // 5,290,656 there), for 5,294,803. Same margin.
