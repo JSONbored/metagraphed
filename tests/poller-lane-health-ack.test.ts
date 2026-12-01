@@ -1,18 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, test } from "vitest";
-import { Miniflare } from "miniflare";
+import { beforeEach, test } from "vitest";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import worker from "../workers/data-api.ts";
 
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
 const secret = "fixture-health-secret";
 const row = (lane: string) => ({
   lane,
@@ -24,20 +15,35 @@ const row = (lane: string) => ({
 const digest = (body: string) =>
   createHash("sha256").update(body).digest("hex");
 
-beforeAll(async () => {
-  db = await runtime.getD1Database("DB");
-  const schema = readFileSync(
-    new URL("fixtures/sqlite-schema/0014_lane_health.sql", import.meta.url),
-    "utf8",
-  ).replace(/^--.*$/gm, "");
-  for (const sql of schema.split(";"))
-    if (sql.trim()) await db.prepare(sql).run();
-});
-afterAll(async () => runtime.dispose());
-beforeEach(async () => {
-  await db.prepare("DROP TRIGGER IF EXISTS reject_health").run();
-  await db.prepare("DROP TRIGGER IF EXISTS reject_prune").run();
-  await db.prepare("DELETE FROM lane_health").run();
+/** The native lane-health store, in memory. An insert for a lane in `abort`
+ * fails, one in `ignore` returns no row (a silently ignored insert), and
+ * `rejectPrune` fails the retention delete. */
+let stored: Record<string, unknown>[] = [];
+let abort = new Set<string>(),
+  ignore = new Set<string>(),
+  rejectPrune = false;
+const store = {
+  async query(text: string, values: unknown[] = []) {
+    if (!text.startsWith("INSERT INTO lane_health"))
+      throw new Error("unexpected query");
+    const [lane, verdict, age_ms, detail, checked_at] = values;
+    if (abort.has(String(lane))) throw new Error("fixture");
+    if (ignore.has(String(lane))) return [];
+    const inserted = { lane, verdict, age_ms, detail, checked_at };
+    stored.push(inserted);
+    return [inserted];
+  },
+  async run(text: string) {
+    if (text.startsWith("DELETE FROM lane_health") && rejectPrune)
+      throw new Error("fixture");
+    return { changes: 0 };
+  },
+};
+beforeEach(() => {
+  stored = [];
+  abort = new Set();
+  ignore = new Set();
+  rejectPrune = false;
 });
 
 function send(body: string, overrides: Parameters<typeof dataApiEnv>[0] = {}) {
@@ -51,8 +57,7 @@ function send(body: string, overrides: Parameters<typeof dataApiEnv>[0] = {}) {
       body,
     }),
     dataApiEnv({
-      D1_STATE: db,
-      D1_STATE_TABLES: "lane_health",
+      ...{ LANE_HEALTH_STORE: store },
       POLLER_LANE_HEALTH_SYNC_SECRET: secret,
       ...overrides,
     }),
@@ -68,10 +73,7 @@ test("an unprovisioned receiver fails before interpreting the request body", asy
   assert.deepEqual(await response.json(), {
     error: "poller lane-health sync is not provisioned on this deployment",
   });
-  assert.equal(
-    await db.prepare("SELECT COUNT(*) n FROM lane_health").first("n"),
-    0,
-  );
+  assert.equal(stored.length, 0);
 });
 
 test("complete persistence acknowledges the exact original UTF-8 request", async () => {
@@ -86,19 +88,12 @@ test("complete persistence acknowledges the exact original UTF-8 request", async
     request_sha256: digest(body),
     stores: ["neon"],
   });
-  assert.equal(
-    await db.prepare("SELECT COUNT(*) n FROM lane_health").first("n"),
-    2,
-  );
+  assert.equal(stored.length, 2);
   assert.notEqual(digest(body), digest(JSON.stringify(JSON.parse(body))));
 });
 
 test("zero persisted verdicts return a failed acknowledgement with the original identity", async () => {
-  await db
-    .prepare(
-      "CREATE TRIGGER reject_health BEFORE INSERT ON lane_health BEGIN SELECT RAISE(ABORT,'fixture'); END",
-    )
-    .run();
+  abort.add("ownership");
   const body = JSON.stringify({ rows: [row("ownership")] });
   const response = await send(body);
   assert.equal(response.status, 503);
@@ -109,18 +104,11 @@ test("zero persisted verdicts return a failed acknowledgement with the original 
     request_sha256: digest(body),
     stores: ["neon"],
   });
-  assert.equal(
-    await db.prepare("SELECT COUNT(*) n FROM lane_health").first("n"),
-    0,
-  );
+  assert.equal(stored.length, 0);
 });
 
 test("partial persistence reports its actual count and cannot be mistaken for no writes", async () => {
-  await db
-    .prepare(
-      "CREATE TRIGGER reject_health BEFORE INSERT ON lane_health WHEN NEW.lane='reject' BEGIN SELECT RAISE(ABORT,'fixture'); END",
-    )
-    .run();
+  abort.add("reject");
   const body = JSON.stringify([row("ownership"), row("reject")]);
   const response = await send(body);
   assert.equal(response.status, 503);
@@ -132,17 +120,13 @@ test("partial persistence reports its actual count and cannot be mistaken for no
     stores: ["neon"],
   });
   assert.deepEqual(
-    (await db.prepare("SELECT lane FROM lane_health").all()).results,
-    [{ lane: "ownership" }],
+    stored.map((item) => item.lane),
+    ["ownership"],
   );
 });
 
 test("a silently ignored insert cannot acknowledge persistence", async () => {
-  await db
-    .prepare(
-      "CREATE TRIGGER reject_health BEFORE INSERT ON lane_health WHEN NEW.lane='reject' BEGIN SELECT RAISE(IGNORE); END",
-    )
-    .run();
+  ignore.add("reject");
   for (const rows of [[row("reject")], [row("ownership"), row("reject")]]) {
     const body = JSON.stringify({ rows });
     const response = await send(body);
@@ -156,22 +140,14 @@ test("a silently ignored insert cannot acknowledge persistence", async () => {
     });
   }
   assert.deepEqual(
-    (await db.prepare("SELECT lane FROM lane_health").all()).results,
-    [{ lane: "ownership" }],
+    stored.map((item) => item.lane),
+    ["ownership"],
   );
 });
 
 test("retention failure does not deny an insert that actually landed", async () => {
-  await db
-    .prepare(
-      "INSERT INTO lane_health(lane,verdict,checked_at) VALUES('ownership','stale',1)",
-    )
-    .run();
-  await db
-    .prepare(
-      "CREATE TRIGGER reject_prune BEFORE DELETE ON lane_health BEGIN SELECT RAISE(ABORT,'fixture'); END",
-    )
-    .run();
+  stored.push({ lane: "ownership", verdict: "stale", checked_at: 1 });
+  rejectPrune = true;
   const body = JSON.stringify({ rows: [row("ownership")] });
   const response = await send(body);
   assert.equal(response.status, 200);
@@ -183,8 +159,5 @@ test("retention failure does not deny an insert that actually landed", async () 
   assert.equal(ack.ok, true);
   assert.equal(ack.lane_health_written, 1);
   assert.equal(ack.request_sha256, digest(body));
-  assert.equal(
-    await db.prepare("SELECT COUNT(*) n FROM lane_health").first("n"),
-    2,
-  );
+  assert.equal(stored.length, 2);
 });

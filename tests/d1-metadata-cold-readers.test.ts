@@ -17,7 +17,6 @@ import {
   loadChainIdentityHistoryColdTier,
 } from "../src/subnet-identity-cold-tier.ts";
 import { loadSubnetOwnerObservations } from "../src/subnet-ownership-cold-tier.ts";
-import { loadSelfHealthColdTier } from "../src/self-health-cold-tier.ts";
 import { readD1Metadata } from "../src/d1-metadata-read.ts";
 import { encodeCursor } from "../src/cursor.ts";
 
@@ -522,17 +521,6 @@ test("network identity ordering and ownership observations retain the archived h
   assert.equal(await loadSubnetOwnerObservations(env(), -1), null);
   assert.equal(fetch.mock.calls.length, 0);
 });
-test("self-health reads only measured current ticks and the retained daily window", async () => {
-  const fetch = forbidSql();
-  const health = await loadSelfHealthColdTier(env(), now);
-  assert.equal(health?.verdict, "outage");
-  const api = health?.components.find((x) => x.component === "api");
-  assert.equal(api?.current_ok, false);
-  assert.equal(api?.http_status, 503);
-  assert.equal(api?.days.length, 1);
-  assert.equal(api?.days[0]?.checks, 2);
-  assert.equal(fetch.mock.calls.length, 0);
-});
 test("selected missing and failing bindings decline without archived queries", async () => {
   const fetch = forbidSql();
   const missing = { ...env(), D1_STATE: undefined };
@@ -548,7 +536,6 @@ test("selected missing and failing bindings decline without archived queries", a
   for (const e of [missing, failing]) {
     assert.equal(await loadAccountIdentityColdTier(e, account), null);
     assert.equal(await loadSubnetHyperparamsColdTier(e, 7), null);
-    assert.equal(await loadSelfHealthColdTier(e, now), null);
   }
   assert.equal(
     await readD1Metadata({}, "account_identity", "SELECT 1"),
@@ -558,8 +545,6 @@ test("selected missing and failing bindings decline without archived queries", a
     await readD1Metadata(env(), "account_identity", "SELECT 1 AS value"),
     [{ value: 1 }],
   );
-  const partial = { ...env(), D1_STATE_TABLES: "self_health_daily" };
-  assert.equal(await loadSelfHealthColdTier(partial, now), null);
   assert.equal(fetch.mock.calls.length, 0);
 });
 
