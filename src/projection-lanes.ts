@@ -19,6 +19,7 @@
 
 import { refreshAxonRemovalProjection } from "./axon-removals-loader.ts";
 import {
+  projectionFloor,
   projectionNow,
   projectionQuery,
   projectionWindowed,
@@ -1025,13 +1026,25 @@ async function computeChainWeights(
 }
 
 /**
- * The SubnetOwnerChanged stream, whole (#11421).
+ * The SubnetOwnerChanged stream, from the first block its source holds whole
+ * (#11421).
  *
  * NOT WINDOWED, unlike every lane above it. Those serve routes that ask about a
  * window; this serves two routes that ask about a HISTORY -- who has ever
  * traded a subnet -- so a window would be the wrong shape and the artifact
- * holds the entire stream. It can afford to: the 895M-row event table holds one
- * such event, and a chain-wide ownership transfer does not arrive in volume.
+ * holds the entire stream it can read. It can afford to: the 895M-row event
+ * table holds one such event, and a chain-wide ownership transfer does not
+ * arrive in volume.
+ *
+ * FROM THE EVENTS FLOOR, NOT FROM GENESIS. Where the producer keeps a window
+ * (the chain core), the stream is read from the first block whose events it
+ * holds whole and the artifact says so in `events_from`. Reading it unbounded
+ * was refused until the core held every block from genesis, so the lane wrote
+ * nothing and both routes declined. Neither route needs genesis to answer:
+ * current ownership is a storage read (the poller's subnet-ownership lane),
+ * and a transfer before the floor is either in the owner-observation ledger
+ * or stated as outside what the stream covers. A producer with all history
+ * reads the whole stream, and `events_from` is null.
  *
  * Reads through `fetchOwnershipChangeRows`, the SAME function the request path
  * falls back to, so the stored rows are byte-for-byte what a live read would
@@ -1047,8 +1060,15 @@ async function computeChainOwnership(
   env: Env,
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
-  const rows = await fetchOwnershipChangeRows(env, network, (_env, sql) =>
-    laneQuery(env, sql),
+  // A windowed producer with no whole span of the events family has nothing
+  // honest to publish: declining keeps the previous artifact.
+  const from = projectionFloor(env, network, "chain_events");
+  if (from === null) return null;
+  const rows = await fetchOwnershipChangeRows(
+    env,
+    network,
+    (_env, sql) => laneQuery(env, sql),
+    from,
   );
   if (rows === null) return null;
   return {
@@ -1056,6 +1076,7 @@ async function computeChainOwnership(
     generated_at: new Date(projectionNow(env)).toISOString(),
     row_count: rows.length,
     rows,
+    events_from: from === undefined ? null : new Date(from).toISOString(),
   };
 }
 
@@ -1725,6 +1746,10 @@ export const PROJECTION_LANES: ProjectionLane[] = [
     // Not a chain-scope route: the stream is read by the ENTITIES and
     // OWNERSHIP-HISTORY cold tiers, which narrow it per address and per subnet.
     servedBy: "loadOwnershipChangeRows",
+    // One SubnetOwnerChanged event in the whole chain's history, so a stream
+    // read from the events floor is empty almost always, and that empty is a
+    // measured answer. Freshness and query failure still fault.
+    emptyIsExpected: true,
   },
 ];
 

@@ -51,6 +51,27 @@ export function projectionModulePredicate(env: Env): string {
 
 const DAY_MS = 86_400_000;
 
+/**
+ * The time from which `table` is whole on `network`: undefined when the
+ * producer keeps all history (no floors at all), null when it names floors but
+ * holds no window of this table, else the epoch-ms floor.
+ *
+ * For a lane that reads a HISTORY rather than a window, which cannot use
+ * `projectionWindows`: it reads the stream from this floor and says so.
+ */
+export function projectionFloor(
+  env: Env,
+  network: ChainNetworkId,
+  table: string,
+): number | null | undefined {
+  const floors = contexts.get(env)?.floors;
+  if (!floors) return undefined;
+  const value = floors[network]?.[table];
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null;
+}
+
 /** Whether this computation's producer keeps a window rather than all
  * history, so a lane may come back with fewer windows than it declares. */
 export function projectionWindowed(env: Env): boolean {

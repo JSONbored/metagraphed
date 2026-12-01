@@ -7,6 +7,8 @@ import {
   loadSubnetOwnershipHistoryColdTier,
   loadSubnetOwnerObservations,
 } from "../src/subnet-ownership-cold-tier.ts";
+import { chainCoreLakeStatement } from "../src/chain-core-projection.ts";
+import { OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR } from "../src/uncurated-event-streams.ts";
 
 const OLD_COLDKEY_BYTES = [
   [
@@ -212,6 +214,176 @@ test("the portable producer retains its explicitly injected native query and arg
     await fetchOwnershipChangeRows({}, undefined, async () => [
       ownershipRow({ args: "bad" }),
     ]),
+    null,
+  );
+});
+
+const FLOOR_MS = 1_796_000_000_000;
+const FLOOR_ISO = new Date(FLOOR_MS).toISOString();
+
+test("a windowed read starts at the floor it is given, and an unusable floor declines before any read", async () => {
+  const queries: string[] = [];
+  const rows = await fetchOwnershipChangeRows(
+    {},
+    undefined,
+    async (_env, sql) => {
+      queries.push(sql);
+      return [ownershipRow()];
+    },
+    FLOOR_MS,
+  );
+  assert.equal(rows?.length, 1);
+  assert.match(
+    queries[0]!,
+    new RegExp(
+      `method = 'SubnetOwnerChanged' AND observed_at >= ${FLOOR_MS} ORDER BY block_number ASC`,
+    ),
+  );
+  for (const bad of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2]) {
+    assert.equal(
+      await fetchOwnershipChangeRows(
+        {},
+        undefined,
+        async (_env, sql) => {
+          queries.push(sql);
+          return [];
+        },
+        bad,
+      ),
+      null,
+      String(bad),
+    );
+  }
+  assert.equal(queries.length, 1, "no read for an unusable floor");
+});
+
+test("the chain core admits the stream read from its events floor, and still refuses it unbounded", async () => {
+  // The refusal that kept chain-ownership absent: a history read with no window
+  // is admitted only where the events family starts at genesis. Read from the
+  // floor, the same stream is admitted.
+  const floor = { block: 9_475_200, ms: FLOOR_MS };
+  const floors = {
+    mainnet: {
+      blocks: floor,
+      extrinsics: floor,
+      chain_events: floor,
+      account_events: floor,
+    },
+  };
+  const sqlFor = async (from?: number) => {
+    let sql = "";
+    await fetchOwnershipChangeRows(
+      {},
+      undefined,
+      async (_env, text) => {
+        sql = text;
+        return [];
+      },
+      from,
+    );
+    return sql;
+  };
+  assert.notEqual(chainCoreLakeStatement(await sqlFor(FLOOR_MS), floors), null);
+  assert.equal(chainCoreLakeStatement(await sqlFor(), floors), null);
+  assert.equal(
+    chainCoreLakeStatement(await sqlFor(FLOOR_MS - 1), floors),
+    null,
+    "a read reaching below the floor is still refused",
+  );
+});
+
+test("a stream read from a floor is served with the floor named, and its counts stay real", async () => {
+  const f = nativeOwnershipEnv(
+    [ownershipRow()],
+    [
+      { netuid: 7, owner_coldkey: "first", captured_at: 1 },
+      { netuid: 7, owner_coldkey: "second", captured_at: 2 },
+    ],
+    FLOOR_ISO,
+  );
+  const entities = await loadAccountEntitiesColdTier(f.env, NEW_COLDKEY_SS58);
+  assert.equal(entities?.ownership_tie_count, 1);
+  const marker = (
+    entities as { degraded?: { reason: string; detail?: string } }
+  ).degraded;
+  assert.equal(marker?.reason, OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR);
+  assert.match(marker?.detail ?? "", new RegExp(FLOOR_ISO));
+
+  const history = await loadSubnetOwnershipHistoryColdTier(f.env, 7);
+  // The event in the stream and the observed change both answer.
+  assert.equal(history?.count, 2);
+  const historyMarker = history?.degraded as
+    { reason: string; detail?: string } | undefined;
+  assert.equal(historyMarker?.reason, OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR);
+  assert.match(historyMarker?.detail ?? "", new RegExp(FLOOR_ISO));
+});
+
+test("a stream read from genesis carries no floor marker, with or without the field", async () => {
+  for (const eventsFrom of [undefined, null]) {
+    const f = nativeOwnershipEnv([ownershipRow()], [], eventsFrom);
+    const entities = await loadAccountEntitiesColdTier(f.env, NEW_COLDKEY_SS58);
+    assert.equal(entities?.ownership_tie_count, 1);
+    assert.equal("degraded" in (entities ?? {}), false);
+    const history = await loadSubnetOwnershipHistoryColdTier(f.env, 7);
+    assert.equal(history?.count, 1);
+    assert.equal("degraded" in (history ?? {}), false);
+  }
+});
+
+test("owner observations come from the application's store where it holds them", async () => {
+  const seen: { sql: string; values?: unknown[] }[] = [];
+  const store = (rows: Record<string, unknown>[] | Error) => ({
+    NATIVE_READ_STORE: {
+      tables: ["subnet_ownership_history"],
+      store: {
+        async query(sql: string, values?: unknown[]) {
+          seen.push({ sql, values });
+          if (rows instanceof Error) throw rows;
+          return rows;
+        },
+        async first() {
+          return null;
+        },
+      },
+    },
+  });
+  assert.deepEqual(
+    await loadSubnetOwnerObservations(
+      store([
+        { owner_coldkey: "first", captured_at: "1796000000000" },
+        { owner_coldkey: "second", captured_at: 1796000300000 },
+      ]) as never,
+      7,
+    ),
+    [
+      { owner_coldkey: "first", captured_at: 1_796_000_000_000 },
+      { owner_coldkey: "second", captured_at: 1_796_000_300_000 },
+    ],
+  );
+  assert.match(seen[0]!.sql, /FROM subnet_ownership_history WHERE netuid = \?/);
+  assert.match(seen[0]!.sql, /ORDER BY captured_at ASC/);
+  assert.deepEqual(seen[0]!.values, [7]);
+  assert.deepEqual(
+    await loadSubnetOwnerObservations(store([]) as never, 7),
+    [],
+  );
+  // A bound store that cannot answer declines; it does not fall through to a
+  // different copy of the ledger.
+  assert.equal(
+    await loadSubnetOwnerObservations(store(new Error("down")) as never, 7),
+    null,
+  );
+  // A store that does not own the table refuses the read by name.
+  assert.equal(
+    await loadSubnetOwnerObservations(
+      {
+        NATIVE_READ_STORE: {
+          tables: ["subnets"],
+          store: { query: async () => [], first: async () => null },
+        },
+      } as never,
+      7,
+    ),
     null,
   );
 });
