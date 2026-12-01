@@ -368,7 +368,7 @@ export const CHAIN_DETAIL_NETWORK = "finney";
 
 /** The result key a chain-core write reports under, beside the hot tier's
  * tables: a sync route names it when the core refuses a batch. */
-export const CHAIN_CORE_RESULT = "chain.core";
+const CHAIN_CORE_RESULT = "chain.core";
 
 /**
  * ADR 0029: a batch is written to the chain core (migration 0057) from here,

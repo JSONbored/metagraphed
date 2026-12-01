@@ -638,45 +638,55 @@ describe("the workers/api.ts proxy", () => {
     assert.equal(seen.method, "POST");
   });
 
-  test("the POST and the head GET pass outside the per-IP internal-sync speed bump", async () => {
-    // The backfill posts one request at a time under its own secret; the
-    // shared bucket only paced it (a 429 every two minutes, 2026-12-01).
-    let limiterCalls = 0;
+  test("the POST and the head GET share a speed-bump bucket of their own", async () => {
+    // Shared with every other lane of the poller, the internal-sync bucket
+    // answered the backfill 429 every two minutes (2026-12-01); its own bucket
+    // still bounds a leaked secret.
+    const keys: string[] = [];
+    let allow = true;
     const seen: { path?: string; method?: string } = {};
     const env = {
       ...(proxyEnv(seen) as object),
       INTERNAL_SYNC_RATE_LIMITER: {
-        limit: async () => {
-          limiterCalls += 1;
-          return { success: false };
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key);
+          return { success: allow };
         },
       },
     } as never;
-    const post = await handleRequest(
-      new Request(
-        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
-        {
-          method: "POST",
-          headers: { [HEADER]: SECRET },
-          body: JSON.stringify(body()),
-        },
-      ),
-      env,
-      {} as never,
-    );
-    assert.equal(post.status, 200);
-    assert.equal(seen.method, "POST");
+    const post = () =>
+      handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
+          {
+            method: "POST",
+            headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" },
+            body: JSON.stringify(body()),
+          },
+        ),
+        env,
+        {} as never,
+      );
+    assert.equal((await post()).status, 200);
     const read = await handleRequest(
       new Request(
         "https://api.metagraph.sh/api/v1/internal/chain-detail-sync/head",
-        { headers: { [HEADER]: SECRET } },
+        { headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" } },
       ),
       env,
       {} as never,
     );
     assert.equal(read.status, 200);
-    assert.equal(seen.method, "GET");
-    assert.equal(limiterCalls, 0);
+    assert.deepEqual(keys, [
+      "chain-detail-sync:203.0.113.7",
+      "chain-detail-sync:203.0.113.7",
+    ]);
+    // Over its own budget, the route is still refused before the data role.
+    allow = false;
+    seen.path = undefined;
+    const refused = await post();
+    assert.equal(refused.status, 429);
+    assert.equal(seen.path, undefined);
   });
 
   test("forwards the head GET, and refuses the wrong method on each route", async () => {

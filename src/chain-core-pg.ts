@@ -326,22 +326,29 @@ function required<T>(map: Map<string, T>, key: string, what: string): T {
  *
  * The walk reads one primary-key entry and probes the one below it per held
  * block, and only when the block below `from` is held: never on a batch at
- * the window's edge, once on the batch that closes a gap.
+ * the window's edge, once on the batch that closes a gap. It reaches at most
+ * CHAIN_CORE_HELD_RUN_WALK blocks a batch (about a second of index reads, under
+ * the coverage lock); a longer run joins over the batches after it.
  */
+const CHAIN_CORE_HELD_RUN_WALK = 1_000_000;
+
 async function heldFloor(
   tx: ChainCoreTransaction,
   network: string,
   from: number,
 ): Promise<number> {
   if (from <= 0) return from;
+  // Every block of [lowest, from) has its predecessor held unless one is
+  // found, and the block below `from` is held, so the run reaches `lowest`.
+  const lowest = String(Math.max(0, from - CHAIN_CORE_HELD_RUN_WALK));
   const [held] = await tx.query<{ bottom: string | number | null }>(
     `SELECT CASE WHEN NOT EXISTS (SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?) THEN NULL
-       ELSE (SELECT b.block_number FROM chain.blocks b
-         WHERE b.network_id = ? AND b.block_number < ?
+       ELSE COALESCE((SELECT b.block_number FROM chain.blocks b
+         WHERE b.network_id = ? AND b.block_number >= ? AND b.block_number < ?
            AND NOT EXISTS (SELECT FROM chain.blocks p
              WHERE p.network_id = b.network_id AND p.block_number = b.block_number - 1)
-         ORDER BY b.block_number DESC LIMIT 1) END AS bottom`,
-    [network, String(from - 1), network, String(from)],
+         ORDER BY b.block_number DESC LIMIT 1), ?) END AS bottom`,
+    [network, String(from - 1), network, lowest, String(from), lowest],
   );
   return held?.bottom === null || held?.bottom === undefined
     ? from
