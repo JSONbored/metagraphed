@@ -62,6 +62,16 @@ import {
   buildAccountMultisigs,
   loadAccountMultisigs,
 } from "./account-multisigs.ts";
+import {
+  buildAccountRelations,
+  buildAdminActions,
+  isRelationFamily,
+  loadAccountRelations,
+  loadAdminActions,
+  parseRelationsCursor,
+  RELATIONS_PAGE_DEFAULT,
+  RELATIONS_PAGE_MAX,
+} from "./account-relations.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
@@ -9807,6 +9817,74 @@ const rootValue = {
       await loadAccountMultisigs(context.env, ss58),
       ss58,
     );
+  },
+
+  async account_relations(
+    {
+      ss58,
+      family,
+      cursor,
+      limit,
+    }: {
+      ss58: string;
+      family?: string | null;
+      cursor?: string | null;
+      limit?: number | null;
+    },
+    context: GqlContext,
+  ) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // No hand-written family, cursor or limit check: parseArgumentsAtDispatch
+    // has already parsed them against the route's published query schema,
+    // whose cursor pattern is the parser's own. The same loader and builder
+    // as REST and MCP, so an unbound store is the schema-stable decline,
+    // never a GraphQL error.
+    const options = {
+      family: isRelationFamily(family) ? family : null,
+      before: parseRelationsCursor(cursor ?? null),
+      limit: clampLimit(limit, {
+        defaultLimit: RELATIONS_PAGE_DEFAULT,
+        maxLimit: RELATIONS_PAGE_MAX,
+      }),
+    };
+    const loaded = await loadAccountRelations(context.env, ss58, options);
+    return buildAccountRelations(
+      loaded?.page ?? null,
+      ss58,
+      loaded?.publicKey ?? "",
+      { family: options.family, limit: options.limit },
+    );
+  },
+
+  async admin_actions(
+    {
+      netuid,
+      cursor,
+      limit,
+    }: {
+      netuid?: number | null;
+      cursor?: string | null;
+      limit?: number | null;
+    },
+    context: GqlContext,
+  ) {
+    assertOptionalNetuidArgument(netuid);
+    const options = {
+      netuid: netuid ?? null,
+      before: parseRelationsCursor(cursor ?? null),
+      limit: clampLimit(limit, {
+        defaultLimit: RELATIONS_PAGE_DEFAULT,
+        maxLimit: RELATIONS_PAGE_MAX,
+      }),
+    };
+    return buildAdminActions(await loadAdminActions(context.env, options), {
+      netuid: options.netuid,
+      limit: options.limit,
+    });
   },
 
   async validator_baskets(_args: unknown, context: GqlContext) {

@@ -1,0 +1,658 @@
+// Migration 0076's derivation of accounts, identity and relations from the
+// chain core (ADR 0029 phase 5), on the chain core's plain-PostgreSQL shape
+// (0057's partitions; tests/state-relations.tsdb.ts runs it on TimescaleDB's
+// columnstore).
+//
+// The event arguments are the decoded SCALE values the chain core holds, in
+// the shapes the producer writes them (metagraphed/poller decode.rs,
+// serde_json of scale_value): an AccountId32 is [[32 bytes]], an H256 [32
+// bytes] in one array, a [u8; 32] call hash bare, a NetUid or balance a
+// number or a one-element array, an Option or enum {"name", "values"}, an
+// event with unnamed fields an array; a top-level call's arguments are
+// [{"name", "type", "value"}] and a dispatched call's a variant tree.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+
+const migration = (name: string) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  );
+
+const bytes = (n: number, length = 32) => Array<number>(length).fill(n);
+const hex = (n: number, length = 32) =>
+  n.toString(16).padStart(2, "0").repeat(length);
+/** An AccountId32 as the chain core holds it. */
+const account = (n: number) => [bytes(n)];
+const utf8 = (text: string) => [...new TextEncoder().encode(text)];
+
+const KINDS = [
+  ["Proxy", "ProxyAdded"],
+  ["Proxy", "PureCreated"],
+  ["SubtensorModule", "ChainIdentitySet"],
+  ["Multisig", "NewMultisig"],
+  ["SubtensorModule", "EvmKeyAssociated"],
+  ["SubtensorModule", "SubnetLeaseCreated"],
+  ["Crowdloan", "Contributed"],
+  ["LimitOrders", "OrderExecuted"],
+  ["SubtensorModule", "GammaMinted"],
+  ["Swap", "LiquidityModified"],
+  ["SubtensorModule", "ColdkeySwapped"],
+  ["Balances", "Transfer"],
+  ["Sudo", "Sudid"],
+  ["System", "ExtrinsicSuccess"],
+] as const;
+const CALLS = [
+  ["SubtensorModule", "set_identity"],
+  ["Proxy", "proxy"],
+  ["AdminUtils", "sudo_set_tempo"],
+  ["Sudo", "sudo"],
+  ["Sudo", "set_key"],
+  ["Balances", "transfer_keep_alive"],
+] as const;
+
+interface Event {
+  index: number;
+  kind: (typeof KINDS)[number][1];
+  extrinsic?: number;
+  args: unknown;
+}
+interface Extrinsic {
+  index: number;
+  call: (typeof CALLS)[number][1];
+  args: unknown;
+  success?: boolean;
+}
+
+describe("migration 0076: relations derived from the chain core", () => {
+  let db: PGlite;
+  const kind = new Map<string, number>();
+  const call = new Map<string, number>();
+
+  async function block(
+    number: number,
+    extrinsics: Extrinsic[],
+    events: Event[],
+    network = "finney",
+  ) {
+    await db.query("SELECT chain.ensure_partitions($1, $2, $2)", [
+      network,
+      number,
+    ]);
+    await db.query(
+      `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, produced_at,
+         extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+       VALUES ($1, $2, decode(lpad(to_hex($2::bigint), 64, '0'), 'hex'), 497, now(), $3, $4, 0, 0, now())
+       ON CONFLICT DO NOTHING`,
+      [network, number, extrinsics.length, events.length],
+    );
+    if (extrinsics.length > 0)
+      await db.query(
+        `INSERT INTO chain.extrinsics (network_id, block_number, extrinsic_index, signer, call, success, args)
+         SELECT $1, $2, x.i, 1, x.c, x.ok, x.a
+         FROM jsonb_to_recordset($3::jsonb) AS x(i integer, c smallint, ok boolean, a jsonb)
+         ON CONFLICT DO NOTHING`,
+        [
+          network,
+          number,
+          JSON.stringify(
+            extrinsics.map((x) => ({
+              i: x.index,
+              c: call.get(x.call),
+              ok: x.success ?? true,
+              a: x.args,
+            })),
+          ),
+        ],
+      );
+    await db.query(
+      `INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, extrinsic_index, args)
+       SELECT $1, $2, e.i, e.k, CASE WHEN e.x IS NULL THEN 0 ELSE 1 END, e.x, e.a
+       FROM jsonb_to_recordset($3::jsonb) AS e(i integer, k smallint, x integer, a jsonb)
+       ON CONFLICT DO NOTHING`,
+      [
+        network,
+        number,
+        JSON.stringify(
+          events.map((e) => ({
+            i: e.index,
+            k: kind.get(e.kind),
+            x: e.extrinsic ?? null,
+            a: e.args,
+          })),
+        ),
+      ],
+    );
+  }
+
+  /** Block 100: an identity set through a proxy-free call, a proxy added, a
+   * multisig opened through a proxy, and a balance transfer. */
+  const block100 = () =>
+    block(
+      100,
+      [
+        {
+          index: 1,
+          call: "set_identity",
+          args: [
+            { name: "name", type: "Vec<u8>", value: utf8("Alice") },
+            {
+              name: "url",
+              type: "Vec<u8>",
+              value: utf8("https://alice.example"),
+            },
+            { name: "github_repo", type: "Vec<u8>", value: [] },
+            { name: "image", type: "Vec<u8>", value: [] },
+            { name: "discord", type: "Vec<u8>", value: utf8("alice#1") },
+            { name: "description", type: "Vec<u8>", value: utf8("validator") },
+            { name: "additional", type: "Vec<u8>", value: [0xff, 0xfe] },
+          ],
+        },
+        {
+          index: 2,
+          call: "proxy",
+          args: [
+            { name: "real", type: "AccountId32", value: account(9) },
+            {
+              name: "force_proxy_type",
+              type: "Option<ProxyType>",
+              value: { name: "None", values: [] },
+            },
+            {
+              name: "call",
+              type: "RuntimeCall",
+              value: {
+                name: "Multisig",
+                values: [
+                  {
+                    name: "as_multi",
+                    values: {
+                      threshold: 2,
+                      other_signatories: [account(6), account(8)],
+                      maybe_timepoint: { name: "None", values: [] },
+                      call: {
+                        name: "System",
+                        values: [{ name: "remark", values: { remark: [1] } }],
+                      },
+                      max_weight: { ref_time: 1, proof_size: 1 },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { index: 3, call: "transfer_keep_alive", args: [] },
+      ],
+      [
+        {
+          index: 0,
+          kind: "ChainIdentitySet",
+          extrinsic: 1,
+          args: [account(3)],
+        },
+        {
+          index: 1,
+          kind: "ProxyAdded",
+          extrinsic: 2,
+          args: {
+            delegator: account(1),
+            delegatee: account(2),
+            proxy_type: { name: "Staking", values: [] },
+            delay: 0,
+          },
+        },
+        {
+          index: 2,
+          kind: "NewMultisig",
+          extrinsic: 2,
+          args: {
+            approving: account(4),
+            multisig: account(5),
+            call_hash: bytes(7),
+          },
+        },
+        {
+          index: 3,
+          kind: "Transfer",
+          extrinsic: 3,
+          args: { from: account(1), to: account(2), amount: 5 },
+        },
+        { index: 4, kind: "ExtrinsicSuccess", extrinsic: 3, args: {} },
+      ],
+    );
+
+  /** Block 101: an EVM key, a lease, a contribution, an order, a gamma mint,
+   * a removed-era liquidity change, a coldkey swap and three admin calls. */
+  const block101 = () =>
+    block(
+      101,
+      [
+        {
+          index: 0,
+          call: "sudo_set_tempo",
+          args: [
+            { name: "netuid", type: "NetUid", value: 12 },
+            { name: "tempo", type: "u16", value: 360 },
+          ],
+        },
+        {
+          index: 1,
+          call: "sudo",
+          args: [
+            {
+              name: "call",
+              type: "RuntimeCall",
+              value: {
+                name: "AdminUtils",
+                values: [
+                  {
+                    name: "sudo_set_max_allowed_uids",
+                    values: { netuid: [7], max_allowed_uids: 256 },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        {
+          index: 2,
+          call: "set_key",
+          args: [
+            {
+              name: "new",
+              type: "MultiAddress",
+              value: { name: "Id", values: [account(20)] },
+            },
+          ],
+        },
+      ],
+      [
+        {
+          index: 0,
+          kind: "EvmKeyAssociated",
+          args: {
+            netuid: [5],
+            hotkey: account(10),
+            evm_key: [bytes(0xab, 20)],
+            block_associated: 123,
+          },
+        },
+        {
+          index: 1,
+          kind: "SubnetLeaseCreated",
+          args: {
+            beneficiary: account(11),
+            lease_id: 3,
+            netuid: [7],
+            end_block: { name: "Some", values: [1000] },
+          },
+        },
+        {
+          index: 2,
+          kind: "Contributed",
+          args: {
+            crowdloan_id: 4,
+            contributor: account(12),
+            amount: 1_000_000_000,
+          },
+        },
+        {
+          index: 3,
+          kind: "OrderExecuted",
+          args: {
+            order_id: [bytes(0x33)],
+            signer: account(13),
+            netuid: [2],
+            order_type: { name: "LimitBuy", values: [] },
+            amount_in: 5,
+            amount_out: 6,
+          },
+        },
+        {
+          index: 4,
+          kind: "GammaMinted",
+          args: {
+            netuid: [3],
+            coldkey: account(14),
+            hotkey: account(15),
+            daily_spend_cap: { name: "None", values: [] },
+            tao: [1],
+            alpha: [2],
+            value: [3],
+            gamma: ["18446744073709551615"],
+          },
+        },
+        {
+          index: 5,
+          kind: "LiquidityModified",
+          args: {
+            coldkey: account(16),
+            hotkey: account(17),
+            netuid: [1],
+            position_id: [99],
+            liquidity: -5,
+            tao: -1,
+            alpha: 2,
+          },
+        },
+        {
+          index: 6,
+          kind: "ColdkeySwapped",
+          args: { old_coldkey: account(18), new_coldkey: account(19) },
+        },
+        {
+          index: 7,
+          kind: "Sudid",
+          extrinsic: 1,
+          args: {
+            sudo_result: {
+              name: "Err",
+              values: [{ name: "BadOrigin", values: [] }],
+            },
+          },
+        },
+        {
+          index: 8,
+          kind: "Sudid",
+          extrinsic: 2,
+          args: { sudo_result: { name: "Ok", values: [[]] } },
+        },
+      ],
+    );
+
+  const relations = async () =>
+    (
+      await db.query<Record<string, unknown>>(
+        `SELECT block_number::int AS block, event_index AS idx, family,
+           encode(account, 'hex') AS account, encode(counterparty, 'hex') AS counterparty, netuid,
+           encode(item_hash, 'hex') AS item_hash, item_id::text, amount::text, detail
+         FROM state.relation_events ORDER BY block_number, event_index`,
+      )
+    ).rows;
+
+  beforeEach(async () => {
+    db = new PGlite();
+    for (const name of [
+      "0057_chain_core.sql",
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0064_chain_core_extrinsic_keys.sql",
+    ])
+      await db.exec(migration(name));
+    await db.exec(`
+      INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
+      VALUES (decode(repeat('01', 32), 'hex'), '5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM', 'finney', 0)`);
+    kind.clear();
+    call.clear();
+    for (const [pallet, name] of KINDS) {
+      const { rows } = await db.query<{ kind: number }>(
+        "INSERT INTO chain.event_kinds (pallet, name) VALUES ($1, $2) RETURNING kind",
+        [pallet, name],
+      );
+      kind.set(name, rows[0]!.kind);
+    }
+    for (const [pallet, name] of CALLS) {
+      const { rows } = await db.query<{ call: number }>(
+        "INSERT INTO chain.calls (pallet, name) VALUES ($1, $2) RETURNING call",
+        [pallet, name],
+      );
+      call.set(name, rows[0]!.call);
+    }
+  });
+
+  test("decodes every family's keys from the shapes the chain core holds", async () => {
+    await db.exec(migration("0076_state_relations.sql"));
+    await block100();
+    await block101();
+    const rows = await relations();
+    assert.deepEqual(
+      rows.map((r) => [r.block, r.idx, r.family]),
+      [
+        [100, 0, "identity"],
+        [100, 1, "proxy"],
+        [100, 2, "multisig"],
+        [101, 0, "evm"],
+        [101, 1, "lease"],
+        [101, 2, "crowdloan"],
+        [101, 3, "limit_order"],
+        [101, 4, "gamma"],
+        [101, 5, "liquidity"],
+        [101, 6, "key_swap"],
+      ],
+      "every relation event, and nothing else (no transfer, no Sudid)",
+    );
+    const at = (block: number, idx: number) =>
+      rows.find((r) => r.block === block && r.idx === idx)!;
+    assert.deepEqual(at(100, 0), {
+      block: 100,
+      idx: 0,
+      family: "identity",
+      account: hex(3),
+      counterparty: null,
+      netuid: null,
+      item_hash: null,
+      item_id: null,
+      amount: null,
+      detail: {
+        identity: {
+          name: "Alice",
+          url: "https://alice.example",
+          github_repo: "",
+          image: "",
+          discord: "alice#1",
+          description: "validator",
+          // 0xff 0xfe is not UTF-8: unknown, never mojibake.
+          additional: null,
+        },
+      },
+    });
+    assert.equal(at(100, 1).account, hex(1));
+    assert.equal(at(100, 1).counterparty, hex(2));
+    assert.deepEqual(at(100, 2), {
+      block: 100,
+      idx: 2,
+      family: "multisig",
+      account: hex(5),
+      counterparty: hex(4),
+      netuid: null,
+      item_hash: hex(7),
+      item_id: null,
+      amount: null,
+      detail: {
+        multisig: [{ threshold: 2, other_signatories: [hex(6), hex(8)] }],
+      },
+    });
+    assert.deepEqual(
+      [at(101, 0).account, at(101, 0).netuid, at(101, 0).item_hash],
+      [hex(10), 5, hex(0xab, 20)],
+    );
+    assert.deepEqual(
+      [at(101, 1).account, at(101, 1).netuid, at(101, 1).item_id],
+      [hex(11), 7, "3"],
+    );
+    assert.deepEqual(
+      [at(101, 2).account, at(101, 2).item_id, at(101, 2).amount],
+      [hex(12), "4", "1000000000"],
+    );
+    assert.deepEqual(
+      [
+        at(101, 3).account,
+        at(101, 3).netuid,
+        at(101, 3).item_hash,
+        at(101, 3).amount,
+      ],
+      [hex(13), 2, hex(0x33), "5"],
+    );
+    assert.deepEqual(
+      [
+        at(101, 4).account,
+        at(101, 4).counterparty,
+        at(101, 4).netuid,
+        at(101, 4).amount,
+      ],
+      [hex(14), hex(15), 3, "18446744073709551615"],
+    );
+    assert.deepEqual(
+      [
+        at(101, 5).account,
+        at(101, 5).netuid,
+        at(101, 5).item_id,
+        at(101, 5).amount,
+      ],
+      [hex(16), 1, "99", "-5"],
+    );
+    assert.deepEqual(
+      [at(101, 6).account, at(101, 6).counterparty],
+      [hex(18), hex(19)],
+    );
+
+    const admin = await db.query<Record<string, unknown>>(
+      `SELECT block_number::int AS block, extrinsic_index AS idx, signer::int, via, pallet, call, netuid,
+         success, args FROM state.admin_actions ORDER BY 1, 2`,
+    );
+    assert.deepEqual(admin.rows, [
+      {
+        block: 101,
+        idx: 0,
+        signer: 1,
+        via: null,
+        pallet: "AdminUtils",
+        call: "sudo_set_tempo",
+        netuid: 12,
+        success: true,
+        args: { netuid: 12, tempo: 360 },
+      },
+      {
+        block: 101,
+        idx: 1,
+        signer: 1,
+        via: "Sudo.sudo",
+        pallet: "AdminUtils",
+        call: "sudo_set_max_allowed_uids",
+        netuid: 7,
+        // The extrinsic succeeded; the call it dispatched did not.
+        success: false,
+        args: { netuid: [7], max_allowed_uids: 256 },
+      },
+      {
+        block: 101,
+        idx: 2,
+        signer: 1,
+        via: null,
+        pallet: "Sudo",
+        call: "set_key",
+        netuid: null,
+        success: true,
+        args: { new: { name: "Id", values: [account(20)] } },
+      },
+    ]);
+  });
+
+  test("fills the rows held before it, a slice per insert, and derives a re-sent row once", async () => {
+    await block100();
+    await db.exec(migration("0076_state_relations.sql"));
+    const fill = await db.query(
+      "SELECT network_id, first_block::int, last_block::int, pending_through::int FROM state.relation_fill",
+    );
+    assert.deepEqual(fill.rows, [
+      {
+        network_id: "finney",
+        first_block: 100,
+        last_block: 100,
+        pending_through: 100,
+      },
+    ]);
+    assert.equal(
+      (await relations()).length,
+      0,
+      "the file itself derives nothing",
+    );
+    await block101();
+    assert.equal((await relations()).length, 10);
+    assert.deepEqual(
+      (await db.query("SELECT pending_through::int FROM state.relation_fill"))
+        .rows,
+      [{ pending_through: 99 }],
+    );
+    // The producer re-sending a block it already sent changes nothing.
+    await db.query(
+      "DELETE FROM chain.events WHERE block_number = 101 AND event_index = 6",
+    );
+    await block101();
+    assert.equal((await relations()).length, 10);
+    // A testnet block is its own network's.
+    await block(
+      100,
+      [],
+      [
+        {
+          index: 0,
+          kind: "ProxyAdded",
+          args: {
+            delegator: account(1),
+            delegatee: account(2),
+            proxy_type: { name: "Any", values: [] },
+            delay: 5,
+          },
+        },
+      ],
+      "testnet",
+    );
+    const testnet = await db.query(
+      "SELECT count(*)::int AS n FROM state.relation_events WHERE network_id = 'testnet'",
+    );
+    assert.deepEqual(testnet.rows, [{ n: 1 }]);
+  });
+
+  test("a derivation that fails never fails the chain core's insert, and is retried", async () => {
+    await db.exec(migration("0076_state_relations.sql"));
+    await db.exec(`
+      ALTER FUNCTION state.scale_int(jsonb) RENAME TO scale_int_held;
+      CREATE FUNCTION state.scale_int(v jsonb) RETURNS numeric LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'decoder broken'; END $$;`);
+    await block101();
+    assert.equal(
+      (
+        await db.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM chain.events WHERE block_number = 101",
+        )
+      ).rows[0]!.n,
+      9,
+      "the chain core keeps every event",
+    );
+    assert.equal((await relations()).length, 0);
+    const misses = await db.query(
+      "SELECT network_id, first_block::int, last_block::int, error, attempts FROM state.relation_misses",
+    );
+    assert.deepEqual(misses.rows, [
+      {
+        network_id: "finney",
+        first_block: 101,
+        last_block: 101,
+        error: "decoder broken",
+        attempts: 1,
+      },
+    ]);
+    await db.exec(`
+      DROP FUNCTION state.scale_int(jsonb);
+      ALTER FUNCTION state.scale_int_held(jsonb) RENAME TO scale_int;
+      UPDATE state.relation_misses SET retry_at = now() - interval '1 second';`);
+    await block100();
+    assert.equal(
+      (await relations()).length,
+      10,
+      "the miss derived on a later insert",
+    );
+    assert.equal(
+      (
+        await db.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM state.relation_misses",
+        )
+      ).rows[0]!.n,
+      0,
+    );
+  });
+});

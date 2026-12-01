@@ -84,6 +84,8 @@ import {
   CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
   EMISSION_PIPELINE_LIMIT_MAX,
   FEED_LIMIT_MAX,
+  RELATIONS_PAGE_DEFAULT,
+  RELATIONS_PAGE_MAX,
 } from "./route-limits.ts";
 import { EMISSION_PIPELINE_SORT_FIELDS } from "./emission-pipeline-surface.ts";
 import {
@@ -1614,6 +1616,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "admin-actions",
+    "/metagraph/admin-actions.json",
+    "The chain's admin actions — every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, each with its signer, the Sudo call it came through, its subnet, whether it took effect and its decoded arguments — newest first and keyset-paged, optionally for one subnet, served live from the state store at /api/v1/admin-actions (no static file). With no store bound, coverage and action_count are null and there are no rows: an empty list is never served as a chain with no admin actions.",
+    "AdminActionsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "validator-basket",
     "/metagraph/validators/{hotkey}/basket.json",
     "One validator's Root basket fund with its holdings and target allocations at the newest completed capture (#13163), served live from the Root basket capture store at /api/v1/validators/{hotkey}/basket (no static file). basket: null with a present capture is a measurement (the completed capture enumerates every fund and this hotkey holds none); a null capture is the decline.",
@@ -1947,6 +1956,13 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/accounts/{ss58}/multisigs.json",
     "Every multisig an account belongs to (#13166) — as the multisig account itself or as a signatory — each with its resolved signatory set, approval threshold and capture stamp, served live from the multisigs store at /api/v1/accounts/{ss58}/multisigs (no static file). Empty with a null multisig_count until the engine's multisig capture lands: an empty list is not a measured multisig-free account, so a zero count is never published.",
     "AccountMultisigsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "account-relations",
+    "/metagraph/accounts/{ss58}/relations.json",
+    "One account's relations over time — every identity it set, proxy added or removed, multisig operation, key swap, EVM key, liquidity position, limit order, subnet lease, crowdloan and gamma deposit naming it as the account or the counterparty, each the chain event that made it with its decoded arguments — newest first and keyset-paged, served live from the state store at /api/v1/accounts/{ss58}/relations (no static file). coverage names the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows: an empty list is never served as an account with no relations.",
+    "AccountRelationsArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -3748,6 +3764,17 @@ export const API_ROUTES = [
     [],
   ),
   route(
+    "admin-actions",
+    "GET",
+    "/api/v1/admin-actions",
+    "/metagraph/admin-actions.json",
+    `Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; ?netuid narrows to one subnet, and ?limit (default ${RELATIONS_PAGE_DEFAULT}, max ${RELATIONS_PAGE_MAX}) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and action_count are null and there are no rows.`,
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
     "validator-basket",
     "GET",
     "/api/v1/validators/{hotkey}/basket",
@@ -4305,6 +4332,17 @@ export const API_ROUTES = [
     "/api/v1/accounts/{ss58}/multisigs",
     "/metagraph/accounts/{ss58}/multisigs.json",
     "Fetch every multisig an account belongs to (#13166) — as the multisig account itself or as a signatory — each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Served live from the multisigs store; until the engine's Multisig call/event capture lands the state holds no rows and the response is the schema-stable decline — an empty multisigs array with multisig_count null, never 0, because an empty list is not a measured multisig-free account. Returns 400 on invalid ss58.",
+    "short",
+    ["accounts"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
+    "account-relations",
+    "GET",
+    "/api/v1/accounts/{ss58}/relations",
+    "/metagraph/accounts/{ss58}/relations.json",
+    `Fetch one account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty (role), with its decoded arguments — the identity the extrinsic set, and a multisig's signatories and threshold where their hash is the multisig account. Newest first; ?family narrows to one family, and ?limit (default ${RELATIONS_PAGE_DEFAULT}, max ${RELATIONS_PAGE_MAX}) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and event_count are null and there are no rows. Returns 400 on invalid ss58.`,
     "short",
     ["accounts"],
     [],
@@ -5895,6 +5933,11 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // the captures fill.
   "/api/v1/accounts/{ss58}/proxies",
   "/api/v1/accounts/{ss58}/multisigs",
+  // ADR 0029 phase 5: the relation reads pin network 'finney' by
+  // construction (src/pg-relations.ts); a testnet twin would serve mainnet's
+  // relations.
+  "/api/v1/accounts/{ss58}/relations",
+  "/api/v1/admin-actions",
   // #13163: the basket routes serve the newest completed FINNEY capture by
   // construction (the loader pins network='finney'); a testnet twin would
   // advertise captures the lane does not take for it.
@@ -6840,6 +6883,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",
   "account-proxies": "Fetch one account's proxy delegations",
   "account-multisigs": "List every multisig an account belongs to",
+  "account-relations": "List one account's relations over time",
+  "admin-actions": "List the chain's admin actions",
   "chain-baskets": "Fetch every validator's Root basket fund",
   "validator-basket": "Fetch one validator's Root basket detail",
   "subnet-health": "Fetch probe-derived health for one subnet",

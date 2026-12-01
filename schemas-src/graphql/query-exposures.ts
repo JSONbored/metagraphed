@@ -1633,6 +1633,20 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Every multisig an account belongs to (#13166) -- as the multisig account itself or as a signatory -- each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Until the engine's Multisig call/event capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty multisigs array with multisig_count NULL, never 0, because an empty list is not a measured multisig-free account. Mirrors GET /api/v1/accounts/{ss58}/multisigs.",
   },
   {
+    field: "account_relations",
+    operation: "account-relations",
+    returns: "AccountRelations!",
+    description:
+      "One account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty, with its decoded arguments. Newest first; family narrows to one family, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows. Mirrors GET /api/v1/accounts/{ss58}/relations.",
+  },
+  {
+    field: "admin_actions",
+    operation: "admin-actions",
+    returns: "AdminActions!",
+    description:
+      "The chain's admin actions: every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, with its signer, the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; netuid narrows to one subnet, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and action_count are null and there are no rows. Mirrors GET /api/v1/admin-actions.",
+  },
+  {
     field: "account_children",
     operation: "account-children",
     returns: "AccountChildren",

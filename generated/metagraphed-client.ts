@@ -899,6 +899,9 @@ export const QUERY_PARAMETER_ENUMS = {
   "/api/v1/accounts/{ss58}/registrations": {
     "window": ["7d","30d","90d"],
   },
+  "/api/v1/accounts/{ss58}/relations": {
+    "family": ["identity","proxy","multisig","key_swap","evm","liquidity","limit_order","lease","crowdloan","gamma"],
+  },
   "/api/v1/accounts/{ss58}/serving": {
     "window": ["7d","30d","90d"],
   },

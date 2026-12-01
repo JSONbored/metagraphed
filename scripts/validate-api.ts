@@ -2015,6 +2015,36 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/relations",
+    (body) => {
+      // ADR 0029 phase 5: no relations store is bound in this harness, so the
+      // decline -- no coverage, no count and no rows, never an empty history
+      // that would say the account has no relations.
+      assert.equal(
+        body.data.account,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      assert.equal(body.data.family, null);
+      assert.equal(body.data.coverage, null);
+      assert.equal(body.data.limit, 50);
+      assert.equal(body.data.next_cursor, null);
+      assert.equal(body.data.event_count, null);
+      assert.deepEqual(body.data.events, []);
+    },
+  ],
+  [
+    "/api/v1/admin-actions",
+    (body) => {
+      // ADR 0029 phase 5: the same decline through the same unbound seam.
+      assert.equal(body.data.netuid, null);
+      assert.equal(body.data.coverage, null);
+      assert.equal(body.data.limit, 50);
+      assert.equal(body.data.next_cursor, null);
+      assert.equal(body.data.action_count, null);
+      assert.deepEqual(body.data.actions, []);
+    },
+  ],
+  [
     "/api/v1/chain/subnet-price-share-composition",
     (body) => {
       assert.equal(body.data.quality, "estimated_observed_price_set");

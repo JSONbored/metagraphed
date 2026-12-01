@@ -65,6 +65,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // #13164: the chain's Gamma deposits, computed live from the deposits
   // store, same reasoning.
   /^gamma\/deposits\.json$/,
+  // The chain's admin actions (ADR 0029 phase 5), computed live from the
+  // state store -- a baked copy would freeze a list every block extends.
+  /^admin-actions\.json$/,
   // MET-7365: every subnet's emission split, computed live from the state
   // store -- a baked copy would freeze a split the chain moves.
   /^chain\/emission-splits\.json$/,
@@ -309,6 +312,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // copy would freeze a state the engine has yet to fill.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/proxies\.json$/,
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/multisigs\.json$/,
+  // One account's relations over time (ADR 0029 phase 5), computed live from
+  // the state store, same reasoning.
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/relations\.json$/,
   // Live child-hotkey delegation graph (#6723): computed from RPC at request
   // time, never a static file.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/children\.json$/,

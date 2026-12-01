@@ -368,6 +368,12 @@ import {
   SubnetCommitmentsArtifactSchema,
 } from "./routes/subnet-commitments.ts";
 import {
+  AccountRelationEventSchema,
+  AccountRelationsArtifactSchema,
+  AdminActionSchema,
+  AdminActionsArtifactSchema,
+} from "./routes/account-relations.ts";
+import {
   SubnetSwapStateSchema,
   SubnetSwapArtifactSchema,
 } from "./routes/subnet-swap.ts";
@@ -988,6 +994,10 @@ register(CommitmentStateSchema, "CommitmentState");
 register(SubnetCommitmentEntrySchema, "SubnetCommitmentEntry");
 register(SubnetCommitmentsArtifactSchema, "SubnetCommitmentsArtifact");
 register(HotkeyCommitmentArtifactSchema, "HotkeyCommitmentArtifact");
+register(AccountRelationEventSchema, "AccountRelationEvent");
+register(AccountRelationsArtifactSchema, "AccountRelationsArtifact");
+register(AdminActionSchema, "AdminAction");
+register(AdminActionsArtifactSchema, "AdminActionsArtifact");
 register(SubnetSwapStateSchema, "SubnetSwapState");
 register(SubnetSwapArtifactSchema, "SubnetSwapArtifact");
 register(SubnetAlphaAssetsStateSchema, "SubnetAlphaAssetsState");

@@ -26881,3 +26881,157 @@ describe("graphql — account_proxies / account_multisigs (#13166)", () => {
     }
   });
 });
+
+// The relation fields (ADR 0029 phase 5): same loaders and builders as the
+// REST routes and the MCP tools, so the decline and the served rows match
+// exactly, and the filters are the routes' own, parsed at dispatch.
+describe("graphql — account_relations / admin_actions (ADR 0029 phase 5)", () => {
+  const ALICE = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+  const ALICE_KEY =
+    "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d";
+  const RELATIONS = `{ account_relations(ss58: "${ALICE}", family: "proxy", cursor: "9626670.0", limit: 500) {
+      schema_version account family limit next_cursor event_count
+      coverage { complete_from complete_through derived }
+      events { block_number event_index family role account args identity { name } multisig { threshold } }
+    } }`;
+  const ACTIONS = `{ admin_actions(netuid: 19) {
+      netuid limit next_cursor action_count
+      coverage { complete_from derived }
+      actions { block_number extrinsic_index signer via call netuid success args }
+    } }`;
+  const coverage = {
+    complete_from: "9626600",
+    complete_through: "9626700",
+    derived: false,
+  };
+  const asked: unknown[] = [];
+  const env = {
+    RELATIONS_STORE: {
+      coverage: async () => coverage,
+      account: async (publicKey: string, options: unknown) => {
+        asked.push([publicKey, options]);
+        return {
+          coverage,
+          rows: [
+            {
+              block_number: "9626662",
+              event_index: 5,
+              extrinsic_index: 3,
+              pallet: "Proxy",
+              method: "ProxyAdded",
+              family: "proxy",
+              account: ALICE_KEY,
+              counterparty: null,
+              netuid: null,
+              item_hash: null,
+              item_id: null,
+              amount: null,
+              args: { delay: 0 },
+              detail: null,
+              produced_at_ms: "1796124096000",
+            },
+          ],
+        };
+      },
+      adminActions: async (options: unknown) => {
+        asked.push(options);
+        return {
+          coverage,
+          rows: [
+            {
+              block_number: "9626669",
+              extrinsic_index: 21,
+              signer: ALICE,
+              via: "sudo",
+              pallet: "AdminUtils",
+              call: "sudo_set_tempo",
+              netuid: 19,
+              success: true,
+              args: { netuid: 19, tempo: 99 },
+              produced_at_ms: "1796124096000",
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  test("no bound store resolves to the schema-stable decline, never null", async () => {
+    const relations = await gql(RELATIONS);
+    assert.equal(relations.body.errors, undefined);
+    const data = (relations.body.data as Row).account_relations as Row;
+    assert.deepEqual(
+      [data.coverage, data.event_count, data.events, data.limit],
+      [null, null, [], 200],
+    );
+    const actions = await gql(ACTIONS);
+    assert.equal(actions.body.errors, undefined);
+    const card = (actions.body.data as Row).admin_actions as Row;
+    assert.deepEqual(
+      [card.netuid, card.coverage, card.action_count, card.actions],
+      [19, null, null, []],
+    );
+  });
+
+  test("a bound store serves both, the page held to the route's bound", async () => {
+    asked.length = 0;
+    const relations = await gql(RELATIONS, env);
+    assert.equal(relations.body.errors, undefined);
+    const data = (relations.body.data as Row).account_relations as Row;
+    assert.deepEqual(asked, [
+      [
+        ALICE_KEY,
+        { family: "proxy", before: { block: 9626670, index: 0 }, limit: 200 },
+      ],
+    ]);
+    assert.deepEqual(data.coverage, {
+      complete_from: 9626600,
+      complete_through: 9626700,
+      derived: false,
+    });
+    assert.deepEqual(data.events, [
+      {
+        block_number: 9626662,
+        event_index: 5,
+        family: "proxy",
+        role: "account",
+        account: ALICE,
+        args: { delay: 0 },
+        identity: null,
+        multisig: null,
+      },
+    ]);
+    const actions = await gql(ACTIONS, env);
+    assert.equal(actions.body.errors, undefined);
+    const card = (actions.body.data as Row).admin_actions as Row;
+    assert.deepEqual(asked[1], { netuid: 19, before: null, limit: 50 });
+    assert.deepEqual((card.actions as Row[])[0], {
+      block_number: 9626669,
+      extrinsic_index: 21,
+      signer: ALICE,
+      via: "sudo",
+      call: "sudo_set_tempo",
+      netuid: 19,
+      success: true,
+      args: { netuid: 19, tempo: 99 },
+    });
+  });
+
+  test("a mistyped address, family, cursor or subnet is BAD_USER_INPUT", async () => {
+    asked.length = 0;
+    for (const query of [
+      `{ account_relations(ss58: "${ALICE.slice(0, -1)}Z") { account } }`,
+      `{ account_relations(ss58: "${ALICE}", family: "transfer") { account } }`,
+      `{ account_relations(ss58: "${ALICE}", cursor: "9626662") { account } }`,
+      `{ admin_actions(cursor: "1234567890123456.0") { netuid } }`,
+      "{ admin_actions(netuid: 65536) { netuid } }",
+    ]) {
+      const { body } = await gql(query, env);
+      const errors = (body.errors ?? []) as Array<{
+        extensions?: { code?: string };
+      }>;
+      assert.equal(errors[0]?.extensions?.code, "BAD_USER_INPUT", query);
+    }
+    assert.deepEqual(asked, []);
+  });
+});

@@ -1279,6 +1279,85 @@
           "schema_version": 1
         }
       },
+      "AccountRelationsArtifactResponse": {
+        "value": {
+          "data": {
+            "account": "example",
+            "coverage": {
+              "complete_from": 1,
+              "complete_through": 1,
+              "derived": false
+            },
+            "event_count": 1,
+            "events": [
+              {
+                "account": "example",
+                "amount": "example",
+                "args": null,
+                "block_number": 5000000,
+                "counterparty": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy",
+                "event_index": 1,
+                "extrinsic_index": 1,
+                "family": "identity",
+                "identity": {
+                  "additional": "example",
+                  "description": "Example description.",
+                  "discord": "example",
+                  "github_repo": "example",
+                  "image": "example",
+                  "name": "Example Subnet",
+                  "url": "https://api.metagraph.sh/example"
+                },
+                "item": "example",
+                "method": "GET",
+                "multisig": {
+                  "signatories": [
+                    "example"
+                  ],
+                  "threshold": 1
+                },
+                "netuid": 7,
+                "observed_at": "2026-06-01T00:00:00.000Z",
+                "pallet": "example",
+                "role": "account"
+              }
+            ],
+            "family": "identity",
+            "limit": 1,
+            "next_cursor": "example",
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountRootClaimArtifactResponse": {
         "value": {
           "data": {
@@ -1852,6 +1931,65 @@
               "status": "ok"
             },
             "subnet": "example"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "AdminActionsArtifactResponse": {
+        "value": {
+          "data": {
+            "action_count": 1,
+            "actions": [
+              {
+                "args": null,
+                "block_number": 5000000,
+                "call": "example",
+                "extrinsic_index": 1,
+                "netuid": 7,
+                "observed_at": "2026-06-01T00:00:00.000Z",
+                "pallet": "example",
+                "signer": "example",
+                "success": false,
+                "via": "example"
+              }
+            ],
+            "coverage": {
+              "complete_from": 1,
+              "complete_through": 1,
+              "derived": false
+            },
+            "limit": 1,
+            "netuid": 7,
+            "next_cursor": "example",
+            "schema_version": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -19519,6 +19657,351 @@
         ],
         "type": "object"
       },
+      "AccountRelationEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "description": "The event's amount in the chain's own units (rao, alpha or gamma units), as decimal text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "args": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event's arguments, decoded; null where the chain core holds none."
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counterparty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_index": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extrinsic_index": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "family": {
+            "enum": [
+              "identity",
+              "proxy",
+              "multisig",
+              "key_swap",
+              "evm",
+              "liquidity",
+              "limit_order",
+              "lease",
+              "crowdloan",
+              "gamma"
+            ],
+            "type": "string"
+          },
+          "identity": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "additional": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "discord": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "github_repo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "image": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "github_repo",
+                  "image",
+                  "discord",
+                  "description",
+                  "additional"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set."
+          },
+          "item": {
+            "description": "What the event is about: an order id, call hash or EVM key as 0x hex, or a lease, crowdloan or liquidity position id as decimal text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "multisig": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "signatories": {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "threshold": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "threshold",
+                  "signatories"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a multisig event, the multisig's signatories (SS58, sorted by public key) and threshold, as the extrinsic named them and only where their Blake2 hash is the multisig account. Null otherwise."
+          },
+          "netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "description": "The block's own time, as an ISO timestamp.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pallet": {
+            "type": "string"
+          },
+          "role": {
+            "description": "Whether the queried account is the event's account (the delegator, multisig, swapped key, owner or contributor) or its counterparty (the delegate, approving signatory, new key, hotkey or service).",
+            "enum": [
+              "account",
+              "counterparty"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "block_number",
+          "event_index",
+          "extrinsic_index",
+          "observed_at",
+          "family",
+          "pallet",
+          "method",
+          "role",
+          "account",
+          "counterparty",
+          "netuid",
+          "item",
+          "amount",
+          "args",
+          "identity",
+          "multisig"
+        ],
+        "type": "object"
+      },
+      "AccountRelationsArtifact": {
+        "additionalProperties": false,
+        "description": "An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans and gamma deposits, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations.",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "complete_from": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "complete_through": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "derived": {
+                    "description": "True once every event the chain core holds over the range is derived. While false, events below the range's newest blocks may still be missing from the answer.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "complete_from",
+                  "complete_through",
+                  "derived"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all."
+          },
+          "event_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Events on this page. Null when no store is bound."
+          },
+          "events": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AccountRelationEvent"
+            },
+            "type": "array"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "enum": [
+                  "identity",
+                  "proxy",
+                  "multisig",
+                  "key_swap",
+                  "evm",
+                  "liquidity",
+                  "limit_order",
+                  "lease",
+                  "crowdloan",
+                  "gamma"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "account",
+          "family",
+          "coverage",
+          "limit",
+          "next_cursor",
+          "event_count",
+          "events"
+        ],
+        "type": "object"
+      },
       "AccountRootClaimArtifact": {
         "additionalProperties": false,
         "description": "Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim.",
@@ -21143,6 +21626,192 @@
           "subnet",
           "slug",
           "extensions"
+        ],
+        "type": "object"
+      },
+      "AdminAction": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The call's arguments, decoded; null where the chain core holds none."
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call": {
+            "type": "string"
+          },
+          "extrinsic_index": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pallet": {
+            "type": "string"
+          },
+          "signer": {
+            "description": "The key that signed: the sudo key, or a subnet's owner.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "success": {
+            "description": "Whether the call took effect: for a call made through Sudo, the dispatched call's own result.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "via": {
+            "description": "The Sudo call that dispatched this call, or null for a call made directly.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "block_number",
+          "extrinsic_index",
+          "observed_at",
+          "signer",
+          "via",
+          "pallet",
+          "call",
+          "netuid",
+          "success",
+          "args"
+        ],
+        "type": "object"
+      },
+      "AdminActionsArtifact": {
+        "additionalProperties": false,
+        "description": "Every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, optionally for one subnet. Mirrors GET /api/v1/admin-actions.",
+        "properties": {
+          "action_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actions": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AdminAction"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "complete_from": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "complete_through": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "derived": {
+                    "description": "True once every event the chain core holds over the range is derived. While false, events below the range's newest blocks may still be missing from the answer.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "complete_from",
+                  "complete_through",
+                  "derived"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all."
+          },
+          "limit": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "netuid": {
+            "anyOf": [
+              {
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "coverage",
+          "limit",
+          "next_cursor",
+          "action_count",
+          "actions"
         ],
         "type": "object"
       },
@@ -77571,6 +78240,159 @@
         ]
       }
     },
+    "/api/v1/accounts/{ss58}/relations": {
+      "get": {
+        "description": "Fetch one account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty (role), with its decoded arguments — the identity the extrinsic set, and a multisig's signatories and threshold where their hash is the multisig account. Newest first; ?family narrows to one family, and ?limit (default 50, max 200) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and event_count are null and there are no rows. Returns 400 on invalid ss58.",
+        "operationId": "accountRelations",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict the relations to one family. Omit for every family.",
+            "in": "query",
+            "name": "family",
+            "required": false,
+            "schema": {
+              "enum": [
+                "identity",
+                "proxy",
+                "multisig",
+                "key_swap",
+                "evm",
+                "liquidity",
+                "limit_order",
+                "lease",
+                "crowdloan",
+                "gamma"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,15}\\.\\d{1,9}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountRelationsArtifactResponse": {
+                    "$ref": "#/components/examples/AccountRelationsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AccountRelationsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List one account's relations over time",
+        "tags": [
+          "accounts"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/accounts/{ss58}/root-claim": {
       "get": {
         "description": "Read one account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility — only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor — claims flow through Basket* events since Root Reborn (v441), and basket STATE (shares, NAV, holdings) lives on the REST surfaces /api/v1/chain/baskets and /api/v1/validators/{hotkey}/basket. Returns 400 on invalid ss58. Read-only; never submits a claim.",
@@ -79100,6 +79922,140 @@
         },
         "tags": [
           "adapters"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/admin-actions": {
+      "get": {
+        "description": "Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; ?netuid narrows to one subnet, and ?limit (default 50, max 200) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and action_count are null and there are no rows.",
+        "operationId": "adminActions",
+        "parameters": [
+          {
+            "description": "Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's.",
+            "in": "query",
+            "name": "netuid",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,15}\\.\\d{1,9}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-serving-bound": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AdminActionsArtifactResponse": {
+                    "$ref": "#/components/examples/AdminActionsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AdminActionsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List the chain's admin actions",
+        "tags": [
+          "chain",
+          "analytics"
         ],
         "x-metagraphed-mainnet-only": true,
         "x-metagraphed-networks": [

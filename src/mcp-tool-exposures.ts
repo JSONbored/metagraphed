@@ -261,6 +261,12 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_account_multisigs: {
     operation: "account-multisigs",
   },
+  get_account_relations: {
+    operation: "account-relations",
+  },
+  get_admin_actions: {
+    operation: "admin-actions",
+  },
   get_validator_baskets: {
     operation: "chain-baskets",
   },

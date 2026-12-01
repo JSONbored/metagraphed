@@ -158,6 +158,12 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // enforces.
   "/api/v1/accounts/{ss58}/proxies",
   "/api/v1/accounts/{ss58}/multisigs",
+  // ADR 0029 phase 5 publishes an account's relations over time and the
+  // chain's admin actions, derived from the chain core; no UI consumes them
+  // yet. Remove the entries when a real consumer lands, which the
+  // stale-entry check enforces.
+  "/api/v1/accounts/{ss58}/relations",
+  "/api/v1/admin-actions",
   // Exposed when routePattern stopped matching a route inside a longer path:
   // each was only ever the prefix of another route the UI renders.
   "/api/v1/search",

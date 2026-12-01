@@ -103,6 +103,21 @@ export const QUERY_ENUMS = {
     "operational",
     "adapter-backed",
   ],
+  // The relation families an account's relations narrow to (ADR 0029 phase
+  // 5), in migration 0076's own spelling; schemas-src/routes/
+  // account-relations.ts publishes them as RELATION_FAMILY_VALUES.
+  relationFamily: [
+    "identity",
+    "proxy",
+    "multisig",
+    "key_swap",
+    "evm",
+    "liquidity",
+    "limit_order",
+    "lease",
+    "crowdloan",
+    "gamma",
+  ],
   subnetStatus: ["active", "inactive"],
   subnetType: ["root", "application"],
   endpointLayer: [

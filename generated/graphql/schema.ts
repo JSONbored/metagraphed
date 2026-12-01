@@ -1106,6 +1106,16 @@ type Query {
   account_multisigs(ss58: String!): AccountMultisigs!
 
   """
+  One account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty, with its decoded arguments. Newest first; family narrows to one family, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows. Mirrors GET /api/v1/accounts/{ss58}/relations.
+  """
+  account_relations(ss58: String!, family: String, cursor: String, limit: Int): AccountRelations!
+
+  """
+  The chain's admin actions: every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, with its signer, the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; netuid narrows to one subnet, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and action_count are null and there are no rows. Mirrors GET /api/v1/admin-actions.
+  """
+  admin_actions(netuid: Int, cursor: String, limit: Int): AdminActions!
+
+  """
   Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children.
   """
   account_children(ss58: String!, network: Network): AccountChildren
@@ -10341,6 +10351,148 @@ type AccountMultisig {
   """
   role: String!
   captured_at: String
+}
+
+"""
+An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans and gamma deposits, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations.
+"""
+type AccountRelations {
+  schema_version: Int!
+  account: String!
+  family: String
+
+  """
+  The block range the chain core holds every event of. The answer is complete over it once \`derived\` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all.
+  """
+  coverage: RelationCoverage
+  limit: Int!
+
+  """
+  Pass as \`cursor\` for the next, older page (\`<block>.<index>\`). Null on the last page.
+  """
+  next_cursor: String
+
+  """Events on this page. Null when no store is bound."""
+  event_count: Int
+
+  """Newest first."""
+  events: [AccountRelationEvent!]!
+}
+
+type RelationCoverage {
+  complete_from: Int!
+  complete_through: Int!
+
+  """
+  True once every event the chain core holds over the range is derived. While false, events below the range's newest blocks may still be missing from the answer.
+  """
+  derived: Boolean!
+}
+
+type AccountRelationEvent {
+  block_number: Int
+  event_index: Int!
+  extrinsic_index: Int
+
+  """The block's own time, as an ISO timestamp."""
+  observed_at: String
+  family: String!
+  pallet: String!
+  method: String!
+
+  """
+  Whether the queried account is the event's account (the delegator, multisig, swapped key, owner or contributor) or its counterparty (the delegate, approving signatory, new key, hotkey or service).
+  """
+  role: String!
+  account: String
+  counterparty: String
+  netuid: Int
+
+  """
+  What the event is about: an order id, call hash or EVM key as 0x hex, or a lease, crowdloan or liquidity position id as decimal text.
+  """
+  item: String
+
+  """
+  The event's amount in the chain's own units (rao, alpha or gamma units), as decimal text.
+  """
+  amount: String
+
+  """The event's arguments, decoded; null where the chain core holds none."""
+  args: JSON
+
+  """
+  For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set.
+  """
+  identity: AccountRelationIdentity
+
+  """
+  For a multisig event, the multisig's signatories (SS58, sorted by public key) and threshold, as the extrinsic named them and only where their Blake2 hash is the multisig account. Null otherwise.
+  """
+  multisig: AccountRelationMultisig
+}
+
+type AccountRelationIdentity {
+  name: String
+  url: String
+  github_repo: String
+  image: String
+  discord: String
+  description: String
+  additional: String
+}
+
+type AccountRelationMultisig {
+  threshold: Int!
+  signatories: [String]!
+}
+
+"""
+Every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, optionally for one subnet. Mirrors GET /api/v1/admin-actions.
+"""
+type AdminActions {
+  schema_version: Int!
+  netuid: Int
+
+  """
+  The block range the chain core holds every event of. The answer is complete over it once \`derived\` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all.
+  """
+  coverage: RelationCoverage
+  limit: Int!
+
+  """
+  Pass as \`cursor\` for the next, older page (\`<block>.<index>\`). Null on the last page.
+  """
+  next_cursor: String
+  action_count: Int
+
+  """Newest first."""
+  actions: [AdminAction!]!
+}
+
+type AdminAction {
+  block_number: Int
+  extrinsic_index: Int!
+  observed_at: String
+
+  """The key that signed: the sudo key, or a subnet's owner."""
+  signer: String
+
+  """
+  The Sudo call that dispatched this call, or null for a call made directly.
+  """
+  via: String
+  pallet: String!
+  call: String!
+  netuid: Int
+
+  """
+  Whether the call took effect: for a call made through Sudo, the dispatched call's own result.
+  """
+  success: Boolean
+
+  """The call's arguments, decoded; null where the chain core holds none."""
+  args: JSON
 }
 
 """

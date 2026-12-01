@@ -1181,6 +1181,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "The chain's admin actions — every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, each with its signer, the Sudo call it came through, its subnet, whether it took effect and its decoded arguments — newest first and keyset-paged, optionally for one subnet, served live from the state store at /api/v1/admin-actions (no static file). With no store bound, coverage and action_count are null and there are no rows: an empty list is never served as a chain with no admin actions.",
+      "id": "admin-actions",
+      "path": "/metagraph/admin-actions.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AdminActionsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "One validator's Root basket fund with its holdings and target allocations at the newest completed capture (#13163), served live from the Root basket capture store at /api/v1/validators/{hotkey}/basket (no static file). basket: null with a present capture is a measurement (the completed capture enumerates every fund and this hotkey holds none); a null capture is the decline.",
       "id": "validator-basket",
       "path": "/metagraph/validators/{hotkey}/basket.json",
@@ -1703,6 +1714,17 @@
       "path": "/metagraph/accounts/{ss58}/multisigs.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/AccountMultisigsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One account's relations over time — every identity it set, proxy added or removed, multisig operation, key swap, EVM key, liquidity position, limit order, subnet lease, crowdloan and gamma deposit naming it as the account or the counterparty, each the chain event that made it with its decoded arguments — newest first and keyset-paged, served live from the state store at /api/v1/accounts/{ss58}/relations (no static file). coverage names the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows: an empty list is never served as an account with no relations.",
+      "id": "account-relations",
+      "path": "/metagraph/accounts/{ss58}/relations.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountRelationsArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -3310,7 +3332,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 195,
+    "mainnet_only_route_count": 197,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

@@ -516,6 +516,17 @@ describe("data-api's bundle boundary", () => {
     // whose PostgreSQL stores stay outside the graph, and the index tick's
     // typed write beside its app row in workers/data-api.ts (+550). Same
     // margin.
+    // The relations (ADR 0029 phase 5, migration 0076): +10,306 bytes over
+    // main's 5,290,656, for 5,300,962 -- the relation, identity, EVM and
+    // storage snapshot schemas in schemas-src/state-snapshot.ts, and the two
+    // routes' declarations (route and artifact entries, mainnet-only listing
+    // and summaries in src/contracts.ts, query schemas in
+    // schemas-src/route-queries.ts, the cursor builder in
+    // schemas-src/query-params.ts, path patterns in workers/config.ts, page
+    // bounds in src/route-limits.ts, the family vocabulary in
+    // schemas-src/query-enums.ts, computed-tier patterns in
+    // src/artifact-storage.ts). The artifact schemas, the store, its reads and
+    // the builders stay out of the graph. Inside the bound, which stays.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);

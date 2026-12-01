@@ -546,6 +546,28 @@ export type BlockEventCursor = z.infer<
 >;
 
 /**
+ * The relation routes' keyset cursor, `<block>.<index>` (ADR 0029 phase 5).
+ *
+ * Its own builder rather than `blockEventCursorSchema()`, because its parts
+ * are bounded: `parseRelationsCursor` in src/account-relations.ts reads at
+ * most 15 block digits and 9 index digits, and a value it would refuse must
+ * be refused by the published pattern too, or the contract advertises a
+ * cursor the route answers 400. tests/account-relations-routes.test.ts holds
+ * the two to the same verdicts.
+ */
+export const RELATIONS_CURSOR_PATTERN = /^\d{1,15}\.\d{1,9}$/;
+export const relationsCursorSchema = () =>
+  z
+    .string()
+    .regex(RELATIONS_CURSOR_PATTERN)
+    .describe(
+      "Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` " +
+        "from the previous response verbatim for the next, older page. " +
+        "Stable across inserts, unlike a row offset.",
+    )
+    .meta({ examples: ["9626662.5"] });
+
+/**
  * An opaque pagination token, published with NO length or shape claim.
  *
  * Tried and reverted while writing #10316: bounding it at 128 characters looked

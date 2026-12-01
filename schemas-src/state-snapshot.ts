@@ -21,6 +21,16 @@
 //   AlphaRecycled, per subnet (app.alpha_assets, migration 0049), a capture
 //   series.
 //
+// - `identities`: SubtensorModule.IdentitiesV2, coldkey -> the seven identity
+//   fields, the whole map (state.identities, migration 0076), validity ranges.
+// - `evm-associations`: SubtensorModule.AssociatedEvmAddress, (netuid, uid) ->
+//   (H160, association block), with the hotkey Keys gives each UID in the same
+//   read (state.evm_associations, migration 0076), validity ranges.
+//
+// `proxies` and `coldkey-swaps` are also kept as validity ranges in the state
+// schema (migration 0076), beside the app tables their routes read until they
+// switch.
+//
 // Item names and value shapes verified against live Finney spec 497 metadata.
 import { z } from "zod";
 import { SS58_PATTERN } from "./query-params.ts";
@@ -31,6 +41,9 @@ export const STATE_SNAPSHOT_FAMILIES = [
   "coldkey-swaps",
   "swap",
   "alpha-assets",
+  "identities",
+  "evm-associations",
+  "storage",
 ] as const;
 export type StateSnapshotFamily = (typeof STATE_SNAPSHOT_FAMILIES)[number];
 
@@ -154,11 +167,83 @@ export const AlphaAssetsSnapshotSchema = z.strictObject({
   ),
 });
 
+/** An identity field: the chain's bytes (at most 1,024 under IdentitiesV2's
+ * bounds) read as UTF-8 by the producer, an invalid sequence replaced. */
+const identityField = z.string().max(1024);
+
+export const IdentitiesSnapshotSchema = z.strictObject({
+  family: z.literal("identities"),
+  ...Read,
+  rows: rows(
+    z.strictObject({
+      coldkey: account,
+      name: identityField,
+      url: identityField,
+      github_repo: identityField,
+      image: identityField,
+      discord: identityField,
+      description: identityField,
+      additional: identityField,
+    }),
+    1,
+  ),
+});
+
+export const EvmAssociationsSnapshotSchema = z.strictObject({
+  family: z.literal("evm-associations"),
+  ...Read,
+  rows: rows(
+    z.strictObject({
+      netuid,
+      uid: z.int().min(0).max(65_535),
+      evm_key: z.string().regex(/^0x[0-9a-f]{40}$/),
+      associated_block: z.int().min(0),
+      hotkey: account.nullable(),
+    }),
+  ),
+});
+
+/** One storage item read whole: every entry's key past the item's 32-byte
+ * prefix, its decoded key parts and value, and SHA-256 of the value's SCALE
+ * bytes (state.storage_entries, migration 0076). */
+export const StorageSnapshotSchema = z.strictObject({
+  family: z.literal("storage"),
+  ...Read,
+  pallet: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/),
+  item: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,95}$/),
+  // A large item crosses in chunks, each answering for the keys in
+  // [from, to) by their bytes (null: the item's start or end); a post with
+  // no range answers for the whole item.
+  range: z
+    .strictObject({
+      from: z
+        .string()
+        .regex(/^0x(?:[0-9a-f]{2}){1,512}$/)
+        .nullable(),
+      to: z
+        .string()
+        .regex(/^0x(?:[0-9a-f]{2}){1,512}$/)
+        .nullable(),
+    })
+    .optional(),
+  entries: rows(
+    z.strictObject({
+      key_suffix: z.string().regex(/^0x(?:[0-9a-f]{2}){0,512}$/),
+      key: z.array(z.unknown()),
+      value: z.unknown(),
+      digest: z.string().regex(/^0x[0-9a-f]{64}$/),
+    }),
+  ),
+});
+
 export const StateSnapshotSchema = z.discriminatedUnion("family", [
   ProxiesSnapshotSchema,
   AlphaDividendsSnapshotSchema,
   ColdkeySwapsSnapshotSchema,
   SwapSnapshotSchema,
   AlphaAssetsSnapshotSchema,
+  IdentitiesSnapshotSchema,
+  EvmAssociationsSnapshotSchema,
+  StorageSnapshotSchema,
 ]);
 export type StateSnapshot = z.infer<typeof StateSnapshotSchema>;

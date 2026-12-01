@@ -93,7 +93,10 @@ import { readFileSync } from "node:fs";
 // their ss58 PATH parameters, same class again.
 // 183 -> 184 (MET-7365): subnet_hotkey_commitment hand-checks its hotkey
 // PATH parameter, same class again.
-const CEILING = 184;
+// 184 -> 185 (ADR 0029 phase 5): account_relations hand-checks its ss58 PATH
+// parameter, same class again. Its family, cursor and limit, and
+// admin_actions' netuid, cursor and limit, are parsed at dispatch.
+const CEILING = 185;
 
 const SOURCE = "src/graphql.ts";
 

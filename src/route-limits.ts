@@ -616,3 +616,12 @@ export const SUBNET_COMMITMENTS_LIMIT_DEFAULT = 100;
 export const SUBNET_COMMITMENTS_LIMIT_MAX = 256;
 /** The most history rows one hotkey's commitment route reads. */
 export const COMMITMENT_HISTORY_LIMIT = 100;
+
+/**
+ * One page of an account's relations or of the admin actions (ADR 0029 phase
+ * 5): rows newest first, keyset-paged on (block, index). Here so the routes'
+ * published bound and the one src/pg-relations.ts enforces are the same
+ * number, and the route contract states it without importing the store.
+ */
+export const RELATIONS_PAGE_DEFAULT = 50;
+export const RELATIONS_PAGE_MAX = 200;
