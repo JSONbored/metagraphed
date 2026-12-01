@@ -315,9 +315,10 @@ describe("the chain core's account keys on TimescaleDB", () => {
     assert.equal(matched.spans_extra, 0);
     assert.equal(matched.days_missing, 0);
     measured.keys_match = matched;
-    // The writer moves coverage with the rows it writes; so does this run.
+    // The writer moves coverage with the rows it writes; so does this run,
+    // through the newest block it wrote (the last single-block timing).
     await client.query(
-      `UPDATE chain.coverage SET complete_through = ${BASE + BLOCKS + 139} WHERE network_id = 'finney'`,
+      `UPDATE chain.coverage SET complete_through = ${BASE + BLOCKS + 219} WHERE network_id = 'finney'`,
     );
   });
 
