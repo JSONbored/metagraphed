@@ -298,6 +298,19 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Fills 0064's tables from the rows held before its trigger: data only,
   // no table and no surface of its own.
   "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
+  // API keys in the application's own database (ADR 0029 phase 6): the
+  // dashboard's /api/v1/keys routes mint, list and revoke through the store,
+  // and the router verifies every presented key against it.
+  "0066_account_api_keys.sql": {
+    tables: ["app.account_api_keys"],
+    anchors: [
+      {
+        file: "src/account-api-keys-pg.ts",
+        symbol: "INSERT INTO app.account_api_keys",
+      },
+      { file: "src/api-key-validation.ts", symbol: "keys.authenticate" },
+    ],
+  },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
   // as validity ranges, read by the commitment routes.
   "0061_subnet_commitments.sql": {

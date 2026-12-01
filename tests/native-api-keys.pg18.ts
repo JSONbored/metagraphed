@@ -84,6 +84,11 @@ const INITIALIZE = {
   },
 };
 
+/** The router's success envelope's payload, as the dashboard reads it. */
+async function data<T>(response: Response): Promise<T> {
+  return ((await response.json()) as { data: T }).data;
+}
+
 /** A JSON-RPC answer, whether it came as JSON or as one SSE message. */
 async function rpcAnswer(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text();
@@ -174,7 +179,7 @@ describe(
         json({ ss58 }),
       );
       assert.equal(challenge.status, 200, await challenge.clone().text());
-      const { message } = (await challenge.json()) as { message: string };
+      const { message } = await data<{ message: string }>(challenge);
       const signature = Buffer.from(
         sign(secretKey, new TextEncoder().encode(message)),
       ).toString("hex");
@@ -183,9 +188,7 @@ describe(
         json({ ss58, signature }),
       );
       assert.equal(verified.status, 200, await verified.clone().text());
-      const { session_token } = (await verified.json()) as {
-        session_token: string;
-      };
+      const { session_token } = await data<{ session_token: string }>(verified);
       const session = { authorization: `Bearer ${session_token}` };
 
       // The dashboard's mint.
@@ -194,10 +197,10 @@ describe(
         headers: session,
       });
       assert.equal(minted.status, 201, await minted.clone().text());
-      const { key, key_id: keyId } = (await minted.json()) as {
+      const { key, key_id: keyId } = await data<{
         key: string;
         key_id: string;
-      };
+      }>(minted);
       const parts = parseAccountApiKey(key);
       assert.ok(parts, "a key in the store's form");
       assert.equal(parts.keyId, keyId);
@@ -220,9 +223,9 @@ describe(
       assert.equal(row.last_used_at, null);
       assert.equal(row.revoked_at, null);
 
-      const listed = (await (
-        await call("/api/v1/keys", { headers: session })
-      ).json()) as { keys: { key_id: string; revocation_state: string }[] };
+      const listed = await data<{
+        keys: { key_id: string; revocation_state: string }[];
+      }>(await call("/api/v1/keys", { headers: session }));
       assert.deepEqual(
         listed.keys.map((k) => [k.key_id, k.revocation_state]),
         [[keyId, "active"]],
