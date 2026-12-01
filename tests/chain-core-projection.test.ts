@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, test } from "vitest";
 import { z } from "zod";
 import {
   chainCoreLakeStatement,
   chainCoreProjectionEnv,
+  chainCoreProjectionReader,
   readChainCoreLakeFloors,
   type ChainCoreLakeFloors,
 } from "../src/chain-core-projection.ts";
@@ -17,6 +20,7 @@ import {
 } from "../src/projection-lanes.ts";
 import { readArtifactObject } from "../src/projection-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 29, 12);
@@ -61,6 +65,40 @@ describe("chainCoreLakeStatement", () => {
     assert.ok(out);
     assert.match(out, /FROM chain\.extrinsics x /);
     assert.match(out, /x\.network_id = 'testnet'/);
+  });
+
+  test("a window's first block bounds every table a statement reads, each side of a union too", () => {
+    const sql =
+      "SELECT COUNT(*) AS n FROM chain.account_events " +
+      `WHERE observed_at >= ${within(7)}`;
+    const out = chainCoreLakeStatement(
+      sql,
+      { mainnet: EIGHT_DAYS },
+      { mainnet: 9_600_000 },
+    );
+    assert.equal(
+      out?.match(/e\.network_id = 'finney' AND e\.block_number >= 9600000/g)
+        ?.length,
+      2,
+    );
+    for (const [table, alias] of [
+      ["blocks", "b"],
+      ["extrinsics", "x"],
+      ["chain_events", "e"],
+    ])
+      assert.match(
+        chainCoreLakeStatement(
+          `SELECT COUNT(*) AS n FROM chain.${table} WHERE observed_at >= ${within(7)}`,
+          { mainnet: EIGHT_DAYS },
+          { mainnet: 9_600_000 },
+        )!,
+        new RegExp(`${alias}\\.block_number >= 9600000\\)`),
+      );
+    // Unbounded where no first block is given, as a history read is.
+    assert.doesNotMatch(
+      chainCoreLakeStatement(sql, { mainnet: EIGHT_DAYS })!,
+      /block_number >=/,
+    );
   });
 
   test("a window that starts before the floor is refused", () => {
@@ -182,16 +220,25 @@ describe("readChainCoreLakeFloors", () => {
 
 /** A chain core whose coverage is `rows` on mainnet and empty on testnet, and
  * whose every other read answers `answer`. */
-function core(rows: typeof coverageRows, answer: () => unknown[]) {
+function core(
+  rows: typeof coverageRows,
+  answer: () => unknown[],
+  firstBlock: unknown = 9_600_000,
+) {
   const statements: string[] = [];
+  const windows: unknown[][] = [];
   const store = {
     query: async <Row>(text: string, values?: unknown[]) => {
+      if (text.includes("AS first_block")) {
+        windows.push(values!);
+        return [{ first_block: firstBlock }] as Row[];
+      }
       if (values) return (values[0] === "finney" ? rows : []) as Row[];
       statements.push(text);
       return answer() as Row[];
     },
   };
-  return { statements, binding: { tables: [], store } };
+  return { statements, windows, binding: { tables: [], store } };
 }
 
 describe("chainCoreProjectionEnv", () => {
@@ -200,7 +247,9 @@ describe("chainCoreProjectionEnv", () => {
   });
 
   test("with one, the lanes read the core inside its window", async () => {
-    const { statements, binding } = core(coverageRows, () => [{ n: 3 }]);
+    const { statements, windows, binding } = core(coverageRows, () => [
+      { n: 3 },
+    ]);
     const env = await chainCoreProjectionEnv(
       { NATIVE_CHAIN_READ_STORE: binding } as unknown as Env,
       ["mainnet", "testnet"],
@@ -214,16 +263,21 @@ describe("chainCoreProjectionEnv", () => {
       { n: 3 },
     ]);
     assert.match(statements[0]!, /FROM chain\.extrinsics x /);
+    // The window's first block bounds the read, read once per window start.
+    assert.match(statements[0]!, /x\.block_number >= 9600000\)/);
+    await query(env, `SELECT MAX(observed_at) AS newest ${inside}`);
+    assert.deepEqual(windows, [["finney", within(7), "finney"]]);
     const outside = `FROM chain.extrinsics WHERE observed_at >= ${within(30)}`;
     assert.equal(await query(env, `SELECT COUNT(*) AS n ${outside}`), null);
-    assert.equal(statements.length, 1);
-    const windows = { "7d": 7, "30d": 30 };
+    assert.equal(statements.length, 2);
+    assert.equal(windows.length, 1);
+    const spans = { "7d": 7, "30d": 30 };
     assert.deepEqual(
-      projectionWindows(env, "mainnet", ["account_events"], windows),
+      projectionWindows(env, "mainnet", ["account_events"], spans),
       [["7d", 7]],
     );
     assert.deepEqual(
-      projectionWindows(env, "testnet", ["account_events"], windows),
+      projectionWindows(env, "testnet", ["account_events"], spans),
       [],
     );
   });
@@ -332,5 +386,96 @@ describe("who owns the projection keys", () => {
     };
     assert.equal(await readArtifactObject(env, key, "mainnet", schema), null);
     assert.ok(!gets.includes(key));
+  });
+});
+
+describe("chainCoreProjectionReader", () => {
+  const floors = { mainnet: EIGHT_DAYS };
+
+  test("a first block it cannot read declines the statement", async () => {
+    for (const firstBlock of [null, "x", -1]) {
+      const { statements, binding } = core(coverageRows, () => [], firstBlock);
+      const read = chainCoreProjectionReader(binding.store, floors);
+      assert.equal(
+        await read(
+          {},
+          `SELECT COUNT(*) AS n FROM chain.extrinsics WHERE observed_at >= ${within(7)}`,
+        ),
+        null,
+      );
+      assert.equal(statements.length, 0);
+    }
+  });
+
+  test("a statement with no window reads no first block and stays unbounded", async () => {
+    const { statements, windows, binding } = core(coverageRows, () => []);
+    const read = chainCoreProjectionReader(binding.store, floors);
+    await read(
+      {},
+      "SELECT block_number FROM chain.blocks ORDER BY block_number DESC LIMIT 5",
+    );
+    assert.equal(windows.length, 0);
+    assert.doesNotMatch(statements[0]!, /block_number >=/);
+  });
+
+  test("bounded by its first block, a window counts exactly what the whole table does", async () => {
+    const db = new PGlite();
+    for (const file of [
+      "0057_chain_core.sql",
+      "0058_chain_core_reads.sql",
+      "0059_chain_core_block_time.sql",
+    ])
+      await db.exec(
+        readFileSync(
+          new URL(`../migrations/postgres/${file}`, import.meta.url),
+          "utf8",
+        ),
+      );
+    // Blocks 12 s apart ending at NOW, one extrinsic each; the window is the
+    // last 7 days, so it starts part-way through the run.
+    const first = 9_550_000;
+    const count = 60_000;
+    await db.exec(`
+      SELECT chain.ensure_partitions('finney', ${first}, ${first + count});
+      INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+        produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+      SELECT 'finney', ${first} + g, decode(lpad(to_hex(${first} + g), 64, '0'), 'hex'),
+        497, to_timestamp((${NOW} - (${count - 1} - g) * 12000) / 1000.0), 1, 0, 0, 0, now()
+      FROM generate_series(0, ${count - 1}) g;
+      INSERT INTO chain.extrinsics (network_id, block_number, extrinsic_index, success)
+      SELECT 'finney', ${first} + g, 0, true FROM generate_series(0, ${count - 1}) g;`);
+    const seen: string[] = [];
+    const store = {
+      query: async <Row>(text: string, values: unknown[] = []) => {
+        seen.push(text);
+        return (await db.query(toPositionalPlaceholders(text), values))
+          .rows as Row[];
+      },
+    };
+    const sql = `SELECT COUNT(*) AS n FROM chain.extrinsics WHERE observed_at >= ${within(7)}`;
+    const bounded = await chainCoreProjectionReader(store, floors)({}, sql);
+    const whole = await db.query<{ n: number }>(
+      `SELECT COUNT(*)::integer AS n FROM chain.extrinsic_rows WHERE observed_at >= ${within(7)}`,
+    );
+    assert.equal(Number(bounded?.[0]?.n), whole.rows[0]!.n);
+    // 50,401: the window's start is itself a block's time.
+    assert.equal(whole.rows[0]!.n, 7 * 7200 + 1);
+    assert.match(
+      seen.at(-1)!,
+      new RegExp(`x\\.block_number >= ${first + count - 1 - 7 * 7200}\\)`),
+    );
+    // A window that starts after the newest block opens nothing.
+    const future = await chainCoreProjectionReader(store, {
+      mainnet: { ...EIGHT_DAYS, extrinsics: floor(8) },
+    })(
+      {},
+      `SELECT COUNT(*) AS n FROM chain.extrinsics WHERE observed_at >= ${NOW + DAY}`,
+    );
+    assert.equal(Number(future?.[0]?.n), 0);
+    assert.match(
+      seen.at(-1)!,
+      new RegExp(`x\\.block_number >= ${first + count}\\)`),
+    );
+    await db.close();
   });
 });
