@@ -27,11 +27,6 @@ export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map([
 // and the whole file dies at cutover.
 export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map([
   ["/api/v1/extrinsics", "history_unavailable"],
-  // The Sudo call table left the declared list on 2026-11-30 after answering
-  // 200 (20:5xZ, 22:09Z), then answered 503 history_unavailable again from
-  // 22:25Z: the extrinsics feed filtered to one module, still flipping as the
-  // chain core takes the reads over. A day of 200s removes the row.
-  ["/api/v1/sudo", "history_unavailable"],
   // The block feed's newest page is the chain core's once reads route past an
   // unanswerable retained copy (resolveReadBlocksSeam): 503 until the fleet
   // runs that change, 200 after. A day of 200s removes the row.
