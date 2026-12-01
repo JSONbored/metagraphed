@@ -40,13 +40,10 @@
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { readStore } from "./read-store.ts";
-import { selectedD1Store } from "./d1-store.ts";
-import {
-  dailySeriesCountsD1,
-  type DailySeriesTable,
-} from "./daily-series-counts-d1.ts";
 import { recordExceptionEvent, type TelemetryEnv } from "./usage-telemetry.ts";
 import type { StoreEnv } from "./read-store.ts";
+
+type DailySeriesTable = "neuron_daily" | "account_position_daily";
 
 export const DAILY_COVERAGE_LANE = "daily-series-coverage";
 
@@ -249,24 +246,17 @@ export async function runDailySeriesCoverageWatchdog(
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
   const tables = DAILY_SERIES.map((s) => s.table);
-  const native = selectedD1Store(env, tables);
-  const db = native ?? readStore(env, tables);
+  const db = readStore(env, tables);
   if (!db?.query) return { ok: false, reason: "no store bound" };
 
   const verdicts: DailySeriesVerdict[] = [];
   try {
     for (const { table, column } of DAILY_SERIES) {
-      const result = native
-        ? await dailySeriesCountsD1(
-            native.query,
-            table,
-            DAILY_COVERAGE_LOOKBACK_DAYS,
-          )
-        : await db.query(
-            `SELECT ${column} AS date, COUNT(*) AS rows FROM ${table} ` +
-              `GROUP BY ${column} ORDER BY ${column} DESC LIMIT ?`,
-            [DAILY_COVERAGE_LOOKBACK_DAYS],
-          );
+      const result = await db.query(
+        `SELECT ${column} AS date, COUNT(*) AS rows FROM ${table} ` +
+          `GROUP BY ${column} ORDER BY ${column} DESC LIMIT ?`,
+        [DAILY_COVERAGE_LOOKBACK_DAYS],
+      );
       const days = result
         .map((row) => ({
           date: String(row.date ?? ""),

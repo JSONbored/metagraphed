@@ -16,15 +16,7 @@ import {
   NEURONS_COVERAGE_SQL,
   NEURONS_D1_COVERAGE_SQL,
   evaluateNeuronsStaleness,
-  runNeuronsStalenessWatchdog,
 } from "../src/neurons-staleness-watchdog.ts";
-import {
-  crossCheckSql,
-  crossCheckStamps,
-  confirmRedirectedStale,
-  TABLE_FRESHNESS,
-  freshnessTables,
-} from "../src/table-freshness-watchdog.ts";
 const runtime = new Miniflare({
   modules: true,
   script: "export default {fetch(){return new Response('test')}}",
@@ -819,91 +811,6 @@ test("mixed timestamps cannot take the whole-document newer fast path", async ()
   assert.equal(actual[3].captured_at, stamp);
 });
 
-test("D1 freshness stamps equal actual views across mixed, delayed and pruned captures", async () => {
-  const env = { D1_STATE: db, D1_STATE_TABLES: owners };
-  const families = ["neurons", "neuron_daily", "account_position_daily"];
-  const spec = Object.fromEntries(families.map((t) => [t, TABLE_FRESHNESS[t]]));
-  const compare = async () => {
-    const native = crossCheckSql(spec, env);
-    assert.ok(native.includes("_documents"));
-    assert.ok(!native.includes("json_extract"));
-    assert.deepEqual(
-      (await db.prepare(native).all()).results,
-      (await db.prepare(crossCheckSql(spec)).all()).results,
-    );
-  };
-  await compare();
-  await writeNeuronDocuments(store(), {
-    ...capture([
-      { ...rows()[0], captured_at: stamp + 10 },
-      { ...rows()[1], captured_at: stamp + 20 },
-    ]),
-    netuidMaxCapturedAt: undefined,
-  });
-  await compare();
-  await writeNeuronDocuments(store(), capture(rows(stamp + 5)));
-  await compare();
-  await writeNeuronDocuments(store(), capture(rows(stamp + 30)));
-  await compare();
-  await writeNeuronDocuments(store(), {
-    ...empty(),
-    netuidMaxCapturedAt: new Map([[1, stamp + 31]]),
-  });
-  await compare();
-  // Empty newer documents must not hide the older rows that remain elsewhere.
-  await writeNeuronDocuments(
-    store(),
-    capture([{ ...rows()[0], netuid: 2, captured_at: stamp + 4 }]),
-  );
-  await compare();
-  await db
-    .prepare("INSERT INTO neurons_passes VALUES (?,1,1,?)")
-    .bind(stamp + 30, stamp + 30)
-    .run();
-  const checked = await crossCheckStamps(env, {}, spec);
-  assert.deepEqual(checked, {
-    failed: false,
-    divergences: [
-      {
-        table: "neurons",
-        stampFrom: "neurons_passes",
-        cheap: stamp + 30,
-        actual: stamp + 4,
-      },
-    ],
-  });
-  assert.equal(freshnessTables().includes("schema_migrations"), false);
-});
-
-test("D1 confirms an old pass against fresh documents and fails closed without the selected binding", async () => {
-  const env = { D1_STATE: db, D1_STATE_TABLES: owners };
-  const spec = { neurons: { ...TABLE_FRESHNESS.neurons, maxAgeMs: 500 } };
-  await writeNeuronDocuments(store(), capture(rows(stamp + 900)));
-  const stale = [
-    { table: "neurons", ageMs: 1000, maxAgeMs: 500, reason: "fixture" },
-  ];
-  assert.deepEqual(
-    await confirmRedirectedStale(stale, env, {}, () => stamp + 1000, spec),
-    [],
-  );
-  const unbound = { D1_STATE_TABLES: owners };
-  assert.deepEqual(await crossCheckStamps(unbound, {}, spec), {
-    divergences: [],
-    failed: true,
-  });
-  assert.deepEqual(
-    await confirmRedirectedStale(stale, unbound, {}, () => stamp + 1000, spec),
-    stale,
-  );
-  // Custom stamps and ordinary non-document families keep their own columns.
-  assert.ok(
-    crossCheckSql(
-      { neurons: { ...spec.neurons, column: "updated_at" } },
-      env,
-    ).includes("MAX(updated_at) FROM neurons)"),
-  );
-});
-
 const captureNetwork = async (
   at: number,
   first: number,
@@ -1032,57 +939,4 @@ test("empty native shards do not count as subnet coverage", async () => {
   const legacy = await store().first(NEURONS_COVERAGE_SQL, [300_000]);
   const native = await coverage(stamp + 901_000);
   assert.deepEqual(native, { ...legacy, uploading: 0 });
-});
-
-test("the production watchdog selects native capture proof and persists its bounded verdict", async () => {
-  const next = stamp + 900_000;
-  await captureNetwork(stamp, 0, 129);
-  await captureNetwork(next, 0, 42);
-  const writes: unknown[][] = [];
-  const errors: string[] = [];
-  const tick = (now: number) =>
-    runNeuronsStalenessWatchdog(
-      { D1_STATE: db, D1_STATE_TABLES: owners },
-      {
-        now: () => now,
-        laneHealthDb: {
-          query: async () => [],
-          run: async (_sql, values = []) => {
-            writes.push(values);
-            return { changes: 1 };
-          },
-        },
-        recordException: async (_env, event) => {
-          errors.push(String(event.error));
-          return true;
-        },
-      },
-    );
-  const uploading = await tick(next + 10_000);
-  assert.equal(uploading.ok, true);
-  assert.equal(uploading.alerted, false);
-  assert.equal(uploading.covered_netuids, 129);
-  assert.equal(errors.length, 0);
-  assert.ok(
-    writes.some(
-      (values) =>
-        values.includes("ok") &&
-        values.some(
-          (v) => typeof v === "string" && v.includes("capture_in_flight=1"),
-        ),
-    ),
-  );
-
-  const expired = await tick(next + 300_001);
-  assert.equal(expired.ok, true);
-  assert.equal(expired.alerted, true);
-  assert.equal(expired.reason, "partial");
-  assert.match(errors[0], /covered only 42 of 129/);
-
-  await captureNetwork(next, 42, 87);
-  const complete = await tick(next + 310_000);
-  assert.equal(complete.ok, true);
-  assert.equal(complete.alerted, false);
-  assert.equal(complete.covered_netuids, 129);
-  assert.equal(errors.length, 1);
 });

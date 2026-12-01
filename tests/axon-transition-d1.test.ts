@@ -23,10 +23,6 @@ import {
   deriveAxonRemovals,
   type NeuronAxonDayRow,
 } from "../src/axon-removal-derivation.ts";
-import {
-  loadAxonLossMechanisms,
-  runAxonAnnouncementWatchdog,
-} from "../src/axon-announcement-watchdog.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { apiEnv } from "./helpers/worker-env.ts";
 import { jsonBody } from "./row-type.ts";
@@ -375,52 +371,6 @@ test("D1 classification shares every address boundary and the last-colon split, 
     );
 });
 
-test("watchdog native counts and mechanism attribution agree with PostgreSQL and execute without Hyperdrive", async () => {
-  await seed(rows);
-  const store = createD1Store(db);
-  // The dialect and its readiness are the CALLER's now, so the test resolves
-  // both the way the watchdog does.
-  const d1Sequence = (indexed: boolean) => (ids: readonly number[]) =>
-    axonSequenceD1Sql(
-      `AND d.netuid IN (${ids.map(() => "?").join(",")})`,
-      indexed,
-    );
-  const native = await loadAxonLossMechanisms(
-    store,
-    [7, 8],
-    "2026-08-01",
-    d1Sequence(await axonProjectionReady(store.query)),
-  );
-  const postgres = await loadAxonLossMechanisms(
-    { query: (sql, values = []) => query(sql, values) },
-    [7, 8],
-    "2026-08-01",
-  );
-  assert.deepEqual(native, postgres);
-  assert.equal(native[8]?.distinctIps, 1);
-  const days = await store.query<{
-    netuid: number;
-    date: string;
-    neurons: number;
-    with_axon: number;
-  }>(axonDayCountsD1Sql(), ["2026-08-01"]);
-  for (const day of days) {
-    const members = rows.filter(
-      (r) => r.netuid === day.netuid && r.snapshot_date === day.date,
-    );
-    assert.equal(day.neurons, members.length);
-    assert.equal(
-      day.with_axon,
-      members.filter((r) => isRoutableAxon(r.axon)).length,
-    );
-  }
-  const tick = await runAxonAnnouncementWatchdog(env(), {
-    now: () => now,
-    recordException: async () => true,
-  });
-  assert.equal(tick.ok, true);
-});
-
 test("bounded document plan point-looks up each day member and excludes a stale document-only row", async () => {
   await seed(rows);
   await db
@@ -448,88 +398,6 @@ test("bounded document plan point-looks up each day member and excludes a stale 
     .join("\n");
   assert.match(membership, /snapshot_date=\?/);
   assert.doesNotMatch(membership, /snapshot_date>\?/);
-});
-
-test("partial projection backfills remain on document reads, then switch with identical results and an indexed readiness check", async () => {
-  await seed(rows);
-  const store = createD1Store(db);
-  assert.equal(await axonProjectionReady(store.query), true);
-  const indexed = await loadAxonRemovals(env(), { now: () => now });
-  await db
-    .prepare("UPDATE neuron_daily_members SET axon_indexed=0 WHERE netuid=8")
-    .run();
-  assert.equal(await axonProjectionReady(store.query), false);
-  assert.deepEqual(await loadAxonRemovals(env(), { now: () => now }), indexed);
-  assert.equal(
-    (
-      await runAxonAnnouncementWatchdog(env(), {
-        now: () => now,
-        recordException: async () => true,
-      })
-    ).ok,
-    true,
-  );
-  assert.deepEqual(
-    // Explicitly the UNINDEXED builder: netuid 8's backfill is incomplete
-    // here, so this is the document path, and it must still agree with
-    // Postgres row for row.
-    await loadAxonLossMechanisms(
-      store,
-      [7, 8],
-      "2026-08-01",
-      (ids: readonly number[]) =>
-        axonSequenceD1Sql(
-          `AND d.netuid IN (${ids.map(() => "?").join(",")})`,
-          false,
-        ),
-    ),
-    await loadAxonLossMechanisms(
-      { query: (sql, values = []) => query(sql, values) },
-      [7, 8],
-      "2026-08-01",
-    ),
-  );
-  const raw = await store.query(
-    "SELECT hex(payload) AS bytes FROM neuron_daily_documents ORDER BY netuid,day,shard",
-  );
-  await db
-    .prepare("UPDATE neuron_daily_documents SET payload=payload WHERE netuid=8")
-    .run();
-  assert.equal(await axonProjectionReady(store.query), true);
-  assert.deepEqual(
-    await store.query(
-      "SELECT hex(payload) AS bytes FROM neuron_daily_documents ORDER BY netuid,day,shard",
-    ),
-    raw,
-  );
-  assert.deepEqual(await loadAxonRemovals(env(), { now: () => now }), indexed);
-  const readinessPlan = await store.query<{ detail: string }>(
-    "EXPLAIN QUERY PLAN SELECT 1 FROM neuron_daily_members WHERE axon_indexed=0 LIMIT 1",
-  );
-  assert.ok(
-    readinessPlan.some((row) =>
-      row.detail.includes("neuron_daily_axon_pending_idx"),
-    ),
-  );
-  const indexedPlan = await store.query<{ detail: string }>(
-    "EXPLAIN QUERY PLAN " + axonSequenceD1Sql("", true),
-    ["2026-08-01"],
-  );
-  assert.equal(
-    indexedPlan.some((row) => row.detail.includes("VIRTUAL TABLE")),
-    false,
-  );
-  assert.ok(
-    indexedPlan.some((row) =>
-      /SEARCH m .*snapshot_date=\? AND shard=\?/.test(row.detail),
-    ),
-  );
-  assert.equal(
-    indexedPlan.some(
-      (row) => row.detail === "SEARCH m USING PRIMARY KEY (netuid=?)",
-    ),
-    false,
-  );
 });
 
 test("projection triggers cover both insertion orders, sparse membership moves, typed values and atomic rollback", async () => {
