@@ -298,6 +298,31 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Fills 0064's tables from the rows held before its trigger: data only,
   // no table and no surface of its own.
   "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
+  // An account's event spans and each hotkey's day rollup beside the
+  // columnstore, kept by 0067's trigger, and the record of the writer's fill
+  // of the rows held before it: the account feeds and the history route read
+  // them first.
+  "0067_chain_core_account_keys.sql": {
+    tables: [
+      "chain.account_event_spans",
+      "chain.account_event_days",
+      "chain.account_event_fill",
+    ],
+    anchors: [
+      {
+        file: "src/chain-core-account-spans.ts",
+        symbol: "FROM chain.account_event_spans",
+      },
+      {
+        file: "src/chain-core-account-days.ts",
+        symbol: "FROM chain.account_event_days",
+      },
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "FROM chain.account_event_fill",
+      },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.

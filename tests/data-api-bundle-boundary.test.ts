@@ -491,11 +491,13 @@ describe("data-api's bundle boundary", () => {
     // from its keys (migration 0064): 5,231,522 bytes. Same margin.
     // The chain core's header repair route and a block's header fields
     // (migration 0066): 5,242,985 bytes. Same margin.
+    // An account's events through its spans and a hotkey's days from the
+    // rollup (migration 0067): 5,265,319 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_245_497,
+      firstParty < 5_267_831,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
