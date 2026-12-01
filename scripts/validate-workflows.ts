@@ -17,17 +17,6 @@ const workflows = (await fs.readdir(workflowRoot))
   .sort();
 const errors: string[] = [];
 
-// Deploy-only workflows that intentionally never check out repo content are exempt from the
-// "missing checkout action" rule below. ui-preview-deploy.yml (workflow_run-triggered, holds
-// CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID) downloads a PRE-BUILT artifact from the separate,
-// checkout-less "UI Preview Build" job and deploys it -- checking out ANY code, even the trusted
-// default branch, in a job that also holds Cloudflare secrets would be a step backward from the
-// "never combine repo content with secrets in the same job" split this pair of workflows exists to
-// enforce, not a step forward. A narrow, named exception here (not a heuristic that could silently
-// exempt a future workflow that SHOULD have a checkout) is the correct fix, not a decorative
-// checkout added purely to satisfy this check.
-const NO_CHECKOUT_BY_DESIGN = new Set(["ui-preview-deploy.yml"]);
-
 // Both halves of the observability rule are DERIVED (see
 // scripts/workflow-observability.ts): which scripts are instrumented, and
 // which scripts each workflow step reaches. Nothing here is hand-listed.
@@ -120,8 +109,7 @@ for (const workflow of workflows) {
     "workflows must not post alerts to a webhook; a failed run's GitHub notification is the signal",
   );
   check(
-    NO_CHECKOUT_BY_DESIGN.has(workflow) ||
-      /uses:\s+actions\/checkout@/.test(content),
+    /uses:\s+actions\/checkout@/.test(content),
     workflow,
     "missing checkout action",
   );

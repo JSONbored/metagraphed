@@ -8,7 +8,7 @@
 //
 // It reads the five live `*_TIERED_RATE_LIMIT` objects directly, not a parallel
 // registry describing them. tests/api-tiers.test.ts already binds those objects
-// to the Cloudflare bindings in wrangler.jsonc, so the chain runs
+// to the native rate policies (src/native-rate-policies.ts), so the chain runs
 // page -> config -> binding with nothing restating anything.
 //
 // Committed generated output, same convention as content/docs/catalog.mdx

@@ -322,19 +322,16 @@ describe("live-economics storage item digests", () => {
 });
 
 describe("live-economics cron wiring", () => {
-  test("the cron constant matches a wrangler schedule", async () => {
-    // A constant with no matching wrangler entry never fires at all, and a
-    // wrangler entry with no matching constant falls through to the health
-    // prober. Both are silent.
-    const { readFileSync } = await import("node:fs");
+  test("the cron constant is in the native schedule", async () => {
+    // A constant with no matching schedule entry never fires at all, and an
+    // entry with no matching constant falls through to the health prober.
+    // Both are silent.
     const { LIVE_ECONOMICS_REFRESH_CRON } =
       await import("../workers/config.ts");
-    const { declaredCrons } = await import("../scripts/lib/jsonc.ts");
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      declaredCrons(readFileSync("wrangler.jsonc", "utf8")).includes(
-        LIVE_ECONOMICS_REFRESH_CRON,
-      ),
-      `wrangler.jsonc declares no "${LIVE_ECONOMICS_REFRESH_CRON}" cron, so the live economics tier never refreshes`,
+      scheduledCrons().includes(LIVE_ECONOMICS_REFRESH_CRON),
+      `the native schedule declares no "${LIVE_ECONOMICS_REFRESH_CRON}" cron, so the live economics tier never refreshes`,
     );
   });
 

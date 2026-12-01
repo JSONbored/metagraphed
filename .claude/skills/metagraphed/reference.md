@@ -227,9 +227,9 @@ object is REINTERPRETED by node-postgres — an array becomes a Postgres array l
 which the column's own `JSON.parse` reader degrades to null on every read, the #10179 bug. Bind the
 JSON text explicitly via `jsonColumn`, or cast the parameter — `$1::text[]`/`UNNEST(...)` — if the
 statement really takes an array) ·
-`cloudflare:verify:dry-run` · r2/kv dry-runs · `worker:deploy:dry-run` · `worker:bundle:budget`
-(gzip-measures the `wrangler deploy --dry-run` Worker bundle against a budget so an over-1MiB bundle
-fails at PR time, not at the Cloudflare deploy) · `scan:public-safety` · `validate:private-boundary`.
+`cloudflare:verify:dry-run` · r2/kv dry-runs · `worker:bundle:budget`
+(gzip-measures the wss-lb Worker's `wrangler deploy --dry-run` bundle against a budget so an
+oversized bundle fails at PR time, not at the Cloudflare deploy) · `scan:public-safety` · `validate:private-boundary`.
 
 Codecov is configured in `codecov.yml`: `codecov/patch` enforces **99% patch coverage, branch-counted**
 (`target: 99%, threshold: 0%`, near-zero slack) on every changed line in `src/**`/`workers/**`;

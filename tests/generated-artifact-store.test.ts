@@ -80,49 +80,17 @@ test("missing bindings and failed acknowledgements never report a durable write"
   assert.equal(await generatedArtifactStore(broken)!.get("broken"), null);
 });
 
-test("build-side snapshot reader uses the same D1 key and preserves optional seed fallback", async () => {
+test("build-side snapshot reader reads no retired store without its native database", async () => {
+  // The D1 copy retired with its database: Cloudflare credentials alone no
+  // longer select a store, so the optional seed fallback holds.
   vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "a".repeat(32));
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "fixture-token");
-  vi.stubEnv(
-    "CLOUDFLARE_D1_DATABASE_ID",
-    "00000000-0000-0000-0000-000000000001",
-  );
-  const key = "generated/operational-surfaces.json",
-    doc = { surfaces: [{ id: "retained" }] };
-  const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
-    assert.ok(
-      url.endsWith("/d1/database/00000000-0000-0000-0000-000000000001/query"),
-    );
-    assert.deepEqual(JSON.parse(String(init.body)), {
-      batch: [
-        {
-          sql: "SELECT payload FROM generated_artifacts WHERE key=?",
-          params: [key],
-        },
-      ],
-    });
-    return Response.json({
-      success: true,
-      result: [{ success: true, results: [{ payload: JSON.stringify(doc) }] }],
-    });
-  });
+  vi.stubEnv("METAGRAPH_GENERATED_ARTIFACT_DATABASE_URL", "");
+  const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  assert.deepEqual(await readGeneratedStoreJson(key), doc);
-  for (const payload of ["null", "[]", "invalid"]) {
-    fetchMock.mockImplementationOnce(async () =>
-      Response.json({
-        success: true,
-        result: [{ success: true, results: [{ payload }] }],
-      }),
-    );
-    assert.equal(await readGeneratedStoreJson(key), null);
-  }
-  fetchMock.mockImplementationOnce(async () => {
-    throw new Error("offline");
-  });
-  assert.equal(await readGeneratedStoreJson(key), null);
-  vi.stubEnv("CLOUDFLARE_API_TOKEN", "");
-  const requests = fetchMock.mock.calls.length;
-  assert.equal(await readGeneratedStoreJson(key), null);
-  assert.equal(fetchMock.mock.calls.length, requests);
+  assert.equal(
+    await readGeneratedStoreJson("generated/operational-surfaces.json"),
+    null,
+  );
+  assert.equal(fetchMock.mock.calls.length, 0);
 });

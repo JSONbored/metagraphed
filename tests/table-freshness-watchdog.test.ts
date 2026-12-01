@@ -1233,13 +1233,12 @@ describe("runTableFreshnessWatchdog", () => {
 });
 
 describe("the deployed wiring", () => {
-  const wrangler = readFileSync("wrangler.data.jsonc", "utf8");
-
   test("the cron the handler dispatches on is declared", async () => {
     const { TABLE_FRESHNESS_CRON } = await import("../workers/config.ts");
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      wrangler.includes(`"${TABLE_FRESHNESS_CRON}"`),
-      `wrangler.data.jsonc declares no "${TABLE_FRESHNESS_CRON}" cron, so the sweep never runs`,
+      scheduledCrons("data").includes(TABLE_FRESHNESS_CRON),
+      `the native schedule declares no "${TABLE_FRESHNESS_CRON}" cron, so the sweep never runs`,
     );
   });
 

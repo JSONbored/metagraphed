@@ -11,7 +11,6 @@ import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
 // cost nothing.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, test, vi } from "vitest";
 import {
   entryObservedAtMs,
@@ -539,15 +538,12 @@ describe("runSchemaSnapshotsSync", () => {
     assert.ok(store.has(SCHEMA_INDEX_R2_KEY));
   });
 
-  test("the registered cron matches the wrangler trigger", async () => {
+  test("the registered cron is in the native schedule", async () => {
     const { SCHEMA_SNAPSHOTS_SYNC_CRON } = await import("../workers/config.ts");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${SCHEMA_SNAPSHOTS_SYNC_CRON}"`),
-      `wrangler.jsonc has no trigger for ${SCHEMA_SNAPSHOTS_SYNC_CRON}`,
+      scheduledCrons().includes(SCHEMA_SNAPSHOTS_SYNC_CRON),
+      `the native schedule has no trigger for ${SCHEMA_SNAPSHOTS_SYNC_CRON}`,
     );
   });
 });

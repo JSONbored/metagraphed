@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client, Pool } from "pg";
-import ts from "typescript";
 import {
   createPgStoreRuntime,
   type PgStoreRuntime,
@@ -136,7 +135,7 @@ describe("durable PostgreSQL queue transport", { concurrency: false }, () => {
     }
   });
 
-  it("keeps all six current consumer policies identical to their Wrangler declarations", async () => {
+  it("keeps all six current consumer policies identical to their reviewed declarations", async () => {
     type Consumer = {
       queue: string;
       max_batch_size: number;
@@ -146,17 +145,56 @@ describe("durable PostgreSQL queue transport", { concurrency: false }, () => {
       retry_delay?: number;
       dead_letter_queue?: string;
     };
-    const consumers = ["wrangler.jsonc", "wrangler.data.jsonc"].flatMap(
-      (name) => {
-        const result = ts.parseConfigFileTextToJson(
-          name,
-          readFileSync(new URL(`../${name}`, import.meta.url), "utf8"),
-        );
-        assert.equal(result.error, undefined);
-        return (result.config as { queues: { consumers: Consumer[] } }).queues
-          .consumers;
+    // The consumer policies the retired Worker configs declared, kept verbatim:
+    // the native queue seeds jobs.queues with exactly these.
+    const consumers: Consumer[] = [
+      {
+        queue: "webhook-deliveries",
+        max_batch_size: 10,
+        max_batch_timeout: 5,
+        max_retries: 8,
+        max_concurrency: 4,
+        dead_letter_queue: "webhook-deliveries-dlq",
       },
-    );
+      {
+        queue: "probe-jobs",
+        max_batch_size: 5,
+        max_batch_timeout: 15,
+        max_retries: 3,
+        max_concurrency: 2,
+        dead_letter_queue: "probe-jobs-dlq",
+      },
+      {
+        queue: "probe-jobs-dlq",
+        max_batch_size: 100,
+        max_batch_timeout: 30,
+        max_retries: 0,
+        max_concurrency: 1,
+      },
+      {
+        queue: "webhook-deliveries-dlq",
+        max_batch_size: 100,
+        max_batch_timeout: 30,
+        max_retries: 0,
+        max_concurrency: 1,
+      },
+      {
+        queue: "sync-batches",
+        max_batch_size: 10,
+        max_batch_timeout: 5,
+        max_retries: 5,
+        max_concurrency: 2,
+        dead_letter_queue: "sync-batches-dlq",
+      },
+      {
+        queue: "sync-batches-dlq",
+        max_batch_size: 100,
+        max_batch_timeout: 30,
+        max_retries: 100,
+        retry_delay: 600,
+        max_concurrency: 1,
+      },
+    ];
     const rows = (
       await control.query("SELECT * FROM jobs.queues ORDER BY name")
     ).rows;

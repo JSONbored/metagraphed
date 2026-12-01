@@ -160,7 +160,7 @@ lines.push("- `npm run validate:workflows`");
 lines.push("- `npm run r2:manifest:dry-run`");
 lines.push("- `npm run r2:download:dry-run`");
 lines.push("- `npm run kv:publish:dry-run`");
-lines.push("- `npm run worker:deploy:dry-run`");
+lines.push("- `npm run worker:bundle:budget`");
 lines.push("- `npm run scan:public-safety`");
 
 console.log(lines.join("\n"));

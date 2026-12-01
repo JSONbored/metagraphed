@@ -112,7 +112,6 @@ function checkCommands(): Step[] {
     step("validate:featured-validators-drift"),
     step("validate:rpc-usage-slots-drift"),
     step("validate:retired-storage"),
-    step("validate:d1-retirement"),
     step("validate:archive-policy"),
     step("validate:client-sdk-sync"),
     step("validate:schema-enums"),
@@ -148,7 +147,6 @@ function checkCommands(): Step[] {
     // build artifacts.
     step("validate:ui-route-coverage"),
     step("validate:untyped-db-reads"),
-    step("validate:declared-tables-exist"),
     // Same shape, and it was in neither the pipeline nor CI until #10251: the
     // registry README's catalog section is generated, so a registry change
     // invalidates it without touching the README.
@@ -166,7 +164,6 @@ function checkCommands(): Step[] {
     step("validate:workflows"),
     step("validate:migrations"),
     step("worker:test"),
-    step("worker:deploy:dry-run"),
     step("scan:public-safety"),
     step("validate:no-hand-written-mjs"),
     step("validate:single-schema-source"),
@@ -252,7 +249,6 @@ function refreshCommands(refreshTimestamp: string): Step[] {
     step("validate:featured-validators-drift"),
     step("validate:rpc-usage-slots-drift"),
     step("validate:retired-storage"),
-    step("validate:d1-retirement"),
     step("validate:archive-policy"),
     step("validate:client-sdk-sync"),
     step("validate:schema-enums"),
@@ -288,7 +284,6 @@ function refreshCommands(refreshTimestamp: string): Step[] {
     // build artifacts.
     step("validate:ui-route-coverage"),
     step("validate:untyped-db-reads"),
-    step("validate:declared-tables-exist"),
     // Same shape, and it was in neither the pipeline nor CI until #10251: the
     // registry README's catalog section is generated, so a registry change
     // invalidates it without touching the README.
@@ -306,7 +301,6 @@ function refreshCommands(refreshTimestamp: string): Step[] {
     step("validate:workflows"),
     step("validate:migrations"),
     step("worker:test"),
-    step("worker:deploy:dry-run"),
     step("scan:public-safety"),
     step("validate:no-hand-written-mjs"),
     step("validate:single-schema-source"),

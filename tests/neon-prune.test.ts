@@ -20,6 +20,7 @@ import {
 } from "../src/neon-prune.ts";
 import { HISTORY_RETENTION_MS } from "../src/health-prober.ts";
 import { BURN_HISTORY_RETENTION_MS } from "../src/subnet-burn-history.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 
 const NOW = 1_786_000_000_000;
 const ctx = { waitUntil() {} };
@@ -115,10 +116,9 @@ describe("NEON_PRUNE_PLANS", () => {
   });
 
   test("the cron it dispatches on is actually declared", () => {
-    const wrangler = readFileSync("wrangler.data.jsonc", "utf8");
     assert.ok(
-      wrangler.includes(`"${NEON_PRUNE_CRON}"`),
-      `${NEON_PRUNE_CRON} is not in wrangler.data.jsonc, so this lane never runs`,
+      scheduledCrons("data").includes(NEON_PRUNE_CRON),
+      `${NEON_PRUNE_CRON} is not in the native schedule, so this lane never runs`,
     );
   });
 });
