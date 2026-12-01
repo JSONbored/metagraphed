@@ -7881,13 +7881,11 @@ async function loadGlobalValidatorsFromStore(
   sort: string,
   limit: number,
   includeAll = false,
-  memberships: Promise<readonly NeuronDirectoryRow[]> = readNeuronDirectoryRows(
-    sql,
-    env,
-    true,
-  ),
+  readMemberships: () => Promise<readonly NeuronDirectoryRow[]> = () =>
+    readNeuronDirectoryRows(sql, env, true),
 ) {
   const enrichment = selectedValidatorEnrichmentStore(env);
+  const memberships = readMemberships();
   const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
     await Promise.all([
       memberships,
@@ -9886,7 +9884,7 @@ async function readNativeEnrichedRoutes(
         operators ? "total_stake" : sort,
         operators ? GLOBAL_VALIDATOR_LIMIT_MAX : limit,
         operators,
-        readServedValidatorDirectory(live, env, ctx),
+        () => readServedValidatorDirectory(live, env, ctx),
       );
       return json(operators ? buildValidatorOperatorDirectory(result) : result);
     }
