@@ -111,6 +111,14 @@ for (const workflow of workflows) {
     workflow,
     "Discord notifications must be sent by the private Cloudflare gate, not GitHub Actions",
   );
+  // No failure alerts: a failed run's own GitHub notification is the signal.
+  // Reach: a webhook URL held in a secret or variable, under any name that
+  // says WEBHOOK; a literal Discord URL is the rule above's.
+  check(
+    !/\$\{\{\s*(?:secrets|vars)\.\w*WEBHOOK\w*\s*\}\}/i.test(content),
+    workflow,
+    "workflows must not post alerts to a webhook; a failed run's GitHub notification is the signal",
+  );
   check(
     NO_CHECKOUT_BY_DESIGN.has(workflow) ||
       /uses:\s+actions\/checkout@/.test(content),
@@ -339,13 +347,6 @@ for (const workflow of workflows) {
         requestIndex < checkoutIndex,
       workflow,
       "publish workflow must refuse production publication outside main before checkout",
-    );
-    check(
-      stepBlock(refreshJob, "Notify on failure").includes(
-        "if: failure() && steps.publication-request.outcome == 'success'",
-      ),
-      workflow,
-      "publish refresh must notify only failures after an accepted publication request",
     );
     check(
       !publishJob.includes('METAGRAPH_WRITE_PROBE_RESULTS: "1"'),

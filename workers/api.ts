@@ -3785,31 +3785,14 @@ async function dispatchScheduled(
     // The live emission-drift check, formerly the 30-minute Actions schedule.
     // The whole read-reconstruct-judge sequence lives in
     // src/emission-drift-check.ts (shared verbatim with the script shell);
-    // this branch owns only the cron-caller policy. A divergence THROWS after
-    // the optional webhook post -- the scheduled-run scaffolding then records
-    // the cron failure and the exception under cron:emission-drift-check,
-    // which is the same visibility the Actions run's red X provided.
+    // this branch owns only the cron-caller policy. A divergence THROWS -- the
+    // scheduled-run scaffolding then records the cron failure and the
+    // exception under cron:emission-drift-check, which is the same visibility
+    // the Actions run's red X provided.
     const { summary, reasons } = await checkEmissionDriftWithFailover({
       urls: emissionRpcUrls(env.EMISSION_DRIFT_RPC_URL),
     });
     if (reasons.length > 0) {
-      if (env.LIVE_ALERT_WEBHOOK_URL) {
-        // Best-effort, before the throw: a webhook failure must not mask the
-        // drift signal, and the throw must not skip the webhook.
-        await fetch(env.LIVE_ALERT_WEBHOOK_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(15_000),
-          body: JSON.stringify({
-            content:
-              `🚨 metagraphed: the v440 emission reconstruction diverged at block ${summary.block_number}.\n` +
-              reasons.map((r) => `• ${r}`).join("\n") +
-              `\nOne of: our capture broke, a runtime upgrade changed the pipeline, ` +
-              `or a dormant switch was flipped (#8750). Published emission ` +
-              `decomposition is suspect until this is explained (#8749).`,
-          }),
-        }).catch(() => undefined);
-      }
       throw new Error(`emission drift: ${reasons.join("; ")}`);
     }
     return { ok: true, ...summary };
@@ -5530,10 +5513,10 @@ async function handleEmissionGateSync(
       await db.transaction(statements);
     }
 
-    // The alertable list rides back to the script so its stderr ALERT +
-    // optional webhook (the #8750 stirred-path alarm) keep working -- a
-    // predates_capture row just states what was already true when capture
-    // began, so only genuine events qualify.
+    // The alertable list rides back to the script so its stderr ALERT line
+    // (the #8750 stirred-path alarm) keeps working -- a predates_capture row
+    // just states what was already true when capture began, so only genuine
+    // events qualify.
     const alertable = flowEvents
       .filter((event) => !event.predates_capture)
       .map((event) => ({ item: event.item, netuid: event.netuid }));

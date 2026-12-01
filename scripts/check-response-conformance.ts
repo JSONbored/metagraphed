@@ -365,32 +365,7 @@ async function main(): Promise<void> {
     );
   }
 
-  const webhook = process.env.LIVE_ALERT_WEBHOOK_URL;
-  if (webhook) {
-    try {
-      await fetch(webhook, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({
-          content:
-            `⚠️ metagraphed: ${violations.length} route(s) serve responses their own published schema rejects.\n` +
-            violations
-              .slice(0, 10)
-              .map((v) => `• ${v.route} ${v.path} — ${v.message}`)
-              .join("\n") +
-            `\nA client generated from openapi.json will reject these (#9141).`,
-        }),
-      });
-    } catch (err) {
-      console.error(
-        `alert webhook failed: ${err instanceof Error ? err.message : err}`,
-      );
-    }
-  }
-
-  // Non-zero so the workflow records a failure -- a monitor whose alerts only
-  // reach a webhook is invisible when the webhook is misconfigured.
+  // Non-zero so the workflow records the violations as a failed run.
   process.exit(1);
 }
 

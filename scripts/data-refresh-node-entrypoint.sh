@@ -150,10 +150,6 @@ case "$STEP" in
     callable_count="$(node -e "process.stdout.write(String(require('/tmp/testnet-discovery.json').summary.callable_count))")"
     if [ "$callable_count" != "0" ]; then
       echo "entrypoint: $callable_count testnet subnet(s) now expose a callable API -- promote them to curated testnet surfaces"
-      if [ -n "${LIVE_ALERT_WEBHOOK_URL:-}" ]; then
-        payload="$(node -e "process.stdout.write(JSON.stringify({content:\`ℹ️ metagraphed testnet-discovery: \${process.argv[1]} subnet(s) now expose a callable API — promote to curated testnet surfaces.\`}))" "$callable_count")"
-        curl -fsS -m 15 -X POST "$LIVE_ALERT_WEBHOOK_URL" -H "content-type: application/json" -d "$payload" || echo "entrypoint: testnet-discovery alert webhook failed" >&2
-      fi
     fi
     ;;
   export-parquet)

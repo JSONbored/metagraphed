@@ -206,34 +206,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # The scheduled refresh/publish is the only path that keeps R2/KV fresh; a
-      # silent failure leaves stale data live (issue: 2-day wedge went unnoticed).
-      # Opt-in: no-ops unless METAGRAPH_ALERT_WEBHOOK_URL is set.
-      - name: Notify on failure
-        if: failure() && steps.publication-request.outcome == 'success'
-        env:
-          ALERT_WEBHOOK_URL: ${{ secrets.METAGRAPH_ALERT_WEBHOOK_URL }}
-        run: |
-          if [ -z "${ALERT_WEBHOOK_URL:-}" ]; then
-            echo "No METAGRAPH_ALERT_WEBHOOK_URL configured; skipping alert."
-            exit 0
-          fi
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          # Report delivery separately; never log the webhook or provider response.
-          if ! HTTP_STATUS=$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST "$ALERT_WEBHOOK_URL" \
-            -H 'content-type: application/json' \
-            -d "{\"content\":\"🔴 metagraphed production publish FAILED (refresh/staging) — R2/KV may go stale — ${RUN_URL}\"}" 2>/dev/null); then
-            echo "::error::Production publish failure notification failed (transport error); the original job failure still applies."
-            exit 1
-          fi
-          case "$HTTP_STATUS" in
-            2[0-9][0-9]) ;;
-            *)
-              echo "::error::Production publish failure notification failed (HTTP ${HTTP_STATUS}); the original job failure still applies."
-              exit 1
-              ;;
-          esac
-
   publish:
     runs-on: ubuntu-latest
     needs: refresh
@@ -504,33 +476,3 @@ jobs:
           # asserts the designed anonymous contract: the OAuth sign-in
           # challenge (#12592/#11563).
           METAGRAPH_SMOKE_MCP_KEY: ${{ secrets.METAGRAPH_SMOKE_MCP_KEY }}
-
-      # Scheduled publish failures must page someone — a silent failure leaves stale
-      # R2/KV data live (a multi-day wedge previously went unnoticed). Reuses the
-      # opt-in METAGRAPH_ALERT_WEBHOOK_URL (no-ops if unset). The message is clearly
-      # tagged "production publish" to distinguish it from reviewbot gate messages;
-      # point it at a dedicated ops webhook secret if you want a separate channel.
-      - name: Notify on failure
-        if: failure()
-        env:
-          ALERT_WEBHOOK_URL: ${{ secrets.METAGRAPH_ALERT_WEBHOOK_URL }}
-        run: |
-          if [ -z "${ALERT_WEBHOOK_URL:-}" ]; then
-            echo "No METAGRAPH_ALERT_WEBHOOK_URL configured; skipping alert."
-            exit 0
-          fi
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          # Report delivery separately; never log the webhook or provider response.
-          if ! HTTP_STATUS=$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST "$ALERT_WEBHOOK_URL" \
-            -H 'content-type: application/json' \
-            -d "{\"content\":\"🔴 metagraphed production publish FAILED (deploy job) — R2/KV may go stale — ${RUN_URL}\"}" 2>/dev/null); then
-            echo "::error::Production publish failure notification failed (transport error); the original job failure still applies."
-            exit 1
-          fi
-          case "$HTTP_STATUS" in
-            2[0-9][0-9]) ;;
-            *)
-              echo "::error::Production publish failure notification failed (HTTP ${HTTP_STATUS}); the original job failure still applies."
-              exit 1
-              ;;
-          esac
