@@ -89,20 +89,34 @@ function position(index: number): string {
 const WEIGHTS_NETUID =
   `(CASE WHEN ${position(0)} < 1024 ` + `THEN ${position(0)} END)`;
 
-/** The derived table standing in for one lakehouse table on one network. */
+/**
+ * The derived table standing in for one lakehouse table on one network, its
+ * rows from `firstBlock` up when the statement reads a window: a constant
+ * bound on the chunking column, so the columnstore opens only the chunks the
+ * window can hold. Unbounded, every `observed_at >= cutoff` filter read every
+ * chunk, since the time is the block's and only the join knows it, and the
+ * lanes' 7-day aggregates ran into the 30 s statement timeout every few
+ * minutes (measured 2026-12-01).
+ */
 export function chainCoreLakeTable(
   table: ChainCoreLakeTable,
   network: ChainNetworkId,
+  firstBlock: number | null = null,
 ): string {
-  // A closed set of two names (chainCoreNetwork), never caller input.
-  const where = `network_id = '${chainCoreNetwork(network)}'`;
+  // A closed set of two names (chainCoreNetwork), never caller input, and a
+  // block height the reader read and checked as a safe integer.
+  const bound =
+    firstBlock === null ? "" : ` AND {}.block_number >= ${firstBlock}`;
+  const where = (alias: string) =>
+    `${alias}.network_id = '${chainCoreNetwork(network)}'` +
+    bound.replace("{}", alias);
   switch (table) {
     case "blocks":
       return (
         "(SELECT b.block_number, '0x' || encode(b.block_hash, 'hex') " +
         "AS block_hash, NULL::text AS parent_hash, NULL::text AS author, " +
         "b.extrinsic_count, b.event_count, b.spec_version, " +
-        `${TIME} AS observed_at FROM chain.blocks b WHERE b.${where})`
+        `${TIME} AS observed_at FROM chain.blocks b WHERE ${where("b")})`
       );
     case "extrinsics":
       return (
@@ -113,7 +127,7 @@ export function chainCoreLakeTable(
         `${TAO("x.tip_rao")} AS tip_tao, x.args::text AS call_args, ` +
         `${TIME} AS observed_at FROM chain.extrinsics x ${BLOCK("x")} ` +
         "LEFT JOIN chain.accounts a ON a.account = x.signer " +
-        `LEFT JOIN chain.calls c ON c.call = x.call WHERE x.${where})`
+        `LEFT JOIN chain.calls c ON c.call = x.call WHERE ${where("x")})`
       );
     case "chain_events":
       return (
@@ -122,7 +136,7 @@ export function chainCoreLakeTable(
         "WHEN 1 THEN 'ApplyExtrinsic' ELSE 'Finalization' END AS phase, " +
         `e.extrinsic_index, ${TIME} AS observed_at FROM chain.events e ` +
         `${BLOCK("e")} JOIN chain.event_kinds k ON k.kind = e.kind ` +
-        `WHERE e.${where})`
+        `WHERE ${where("e")})`
       );
     case "account_events":
       return (
@@ -134,7 +148,7 @@ export function chainCoreLakeTable(
         "JOIN chain.event_kinds k ON k.kind = e.kind " +
         "LEFT JOIN chain.accounts h ON h.account = e.hotkey " +
         "LEFT JOIN chain.accounts c ON c.account = e.coldkey " +
-        `WHERE e.${where} UNION ALL ` +
+        `WHERE ${where("e")} UNION ALL ` +
         "SELECT e.block_number, e.event_index, e.extrinsic_index, " +
         'k.name AS event_kind, NULL::text COLLATE "C" AS hotkey, ' +
         'NULL::text COLLATE "C" AS coldkey, ' +
@@ -143,7 +157,7 @@ export function chainCoreLakeTable(
         `${TIME} AS observed_at FROM chain.events e ${BLOCK("e")} ` +
         "JOIN chain.event_kinds k ON k.kind = e.kind " +
         "AND k.pallet = 'SubtensorModule' AND k.name = 'WeightsSet' " +
-        `WHERE e.${where})`
+        `WHERE ${where("e")})`
       );
   }
 }
@@ -165,6 +179,7 @@ const CUTOFF = /\bobserved_at\s*>=\s*(\d+)/g;
 export function chainCoreLakeStatement(
   sql: string,
   floors: Readonly<Partial<Record<ChainNetworkId, ChainCoreLakeFloors>>>,
+  firstBlocks: Readonly<Partial<Record<ChainNetworkId, number>>> = {},
 ): string | null {
   const cutoffs = [...sql.matchAll(CUTOFF)].map((match) => Number(match[1]));
   let whole = true;
@@ -186,7 +201,7 @@ export function chainCoreLakeStatement(
           ? cutoffs.every((cutoff) => cutoff >= floor.ms)
           : table === "blocks" || floor.block === 0;
       if (!covered) whole = false;
-      return chainCoreLakeTable(table, network);
+      return chainCoreLakeTable(table, network, firstBlocks[network] ?? null);
     },
   );
   return whole && text !== sql ? text : null;
@@ -254,17 +269,63 @@ export async function readChainCoreLakeFloors(
  * each lane open rows, and the lane parses its own columns. */
 export type ChainCoreLakeRow = Record<string, unknown>;
 
+/** (network, window start ms, network): the first block produced at or after
+ * a window's start, through `blocks_produced_at` (block times only rise), or
+ * one past the newest block when none is, so an empty window opens no chunk. */
+const WINDOW_FIRST_BLOCK_SQL =
+  "SELECT COALESCE((SELECT block_number FROM chain.blocks WHERE network_id = ? " +
+  "AND produced_at >= to_timestamp(?::float8 / 1000) ORDER BY produced_at LIMIT 1), " +
+  "(SELECT COALESCE(max(block_number) + 1, 0) FROM chain.blocks WHERE network_id = ?)) " +
+  "AS first_block";
+
+/** The earliest window a statement reads, or null when it reads none. */
+function windowStart(sql: string): number | null {
+  const cutoffs = [...sql.matchAll(CUTOFF)].map((match) => Number(match[1]));
+  return cutoffs.length ? Math.min(...cutoffs) : null;
+}
+
 /** The lanes' query reader over the chain core: a refused statement is a
- * declined read, the lanes' own null. */
+ * declined read, the lanes' own null. A windowed statement reads from the
+ * first block of its earliest window: every lane filters its window as
+ * `observed_at >= cutoff` on each table it reads, so no row below that block
+ * is one it counts. Each first block is read once per window start. */
 export function chainCoreProjectionReader(
   store: ChainViewsStore,
   floors: Readonly<Partial<Record<ChainNetworkId, ChainCoreLakeFloors>>>,
 ): HistoricalQueryReader {
+  const firstBlocks = new Map<string, Promise<number>>();
+  const firstBlock = (network: ChainNetworkId, since: number) => {
+    const key = `${network}:${since}`;
+    let found = firstBlocks.get(key);
+    if (!found) {
+      const name = chainCoreNetwork(network);
+      found = store
+        .query<{
+          first_block: unknown;
+        }>(WINDOW_FIRST_BLOCK_SQL, [name, since, name])
+        .then(([row]) => {
+          const block = Number(row?.first_block ?? Number.NaN);
+          if (!Number.isSafeInteger(block) || block < 0)
+            throw new Error("window first block unreadable");
+          return block;
+        });
+      firstBlocks.set(key, found);
+    }
+    return found;
+  };
   return async (_env, sql) => {
-    const statement = chainCoreLakeStatement(sql, floors);
-    if (statement === null) return null;
+    if (chainCoreLakeStatement(sql, floors) === null) return null;
     try {
-      return await store.query<ChainCoreLakeRow>(statement);
+      const since = windowStart(sql);
+      const bounds: Partial<Record<ChainNetworkId, number>> = {};
+      if (since !== null)
+        for (const [, namespace] of sql.matchAll(REFERENCE)) {
+          const network = NAMESPACE_NETWORK.get(namespace!)!;
+          bounds[network] ??= await firstBlock(network, since);
+        }
+      return await store.query<ChainCoreLakeRow>(
+        chainCoreLakeStatement(sql, floors, bounds)!,
+      );
     } catch {
       return null;
     }
