@@ -184,6 +184,9 @@ export function createStateSubnetMechanismsStore(
 /** The emission gate's chain parameters, by the census's names. Each is a
  * U64F64 whose served value is its bits over 2^64, as the sampler before it
  * read them. */
+/** How far back the subnet leg reads each subnet's epoch records. */
+const SUBNET_CHANGE_WINDOW = "30 days";
+
 const EMISSION_PARAMS = [
   "emission_gate_bar",
   "emission_bar_quantile",
@@ -234,14 +237,20 @@ export function createStateEmissionChangesStore(
       const subnets =
         kind === undefined || kind === "subnet"
           ? await state.query<SubnetChangeRow>(
-              "SELECT 'subnet' AS kind, block_number::text AS block_number, netuid, " +
-                "(extract(epoch FROM block_time) * 1000)::bigint::text AS observed_at, enabled, previous_enabled " +
-                "FROM (SELECT netuid, block_number, block_time, " +
-                "(\"values\"->>'subnet_emission_enabled')::boolean AS enabled, " +
-                "lag((\"values\"->>'subnet_emission_enabled')::boolean) OVER (PARTITION BY netuid ORDER BY block_number) AS previous_enabled " +
-                "FROM subnet_value_epochs) e WHERE previous_enabled IS NOT NULL AND enabled IS DISTINCT FROM previous_enabled " +
-                "ORDER BY block_number DESC LIMIT ?",
-              [limit],
+              // Bounded per request: each subnet's epoch records of the last
+              // SUBNET_CHANGE_WINDOW, through its (netuid, block_time) index.
+              "SELECT 'subnet' AS kind, w.block_number::text AS block_number, w.netuid, " +
+                "(extract(epoch FROM w.block_time) * 1000)::bigint::text AS observed_at, " +
+                "w.enabled, w.previous_enabled FROM subnet_values_current c CROSS JOIN LATERAL (" +
+                "SELECT netuid, block_number, block_time, enabled, " +
+                "lag(enabled) OVER (ORDER BY block_number) AS previous_enabled FROM (" +
+                "SELECT netuid, block_number, block_time, " +
+                "(\"values\"->>'subnet_emission_enabled')::boolean AS enabled " +
+                "FROM subnet_value_epochs e WHERE e.netuid = c.netuid " +
+                "AND e.block_time >= now() - ?::interval) x) w " +
+                "WHERE w.previous_enabled IS NOT NULL AND w.enabled IS DISTINCT FROM w.previous_enabled " +
+                "ORDER BY w.block_number DESC LIMIT ?",
+              [SUBNET_CHANGE_WINDOW, limit],
             )
           : [];
       // A parameter change's time is its block's, from the chain core.

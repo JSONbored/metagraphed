@@ -300,6 +300,25 @@ describe("emission changes from the state schema", () => {
           },
         ],
       });
+    // A flip older than the window is outside the bounded read.
+    const old = Date.now() - 40 * 86_400_000;
+    for (const [block, enabled] of [
+      [10, true],
+      [20, false],
+    ] as const)
+      await write({
+        family: "subnet-values",
+        ...read(block),
+        block_time: old + block * 12_000,
+        range: { from: null, to: null },
+        subnets: [
+          {
+            netuid: 7,
+            epoch_block: block,
+            values: { subnet_emission_enabled: enabled },
+          },
+        ],
+      });
     await params(100, String(1n << 63n));
     await values(100, 90, true);
     await params(200, String(1n << 64n));
