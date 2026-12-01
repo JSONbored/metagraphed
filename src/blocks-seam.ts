@@ -162,9 +162,7 @@ async function chainCoreWindow(
  * floor (`publishedBlocksSeam`), so only the core's window can move the
  * routing, and neither the watermark nor the census is read.
  *
- * READS ONLY. Retention (src/chain-detail-prune.ts) keeps the strict seam: it
- * prunes the D1-era hot tier's own tables below the seam because the retained
- * copy holds those rows, and it never touches the chain core's tables.
+ * READS ONLY: nothing prunes by this seam.
  */
 export async function resolveReadBlocksSeam(
   env: unknown,

@@ -526,37 +526,8 @@ describe("the deny-list is honest", () => {
     }
   });
 
-  test("BOOLEAN_COLUMNS covers every column a write plan converts", () => {
-    // The authority WAS src/neon-backfill.ts, whose plans wrapped these in
-    // Boolean(). The reconciler is gone (#10166), so the surviving authorities
-    // are the write plans that still declare `booleans:` -- derived from the
-    // files rather than trusting the copy above, which is the same property
-    // stated against a different set of modules.
-    //
-    // Every declared column must be guarded. The reverse does NOT have to
-    // hold: BOOLEAN_COLUMNS also lists columns whose only writer is a
-    // storeBoolean call in src/producer-store.ts, and dropping those from the
-    // deny-list because no plan happens to name them is how one goes
-    // unguarded.
-    const declared = new Set<string>();
-    for (const file of [
-      "src/chain-detail-neon-write.ts",
-      "src/registry-sync-neon.ts",
-    ]) {
-      const source = readFileSync(file, "utf8");
-      for (const m of source.matchAll(/booleans:\s*\[([^\]]*)\]/g)) {
-        for (const q of m[1]!.matchAll(/["']([^"']+)["']/g))
-          declared.add(q[1]!);
-      }
-    }
-    assert.ok(declared.size > 0, "no `booleans:` plan entries found");
-    const unguarded = [...declared].filter(
-      (c) => !(BOOLEAN_COLUMNS as readonly string[]).includes(c),
-    );
-    assert.deepEqual(
-      unguarded,
-      [],
-      "a write plan converts a column this deny-list does not guard",
-    );
-  });
+  // "BOOLEAN_COLUMNS covers every column a write plan converts" retired with
+  // the last plan that declared `booleans:` (the chain-detail mirror): the
+  // lane writes the chain core, whose columns are typed, and no write plan
+  // converts a column any more.
 });

@@ -114,6 +114,37 @@ test("requires explicit immutable registration and refuses foreign or incomplete
   await assert.rejects(two.plan(), /inventory differs/);
 });
 
+test("registration retires a schedule its inventory no longer names, with its history", async () => {
+  const retired = { owner: "data", cron: "* * * * *" } as const;
+  const before = await createPgCronScheduler(
+    f.runtime,
+    [...cronDefinitions, retired],
+    cronLimits,
+  );
+  await before.register(0);
+  await before.plan();
+  assert.ok((await all("cron_skips")).some((row) => row.owner === "data"));
+  await db.exec(
+    "INSERT INTO jobs.cron_runs(owner,cron,scheduled_at_ms,token,state,attempts,started_at_ms,lease_until_ms) " +
+      "SELECT owner,cron,1,'00000000-0000-4000-8000-000000000001','running',1,1,1 FROM jobs.cron_schedules WHERE owner='data'",
+  );
+  // The process built for the retired schedule refuses to plan once it is gone.
+  await f.scheduler.register(0);
+  await assert.rejects(before.plan(), /inventory differs/);
+  for (const table of ["cron_schedules", "cron_runs", "cron_skips"])
+    assert.deepEqual(
+      (await all(table)).filter((row) => row.owner === "data"),
+      [],
+      `${table} keeps no row of the retired schedule`,
+    );
+  assert.deepEqual(
+    (await all("cron_schedules")).map((row) => [row.owner, row.cron]),
+    [["api", "* * * * *"]],
+  );
+  // The inventory it kept plans again; its due slot was planned above.
+  assert.deepEqual((await f.scheduler.plan()).planned, []);
+});
+
 test("coalesces missed slots with exact skipped ranges and lifetime counts, without replaying probes", async () => {
   const planned = await ready();
   const expected = parseNativeCron("* * * * *").window(-1, planned.throughMs);

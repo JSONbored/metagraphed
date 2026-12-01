@@ -134,7 +134,7 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 // #7881: the same list-query helper the REST pipeline and the list_* MCP
 // loaders use, so subnet_health's filter/sort/page allowlists cannot drift
 // from GET /api/v1/subnets/{netuid}/health.
@@ -420,6 +420,7 @@ import {
   DEFAULT_CHAIN_HOLDERS_SORT,
 } from "./chain-holders.ts";
 import { buildIndexerLag, loadIndexerLag } from "./indexer-lag.ts";
+import { chainViewsStore } from "./chain-core-read.ts";
 import {
   buildChainConcentrationHistory,
   declineChainConcentrationHistory,
@@ -1017,7 +1018,6 @@ import {
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
-  INDEXER_LAG_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
   SUBNET_SNAPSHOT_TABLES,
   SURFACE_HISTORY_TABLES,
@@ -3187,9 +3187,7 @@ const rootValue = {
 
   async indexer_lag(_args: Record<string, never>, context: GqlContext) {
     // #9620. Shares the REST/MCP loader for #9540's reason.
-    const row = await loadIndexerLag(
-      readStore(context.env, INDEXER_LAG_TABLES),
-    );
+    const row = await loadIndexerLag(chainViewsStore(context.env));
     return buildIndexerLag(row, Date.now());
   },
 

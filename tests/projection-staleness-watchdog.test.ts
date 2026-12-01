@@ -783,7 +783,15 @@ describe("a lane whose empty is DECLARED (#11484)", () => {
     const exempt = PROJECTION_LANES.filter(
       (l) => l.emptyIsExpected === true,
     ).map((l) => l.name);
-    assert.deepEqual(exempt, ["chain-prometheus"]);
+    assert.deepEqual(exempt, ["chain-prometheus", "chain-ownership"]);
+  });
+
+  test("chain-ownership is exempt from the zero-rows rule, and says why", () => {
+    // The whole chain has emitted one SubnetOwnerChanged event, so the stream
+    // read from the events floor is empty almost always, and that empty is
+    // measured. Absent, unreadable and stale still fault, as for any lane.
+    const lane = PROJECTION_LANES.find((l) => l.name === "chain-ownership");
+    assert.equal(lane?.emptyIsExpected, true);
   });
 
   test("an exempt lane still faults on absent, unreadable and stale", () => {

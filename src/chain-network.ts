@@ -105,7 +105,7 @@ export const LAKEHOUSE_NAMESPACES: Readonly<Record<ChainNetworkId, string>> = {
  * whose staleness the watchdog can expect.
  *
  * ONE. The route carries no network, so every block posted to it is written as
- * mainnet (`CHAIN_DETAIL_NETWORK` in src/chain-detail-neon-write.ts, pinned to
+ * mainnet (`CHAIN_DETAIL_NETWORK` in src/chain-core-detail-write.ts, pinned to
  * this list by tests/projection-lanes.test.ts). Testnet's tables were filled
  * by its lakehouse decode lane, which retired with the lakehouse; nothing
  * ingests testnet since, so its eighteen lanes declined on every tick and the

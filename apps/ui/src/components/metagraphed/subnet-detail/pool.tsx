@@ -1,0 +1,105 @@
+import { useQuery } from "@tanstack/react-query";
+import { FactStrip, SectionHead, type FactCells } from "@jsonbored/ui-kit";
+import { subnetAlphaAssetsQuery, subnetSwapQuery } from "@/lib/metagraphed/queries";
+import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useNearViewport } from "@/hooks/use-near-viewport";
+import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
+import { ErrorState } from "@/components/metagraphed/states";
+import { poolNote, swapFeeShare } from "./subnet-detail-logic";
+
+/**
+ * What stands behind the price: the subnet's balancer pool (`Swap.Balancer*`,
+ * `Swap.FeeRate`) and its alpha accounting (`AlphaAssets.*`) -- how much TAO
+ * and alpha the pool holds, the fee it keeps, and how much alpha has been
+ * issued, burned and recycled.
+ *
+ * Evidence under Momentum, beside the price it explains, not an eighth page
+ * question. Each capture declines on its own: a reading the chain has not
+ * yet given renders as not captured, never as an empty pool or a zero
+ * issuance. Nothing is fetched until the block nears the viewport.
+ */
+export function PoolEvidence({ netuid }: { netuid: number }) {
+  const { ref, nearViewport } = useNearViewport<HTMLElement>();
+  useRegisterApiSource(
+    nearViewport
+      ? [`/api/v1/subnets/${netuid}/swap`, `/api/v1/subnets/${netuid}/alpha-assets`]
+      : [],
+  );
+  const swap = useQuery({ ...subnetSwapQuery(netuid), enabled: nearViewport, retry: 0 });
+  const assets = useQuery({ ...subnetAlphaAssetsQuery(netuid), enabled: nearViewport, retry: 0 });
+  const hydrated = useHydrated();
+  const loading = nearViewport && (!hydrated || swap.isPending || assets.isPending);
+  const pool = loading ? null : (swap.data?.data.swap ?? null);
+  const accounting = loading ? null : (assets.data?.data.alpha_assets ?? null);
+
+  const poolCells: FactCells | null = pool
+    ? [
+        { label: "TAO reservoir", value: formatAtomicAmount(pool.tao_reservoir, "τ") },
+        { label: "Alpha reservoir", value: formatAtomicAmount(pool.alpha_reservoir, "α") },
+        {
+          label: "Swap fee",
+          value: (
+            <span
+              title={
+                pool.fee_rate === null
+                  ? undefined
+                  : `Swap.FeeRate ${formatNumber(pool.fee_rate)} of 65,535`
+              }
+            >
+              {formatPct(swapFeeShare(pool.fee_rate), 2)}
+            </span>
+          ),
+        },
+      ]
+    : null;
+  const accountingCells: FactCells | null = accounting
+    ? [
+        { label: "Alpha issued", value: formatAtomicAmount(accounting.total_issuance, "α") },
+        { label: "Alpha burned", value: formatAtomicAmount(accounting.burned, "α") },
+        { label: "Alpha recycled", value: formatAtomicAmount(accounting.recycled, "α") },
+      ]
+    : null;
+  const failed = nearViewport && (swap.isError || assets.isError);
+
+  return (
+    <section id="pool" className="mg-section-evidence" aria-labelledby="pool-heading" ref={ref}>
+      <SectionHead
+        id="pool-heading"
+        name="Pool"
+        question="What the subnet's pool holds, the fee it keeps, and how much alpha has been issued, burned and recycled."
+      />
+      {nearViewport && swap.isError ? (
+        <div className="mg-section-visual">
+          <ErrorState error={swap.error} onRetry={() => void swap.refetch()} context="pool state" />
+        </div>
+      ) : poolCells ? (
+        <div className="mg-section-visual">
+          <FactStrip cells={poolCells} />
+        </div>
+      ) : null}
+      {nearViewport && assets.isError ? (
+        <div className="mg-section-visual">
+          <ErrorState
+            error={assets.error}
+            onRetry={() => void assets.refetch()}
+            context="alpha accounting"
+          />
+        </div>
+      ) : accountingCells ? (
+        <div className="mg-section-visual">
+          <FactStrip cells={accountingCells} />
+        </div>
+      ) : null}
+      <p className="mg-section-note">
+        {!nearViewport
+          ? "pool and alpha accounting · chain-direct"
+          : loading
+            ? "Loading pool and alpha accounting · chain-direct"
+            : failed
+              ? "chain-direct · retry the affected record above"
+              : poolNote(pool, accounting)}
+      </p>
+    </section>
+  );
+}

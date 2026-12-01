@@ -338,7 +338,7 @@ export const NEVER_BUFFER_LANES: ReadonlySet<string> = new Set([
   "blocks-head",
   // Same reason, one layer down: this lane writes chain_detail_blocks /
   // _extrinsics / _chain_events / _account_events, which are exactly the
-  // tables src/chain-detail-hot-tier.ts reads to serve a recent block's
+  // tables src/chain-core-detail.ts reads to serve a recent block's
   // DETAIL. Buffering the head and not the detail would be worse than
   // buffering neither -- the explorer would list a block it cannot open.
   "chain-detail",

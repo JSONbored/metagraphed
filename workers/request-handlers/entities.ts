@@ -374,7 +374,7 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
-} from "../../src/chain-detail-hot-tier.ts";
+} from "../../src/chain-core-detail.ts";
 import {
   loadAccountRegistrationsColdTier,
   loadAccountPrometheusColdTier,
@@ -622,7 +622,6 @@ import {
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
-  INDEXER_LAG_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
   REVENUE_OBSERVATION_TABLES,
   SUBNET_DEREGISTRATION_DAILY_TABLES,
@@ -7174,7 +7173,7 @@ export async function handleIndexerLag(request: Request, env: Env, url: URL) {
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
 
-  const row = await loadIndexerLag(readStore(env, INDEXER_LAG_TABLES));
+  const row = await loadIndexerLag(chainViewsStore(env));
   // The handler owns the clock, so the module whose subject is two clocks does
   // not quietly introduce a third of its own.
   const data = buildIndexerLag(row, Date.now());

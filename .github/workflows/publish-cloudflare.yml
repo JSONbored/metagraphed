@@ -1,9 +1,9 @@
 name: Publish Cloudflare Backend
 
 # DATA refresh (ADR 0001). Builds fresh artifacts (chain snapshot + live probes +
-# adapter snapshots) and publishes them to R2 + the KV `latest` pointer. The Worker
-# CODE + committed assets deploy separately via Cloudflare Workers Builds on push to
-# main; this workflow only refreshes the DATA the Worker serves from R2/KV.
+# adapter snapshots) and publishes them to R2 + the KV `latest` pointer. The
+# application's CODE + committed assets deploy separately, from a pinned source
+# revision; this workflow only refreshes the DATA it serves.
 #
 # Triggers — event-driven + daily floor:
 #   - push to main on human-input registry paths → republish so a merged
@@ -451,9 +451,9 @@ jobs:
       # downstream of the failure (#9650). A trigger that is not part of this
       # workflow cannot be taken down by it.
 
-      # Worker CODE is deployed by Cloudflare Workers Builds on push to main;
-      # this workflow only refreshes the DATA in R2/KV. The live Worker reads
-      # the new KV pointer + R2 on its next origin miss.
+      # The application's CODE deploys from a pinned source revision; this
+      # workflow only refreshes the DATA it serves, which it reads on its next
+      # origin miss.
       - name: Smoke live API
         if: steps.cloudflare-secrets.outputs.publish == 'true' && steps.cloudflare-secrets.outputs.dry_run != 'true'
         run: |

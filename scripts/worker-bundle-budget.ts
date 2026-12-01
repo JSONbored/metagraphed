@@ -6,11 +6,19 @@
 // network or auth), gzip-measures the produced JS + wasm modules, and fails
 // the build if the total crosses the budget. It is also the proof, on every
 // pull request, that the Worker still bundles at all.
+//
+// And of what it bundles: the Worker deploys from
+// .github/workflows/deploy-wss-lb.yml only when a merge changes one of the
+// paths that workflow names, so the build's own metafile is held to that list
+// both ways. A source the bundle reads and the list misses would change the
+// Worker without deploying it; a listed file the bundle no longer reads would
+// redeploy it for nothing.
 import { spawnSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import { gzipSync } from "node:zlib";
 import os from "node:os";
 import path from "node:path";
+import { parse as parseYaml } from "yaml";
 import { repoRoot } from "./lib.ts";
 
 const KIB = 1024;
@@ -27,6 +35,54 @@ if (!Number.isFinite(WARN_KIB) || !Number.isFinite(FAIL_KIB)) {
   process.exit(1);
 }
 
+const DEPLOY_WORKFLOW = ".github/workflows/deploy-wss-lb.yml";
+// What the deploy watches besides the bundle's sources: its config, its
+// deploy script and the workflow itself.
+const DEPLOY_INPUTS = [
+  DEPLOY_WORKFLOW,
+  "wrangler.wss-lb.jsonc",
+  "scripts/deploy-worker-with-sourcemaps.sh",
+];
+
+/** The repository files a bundle is built from, from its esbuild metafile:
+ * every input but a dependency's and wrangler's own generated shims. */
+function bundleSources(metafile: {
+  inputs?: Record<string, unknown>;
+}): string[] {
+  return Object.keys(metafile.inputs ?? {})
+    .filter(
+      (input) =>
+        !input.split("/").includes("node_modules") &&
+        !input.startsWith(".wrangler/") &&
+        !input.startsWith("../") &&
+        !path.isAbsolute(input),
+    )
+    .sort();
+}
+
+/** Where the deploy's watched paths and the bundle's sources disagree. */
+function deployPathFindings(
+  workflow: unknown,
+  sources: readonly string[],
+): string[] {
+  const watched = (workflow as { on?: { push?: { paths?: unknown } } } | null)
+    ?.on?.push?.paths;
+  if (!Array.isArray(watched))
+    return [`${DEPLOY_WORKFLOW} names no push paths`];
+  const expected = new Set([...DEPLOY_INPUTS, ...sources]);
+  return [
+    ...[...expected]
+      .filter((file) => !watched.includes(file))
+      .map((file) => `${DEPLOY_WORKFLOW} does not watch ${file}`),
+    ...watched
+      .filter((file) => !expected.has(String(file)))
+      .map(
+        (file) =>
+          `${DEPLOY_WORKFLOW} watches ${String(file)}, which the Worker is not built from`,
+      ),
+  ];
+}
+
 const outDir = await fs.mkdtemp(path.join(os.tmpdir(), "worker-bundle-"));
 
 try {
@@ -40,6 +96,8 @@ try {
       "wrangler.wss-lb.jsonc",
       "--outdir",
       outDir,
+      "--metafile",
+      path.join(outDir, "bundle-meta.json"),
     ],
     { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -63,6 +121,19 @@ try {
 
   if (moduleFiles.length === 0) {
     console.error(`No Worker modules found in dry-run output (${outDir}).`);
+    process.exit(1);
+  }
+
+  const findings = deployPathFindings(
+    parseYaml(await fs.readFile(path.join(repoRoot, DEPLOY_WORKFLOW), "utf8")),
+    bundleSources(
+      JSON.parse(
+        await fs.readFile(path.join(outDir, "bundle-meta.json"), "utf8"),
+      ),
+    ),
+  );
+  if (findings.length) {
+    for (const finding of findings) console.error(finding);
     process.exit(1);
   }
 

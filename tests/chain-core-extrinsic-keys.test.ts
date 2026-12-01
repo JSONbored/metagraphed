@@ -11,7 +11,7 @@ import {
 import {
   loadExtrinsicHotTier,
   loadExtrinsicsHeadHotTier,
-} from "../src/chain-detail-hot-tier.ts";
+} from "../src/chain-core-detail.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 // Migration 0064's tables, written by its trigger from plain inserts: a rare

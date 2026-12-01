@@ -65,6 +65,11 @@ export const DEFINITIONS = {
 
   "Emission share": "The fraction of each block's TAO emission the chain directs to this subnet.",
   "Alpha price": "What one unit of this subnet's alpha token costs in TAO on its own pool.",
+  "Gamma price": "The highest price, in TAO per alpha, at which this subnet's alpha mints gamma.",
+  "Pending gamma": "Alpha emission set aside for gamma that has not been minted yet.",
+  "Unconverted gamma": "Alpha minted for gamma that has not been converted yet.",
+  "Swap fee":
+    "The share of each swap this subnet's pool keeps, from the chain's rate in parts of 65,535.",
   "Total stake": "All TAO and alpha staked to this subnet's validators, valued in TAO.",
   "Stake value (τ)": "All TAO and alpha staked to this validator, valued in TAO.",
   "Validator take": "The share of rewards a validator keeps before paying its nominators.",
