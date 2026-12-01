@@ -1076,7 +1076,11 @@ async function computeChainOwnership(
     generated_at: new Date(projectionNow(env)).toISOString(),
     row_count: rows.length,
     rows,
-    events_from: from === undefined ? null : new Date(from).toISOString(),
+    // Only a stream that starts at a floor says so; one read from genesis
+    // keeps the artifact's shape exactly as it was.
+    ...(from === undefined
+      ? {}
+      : { events_from: new Date(from).toISOString() }),
   };
 }
 

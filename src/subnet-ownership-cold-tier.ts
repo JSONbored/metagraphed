@@ -208,10 +208,11 @@ const OWNER_OBSERVATIONS_SQL =
 /**
  * Owner changes observed by the poller, ordered by their original capture.
  *
- * The application's own store first, where the poller's subnet-ownership lane
- * writes them; the published state archive where no store is bound. A store
- * that is bound but cannot answer declines rather than falling through to a
- * different copy.
+ * The published state archive first, which carries the ledger's whole history;
+ * a broken archive declines. Where none is published, the application's own
+ * store, where the poller's subnet-ownership lane writes the ledger. A store
+ * that is bound but cannot answer declines, and with neither there is nothing
+ * to read.
  */
 export async function loadSubnetOwnerObservations(
   env: (HistoryReadEnv & ArtifactStoreEnv) | null | undefined,
@@ -219,32 +220,31 @@ export async function loadSubnetOwnerObservations(
 ): Promise<Record<string, unknown>[] | null> {
   const n = safeBlockNumber(netuid);
   if (n === null) return null;
+  const archive = await readStateArchiveRows(env, "subnet_ownership_history");
+  if (archive === null) return null;
+  if (archive !== undefined)
+    return archive
+      .filter((row) => Number(row.netuid) === n)
+      .sort((a, b) => Number(a.captured_at) - Number(b.captured_at))
+      .map(({ owner_coldkey, captured_at }) => ({
+        owner_coldkey,
+        captured_at,
+      }));
   let db: ReturnType<typeof readStore>;
   try {
     db = readStore(env, ["subnet_ownership_history"]);
   } catch {
     return null;
   }
-  if (db) {
-    try {
-      return (
-        await db.query<Record<string, unknown>>(OWNER_OBSERVATIONS_SQL, [n])
-      ).map(({ owner_coldkey, captured_at }) => ({
-        owner_coldkey,
-        captured_at: Number(captured_at),
-      }));
-    } catch {
-      return null;
-    }
+  if (!db) return null;
+  try {
+    return (
+      await db.query<Record<string, unknown>>(OWNER_OBSERVATIONS_SQL, [n])
+    ).map(({ owner_coldkey, captured_at }) => ({
+      owner_coldkey,
+      captured_at: Number(captured_at),
+    }));
+  } catch {
+    return null;
   }
-  const archive = await readStateArchiveRows(env, "subnet_ownership_history");
-  return archive == null
-    ? null
-    : archive
-        .filter((row) => Number(row.netuid) === n)
-        .sort((a, b) => Number(a.captured_at) - Number(b.captured_at))
-        .map(({ owner_coldkey, captured_at }) => ({
-          owner_coldkey,
-          captured_at,
-        }));
 }

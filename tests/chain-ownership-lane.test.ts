@@ -72,23 +72,24 @@ test("a stream read from the floor may be empty, and that empty is a measured an
 });
 
 test("a windowed producer with no whole span of events declines before any read", async () => {
-  for (const floors of [
+  const cases: Parameters<typeof computeEnv>[0][] = [
     { mainnet: { chain_events: null } },
     { mainnet: {} },
     {},
-  ]) {
+  ];
+  for (const floors of cases) {
     const { env, queries } = computeEnv(floors, [event()]);
     assert.equal(await lane.compute(env, "mainnet"), null);
     assert.equal(queries.length, 0);
   }
 });
 
-test("a producer with all history reads the whole stream, and the artifact says it starts at genesis", async () => {
+test("a producer with all history reads the whole stream, and its artifact keeps the genesis shape", async () => {
   const { env, queries } = computeEnv(undefined, [event()]);
   const body = await lane.compute(env, "mainnet");
   assert.doesNotMatch(queries[0]!, /observed_at >=/);
   assert.equal(body?.row_count, 1);
-  assert.equal(body?.events_from, null);
+  assert.equal("events_from" in (body ?? {}), false);
 });
 
 test("a failed read declines, so the previous artifact stays", async () => {

@@ -387,3 +387,30 @@ test("owner observations come from the application's store where it holds them",
     null,
   );
 });
+
+test("a published archive answers before the store, and a broken one declines rather than falling through", async () => {
+  const store = {
+    tables: ["subnet_ownership_history"],
+    store: {
+      async query() {
+        return [{ owner_coldkey: "from-store", captured_at: 5 }];
+      },
+      async first() {
+        return null;
+      },
+    },
+  };
+  const f = nativeOwnershipEnv(
+    [],
+    [{ netuid: 7, owner_coldkey: "from-archive", captured_at: 1 }],
+  );
+  const both = { ...f.env, NATIVE_READ_STORE: store };
+  assert.deepEqual(await loadSubnetOwnerObservations(both as never, 7), [
+    { owner_coldkey: "from-archive", captured_at: 1 },
+  ]);
+  f.objects.set(
+    "metagraph/state-archive/v1/subnet_ownership_history/current.json",
+    { raw: "{}", etag: "broken", size: 2 },
+  );
+  assert.equal(await loadSubnetOwnerObservations(both as never, 7), null);
+});
