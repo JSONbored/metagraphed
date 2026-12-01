@@ -3502,48 +3502,9 @@ describe("handleScheduled EMISSION_DRIFT_CHECK_CRON", () => {
     }
   });
 
-  test("a divergence posts the alert webhook and then throws", async () => {
+  test("a divergence throws, so the scheduled-run scaffolding records it", async () => {
     // Valid unset storage is a real divergence shape (observed emission sums
-    // to zero); the webhook must carry the block, and the throw must land in
-    // the scheduled-run scaffolding regardless.
-    const { fixtureFetch } = await import("./helpers/emission-fixture-rpc.ts");
-    const webhookBodies: string[] = [];
-    const rpc = fixtureFetch((m) =>
-      m === "state_queryStorageAt" ? [{ changes: [] }] : undefined,
-    ).impl;
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = (async (url: string, init: RequestInit) => {
-      if (String(url) === "https://hooks.test/alerts") {
-        webhookBodies.push(String(init.body));
-        return { ok: true } as unknown as Response;
-      }
-      return (rpc as unknown as (u: string, i: RequestInit) => unknown)(
-        url,
-        init,
-      );
-    }) as unknown as typeof fetch;
-    try {
-      await assert.rejects(
-        () =>
-          handleScheduled(
-            {
-              cron: workerConfig.EMISSION_DRIFT_CHECK_CRON,
-            } as unknown as ScheduledController,
-            {
-              LIVE_ALERT_WEBHOOK_URL: "https://hooks.test/alerts",
-            } as unknown as Env,
-            {} as unknown as ExecutionContext,
-          ),
-        /emission drift/,
-      );
-      assert.equal(webhookBodies.length, 1);
-      assert.match(webhookBodies[0]!, /diverged at block/);
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-  });
-
-  test("a divergence without a webhook still throws -- alerting never depends on it", async () => {
+    // to zero); the throw is the whole signal.
     const { fixtureFetch } = await import("./helpers/emission-fixture-rpc.ts");
     const realFetch = globalThis.fetch;
     globalThis.fetch = fixtureFetch((m) =>

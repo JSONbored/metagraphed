@@ -8,6 +8,9 @@
   `surface_uptime_daily` are Postgres tables, and KV still holds `health:current`,
   `health:rpc-pool` and `health:meta` exactly as described. See
   [ADR 0014](0014-chain-data-infrastructure-and-postgres-cutover.md) for the cutover.
+  **2026-11-30: the publish/sync failure alert is retired.** No workflow posts to
+  `METAGRAPH_ALERT_WEBHOOK_URL` any more; a failed run's own GitHub notification is
+  the signal.
 - **Date:** 2026-06-10
 - **Relates to:** ADR 0001 (R2-only data artifacts, 6h scheduled publish).
 

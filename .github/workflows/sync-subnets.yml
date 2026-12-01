@@ -121,22 +121,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # A failing sync (chain RPC rate-limits) is what starved the publish gate.
-      # Opt-in: no-ops unless METAGRAPH_ALERT_WEBHOOK_URL is set.
-      - name: Notify on failure
-        if: failure()
-        env:
-          ALERT_WEBHOOK_URL: ${{ secrets.METAGRAPH_ALERT_WEBHOOK_URL }}
-        run: |
-          if [ -z "${ALERT_WEBHOOK_URL:-}" ]; then
-            echo "No METAGRAPH_ALERT_WEBHOOK_URL configured; skipping alert."
-            exit 0
-          fi
-          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          curl -fsS -m 15 -X POST "$ALERT_WEBHOOK_URL" \
-            -H 'content-type: application/json' \
-            -d "{\"content\":\"🟠 metagraphed subnet sync failed — ${RUN_URL}\"}" || true
-
   pull-request:
     runs-on: ubuntu-latest
     needs: sync
