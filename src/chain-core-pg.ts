@@ -719,7 +719,7 @@ export async function repairChainCoreHeaders(
   );
   return {
     repaired: repaired.length,
-    unheld: new Set(numbers).size - Number(held?.n ?? 0),
+    unheld: new Set(numbers).size - Number(held!.n),
   };
 }
 

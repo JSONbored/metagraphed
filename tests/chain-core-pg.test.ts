@@ -999,3 +999,55 @@ test("a pending read walks a bounded window, so a page costs the same however mu
   await assert.rejects(core.headersPending!("finney", null, 0), RangeError);
   await assert.rejects(core.headersPending!("finney", null, 513), RangeError);
 });
+
+test("the header repair's edges: an empty request, an oversized one, a header with no author, and an empty core", async () => {
+  assert.deepEqual(await core.headersPending!("finney", null, 4), {
+    blocks: [],
+    next: null,
+  });
+  assert.deepEqual(await core.repairHeaders!("finney", []), {
+    repaired: 0,
+    unheld: 0,
+  });
+  await assert.rejects(
+    core.repairHeaders!(
+      "finney",
+      Array.from({ length: 513 }, (_, i) => ({
+        block_number: i + 1,
+        block_hash: hash(i + 1),
+        parent_hash: hash(i),
+        author: null,
+      })),
+    ),
+    RangeError,
+  );
+  await core.write("finney", batch([1200, 1201]));
+  // Below the lowest held block there is nothing to page.
+  assert.deepEqual(await core.headersPending!("finney", 1200, 4), {
+    blocks: [],
+    next: null,
+  });
+  // A header with no slot fills the parent hash and leaves the author
+  // unknown, so the block stays pending.
+  assert.deepEqual(
+    await core.repairHeaders!("finney", [
+      {
+        block_number: 1200,
+        block_hash: hash(1200),
+        parent_hash: hash(1199),
+        author: null,
+      },
+    ]),
+    { repaired: 1, unheld: 0 },
+  );
+  assert.deepEqual(await header(1200), {
+    parent_hash: hash(1199),
+    author: null,
+  });
+  assert.deepEqual(
+    (await core.headersPending!("finney", null, 4)).blocks.map(
+      (block) => block.block_number,
+    ),
+    [1201, 1200],
+  );
+});
