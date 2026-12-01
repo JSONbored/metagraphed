@@ -32,6 +32,10 @@ import {
   NATIVE_PROJECTION_STALE_MS,
 } from "./native-projection-store.ts";
 import { chainCoreProjectionEnv } from "./chain-core-projection.ts";
+import {
+  loadChainCoreWeightIdentityRollup,
+  loadChainCoreWeightRollup,
+} from "./chain-core-weight-sets.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
 import { fetchOwnershipChangeRows } from "./subnet-ownership-cold-tier.ts";
@@ -1109,10 +1113,17 @@ async function computeChainWeightSetters(
     ACCOUNT_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
-    const outcome = await loadChainEventIdentityRollup(
-      env,
-      CHAIN_WEIGHTS_ROLLUP,
-      {
+    // The chain core's spans where they are whole (src/chain-core-weight-sets.ts),
+    // otherwise the rows as before.
+    const outcome =
+      (await loadChainCoreWeightIdentityRollup(
+        env,
+        network,
+        CHAIN_WEIGHTS_ROLLUP,
+        generatedAt - days * DAY_MS,
+        ROLLUP_POPULATION_CAP,
+      )) ??
+      (await loadChainEventIdentityRollup(env, CHAIN_WEIGHTS_ROLLUP, {
         windowDays: days,
         now: generatedAt,
         // The POPULATION, not a page: the route's ceiling is 100, and a lane
@@ -1121,8 +1132,7 @@ async function computeChainWeightSetters(
         limit: ROLLUP_POPULATION_CAP,
         network,
         query: (_env, sql) => laneQuery(env, sql),
-      },
-    );
+      }));
     // `empty` is a MEASURED quiet window and stores as one. Only a `gap` or a
     // `miss` fails the lane, because the runner writes only on a non-null body
     // -- which is what keeps the previous tick rather than overwriting it.
@@ -1200,12 +1210,22 @@ async function computeAnalyticsDistinctLanes(
     ACCOUNT_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
-    const outcome = await loadChainEventRollup(env, spec, {
-      windowDays: days,
-      now: generatedAt,
-      network,
-      query: (_env, sql) => laneQuery(env, sql),
-    });
+    // WeightsSet windows from the chain core's spans where they are whole
+    // (src/chain-core-weight-sets.ts); every other spec, and a window the
+    // spans cannot answer, from the rows as before.
+    const outcome =
+      (await loadChainCoreWeightRollup(
+        env,
+        network,
+        spec,
+        generatedAt - days * DAY_MS,
+      )) ??
+      (await loadChainEventRollup(env, spec, {
+        windowDays: days,
+        now: generatedAt,
+        network,
+        query: (_env, sql) => laneQuery(env, sql),
+      }));
     if (outcome.kind === "empty") {
       windows[label] = {
         days,

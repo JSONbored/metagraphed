@@ -1,0 +1,509 @@
+// Migration 0070: each WeightsSet's (span, subnet, uid) beside the columnstore,
+// kept by a statement trigger on chain.events and filled for the rows held
+// before it by the writer, a slice per insert; and the weights lanes answered
+// from them (src/chain-core-weight-sets.ts), held to the answer the rows give.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { afterEach, describe, test } from "vitest";
+import { createPgChainCore } from "../src/chain-core-pg.ts";
+import type { ChainCoreRows } from "../src/chain-core-pg.ts";
+import { chainCoreProjectionEnv } from "../src/chain-core-projection.ts";
+import {
+  CHAIN_SERVING_ROLLUP,
+  CHAIN_WEIGHTS_ROLLUP,
+} from "../src/chain-event-rollup-cold-tier.ts";
+import {
+  CHAIN_CORE_WEIGHT_SPAN,
+  loadChainCoreWeightIdentityRollup,
+  loadChainCoreWeightRollup,
+} from "../src/chain-core-weight-sets.ts";
+import { PROJECTION_LANES } from "../src/projection-lanes.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+
+const sql = (name: string) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  );
+const BEFORE = [
+  "0057_chain_core.sql",
+  "0058_chain_core_reads.sql",
+  "0059_chain_core_block_time.sql",
+  "0064_chain_core_extrinsic_keys.sql",
+  "0067_chain_core_block_headers.sql",
+];
+const SPANS = "0070_chain_core_weight_spans.sql";
+
+const BASE = 9_700_000;
+const BLOCKS = 3000;
+/** 403 s a block: the 7-day window starts part-way through span 9,701, so a
+ * reader takes both whole spans and a partial one, and the run holds no
+ * 30-day window. */
+const STEP = 403_000;
+const T0 = Date.parse("2026-10-01T00:00:00Z");
+const NOW = T0 + (BLOCKS - 1) * STEP + 1000;
+const DAY = 86_400_000;
+const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+
+afterEach(() => resetModuleState());
+
+/** Block BASE + i's j-th WeightsSet: 97 setters on 12 subnets, one of them
+ * the reveal hook's garbage subnet (none), one undecodable, every seventh a
+ * newtype. */
+function weightArgs(i: number, j: number): unknown[] {
+  const setter = (i * 3 + j * 7 + (i % 5)) % 97;
+  if (setter === 96) return [4000 + (i % 3), 5];
+  if (setter === 95) return ["x", 3];
+  const netuid = 1 + (setter % 12);
+  return setter % 7 === 0 ? [[netuid], setter] : [netuid, setter];
+}
+
+/** The projections' own reading of one argument (src/chain-core-projection.ts). */
+function position(value: unknown): number | null {
+  const n =
+    typeof value === "number"
+      ? value
+      : Array.isArray(value) && typeof value[0] === "number"
+        ? value[0]
+        : null;
+  return n !== null && Number.isInteger(n) && n >= 0 && n <= 65535 ? n : null;
+}
+
+function block(i: number): ChainCoreRows {
+  const n = BASE + i;
+  const at = T0 + i * STEP;
+  const events: [string, string, unknown[]][] = [
+    ["Balances", "Withdraw", []],
+    ...[0, 1, 2].map(
+      (j) =>
+        ["SubtensorModule", "WeightsSet", weightArgs(i, j)] as [
+          string,
+          string,
+          unknown[],
+        ],
+    ),
+  ];
+  // Another pallet's event of the same name is not a WeightsSet.
+  if (i % 50 === 7) events.push(["Other", "WeightsSet", [3, 3]]);
+  return {
+    blockRows: [
+      {
+        block_number: n,
+        block_hash: hash(n),
+        spec_version: 497,
+        observed_at: at + 900,
+      },
+    ],
+    extrinsicRows: [
+      {
+        block_number: n,
+        extrinsic_index: 0,
+        extrinsic_hash: hash(n * 10),
+        signer: null,
+        call_module: "Timestamp",
+        call_function: "set",
+        success: true,
+        fee_tao: "0",
+        tip_tao: "0",
+        call_args: JSON.stringify([{ name: "now", value: at }]),
+        observed_at: at,
+      },
+    ],
+    chainEventRows: events.map(([pallet, method, args], e) => ({
+      block_number: n,
+      event_index: e,
+      pallet,
+      method,
+      args: JSON.stringify(args),
+      phase: "ApplyExtrinsic",
+      extrinsic_index: 0,
+      observed_at: at,
+    })),
+    accountEventRows: [],
+  };
+}
+
+const range = (from: number, to: number) => {
+  const merged: ChainCoreRows = {
+    blockRows: [],
+    extrinsicRows: [],
+    chainEventRows: [],
+    accountEventRows: [],
+  };
+  for (let i = from; i <= to; i += 1) {
+    const one = block(i);
+    merged.blockRows.push(...one.blockRows);
+    merged.extrinsicRows.push(...one.extrinsicRows);
+    merged.chainEventRows.push(...one.chainEventRows);
+  }
+  return merged;
+};
+
+/** What the spans must hold for blocks [0, upTo), from the fixture itself. */
+function expected(upTo = BLOCKS) {
+  const spans = new Map<string, [number, number, number]>();
+  for (let i = 0; i < upTo; i += 1)
+    for (const j of [0, 1, 2]) {
+      const [a, b] = weightArgs(i, j);
+      const p = position(a);
+      const netuid = p !== null && p < 1024 ? p : null;
+      const n = BASE + i;
+      const key = [
+        Math.floor(n / CHAIN_CORE_WEIGHT_SPAN),
+        netuid ?? "-",
+        position(b) ?? "-",
+      ].join(",");
+      const held = spans.get(key);
+      if (held) {
+        held[0] += 1;
+        held[2] = Math.max(held[2], n);
+      } else spans.set(key, [1, n, n]);
+    }
+  return Object.fromEntries([...spans].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+async function held(db: PGlite) {
+  const { rows } = await db.query<{
+    span: number;
+    netuid: number | null;
+    uid: number | null;
+    events: number;
+    first_block: string;
+    last_block: string;
+  }>(
+    "SELECT span, netuid, uid, events, first_block::text, last_block::text FROM chain.weight_set_spans",
+  );
+  return Object.fromEntries(
+    rows
+      .map(
+        (row) =>
+          [
+            [row.span, row.netuid ?? "-", row.uid ?? "-"].join(","),
+            [row.events, Number(row.first_block), Number(row.last_block)],
+          ] as const,
+      )
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
+
+async function fresh() {
+  const db = new PGlite();
+  for (const file of BEFORE) await db.exec(sql(file));
+  const core = createPgChainCore({
+    transaction: (callback) =>
+      db.transaction((tx) =>
+        callback({
+          query: async (text, values = []) =>
+            (await tx.query(toPositionalPlaceholders(text), values))
+              .rows as never,
+        }),
+      ),
+  });
+  const statements: string[] = [];
+  const store = {
+    query: async (text: string, values: unknown[] = []) => {
+      statements.push(text);
+      return (await db.query(toPositionalPlaceholders(text), values)).rows;
+    },
+  };
+  const env = {
+    NATIVE_PROJECTIONS: "enabled",
+    NATIVE_CHAIN_READ_STORE: { tables: [], store },
+  };
+  return { db, core, env, statements };
+}
+
+const fill = async (db: PGlite) =>
+  (
+    await db.query<{
+      first_block: string;
+      last_block: string;
+      pending_through: string;
+    }>(
+      "SELECT first_block::text, last_block::text, pending_through::text FROM chain.weight_set_fill",
+    )
+  ).rows;
+
+/** The chain core holding every family of the run whole. */
+async function covered(db: PGlite) {
+  await db.exec(`
+    DELETE FROM chain.coverage;
+    INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+    SELECT 'finney', f, ${BASE}, ${BASE + BLOCKS - 1}
+    FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
+}
+
+describe("the WeightsSet spans' trigger and the writer's fill", () => {
+  test("from empty, the trigger keeps every insert's spans, and a re-send counts nothing twice", async () => {
+    const { db, core } = await fresh();
+    await db.exec(sql(SPANS));
+    assert.deepEqual(await fill(db), []);
+    for (let at = 0; at < 1200; at += 100)
+      await core.write("finney", range(at, at + 99));
+    await core.write("finney", range(450, 549));
+    assert.deepEqual(await held(db), expected(1200));
+    // NULL is a value of the key: the undecodable and the garbage subnets
+    // each fold into one row a span, never one per event.
+    const nulls = await db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM chain.weight_set_spans WHERE netuid IS NULL AND span = $1 GROUP BY uid",
+      [Math.floor(BASE / CHAIN_CORE_WEIGHT_SPAN)],
+    );
+    assert.deepEqual(
+      nulls.rows.map((row) => row.n),
+      [1, 1],
+    );
+    await db.close();
+  });
+
+  test("the rows held before the spans are folded by the writer's own inserts, a slice each, exactly once", async () => {
+    const { db, core } = await fresh();
+    // Held before the spans existed, with a hole the backfill fills later.
+    await core.write("finney", range(0, 299));
+    await core.write("finney", range(310, 1999));
+    await db.exec(sql(SPANS));
+    assert.deepEqual(await fill(db), [
+      {
+        first_block: String(BASE),
+        last_block: String(BASE + 1999),
+        pending_through: String(BASE + 1999),
+      },
+    ]);
+    // The hole, inside the range the fill has not reached: its rows are the
+    // fill's to count, and a later slice reaches them.
+    await core.write("finney", range(300, 309));
+    assert.equal((await fill(db))[0]!.pending_through, String(BASE + 1749));
+    for (let at = 2000; at < BLOCKS; at += 100)
+      await core.write("finney", range(at, at + 99));
+    for (let slices = 0; ; slices += 1) {
+      const [record] = await fill(db);
+      if (Number(record!.pending_through) < Number(record!.first_block)) break;
+      assert.ok(slices < 20, "the fill does not finish");
+      await db.query("SELECT chain.fill_weight_sets()");
+    }
+    assert.deepEqual(await held(db), expected());
+    await db.close();
+  });
+
+  test("the trigger runs as the schema owner: a writer with no grant on the spans still keeps them, and cannot call its functions", async () => {
+    const { db, core } = await fresh();
+    await db.exec(sql(SPANS));
+    await core.write("finney", range(0, 9));
+    await db.exec(`
+      CREATE ROLE weights_writer NOLOGIN;
+      GRANT USAGE ON SCHEMA chain TO weights_writer;
+      GRANT SELECT, INSERT ON chain.events, chain.blocks TO weights_writer;`);
+    for (const fn of ["chain.index_weight_sets()", "chain.fill_weight_sets()"])
+      assert.equal(
+        (
+          await db.query<{ ok: boolean }>(
+            "SELECT has_function_privilege('weights_writer', $1, 'EXECUTE') AS ok",
+            [fn],
+          )
+        ).rows[0]!.ok,
+        false,
+        fn,
+      );
+    const kind = (
+      await db.query<{ kind: number }>(
+        "SELECT kind FROM chain.event_kinds WHERE pallet = 'SubtensorModule' AND name = 'WeightsSet'",
+      )
+    ).rows[0]!.kind;
+    await db.exec("SET ROLE weights_writer");
+    try {
+      await db.query(
+        `INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, args)
+         VALUES ('finney', $1, 50, $2, 2, '[9, 200]')`,
+        [BASE + 5, kind],
+      );
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+    const kept = await db.query<{ events: number }>(
+      "SELECT events FROM chain.weight_set_spans WHERE netuid = 9 AND uid = 200",
+    );
+    assert.deepEqual(kept.rows, [{ events: 1 }]);
+    await db.close();
+  });
+});
+
+const lane = (name: string) =>
+  PROJECTION_LANES.find((candidate) => candidate.name === name)!;
+
+/** A card's rows in one order: equal counts have no order the lanes promise. */
+function canonical(body: Record<string, unknown> | null) {
+  assert.ok(body);
+  const windows = body.windows as Record<string, { rows: Row[] }>;
+  for (const window of Object.values(windows))
+    window.rows = [...window.rows].sort(
+      (a, b) =>
+        Number(b.weight_sets) - Number(a.weight_sets) ||
+        Number(a.netuid ?? -1) - Number(b.netuid ?? -1) ||
+        Number(a.uid ?? -1) - Number(b.uid ?? -1),
+    );
+  return body;
+}
+type Row = Record<string, unknown>;
+
+describe("the weights lanes over the spans", () => {
+  async function loaded() {
+    const made = await fresh();
+    await made.core.write("finney", range(0, 999));
+    await made.db.exec(sql(SPANS));
+    for (let at = 1000; at < BLOCKS; at += 100)
+      await made.core.write("finney", range(at, at + 99));
+    for (;;) {
+      const [record] = await fill(made.db);
+      if (Number(record!.pending_through) < Number(record!.first_block)) break;
+      await made.db.query("SELECT chain.fill_weight_sets()");
+    }
+    await covered(made.db);
+    return made;
+  }
+
+  /** One lane's card through the spans, then through the rows, which a
+   * pending fill forces. */
+  async function bothWays(
+    made: Awaited<ReturnType<typeof loaded>>,
+    name: string,
+  ) {
+    const env = await chainCoreProjectionEnv(
+      made.env as unknown as Env,
+      ["mainnet"],
+      NOW,
+    );
+    made.statements.length = 0;
+    const spans = await lane(name).compute(env!, "mainnet");
+    const spanReads = [...made.statements];
+    await made.db.exec(
+      "UPDATE chain.weight_set_fill SET pending_through = first_block",
+    );
+    made.statements.length = 0;
+    const rows = await lane(name).compute(env!, "mainnet");
+    const rowReads = [...made.statements];
+    await made.db.exec(
+      "UPDATE chain.weight_set_fill SET pending_through = first_block - 1",
+    );
+    return { spans, rows, spanReads, rowReads };
+  }
+
+  test("chain-weights: the spans give the rows' card, without reading the events' window", async () => {
+    const made = await loaded();
+    const { spans, rows, spanReads, rowReads } = await bothWays(
+      made,
+      "chain-weights",
+    );
+    assert.deepEqual(canonical(spans), canonical(rows));
+    const window = (spans!.windows as Record<string, { rows: Row[] }>)["7d"];
+    assert.ok(window && window.rows.length === 12, "every subnet, once");
+    assert.deepEqual(Object.keys(spans!.windows as object), ["7d"]);
+    // The rows' statements read the derived account table; the spans' never do.
+    assert.ok(rowReads.some((text) => text.includes("FROM chain.events e")));
+    assert.ok(
+      spanReads.every((text) => !text.includes("FROM chain.account_events")),
+    );
+    assert.ok(
+      spanReads.some((text) => text.includes("FROM chain.weight_set_spans")),
+    );
+    await made.db.close();
+  });
+
+  test("chain-weight-setters: the spans give the rows' leaderboard and totals", async () => {
+    const made = await loaded();
+    const { spans, rows } = await bothWays(made, "chain-weight-setters");
+    assert.deepEqual(canonical(spans), canonical(rows));
+    const window = (
+      spans!.windows as Record<string, { rows: Row[]; totals: Row }>
+    )["7d"]!;
+    // 97 setters, one with no subnet and one with neither, each its own row.
+    assert.equal(window.rows.length, 97);
+    assert.equal(Number(window.totals.distinct_setters), 97);
+    await made.db.close();
+  });
+
+  test("the window's first block is inside a span, so both the spans and the edge's events are read", async () => {
+    const made = await loaded();
+    const { rows } = await made.db.query<{ first: string }>(
+      "SELECT min(block_number)::text AS first FROM chain.blocks WHERE produced_at >= to_timestamp($1::float8 / 1000)",
+      [NOW - 7 * DAY],
+    );
+    const first = Number(rows[0]!.first);
+    assert.notEqual(first % CHAIN_CORE_WEIGHT_SPAN, 0);
+    assert.ok(first > BASE + 1000 && first < BASE + 2000, String(first));
+    await made.db.close();
+  });
+
+  test("the spans answer only a whole window: not below the events' floor, not while the fill runs, and only WeightsSet", async () => {
+    const made = await loaded();
+    const cutoff = NOW - 7 * DAY;
+    const answer = await loadChainCoreWeightRollup(
+      made.env,
+      "mainnet",
+      CHAIN_WEIGHTS_ROLLUP,
+      cutoff,
+    );
+    assert.equal(answer?.kind, "answer");
+    assert.equal(
+      await loadChainCoreWeightRollup(
+        made.env,
+        "mainnet",
+        CHAIN_SERVING_ROLLUP,
+        cutoff,
+      ),
+      null,
+    );
+    await made.db.exec(
+      `UPDATE chain.coverage SET complete_from = ${BASE + 2500} WHERE family = 'events'`,
+    );
+    assert.equal(
+      await loadChainCoreWeightRollup(
+        made.env,
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        cutoff,
+      ),
+      null,
+    );
+    await covered(made.db);
+    await made.db.exec(
+      "UPDATE chain.weight_set_fill SET pending_through = first_block",
+    );
+    assert.equal(
+      await loadChainCoreWeightIdentityRollup(
+        made.env,
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        cutoff,
+      ),
+      null,
+    );
+    await made.db.close();
+  });
+
+  test("a window after the newest block is a measured quiet window, and a core without the spans is not answered", async () => {
+    const made = await loaded();
+    assert.deepEqual(
+      await loadChainCoreWeightRollup(
+        made.env,
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        NOW + DAY,
+      ),
+      { kind: "empty" },
+    );
+    await made.db.close();
+    const bare = await fresh();
+    await bare.core.write("finney", range(0, 9));
+    assert.equal(
+      await loadChainCoreWeightRollup(
+        bare.env,
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        T0,
+      ),
+      null,
+    );
+    await bare.db.close();
+  });
+});
