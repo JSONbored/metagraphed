@@ -6,12 +6,8 @@ import {
   removeInlinedOpenApiSpec,
   writeInlinedOpenApiSpec,
 } from "./openapi-inline-examples.ts";
-import {
-  readJson,
-  repoRoot,
-  stableStringify,
-  stripJsonComments,
-} from "./lib.ts";
+import { readJson, repoRoot, stableStringify } from "./lib.ts";
+import { NATIVE_ROLE_DEFAULTS } from "../src/native-runtime-settings.ts";
 import { promises as fs } from "node:fs";
 import {
   CHAIN_STREAM_OPENAPI_PATH,
@@ -29,27 +25,24 @@ type Row = Record<string, any>;
 
 const errors: string[] = [];
 
-// #stale-contract-version-env: wrangler.jsonc's vars.METAGRAPH_CONTRACT_VERSION
+// #stale-contract-version-env: the native settings' METAGRAPH_CONTRACT_VERSION
 // is a hardcoded literal, separate from src/contracts.ts's CONTRACT_VERSION
-// constant it's meant to seed the deployed Worker's default with (see
+// constant it's meant to seed the deployment's default with (see
 // workers/responses.ts's contractVersion(): env.METAGRAPH_CONTRACT_VERSION ||
-// CONTRACT_VERSION -- the env var exists so a specific deploy CAN override it,
+// CONTRACT_VERSION -- the setting exists so a specific deploy CAN override it,
 // e.g. for testing, but the checked-in default must track the real constant).
 // PR #2828 bumped CONTRACT_VERSION without updating this literal, and nothing
 // caught the drift -- resolveLiveEconomics (src/health-serving.ts) then
 // silently rejected every live-KV economics blob as a "different contract"
 // mismatch and permanently fell back to the stale committed R2 artifact, with
 // no error anywhere (discovered 2026-07-26, confirmed months after #2828).
-const wranglerConfig: Row = JSON.parse(
-  stripJsonComments(
-    await fs.readFile(path.join(repoRoot, "wrangler.jsonc"), "utf8"),
-  ),
-);
+// The literal lived in wrangler.jsonc's vars until that Worker config retired;
+// the native role defaults (src/native-runtime-settings.ts) are its home now.
 check(
-  wranglerConfig.vars?.METAGRAPH_CONTRACT_VERSION === CONTRACT_VERSION,
-  `wrangler.jsonc's vars.METAGRAPH_CONTRACT_VERSION ("${wranglerConfig.vars?.METAGRAPH_CONTRACT_VERSION}") ` +
-    `must match src/contracts.ts's CONTRACT_VERSION ("${CONTRACT_VERSION}") -- ` +
-    "run `npm run types:workers` after fixing it (workers/worker-configuration.d.ts embeds the same literal).",
+  NATIVE_ROLE_DEFAULTS.api.METAGRAPH_CONTRACT_VERSION === CONTRACT_VERSION,
+  `NATIVE_ROLE_DEFAULTS.api.METAGRAPH_CONTRACT_VERSION ` +
+    `("${NATIVE_ROLE_DEFAULTS.api.METAGRAPH_CONTRACT_VERSION}") must match ` +
+    `src/contracts.ts's CONTRACT_VERSION ("${CONTRACT_VERSION}").`,
 );
 
 // The bundle-staleness and shadowed-name checks that used to live here are

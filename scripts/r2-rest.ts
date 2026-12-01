@@ -51,8 +51,10 @@ export function r2ObjectUrl(
 }
 
 /** Read a small cron snapshot from the explicitly selected store. Native builds
- * set METAGRAPH_GENERATED_ARTIFACT_DATABASE_URL for a scoped PostgreSQL reader.
- * Optional enrichment retains its seed when the selected store is unavailable. */
+ * set METAGRAPH_GENERATED_ARTIFACT_DATABASE_URL for a scoped PostgreSQL reader;
+ * without it there is no store to read (the D1 copy retired with its
+ * database). Optional enrichment retains its seed when the store is
+ * unavailable. */
 export async function readGeneratedStoreJson(
   key: string,
   timeoutMs = 30_000,
@@ -74,41 +76,5 @@ export async function readGeneratedStoreJson(
       return null;
     }
   }
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-  if (!accountId || !apiToken) return null;
-  try {
-    const { readFile } = await import("node:fs/promises");
-    const { stripJsonComments } = await import("./lib.ts");
-    const { d1AdminBatch } = await import("./lib/d1-admin.ts");
-    const config = JSON.parse(
-      stripJsonComments(
-        await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
-      ),
-    ) as { d1_databases: { binding: string; database_id: string }[] };
-    const databaseId =
-      process.env.CLOUDFLARE_D1_DATABASE_ID ??
-      config.d1_databases.find((row) => row.binding === "D1_STATE")
-        ?.database_id;
-    if (!databaseId) return null;
-    const result = await d1AdminBatch(
-      [
-        {
-          sql: "SELECT payload FROM generated_artifacts WHERE key=?",
-          params: [key],
-        },
-      ],
-      { accountId, apiToken, databaseId },
-      (url, init) =>
-        fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
-    );
-    const payload = result[0]?.results[0]?.payload;
-    const doc: unknown =
-      typeof payload === "string" ? JSON.parse(payload) : null;
-    return doc && typeof doc === "object" && !Array.isArray(doc)
-      ? (doc as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
+  return null;
 }

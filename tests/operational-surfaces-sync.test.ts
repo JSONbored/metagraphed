@@ -518,7 +518,7 @@ describe("runOperationalSurfacesSync", () => {
   });
 
   test("the hourly cron dispatches to it end-to-end through the Worker entry point", async () => {
-    // Registering the trigger in wrangler.jsonc without wiring the branch
+    // Registering the trigger without wiring the branch
     // would fire a cron into a silent no-op forever.
     const { default: worker } = await import("../workers/api.ts");
     const { OPERATIONAL_SURFACES_SYNC_CRON } =
@@ -546,18 +546,15 @@ describe("runOperationalSurfacesSync", () => {
     assert.ok(store.has(OPERATIONAL_SURFACES_R2_KEY));
   });
 
-  test("the registered cron matches the wrangler trigger", async () => {
-    // A constant that drifts from wrangler.jsonc means the branch is dead in
+  test("the registered cron is in the native schedule", async () => {
+    // A constant missing from the native schedule means the branch is dead in
     // production while every test here still passes.
     const { OPERATIONAL_SURFACES_SYNC_CRON } =
       await import("../workers/config.ts");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${OPERATIONAL_SURFACES_SYNC_CRON}"`),
-      `wrangler.jsonc has no trigger for ${OPERATIONAL_SURFACES_SYNC_CRON}`,
+      scheduledCrons().includes(OPERATIONAL_SURFACES_SYNC_CRON),
+      `the native schedule has no trigger for ${OPERATIONAL_SURFACES_SYNC_CRON}`,
     );
   });
 });

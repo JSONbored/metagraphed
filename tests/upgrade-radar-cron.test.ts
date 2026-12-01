@@ -212,7 +212,7 @@ describe("runUpgradeRadarScan", () => {
   });
 
   test("the twice-hourly cron dispatches to it", async () => {
-    // Registering the trigger in wrangler.jsonc without wiring the branch would
+    // Registering the trigger without wiring the branch would
     // fire a cron into a silent no-op forever.
     const { default: worker } = await import("../workers/api.ts");
     const { UPGRADE_RADAR_CRON } = await import("../workers/config.ts");
@@ -229,18 +229,14 @@ describe("runUpgradeRadarScan", () => {
     assert.equal(store.get(SOAK_ALERT_STATE_KEY), "440");
   });
 
-  test("the registered cron matches the wrangler trigger", async () => {
-    // A constant that drifts from wrangler.jsonc means the branch is dead in
+  test("the registered cron is in the native schedule", async () => {
+    // A constant missing from the native schedule means the branch is dead in
     // production while every test here still passes.
     const { UPGRADE_RADAR_CRON } = await import("../workers/config.ts");
-    const { readFileSync } = await import("node:fs");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${UPGRADE_RADAR_CRON}"`),
-      `wrangler.jsonc has no trigger for ${UPGRADE_RADAR_CRON}`,
+      scheduledCrons().includes(UPGRADE_RADAR_CRON),
+      `the native schedule has no trigger for ${UPGRADE_RADAR_CRON}`,
     );
   });
 });

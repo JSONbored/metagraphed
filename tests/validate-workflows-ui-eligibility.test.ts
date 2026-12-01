@@ -123,32 +123,3 @@ test("UI draft and browser-step guards remain intact", () => {
   assert.ok(e2e);
   assert.equal(e2e.if, "${{ needs.changes.outputs.run_ui_e2e == 'true' }}");
 });
-
-test("preview root dependency paths retain the same-repo and fork draft guards", () => {
-  const preview = parse(
-    readFileSync(
-      path.join(repoRoot, ".github/workflows/ui-preview.yml"),
-      "utf8",
-    ),
-  ) as {
-    on: { pull_request: { paths: string[] } };
-    permissions: Record<string, string>;
-    jobs: Record<string, { if: string }>;
-  };
-  assert.deepEqual(preview.on.pull_request.paths, [
-    "package.json",
-    "package-lock.json",
-    "apps/ui/**",
-    "packages/client/**",
-    "packages/ui-kit/**",
-  ]);
-  assert.deepEqual(preview.permissions, { contents: "read" });
-  assert.equal(
-    preview.jobs["build-deploy"]!.if,
-    "${{ github.event.pull_request.draft != true && github.event.pull_request.head.repo.fork != true }}",
-  );
-  assert.equal(
-    preview.jobs.build!.if,
-    "${{ github.event.pull_request.draft != true && github.event.pull_request.head.repo.fork == true }}",
-  );
-});

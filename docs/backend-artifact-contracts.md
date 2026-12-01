@@ -504,7 +504,7 @@ Known status is distinct from configured monitoring and freshness. Endpoint-reso
 - `npm run subnet:new`: scaffold a missing subnet manifest before adding its
   first surface in the same file.
 - `npm run validate:workflows`: validate workflow hardening rules.
-- `npm run worker:deploy:dry-run`: validate Worker/Wrangler deployment shape without contacting Cloudflare.
+- `npm run worker:bundle:budget`: bundle the wss-lb Worker with `wrangler deploy --dry-run` and hold it under its size budget, without contacting Cloudflare.
 - `npm run sync:summary`: generate a registry-refresh PR summary from actual artifact diffs.
 
 Local generated artifacts default to the deterministic review timestamp. Use

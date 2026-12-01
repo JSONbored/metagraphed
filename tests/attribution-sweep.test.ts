@@ -37,6 +37,7 @@ import {
   sweepableSources,
   type SweepResult,
 } from "../src/attribution-sweep.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 
 const REAL = "5FRYKhbmfXPDoHdUUDMx27E3HuMvAzwjzFMMq3rNurUhAyS9";
 const ALSO_REAL = "5CS3g6nVJM6ouns8n9buN9CzFf2C1YDHVcVGRcxoirKs2xbV";
@@ -335,16 +336,11 @@ describe("the store", () => {
 
 describe("the wiring — a correct lane nobody calls is the defect", () => {
   test("the cron expression is registered as a trigger", async () => {
-    // Code and trigger deploy by different mechanisms: Workers Builds ships the
-    // former and not the latter. A constant with no matching entry here never
-    // fires, which looks exactly like a lane that ran and found nothing.
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
-      "utf8",
-    );
+    // A constant with no matching schedule entry never fires, which looks
+    // exactly like a lane that ran and found nothing.
     assert.ok(
-      wrangler.includes(`"${LANE_HEARTBEAT_CRON}"`),
-      `${LANE_HEARTBEAT_CRON} is not in wrangler.jsonc triggers.crons`,
+      scheduledCrons().includes(LANE_HEARTBEAT_CRON),
+      `${LANE_HEARTBEAT_CRON} is not in the native schedule`,
     );
   });
 
@@ -883,15 +879,14 @@ describe("the queue wiring", () => {
     assert.match(source, /"probe-jobs-dlq"/);
   });
 
-  test("both queues are declared in wrangler, with a dead letter", async () => {
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
+  test("both queues are declared, with a dead letter", async () => {
+    // The native queue's own declaration: the queue exists and dead-letters.
+    const queues = await fs.readFile(
+      path.join(repoRoot, "src/pg-queue.ts"),
       "utf8",
     );
-    assert.match(wrangler, /"binding": "PROBE_JOBS"/);
-    assert.match(wrangler, /"queue": "probe-jobs"/);
-    assert.match(wrangler, /"dead_letter_queue": "probe-jobs-dlq"/);
-    assert.match(wrangler, /"queue": "probe-jobs"/);
+    assert.match(queues, /"probe-jobs": \[[^\]]*"probe-jobs-dlq"\]/);
+    assert.match(queues, /"probe-jobs-dlq": \[[^\]]*null\]/);
   });
 
   test("the consumer branches on the queue name before the webhook path", async () => {

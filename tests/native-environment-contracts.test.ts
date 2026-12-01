@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "vitest";
-import { stripJsonComments } from "../scripts/lib/jsonc.ts";
 import {
   NATIVE_ROLE_DEFAULTS,
   NATIVE_REQUIRED_SECRETS,
@@ -53,7 +52,10 @@ test("the cross-repo conformance-fixture identity is pinned, exact and frozen", 
 });
 
 test("native settings retain reviewed feature defaults without legacy selectors", () => {
-  const retired = new Set([
+  // The defaults were held equal to the API, data and registry Worker configs'
+  // vars until those configs retired; they are the declaration now, so what is
+  // held here is that no retired selector came back.
+  const retired = [
     "D1_STATE_TABLES",
     "D1_EXPORT_REVISIONS",
     "METAGRAPH_AI_GATEWAY",
@@ -61,23 +63,10 @@ test("native settings retain reviewed feature defaults without legacy selectors"
     "ACCOUNT_HISTORY_ASSET_RELEASE",
     "HISTORY_ASSET_RELEASE",
     "NATIVE_HISTORY_ASSET_RELEASE",
-  ]);
-  for (const [owner, filename] of [
-    ["api", "wrangler.jsonc"],
-    ["data", "wrangler.data.jsonc"],
-    ["registry", "wrangler.registry.jsonc"],
-  ] as const) {
-    const config = JSON.parse(
-      stripJsonComments(
-        readFileSync(new URL("../" + filename, import.meta.url), "utf8"),
-      ),
-    ) as { vars: Record<string, string> };
-    assert.deepEqual(
-      NATIVE_ROLE_DEFAULTS[owner],
-      Object.fromEntries(
-        Object.entries(config.vars).filter(([key]) => !retired.has(key)),
-      ),
-    );
+  ];
+  for (const owner of ["api", "data", "registry"] as const) {
+    for (const key of retired)
+      assert.equal(Object.hasOwn(NATIVE_ROLE_DEFAULTS[owner], key), false);
     assert(Object.isFrozen(NATIVE_ROLE_DEFAULTS[owner]));
     assert(Object.isFrozen(NATIVE_REQUIRED_SECRETS[owner]));
     const input = credentials(owner);
@@ -220,26 +209,17 @@ test("native owners require credentials used by active entrypoint gates", () => 
   }
 });
 
-test("native authentication preserves every declared rate-limit policy", () => {
-  const policies = [
-    "wrangler.jsonc",
-    "wrangler.data.jsonc",
-    "wrangler.registry.jsonc",
-  ].flatMap((filename) => {
-    const config = JSON.parse(
-      stripJsonComments(
-        readFileSync(new URL("../" + filename, import.meta.url), "utf8"),
-      ),
-    ) as {
-      ratelimits: { name: string; simple: { limit: number; period: number } }[];
-    };
-    return config.ratelimits.map((item) => ({
-      binding: item.name,
-      limit: item.simple.limit,
-      period: item.simple.period,
-    }));
-  });
-  assert.deepEqual(NATIVE_RATE_POLICIES, policies);
+test("native authentication declares each rate-limit policy once, bounded and frozen", () => {
+  // These were held equal to the retired Worker configs' `ratelimits`; the
+  // native list is the declaration now (tests/api-tiers.test.ts pins each
+  // ceiling against the limit its 429 advertises).
+  const bindings = NATIVE_RATE_POLICIES.map((policy) => policy.binding);
+  assert.equal(new Set(bindings).size, bindings.length);
+  assert(bindings.length >= 30);
+  for (const policy of NATIVE_RATE_POLICIES) {
+    assert(Number.isSafeInteger(policy.limit) && policy.limit > 0);
+    assert(Number.isSafeInteger(policy.period) && policy.period > 0);
+  }
   assert(NATIVE_RATE_POLICIES.every(Object.isFrozen));
 });
 

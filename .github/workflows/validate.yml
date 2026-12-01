@@ -4,7 +4,7 @@ on:
   pull_request:
     # Explicit list because the default (opened/synchronize/reopened) omits ready_for_review -- the
     # heavy jobs below skip draft PRs, so marking a PR ready must itself trigger a real run, not wait
-    # for the next push. Mirrors ui-preview.yml's own types list.
+    # for the next push.
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
@@ -314,7 +314,7 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 45 # one npm ci + one build now serves BOTH the suite and the ~20 validators (see the merge note above jobs:)
-    # Skip draft PRs (anti-abuse, mirrors ui-preview.yml): a draft consumed the full heavy fan-out on
+    # Skip draft PRs (anti-abuse): a draft consumed the full heavy fan-out on
     # every push before anyone marked it ready. Job-level skip is safe here: this repo has ZERO
     # required status contexts on main (verified via branches/main/protection), and the review
     # pipeline's fetchLiveCiAggregate buckets skipped identically to success.
@@ -512,7 +512,6 @@ jobs:
           run_step npm run validate:featured-validators-drift
           run_step npm run validate:rpc-usage-slots-drift
           run_step npm run validate:retired-storage
-          run_step npm run validate:d1-retirement
           run_step npm run validate:archive-policy
           run_step npm run validate:schema-enums
           run_step npm run validate:openapi-examples
@@ -821,16 +820,12 @@ jobs:
           npm run r2:download:dry-run
           npm run kv:publish:dry-run
 
-      - name: Worker deploy dry-run
-        if: env.DOCS_ONLY != 'true'
-        run: npm run worker:deploy:dry-run
-
       - name: Worker bundle-size budget
         if: env.DOCS_ONLY != 'true'
         run: npm run worker:bundle:budget
 
       # Always runs, docs fast lane or not: a plain regex scan over
-      # README/docs/registry/schemas/public/.github/workers/wrangler.jsonc for
+      # README/docs/registry/schemas/public/.github/workers/wrangler configs for
       # secrets, private paths, and localhost URLs (scripts/scan-public-
       # safety.mjs) — no build, no network, and the exact gate a docs edit
       # could most plausibly trip (a pasted local path or token in a doc).
@@ -1334,7 +1329,7 @@ jobs:
       # #8610 asks that "every enforced limit on the page matches tier config as
       # code". content/docs/limits.mdx is generated from the five live
       # *_TIERED_RATE_LIMIT objects, and tests/api-tiers.test.ts already binds
-      # those to the Cloudflare bindings in wrangler.jsonc -- so this step
+      # those to the native rate policies -- so this step
       # closes the chain page -> config -> binding. A ceiling raised without
       # regenerating would leave callers planning against a number we no longer
       # enforce.

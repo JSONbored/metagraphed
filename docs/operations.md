@@ -76,7 +76,6 @@ Before publishing:
 npm run cloudflare:verify:dry-run
 npm run r2:upload:dry-run
 npm run kv:publish:dry-run
-npm run worker:deploy:dry-run
 ```
 
 Actual writes require explicit environment gates:

@@ -459,9 +459,9 @@ describe("the lane and its cron", () => {
   });
 
   // Two silent wiring failures this repo has hit before: a cron constant with
-  // no wrangler entry never fires, and a cron whose literal collides with
+  // no schedule entry never fires, and a cron whose literal collides with
   // another's routes one lane's tick into the other's branch.
-  test("has its own cron string, registered in wrangler.jsonc", async () => {
+  test("has its own cron string, registered in the native schedule", async () => {
     const config = (await import("../workers/config.ts")) as Record<
       string,
       unknown
@@ -483,11 +483,10 @@ describe("the lane and its cron", () => {
     // consumes, so the phase between them cannot cost a full producer interval.
     assert.match(TOP_HOLDERS_HOLDINGS_REFRESH_CRON, /^\d+ \*\/3 \* \* \*$/);
 
-    const { readFile } = await import("node:fs/promises");
-    const wrangler = await readFile("wrangler.jsonc", "utf8");
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      wrangler.includes(`"${TOP_HOLDERS_HOLDINGS_REFRESH_CRON}"`),
-      "the cron constant must match a triggers.crons entry",
+      scheduledCrons().includes(TOP_HOLDERS_HOLDINGS_REFRESH_CRON),
+      "the cron constant must match a native schedule entry",
     );
   });
 

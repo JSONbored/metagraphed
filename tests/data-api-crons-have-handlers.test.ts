@@ -1,5 +1,7 @@
-// Both directions between wrangler.data.jsonc's crons and the Worker that
-// dispatches them (#10814).
+// Both directions between the data owner's native schedule and the dispatcher
+// that runs it (#10814). The schedule was wrangler.data.jsonc's
+// `triggers.crons` until that Worker retired; the native inventory
+// (src/native-cron-definitions.ts) is the declaration now.
 //
 // Every cron gate in this repo ran ONE direction: a constant exists, therefore
 // assert it appears in the config. That can only catch a handler whose schedule
@@ -14,44 +16,20 @@
 // expressions stayed, fell through to `{ skipped: true }`, and cost roughly 23
 // no-op Worker invocations an hour with nothing reporting it.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
-import { stripJsonComments } from "../scripts/lib.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 import { DATA_API_CRON_LANES } from "../workers/data-api.ts";
 import { TABLE_FRESHNESS_CRON, TAO_USD_INDEX_CRON } from "../workers/config.ts";
 import { NEON_PRUNE_CRON } from "../src/neon-prune.ts";
 
-const CONFIG = "wrangler.data.jsonc";
-
-/**
- * The cron expressions declared in a wrangler config.
- *
- * Parsed rather than `JSON.parse`d because these files are JSONC -- comments
- * and trailing commas -- and the block is a flat array of string literals, so
- * lifting the quoted strings out of it is exact rather than approximate.
- */
-function declaredCrons(path: string): string[] {
-  // Comments stripped first -- a quoted string inside a `//` comment is not a
-  // declaration. See the long note on the same helper in
-  // tests/api-crons-have-handlers.test.ts: reading comments as declarations
-  // makes the HANDLED direction pass for a cron that was never registered.
-  const source = stripJsonComments(readFileSync(path, "utf8"));
-  const block = /"crons"\s*:\s*\[([^\]]*)\]/.exec(source);
-  assert.ok(
-    block,
-    `no "crons" array found in ${path} -- this test parses nothing`,
-  );
-  return [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-}
-
-describe("wrangler.data.jsonc crons and their handlers", () => {
+describe("the native data schedule and its handlers", () => {
   test("the parse finds a non-trivial set, so the assertions below are real", () => {
     // Guards the regex, not the config: an empty match would make every
     // assertion in this file vacuously true.
-    const declared = declaredCrons(CONFIG);
+    const declared = scheduledCrons("data");
     assert.ok(
       declared.length >= 3,
-      `only ${declared.length} cron(s) parsed out of ${CONFIG} -- the parse broke`,
+      `only ${declared.length} cron(s) in the native schedule -- the read broke`,
     );
     assert.ok(Object.keys(DATA_API_CRON_LANES).length >= 3);
   });
@@ -59,13 +37,13 @@ describe("wrangler.data.jsonc crons and their handlers", () => {
   test("every DECLARED cron resolves to a handled lane", () => {
     // THE DIRECTION THAT WAS MISSING. Removing a producer without removing its
     // schedule fails here.
-    const unhandled = declaredCrons(CONFIG).filter(
+    const unhandled = scheduledCrons("data").filter(
       (cron) => !(cron in DATA_API_CRON_LANES),
     );
     assert.deepEqual(
       unhandled,
       [],
-      `these crons are declared in ${CONFIG} but no branch in workers/data-api.ts ` +
+      `these crons are scheduled but no branch in workers/data-api.ts ` +
         `handles them, so each one is a no-op Worker invocation on its schedule:\n` +
         unhandled.join("\n"),
     );
@@ -74,7 +52,7 @@ describe("wrangler.data.jsonc crons and their handlers", () => {
   test("every HANDLED lane has a declared cron", () => {
     // The original direction, kept: a handler whose schedule was never declared
     // simply never runs.
-    const declared = new Set(declaredCrons(CONFIG));
+    const declared = new Set(scheduledCrons("data"));
     const undeclared = Object.keys(DATA_API_CRON_LANES).filter(
       (cron) => !declared.has(cron),
     );
@@ -98,7 +76,7 @@ describe("wrangler.data.jsonc crons and their handlers", () => {
   test("the three retired D1-era crons are gone", () => {
     // Named explicitly so re-adding one is a deliberate act with a test to
     // argue with, rather than a paste that quietly resumes ~23 no-ops an hour.
-    const declared = new Set(declaredCrons(CONFIG));
+    const declared = new Set(scheduledCrons("data"));
     for (const retired of ["*/3 * * * *", "26 * * * *", "38 * * * *"]) {
       assert.ok(
         !declared.has(retired),
