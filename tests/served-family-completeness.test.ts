@@ -412,6 +412,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0072_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
+  // The lakehouse's Iceberg catalog tables, dropped while empty (ADR 0029
+  // phase 8): no table and nothing served, so no surface to anchor.
+  "0073_iceberg_catalog_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
