@@ -14,12 +14,16 @@ import type {
   SubnetEconomics,
   SubnetHistoryPoint,
   SubnetOhlcCandle,
+  SubnetAlphaAssetsState,
+  SubnetGammaState,
   SubnetMechanisms,
   SubnetServices,
+  SubnetSwapState,
   Surface,
   Uptime,
 } from "@/lib/metagraphed/types";
 import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
+import { u64f64ToNumber } from "@/lib/metagraphed/units";
 
 export type Window = "7d" | "30d" | "90d";
 
@@ -474,4 +478,70 @@ export function servicesNote(registry: SubnetServices | null | undefined): strin
   if (count === null) return "No capture observed yet · chain-direct";
   if (count === 0) return "No service bound at the last whole read · chain-direct";
   return `${formatNumber(count)} ${count === 1 ? "service" : "services"} bound · chain-direct`;
+}
+
+/**
+ * The gamma price series as a line, oldest first (the history serves newest
+ * first). A capture whose price or stamp does not read is left out rather
+ * than drawn at zero: a missing reading is not a price of nothing.
+ */
+export function gammaPricePoints(
+  points: readonly Pick<SubnetGammaState, "price" | "captured_at">[],
+): { t: number; v: number }[] {
+  const line: { t: number; v: number }[] = [];
+  for (const point of points) {
+    const t = point.captured_at ? Date.parse(point.captured_at) : Number.NaN;
+    const v = u64f64ToNumber(point.price);
+    if (Number.isFinite(t) && v !== null) line.push({ t, v });
+  }
+  return line.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * What a subnet's gamma state says beside its numbers, in a line. The price's
+ * raw U64F64 bits are stated, because they are the field's contract and the
+ * TAO-per-alpha reading is derived from them. A flag the capture did not carry
+ * is "not captured", never "off".
+ */
+export function gammaNote(
+  gamma: SubnetGammaState | null | undefined,
+  captures: number | null,
+  historyFailed = false,
+): string {
+  if (!gamma) return "No gamma capture observed yet · chain-direct";
+  const parts = [
+    gamma.enabled === null ? "Gamma switch not captured" : gamma.enabled ? "Gamma on" : "Gamma off",
+    gamma.whitelisted === null
+      ? "emission whitelist not captured"
+      : gamma.whitelisted
+        ? "whitelisted for gamma emission"
+        : "not whitelisted for gamma emission",
+    gamma.price === null ? "price not captured" : `raw price ${gamma.price} (U64F64 bits)`,
+  ];
+  if (historyFailed) parts.push("price history unavailable");
+  else if (captures !== null)
+    parts.push(`${formatNumber(captures)} ${captures === 1 ? "capture" : "captures"}`);
+  return `${parts.join(" · ")} · chain-direct`;
+}
+
+/** `Swap.FeeRate` is in parts of 65,535: 33 is about 0.05% of a swap. */
+export function swapFeeShare(feeRate: number | null): number | null {
+  return feeRate === null ? null : feeRate / 65_535;
+}
+
+/**
+ * What the pool evidence holds, in a line. Each capture declines on its own,
+ * so a subnet with alpha accounting and no balancer reading says exactly that
+ * rather than showing an empty pool.
+ */
+export function poolNote(
+  swap: SubnetSwapState | null | undefined,
+  assets: SubnetAlphaAssetsState | null | undefined,
+): string {
+  if (!swap && !assets) return "No pool or alpha accounting capture observed yet · chain-direct";
+  const pool = swap ? "Pool reservoirs at their last capture" : "Pool reservoirs not captured yet";
+  const accounting = assets
+    ? "alpha accounting at its last capture"
+    : "alpha accounting not captured yet";
+  return `${pool} · ${accounting} · chain-direct`;
 }

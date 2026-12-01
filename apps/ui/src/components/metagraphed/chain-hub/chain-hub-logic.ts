@@ -5,11 +5,23 @@ import { RESIDUAL_KEY } from "@jsonbored/ui-kit";
 import type {
   ChainCallEntry,
   ChainFeeDay,
+  ChainGamma,
+  ChainGammaSubnet,
   ChainStakeFlowSubnet,
   Extrinsic,
+  GammaDeposit,
+  GammaDeposits,
   RuntimeTransition,
 } from "@/lib/metagraphed/types";
-import { formatAmountFixed, formatCompact, formatPct } from "@/lib/metagraphed/format";
+import {
+  formatAmountFixed,
+  formatCompact,
+  formatGammaUsd,
+  formatNumber,
+  formatPct,
+  formatUsd,
+} from "@/lib/metagraphed/format";
+import { parseUnsignedDecimal, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
 
 export type ChainWindowValue = "7d" | "30d";
 
@@ -335,4 +347,90 @@ export function lastCompleteDay<T extends { day: string }>(days: readonly T[]): 
 /** The distinct kinds present, for the governance filter. */
 export function governanceKinds(rows: readonly GovernanceRow[]): string[] {
   return [...new Set(rows.map((row) => row.kind))].sort();
+}
+
+/** Which subnets the gamma table lists: the ones gamma touches, or all. */
+export type GammaScope = "gamma" | "all";
+
+const holdsUnits = (units: string | null): boolean => (parseUnsignedDecimal(units) ?? 0n) > 0n;
+
+/**
+ * Whether gamma touches a subnet: switched on, whitelisted for gamma
+ * emission, or holding alpha on its way to becoming gamma. A subnet can hold
+ * pending gamma with its switch off, so the switch alone would hide it.
+ */
+export function gammaTouches(row: ChainGammaSubnet): boolean {
+  return (
+    row.enabled === true ||
+    row.whitelisted === true ||
+    holdsUnits(row.pending_emission) ||
+    holdsUnits(row.unconverted_emission)
+  );
+}
+
+export function chainGammaRows(
+  subnets: readonly ChainGammaSubnet[],
+  scope: GammaScope,
+): ChainGammaSubnet[] {
+  return scope === "all" ? [...subnets] : subnets.filter(gammaTouches);
+}
+
+/** A gamma flag as a status word. Null is "unknown" -- not captured -- never "off". */
+export function gammaFlag(value: boolean | null, on: string, off: string): string {
+  return value === null ? "unknown" : value ? on : off;
+}
+
+/** What the chain-wide gamma capture says, in a line. */
+export function chainGammaNote(data: ChainGamma | null | undefined): string {
+  if (!data || (data.subnet_count === null && data.enabled === null))
+    return "No gamma capture observed yet · chain-direct";
+  const rows = data.subnets;
+  const count = (test: (row: ChainGammaSubnet) => boolean) => rows.filter(test).length;
+  const globalSwitch =
+    data.enabled === null
+      ? "Global gamma switch not captured"
+      : data.enabled
+        ? "Gamma on chain-wide"
+        : "Gamma off chain-wide";
+  return [
+    globalSwitch,
+    `${formatNumber(count((row) => row.enabled === true))} of ${formatNumber(rows.length)} subnets enabled`,
+    `${formatNumber(count((row) => row.whitelisted === true))} whitelisted for gamma emission`,
+    `${formatNumber(count((row) => holdsUnits(row.pending_emission)))} holding pending gamma`,
+    "chain-direct",
+  ].join(" · ");
+}
+
+/** Every deposit's balance, summed exactly and read as US dollars. */
+export function gammaDepositsTotalUsd(deposits: readonly GammaDeposit[]): number | null {
+  if (deposits.length === 0) return null;
+  let total = 0n;
+  for (const deposit of deposits) total += parseUnsignedDecimal(deposit.balance) ?? 0n;
+  // The sum of u64s can pass u64::MAX, which atomicToWhole refuses, so the
+  // total is split into dollars and their fraction here.
+  return Number(total / UNITS_PER_WHOLE) + Number(total % UNITS_PER_WHOLE) / 1e9;
+}
+
+/** A deposit's daily spend ceiling: no cap, or a cap in dollars ("$0" is a measured zero). */
+export function depositCapLabel(cap: string | null): string {
+  return cap === null ? "No cap" : formatGammaUsd(cap);
+}
+
+/** A deposit is open until the block that closed it. */
+export function depositClosedLabel(closedAt: number | null): string {
+  return closedAt === null ? "Open" : `Closed at #${formatNumber(closedAt)}`;
+}
+
+/** What the deposit capture says, in a line. */
+export function gammaDepositsNote(data: GammaDeposits | null | undefined): string {
+  if (!data || data.deposit_count === null)
+    return "No gamma deposit capture observed yet · chain-direct";
+  const open = data.deposits.filter((deposit) => deposit.closed_at === null).length;
+  return [
+    `${formatNumber(data.deposits.length)} ${data.deposits.length === 1 ? "deposit" : "deposits"}`,
+    `${formatUsd(gammaDepositsTotalUsd(data.deposits))} of gamma on deposit`,
+    `${formatNumber(open)} open`,
+    "10^9 gamma units are one US dollar",
+    "chain-direct",
+  ].join(" · ");
 }

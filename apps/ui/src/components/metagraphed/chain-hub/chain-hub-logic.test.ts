@@ -3,12 +3,22 @@ import { RESIDUAL_KEY } from "@jsonbored/ui-kit";
 import type {
   ChainCallEntry,
   ChainFeeDay,
+  ChainGammaSubnet,
   ChainStakeFlowSubnet,
   Extrinsic,
+  GammaDeposit,
   RuntimeTransition,
 } from "@/lib/metagraphed/types";
 import {
   callSegments,
+  chainGammaNote,
+  chainGammaRows,
+  depositCapLabel,
+  depositClosedLabel,
+  gammaDepositsNote,
+  gammaDepositsTotalUsd,
+  gammaFlag,
+  gammaTouches,
   feePoints,
   summarizeFeeWindow,
   pipelineRails,
@@ -361,5 +371,131 @@ describe("pipelineTally", () => {
       disabled: 0,
       zeroWeighted: 0,
     });
+  });
+});
+
+describe("chain gamma", () => {
+  const subnet = (netuid: number, overrides: Partial<ChainGammaSubnet> = {}): ChainGammaSubnet => ({
+    netuid,
+    enabled: false,
+    price: "97823646570744514",
+    emission: null,
+    pending_emission: "0",
+    unconverted_emission: "0",
+    whitelisted: false,
+    captured_at: "2026-12-01T12:01:16.953Z",
+    ...overrides,
+  });
+  // Shapes measured on finney: SN19 on and whitelisted, SN22 on only, SN3
+  // off but holding 7.6 alpha of pending gamma, SN1 untouched.
+  const rows = [
+    subnet(1),
+    subnet(3, { pending_emission: "7599999924" }),
+    subnet(19, { enabled: true, whitelisted: true }),
+    subnet(22, { enabled: true }),
+    subnet(40, { unconverted_emission: "5" }),
+  ];
+
+  it("lists the subnets gamma touches, including one holding pending gamma with its switch off", () => {
+    expect(chainGammaRows(rows, "gamma").map((row) => row.netuid)).toEqual([3, 19, 22, 40]);
+    expect(chainGammaRows(rows, "all").map((row) => row.netuid)).toEqual([1, 3, 19, 22, 40]);
+    expect(gammaTouches(subnet(5, { pending_emission: null }))).toBe(false);
+  });
+
+  it("reads a flag the capture did not carry as unknown, never off", () => {
+    expect(gammaFlag(true, "on", "off")).toBe("on");
+    expect(gammaFlag(false, "on", "off")).toBe("off");
+    expect(gammaFlag(null, "on", "off")).toBe("unknown");
+  });
+
+  it("declines before a capture is observed", () => {
+    expect(chainGammaNote(undefined)).toBe("No gamma capture observed yet · chain-direct");
+    expect(
+      chainGammaNote({
+        enabled: null,
+        enabled_captured_at: null,
+        subnet_count: null,
+        captured_at: null,
+        subnets: [],
+      }),
+    ).toBe("No gamma capture observed yet · chain-direct");
+  });
+
+  it("counts what the capture holds", () => {
+    expect(
+      chainGammaNote({
+        enabled: true,
+        enabled_captured_at: "2026-12-01T12:01:16.953Z",
+        subnet_count: rows.length,
+        captured_at: "2026-12-01T12:01:16.953Z",
+        subnets: rows,
+      }),
+    ).toBe(
+      "Gamma on chain-wide · 2 of 5 subnets enabled · 1 whitelisted for gamma emission · 1 holding pending gamma · chain-direct",
+    );
+    expect(
+      chainGammaNote({
+        enabled: null,
+        enabled_captured_at: null,
+        subnet_count: 1,
+        captured_at: null,
+        subnets: [subnet(1)],
+      }),
+    ).toMatch(/^Global gamma switch not captured · /);
+  });
+});
+
+describe("gamma deposits", () => {
+  const deposit = (balance: string, overrides: Partial<GammaDeposit> = {}): GammaDeposit => ({
+    coldkey: "5EfNFhH2s9hJoVuK8qkQRx8bkpNncRifhbCHBFKs6qKqknak",
+    hotkey: "5HmYnmUYT6qe3yFMg1Ad8WLLqDvnwtjYakXBpDvoRW1Qqzb8",
+    netuid: 51,
+    balance,
+    spender: null,
+    daily_cap: null,
+    closed_at: null,
+    captured_at: "2026-12-01T12:16:24.985Z",
+    ...overrides,
+  });
+
+  it("sums balances exactly before reading them as dollars", () => {
+    expect(gammaDepositsTotalUsd([])).toBeNull();
+    expect(gammaDepositsTotalUsd([deposit("26033159877512"), deposit("1")])).toBeCloseTo(
+      26_033.159_877_513,
+      9,
+    );
+    // Two u64::MAX balances sum past u64::MAX, which no single reading holds.
+    expect(
+      gammaDepositsTotalUsd([deposit("18446744073709551615"), deposit("18446744073709551615")]),
+    ).toBeCloseTo(36_893_488_147.419_1, 3);
+  });
+
+  it("keeps no cap apart from a measured zero cap", () => {
+    expect(depositCapLabel(null)).toBe("No cap");
+    expect(depositCapLabel("0")).toBe("$0");
+    expect(depositCapLabel("5000000000")).toBe("$5");
+  });
+
+  it("calls a deposit open until a block closes it", () => {
+    expect(depositClosedLabel(null)).toBe("Open");
+    expect(depositClosedLabel(9_602_145)).toBe("Closed at #9,602,145");
+  });
+
+  it("declines before a capture is observed, and otherwise totals the deposits", () => {
+    expect(gammaDepositsNote(undefined)).toBe(
+      "No gamma deposit capture observed yet · chain-direct",
+    );
+    expect(gammaDepositsNote({ deposit_count: null, captured_at: null, deposits: [] })).toBe(
+      "No gamma deposit capture observed yet · chain-direct",
+    );
+    expect(
+      gammaDepositsNote({
+        deposit_count: 2,
+        captured_at: "2026-12-01T12:16:24.985Z",
+        deposits: [deposit("26033159877512"), deposit("5000000000", { closed_at: 9_602_145 })],
+      }),
+    ).toBe(
+      "2 deposits · $26,038.16 of gamma on deposit · 1 open · 10^9 gamma units are one US dollar · chain-direct",
+    );
   });
 });

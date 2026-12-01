@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AnalyticsSection,
@@ -34,10 +35,13 @@ export function MomentumSection({
   netuid,
   window,
   onWindow,
+  children,
 }: {
   netuid: number;
   window: Window;
   onWindow: (next: Window) => void;
+  /** Evidence that belongs to this question: the pool behind the price. */
+  children?: ReactNode;
 }) {
   const days = windowDays(window);
   const ohlc = useQuery({ ...subnetOhlcQuery(netuid, { interval: "1d", days: 90 }), retry: 0 });
@@ -150,6 +154,7 @@ export function MomentumSection({
             ? "chain-direct · retry the affected record above"
             : `${window} · daily close, chain-direct`
       }
+      after={children}
     />
   );
 }
