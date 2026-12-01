@@ -69,7 +69,6 @@ beforeAll(async () => {
     extrinsicRows: [],
     chainEventRows: [],
     accountEventRows: [],
-    head: BASE + 3,
   });
   env = { CHAIN_DETAIL_SYNC_SECRET: SECRET, CHAIN_CORE_STORE: core };
 });
