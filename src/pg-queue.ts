@@ -2,6 +2,7 @@ import { createNativeWorkGroup } from "./native-work-group.ts";
 import { randomUUID } from "node:crypto";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { PgTransaction } from "./pg-pool.ts";
+import { BOUND_LOCK_WAITS_VALUES } from "./pg-lock-bounds.ts";
 import {
   queueDelaySeconds,
   queueDelivery,
@@ -134,23 +135,40 @@ export async function createPgQueueTransport(
       throw new RangeError(`Invalid queue ${name}`);
   if (limits.executionTimeoutMillis >= limits.leaseMilliseconds)
     throw new RangeError("Queue execution deadline must precede lease expiry");
+  // No transaction takes a queue-wide lock up front. The capacity row is the
+  // one row every enqueue and acknowledgement must update (jobs.count_payload),
+  // so it is locked by the statement that inserts or deletes messages, and that
+  // statement is each transaction's last before COMMIT: the row is held for one
+  // statement, never across the transaction's other work or its round trips.
+  // Holding it from the first statement serialized every enqueue, claim,
+  // acknowledgement and metrics read behind whichever transaction was slowest,
+  // until the pool filled (2026-12-01). The configuration and activation checks
+  // read without a lock; every lock wait is bounded (src/pg-lock-bounds.ts).
+  // A claim is serialized per queue instead, on its own jobs.queues row
+  // (FOR NO KEY UPDATE, which a message's foreign-key check does not wait on),
+  // so a queue's declared concurrency still holds across processes.
   const transact = <T>(operation: (tx: PgTransaction) => Promise<T>) =>
     runtime.transaction(
       async (tx) => {
-        // All transport mutations acquire this lock before queue/message locks.
-        const capacity = await tx.first<{
-          max_messages: string | number;
-          max_bytes: string | number;
+        const guard = await tx.first<{
+          max_messages: string | number | null;
+          max_bytes: string | number | null;
+          ready: boolean;
         }>(
-          "SELECT max_messages,max_bytes FROM jobs.capacity WHERE singleton FOR UPDATE",
+          "SELECT set_config('lock_timeout', ?, true) AS lock_timeout, " +
+            "set_config('idle_in_transaction_session_timeout', ?, true) AS idle_timeout, " +
+            "(SELECT max_messages FROM jobs.capacity WHERE singleton) AS max_messages, " +
+            "(SELECT max_bytes FROM jobs.capacity WHERE singleton) AS max_bytes, " +
+            `(${readySql}) AS ready`,
+          [...BOUND_LOCK_WAITS_VALUES],
         );
         if (
-          !capacity ||
-          Number(capacity.max_messages) !== limits.maxMessages ||
-          Number(capacity.max_bytes) !== limits.maxBytes
+          guard?.max_messages == null ||
+          Number(guard.max_messages) !== limits.maxMessages ||
+          Number(guard.max_bytes) !== limits.maxBytes
         )
           throw new Error("Native queue capacity configuration differs");
-        if (!(await tx.first<{ ready: boolean }>(readySql))?.ready)
+        if (!guard.ready)
           throw new Error("Native queue schema is not activated");
         return operation(tx);
       },
@@ -166,9 +184,7 @@ export async function createPgQueueTransport(
     const capacity = await tx.first<{
       max_messages: string | number;
       max_bytes: string | number;
-    }>(
-      "SELECT max_messages,max_bytes FROM jobs.capacity WHERE singleton FOR UPDATE",
-    );
+    }>("SELECT max_messages,max_bytes FROM jobs.capacity WHERE singleton");
     if (
       !capacity ||
       Number(capacity.max_messages) !== limits.maxMessages ||
@@ -264,23 +280,26 @@ export async function createPgQueueTransport(
           delay: queueDelaySeconds(message.delaySeconds, batchDelay),
         });
       }
-      return transact(async (tx) => {
-        const now = await clock(tx);
-        for (const row of rows)
-          await tx.run(
-            "INSERT INTO jobs.messages(id,queue,original_queue,content_type,body,created_at_ms,available_at_ms) VALUES (?,?,?,?,?,?,?)",
+      if (rows.length > 0)
+        await transact((tx) =>
+          // One statement, the transaction's last: its rows' capacity updates
+          // hold the capacity row from here to COMMIT and no longer.
+          tx.run(
+            "INSERT INTO jobs.messages(id,queue,original_queue,content_type,body,created_at_ms,available_at_ms) " +
+              "SELECT v.id,?,?,v.content_type,v.body,n.now,n.now+v.delay*1000 FROM (VALUES " +
+              rows.map(() => "(?::uuid,?::text,?::bytea,?::bigint)").join(",") +
+              `) AS v(id,content_type,body,delay) CROSS JOIN (${nowSql}) n`,
             [
-              row.id,
               queue,
               queue,
-              row.type,
-              row.body,
-              now,
-              now + row.delay * 1000,
+              ...rows.flatMap((row) => [row.id, row.type, row.body, row.delay]),
             ],
-          );
-        return { metadata: { metrics: await metrics(tx, queue) } };
-      });
+          ),
+        );
+      // The backlog after this send, read with no lock held.
+      return {
+        metadata: { metrics: await transact((tx) => metrics(tx, queue)) },
+      };
     });
   async function exhausted(
     tx: PgTransaction,
@@ -307,6 +326,12 @@ export async function createPgQueueTransport(
     );
   async function claim(policy: Policy) {
     return transact(async (tx) => {
+      // Claims of one queue take turns; other queues, sends and
+      // acknowledgements do not wait on it.
+      await tx.first(
+        "SELECT name FROM jobs.queues WHERE name=? FOR NO KEY UPDATE",
+        [policy.name],
+      );
       const now = await clock(tx);
       const abandoned = await tx.query<Pick<StoredMessage, "id" | "attempts">>(
         "SELECT m.id,m.attempts FROM jobs.messages m JOIN jobs.deliveries d ON d.id=m.delivery_id WHERE m.queue=? AND d.expires_at_ms<=? AND m.attempts>? ORDER BY m.available_at_ms,m.id LIMIT ? FOR UPDATE OF m",
@@ -381,15 +406,12 @@ export async function createPgQueueTransport(
       )
         throw new Error("Native queue lease membership differs");
       const result = emptyResult("delivered");
+      const acknowledged: string[] = [];
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i]!;
         const decision = decisions[i]!;
         if (decision.action === "ack") {
-          await tx.run(
-            "DELETE FROM jobs.messages WHERE id=? AND delivery_id=?",
-            [row.id, id],
-          );
-          result.acknowledged += 1;
+          acknowledged.push(row.id);
         } else if (row.attempts > policy.max_retries) {
           result[await exhausted(tx, policy, row, now)] += 1;
         } else {
@@ -404,6 +426,16 @@ export async function createPgQueueTransport(
           result.retried += 1;
         }
       }
+      // The acknowledged messages in one statement, last but for the lease
+      // it releases: their capacity updates hold the capacity row from here to
+      // COMMIT and no longer.
+      if (acknowledged.length > 0)
+        result.acknowledged = (
+          await tx.run(
+            "DELETE FROM jobs.messages WHERE delivery_id=? AND id=ANY(?::uuid[])",
+            [id, acknowledged],
+          )
+        ).changes;
       await tx.run("DELETE FROM jobs.deliveries WHERE id=?", [id]);
       return result;
     });

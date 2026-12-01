@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { boundLockWaits } from "./pg-lock-bounds.ts";
 import type { AccountKind } from "./account-kind.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { PgTransaction } from "./pg-pool.ts";
@@ -71,6 +72,9 @@ export function createPgAccountUsage(
       const account = sqliteNumberDecimal(input.accountId);
       await runtime.transaction(
         async (tx) => {
+          // Each key's lock is waited for a few seconds at most
+          // (src/pg-lock-bounds.ts).
+          await boundLockWaits(tx);
           await lock(tx, [
             "account-usage",
             input.accountKind,
@@ -170,6 +174,7 @@ export function createPgAccountUsage(
       const apply = () =>
         runtime.transaction(
           async (tx) => {
+            await boundLockWaits(tx);
             await lock(tx, ["usage-batch", batchId]);
             const clock = await tx.first<{ now: string }>(
               "SELECT floor(extract(epoch FROM pg_catalog.clock_timestamp())*1000)::bigint::text AS now",

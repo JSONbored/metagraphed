@@ -8,6 +8,8 @@ import {
   type PgStoreRuntime,
 } from "../src/pg-store-runtime.ts";
 import { createPgQueueTransport, type PgQueueName } from "../src/pg-queue.ts";
+import type { PgTransaction } from "../src/pg-pool.ts";
+import { NATIVE_LOCK_TIMEOUT_MS } from "../src/pg-lock-bounds.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const connectionString = pg18FixtureUrl().toString();
@@ -46,6 +48,55 @@ const peer = async () => {
   const next = await createPgQueueTransport(runtime, limits);
   transports.push(next);
   return next;
+};
+/** A runtime over the shared pool whose transactions stop before the first
+ * statement `pause` matches, holding every lock they took before it, until
+ * released: a queue transaction made slow at a chosen point. */
+const paused = (pause: RegExp) => {
+  const reached = deferred();
+  const release = deferred();
+  let held = false;
+  const gate = async (text: string) => {
+    if (held || !pause.test(text)) return;
+    held = true;
+    reached.resolve();
+    await release.promise;
+  };
+  const slow: Pick<PgStoreRuntime, "transaction"> = {
+    transaction: (callback, options) =>
+      runtime.transaction(
+        (tx) =>
+          callback({
+            query: async (text, values) => (
+              await gate(text),
+              tx.query(text, values)
+            ),
+            first: async (text, values) => (
+              await gate(text),
+              tx.first(text, values)
+            ),
+            run: async (text, values) => (
+              await gate(text),
+              tx.run(text, values)
+            ),
+          } as PgTransaction),
+        options,
+      ),
+  };
+  return { slow, reached, release };
+};
+/** The capacity row's counters agree with the messages they count. */
+const countersAgree = async () => {
+  const { rows } = await control.query(
+    `SELECT c.message_count = m.n AND c.body_bytes = m.bytes AS agree FROM jobs.capacity c,
+       (SELECT count(*) AS n, coalesce(sum(octet_length(body)), 0) AS bytes FROM jobs.messages) m`,
+  );
+  assert.equal(rows[0].agree, true);
+};
+const elapsed = async <T>(work: () => Promise<T>) => {
+  const started = performance.now();
+  const value = await work();
+  return { value, ms: performance.now() - started };
 };
 
 describe("durable PostgreSQL queue transport", { concurrency: false }, () => {
@@ -468,5 +519,129 @@ describe("durable PostgreSQL queue transport", { concurrency: false }, () => {
         .message_count,
       1,
     );
+  });
+
+  it("sends, acknowledgements and metrics never wait behind a slow acknowledgement holding its lease", async () => {
+    await queue
+      .binding("probe-jobs")
+      .sendBatch([{ body: "first" }, { body: "second" }]);
+    await flush("probe-jobs");
+    // An acknowledgement stopped after it locked its lease and its messages,
+    // before it deletes them: until 2026-12-01 it held the capacity row from
+    // its first statement, and every send waited behind it.
+    const { slow, reached, release } = paused(/^DELETE FROM jobs\.messages/);
+    const stalled = await createPgQueueTransport(slow, limits);
+    transports.push(stalled);
+    const settling = stalled.run("probe-jobs", async () => {});
+    await reached.promise;
+    const sends = await elapsed(async () => {
+      for (let round = 0; round < 4; round++)
+        await Promise.all(
+          [0, 1, 2].map((n) =>
+            queue
+              .binding(n === 2 ? "webhook-deliveries" : "sync-batches")
+              .send({ round, n }),
+          ),
+        );
+      return queue.binding("sync-batches").metrics();
+    });
+    assert.equal(sends.value.backlogCount, 8);
+    assert.ok(
+      sends.ms < 2000,
+      `12 sends and a metrics read took ${sends.ms} ms`,
+    );
+    release.resolve();
+    assert.equal((await settling).acknowledged, 2);
+    assert.equal(
+      (
+        await control.query(
+          "SELECT count(*)::int AS n FROM jobs.messages WHERE queue='probe-jobs'",
+        )
+      ).rows[0].n,
+      0,
+    );
+    await countersAgree();
+  });
+
+  it("a slow claim holds only its own queue: other queues claim and every queue sends", async () => {
+    await queue.binding("probe-jobs").sendBatch([{ body: 1 }, { body: 2 }]);
+    await queue.binding("webhook-deliveries").send({ body: 3 });
+    await flush("probe-jobs");
+    await flush("webhook-deliveries");
+    // A claim stopped right after it took its queue's turn.
+    const { slow, reached, release } = paused(/clock_timestamp/);
+    const stalled = await createPgQueueTransport(slow, limits);
+    transports.push(stalled);
+    const claiming = stalled.run("probe-jobs", async () => {});
+    await reached.promise;
+    const other = await peer();
+    const free = await elapsed(async () => {
+      // Delayed, so the stopped claim's batch stays the two it is reading.
+      await queue.binding("probe-jobs").send({ body: 4 }, { delaySeconds: 60 });
+      return other.run("webhook-deliveries", async () => {});
+    });
+    assert.equal(free.value.acknowledged, 1);
+    assert.ok(
+      free.ms < 2000,
+      `a send and another queue's claim took ${free.ms} ms`,
+    );
+    // The same queue's next claim waits its turn for the lock bound at most,
+    // never the statement timeout, and leaves nothing claimed.
+    const waited = await elapsed(() =>
+      other
+        .run("probe-jobs", async () => {})
+        .then(
+          () => null,
+          (error: { code?: string }) => error.code,
+        ),
+    );
+    assert.equal(waited.value, "55P03");
+    assert.ok(
+      waited.ms >= NATIVE_LOCK_TIMEOUT_MS - 100 && waited.ms < 4500,
+      `the waiting claim gave up after ${waited.ms} ms`,
+    );
+    release.resolve();
+    assert.equal((await claiming).acknowledged, 2);
+    await countersAgree();
+  });
+
+  it("a send behind a held capacity row fails at the lock bound and frees its connection", async () => {
+    const holder = new Client({ connectionString, statement_timeout: 10000 });
+    await holder.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query(
+        "UPDATE jobs.capacity SET message_count = message_count WHERE singleton",
+      );
+      const waited = await elapsed(() =>
+        queue
+          .binding("probe-jobs")
+          .send({ blocked: true })
+          .then(
+            () => null,
+            (error: { code?: string }) => error.code,
+          ),
+      );
+      // A lock timeout (55P03) at the bound, not the 5 s statement timeout
+      // (57014) a waiter used to hold its connection for.
+      assert.equal(waited.value, "55P03");
+      assert.ok(
+        waited.ms < 4500,
+        `the waiting send gave up after ${waited.ms} ms`,
+      );
+      await holder.query("ROLLBACK");
+    } finally {
+      await holder.end();
+    }
+    // Nothing of it landed, and the pool serves the next sends at once.
+    await Promise.all(
+      [0, 1, 2, 3].map((n) => queue.binding("probe-jobs").send({ n })),
+    );
+    assert.equal(
+      (await control.query("SELECT count(*)::int AS n FROM jobs.messages"))
+        .rows[0].n,
+      4,
+    );
+    await countersAgree();
   });
 });
