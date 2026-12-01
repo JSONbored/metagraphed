@@ -169,6 +169,66 @@ describe("the header repair route", () => {
   });
 });
 
+describe("the header repair route's refusals of what it cannot read or store", () => {
+  test("an encoding it does not take is a 415, and a body past the sync bound a 413", async () => {
+    const post = (body: string, headers: Record<string, string> = {}) =>
+      dataApi.fetch(
+        new Request(`https://d${PATH}`, {
+          method: "POST",
+          headers: { [TOKEN]: SECRET, ...headers },
+          body,
+        }),
+        env as never,
+        CTX,
+      );
+    assert.equal((await post("{}", { "content-encoding": "br" })).status, 415);
+    assert.equal((await post(" ".repeat(16_000_001))).status, 413);
+  });
+
+  test("a chain core that cannot repair headers, or fails to, answers 503 and names no internals", async () => {
+    const answer = async (
+      store: Record<string, unknown>,
+      method: "GET" | "POST",
+    ) => {
+      const res = await call(
+        method,
+        "",
+        method === "POST" ? { headers: [header(BASE + 1)] } : undefined,
+        SECRET,
+        { CHAIN_DETAIL_SYNC_SECRET: SECRET, CHAIN_CORE_STORE: store },
+      );
+      return { status: res.status, body: await res.json() };
+    };
+    // A core bound without the repair (an older store): no route.
+    for (const method of ["GET", "POST"] as const)
+      assert.deepEqual(await answer({ write: async () => ({}) }, method), {
+        status: 503,
+        body: { error: "no chain core bound for this route" },
+      });
+    const failing = (error: unknown) => ({
+      write: async () => ({}),
+      headersPending: async () => {
+        throw error;
+      },
+      repairHeaders: async () => {
+        throw error;
+      },
+    });
+    assert.deepEqual(
+      await answer(failing(new Error("pool exhausted")), "GET"),
+      {
+        status: 503,
+        body: { error: "header page read failed" },
+      },
+    );
+    for (const error of [new Error("connection reset"), "not an Error"])
+      assert.deepEqual(await answer(failing(error), "POST"), {
+        status: 503,
+        body: { error: "header repair failed" },
+      });
+  });
+});
+
 describe("the header body and query parsers", () => {
   test("a well-formed body is lower-cased hashes and the authors as sent", () => {
     const upper = `0x${"AB".repeat(32)}`;
