@@ -279,7 +279,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "account_api_keys",
     // The D1-shaped account tables (0010): api_key_* and api_usage_rollup*
     // here, and github_accounts and rpc_accounts below. This release reads
-    // and writes the typed tables of migration 0070 instead (quota_daily,
+    // and writes the typed tables of migration 0075 instead (quota_daily,
     // route_usage_*, usage_daily, user_blocks, users), whose triggers keep
     // both shapes equal for a previous release that still writes these, and
     // the users and blocks it creates take their ids from these tables' own

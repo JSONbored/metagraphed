@@ -1,4 +1,4 @@
-// Migration 0070 on PostgreSQL 18: the account state moves in place onto the
+// Migration 0075 on PostgreSQL 18: the account state moves in place onto the
 // typed tables with every id and time exact, rows that name no user stay
 // behind, and while either release serves, a write to one shape lands in the
 // other through its trigger -- the previous release's statements run here as
@@ -83,7 +83,7 @@ let previousRuntime: PgStoreRuntime | undefined;
 let currentRuntime: PgStoreRuntime | undefined;
 
 describe(
-  "migration 0070 moves the account state onto typed tables in place",
+  "migration 0075 moves the account state onto typed tables in place",
   { concurrency: false },
   () => {
     before(async () => {
@@ -154,27 +154,71 @@ describe(
       await admin.end();
     });
 
-    it("refuses a row it cannot hold exactly, and changes nothing", async () => {
-      for (const [setup, refusal] of [
-        [
-          "UPDATE app.api_key_usage_daily SET request_count = 2.5 WHERE account_id = 1 AND account_kind = 'rpc'",
-          /not a whole number: app\.api_key_usage_daily/,
-        ],
-        [
-          "UPDATE app.rpc_accounts SET tier = 'pro' WHERE id = 1",
-          /users_tier_check/,
-        ],
-      ] as const) {
+    it("refuses every row it cannot hold exactly, naming each, and changes nothing", async () => {
+      const cases: { setup: string[]; refused: RegExp[] }[] = [
+        {
+          setup: [
+            "UPDATE app.api_key_usage_daily SET request_count = 2.5 WHERE account_id = 1 AND account_kind = 'rpc'",
+          ],
+          refused: [
+            /cannot hold \(1\): /,
+            /app\.api_key_usage_daily rpc\/1 '2026-11-30' '\/a': request_count 2\.5, rejected_count 1/,
+          ],
+        },
+        {
+          setup: [
+            "UPDATE app.rpc_accounts SET tier = 'pro' WHERE id = 1",
+            "UPDATE app.api_key_blocks SET reason_code = 'retired_reason' WHERE id = 1",
+            "UPDATE app.github_accounts SET github_user_id = 9001.5 WHERE id = 1",
+          ],
+          refused: [
+            /cannot hold \(3\): /,
+            /app\.rpc_accounts id 1: tier 'pro'/,
+            /app\.api_key_blocks id 1: reason_code 'retired_reason'/,
+            /app\.github_accounts id 1: tier 'community', github_user_id 9001\.5/,
+          ],
+        },
+        {
+          setup: [
+            "UPDATE app.api_quota_daily SET day = '2026-02-31' WHERE account_id = 1",
+            "UPDATE app.api_usage_rollup SET keyed_count = 0.5",
+            "UPDATE app.api_usage_rollup_batches SET sha256 = repeat('z', 64)",
+          ],
+          refused: [
+            /cannot hold \(3\): /,
+            /app\.api_quota_daily rpc\/1 '2026-02-31': units_spent 25/,
+            /app\.api_usage_rollup '2026-11-30' 'blocks' 'edge': request_count 10, keyed_count 0\.5/,
+            /app\.api_usage_rollup_batches 'batch-1': sha256 'z{64}'/,
+          ],
+        },
+      ];
+      for (const { setup, refused } of cases) {
         await control.query("BEGIN");
         try {
-          await control.query(setup);
-          await assert.rejects(
-            control.query(migration("0070_users_and_usage.sql")),
-            refusal,
-          );
+          for (const statement of setup) await control.query(statement);
+          const failure = await control
+            .query(migration("0075_users_and_usage.sql"))
+            .then(
+              () => null,
+              (error: Error & { code?: string }) => error,
+            );
+          assert.ok(failure, setup.join("; "));
+          assert.equal(failure.code, "23514");
+          for (const pattern of refused) assert.match(failure.message, pattern);
         } finally {
           await control.query("ROLLBACK");
         }
+      }
+      // A row that stays behind (its id is no user's) is not the file's to
+      // hold, so it refuses nothing.
+      await control.query("BEGIN");
+      try {
+        await control.query(
+          "UPDATE app.api_key_usage_daily SET request_count = 1.5, day = 'not a day' WHERE account_id = 60",
+        );
+        await control.query(migration("0075_users_and_usage.sql"));
+      } finally {
+        await control.query("ROLLBACK");
       }
       assert.equal(
         (await rows("SELECT to_regclass('app.users') AS users"))[0].users,
@@ -183,7 +227,7 @@ describe(
     });
 
     it("moves every user, key owner, block, usage, quota and rollup row with its ids and times exact", async () => {
-      await inTransaction(migration("0070_users_and_usage.sql"));
+      await inTransaction(migration("0075_users_and_usage.sql"));
       const ms = (column: string) =>
         `floor(extract(epoch FROM ${column}) * 1000)::bigint::text`;
       assert.deepEqual(

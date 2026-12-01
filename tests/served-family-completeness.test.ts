@@ -317,7 +317,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // sign-in, the tier lookups, the gate's usage, quota and block, the
   // dashboard and the usage rollup read and write them through the account
   // store.
-  "0070_users_and_usage.sql": {
+  "0075_users_and_usage.sql": {
     tables: [
       "app.users",
       "app.user_blocks",

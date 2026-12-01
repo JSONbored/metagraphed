@@ -156,50 +156,84 @@ CREATE TABLE app.route_usage_receipts (
 CREATE INDEX route_usage_receipts_expiry ON app.route_usage_receipts (expires_at);
 
 -- THE COPY. Times are exact: a millisecond count is a whole interval of
--- milliseconds from the epoch. A count or an id that moves and is not a whole
--- number cannot be held exactly, and is refused rather than rounded.
+-- milliseconds from the epoch. A row that moves and cannot be held exactly is
+-- refused rather than rounded or guessed, each one named: a count or id that is
+-- not a whole number, a tier outside the vocabulary, an unknown block reason, a
+-- day that is not a calendar date, or a receipt digest that is not hex.
 DO $$
 DECLARE
-  refused text;
+  total bigint;
+  listed text[];
 BEGIN
-  SELECT string_agg(name, ', ') INTO refused FROM (
-    SELECT 'app.github_accounts' AS name FROM app.github_accounts
-     WHERE NOT (github_user_id = trunc(github_user_id)
+  WITH old_row(kind, id, row_label, holds) AS (
+    -- Every usage, quota and block row, whether its id is a user's (it
+    -- moves), and whether its counts and day can be held exactly.
+    SELECT o.account_kind, o.account_id,
+           format('app.api_key_usage_daily %s/%s %L %L: request_count %s, rejected_count %s',
+                  o.account_kind, o.account_id, o.day, o.route, o.request_count, o.rejected_count),
+           o.request_count = trunc(o.request_count)
+             AND o.request_count BETWEEN 0 AND 9223372036854775807
+             AND o.rejected_count = trunc(o.rejected_count)
+             AND o.rejected_count BETWEEN 0 AND 9223372036854775807
+             AND CASE WHEN o.day ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+                   THEN substr(o.day, 9, 2)::int <= extract(day FROM
+                     (substr(o.day, 1, 8) || '01')::date + interval '1 month' - interval '1 day')
+                   ELSE false END
+      FROM app.api_key_usage_daily o
+    UNION ALL
+    SELECT o.account_kind, o.account_id,
+           format('app.api_quota_daily %s/%s %L: units_spent %s',
+                  o.account_kind, o.account_id, o.day, o.units_spent),
+           o.units_spent = trunc(o.units_spent)
+             AND o.units_spent BETWEEN 0 AND 9223372036854775807
+             AND CASE WHEN o.day ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+                   THEN substr(o.day, 9, 2)::int <= extract(day FROM
+                     (substr(o.day, 1, 8) || '01')::date + interval '1 month' - interval '1 day')
+                   ELSE false END
+      FROM app.api_quota_daily o
+    UNION ALL
+    SELECT o.account_kind, o.account_id,
+           format('app.api_key_blocks id %s: reason_code %L', o.id, o.reason_code),
+           o.reason_code IN ('abuse_sustained_ceiling', 'abuse_scraping', 'abuse_key_sharing',
+                             'abuse_manual', 'billing_unpaid')
+      FROM app.api_key_blocks o
+  ), held(what) AS (
+    SELECT format('app.rpc_accounts id %s: tier %L', id, tier) FROM app.rpc_accounts
+     WHERE tier NOT IN ('free', 'community', 'paid')
+    UNION ALL
+    SELECT format('app.github_accounts id %s: tier %L, github_user_id %s', id, tier, github_user_id)
+      FROM app.github_accounts
+     WHERE tier NOT IN ('free', 'community', 'paid')
+        OR NOT (github_user_id = trunc(github_user_id)
                 AND github_user_id BETWEEN 1 AND 9223372036854775807)
-    UNION
-    SELECT 'app.api_key_usage_daily' FROM app.api_key_usage_daily o
-      JOIN app.rpc_accounts r ON o.account_kind = 'rpc' AND r.id = o.account_id
-     WHERE NOT (o.request_count = trunc(o.request_count)
-                AND o.request_count BETWEEN 0 AND 9223372036854775807
-                AND o.rejected_count = trunc(o.rejected_count)
-                AND o.rejected_count BETWEEN 0 AND 9223372036854775807)
-    UNION
-    SELECT 'app.api_key_usage_daily' FROM app.api_key_usage_daily o
-      JOIN app.github_accounts g ON o.account_kind = 'github' AND g.id = o.account_id
-     WHERE NOT (o.request_count = trunc(o.request_count)
-                AND o.request_count BETWEEN 0 AND 9223372036854775807
-                AND o.rejected_count = trunc(o.rejected_count)
-                AND o.rejected_count BETWEEN 0 AND 9223372036854775807)
-    UNION
-    SELECT 'app.api_quota_daily' FROM app.api_quota_daily o
-      JOIN app.rpc_accounts r ON o.account_kind = 'rpc' AND r.id = o.account_id
-     WHERE NOT (o.units_spent = trunc(o.units_spent)
-                AND o.units_spent BETWEEN 0 AND 9223372036854775807)
-    UNION
-    SELECT 'app.api_quota_daily' FROM app.api_quota_daily o
-      JOIN app.github_accounts g ON o.account_kind = 'github' AND g.id = o.account_id
-     WHERE NOT (o.units_spent = trunc(o.units_spent)
-                AND o.units_spent BETWEEN 0 AND 9223372036854775807)
-    UNION
-    SELECT 'app.api_usage_rollup' FROM app.api_usage_rollup
+    UNION ALL
+    SELECT row_label FROM old_row o
+     WHERE NOT holds
+       AND (EXISTS (SELECT 1 FROM app.rpc_accounts r WHERE o.kind = 'rpc' AND r.id = o.id)
+            OR EXISTS (SELECT 1 FROM app.github_accounts g WHERE o.kind = 'github' AND g.id = o.id))
+    UNION ALL
+    SELECT format('app.api_usage_rollup %L %L %L: request_count %s, keyed_count %s',
+                  day, route_family, cost_shape, request_count, keyed_count)
+      FROM app.api_usage_rollup
      WHERE NOT (request_count = trunc(request_count)
                 AND request_count BETWEEN 0 AND 9223372036854775807
                 AND keyed_count = trunc(keyed_count)
-                AND keyed_count BETWEEN 0 AND 9223372036854775807)
-  ) held;
-  IF refused IS NOT NULL THEN
-    RAISE EXCEPTION 'rows hold a count or id that is not a whole number: %', refused
-      USING ERRCODE = '22003';
+                AND keyed_count BETWEEN 0 AND 9223372036854775807
+                AND CASE WHEN day ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+                   THEN substr(day, 9, 2)::int <= extract(day FROM
+                     (substr(day, 1, 8) || '01')::date + interval '1 month' - interval '1 day')
+                   ELSE false END)
+    UNION ALL
+    SELECT format('app.api_usage_rollup_batches %L: sha256 %L', batch_id, sha256)
+      FROM app.api_usage_rollup_batches
+     WHERE sha256 !~ '^[0-9a-fA-F]{64}$'
+  )
+  SELECT count(*), (array_agg(what ORDER BY what))[1:20] INTO total, listed FROM held;
+  IF total > 0 THEN
+    RAISE EXCEPTION 'account rows the typed tables cannot hold (%): %', total,
+      array_to_string(listed, '; ')
+        || CASE WHEN total > 20 THEN format('; and %s more', total - 20) ELSE '' END
+      USING ERRCODE = '23514';
   END IF;
 END;
 $$;

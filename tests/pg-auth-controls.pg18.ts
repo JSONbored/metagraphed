@@ -206,9 +206,9 @@ describe(
         "ALTER TABLE app.api_quota_daily ALTER COLUMN account_id TYPE bigint, ALTER COLUMN units_spent TYPE bigint",
       );
       await control.query(migration("0028_auth_rate_limits.sql"));
-      // The quota's typed table (0070), over the keys table it repoints.
+      // The quota's typed table (0075), over the keys table it repoints.
       await control.query(migration("0066_account_api_keys.sql"));
-      await control.query(migration("0070_users_and_usage.sql"));
+      await control.query(migration("0075_users_and_usage.sql"));
       const connection = new URL(connectionString);
       connection.searchParams.set(
         "options",
