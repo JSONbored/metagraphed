@@ -364,7 +364,6 @@ describe("durable PostgreSQL queue transport", { concurrency: false }, () => {
   });
 
   it("rolls back partial settlement and redelivers after a failed acknowledgment transaction", async () => {
-    let deletions = 0;
     let armed = false;
     const failure = new Error("injected settlement failure");
     const broken = await createPgQueueTransport(
@@ -374,11 +373,12 @@ describe("durable PostgreSQL queue transport", { concurrency: false }, () => {
             (tx) =>
               callback({
                 ...tx,
+                // Fails the lease's release, after the acknowledged messages
+                // are deleted in the same transaction.
                 run: (text, values) => {
                   if (
                     armed &&
-                    text.startsWith("DELETE FROM jobs.messages") &&
-                    ++deletions === 2
+                    text.startsWith("DELETE FROM jobs.deliveries WHERE id=")
                   )
                     throw failure;
                   return tx.run(text, values);
