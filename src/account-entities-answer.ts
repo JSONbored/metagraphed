@@ -37,6 +37,8 @@ import {
   type SubnetOwnerSnapshot,
 } from "./entity-labels.ts";
 import { readArtifact } from "../workers/storage.ts";
+import { readStore } from "./read-store.ts";
+import type { SubnetOwnership } from "../generated/db/types.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { DEGRADED_UNAVAILABLE } from "./uncurated-event-streams.ts";
 import type { StoreEnv } from "./read-store.ts";
@@ -175,8 +177,61 @@ function withOwnedTies(
   };
 }
 
+/** Every subnet's current owner as the poller last read it from storage
+ * (`SubtensorModule.SubnetOwner`, its subnet-ownership lane). */
+const STORED_OWNERS_SQL =
+  "SELECT netuid, owner_coldkey, captured_at FROM subnet_ownership";
+
 /**
- * The owner snapshot, or null when the artifact cannot be read.
+ * The owner snapshot from the application's own store, where the poller's
+ * subnet-ownership lane writes it: undefined when no store holds it (or it
+ * holds no rows yet), null when a bound store cannot answer.
+ *
+ * Stamped with the OLDEST row's capture, so no `owns` tie is fresher than
+ * `owners_observed_at` says -- the lane rewrites every row each pass, so the
+ * oldest is the pass that may lag.
+ */
+export async function readStoredSubnetOwners(
+  env: unknown,
+): Promise<SubnetOwnerSnapshot | null | undefined> {
+  let db: ReturnType<typeof readStore>;
+  try {
+    db = readStore(env, ["subnet_ownership"]);
+  } catch {
+    return null;
+  }
+  if (!db) return undefined;
+  let rows: Pick<SubnetOwnership, "netuid" | "owner_coldkey" | "captured_at">[];
+  try {
+    rows =
+      await db.query<
+        Pick<SubnetOwnership, "netuid" | "owner_coldkey" | "captured_at">
+      >(STORED_OWNERS_SQL);
+  } catch {
+    return null;
+  }
+  if (rows.length === 0) return undefined;
+  let oldest: number | null = null;
+  for (const row of rows) {
+    const at = Number(row.captured_at);
+    if (!Number.isSafeInteger(at) || at <= 0) return null;
+    oldest = oldest === null ? at : Math.min(oldest, at);
+  }
+  return {
+    rows: rows.map(({ netuid, owner_coldkey }) => ({
+      netuid: Number(netuid),
+      owner_coldkey,
+    })),
+    captured_at: new Date(oldest!).toISOString(),
+  };
+}
+
+/**
+ * The owner snapshot, or null when it cannot be read.
+ *
+ * Storage first: the poller's subnet-ownership lane reads every owner from
+ * chain state every five minutes. The economics artifact answers where no
+ * store holds that table.
  *
  * Null rather than an empty snapshot, so "we could not read who owns what" and
  * "this coldkey owns nothing" stay different answers -- the distinction
@@ -185,6 +240,8 @@ function withOwnedTies(
 async function readSubnetOwners(
   env: ComposerEnv | null | undefined,
 ): Promise<SubnetOwnerSnapshot | null> {
+  const stored = await readStoredSubnetOwners(env);
+  if (stored !== undefined) return stored;
   // BOTH guards, because they catch different failures. readArtifact reports
   // `{ ok: false }` for a miss or a timeout -- but it THROWS when the binding
   // it reaches for is not there at all (`Cannot read properties of null`), and

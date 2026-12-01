@@ -61,7 +61,18 @@ export const CHAIN_OWNERSHIP_PROJECTION_KEY =
 const OwnershipArtifactSchema = z.object({
   schema_version: z.literal(1),
   rows: ProjectionRowsSchema,
+  // When the stream starts: the first block time the lane's source held whole,
+  // or null (and absent, on an artifact written before the field) for a
+  // stream read from genesis. A route that serves the rows states it.
+  events_from: z.iso.datetime().nullable().optional(),
 });
+
+/** The stored stream and where it starts. */
+export interface OwnershipArtifact {
+  rows: Record<string, unknown>[];
+  /** ISO time the stream starts at, or null when it is read from genesis. */
+  eventsFrom: string | null;
+}
 
 /**
  * Every SubnetOwnerChanged row the lane last stored, or null when the artifact
@@ -76,11 +87,21 @@ export async function loadOwnershipRowsFromArtifact(
   env: ArtifactStoreEnv | null | undefined,
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<Record<string, unknown>[] | null> {
+  return (await loadOwnershipArtifact(env, network))?.rows ?? null;
+}
+
+/** The stored stream with its start, or null as `loadOwnershipRowsFromArtifact`. */
+export async function loadOwnershipArtifact(
+  env: ArtifactStoreEnv | null | undefined,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): Promise<OwnershipArtifact | null> {
   const body = await readArtifactObject(
     env,
     CHAIN_OWNERSHIP_PROJECTION_KEY,
     network,
     OwnershipArtifactSchema,
   );
-  return body?.rows ?? null;
+  return body
+    ? { rows: body.rows, eventsFrom: body.events_from ?? null }
+    : null;
 }

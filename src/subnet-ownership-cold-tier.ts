@@ -17,8 +17,14 @@ import {
   type ChainNetworkId,
   DEFAULT_CHAIN_NETWORK,
 } from "./chain-network.ts";
-import { loadOwnershipRowsFromArtifact } from "./subnet-ownership-artifact.ts";
+import { loadOwnershipArtifact } from "./subnet-ownership-artifact.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
+import { readStore } from "./read-store.ts";
+import type { SubnetOwnershipHistory } from "../generated/db/types.ts";
+import {
+  OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR,
+  type EventStreamDegraded,
+} from "./uncurated-event-streams.ts";
 
 /** The ordinary producer and request readers share the same artifact bindings. */
 type OwnershipReadEnv = HistoryReadEnv & ArtifactStoreEnv;
@@ -43,17 +49,26 @@ const OWNERSHIP_EVENT_COLUMNS =
  *
  * The whole stream is small enough for that to be the right trade: automatic
  * ownership transfers are rare chain-wide events, not a feed.
+ *
+ * `fromMs` bounds the stream to the events a windowed source holds whole (the
+ * chain core refuses an unbounded read until it holds every block from
+ * genesis). It is a checked integer, never caller input; an unusable one
+ * declines rather than silently reading the whole table.
  */
 export async function fetchOwnershipChangeRows(
   env: (HistoryReadEnv & ArtifactStoreEnv) | null | undefined,
   network: ChainNetworkId | undefined,
   query: HistoricalQueryReader,
+  fromMs?: number,
 ): Promise<Record<string, unknown>[] | null> {
+  if (fromMs !== undefined && (!Number.isSafeInteger(fromMs) || fromMs < 0))
+    return null;
+  const window = fromMs === undefined ? "" : ` AND observed_at >= ${fromMs}`;
   const rows = await query(
     env,
     `SELECT ${OWNERSHIP_EVENT_COLUMNS} FROM ${chainTable("chain_events", network)}` +
       ` WHERE pallet = 'SubtensorModule' AND method = '${OWNERSHIP_CHANGE_EVENT_METHOD}'` +
-      ` ORDER BY block_number ASC`,
+      `${window} ORDER BY block_number ASC`,
   );
   return restoreOwnershipArgs(rows);
 }
@@ -83,14 +98,38 @@ function restoreOwnershipArgs(rows: Record<string, unknown>[] | null) {
   return restored;
 }
 
-/** Only a published native projection can establish an empty event stream. */
+/** Only a published native projection can establish an empty event stream.
+ * `eventsFrom` is where that stream starts, null when it is read from genesis. */
 async function loadOwnershipChangeRows(
   env: OwnershipReadEnv | null | undefined,
   network?: ChainNetworkId,
-): Promise<Record<string, unknown>[] | null> {
-  return restoreOwnershipArgs(
-    await loadOwnershipRowsFromArtifact(env, network ?? DEFAULT_CHAIN_NETWORK),
+): Promise<{
+  rows: Record<string, unknown>[];
+  eventsFrom: string | null;
+} | null> {
+  const artifact = await loadOwnershipArtifact(
+    env,
+    network ?? DEFAULT_CHAIN_NETWORK,
   );
+  const rows = restoreOwnershipArgs(artifact?.rows ?? null);
+  return rows === null ? null : { rows, eventsFrom: artifact!.eventsFrom };
+}
+
+/**
+ * The marker an answer carries when its event stream starts at a floor rather
+ * than at genesis, or null when it reaches genesis. What the answer holds is
+ * measured; it says how far back the event half reaches.
+ */
+export function ownershipEventsFloor(
+  eventsFrom: string | null,
+  before: string,
+): EventStreamDegraded | null {
+  return eventsFrom === null
+    ? null
+    : {
+        reason: OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR,
+        detail: `SubnetOwnerChanged events are read from ${eventsFrom}; ${before}`,
+      };
 }
 
 /**
@@ -105,15 +144,25 @@ async function loadOwnershipChangeRows(
 export async function loadAccountEntitiesColdTier(
   env: OwnershipReadEnv | null | undefined,
   coldkey: string,
-): Promise<ReturnType<typeof buildAccountEntities> | null> {
-  const rows = await loadOwnershipChangeRows(env);
-  if (rows === null) return null;
+): Promise<
+  | (ReturnType<typeof buildAccountEntities> & {
+      degraded?: EventStreamDegraded;
+    })
+  | null
+> {
+  const stream = await loadOwnershipChangeRows(env);
+  if (stream === null) return null;
   // entities (the community-label artifact join) is [] on this tier exactly
   // as it is on data-api's -- the handler joins labels on afterward.
-  return buildAccountEntities(coldkey, {
+  const entities = buildAccountEntities(coldkey, {
     entities: [],
-    ownershipRows: rows,
+    ownershipRows: stream.rows,
   });
+  const degraded = ownershipEventsFloor(
+    stream.eventsFrom,
+    "a transfer before then is not listed",
+  );
+  return degraded ? { ...entities, degraded } : entities;
 }
 
 /**
@@ -133,18 +182,39 @@ export async function loadSubnetOwnershipHistoryColdTier(
 ): Promise<ReturnType<typeof buildSubnetOwnershipHistory> | null> {
   const subnet = safeBlockNumber(netuid);
   if (subnet === null) return null;
-  const [rows, observations] = await Promise.all([
+  const [stream, observations] = await Promise.all([
     loadOwnershipChangeRows(env),
     loadSubnetOwnerObservations(env, subnet),
   ]);
-  if (rows === null || observations === null) return null;
-  return buildSubnetOwnershipHistory(rows, subnet, {
+  if (stream === null || observations === null) return null;
+  const history = buildSubnetOwnershipHistory(stream.rows, subnet, {
     filterByNetuid: true,
     observations,
   });
+  const degraded = ownershipEventsFloor(
+    stream.eventsFrom,
+    "a transfer the chain announced before then is listed only where an " +
+      "owner observation recorded it",
+  );
+  return degraded ? { ...history, degraded } : history;
 }
 
-/** Owner changes observed by the poller, ordered by their original capture. */
+/** The owner ledger's read, oldest first: the poller's own storage reads of
+ * `SubtensorModule.SubnetOwner`, one row per owner a subnet has had since it
+ * was first read. */
+const OWNER_OBSERVATIONS_SQL =
+  "SELECT owner_coldkey, captured_at FROM subnet_ownership_history " +
+  "WHERE netuid = ? ORDER BY captured_at ASC";
+
+/**
+ * Owner changes observed by the poller, ordered by their original capture.
+ *
+ * The published state archive first, which carries the ledger's whole history;
+ * a broken archive declines. Where none is published, the application's own
+ * store, where the poller's subnet-ownership lane writes the ledger. A store
+ * that is bound but cannot answer declines, and with neither there is nothing
+ * to read.
+ */
 export async function loadSubnetOwnerObservations(
   env: (HistoryReadEnv & ArtifactStoreEnv) | null | undefined,
   netuid: number,
@@ -152,13 +222,32 @@ export async function loadSubnetOwnerObservations(
   const n = safeBlockNumber(netuid);
   if (n === null) return null;
   const archive = await readStateArchiveRows(env, "subnet_ownership_history");
-  return archive == null
-    ? null
-    : archive
-        .filter((row) => Number(row.netuid) === n)
-        .sort((a, b) => Number(a.captured_at) - Number(b.captured_at))
-        .map(({ owner_coldkey, captured_at }) => ({
-          owner_coldkey,
-          captured_at,
-        }));
+  if (archive === null) return null;
+  if (archive !== undefined)
+    return archive
+      .filter((row) => Number(row.netuid) === n)
+      .sort((a, b) => Number(a.captured_at) - Number(b.captured_at))
+      .map(({ owner_coldkey, captured_at }) => ({
+        owner_coldkey,
+        captured_at,
+      }));
+  let db: ReturnType<typeof readStore>;
+  try {
+    db = readStore(env, ["subnet_ownership_history"]);
+  } catch {
+    return null;
+  }
+  if (!db) return null;
+  try {
+    return (
+      await db.query<
+        Pick<SubnetOwnershipHistory, "owner_coldkey" | "captured_at">
+      >(OWNER_OBSERVATIONS_SQL, [n])
+    ).map(({ owner_coldkey, captured_at }) => ({
+      owner_coldkey,
+      captured_at: Number(captured_at),
+    }));
+  } catch {
+    return null;
+  }
 }
