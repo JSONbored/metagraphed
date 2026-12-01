@@ -251,25 +251,95 @@ export interface ChainCoreExtrinsicFeed {
   success?: boolean | null;
 }
 
+/** The base table's ids for a feed's address and call filters. */
+export interface ChainCoreExtrinsicIds {
+  /** The signer's account id, when the feed names a signer. */
+  signer: string | null;
+  /** Every `chain.calls` id the module and call name select, when it names either. */
+  calls: readonly number[] | null;
+}
+
 /**
- * A page of extrinsics' keys, newest first, chosen on the base table through
- * the index its filters name; `chainCoreExtrinsicRows` renders them.
+ * The one read that turns a feed's address and call filters into the ids the
+ * base table holds, or null when it names neither. Read before the page, so
+ * each id reaches the page's plan as a constant: a constant signer or call
+ * set is what the planner weighs against its statistics and what the
+ * columnstore turns into one Bloom check per compressed batch. Both come back
+ * as text, so no driver's array or bigint parsing decides what they are.
+ */
+export function chainCoreExtrinsicIdsQuery(
+  feed: ChainCoreExtrinsicFeed,
+): { sql: string; params: unknown[] } | null {
+  const calls: string[] = [];
+  const params: unknown[] = [];
+  if (feed.signer != null) params.push(feed.signer);
+  if (feed.module != null) {
+    calls.push("pallet = ?");
+    params.push(feed.module);
+  }
+  if (feed.callFunction != null) {
+    calls.push("name = ?");
+    params.push(feed.callFunction);
+  }
+  if (feed.signer == null && calls.length === 0) return null;
+  return {
+    sql:
+      "SELECT " +
+      (feed.signer != null ? `${CHAIN_CORE_ACCOUNT_ID}::text` : "NULL::text") +
+      " AS signer, " +
+      (calls.length
+        ? "(SELECT string_agg(call::text, ',' ORDER BY call) FROM chain.calls " +
+          `WHERE ${calls.join(" AND ")})`
+        : "NULL::text") +
+      " AS calls",
+    params,
+  };
+}
+
+/**
+ * The ids `chainCoreExtrinsicIdsQuery` read, or null when no extrinsic in the
+ * core can match: an address the core has never seen, or a call it has never
+ * decoded, holds no row, so the page is empty without a scan.
+ */
+export function chainCoreExtrinsicIds(
+  feed: ChainCoreExtrinsicFeed,
+  row: { signer?: unknown; calls?: unknown } | undefined,
+): ChainCoreExtrinsicIds | null {
+  const signer = row?.signer == null ? null : String(row.signer);
+  const calls =
+    row?.calls == null ? [] : String(row.calls).split(",").map(Number);
+  if (feed.signer != null && signer === null) return null;
+  const callFilter = feed.module != null || feed.callFunction != null;
+  if (callFilter && calls.length === 0) return null;
+  return { signer, calls: callFilter ? calls : null };
+}
+
+/**
+ * A page of extrinsics' keys, newest first: one ordered walk of the base
+ * table, every filter on its own column, stopping at the page;
+ * `chainCoreExtrinsicRows` renders them.
  *
  * A filter on the view's rendered columns (`signer = ?`, `call_module = ?`) is
  * a join output no index answers, so the read walked the window newest first
  * until the page filled: a rare signer or call never fills it, and the
  * account extrinsics and sudo routes ran 15 to 31 s and answered 503 (measured
- * 2026-11-30). Here a signer is its account id on `extrinsics_signer`, and a
- * call is each matching `chain.calls` row's own walk of `extrinsics_call`,
- * newest first and stopping at the page, merged: one walk per call, so a
- * common call stops as soon as a rare one does.
+ * 2026-11-30). A call filter then walked once per matching `chain.calls` row,
+ * each walk to its own page or the window's floor: a pallet of a hundred
+ * calls walked a hundred times, and every rare one of them read the whole
+ * window, so `call_module=SubtensorModule` and `/governance/config-changes`
+ * still ran 30 s and answered 503 (measured 2026-12-01). Here the signer is its
+ * account id and the calls are one id set, so the one walk stops at the
+ * page's last row: at once for a common call, after the window for a rare one.
  */
-export function chainCoreExtrinsicFeed(feed: ChainCoreExtrinsicFeed): {
+export function chainCoreExtrinsicFeed(
+  feed: ChainCoreExtrinsicFeed,
+  ids: ChainCoreExtrinsicIds = { signer: null, calls: null },
+): {
   sql: string;
   params: unknown[];
 } {
-  const preds: string[] = [];
-  const values: unknown[] = [];
+  const preds: string[] = ["x.network_id = ?"];
+  const values: unknown[] = [feed.network];
   const add = (pred: string, ...value: unknown[]) => {
     preds.push(pred);
     values.push(...value);
@@ -285,38 +355,17 @@ export function chainCoreExtrinsicFeed(feed: ChainCoreExtrinsicFeed): {
   if (feed.floorObservedAt != null) add(`${time} >= ?`, feed.floorObservedAt);
   if (feed.ceilingObservedAt != null)
     add(`${time} <= ?`, feed.ceilingObservedAt);
-  if (feed.signer != null)
-    add(`x.signer = ${CHAIN_CORE_ACCOUNT_ID}`, feed.signer);
+  if (ids.signer !== null) add("x.signer = ?::bigint", ids.signer);
+  if (ids.calls !== null)
+    add("x.call = ANY(?::smallint[])", `{${ids.calls.join(",")}}`);
   if (feed.success != null) add("x.success = ?", feed.success);
-  const walk = (call: boolean) =>
-    "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x " +
-    `WHERE ${["x.network_id = ?", ...(call ? ["x.call = c.call"] : []), ...preds].join(" AND ")} ` +
-    "ORDER BY x.block_number DESC, x.extrinsic_index DESC LIMIT ?";
-  const calls: string[] = [];
-  const callValues: unknown[] = [];
-  if (feed.module != null) {
-    calls.push("c.pallet = ?");
-    callValues.push(feed.module);
-  }
-  if (feed.callFunction != null) {
-    calls.push("c.name = ?");
-    callValues.push(feed.callFunction);
-  }
-  return calls.length
-    ? {
-        sql:
-          "SELECT h.block_number, h.extrinsic_index FROM chain.calls c " +
-          `CROSS JOIN LATERAL (${walk(true)}) h WHERE ${calls.join(" AND ")} ` +
-          "ORDER BY h.block_number DESC, h.extrinsic_index DESC LIMIT ?",
-        params: [
-          feed.network,
-          ...values,
-          feed.limit,
-          ...callValues,
-          feed.limit,
-        ],
-      }
-    : { sql: walk(false), params: [feed.network, ...values, feed.limit] };
+  return {
+    sql:
+      "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x " +
+      `WHERE ${preds.join(" AND ")} ` +
+      "ORDER BY x.block_number DESC, x.extrinsic_index DESC LIMIT ?",
+    params: [...values, feed.limit],
+  };
 }
 
 /**
