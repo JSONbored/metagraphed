@@ -497,11 +497,14 @@ describe("data-api's bundle boundary", () => {
     // (migration 0067): 5,259,365 bytes. Same margin.
     // An account's events through its spans and a hotkey's days from the
     // rollup (migration 0068): 5,281,823 bytes. Same margin.
+    // One prune key's group over the queue's message cap sent whole and
+    // compressed, and the consumer's bound for a single key's message:
+    // 5,285,999 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_284_335,
+      firstParty < 5_288_511,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

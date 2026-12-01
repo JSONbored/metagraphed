@@ -30,8 +30,10 @@
 // It does not compress the four lanes already on the queue. They fit, they are
 // running clean, and re-encoding a working transport to make it uniform is the
 // change this epic's own non-goals warn against. The DECODER accepts a
-// compressed body from any lane, so opting one in later is a producer-side
-// change with no consumer deploy -- but nothing is opted in today.
+// compressed body from any lane, so opting one in is a producer-side change
+// with no consumer deploy. One message is opted in: a pruning lane's single key
+// group over the transport cap, which cannot be split (`enqueueSyncBatch` in
+// src/sync-batch-queue.ts). Every message that fits still travels as JSON.
 
 import { SYNC_BATCH_MAX_DECODED_BYTES } from "./sync-batch-limits.ts";
 
@@ -160,9 +162,10 @@ export async function compressSyncBatchMessage(
     throw new Error(
       `sync-batches: ${String(lane)} message is ${packed.length} bytes ` +
         `compressed (${raw.length} raw), over the ${maxBytes}-byte budget. ` +
-        `These families must land together, so the PRODUCER must post a ` +
-        `smaller batch -- splitting them here is the one degradation this ` +
-        `shape exists to prevent.`,
+        `These rows must land together (a block's families, or one prune ` +
+        `key's whole group), so the PRODUCER must post a smaller batch -- ` +
+        `splitting them here is the one degradation this shape exists to ` +
+        `prevent.`,
     );
   }
   return packed;

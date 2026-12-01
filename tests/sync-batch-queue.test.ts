@@ -22,6 +22,7 @@ import {
   QUEUE_MESSAGE_MAX_BYTES,
   SYNC_BATCH_LANES,
   SYNC_BATCH_MAX_BYTES,
+  SYNC_BATCH_MAX_KEY_GROUP_ROWS,
   SYNC_BATCH_MAX_ROWS,
   passTallyFor,
   PRUNING_LANE_KEYS,
@@ -31,6 +32,7 @@ import {
   validSyncBatchMessage,
   writeSyncBatch,
 } from "../src/sync-batch-queue.ts";
+import { decompressSyncBatchMessage } from "../src/sync-batch-compress.ts";
 
 const OK = {
   lane: "hotkey-alpha",
@@ -85,6 +87,55 @@ describe("validSyncBatchMessage", () => {
         ...OK,
         pass_total: SYNC_BATCH_MAX_ROWS + 1,
         rows: Array.from({ length: SYNC_BATCH_MAX_ROWS + 1 }, () => ({})),
+      }),
+      false,
+    );
+  });
+
+  test("one key's hoisted group answers to the key-group bound, not the sanity bound", () => {
+    // nominator-positions' largest coldkey held 7,968 positions on 2026-12-01.
+    // Its message holds one key by construction, so refusing it as "oversized"
+    // dropped the whole coldkey as malformed.
+    const group = (n: number) => ({
+      lane: "nominator-positions",
+      captured_at: 1_796_090_520_000,
+      key_complete: true,
+      key_column: "coldkey",
+      key_value: `5${"C".repeat(47)}`,
+      rows: Array.from({ length: n }, (_, i) => ({
+        hotkey: `5${String(i).padStart(47, "H")}`,
+        netuid: i % 129,
+        share_fraction: 0.5,
+        captured_at: 1_796_090_520_000,
+      })),
+    });
+    assert.equal(validSyncBatchMessage(group(SYNC_BATCH_MAX_ROWS + 1)), true);
+    assert.equal(validSyncBatchMessage(group(7_968)), true);
+    assert.equal(
+      validSyncBatchMessage(group(SYNC_BATCH_MAX_KEY_GROUP_ROWS + 1)),
+      false,
+      "the key-group bound still binds",
+    );
+    // The same rows WITHOUT a hoisted key are not one key's group, and keep the
+    // sanity bound.
+    const {
+      key_column: _c,
+      key_value: _v,
+      ...unkeyed
+    } = group(SYNC_BATCH_MAX_ROWS + 1);
+    assert.equal(
+      validSyncBatchMessage({
+        ...unkeyed,
+        rows: unkeyed.rows.map((row) => ({ ...row, coldkey: _v })),
+      }),
+      false,
+    );
+    // And a hoisted key cannot buy the wider bound on a lane that does not prune.
+    assert.equal(
+      validSyncBatchMessage({
+        ...group(SYNC_BATCH_MAX_ROWS + 1),
+        lane: "hotkey-alpha",
+        key_column: "hotkey",
       }),
       false,
     );
@@ -652,18 +703,49 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     assert.equal("key_complete" in message!, false);
   });
 
-  test("throws on a coldkey too large to fit, rather than splitting it", () => {
-    // Degrading here would silently reintroduce the deletion the guard exists
-    // to stop, on a lane whose failure mode is lost rows.
-    assert.throws(
-      () =>
-        packSyncBatchMessages({
-          lane: "nominator-positions",
-          capturedAt: 1,
-          rows: positions(1, 2_000),
-          maxBytes: 4_096,
-        }),
-      /cannot be split without breaking key_complete/,
+  test("keeps a coldkey too large for one message whole, never splitting it", () => {
+    // Splitting would silently reintroduce the deletion the guard exists to
+    // stop, on a lane whose failure mode is lost rows. The group goes whole and
+    // hoisted, over the cap, and the sender measures it again compressed.
+    const rows = positions(1, 2_000);
+    const messages = packSyncBatchMessages({
+      lane: "nominator-positions",
+      capturedAt: 1,
+      rows,
+      maxBytes: 4_096,
+    });
+    assert.equal(messages.length, 1, "one coldkey, one message");
+    assert.equal(messages[0]!.rows.length, rows.length);
+    assert.equal(messages[0]!.key_complete, true);
+    assert.equal(messages[0]!.key_column, "coldkey");
+    // The fixture must be over the cap, or this proves nothing about it.
+    assert.ok(JSON.stringify(messages[0]).length > QUEUE_MESSAGE_MAX_BYTES);
+    assert.equal(validSyncBatchMessage(messages[0]), true);
+  });
+
+  test("a coldkey over the row bound goes alone and hoisted, so the consumer admits it", () => {
+    // Under the byte budget, over `maxRows`: it cannot be combined and cannot be
+    // split, and only a hoisted key tells the consumer it is one key's group.
+    const messages = packSyncBatchMessages({
+      lane: "nominator-positions",
+      capturedAt: 1,
+      rows: [
+        ...positions(1, 50),
+        ...positions(3, 2).map((row, i) => ({
+          ...row,
+          coldkey: ss58(900 + Math.floor(i / 2)),
+        })),
+      ],
+      maxRows: 10,
+    });
+    const big = messages.filter((m) => m.rows.length === 50);
+    assert.equal(big.length, 1, "the 50-row coldkey stayed whole");
+    assert.equal(big[0]!.key_column, "coldkey");
+    assert.equal(big[0]!.key_value, ss58(0));
+    assert.equal(
+      messages.reduce((n, m) => n + m.rows.length, 0),
+      56,
+      "not one row dropped",
     );
   });
 
@@ -709,6 +791,90 @@ describe("enqueueSyncBatch", () => {
     );
     assert.equal(sent.length > 1, true);
     assert.equal(count, sent.length);
+  });
+
+  test("a coldkey over the native queue's 1 MiB travels whole, compressed", async () => {
+    // The measured shape: 7,968 positions on one coldkey, 1.35 MB of JSON with
+    // the key hoisted, refused on every pass from 2026-11-29 because the native
+    // queue carries 1 MiB a message.
+    const coldkey = `5${"C".repeat(47)}`;
+    const rows = Array.from({ length: 7_968 }, (_, i) => ({
+      coldkey,
+      hotkey: `5${String(i % 62).padStart(47, "H")}`,
+      netuid: 1 + (i % 128),
+      share_fraction: 0.000123456789 + i / 1e9,
+      shares: String(18446744073709551616n * BigInt(1000 + i * 7919)),
+      captured_at: 1_796_090_520_000,
+    }));
+    const cap = 1024 * 1024;
+    const sent: { body: unknown; options?: { contentType?: string } }[] = [];
+    const count = await enqueueSyncBatch(
+      {
+        maxMessageBytes: cap,
+        send: async (body, options) => void sent.push({ body, options }),
+      },
+      {
+        lane: "nominator-positions",
+        capturedAt: 1_796_090_520_000,
+        passTotal: rows.length,
+        rows,
+      },
+    );
+    assert.equal(count, 1);
+    assert.equal(sent.length, 1);
+    const { body, options } = sent[0]!;
+    assert.equal(options?.contentType, "bytes");
+    assert.ok(body instanceof ArrayBuffer, "the native queue's bytes body");
+    assert.ok((body as ArrayBuffer).byteLength <= cap);
+
+    // The consumer's own decode path reads it back as one valid message.
+    const decoded = await decompressSyncBatchMessage(body);
+    assert.ok(
+      JSON.stringify(decoded).length > cap,
+      "the fixture is over the cap as JSON, or this proves nothing",
+    );
+    assert.equal(validSyncBatchMessage(decoded), true);
+    const message = decoded as Parameters<typeof syncBatchRows>[0];
+    assert.equal(message.key_complete, true);
+    assert.equal(message.key_value, coldkey);
+    const rebuilt = syncBatchRows(message);
+    assert.equal(rebuilt.length, rows.length, "not one row dropped");
+    assert.deepEqual(rebuilt[7_967], rows[7_967]);
+  });
+
+  test("a message that fits still travels as JSON", async () => {
+    const sent: { body: unknown; options?: unknown }[] = [];
+    await enqueueSyncBatch(
+      {
+        maxMessageBytes: 1024 * 1024,
+        send: async (body, options) => void sent.push({ body, options }),
+      },
+      { lane: "hotkey-alpha", capturedAt: 1, rows: realisticChunk(10) },
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.options, undefined);
+    assert.equal(validSyncBatchMessage(sent[0]!.body), true);
+  });
+
+  test("a coldkey that does not fit even compressed is refused, never split", async () => {
+    // The loud failure stays: the route answers 502 and the producer keeps the
+    // chunk, rather than any part of a coldkey being written alone.
+    const rows = Array.from({ length: 2_000 }, (_, i) => ({
+      coldkey: `5${"C".repeat(47)}`,
+      hotkey: `5${String(i).padStart(47, "H")}`,
+      netuid: i % 129,
+      share_fraction: Math.random(),
+      captured_at: 1,
+    }));
+    const sent: unknown[] = [];
+    await assert.rejects(
+      enqueueSyncBatch(
+        { maxMessageBytes: 4_096, send: async (body) => void sent.push(body) },
+        { lane: "nominator-positions", capturedAt: 1, rows },
+      ),
+      /PRODUCER must post a smaller batch/,
+    );
+    assert.equal(sent.length, 0, "nothing of the coldkey was sent");
   });
 
   test("rejects when a send fails, so the producer retries the chunk", async () => {
@@ -1005,7 +1171,12 @@ test("an indivisible group larger than Cloudflare's cap goes whole on a queue th
     passTotal: rows.length,
     rows,
   };
-  assert.throws(() => packSyncBatchMessages(input), /transport cap/);
+  // At Cloudflare's 128 KB it is returned whole and hoisted, over that cap, for
+  // the sender to compress; it is never split.
+  const atCloudflare = packSyncBatchMessages(input);
+  assert.equal(atCloudflare.length, 1);
+  assert.equal(atCloudflare[0]!.key_column, "coldkey");
+  assert.ok(JSON.stringify(atCloudflare[0]).length > QUEUE_MESSAGE_MAX_BYTES);
   const messages = packSyncBatchMessages({
     ...input,
     maxMessageBytes: 1024 * 1024,
