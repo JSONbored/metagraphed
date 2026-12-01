@@ -27,7 +27,6 @@ import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.t
 import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { runHotkeyAlphaStalenessWatchdog } from "../src/hotkey-alpha-staleness-watchdog.ts";
 import { runNominatorPositionsStalenessWatchdog } from "../src/nominator-positions-staleness-watchdog.ts";
-import { runChainDetailStalenessWatchdog } from "../src/chain-detail-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 
 const HYPERDRIVE = { connectionString: "postgresql://example/db" };
@@ -64,12 +63,6 @@ const WATCHDOGS: {
     name: "nominator-positions",
     run: (env) => runNominatorPositionsStalenessWatchdog(env as never),
     tables: ["nominator_positions"],
-    refusal: "no store bound",
-  },
-  {
-    name: "chain-detail",
-    run: (env) => runChainDetailStalenessWatchdog(env as never),
-    tables: ["chain_detail_blocks"],
     refusal: "no store bound",
   },
   {

@@ -26,7 +26,7 @@ import {
   LAKEHOUSE_NAMESPACES,
   type ChainNetworkId,
 } from "../src/chain-network.ts";
-import { CHAIN_DETAIL_NETWORK } from "../src/chain-detail-neon-write.ts";
+import { CHAIN_DETAIL_NETWORK } from "../src/chain-core-detail-write.ts";
 import { chainCoreNetwork } from "../src/chain-core-read.ts";
 import { type Row } from "./row-type.ts";
 

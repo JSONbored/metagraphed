@@ -358,7 +358,7 @@ describe("data-api's bundle boundary", () => {
     // graph. Same 2,512 bytes of margin.
     // The block-detail hot tier reads the chain core (ADR 0029 phase 1b,
     // #13287): +14,975 source bytes, for 4,976,456 -- every statement in
-    // src/chain-detail-hot-tier.ts gains its chain-core twin, kept with its
+    // src/chain-core-detail.ts gains its chain-core twin, kept with its
     // documentation in src/chain-core-read.ts (CHAIN_CORE_DETAIL: the views,
     // the coverage window, the account index's two ordered scans), which holds
     // no dependency of its own and enters the graph with it. Same 2,512 bytes

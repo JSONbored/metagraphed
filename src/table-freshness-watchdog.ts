@@ -41,6 +41,7 @@ import { missedTicksMs, type ProducerLane } from "./producer-cadence.ts";
 // the cron itself means the sentence cannot outlive the schedule it describes.
 import { RAW_CAPTURE_CRON } from "../workers/config.ts";
 import { cronStepMinutes } from "./raw-capture-contract.ts";
+import { CHAIN_DETAIL_STALENESS_LANE } from "./chain-detail-staleness-watchdog.ts";
 
 /** This watchdog's own lane. */
 export const TABLE_FRESHNESS_LANE = "table-freshness";
@@ -154,29 +155,38 @@ export interface FreshnessExpectation {
  */
 export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   // --- live capture: minutes old in steady state -------------------------
+  // The chain-detail lane writes the chain core now; these four are its
+  // retired D1-era copies, written by nothing. Their liveness question is the
+  // lane's, and its own watchdog answers it from the chain core's newest
+  // block: a stale verdict when the lane fails, and lane-alarm silence when it
+  // stops.
   chain_detail_blocks: {
     column: "observed_at",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "retired copy; the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_extrinsics: {
     column: "observed_at",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "retired copy; the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_chain_events: {
     column: "observed_at",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "retired copy; the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_account_events: {
     column: "observed_at",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "retired copy; the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   blocks_head: {
     column: "observed_at",

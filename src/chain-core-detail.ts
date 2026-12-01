@@ -1,39 +1,31 @@
-// Block drill-down for the range the lakehouse has not decoded yet (#9208).
+// Block drill-down from the chain core (ADR 0029 phase 1b), above the seam
+// below which the lakehouse answers (#9208).
 //
-// THE SHAPE OF THE PROBLEM. `blocks_head` carries block HEADERS to chain tip,
-// so the block LIST is realtime; extrinsics and events exist only in the R2
-// lakehouse, and only once the hourly batch decoder has run. Measured in
-// production against head 8,762,608 (2026-08-03): block 8,759,000 answered 29
-// extrinsics and 100 events, block 8,762,600 answered 0 and 0. A block explorer
-// whose list is live and whose DETAIL is empty is the worst possible shape --
-// it looks healthy until someone clicks.
+// THE SHAPE OF THE PROBLEM. A block explorer whose list is live and whose
+// DETAIL is empty is the worst possible shape -- it looks healthy until
+// someone clicks. So there are two tiers per block, and this module is the hot
+// one plus the routing between them:
 //
-// So there are now two tiers per block, exactly as there already are for
-// headers, and this module is the hot one plus the routing between them:
-//
-//   block_number <= seam  ->  R2 lakehouse (verified history, full depth)
-//   block_number >  seam  ->  D1 chain_detail_* (the live-follow lane's window)
+//   block_number <= seam  ->  the lakehouse (decoded history)
+//   block_number >  seam  ->  the chain core's detail families
 //
 // ONE SEAM, AND IT IS THE SAME SEAM. `resolveBlocksSeam` (src/blocks-seam.ts,
 // #9217) resolves the decoder's own published watermark, floored by the
 // configured constant, and every read -- this module's and the block feed's --
 // routes on it through `resolveReadBlocksSeam`, which lowers it to just below
 // the chain core's own whole-coverage floor whenever the core reports one, so
-// every block the core holds whole is answered from it. No
-// second knob -- "how far is decoded" has exactly one derived answer, and a
-// hot tier with its own idea of that answer would be a second source of truth
-// that drifts silently in whichever direction nobody is watching.
+// every block the core holds whole is answered from it. No second knob --
+// "how far is decoded" has exactly one derived answer.
 //
-// A GAP DECLINES. It never answers empty. Above the seam, an empty extrinsics
-// array is indistinguishable from a block that genuinely had none, and that
-// ambiguity IS the bug this whole issue exists to kill. So the hot tier's
-// answer is authoritative ONLY for a block present in `chain_detail_blocks` --
-// the coverage register the sync writes last. A block above the seam that the
-// register does not carry is outside the window (not yet followed, or pruned
-// past), and after giving the lakehouse its own chance to answer, the read
-// DECLINES. `answerBlockDetail` returns `{kind:"gap"}` and the caller turns it
-// into a 503 with a typed code, which a client can retry and a human can
-// diagnose; an empty 200 is neither.
+// A GAP DECLINES. It never answers empty. An empty extrinsics array is
+// indistinguishable from a block that genuinely had none, and that ambiguity
+// IS the bug this whole issue exists to kill. So the hot tier's answer is
+// authoritative ONLY for a block inside every detail family's complete range
+// (`chain.coverage`). A block above the seam outside it is not yet followed,
+// and after giving the lakehouse its own chance to answer, the read DECLINES.
+// `answerBlockDetail` returns `{kind:"gap"}` and the caller turns it into a
+// 503 with a typed code, which a client can retry and a human can diagnose; an
+// empty 200 is neither.
 //
 // THE LAKEHOUSE STILL GETS ASKED above the seam, before any decline. The
 // published watermark is the MIN across four tables, so a run that committed
@@ -68,68 +60,27 @@ import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { type ChainFirehoseTopic } from "./chain-firehose-topics.ts";
 import { resolveDecodeWatermark } from "./decode-watermark.ts";
 import { safeBlockNumber } from "./history-readers.ts";
-import { readStore, type OptionalRowQuerier } from "./read-store.ts";
 import { summarizeEvent } from "@jsonbored/chain-summaries";
-import { selectedD1Store } from "./d1-store.ts";
-import { restoreChainDetailPayloads } from "./chain-detail-payloads.ts";
 
 type Row = Record<string, unknown>;
-
-/** The four tables every statement in this module reads (#10148). Handed to
- *  readStore as one set: a hot tier split across stores would answer a block
- *  detail with extrinsics from one and events from the other. */
-export const CHAIN_DETAIL_HOT_TIER_TABLES = [
-  "chain_detail_blocks",
-  "chain_detail_extrinsics",
-  "chain_detail_chain_events",
-  "chain_detail_account_events",
-] as const;
-
-function db(env: unknown): OptionalRowQuerier | null {
-  const binding = readStore(env, CHAIN_DETAIL_HOT_TIER_TABLES);
-  return binding?.query ? binding : null;
-}
-
-/** Rows for one bound query, or null when the store is unbound or the query fails. A
- * hot-tier failure must never fail the request: the caller falls through to the
- * lakehouse, and past that to a decline, both of which are honest answers. */
-async function query(
-  env: unknown,
-  sql: string,
-  params: unknown[],
-): Promise<Row[] | null> {
-  const binding = db(env);
-  if (!binding?.query) return null;
-  try {
-    const rows = (await binding.query(sql, params)) as Row[];
-    return selectedD1Store(env, CHAIN_DETAIL_HOT_TIER_TABLES)
-      ? await restoreChainDetailPayloads(env, rows)
-      : rows;
-  } catch {
-    return null;
-  }
-}
 
 /** The chain core's name for the network this tier serves (mainnet's alone). */
 const CORE_NETWORK = chainCoreNetwork(DEFAULT_CHAIN_NETWORK);
 
 /**
- * Rows for one read, from the chain core's views where the native application
- * binds them (ADR 0029 phase 1b), else from the D1-era tables. Where the core
- * is bound it IS the hot tier: the old tables are not consulted beside it,
- * because two stores answering one block could disagree, and the answer would
- * depend on which one was asked. A failed core read is null, like a failed
- * legacy one: the caller falls through to the lakehouse and then declines.
+ * Rows for one read, from the chain core's views (ADR 0029 phase 1b), which
+ * the native application binds. Without them, or on a failed read, the answer
+ * is null: the caller falls through to the lakehouse and then declines. A
+ * hot-tier failure must never fail the request.
  */
 async function read(
   env: unknown,
-  legacy: { sql: string; params: unknown[] },
   core:
     | { sql: string; params: unknown[] }
     | ((store: ChainViewsStore) => Promise<Row[]>),
 ): Promise<Row[] | null> {
   const store = chainViewsStore(env);
-  if (!store) return query(env, legacy.sql, legacy.params);
+  if (!store) return null;
   try {
     const rows =
       typeof core === "function"
@@ -195,19 +146,10 @@ export async function chainDetailCoverage(
   // Over the chain core, the window is what EVERY detail family holds
   // completely (chain.coverage): headers are kept for all of history, so a
   // block's presence alone says nothing about its extrinsics or events.
-  const rows = await read(
-    env,
-    {
-      sql:
-        "SELECT MIN(block_number) AS floor, MAX(block_number) AS head, " +
-        "MAX(observed_at) AS observed FROM chain_detail_blocks",
-      params: [],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.coverage,
-      params: [CORE_NETWORK, CORE_NETWORK],
-    },
-  );
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.coverage,
+    params: [CORE_NETWORK, CORE_NETWORK],
+  });
   const row = rows?.[0];
   const floor = safeBlockNumber(row?.floor);
   const head = safeBlockNumber(row?.head);
@@ -237,42 +179,24 @@ async function resolveHotRef(
   // A block the chain core holds is COVERED only inside every detail family's
   // complete range: its header is kept for all of history, its detail is not.
   if (asNumber !== null) {
-    const rows = await read(
-      env,
-      {
-        sql: "SELECT block_number FROM chain_detail_blocks WHERE block_number = ? LIMIT 1",
-        params: [asNumber],
-      },
-      {
-        sql: CHAIN_CORE_DETAIL.coveredHeight,
-        params: [CORE_NETWORK, asNumber],
-      },
-    );
+    const rows = await read(env, {
+      sql: CHAIN_CORE_DETAIL.coveredHeight,
+      params: [CORE_NETWORK, asNumber],
+    });
     return { height: asNumber, covered: Boolean(rows?.length) };
   }
   if (!BLOCK_HASH.test(String(ref).trim())) return null;
   const hash = String(ref).trim().toLowerCase();
-  const rows = await read(
-    env,
-    {
-      sql: "SELECT block_number FROM chain_detail_blocks WHERE block_hash = ? LIMIT 1",
-      params: [hash],
-    },
-    {
-      // The hash resolves through the base table's own index; a hash the core
-      // holds outside the detail window resolves, and is not covered.
-      sql: CHAIN_CORE_DETAIL.coveredHash,
-      params: [CORE_NETWORK, hash.slice(2)],
-    },
-  );
+  const rows = await read(env, {
+    // The hash resolves through the base table's own index; a hash the core
+    // holds outside the detail window resolves, and is not covered.
+    sql: CHAIN_CORE_DETAIL.coveredHash,
+    params: [CORE_NETWORK, hash.slice(2)],
+  });
   const height = safeBlockNumber(rows?.[0]?.block_number);
   if (height === null) return null;
-  // The D1-era register holds only covered blocks, so a hash it resolves is
-  // covered; the chain core says so per row.
-  return {
-    height,
-    covered: chainViewsStore(env) ? rows?.[0]?.covered === true : true,
-  };
+  // The chain core says per row whether the block it resolves is covered.
+  return { height, covered: rows?.[0]?.covered === true };
 }
 
 /** Every extrinsic in one covered block, in read order. */
@@ -293,18 +217,11 @@ async function resolveHotRef(
 export async function accountEventsHotFloorMs(
   env: unknown,
 ): Promise<number | null> {
-  const rows = await read(
-    env,
-    {
-      sql: "SELECT MIN(observed_at) AS floor_ms FROM chain_detail_account_events",
-      params: [],
-    },
-    {
-      // The time of the first block the account index holds completely.
-      sql: CHAIN_CORE_DETAIL.accountEventsFloor,
-      params: [CORE_NETWORK],
-    },
-  );
+  const rows = await read(env, {
+    // The time of the first block the account index holds completely.
+    sql: CHAIN_CORE_DETAIL.accountEventsFloor,
+    params: [CORE_NETWORK],
+  });
   if (rows === null || rows.length === 0) return null;
   return safeBlockNumber(rows[0]?.floor_ms);
 }
@@ -395,36 +312,18 @@ export async function loadAccountEventsHotTier(
 ): Promise<Row[] | null> {
   const need = safeBlockNumber(limit);
   if (need === null || need <= 0) return null;
-  return read(
-    env,
-    {
-      sql:
-        `SELECT ${ACCOUNT_EVENT_COLUMNS} FROM chain_detail_account_events ` +
-        "WHERE hotkey = ? OR coldkey = ? " +
-        "ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
-      params: [ss58, ss58, need],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.accountEvents(ACCOUNT_EVENT_COLUMNS),
-      params: [
-        ss58,
-        CORE_NETWORK,
-        need,
-        CORE_NETWORK,
-        need,
-        CORE_NETWORK,
-        need,
-      ],
-    },
-  );
+  return read(env, {
+    sql: CHAIN_CORE_DETAIL.accountEvents(ACCOUNT_EVENT_COLUMNS),
+    params: [ss58, CORE_NETWORK, need, CORE_NETWORK, need, CORE_NETWORK, need],
+  });
 }
 
 /** The ≥v441 Root-claim flow (#13163): claims land as Basket* events, so the
  * root-claim surface reads this account's claim events off the same store.
  * The kind list is the CALLER's (account-root-claim.ts owns which kinds are
  * claim flow); it is interpolated as quoted literals rather than bound
- * because the D1 leg of this seam binds positionally and a variable-length
- * IN list would change the statement shape per request. Every kind comes
+ * because a variable-length IN list would change the statement shape per
+ * request. Every kind comes
  * from a fixed in-repo constant, never from the request. */
 export async function loadAccountBasketClaimEventsHotTier(
   env: unknown,
@@ -437,20 +336,10 @@ export async function loadAccountBasketClaimEventsHotTier(
   if (kinds.length === 0 || kinds.some((kind) => !/^[A-Za-z0-9]+$/.test(kind)))
     return null;
   const list = kinds.map((kind) => `'${kind}'`).join(",");
-  return read(
-    env,
-    {
-      sql:
-        `SELECT ${ACCOUNT_EVENT_COLUMNS} FROM chain_detail_account_events ` +
-        `WHERE (hotkey = ? OR coldkey = ?) AND event_kind IN (${list}) ` +
-        "ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
-      params: [ss58, ss58, need],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.accountKindEvents(ACCOUNT_EVENT_COLUMNS, list),
-      params: [CORE_NETWORK, ss58, ss58, need],
-    },
-  );
+  return read(env, {
+    sql: CHAIN_CORE_DETAIL.accountKindEvents(ACCOUNT_EVENT_COLUMNS, list),
+    params: [CORE_NETWORK, ss58, ss58, need],
+  });
 }
 
 export async function loadBlockExtrinsicsHotTier(
@@ -462,19 +351,10 @@ export async function loadBlockExtrinsicsHotTier(
   const limit = safeBlockNumber(page.limit);
   const offset = safeBlockNumber(page.offset ?? 0);
   if (limit === null || offset === null || limit <= 0) return null;
-  const rows = await read(
-    env,
-    {
-      sql:
-        `SELECT ${EXTRINSIC_COLUMNS} FROM chain_detail_extrinsics ` +
-        "WHERE block_number = ? ORDER BY extrinsic_index ASC LIMIT ? OFFSET ?",
-      params: [height, limit, offset],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.blockExtrinsics(EXTRINSIC_COLUMNS),
-      params: [CORE_NETWORK, height, limit, offset],
-    },
-  );
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.blockExtrinsics(EXTRINSIC_COLUMNS),
+    params: [CORE_NETWORK, height, limit, offset],
+  });
   if (rows === null) return null;
   return buildBlockExtrinsics(rows, ref, height, { limit, offset });
 }
@@ -489,19 +369,10 @@ export async function loadBlockEventsHotTier(
   const limit = safeBlockNumber(page.limit);
   const offset = safeBlockNumber(page.offset ?? 0);
   if (limit === null || offset === null || limit <= 0) return null;
-  const rows = await read(
-    env,
-    {
-      sql:
-        `SELECT ${ACCOUNT_EVENT_COLUMNS} FROM chain_detail_account_events ` +
-        "WHERE block_number = ? ORDER BY event_index ASC LIMIT ? OFFSET ?",
-      params: [height, limit, offset],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.blockAccountEvents(ACCOUNT_EVENT_COLUMNS),
-      params: [CORE_NETWORK, height, limit, offset],
-    },
-  );
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.blockAccountEvents(ACCOUNT_EVENT_COLUMNS),
+    params: [CORE_NETWORK, height, limit, offset],
+  });
   if (rows === null) return null;
   // The block's TRUE event total, from the coverage register the sync writes
   // alongside these rows -- an indexed primary-key lookup, not a scan. Without
@@ -510,17 +381,10 @@ export async function loadBlockEventsHotTier(
   // Over the chain core the total is the rows its account index holds for the
   // block, the same set the page reads (pallet accounts' fee and emission
   // bookkeeping is not indexed; those events stay in chain-events).
-  const totals = await read(
-    env,
-    {
-      sql: "SELECT account_event_count FROM chain_detail_blocks WHERE block_number = ? LIMIT 1",
-      params: [height],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.blockAccountEventCount,
-      params: [CORE_NETWORK, height],
-    },
-  );
+  const totals = await read(env, {
+    sql: CHAIN_CORE_DETAIL.blockAccountEventCount,
+    params: [CORE_NETWORK, height],
+  });
   const totalCount = safeBlockNumber(totals?.[0]?.account_event_count);
   return buildBlockEvents(rows, ref, height, { limit, offset, totalCount });
 }
@@ -538,7 +402,7 @@ export interface ChainEventApi {
 }
 
 /**
- * One `chain_detail_chain_events` row -> the API event shape.
+ * One chain event row -> the API event shape.
  *
  * This is the SAME sequence the deleted Postgres tier's `coerceEvent` ran
  * (decode the args, then summarize from the decoded form, never the raw one),
@@ -603,18 +467,10 @@ export function formatChainEvent(
  * (5,000 blocks, 18.6 MB measured) and still could not finish, so the feed
  * answered an empty list with a degraded header on every request.
  *
- * The same rows are in Neon. `chain_detail_chain_events` carries every column
- * the feed formats -- pallet, method, args, phase, extrinsic_index,
- * observed_at -- and its PRIMARY KEY is `(block_number, event_index)`, which is
- * this feed's exact sort order. No new index was needed:
- *
- *   Limit (actual time=0.018..0.020 rows=5)
- *     -> Index Scan Backward using chain_detail_chain_events_pkey
- *   Execution Time: 0.030 ms      Buffers: shared hit=4
- *
- * 0.030ms against a 15s timeout, and the answer is NEWER: this store tracks the
- * chain head (37s behind, measured), while the lakehouse ceiling this feed read
- * down from is the decode seam, ~50 minutes back.
+ * The same rows are in the chain core, ordered by `(block_number,
+ * event_index)`, which is this feed's exact sort order, and the answer is
+ * NEWER: the core tracks the chain head, while the lakehouse ceiling this feed
+ * read down from is the decode seam.
  *
  * ## A SHORT PAGE MEANS THE ANSWER SPANS THE SEAM
  *
@@ -636,16 +492,7 @@ export function formatChainEvent(
  * The sibling of `loadChainEventsHeadHotTier`, for the same reason and with the
  * same rules -- see that function for the full argument. Measured live
  * 2026-08-17, `/api/v1/extrinsics?limit=11` spent 7,637ms in the lakehouse for
- * a page that is one index scan here:
- *
- *   Limit (actual time=0.065..0.067 rows=11)
- *     -> Incremental Sort  Presorted Key: observed_at
- *          -> Index Scan Backward using idx_chain_detail_extrinsics_observed
- *   Execution Time: 0.088 ms      Buffers: shared hit=11
- *
- * That index came from migration 0017 for the freshness probe, and it already
- * presorts this feed's leading key -- so the ordering is answered rather than
- * computed.
+ * a page the hot tier answers from its keys (src/chain-core-read.ts).
  *
  * ORDERED BY `observed_at` FIRST, matching the lakehouse leg exactly. The public
  * cursor token encodes this composite key, so a tier ordering differently would
@@ -673,8 +520,6 @@ export async function loadExtrinsicsHeadHotTier(
 ): Promise<Row[] | null> {
   const need = safeBlockNumber(options.limit);
   if (need === null || need <= 0) return null;
-  const where: string[] = [];
-  const params: unknown[] = [];
   // The chain core's read takes every filter below, the cursor by (block,
   // index): its observed_at is the block's own time, so that order is the
   // feed's order, and it is the one its indexes hold.
@@ -696,22 +541,15 @@ export async function loadExtrinsicsHeadHotTier(
   if (startBlock !== null && endBlock !== null && startBlock > endBlock) {
     return null;
   }
-  const legacy = (predicate: string, value: unknown) => {
-    where.push(predicate);
-    params.push(value);
-  };
-  if (startBlock !== null) legacy("block_number >= ?", startBlock);
-  if (endBlock !== null) legacy("block_number <= ?", endBlock);
   core.blockStart = startBlock;
   core.blockEnd = endBlock;
-  for (const [value, predicate, key] of [
-    [options.block, "block_number = ?", "block"],
-    [options.floorObservedAt, "observed_at >= ?", "floorObservedAt"],
+  for (const [value, key] of [
+    [options.block, "block"],
+    [options.floorObservedAt, "floorObservedAt"],
   ] as const) {
     if (value == null) continue;
     const parsed = safeBlockNumber(value);
     if (parsed === null) return null;
-    legacy(predicate, parsed);
     core[key] = parsed;
   }
   if (options.cursor != null) {
@@ -721,41 +559,25 @@ export async function loadExtrinsicsHeadHotTier(
       options.cursor.some((value) => safeBlockNumber(value) === null)
     )
       return null;
-    where.push("(observed_at, block_number, extrinsic_index) < (?, ?, ?)");
-    params.push(...options.cursor);
     core.cursor = [options.cursor[1], options.cursor[2]];
   }
   if (options.ceilingObservedAt !== null) {
     const ceiling = safeBlockNumber(options.ceilingObservedAt);
     if (ceiling === null) return null;
-    legacy("observed_at <= ?", ceiling);
     core.ceilingObservedAt = ceiling;
   }
-  for (const [value, column, key] of [
-    [options.signer, "signer", "signer"],
-    [options.module, "call_module", "module"],
-    [options.callFunction, "call_function", "callFunction"],
-  ] as const) {
+  for (const key of ["signer", "module", "callFunction"] as const) {
+    const value = options[key];
     if (value == null) continue;
     if (typeof value !== "string" || value === "") return null;
-    legacy(`${column} = ?`, value);
     core[key] = value;
   }
   if (options.success != null) {
     if (typeof options.success !== "boolean") return null;
-    legacy("success = ?", options.success);
     core.success = options.success;
   }
   const store = chainViewsStore(env);
-  if (!store)
-    return query(
-      env,
-      `SELECT ${EXTRINSIC_COLUMNS} FROM chain_detail_extrinsics` +
-        (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
-        " ORDER BY observed_at DESC, block_number DESC, extrinsic_index DESC" +
-        " LIMIT ?",
-      [...params, need],
-    );
+  if (!store) return null;
   // The chain core: the page's keys, then exactly those rows.
   try {
     const keys = await chainCoreExtrinsicKeys(store, core);
@@ -815,20 +637,10 @@ export async function loadChainEventsHeadHotTier(
     where.push(`${column} = ?`);
     params.push(value);
   }
-  return read(
-    env,
-    {
-      sql:
-        `SELECT ${CHAIN_EVENT_COLUMNS} FROM chain_detail_chain_events` +
-        (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
-        " ORDER BY block_number DESC, event_index DESC LIMIT ?",
-      params: [...params, need],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.chainEventFeed(CHAIN_EVENT_COLUMNS, where),
-      params: [CORE_NETWORK, ...params, need],
-    },
-  );
+  return read(env, {
+    sql: CHAIN_CORE_DETAIL.chainEventFeed(CHAIN_EVENT_COLUMNS, where),
+    params: [CORE_NETWORK, ...params, need],
+  });
 }
 
 /** One pallet.method group of the chain-activity aggregate. */
@@ -841,7 +653,7 @@ export interface ChainEventStatsGroup {
 /**
  * The pallet.method distribution over the newest `blocks` blocks the hot tier
  * holds completely, busiest first, or null when it cannot answer: no chain
- * core and no legacy rows, a failed read, or a window reaching below the
+ * core, a failed read, or a window reaching below the
  * tier's floor (the caller then tries the lakehouse, which holds older
  * history).
  *
@@ -864,20 +676,10 @@ export async function loadChainEventsStatsHotTier(
   const last = coverage.head;
   const first = Math.max(0, last - window + 1);
   if (first < coverage.floor) return null;
-  const rows = await read(
-    env,
-    {
-      sql:
-        "SELECT pallet, method, COUNT(*) AS count FROM chain_detail_chain_events " +
-        "WHERE block_number BETWEEN ? AND ? GROUP BY pallet, method " +
-        "ORDER BY count DESC, pallet, method",
-      params: [first, last],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.chainEventStats,
-      params: [CORE_NETWORK, first, last],
-    },
-  );
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.chainEventStats,
+    params: [CORE_NETWORK, first, last],
+  });
   if (rows === null) return null;
   const groups: ChainEventStatsGroup[] = [];
   for (const row of rows) {
@@ -900,19 +702,10 @@ export async function loadBlockChainEventsHotTier(
   count: number;
   events: ChainEventApi[];
 } | null> {
-  const rows = await read(
-    env,
-    {
-      sql:
-        `SELECT ${CHAIN_EVENT_COLUMNS} FROM chain_detail_chain_events ` +
-        "WHERE block_number = ? ORDER BY event_index ASC",
-      params: [height],
-    },
-    {
-      sql: CHAIN_CORE_DETAIL.blockChainEvents(CHAIN_EVENT_COLUMNS),
-      params: [CORE_NETWORK, height],
-    },
-  );
+  const rows = await read(env, {
+    sql: CHAIN_CORE_DETAIL.blockChainEvents(CHAIN_EVENT_COLUMNS),
+    params: [CORE_NETWORK, height],
+  });
   if (rows === null) return null;
   const events = rows
     .map(formatChainEvent)
@@ -924,7 +717,7 @@ export async function loadBlockChainEventsHotTier(
  * One extrinsic by `<block>-<index>` or by hash, with the account_events it
  * emitted embedded exactly as the cold tier embeds them.
  *
- * Returns null when the hot tier cannot answer AT ALL (unbound D1, unusable
+ * Returns null when the hot tier cannot answer AT ALL (no chain core, unusable
  * ref, or a row it does not hold) -- deliberately NOT the cold tier's
  * "confirmed absent" payload, because the hot tier's absence is never a
  * confirmation: it holds a few thousand blocks out of 8.7 million.
@@ -939,30 +732,15 @@ export async function loadExtrinsicHotTier(
     const block = safeBlockNumber(composite[1]);
     const index = safeBlockNumber(composite[2]);
     if (block === null || index === null) return null;
-    rows = await read(
-      env,
-      {
-        sql:
-          `SELECT ${EXTRINSIC_COLUMNS} FROM chain_detail_extrinsics ` +
-          "WHERE block_number = ? AND extrinsic_index = ? LIMIT 1",
-        params: [block, index],
-      },
-      {
-        sql: CHAIN_CORE_DETAIL.extrinsicAt(EXTRINSIC_COLUMNS),
-        params: [CORE_NETWORK, block, index],
-      },
-    );
+    rows = await read(env, {
+      sql: CHAIN_CORE_DETAIL.extrinsicAt(EXTRINSIC_COLUMNS),
+      params: [CORE_NETWORK, block, index],
+    });
   } else {
     const hash = String(ref).trim();
     if (!BLOCK_HASH.test(hash)) return null;
     rows = await read(
       env,
-      {
-        sql:
-          `SELECT ${EXTRINSIC_COLUMNS} FROM chain_detail_extrinsics ` +
-          "WHERE lower(extrinsic_hash) = ? LIMIT 1",
-        params: [hash.toLowerCase()],
-      },
       // The hash's keys from its own table (migration 0064), then the newest
       // of those rows whose whole hash is this one.
       async (store) => {
@@ -994,20 +772,10 @@ export async function loadExtrinsicHotTier(
   const index = safeBlockNumber(row.extrinsic_index);
   let events: unknown[] = [];
   if (block !== null && index !== null) {
-    const found = await read(
-      env,
-      {
-        sql:
-          `SELECT ${ACCOUNT_EVENT_COLUMNS} FROM chain_detail_account_events ` +
-          "WHERE block_number = ? AND extrinsic_index = ? " +
-          "ORDER BY event_index ASC LIMIT ?",
-        params: [block, index, MAX_EMBEDDED_EVENTS],
-      },
-      {
-        sql: CHAIN_CORE_DETAIL.extrinsicAccountEvents(ACCOUNT_EVENT_COLUMNS),
-        params: [CORE_NETWORK, block, index, MAX_EMBEDDED_EVENTS],
-      },
-    );
+    const found = await read(env, {
+      sql: CHAIN_CORE_DETAIL.extrinsicAccountEvents(ACCOUNT_EVENT_COLUMNS),
+      params: [CORE_NETWORK, block, index, MAX_EMBEDDED_EVENTS],
+    });
     // Events failing is not a reason to withhold the extrinsic -- the cold
     // tier makes the same call for the same reason.
     events = (found ?? []).map(formatAccountEvent).filter(Boolean);
@@ -1075,12 +843,12 @@ export async function answerBlockDetail<T>(
   /** Which chain this ref belongs to (#8700). */
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<ChainDetailAnswer<T>> {
-  // Off mainnet the seam is 0 -- `blocks_head` and the whole hot tier are
-  // written by the mainnet firehose poller and carry no network column -- so
-  // every block comes from that chain's lakehouse. Taking the network HERE
-  // rather than leaving each caller to guard its own hot leg is what stops a
-  // testnet ref from being resolved against mainnet's D1 by `resolveHotRef`
-  // below, which no per-caller guard would have caught.
+  // Off mainnet the seam is 0 -- the hot tier holds the chain the
+  // chain-detail lane ingests, mainnet's -- so every block comes from that
+  // chain's lakehouse. Taking the network HERE rather than leaving each caller
+  // to guard its own hot leg is what stops a testnet ref from being resolved
+  // against mainnet's chain core by `resolveHotRef` below, which no per-caller
+  // guard would have caught.
   // Both promises share decode-watermark.ts's per-network memo. Keeping the
   // full object here avoids a second R2 read while retaining the seam's one
   // authoritative route decision.

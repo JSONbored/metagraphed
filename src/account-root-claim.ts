@@ -32,7 +32,7 @@ import { formatAccountEvent, type AccountEvent } from "./account-events.ts";
 import {
   accountEventsHotFloorMs,
   loadAccountBasketClaimEventsHotTier,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 import {
   type ChainNetworkId,
   networkKvKey,

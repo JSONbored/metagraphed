@@ -140,26 +140,3 @@ test("D1-backed analytics preserve cache eligibility without PostgreSQL", async 
     );
   }
 });
-
-test("health retains the D1 chain heartbeat after the Neon binding is removed", async () => {
-  const stamp = Date.now();
-  await db
-    .prepare(
-      `INSERT INTO chain_detail_blocks(block_number,block_hash,spec_version,extrinsic_count,chain_event_count,account_event_count,observed_at,synced_at)
-    VALUES(9000000,'0xfixture',454,0,0,0,?,?)`,
-    )
-    .bind(stamp, stamp)
-    .run();
-  const response = await handleRequest(
-    new Request("https://example.com/health"),
-    apiEnv(createLocalArtifactEnv(state())),
-    ctx,
-  );
-  const body = await response.json<{
-    bindings: { health_db: boolean };
-    chain_events: { latest_indexed_block: number };
-  }>();
-  assert.equal(response.status, 200);
-  assert.equal(body.bindings.health_db, true);
-  assert.equal(body.chain_events.latest_indexed_block, 9000000);
-});

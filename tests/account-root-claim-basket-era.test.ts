@@ -12,7 +12,8 @@ import {
   ROOT_CLAIM_BASKET_CLAIMS_LIMIT,
   ROOT_CLAIM_BASKET_EVENT_KINDS,
 } from "../src/account-root-claim.ts";
-import { loadAccountBasketClaimEventsHotTier } from "../src/chain-detail-hot-tier.ts";
+import { loadAccountBasketClaimEventsHotTier } from "../src/chain-core-detail.ts";
+import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 import type { Row } from "./row-type.ts";
 
 const SS58 = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
@@ -45,28 +46,12 @@ function hotTierEnv(rows: {
     async query(sql: string, values?: unknown[]) {
       calls.push({ sql, values });
       if (rows.fail) throw new Error("native unavailable");
-      if (/MIN\(observed_at\)/.test(sql))
+      if (sql === CHAIN_CORE_DETAIL.accountEventsFloor)
         return [{ floor_ms: rows.floorMs ?? null }];
       return rows.events ?? [];
     },
-    async first() {
-      throw new Error("unexpected first");
-    },
   };
-  return {
-    calls,
-    env: {
-      NATIVE_READ_STORE: {
-        tables: [
-          "chain_detail_blocks",
-          "chain_detail_extrinsics",
-          "chain_detail_chain_events",
-          "chain_detail_account_events",
-        ],
-        store,
-      },
-    },
-  };
+  return { calls, env: { NATIVE_CHAIN_READ_STORE: { store } } };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -82,13 +67,13 @@ describe("loadAccountBasketClaimEventsHotTier", () => {
     );
     assert.deepEqual(rows, [eventRow()]);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM chain_detail_account_events/);
+    assert.match(calls[0].sql, /FROM chain\.account_event_rows/);
     assert.match(
       calls[0].sql,
       /event_kind IN \('BasketClaimed','BasketClaimDustSkipped'\)/,
     );
-    assert.match(calls[0].sql, /ORDER BY observed_at DESC/);
-    assert.deepEqual(calls[0].values, [SS58, SS58, 100]);
+    assert.match(calls[0].sql, /ORDER BY block_number DESC, event_index DESC/);
+    assert.deepEqual(calls[0].values, ["finney", SS58, SS58, 100]);
   });
 
   test("declines an unusable limit or kind list before any read", async () => {

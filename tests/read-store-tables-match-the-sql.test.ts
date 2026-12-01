@@ -52,7 +52,6 @@ const OWNER: Record<string, string[]> = {
   SURFACE_HISTORY_TABLES: ["src/surface-history.ts"],
   EMISSION_CHANGES_TABLES: ["src/emission-gate-changes.ts"],
   FAILURE_REASONS_TABLES: ["src/failure-reasons.ts"],
-  INDEXER_LAG_TABLES: ["src/indexer-lag.ts"],
   CHAIN_CONCENTRATION_HISTORY_TABLES: ["src/chain-concentration-history.ts"],
   SUBNET_SNAPSHOT_TABLES: [
     "src/emission-pipeline-history.ts",
