@@ -232,8 +232,8 @@ export interface ChainCoreExtrinsicFeed {
 }
 
 /**
- * A page of extrinsics, newest first, chosen on the base table through the
- * index its filters name and rendered through the view afterwards.
+ * A page of extrinsics' keys, newest first, chosen on the base table through
+ * the index its filters name; `chainCoreExtrinsicRows` renders them.
  *
  * A filter on the view's rendered columns (`signer = ?`, `call_module = ?`) is
  * a join output no index answers, so the read walked the window newest first
@@ -244,10 +244,10 @@ export interface ChainCoreExtrinsicFeed {
  * newest first and stopping at the page, merged: one walk per call, so a
  * common call stops as soon as a rare one does.
  */
-export function chainCoreExtrinsicFeed(
-  columns: string,
-  feed: ChainCoreExtrinsicFeed,
-): { sql: string; params: unknown[] } {
+export function chainCoreExtrinsicFeed(feed: ChainCoreExtrinsicFeed): {
+  sql: string;
+  params: unknown[];
+} {
   const preds: string[] = [];
   const values: unknown[] = [];
   const add = (pred: string, ...value: unknown[]) => {
@@ -282,7 +282,7 @@ export function chainCoreExtrinsicFeed(
     calls.push("c.name = ?");
     callValues.push(feed.callFunction);
   }
-  const page = calls.length
+  return calls.length
     ? {
         sql:
           "SELECT h.block_number, h.extrinsic_index FROM chain.calls c " +
@@ -297,11 +297,27 @@ export function chainCoreExtrinsicFeed(
         ],
       }
     : { sql: walk(false), params: [feed.network, ...values, feed.limit] };
+}
+
+/**
+ * The view's rows for exactly the keys a page chose, newest first, every key
+ * a constant. Joined to the page query instead, the planner may hash the
+ * whole view -- every chunk decompressed for 25 rows -- and the plain feed
+ * timed out at 30 s and answered 503 (measured 2026-12-01); constants bound
+ * the read to the chunks and batches holding those blocks.
+ */
+export function chainCoreExtrinsicRows(
+  columns: string,
+  network: string,
+  keys: readonly (readonly [number, number])[],
+): { sql: string; params: unknown[] } {
+  const blocks = keys.map(([block]) => block);
   return {
     sql:
-      `SELECT ${qualified(columns, "r")} FROM chain.extrinsic_rows r ` +
-      `JOIN (${page.sql}) p ON p.block_number = r.block_number AND p.extrinsic_index = r.extrinsic_index ` +
-      "WHERE r.network_id = ? ORDER BY r.block_number DESC, r.extrinsic_index DESC",
-    params: [...page.params, feed.network],
+      `SELECT ${columns} FROM chain.extrinsic_rows WHERE network_id = ? ` +
+      "AND block_number BETWEEN ? AND ? AND (block_number, extrinsic_index) IN (" +
+      keys.map(() => "(?::bigint, ?::integer)").join(", ") +
+      ") ORDER BY block_number DESC, extrinsic_index DESC",
+    params: [network, Math.min(...blocks), Math.max(...blocks), ...keys.flat()],
   };
 }
