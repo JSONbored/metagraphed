@@ -58,6 +58,16 @@ set -euo pipefail
 CONFIG="$1"
 PREVIEW="${2:-}"
 
+# Only .github/workflows/deploy-wss-lb.yml deploys this Worker: on a merge that
+# changes its sources, or by hand. The Cloudflare git integration that used to
+# run this script on every push sets WORKERS_CI=1, and while it stays
+# connected its builds stop here, before anything is uploaded or deployed.
+if [[ "${WORKERS_CI:-}" == "1" ]]; then
+  echo "deploy-worker-with-sourcemaps: not deploying from Workers Builds;" \
+    ".github/workflows/deploy-wss-lb.yml deploys this Worker." >&2
+  exit 0
+fi
+
 BASENAME="$(basename "$CONFIG" .jsonc)"
 ENVIRONMENT="production"
 WRANGLER_SUBCOMMAND=(deploy)
