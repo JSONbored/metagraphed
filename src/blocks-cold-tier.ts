@@ -61,7 +61,7 @@ import {
   encodeBlockFeedCursor,
   type BlockFeedCursor,
 } from "./block-feed-cursor.ts";
-import { readStore, recordOrNull } from "./read-store.ts";
+import { recordOrNull } from "./read-store.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import {
   resolveArchiveBlocksSeam,
@@ -73,65 +73,13 @@ export {
   resolveBlocksSeam,
 } from "./blocks-seam.ts";
 
-// `blocks_head` carries only the core columns (block_number, block_hash,
-// parent_hash, extrinsic_count, observed_at). `spec_version` and the per-block
-// event count live in the live-follow hot tier's coverage register
-// (`chain_detail_blocks`, #9240) -- the SAME D1 database, keyed by the same
-// block_number -- so reading blocks_head alone published `event_count: null`
-// for every block above the seam even though the count was sitting one join
-// away. The UI renders that null as `0`, so a block with 320 events showed
-// "Events 0" while the same page's pallet breakdown (fed by /chain-events off
-// the hot tier) said 320.
-//
-// LEFT, never INNER: the hot tier keeps a SHORTER window than blocks_head
-// (measured 2026-08-04: chain_detail_blocks 8,769,690-8,771,490 vs blocks_head
-// 8,755,245-8,771,492). A block the hot tier has pruned past must still return
-// its core columns with an honest null count -- null means "not known here",
-// which is exactly what it meant before, just no longer for blocks the register
-// does hold.
-//
-// `event_count` is the RAW pallet-event count, matching what the lakehouse
-// column of that name means below the seam: verified on block 8,771,000, where
-// the lakehouse reports 268 and /chain-events counts 268. That is
-// `chain_event_count`, NOT `account_event_count` (the curated subset).
-const STORE_SELECT =
-  "b.block_number, b.block_hash, b.parent_hash, b.extrinsic_count, " +
-  "b.observed_at, b.author, c.spec_version AS spec_version, " +
-  // COALESCE, indexer first (#9417): chain_detail_blocks' count comes from a
-  // full SCALE decode of every event, blocks_head's from the Vec length prefix
-  // the head poller reads. Both are exact and they agree; the decode is
-  // preferred purely because it is the same number the rest of the detail
-  // surface is built from. The poller's copy is what covers the seconds
-  // between a block being seen and being decoded -- the window that used to
-  // publish null and render "Events 0".
-  "COALESCE(c.chain_event_count, b.event_count) AS event_count, " +
-  // Both current schemas carry these columns. Keep the projection portable:
-  // D1 executes SQLite directly and cannot evaluate Postgres row-to-JSON.
-  "CASE " +
-  // The cutoff is bound by each caller. Keeping wall-clock arithmetic out of
-  // SQL preserves this reader across both supported stores and makes the
-  // five-minute pending window deterministic in tests.
-  "WHEN c.block_number IS NULL AND b.observed_at >= ? THEN 'pending' " +
-  "WHEN c.block_number IS NULL THEN 'unavailable' " +
-  "WHEN c.economics_complete = TRUE THEN 'complete' " +
-  "ELSE 'unavailable' END AS decode_status, " +
-  "CAST(c.native_transfer_tao AS TEXT) AS native_transfer_tao, " +
-  "CAST(c.stake_flow_tao AS TEXT) AS stake_flow_tao, " +
-  "CAST(c.economic_activity_tao AS TEXT) AS economic_activity_tao, " +
-  "CAST(c.fee_tao AS TEXT) AS fee_tao, " +
-  "CAST(c.tip_tao AS TEXT) AS tip_tao, " +
-  "CAST(c.issuance_tao AS TEXT) AS issuance_tao, " +
-  "c.subnet_ids AS subnet_ids";
 /**
- * What STORE_SELECT returns: a JOIN projection, not either table.
+ * What the chain core's block read returns (chain.block_rows, src/chain-core-read.ts).
  *
- * Every field takes its type by INDEXED ACCESS from the generated table it
- * actually comes from, so a renamed or retyped column on either side of the
- * join is a compile error here (#10261). Written as its own interface rather
- * than `Pick<BlocksHead, ...> & { ... }` deliberately: an alias-and-widen of a
- * generated type is what validate:type-duplicates exists to refuse, and it is
- * right to -- a field a PRODUCER adds belongs in the schema. This adds none:
- * it is the shape of a query over two tables, which is a third thing.
+ * Every field takes its type by INDEXED ACCESS from the generated table that
+ * first carried it, so a renamed or retyped column is a compile error here
+ * (#10261). Written as its own interface rather than an alias-and-widen of a
+ * generated type, which validate:type-duplicates exists to refuse.
  */
 interface BlockSeamRow {
   block_number: BlocksHead["block_number"];
@@ -153,16 +101,6 @@ interface BlockSeamRow {
   issuance_tao: string | null;
   subnet_ids: unknown;
 }
-
-const STORE_FROM =
-  "blocks_head b LEFT JOIN chain_detail_blocks c " +
-  "ON c.block_number = b.block_number";
-
-/** Both tables STORE_FROM joins. D1 owns them together or the read stays where
- *  it is: a LEFT JOIN with one side in the other store returns rows with every
- *  `c.` column null, which reads exactly like a block the hot lane never
- *  wrote -- a wrong answer with a valid shape. */
-const BLOCKS_SEAM_TABLES = ["blocks_head", "chain_detail_blocks"] as const;
 
 /** Rows above the seam from the chain core, newest first: the store leg's
  * filters and cursor, plus the spec version and event floor it can answer
@@ -240,8 +178,8 @@ export function storeCanServe(query: BlockFeedQuery): boolean {
   );
 }
 
-/** Rows above the seam, newest first. Bound parameters throughout — D1 had
- * them, so unlike the R2 SQL leg there is no literal-building here. */
+/** Rows above the seam, newest first, from the chain core; null without
+ * one, and the lakehouse leg below still has every block up to the seam. */
 async function storeHeadRows(
   env: HistoryReadEnv | null | undefined,
   query: BlockFeedQuery,
@@ -250,53 +188,7 @@ async function storeHeadRows(
   want: number,
 ): Promise<Record<string, unknown>[] | null> {
   const core = chainViewsStore(env);
-  if (core) return chainCoreHeadRows(core, query, cursor, seam, want);
-  const db = readStore(env, BLOCKS_SEAM_TABLES);
-  if (!db?.query || want <= 0) return null;
-
-  // Every predicate is qualified to `b`: block_number, observed_at and
-  // extrinsic_count all exist on BOTH sides of the join, so an unqualified
-  // reference is an "ambiguous column name" error, not a silent wrong answer.
-  const where: string[] = ["b.block_number > ?"];
-  const params: unknown[] = [seam];
-  if (cursor) {
-    if (cursor.mode === "observed") {
-      where.push("(b.observed_at, b.block_number) < (?, ?)");
-      params.push(cursor.observed, cursor.height);
-    } else if (cursor.height === null) {
-      return [];
-    } else {
-      where.push("b.block_number < ?");
-      params.push(cursor.height);
-    }
-  }
-  for (const [value, clause] of [
-    [query.blockStart, "b.block_number >= ?"],
-    [query.blockEnd, "b.block_number <= ?"],
-    [query.from, "b.observed_at >= ?"],
-    [query.to, "b.observed_at <= ?"],
-    [query.minExtrinsics, "b.extrinsic_count >= ?"],
-  ] as [unknown, string][]) {
-    if (value == null) continue;
-    const n = safeBlockNumber(value);
-    // Decline the leg rather than drop an unparseable filter: dropping it
-    // would return rows the caller explicitly excluded.
-    if (n === null) return null;
-    where.push(clause);
-    params.push(n);
-  }
-
-  try {
-    return (await db.query(
-      `SELECT ${STORE_SELECT} FROM ${STORE_FROM} WHERE ${where.join(" AND ")}
-       ORDER BY ${cursor?.mode === "observed" ? "b.observed_at DESC, b.block_number DESC" : "b.block_number DESC"} LIMIT ?`,
-      [Date.now() - 300_000, ...params, want],
-    )) as Record<string, unknown>[];
-  } catch {
-    // A cold or unbound D1 must not fail the request: the lakehouse leg below
-    // still has every block up to the seam.
-    return null;
-  }
+  return core ? chainCoreHeadRows(core, query, cursor, seam, want) : null;
 }
 
 /**
@@ -454,7 +346,6 @@ export async function loadBlockColdTier(
   }
 
   // Mainnet-only, for the same reason the feed's head leg is.
-  const db = mainnet ? readStore(env, BLOCKS_SEAM_TABLES) : undefined;
   const core = mainnet ? chainViewsStore(env) : null;
   if (
     core &&
@@ -499,27 +390,8 @@ export async function loadBlockColdTier(
     }
     if (aboveSeam) return buildBlock(undefined, ref);
   }
-  if (db?.query && (aboveSeam || asHash !== null)) {
-    try {
-      const predicate =
-        asNumber !== null ? "b.block_number = ?" : "lower(b.block_hash) = ?";
-      const value = asNumber !== null ? asNumber : asHash!;
-      const rows = await db.query<BlockSeamRow>(
-        `SELECT ${STORE_SELECT} FROM ${STORE_FROM} WHERE ${predicate} LIMIT 1`,
-        [Date.now() - 300_000, value],
-      );
-      const row = rows[0];
-      if (row) return buildBlock(recordOrNull(row), ref);
-    } catch {
-      // Only the hot store can answer above the seam. A failed read is not
-      // evidence that the block is absent; keep that distinction observable.
-      if (aboveSeam) return declineBlock(ref);
-      // A hash may still belong to retained history.
-    }
-  }
-
-  // A height above the seam that D1 did not have is a genuine miss, not a
-  // reason to scan the lakehouse for a block it cannot contain.
+  // A height above the seam the chain core does not hold is a genuine miss,
+  // not a reason to scan the lakehouse for a block it cannot contain.
   if (aboveSeam) return buildBlock(undefined, ref);
   return loadBlockWithEconomicsFromR2Sql(env, ref, network);
 }

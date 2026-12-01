@@ -155,37 +155,36 @@ export interface FreshnessExpectation {
  */
 export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   // --- live capture: minutes old in steady state -------------------------
-  // The chain-detail lane writes the chain core now; these four are its
-  // retired D1-era copies, written by nothing. Their liveness question is the
-  // lane's, and its own watchdog answers it from the chain core's newest
-  // block: a stale verdict when the lane fails, and lane-alarm silence when it
-  // stops.
+  // The chain-detail lane writes the chain core; these four were its D1-era
+  // copies, dropped by migration 0070. Nothing is read for them (no column);
+  // the lane's liveness is its own watchdog's, from the chain core's newest
+  // block.
   chain_detail_blocks: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired copy; the chain-detail lane writes the chain core",
+    reason: "dropped (0070); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_extrinsics: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired copy; the chain-detail lane writes the chain core",
+    reason: "dropped (0070); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_chain_events: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired copy; the chain-detail lane writes the chain core",
+    reason: "dropped (0070); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_account_events: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "retired copy; the chain-detail lane writes the chain core",
+    reason: "dropped (0070); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   blocks_head: {
