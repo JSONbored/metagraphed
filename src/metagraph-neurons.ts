@@ -810,7 +810,7 @@ export interface BuildGlobalValidatorsOptions {
 }
 
 export function buildGlobalValidators(
-  rows: Row[],
+  rows: readonly Row[],
   {
     sort = DEFAULT_GLOBAL_VALIDATOR_SORT,
     limit = GLOBAL_VALIDATOR_LIMIT_DEFAULT,

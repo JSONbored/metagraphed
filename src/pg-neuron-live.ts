@@ -1,3 +1,4 @@
+import { setImmediate as yieldEventLoop } from "node:timers/promises";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type {
   createSqliteDocumentDecoder,
@@ -192,6 +193,11 @@ export function createPgNeuronLiveStore(
         row: NeuronDirectoryRow;
       }[] = [];
       for (const part of await parts()) {
+        // Decoding is synchronous and this reads every subnet's document.
+        // Yield between documents so the requests sharing this process wait
+        // for one document's decode, not all of them (measured on synthetic
+        // full-size documents: a 470 ms stall became 4 ms, at the same total).
+        await yieldEventLoop();
         if (validatorsOnly)
           decoder.validateMetricEntries(part.payload, "validator_permit");
         const keys = [...part.members]

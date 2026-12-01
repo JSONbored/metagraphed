@@ -39,7 +39,16 @@ import { selectedNeuronHistoryStore } from "../src/neuron-history-store.ts";
 import { selectedNeuronMetricStore } from "../src/neuron-metric-store.ts";
 import { selectedNativeRelationalSql } from "../src/native-relational-read.ts";
 import { selectedNeuronDailyViewStore } from "../src/neuron-daily-view-store.ts";
-import { selectedNeuronLiveStore } from "../src/neuron-live-store.ts";
+import {
+  selectedNeuronLiveStore,
+  type NeuronDirectoryRow,
+  type NeuronLiveStore,
+} from "../src/neuron-live-store.ts";
+import { coalescedReadMemo } from "../src/coalesced-read-memo.ts";
+import {
+  CACHE_SECONDS,
+  STALE_WHILE_REVALIDATE_SECONDS,
+} from "../src/contract-constants.ts";
 import { selectedNeuronSummaryStore } from "../src/neuron-summary-store.ts";
 import { selectedValidatorEnrichmentStore } from "../src/validator-enrichment-store.ts";
 import { selectedSubnetEnrichmentStore } from "../src/subnet-enrichment-store.ts";
@@ -305,6 +314,7 @@ registerModuleStateReset("workers/data-api.ts", () => {
   reportAccountIdentitySyncFailure.reset();
   capturedSchemaDrift.clear();
   explorerDirectoryRefreshes.clear();
+  SERVED_VALIDATOR_DIRECTORY.reset();
 });
 
 /** The stable SQLSTATE of a postgres.js error, when it has one. */
@@ -7819,15 +7829,65 @@ async function resolveBurnHotkey(
   return Number.isFinite(fraction) && fraction > 0 ? hotkey : null;
 }
 
+// The validator memberships `/api/v1/validators` ranks, read once per freshness
+// window per store rather than once per request.
+//
+// Reading them decodes every UID of every subnet's current neuron document
+// (some 130 subnets, to keep about 1,400 permitted memberships) synchronously
+// on the serving process's event loop. Done per request, that made the route
+// 1.9 s at p50 and 13 s at p99 (30 samples, 2026-12-01), with every request
+// running the whole read: the edge cache that was meant to absorb it uses the
+// Workers Cache API, which the native process does not have, so back-to-back
+// identical requests all answered `x-metagraph-cache: miss`.
+//
+// The bound is the route's own published freshness, not a new one: a value is
+// fresh for the short profile's max-age, then answers for at most the declared
+// stale-while-revalidate while ONE background read replaces it. Past that a
+// request waits for a fresh read, as every request did before. The price,
+// nominator, tempo and identity reads stay per request, so each keeps exactly
+// its own freshness and degrade-to-empty contract. An empty directory is not
+// kept (a cold store stays re-queried), nor is a failed read.
+const SERVED_VALIDATOR_DIRECTORY = coalescedReadMemo(
+  async (live: NeuronLiveStore) => {
+    const rows = await live.directoryRows(true);
+    // Frozen because every request shares it: an in-place sort is a throw,
+    // never a silent reorder of another request's answer.
+    return rows.length ? Object.freeze(rows) : null;
+  },
+  CACHE_SECONDS.short * 1000,
+  { staleMs: STALE_WHILE_REVALIDATE_SECONDS * 1000 },
+);
+
+async function readServedValidatorDirectory(
+  live: NeuronLiveStore,
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+): Promise<readonly NeuronDirectoryRow[]> {
+  return (
+    (await SERVED_VALIDATOR_DIRECTORY.read(live, Date.now(), (refresh) =>
+      ctx.waitUntil(
+        refresh.catch(async (error) => {
+          console.error("validator directory refresh failed:", error);
+          await captureDataApiError(error, "validator-directory-refresh", env);
+        }),
+      ),
+    )) ?? []
+  );
+}
+
 async function loadGlobalValidatorsFromStore(
   sql: PgSql | undefined,
   env: DataApiEnv,
   sort: string,
   limit: number,
   includeAll = false,
+  memberships: Promise<readonly NeuronDirectoryRow[]> = readNeuronDirectoryRows(
+    sql,
+    env,
+    true,
+  ),
 ) {
   const enrichment = selectedValidatorEnrichmentStore(env);
-  const memberships = readNeuronDirectoryRows(sql, env, true);
   const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
     await Promise.all([
       memberships,
@@ -9817,12 +9877,16 @@ async function readNativeEnrichedRoutes(
         limitParam <= GLOBAL_VALIDATOR_LIMIT_MAX
           ? limitParam
           : GLOBAL_VALIDATOR_LIMIT_DEFAULT;
+      // Every sort and limit ranks the same memberships, so all variants (and
+      // the operator directory's cold fallback) share one served read. The
+      // materialization refresh keeps its own fresh read at its boundary.
       const result = await loadGlobalValidatorsFromStore(
         undefined,
         env,
         operators ? "total_stake" : sort,
         operators ? GLOBAL_VALIDATOR_LIMIT_MAX : limit,
         operators,
+        readServedValidatorDirectory(live, env, ctx),
       );
       return json(operators ? buildValidatorOperatorDirectory(result) : result);
     }
