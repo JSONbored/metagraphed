@@ -139,7 +139,10 @@ export function ChainGammaEvidence({ nameOf }: { nameOf: NameOf }) {
             link={RouterLink}
             source="chain-gamma"
             pageSize={10}
-            mobile="cards"
+            // Rows, not cards, on a phone: this section already holds the
+            // splits table, and cards would stack a second and third tall
+            // table under it -- the data wall one table per section avoids.
+            mobile="scroll"
             dense
             storageKey="chain-gamma-columns"
           />
@@ -250,7 +253,8 @@ export function GammaDepositsEvidence({ nameOf }: { nameOf: NameOf }) {
             link={RouterLink}
             source="gamma-deposits"
             pageSize={10}
-            mobile="cards"
+            // Rows on a phone too, for the same reason as the gamma table.
+            mobile="scroll"
             dense
             storageKey="gamma-deposits-columns"
           />
