@@ -419,7 +419,7 @@ describe("the sync queue consumer", () => {
     );
   });
 
-  test("a dead-letter batch preserves observed bytes in KV while D1 is full", async () => {
+  test("a dead-letter batch preserves observed bytes in KV while the lane-health store is full", async () => {
     for (const compressed of [false, true]) {
       const f = syncDeadLetterKv();
       const original = positionMessage();
@@ -432,28 +432,28 @@ describe("the sync queue consumer", () => {
         attempts: 7,
         body,
       };
-      let failedD1Writes = 0;
+      let failedWrites = 0;
       await worker.queue!(
         { queue: "sync-batches-dlq", messages: [m] } as never,
         {
           ...pgMockEnv(),
-          D1_STATE_TABLES: "lane_health",
-          D1_STATE: {
-            prepare() {
-              failedD1Writes++;
-              throw new Error("SQLITE_FULL");
+          // Every lane-health call fails, as a full store does.
+          LANE_HEALTH_STORE: new Proxy(
+            {},
+            {
+              get: () => () => {
+                failedWrites++;
+                throw new Error("store full");
+              },
             },
-            async batch() {
-              throw new Error("SQLITE_FULL");
-            },
-          },
+          ),
           METAGRAPH_CONTROL: f.kv,
         } as never,
         { waitUntil: () => {} } as never,
       );
       assert.deepEqual(m.calls, ["ack"]);
       assert.equal(rows().length, 0);
-      assert.ok(failedD1Writes > 0, "the failed alarm write was attempted");
+      assert.ok(failedWrites > 0, "the failed alarm write was attempted");
       assert.equal(f.values.size, 2);
       const records = [...f.values.values()].map((value) => JSON.parse(value));
       const envelope = records.find((value) => value.kind === "custody");
