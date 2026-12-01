@@ -66,6 +66,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "pending_child_keys",
     "providers",
     "proxies",
+    "quota_daily",
     "raw_capture_archives",
     "raw_capture_batches",
     "raw_capture_budget",
@@ -81,6 +82,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "root_basket_fund_snapshots",
     "root_basket_holdings",
     "root_basket_targets",
+    "route_usage_daily",
+    "route_usage_receipts",
     "rpc_accounts",
     "rpc_usage_archive_days",
     "rpc_usage_events",
@@ -114,6 +117,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "tao_usd_index",
     "tao_usd_oracle",
     "treasury_readings",
+    "usage_daily",
+    "user_blocks",
+    "users",
     "validator_nominator_counts",
     "validator_nominator_counts_passes",
     "watch_push_subscriptions",
@@ -271,6 +277,13 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // An account's API keys: minted, revoked and stamped with their last use
     // by requests (migration 0066).
     "account_api_keys",
+    // The D1-shaped account tables (0010): api_key_* and api_usage_rollup*
+    // here, and github_accounts and rpc_accounts below. This release reads
+    // and writes the typed tables of migration 0070 instead (quota_daily,
+    // route_usage_*, usage_daily, user_blocks, users), whose triggers keep
+    // both shapes equal for a previous release that still writes these, and
+    // the users and blocks it creates take their ids from these tables' own
+    // sequences. They leave this list with the change that drops them.
     "api_key_blocks",
     "api_key_usage_daily",
     "api_quota_daily",
@@ -283,12 +296,18 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "blocks_head",
     "chain_alert_deliveries",
     "chain_alert_triggers",
-    // Login upserts run on the serving path. app.api_keys is absent
-    // deliberately: that name is the producer plane's table (0056), and this
-    // application's keys are account_api_keys above.
+    // Sign-ins run on the serving path. app.api_keys is absent deliberately:
+    // that name is the producer plane's table (0056), and this application's
+    // keys are account_api_keys above.
     "github_accounts",
+    "quota_daily",
+    "route_usage_daily",
+    "route_usage_receipts",
     "rpc_accounts",
     "rpc_usage_events",
+    "usage_daily",
+    "user_blocks",
+    "users",
     "watch_push_subscriptions",
   ]),
   auth: Object.freeze([

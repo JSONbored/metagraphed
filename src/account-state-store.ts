@@ -1,18 +1,38 @@
-import type { PgSql } from "./pg-sql.ts";
-import type { AccountBlockStore } from "./account-block-store.ts";
-import type { DailyQuotaStore } from "./daily-quota-store.ts";
+import type { AccountUserStore } from "./account-users-pg.ts";
+import type { AccountBlockLedger } from "./account-block-pg.ts";
+import type { PgDailyQuotaStore } from "./pg-daily-quota.ts";
 import type { createPgAccountUsage } from "./account-usage-pg.ts";
 import type { createPgAccountUsageReaders } from "./account-usage-read-pg.ts";
 import type { AccountApiKeyStore } from "./account-api-keys.ts";
 
+/** The account family on the application's own database: users, their keys,
+ * usage, quota and blocks, each a typed capability over the typed tables
+ * (migrations/postgres/0070_users_and_usage.sql). No SQL crosses this seam. */
 export interface AccountStateStore {
-  sql: PgSql;
+  users: AccountUserStore;
   usage: ReturnType<typeof createPgAccountUsage> &
     ReturnType<typeof createPgAccountUsageReaders>;
-  quota: DailyQuotaStore;
-  blocks: AccountBlockStore;
+  quota: PgDailyQuotaStore;
+  blocks: AccountBlockLedger;
   keys: AccountApiKeyStore;
 }
+
+/** Every capability and the methods each must carry. */
+const CAPABILITIES: Readonly<
+  Record<keyof AccountStateStore, readonly string[]>
+> = Object.freeze({
+  users: ["signInWallet", "signInGithub", "tier", "promote"],
+  usage: [
+    "increment",
+    "writeRollup",
+    "accountRows",
+    "anomalyRows",
+    "rollupRows",
+  ],
+  quota: ["spend", "spent"],
+  blocks: ["read", "block", "unblock", "active", "current"],
+  keys: ["mint", "list", "revoke", "authenticate"],
+});
 
 export function selectedAccountStateStore(
   env: unknown,
@@ -20,48 +40,18 @@ export function selectedAccountStateStore(
   if (!env || typeof env !== "object" || !("ACCOUNT_STATE_STORE" in env))
     return null;
   const store = env.ACCOUNT_STATE_STORE;
-  if (
-    !store ||
-    typeof store !== "object" ||
-    !("sql" in store) ||
-    typeof store.sql !== "function" ||
-    !("unsafe" in store.sql) ||
-    typeof store.sql.unsafe !== "function" ||
-    !("usage" in store) ||
-    !store.usage ||
-    typeof store.usage !== "object" ||
-    !("quota" in store) ||
-    !store.quota ||
-    typeof store.quota !== "object" ||
-    !("spend" in store.quota) ||
-    typeof store.quota.spend !== "function" ||
-    !("blocks" in store) ||
-    !store.blocks ||
-    typeof store.blocks !== "object" ||
-    !("read" in store.blocks) ||
-    typeof store.blocks.read !== "function" ||
-    !("keys" in store) ||
-    !store.keys ||
-    typeof store.keys !== "object"
-  )
+  if (!store || typeof store !== "object")
     throw new TypeError("Native account state capability is incomplete");
-  for (const method of [
-    "increment",
-    "writeRollup",
-    "accountRows",
-    "anomalyRows",
-    "rollupRows",
-  ])
+  for (const [name, methods] of Object.entries(CAPABILITIES)) {
+    const capability: unknown = Reflect.get(store, name);
     if (
-      !(method in store.usage) ||
-      typeof Reflect.get(store.usage, method) !== "function"
+      !capability ||
+      typeof capability !== "object" ||
+      methods.some(
+        (method) => typeof Reflect.get(capability, method) !== "function",
+      )
     )
-      throw new TypeError("Native account usage capability is incomplete");
-  for (const method of ["mint", "list", "revoke", "authenticate"])
-    if (
-      !(method in store.keys) ||
-      typeof Reflect.get(store.keys, method) !== "function"
-    )
-      throw new TypeError("Native account key capability is incomplete");
+      throw new TypeError(`Native account ${name} capability is incomplete`);
+  }
   return store as AccountStateStore;
 }

@@ -313,6 +313,44 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/api-key-validation.ts", symbol: "keys.authenticate" },
     ],
   },
+  // Users, their usage, quotas and blocks on typed tables (ADR 0029 phase 6):
+  // sign-in, the tier lookups, the gate's usage, quota and block, the
+  // dashboard and the usage rollup read and write them through the account
+  // store.
+  "0070_users_and_usage.sql": {
+    tables: [
+      "app.users",
+      "app.user_blocks",
+      "app.usage_daily",
+      "app.quota_daily",
+      "app.route_usage_daily",
+      "app.route_usage_receipts",
+    ],
+    anchors: [
+      { file: "src/account-users-pg.ts", symbol: "INSERT INTO app.users" },
+      {
+        file: "src/account-block-pg.ts",
+        symbol: "INSERT INTO app.user_blocks",
+      },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.usage_daily",
+      },
+      { file: "src/pg-daily-quota.ts", symbol: "INSERT INTO app.quota_daily" },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.route_usage_daily",
+      },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.route_usage_receipts",
+      },
+      {
+        file: "workers/data-api.ts",
+        symbol: "target.store.users.signInWallet",
+      },
+    ],
+  },
   // An account's event spans and each hotkey's day rollup beside the
   // columnstore, kept by 0068's trigger, and the record of the writer's fill
   // of the rows held before it: the account feeds and the history route read

@@ -1,22 +1,21 @@
+// Usage counters on PostgreSQL (migrations/postgres/0070_users_and_usage.sql):
+// each user's requests per day and route (app.usage_daily), and every
+// request's route family and cost shape per day (app.route_usage_daily) with
+// the receipts that make a replayed batch land once (app.route_usage_receipts).
+// Counters are bigint and their arithmetic is the database's.
+
 import { createHash, randomUUID } from "node:crypto";
 import { boundLockWaits } from "./pg-lock-bounds.ts";
-import type { AccountKind } from "./account-kind.ts";
+import { asAccountKind, type AccountKind } from "./account-kind.ts";
+import { shiftIsoDate } from "./iso-date-window.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { PgTransaction } from "./pg-pool.ts";
 import type { UsageRollupBucket } from "./usage-rollup-d1.ts";
-import {
-  sqliteAddNumbers,
-  sqliteIntegerAffinity,
-  sqliteNumberDecimal,
-} from "./sqlite-number.ts";
-import {
-  createSqliteSum,
-  sqliteAggregateNumber,
-  sqliteAggregateText,
-  sqliteJsonNumber,
-} from "./sqlite-sum.ts";
 
-const empty = { kind: "integer" as const, value: 0n };
+/** How long a batch's receipt is honoured: a replay after it is refused. */
+const RECEIPT_TTL_MS = 600_000;
+/** The most buckets one batch may carry. */
+const MAX_BATCH_BUCKETS = 10_000;
 
 function connectionFailure(error: unknown): boolean {
   if (
@@ -49,6 +48,8 @@ function connectionFailure(error: unknown): boolean {
   );
 }
 
+/** The same lock keys the previous release took for each row, so while both
+ * serve, the two never write one row in opposite orders. */
 async function lock(tx: PgTransaction, key: readonly unknown[]) {
   await tx.query<{ pg_advisory_xact_lock: null }>(
     "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
@@ -56,8 +57,27 @@ async function lock(tx: PgTransaction, key: readonly unknown[]) {
   );
 }
 
-/** Usage writes keep the source INTEGER/REAL operations inside one pool-owned
- * transaction. This factory selects no Worker path or production source. */
+/** A calendar day in `YYYY-MM-DD`, and no other string. */
+export function isCalendarDay(value: unknown): value is string {
+  return typeof value === "string" && shiftIsoDate(value, 0) === value;
+}
+
+/** A bucket a counter can hold: a calendar day, a positive whole count and a
+ * whole keyed count. Any other is left out of its batch, never failing it. */
+function storable(bucket: UsageRollupBucket): boolean {
+  return (
+    isCalendarDay(bucket.day) &&
+    Number.isSafeInteger(bucket.request_count) &&
+    bucket.request_count > 0 &&
+    Number.isSafeInteger(bucket.keyed_count) &&
+    bucket.keyed_count >= 0
+  );
+}
+
+function bytes(value: string): Buffer {
+  return Buffer.from(value);
+}
+
 export function createPgAccountUsage(
   runtime: Pick<PgStoreRuntime, "transaction">,
 ) {
@@ -69,184 +89,146 @@ export function createPgAccountUsage(
       route: string;
       rejected: boolean;
     }): Promise<void> {
-      const account = sqliteNumberDecimal(input.accountId);
-      await runtime.transaction(
-        async (tx) => {
-          // Each key's lock is waited for a few seconds at most
-          // (src/pg-lock-bounds.ts).
-          await boundLockWaits(tx);
-          await lock(tx, [
-            "account-usage",
+      if (
+        !asAccountKind(input.accountKind) ||
+        !Number.isSafeInteger(input.accountId) ||
+        input.accountId <= 0 ||
+        !isCalendarDay(input.day)
+      )
+        throw new TypeError("Invalid usage input");
+      await runtime.transaction(async (tx) => {
+        // Each key's lock is waited for a few seconds at most
+        // (src/pg-lock-bounds.ts).
+        await boundLockWaits(tx);
+        await lock(tx, [
+          "account-usage",
+          input.accountKind,
+          String(input.accountId),
+          input.day,
+          input.route,
+        ]);
+        await tx.run(
+          "INSERT INTO app.usage_daily " +
+            "(user_kind, user_id, day, route, request_count, rejected_count) " +
+            "VALUES (?, ?, ?::date, ?, ?, ?) " +
+            "ON CONFLICT (user_kind, user_id, day, route) DO UPDATE SET " +
+            "request_count = usage_daily.request_count + EXCLUDED.request_count, " +
+            "rejected_count = usage_daily.rejected_count + EXCLUDED.rejected_count",
+          [
             input.accountKind,
-            account,
+            input.accountId,
             input.day,
             input.route,
-          ]);
-          const current = await tx.first<{
-            requests: string;
-            rejected: string;
-          }>(
-            "SELECT request_count::text AS requests,rejected_count::text AS rejected FROM app.api_key_usage_daily WHERE account_kind=? AND account_id=?::numeric AND day=? AND route=? FOR UPDATE",
-            [input.accountKind, account, input.day, input.route],
-          );
-          const requests = sqliteAddNumbers(
-            current ? sqliteAggregateNumber(current.requests) : empty,
-            sqliteIntegerAffinity(input.rejected ? 0 : 1),
-          );
-          const rejected = sqliteAddNumbers(
-            current ? sqliteAggregateNumber(current.rejected) : empty,
-            sqliteIntegerAffinity(input.rejected ? 1 : 0),
-          );
-          await tx.run(
-            "INSERT INTO app.api_key_usage_daily(account_kind,account_id,day,route,request_count,rejected_count) VALUES (?,?::numeric,?,?,?::numeric,?::numeric) ON CONFLICT(account_kind,account_id,day,route) DO UPDATE SET request_count=excluded.request_count,rejected_count=excluded.rejected_count",
-            [
-              input.accountKind,
-              account,
-              input.day,
-              input.route,
-              sqliteAggregateText(requests),
-              sqliteAggregateText(rejected),
-            ],
-          );
-        },
-        { isolation: "read committed" },
-      );
+            input.rejected ? 0 : 1,
+            input.rejected ? 1 : 0,
+          ],
+        );
+      });
     },
 
     async writeRollup(
       buckets: readonly UsageRollupBucket[],
       deps: { batchId?: string; now?: () => number } = {},
     ): Promise<void> {
-      if (buckets.length === 0) return;
-      const payload = JSON.stringify(buckets);
-      if (Buffer.byteLength(payload) > 2 * 1024 * 1024)
-        throw new RangeError("Usage batch exceeds the source TEXT budget");
+      if (buckets.length > MAX_BATCH_BUCKETS)
+        throw new RangeError("Usage batch exceeds its bucket bound");
+      const kept = buckets.filter(storable);
+      if (kept.length === 0) return;
       const groups = new Map<
         string,
-        {
-          bucket: UsageRollupBucket;
-          requests: ReturnType<typeof createSqliteSum>;
-          keyed: ReturnType<typeof createSqliteSum>;
-        }
+        { bucket: UsageRollupBucket; requests: bigint; keyed: bigint }
       >();
-      for (const bucket of buckets) {
+      for (const bucket of kept) {
         const key = JSON.stringify([
           bucket.day,
           bucket.family,
           bucket.cost_shape,
         ]);
-        let group = groups.get(key);
-        if (!group) {
-          group = {
-            bucket,
-            requests: createSqliteSum(),
-            keyed: createSqliteSum(),
-          };
-          groups.set(key, group);
-        }
-        group.requests.add(sqliteJsonNumber(bucket.request_count));
-        group.keyed.add(sqliteJsonNumber(bucket.keyed_count));
+        const group = groups.get(key) ?? {
+          bucket,
+          requests: 0n,
+          keyed: 0n,
+        };
+        group.requests += BigInt(bucket.request_count);
+        group.keyed += BigInt(bucket.keyed_count);
+        groups.set(key, group);
       }
-      const values = [...groups.values()]
-        .sort(
-          (a, b) =>
-            Buffer.compare(
-              Buffer.from(a.bucket.day),
-              Buffer.from(b.bucket.day),
-            ) ||
-            Buffer.compare(
-              Buffer.from(a.bucket.family),
-              Buffer.from(b.bucket.family),
-            ) ||
-            Buffer.compare(
-              Buffer.from(a.bucket.cost_shape),
-              Buffer.from(b.bucket.cost_shape),
-            ),
-        )
-        .map((group) => ({
-          ...group.bucket,
-          requests: sqliteAggregateText(group.requests.value()),
-          keyed: sqliteAggregateText(group.keyed.value()),
-        }));
+      // One order for every writer's row locks, so two batches never wait on
+      // each other in a cycle.
+      const values = [...groups.values()].sort(
+        (a, b) =>
+          Buffer.compare(bytes(a.bucket.day), bytes(b.bucket.day)) ||
+          Buffer.compare(bytes(a.bucket.family), bytes(b.bucket.family)) ||
+          Buffer.compare(
+            bytes(a.bucket.cost_shape),
+            bytes(b.bucket.cost_shape),
+          ),
+      );
       const batchId = deps.batchId ?? randomUUID();
-      const digest = createHash("sha256").update(payload).digest("hex");
-      const expiresAt = (deps.now ?? Date.now)() + 600_000;
+      const digest = createHash("sha256")
+        .update(JSON.stringify(kept))
+        .digest("hex");
+      const expiresAt = new Date((deps.now ?? Date.now)() + RECEIPT_TTL_MS);
       const apply = () =>
-        runtime.transaction(
-          async (tx) => {
-            await boundLockWaits(tx);
-            await lock(tx, ["usage-batch", batchId]);
-            const clock = await tx.first<{ now: string }>(
-              "SELECT floor(extract(epoch FROM pg_catalog.clock_timestamp())*1000)::bigint::text AS now",
-            );
-            const now = Number(clock?.now);
-            if (!Number.isSafeInteger(now))
-              throw new Error("Invalid native usage clock");
+        runtime.transaction(async (tx) => {
+          await boundLockWaits(tx);
+          await lock(tx, ["usage-batch", batchId]);
+          await tx.run(
+            "WITH expired AS (SELECT batch_id FROM app.route_usage_receipts " +
+              "WHERE expires_at < pg_catalog.clock_timestamp() ORDER BY expires_at LIMIT 200 " +
+              "FOR UPDATE SKIP LOCKED) " +
+              "DELETE FROM app.route_usage_receipts target USING expired " +
+              "WHERE target.batch_id = expired.batch_id",
+          );
+          await tx.run(
+            "INSERT INTO app.route_usage_receipts (batch_id, digest, expires_at, applied) " +
+              "SELECT ?, decode(?, 'hex'), ?, false " +
+              "WHERE ?::timestamptz >= pg_catalog.clock_timestamp() " +
+              "ON CONFLICT (batch_id) DO NOTHING",
+            [batchId, digest, expiresAt, expiresAt],
+          );
+          const receipt = await tx.first<{
+            digest: string;
+            applied: boolean;
+            live: boolean;
+          }>(
+            "SELECT encode(digest, 'hex') AS digest, applied, " +
+              "expires_at >= pg_catalog.clock_timestamp() AS live " +
+              "FROM app.route_usage_receipts WHERE batch_id = ? FOR UPDATE",
+            [batchId],
+          );
+          if (!receipt || receipt.digest !== digest)
+            throw new Error("Usage rollup batch was not acknowledged");
+          if (receipt.applied) return;
+          if (!receipt.live) throw new Error("Usage rollup batch expired");
+          for (const value of values) {
+            await lock(tx, [
+              "usage-rollup",
+              value.bucket.day,
+              value.bucket.family,
+              value.bucket.cost_shape,
+            ]);
             await tx.run(
-              "WITH expired AS (SELECT batch_id FROM app.api_usage_rollup_batches WHERE expires_at<? ORDER BY expires_at LIMIT 200 FOR UPDATE SKIP LOCKED) DELETE FROM app.api_usage_rollup_batches target USING expired WHERE target.batch_id=expired.batch_id",
-              [now],
+              "INSERT INTO app.route_usage_daily " +
+                "(day, route_family, cost_shape, request_count, keyed_count) " +
+                "VALUES (?::date, ?, ?, ?, ?) " +
+                "ON CONFLICT (day, route_family, cost_shape) DO UPDATE SET " +
+                "request_count = route_usage_daily.request_count + EXCLUDED.request_count, " +
+                "keyed_count = route_usage_daily.keyed_count + EXCLUDED.keyed_count",
+              [
+                value.bucket.day,
+                value.bucket.family,
+                value.bucket.cost_shape,
+                value.requests.toString(),
+                value.keyed.toString(),
+              ],
             );
-            await tx.run(
-              "INSERT INTO app.api_usage_rollup_batches(batch_id,sha256,expires_at,applied) SELECT ?,?,?,false WHERE ?::bigint>=?::bigint ON CONFLICT(batch_id) DO NOTHING",
-              [batchId, digest, expiresAt, expiresAt, now],
-            );
-            const receipt = await tx.first<{
-              sha256: string;
-              applied: boolean;
-              expires_at: string;
-            }>(
-              "SELECT sha256,applied,expires_at::text FROM app.api_usage_rollup_batches WHERE batch_id=? FOR UPDATE",
-              [batchId],
-            );
-            if (!receipt || receipt.sha256 !== digest)
-              throw new Error("Usage rollup batch was not acknowledged");
-            if (receipt.applied) return;
-            if (Number(receipt.expires_at) < now)
-              throw new Error("Usage rollup batch expired");
-            for (const value of values) {
-              await lock(tx, [
-                "usage-rollup",
-                value.day,
-                value.family,
-                value.cost_shape,
-              ]);
-              const current = await tx.first<{
-                requests: string;
-                keyed: string;
-              }>(
-                "SELECT request_count::text AS requests,keyed_count::text AS keyed FROM app.api_usage_rollup WHERE day=? AND route_family=? AND cost_shape=? FOR UPDATE",
-                [value.day, value.family, value.cost_shape],
-              );
-              const requests = current
-                ? sqliteAddNumbers(
-                    sqliteAggregateNumber(current.requests),
-                    sqliteAggregateNumber(value.requests),
-                  )
-                : sqliteAggregateNumber(value.requests);
-              const keyed = current
-                ? sqliteAddNumbers(
-                    sqliteAggregateNumber(current.keyed),
-                    sqliteAggregateNumber(value.keyed),
-                  )
-                : sqliteAggregateNumber(value.keyed);
-              await tx.run(
-                "INSERT INTO app.api_usage_rollup(day,route_family,cost_shape,request_count,keyed_count) VALUES (?,?,?,?::numeric,?::numeric) ON CONFLICT(day,route_family,cost_shape) DO UPDATE SET request_count=excluded.request_count,keyed_count=excluded.keyed_count",
-                [
-                  value.day,
-                  value.family,
-                  value.cost_shape,
-                  sqliteAggregateText(requests),
-                  sqliteAggregateText(keyed),
-                ],
-              );
-            }
-            await tx.run(
-              "UPDATE app.api_usage_rollup_batches SET applied=true WHERE batch_id=?",
-              [batchId],
-            );
-          },
-          { isolation: "read committed" },
-        );
+          }
+          await tx.run(
+            "UPDATE app.route_usage_receipts SET applied = true WHERE batch_id = ?",
+            [batchId],
+          );
+        });
       try {
         await apply();
       } catch (error) {
