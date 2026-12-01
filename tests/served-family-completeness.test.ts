@@ -412,6 +412,34 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0072_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
+  // The rest of SubtensorModule's storage as decoded state (ADR 0029 phases
+  // 2 and 3): the producer's state lanes write it through the state-sync
+  // route; the locks, alpha-dividends, mechanisms and emission-changes
+  // routes read it.
+  "0073_state_chain_census.sql": {
+    tables: [
+      "state.subnet_values_current",
+      "state.subnet_value_epochs",
+      "state.chain_values",
+      "state.subnet_account_epochs",
+      "state.stake_locks",
+      "state.hotkey_locks",
+      "state.decaying_locks",
+      "state.weights",
+      "state.bond_epochs",
+      "state.prometheus",
+      "state.neuron_certificates",
+      "state.weight_commits",
+      "state.epoch_weight_commits",
+      "state.childkey_thresholds",
+      "state.hotkey_owners",
+    ],
+    anchors: [
+      { file: "src/db/state-sync-census.ts", symbol: "writeSubnetValues" },
+      { file: "src/db/state-sync-census.ts", symbol: "writeStakeLocks" },
+      { file: "schemas-src/state-sync.ts", symbol: "SubnetValuesSyncSchema" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
