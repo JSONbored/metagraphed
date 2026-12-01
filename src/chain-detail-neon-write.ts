@@ -13,7 +13,7 @@
 // While D1 is still the store the routes read, a Neon failure costs a mirror
 // and a lane verdict and nothing else.
 import type { ChainCoreStore, ChainCoreWriteOutcome } from "./chain-core-pg.ts";
-import { ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS } from "./chain-detail-prune.ts";
+import { ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS } from "./chain-detail-retention.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import {
