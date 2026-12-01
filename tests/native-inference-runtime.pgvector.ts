@@ -15,10 +15,10 @@ import {
   semanticSearch,
   askQuestion,
 } from "../src/ai-search.ts";
-import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pgvectorFixtureUrl } from "./helpers/pg18-fixture.ts";
 import { mockEnv } from "./row-type.ts";
 
-const connectionString = pg18FixtureUrl().toString();
+const connectionString = pgvectorFixtureUrl().toString();
 const control = new Client({
   connectionString,
   connectionTimeoutMillis: 2000,
@@ -31,6 +31,8 @@ let ownsAuth = false,
   ownsSearch = false,
   requests = 0,
   failEmbedding = false;
+// Every text the model server was asked to embed, in order.
+const embedded: string[] = [];
 const identity = {
   embedding: {
     provider: "self_hosted",
@@ -54,12 +56,25 @@ const readArtifact = async () => ({
   storage_tier: "static",
   data: { documents },
 });
-async function environment(name = "fixture") {
+// Scoped as the application's search source is (src/native-api-process.ts).
+const scoped = () => ({
+  transaction: ((callback, options) =>
+    runtime.transaction(async (tx) => {
+      await tx.query(
+        "SELECT pg_catalog.set_config('search_path', 'pg_catalog, \"search\", pg_temp', true)",
+      );
+      return callback(tx);
+    }, options)) as PgStoreRuntime["transaction"],
+});
+async function environment(
+  name = "fixture",
+  client: ReturnType<typeof createNativeAiInference> = inference,
+) {
   return mockEnv({
-    AI_INFERENCE: inference,
-    SEMANTIC_INDEX: await createPgSemanticIndex(runtime, {
+    AI_INFERENCE: client,
+    SEMANTIC_INDEX: await createPgSemanticIndex(scoped(), {
       name,
-      model: identity.embedding.model,
+      model: client.identity.embedding.model,
       dimensions: 3,
       maxVectors: 10,
     }),
@@ -73,11 +88,12 @@ describe(
   () => {
     before(async () => {
       await control.connect();
-      assert.equal(
+      const version = Number(
         (await control.query("SHOW server_version_num")).rows[0]
           .server_version_num,
-        "180006",
       );
+      assert.ok(version >= 180000 && version < 190000, String(version));
+      await control.query("CREATE EXTENSION IF NOT EXISTS vector");
       assert.equal(
         (await control.query("SELECT to_regnamespace('auth') AS existing"))
           .rows[0].existing,
@@ -105,6 +121,15 @@ describe(
         ),
       );
       ownsSearch = true;
+      await control.query(
+        readFileSync(
+          new URL(
+            "../migrations/postgres/0069_search_pgvector.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      );
       runtime = createPgStoreRuntime({
         connectionString,
         maxConnections: 4,
@@ -122,6 +147,7 @@ describe(
         requests++;
         response.setHeader("content-type", "application/json");
         if (request.url!.endsWith("embeddings")) {
+          embedded.push(...input.input);
           if (failEmbedding) {
             response.writeHead(503);
             response.end("unavailable");
@@ -164,6 +190,7 @@ describe(
     beforeEach(async () => {
       failEmbedding = false;
       requests = 0;
+      embedded.length = 0;
       await control.query(
         "DELETE FROM search.vectors; DELETE FROM search.indexes; DELETE FROM auth.kv_entries",
       );
@@ -263,6 +290,41 @@ describe(
         ).rows[0].count,
         1,
       );
+    });
+
+    it("a model with task prefixes is sent them on the wire: documents at sync, the question at search", async () => {
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const baseUrl = `http://127.0.0.1:${address.port}/v1/`;
+      const nomic = createNativeAiInference({
+        identity: {
+          ...identity,
+          embedding: { ...identity.embedding, model: "nomic-embed-text" },
+        },
+        embedding: { baseUrl },
+        completion: { baseUrl },
+        maxConcurrent: 2,
+        maxRequestBytes: 65536,
+        maxResponseBytes: 1048576,
+        maxOutputTokens: 1024,
+        executionTimeoutMillis: 2000,
+        drainTimeoutMillis: 2000,
+      });
+      try {
+        const env = await environment("nomic", nomic);
+        assert.equal(
+          (await runEmbeddingSync(env, { readArtifact })).embedded,
+          1,
+        );
+        const found = await semanticSearch(env, "Where is Example?");
+        assert.equal(found.results[0].title, "Example");
+        assert.deepEqual(embedded, [
+          "search_document: Example",
+          "search_query: Where is Example?",
+        ]);
+      } finally {
+        await nomic.close();
+      }
     });
   },
 );

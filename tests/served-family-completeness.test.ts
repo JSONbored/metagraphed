@@ -365,6 +365,18 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-commitments.ts", symbol: "FROM commitments" },
     ],
   },
+  // The semantic index's vectors as pgvector's type (0029's tables, ALTERed):
+  // ranked by the reader behind semantic search and /ask.
+  "0069_search_pgvector.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/semantic-index-pg.ts", symbol: "public.cosine_distance" },
+      {
+        file: "schemas-src/route-queries.ts",
+        symbol: "/api/v1/search/semantic",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

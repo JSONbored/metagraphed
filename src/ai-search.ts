@@ -370,6 +370,36 @@ export function embeddingText(doc: EmbeddableDoc): string {
   return truncateByCodePoints(joined, EMBED_TEXT_MAX_CODE_POINTS);
 }
 
+/**
+ * What a model is trained to see before the text it embeds, by task.
+ *
+ * Some retrieval models are asymmetric: nomic-embed-text places a short
+ * question near the documents that answer it only when the question carries
+ * `search_query: ` and each document `search_document: `; without them the two
+ * kinds of text drift apart and ranking degrades. That is a property of the
+ * model, not of a deployment, so it is code keyed by the model's name (an
+ * Ollama tag after the colon names the same weights). A model with no entry
+ * embeds its text unchanged, as every model did before.
+ */
+const EMBEDDING_TASK_PREFIXES: ReadonlyMap<
+  string,
+  Readonly<Record<"query" | "document", string>>
+> = new Map([
+  [
+    "nomic-embed-text",
+    { query: "search_query: ", document: "search_document: " },
+  ],
+]);
+
+export function embeddingTaskText(
+  model: string,
+  task: "query" | "document",
+  text: string,
+): string {
+  const prefixes = EMBEDDING_TASK_PREFIXES.get(model.split(":")[0]!);
+  return prefixes ? prefixes[task] + text : text;
+}
+
 // Vectorize ids are capped at 64 bytes; long surface ids are folded to a stable
 // hashed id. The real identity lives in metadata, so query results are unaffected.
 // Measure UTF-8 BYTES, not UTF-16 `.length`: a multi-byte id can be <=64 chars
@@ -423,6 +453,15 @@ async function readManifest(
   } catch {
     return {};
   }
+}
+
+async function writeManifest(
+  env: Env,
+  key: string,
+  manifest: Record<string, string>,
+): Promise<void> {
+  const control = appKv(env);
+  if (control?.put) await control.put(key, JSON.stringify(manifest));
 }
 
 // A valid embedding is an array of exactly EMBED_DIMENSIONS finite numbers.
@@ -479,10 +518,14 @@ export async function runEmbeddingSync(
   const next: Record<string, string> = {};
   const pending: Array<{ id: string; doc: EmbeddableDoc; hash: string }> = [];
   const currentIds = new Set<string>();
+  // The exact text the model embeds, task prefix included, so the content
+  // hash moves whenever what the model sees does.
+  const documentText = (doc: EmbeddableDoc) =>
+    embeddingTaskText(identity.embedding.model, "document", embeddingText(doc));
   for (const doc of docs) {
     if (!doc?.id) continue;
     const id = vectorId(doc.id);
-    const hash = contentHash(embeddingText(doc));
+    const hash = contentHash(documentText(doc));
     currentIds.add(id);
     if (previous[id] === hash) {
       // Already embedded under this exact content — carry the hash forward so it
@@ -512,12 +555,12 @@ export async function runEmbeddingSync(
     const response = await (
       native
         ? native.embed(
-            batch.map((entry) => embeddingText(entry.doc)),
+            batch.map((entry) => documentText(entry.doc)),
             deps.signal,
           )
         : env.AI.run(
             EMBED_MODEL,
-            { text: batch.map((entry) => embeddingText(entry.doc)) },
+            { text: batch.map((entry) => documentText(entry.doc)) },
             // Gatewayed too, though this lane's hit rate is near zero -- a daily sync
             // re-embeds only documents whose content hash CHANGED. It is here for the
             // per-model cost analytics, which is the half of metagraphed-infra#362's
@@ -580,6 +623,12 @@ export async function runEmbeddingSync(
     );
     for (const { entry } of valid) next[entry.id] = entry.hash;
     embedded += valid.length;
+    // A checkpoint after every stored batch. A first fill embeds the whole
+    // registry, and a run cut short (its deadline, a model outage) would
+    // otherwise record nothing and start over next time. Ids not reached yet
+    // keep their previous hashes, so they are still re-embedded, and ids
+    // removed from the registry stay listed until their delete below runs.
+    await writeManifest(env, manifestKey, { ...previous, ...next });
   }
   const indexStore = selectedSemanticIndex(env) ?? env.VECTORIZE;
   if (removed.length && typeof indexStore.deleteByIds === "function") {
@@ -598,10 +647,7 @@ export async function runEmbeddingSync(
       await indexStore.deleteByIds(ids);
     }
   }
-  const control = appKv(env);
-  if (control?.put) {
-    await control.put(manifestKey, JSON.stringify(next));
-  }
+  await writeManifest(env, manifestKey, next);
   return {
     ok: true,
     total: docs.length,
@@ -641,10 +687,15 @@ async function embedQuery(
   // THE ONE THAT REPEATS. Two users searching the same phrase used to pay for
   // two identical model calls, and a hot query paid on every hit.
   const gateway = native ? null : aiGatewayOptions(env);
+  const input = embeddingTaskText(identity.embedding.model, "query", text);
   const response = await (
     native
-      ? native.embed([text], telemetry.executionCtx?.signal)
-      : env.AI.run(EMBED_MODEL, { text: [text] }, ...(gateway ? [gateway] : []))
+      ? native.embed([input], telemetry.executionCtx?.signal)
+      : env.AI.run(
+          EMBED_MODEL,
+          { text: [input] },
+          ...(gateway ? [gateway] : []),
+        )
   ).catch(async (error: unknown) => {
     await finishAiCapture(record(true, error), telemetry.executionCtx);
     throw error;
