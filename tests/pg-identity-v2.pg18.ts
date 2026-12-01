@@ -1,15 +1,39 @@
 // The identity-v2 labelling schema (#13166) against the real engine:
 // migration 0052's storage_version columns on app.account_identity and
 // app.account_identity_history, proving the column spelling and the CHECK
-// constraint the unit tests fake. The writer -- the engine's labelled
-// SubtensorModule.IdentitiesV2 decode -- lands with the engine, so the
-// label's one invariant today is that an unlabelled row stays NULL and a
-// non-positive label cannot be stored at all.
+// constraint the unit tests fake -- and the identity routes' reads of the
+// state schema (ADR 0029 phase 5, migration 0076), where the label is
+// IdentitiesV2's own: state.identities' current rows under the `identities`
+// observation and the identity events the chain core holds, through
+// createPgAccountIdentityStateStore on a disposable database holding the
+// shared relation state fixture.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { Client } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import {
+  openRelationStateDatabase,
+  type RelationStateDatabase,
+} from "./helpers/pg18-relation-state.ts";
+import {
+  ALICE,
+  assertIdentityReads,
+  BASE,
+  BOB,
+  blockMs,
+  IDENTITY_SECOND,
+  keyHex,
+} from "./helpers/relation-state-fixture.ts";
+import { createPgAccountIdentityStateStore } from "../src/pg-account-identity.ts";
+import {
+  loadAccountIdentityHistoryState,
+  loadAccountIdentityState,
+} from "../src/account-identity-state.ts";
+import {
+  AccountIdentityArtifactSchema,
+  AccountIdentityHistoryArtifactSchema,
+} from "../schemas-src/routes/account-identity.ts";
 
 const url = pg18FixtureUrl();
 const control = new Client({
@@ -110,3 +134,80 @@ describe("pg identity v2 labelling schema", { concurrency: false }, () => {
     }
   });
 });
+
+describe(
+  "pg account identity from the state schema",
+  { concurrency: false },
+  () => {
+    let fixture: RelationStateDatabase;
+    let env: { ACCOUNT_IDENTITY_STATE_STORE: unknown };
+    before(async () => {
+      fixture = await openRelationStateDatabase();
+      env = {
+        ACCOUNT_IDENTITY_STATE_STORE: createPgAccountIdentityStateStore({
+          state: fixture.state,
+          views: fixture.views,
+        }),
+      };
+    });
+    after(async () => {
+      await fixture.close();
+    });
+
+    it("reads the current identity, every current identity and the changes", async () => {
+      await assertIdentityReads(
+        createPgAccountIdentityStateStore({
+          state: fixture.state,
+          views: fixture.views,
+        }),
+      );
+    });
+
+    it("serves the routes' artifacts labelled IdentitiesV2", async () => {
+      const current = await loadAccountIdentityState(env, ALICE);
+      assert.equal(current?.status, "served");
+      const alice = AccountIdentityArtifactSchema.parse(
+        current?.status === "served" ? current.data : null,
+      );
+      assert.equal(alice.has_identity, true);
+      assert.equal(alice.name, IDENTITY_SECOND.name);
+      assert.equal(alice.storage_version, 2);
+      const bob = await loadAccountIdentityState(env, BOB);
+      assert.equal(
+        bob?.status === "served" ? bob.data.has_identity : bob,
+        false,
+      );
+      const history = await loadAccountIdentityHistoryState(env, ALICE, {
+        limit: 1,
+      });
+      const page = AccountIdentityHistoryArtifactSchema.parse(
+        history?.status === "served" ? history.data : null,
+      );
+      assert.equal(page.next_cursor, `${BASE + 3}.2`);
+      assert.equal(
+        page.entries[0]?.observed_at,
+        new Date(Number(blockMs(BASE + 3))).toISOString(),
+      );
+      assert.equal(page.entries[0]?.storage_version, 2);
+    });
+
+    it("refuses identity ranges no IdentitiesV2 read can produce", async () => {
+      for (const [sql, pattern] of [
+        // a field past IdentitiesV2's bound
+        [
+          "INSERT INTO state.identities (coldkey, valid_from, name, url, github_repo, image, discord, description, additional) " +
+            `VALUES (decode('${keyHex(5)}', 'hex'), 1, repeat('a', 1025), '', '', '', '', '', '')`,
+          /check constraint/,
+        ],
+        // a second current identity for one coldkey
+        [
+          "INSERT INTO state.identities (coldkey, valid_from, name, url, github_repo, image, discord, description, additional) " +
+            `VALUES (decode('${keyHex(1)}', 'hex'), 30, '', '', '', '', '', '', '')`,
+          /duplicate key/,
+        ],
+      ] as const) {
+        await assert.rejects(fixture.control.query(sql), pattern, sql);
+      }
+    });
+  },
+);

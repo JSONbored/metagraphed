@@ -1,45 +1,99 @@
-// PostgreSQL implementation of the subnet-limit-orders store (#13165): one
-// bounded read of app.limit_orders (migration 0050), the order book the
-// engine's LimitOrders.Orders / LimitOrders.ApprovedOrders decode fills.
-// Amounts and prices are decimal text in their columns already; captured_at
-// crosses as text because it is a bigint epoch-ms column and the driver
-// would otherwise hand back a BigInt the JSON builders cannot serialize.
-import type { PgStoreRuntime } from "./pg-store-runtime.ts";
+// PostgreSQL implementation of the subnet-limit-orders store (#13165): a
+// subnet's limit orders from the LimitOrders events the chain core holds
+// (ADR 0029 phase 5, migration 0076), read through relation_event_rows.
+// Handed the read-only `state_views` source, whose search_path is the schema.
+//
+// AN ORDER IS ON A SUBNET THROUGH ITS EXECUTION. OrderExecuted is the one
+// order event that names a subnet, so the subnet's orders are the ones
+// executed on it; an order that was only approved or cancelled names no
+// subnet and is not placed on one. Each order is served as its newest event
+// says it is: its owner the account that event names (or the executing
+// signer, for an event that names none), its kind the OrderType variant its
+// newest execution carried and its amount that execution's amount_in.
+// Status is stated only where an event states it -- 'Cancelled' when the
+// order's newest event is its OrderCancelled -- and is null otherwise: no
+// event says Fulfilled or PartiallyFilled, so neither is ever invented.
+// Price is null, since no event carries the order's limit price.
+//
+// Bounded twice: the subnet's most recently executed orders, at most the cap,
+// are the candidates, and each candidate's newest event is one index walk
+// (relation_events_item_hash).
 import type { SubnetLimitOrdersStore } from "./subnet-limit-orders-store.ts";
+import { ss58FromKeyHex } from "./state-account-keys.ts";
+
+interface Query {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
 
 /** The hard row bound: a subnet's order book is per-order, so one read is
  * capped the same way the dividend surfaces cap their hotkey scans. */
 export const SUBNET_LIMIT_ORDERS_ROW_CAP = 1024;
 
-/** The row the SELECT below produces, named so the read is drift-covered. */
+/** The only network the state schema's relations are derived for. */
+const NETWORK = "finney";
+
+/** The row the SELECT below produces: the owner's key as hex. */
 type SubnetLimitOrderRow = {
   order_id: string;
-  owner: string;
-  kind: string;
+  owner: string | null;
+  kind: string | null;
   amount: string | null;
-  price: string | null;
   status: string | null;
-  /** bigint epoch-ms, crossed as text -- see the module header. */
-  captured_at: string;
+  /** The newest event's block time, epoch-ms as text. */
+  captured_at: string | null;
 };
 
-export function createPgSubnetLimitOrdersStore(
-  runtime: Pick<PgStoreRuntime, "read">,
-): SubnetLimitOrdersStore {
+const LIMIT_ORDERS_SQL =
+  "WITH executed AS (" +
+  "SELECT DISTINCT ON (item_hash) item_hash, block_number, event_index, account, amount, " +
+  "args -> 'order_type' AS order_type " +
+  "FROM relation_event_rows " +
+  "WHERE network_id = ? AND family = 'limit_order' AND netuid = ? AND item_hash IS NOT NULL " +
+  "AND pallet = 'LimitOrders' AND method = 'OrderExecuted' " +
+  "ORDER BY item_hash, block_number DESC, event_index DESC" +
+  "), recent AS (" +
+  "SELECT * FROM executed ORDER BY block_number DESC, event_index DESC " +
+  `LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}` +
+  ") " +
+  "SELECT '0x' || encode(e.item_hash, 'hex') AS order_id, " +
+  "encode(COALESCE(n.account, e.account), 'hex') AS owner, " +
+  "CASE WHEN jsonb_typeof(e.order_type) = 'object' THEN e.order_type ->> 'name' END AS kind, " +
+  "e.amount::text AS amount, " +
+  "CASE WHEN n.method = 'OrderCancelled' THEN 'Cancelled' END AS status, " +
+  "(extract(epoch FROM n.produced_at) * 1000)::bigint::text AS captured_at " +
+  "FROM recent e CROSS JOIN LATERAL (" +
+  "SELECT r.method, r.account, r.produced_at, r.block_number, r.event_index " +
+  "FROM relation_event_rows r " +
+  "WHERE r.item_hash = e.item_hash AND r.network_id = ? AND r.family = 'limit_order' " +
+  "ORDER BY r.block_number DESC, r.event_index DESC LIMIT 1" +
+  ") n " +
+  "ORDER BY n.block_number DESC, e.item_hash";
+
+export function createPgSubnetLimitOrdersStore(database: {
+  read: Query;
+}): SubnetLimitOrdersStore {
   return {
     async rows(netuid: number) {
       // Same identity bound the routes enforce (a netuid is a u16); a store
       // must not widen it into a scan nothing can have asked for.
       if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
         throw new TypeError("Invalid native subnet limit orders identity");
-      return await runtime.read.query<SubnetLimitOrderRow>(
-        "SELECT order_id, owner, kind, amount, price, status, " +
-          "captured_at::text AS captured_at " +
-          "FROM app.limit_orders WHERE netuid=$1::bigint " +
-          "ORDER BY captured_at DESC, order_id " +
-          `LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}`,
-        [netuid],
+      const rows = await database.read.query<SubnetLimitOrderRow>(
+        LIMIT_ORDERS_SQL,
+        [NETWORK, netuid, NETWORK],
       );
+      return rows.map((row) => ({
+        order_id: row.order_id,
+        owner: ss58FromKeyHex(row.owner),
+        kind: row.kind,
+        amount: row.amount,
+        price: null,
+        status: row.status,
+        captured_at: row.captured_at,
+      }));
     },
   };
 }

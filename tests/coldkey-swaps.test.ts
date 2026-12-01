@@ -1,8 +1,9 @@
 // The coldkey-swap v2 serving family (#13166): the pure builders, the native
 // store seam, the PostgreSQL store module, and the REST handlers. The GraphQL
 // and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgColdkeySwapsStore is proven by tests/pg-coldkey-swaps.pg18.ts.
+// tests/mcp-neuron-hotkey-lookup.test.ts; createPgColdkeySwapsStore's reads
+// of the state schema run on PostgreSQL in tests/relation-state-stores.test.ts
+// (PGlite) and tests/pg-coldkey-swaps.pg18.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -14,6 +15,7 @@ import {
 } from "../src/coldkey-swaps.ts";
 import { selectedColdkeySwapsStore } from "../src/coldkey-swaps-store.ts";
 import { createPgColdkeySwapsStore } from "../src/pg-coldkey-swaps.ts";
+import { decodeSs58 } from "../src/ss58.ts";
 import {
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
@@ -343,51 +345,123 @@ describe("selectedColdkeySwapsStore / the loaders", () => {
 });
 
 describe("createPgColdkeySwapsStore", () => {
-  function fixture(rows: Row[] = [announcementRow()]) {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgColdkeySwapsStore({
+  // The state tables cross keys as hex; the store renders them as addresses
+  // and joins in the announcement block from the views source.
+  const hex = (address: string) =>
+    Buffer.from(decodeSs58(address)!.publicKey).toString("hex");
+  function stateRow(overrides: Row = {}): Row {
+    return {
+      coldkey: hex(COLDKEY),
+      new_coldkey: hex(OTHER),
+      announcement_hash: HASH,
+      execute_at: "5036000",
+      disputed: false,
+      disputed_at: null,
+      policy_snapshot: true,
+      captured_at: String(CAPTURED_MS),
+      ...overrides,
+    };
+  }
+  function fixture(
+    rows: Row[] = [stateRow()],
+    announced: Row[] = [{ coldkey: hex(COLDKEY), announced_at: "5000000" }],
+  ) {
+    const calls: { source: string; sql: string; params?: unknown[] }[] = [];
+    const source = (name: string, answer: Row[]) => ({
       read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return rows as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
+        async query<T>(sql: string, params?: unknown[]) {
+          calls.push({ source: name, sql, params });
+          return answer as T[];
         },
       },
+    });
+    const store = createPgColdkeySwapsStore({
+      state: source("state", rows),
+      views: source("views", announced),
     });
     return { calls, store };
   }
 
-  test("lists pending announcements soonest-executable first, capped", async () => {
+  test("lists pending announcements soonest-executable first, capped, addresses rendered", async () => {
     const { calls, store } = fixture();
-    assert.deepEqual(await store.pending(), [announcementRow()]);
-    assert.match(calls[0].sql, /FROM app\.coldkey_swap_announcements/);
-    assert.match(calls[0].sql, /ORDER BY execute_at NULLS LAST, coldkey/);
-    assert.match(calls[0].sql, /LIMIT 1024/);
+    assert.deepEqual(await store.pending(), [
+      {
+        coldkey: COLDKEY,
+        new_coldkey: OTHER,
+        announcement_hash: HASH,
+        announced_at: "5000000",
+        execute_at: "5036000",
+        disputed: false,
+        disputed_at: null,
+        policy_snapshot: true,
+        status: null,
+        captured_at: String(CAPTURED_MS),
+      },
+    ]);
+    assert.equal(calls[0]!.source, "state");
+    assert.match(calls[0]!.sql, /FROM coldkey_swap_announcements a/);
+    assert.match(calls[0]!.sql, /o\.family = 'coldkey_swaps'/);
+    assert.match(calls[0]!.sql, /WHERE a\.valid_to IS NULL/);
+    assert.match(
+      calls[0]!.sql,
+      /ORDER BY a\.execute_at NULLS LAST, a\.coldkey/,
+    );
+    assert.match(calls[0]!.sql, /LIMIT 1024/);
+    // The announcement block is the newest ColdkeySwapAnnounced, read once
+    // for the page from the views source.
+    assert.equal(calls[1]!.source, "views");
+    assert.match(calls[1]!.sql, /FROM relation_event_rows/);
+    assert.match(calls[1]!.sql, /'ColdkeySwapAnnounced'/);
+    assert.deepEqual(calls[1]!.params, [
+      "finney",
+      JSON.stringify([hex(COLDKEY)]),
+    ]);
   });
 
-  test("reads one account's announcement by its coldkey", async () => {
+  test("an empty page asks the views nothing", async () => {
+    const { calls, store } = fixture([]);
+    assert.deepEqual(await store.pending(), []);
+    assert.equal(calls.length, 1);
+  });
+
+  test("reads one account's announcement by its key", async () => {
     const { calls, store } = fixture();
     await store.announcement(COLDKEY);
-    assert.match(calls[0].sql, /WHERE coldkey=\$1/);
-    assert.deepEqual(calls[0].params, [COLDKEY]);
+    assert.match(calls[0]!.sql, /AND a\.coldkey = decode\(\?, 'hex'\)/);
+    assert.deepEqual(calls[0]!.params, [hex(COLDKEY)]);
   });
 
-  test("reads the newest policy capture only", async () => {
+  test("reads the current policy only", async () => {
     const { calls, store } = fixture([policyRow()]);
     assert.deepEqual(await store.policy(), [policyRow()]);
-    assert.match(calls[0].sql, /FROM app\.coldkey_swap_policy/);
-    assert.match(calls[0].sql, /ORDER BY captured_at DESC LIMIT 1/);
+    assert.match(calls[0]!.sql, /FROM coldkey_swap_policy p/);
+    assert.match(calls[0]!.sql, /WHERE p\.valid_to IS NULL/);
   });
 
   test("reads one key's lineage across both planes, capped", async () => {
-    const { calls, store } = fixture([]);
-    assert.deepEqual(await store.lineage(COLDKEY), []);
-    assert.match(calls[0].sql, /FROM app\.key_successors/);
-    assert.match(calls[0].sql, /ORDER BY kind, netuid NULLS FIRST/);
-    assert.match(calls[0].sql, /LIMIT 256/);
-    assert.deepEqual(calls[0].params, [COLDKEY]);
+    const { calls, store } = fixture([
+      {
+        kind: "coldkey",
+        netuid: null,
+        successor: hex(OTHER),
+        root: null,
+        captured_at: String(CAPTURED_MS),
+      },
+    ]);
+    assert.deepEqual(await store.lineage(COLDKEY), [
+      {
+        kind: "coldkey",
+        netuid: null,
+        successor: OTHER,
+        root: null,
+        captured_at: String(CAPTURED_MS),
+      },
+    ]);
+    assert.match(calls[0]!.sql, /FROM coldkey_successors c/);
+    assert.match(calls[0]!.sql, /FROM hotkey_successors h/);
+    assert.match(calls[0]!.sql, /ORDER BY kind, netuid NULLS FIRST/);
+    assert.match(calls[0]!.sql, /LIMIT 256/);
+    assert.deepEqual(calls[0]!.params, [hex(COLDKEY), hex(COLDKEY)]);
   });
 
   test("refuses identities no account can have, before any query", async () => {

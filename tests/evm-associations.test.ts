@@ -1,8 +1,8 @@
 // The evm-associations serving family (#13165): the pure builder, the native
 // store seam, and the PostgreSQL store module behind the /evm/address/{h160}
 // storage-first path (tests/address-mapping.test.ts exercises the composed
-// loader; the real PostgreSQL schema is proven by
-// tests/pg-evm-associations.pg18.ts).
+// loader; the store's reads of the state schema run on PostgreSQL in
+// tests/relation-state-stores.test.ts and tests/pg-evm-associations.pg18.ts).
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -15,6 +15,7 @@ import {
   createPgEvmAssociationsStore,
   EVM_ASSOCIATIONS_ROW_CAP,
 } from "../src/pg-evm-associations.ts";
+import { decodeSs58 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 
 const CAPTURED_MS = 1_763_000_000_000;
@@ -40,6 +41,7 @@ describe("buildEvmAssociations", () => {
         // not a measured never-associated key.
         association_count: null,
         associations: [],
+        current: null,
       });
     }
   });
@@ -82,6 +84,26 @@ describe("buildEvmAssociations", () => {
       captured_at: null,
     });
     assert.equal((built.associations[1] as Row).captured_at, null);
+  });
+});
+
+describe("buildEvmAssociations current", () => {
+  test("is the newest row the chain still holds, never a lost one", () => {
+    const built = buildEvmAssociations([
+      associationRow({ uid: 1, current: false }),
+      associationRow({ uid: 2, ss58: null, current: true }),
+      associationRow({ uid: 3, current: true }),
+    ]);
+    assert.equal(built.association_count, 3);
+    // Served rows never carry the flag.
+    assert.ok(built.associations.every((row) => !("current" in row)));
+    assert.equal((built.current as Row).uid, 2);
+    assert.equal(
+      buildEvmAssociations([associationRow({ current: false })]).current,
+      null,
+    );
+    // A row that does not say it is held is not held.
+    assert.equal(buildEvmAssociations([associationRow()]).current, null);
   });
 });
 
@@ -149,33 +171,67 @@ describe("selectedEvmAssociationsStore / loadEvmAssociations", () => {
 });
 
 describe("createPgEvmAssociationsStore", () => {
+  const HOTKEY = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
+  const HOTKEY_HEX = Buffer.from(decodeSs58(HOTKEY)!.publicKey).toString("hex");
   function fixture() {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
+    const calls: { sql: string; params?: unknown[] }[] = [];
     const store = createPgEvmAssociationsStore({
       read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
+        async query<T>(sql: string, params?: unknown[]) {
           calls.push({ sql, params });
-          return [associationRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
+          return [
+            {
+              hotkey: HOTKEY_HEX,
+              netuid: 64,
+              uid: 7,
+              associated_at: "9000000",
+              captured_at: String(CAPTURED_MS),
+              current: true,
+            },
+            {
+              hotkey: null,
+              netuid: 64,
+              uid: 8,
+              associated_at: "9000001",
+              captured_at: null,
+              current: false,
+            },
+          ] as T[];
         },
       },
     });
     return { calls, store };
   }
 
-  test("reads one key's associations newest-first, capped", async () => {
+  test("reads one key's ranges newest-first, capped, the hotkey rendered", async () => {
     const { calls, store } = fixture();
-    assert.deepEqual(await store.byH160(H160), [associationRow()]);
+    assert.deepEqual(await store.byH160(H160), [
+      {
+        ss58: HOTKEY,
+        netuid: 64,
+        uid: 7,
+        associated_at: "9000000",
+        captured_at: String(CAPTURED_MS),
+        current: true,
+      },
+      {
+        ss58: null,
+        netuid: 64,
+        uid: 8,
+        associated_at: "9000001",
+        captured_at: null,
+        current: false,
+      },
+    ]);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.evm_associations/);
-    assert.match(calls[0].sql, /ORDER BY captured_at DESC, netuid, uid/);
+    assert.match(calls[0]!.sql, /FROM evm_association_rows/);
+    assert.match(calls[0]!.sql, /valid_to IS NULL AS current/);
+    assert.match(calls[0]!.sql, /ORDER BY valid_from DESC, netuid, uid/);
     assert.match(
-      calls[0].sql,
+      calls[0]!.sql,
       new RegExp(`LIMIT ${EVM_ASSOCIATIONS_ROW_CAP}$`),
     );
-    assert.deepEqual(calls[0].params, [H160]);
+    assert.deepEqual(calls[0]!.params, [H160.slice(2)]);
   });
 
   test("refuses an identity no EVM key can have, before any query", async () => {

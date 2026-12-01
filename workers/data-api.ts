@@ -248,6 +248,11 @@ import {
   identityHash,
   buildAccountIdentityHistory,
 } from "../src/account-identity-history.ts";
+import {
+  loadAccountIdentityHistoryState,
+  loadAccountIdentityState,
+  selectedAccountIdentityStateStore,
+} from "../src/account-identity-state.ts";
 import { identityHash as subnetIdentityHash } from "../src/subnet-identity-history.ts";
 
 // metagraphed#6769: a caught write/query failure (logged via console.error,
@@ -9560,7 +9565,9 @@ function matchHyperparamsIdentityStoreRoute(
 
   // GET /api/v1/accounts/:ss58/identity -- latest-only single-row lookup;
   // an absent row in a populated table is has_identity:false, the common
-  // case, exactly as the Postgres route serves it.
+  // case, exactly as the Postgres route serves it. Where the state schema's
+  // identity store is bound, readNativeAccountIdentity answers both identity
+  // routes before this relational tier is reached.
   const acctIdentity = url.pathname.match(
     /^\/api\/v1\/accounts\/([^/]+)\/identity$/,
   );
@@ -10025,6 +10032,47 @@ async function readNativeNeuronView(
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
     return json({ error: "data query failed" }, 502);
   }
+}
+
+/**
+ * An account's identity and identity history from the state schema (ADR 0029
+ * phase 5), read before the relational tiers: the current IdentitiesV2 row
+ * and the identity events the chain core holds (src/account-identity-
+ * state.ts). Null when no state store is bound, which leaves the route to
+ * the relational tier below. Nothing read yet is the store tier's cold
+ * decline; a failed read is the same opaque 502 every store read answers.
+ */
+async function readNativeAccountIdentity(
+  url: URL,
+  env: DataApiEnv,
+): Promise<Response | null> {
+  const current = url.pathname.match(
+    /^\/api\/v1\/accounts\/([^/]+)\/identity$/,
+  );
+  const history = url.pathname.match(
+    /^\/api\/v1\/accounts\/([^/]+)\/identity-history$/,
+  );
+  if ((!current && !history) || !selectedAccountIdentityStateStore(env))
+    return null;
+  let answer;
+  try {
+    const ss58 = decodeURIComponent((current ?? history)![1]!);
+    answer = current
+      ? await loadAccountIdentityState(env, ss58)
+      : await loadAccountIdentityHistoryState(env, ss58, {
+          limit: url.searchParams.get("limit"),
+          offset: url.searchParams.get("offset"),
+          cursor: url.searchParams.get("cursor"),
+        });
+  } catch (error) {
+    answer = { status: "failed" as const, error };
+  }
+  if (answer === null) return null;
+  if (answer.status === "served") return json(answer.data);
+  if (answer.status === "cold") return storeTierCold();
+  console.error("data-api account identity query failed:", answer.error);
+  await captureDataApiError(answer.error, maskRouteParams(url.pathname), env);
+  return json({ error: "data query failed" }, 502);
 }
 
 /**
@@ -10800,6 +10848,8 @@ async function dispatchDataApiRequest(
     if (nativeMetrics) return nativeMetrics;
     const nativeView = await readNativeNeuronView(url, env);
     if (nativeView) return nativeView;
+    const nativeIdentity = await readNativeAccountIdentity(url, env);
+    if (nativeIdentity) return nativeIdentity;
     const neuronsStoreHandler = matchNeuronsStoreRoute(url);
     if (neuronsStoreHandler) {
       const store = routeRunner(env, ctx, NEURON_ROUTE_TABLES);

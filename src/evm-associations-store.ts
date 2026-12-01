@@ -7,7 +7,9 @@
 // error worth throwing on, not degrading over.
 
 export interface EvmAssociationsStore {
-  /** One H160's association rows, newest capture first, store-capped. */
+  /** One H160's association rows, newest capture first, store-capped. Each
+   * row carries `current`: whether the chain still holds the association
+   * (the newest read saw it), as opposed to one the key held and lost. */
   byH160(h160: string): Promise<Record<string, unknown>[]>;
 }
 

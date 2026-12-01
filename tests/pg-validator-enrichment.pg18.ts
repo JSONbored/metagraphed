@@ -15,6 +15,16 @@ import worker, {
 } from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import {
+  openRelationStateDatabase,
+  type RelationStateDatabase,
+} from "./helpers/pg18-relation-state.ts";
+import {
+  ALICE,
+  IDENTITY_SECOND,
+  OBSERVED_MS,
+} from "./helpers/relation-state-fixture.ts";
+import { createPgAccountIdentityStateStore } from "../src/pg-account-identity.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -65,7 +75,25 @@ const tables =
 const view = createPgNeuronViewStore(runtime, codec);
 const live = createPgNeuronLiveStore(runtime, codec);
 const summary = createPgNeuronSummaryStore(runtime, codec);
-const enrichment = createPgValidatorEnrichmentStore(runtime);
+// The coldkey identities come from the state schema (ADR 0029 phase 5): the
+// relation state fixture's database holds ALICE's current IdentitiesV2 row,
+// and the D1 side is seeded with the same identity, so the joins agree.
+let identityState: RelationStateDatabase;
+let enrichment: ReturnType<typeof createPgValidatorEnrichmentStore>;
+const COLDKEY = ALICE;
+const IDENTITY_VALUES = [
+  `'${COLDKEY}'`,
+  ...[
+    IDENTITY_SECOND.name,
+    IDENTITY_SECOND.url,
+    IDENTITY_SECOND.github_repo,
+    IDENTITY_SECOND.image,
+    IDENTITY_SECOND.discord,
+    IDENTITY_SECOND.description,
+    IDENTITY_SECOND.additional,
+  ].map((value) => `'${value}'`),
+  OBSERVED_MS,
+].join(",");
 function nativeEnv(extra = {}) {
   return {
     ...dataApiEnv(),
@@ -132,11 +160,11 @@ async function insert(
     const hotkey = `key-${uid}`;
     await db
       .prepare("INSERT INTO neurons_members VALUES(?,?,?,?,?)")
-      .bind(netuid, uid, hotkey, "cold", shard)
+      .bind(netuid, uid, hotkey, COLDKEY, shard)
       .run();
     await control.query(
-      "INSERT INTO app.neurons_members VALUES($1,$2,$3,'cold',$4)",
-      [netuid, uid, hotkey, shard],
+      "INSERT INTO app.neurons_members VALUES($1,$2,$3,$4,$5)",
+      [netuid, uid, hotkey, COLDKEY, shard],
     );
   }
 }
@@ -168,7 +196,7 @@ async function seed() {
       `INSERT INTO ${prefix}subnet_hyperparams(netuid,tempo,captured_at) VALUES(7,360,${stamp}),(0,100,${stamp})`,
     );
     await query(
-      `INSERT INTO ${prefix}account_identity(account,name,captured_at) VALUES('cold','Example',${stamp})`,
+      `INSERT INTO ${prefix}account_identity(account,name,url,github,image,discord,description,additional,captured_at) VALUES(${IDENTITY_VALUES})`,
     );
     await query(
       `INSERT INTO ${prefix}validator_nominator_counts(hotkey,nominator_count,captured_at) VALUES('key-1',3,${stamp})`,
@@ -200,6 +228,14 @@ describe(
   { concurrency: false },
   () => {
     before(async () => {
+      identityState = await openRelationStateDatabase();
+      enrichment = createPgValidatorEnrichmentStore(
+        runtime,
+        createPgAccountIdentityStateStore({
+          state: identityState.state,
+          views: identityState.views,
+        }),
+      );
       mock.timers.enable({ apis: ["Date"], now: stamp });
       await control.connect();
       assert.equal(
@@ -270,6 +306,7 @@ describe(
     });
     after(async () => {
       mock.timers.reset();
+      await identityState.close();
       await source.dispose();
       codec.close();
       binary.close();

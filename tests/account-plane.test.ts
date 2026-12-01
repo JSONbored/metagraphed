@@ -2,8 +2,10 @@
 // stored child-key detail -- the pure builders, the native store seams, the
 // PostgreSQL store modules, and the REST handlers. The GraphQL and MCP
 // mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// the three stores is proven by tests/pg-account-plane.pg18.ts.
+// tests/mcp-neuron-hotkey-lookup.test.ts; the proxies and multisigs stores'
+// reads of the state schema run on PostgreSQL in
+// tests/relation-state-stores.test.ts (PGlite) and, with the child-key
+// store's, in tests/pg-account-plane.pg18.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -31,6 +33,8 @@ import {
   handleAccountMultisigs,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
+import { multisigAccount } from "../src/account-relations.ts";
+import { decodeSs58, encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 
 const CAPTURED_MS = 1_763_000_000_000;
@@ -419,31 +423,77 @@ describe("the PostgreSQL store modules", () => {
     return { calls, read };
   }
 
-  test("proxies: reads one delegator's rows in vector order", async () => {
-    const { calls, read } = fixture([proxyRow()]);
+  // The state schema crosses keys as hex; the stores render addresses.
+  const key = (address: string) => decodeSs58(address)!.publicKey;
+  const hex = (address: string) => Buffer.from(key(address)).toString("hex");
+
+  test("proxies: reads one delegator's current rows in vector order", async () => {
+    const { calls, read } = fixture([
+      proxyRow({ delegate: hex(OTHER), captured_at: String(CAPTURED_MS) }),
+    ]);
     const store = createPgAccountProxiesStore({ read });
-    assert.deepEqual(await store.rows(SS58), [proxyRow()]);
-    assert.match(calls[0].sql, /FROM app\.proxies WHERE delegator=\$1/);
-    assert.match(calls[0].sql, /ORDER BY delegate, proxy_type, delay/);
-    assert.deepEqual(calls[0].params, [SS58]);
+    assert.deepEqual(await store.rows(SS58), [
+      proxyRow({ captured_at: String(CAPTURED_MS) }),
+    ]);
+    assert.match(calls[0].sql, /FROM proxies p JOIN observations o/);
+    assert.match(calls[0].sql, /o\.family = 'proxies'/);
+    assert.match(
+      calls[0].sql,
+      /WHERE p\.delegator = decode\(\?, 'hex'\) AND p\.valid_to IS NULL/,
+    );
+    assert.match(calls[0].sql, /ORDER BY p\.delegate, p\.proxy_type, p\.delay/);
+    assert.deepEqual(calls[0].params, [hex(SS58)]);
     await assert.rejects(
       store.rows("nope"),
       /Invalid native account proxies identity/,
     );
   });
 
-  test("multisigs: probes membership with a JSON-text bind, never a raw array", async () => {
-    const { calls, read } = fixture([multisigRow()]);
+  test("multisigs: the composition each multisig's hash proves, probed with a JSON-text bind", async () => {
+    const multisig = multisigAccount([key(SS58), key(OTHER)], 2);
+    const multisigHex = Buffer.from(multisig).toString("hex");
+    const { calls, read } = fixture([
+      {
+        multisig: multisigHex,
+        approving: hex(SS58),
+        candidates: [{ threshold: 2, other_signatories: [hex(OTHER)] }],
+        newest_ms: String(CAPTURED_MS),
+      },
+      // A decoy composition beside it in another approver's extrinsic.
+      {
+        multisig: multisigHex,
+        approving: hex(OTHER),
+        candidates: [{ threshold: 3, other_signatories: [hex(SS58)] }],
+        newest_ms: String(CAPTURED_MS + 5),
+      },
+      // An account no composition hashes to is no multisig.
+      {
+        multisig: "ff".repeat(32),
+        approving: hex(OTHER),
+        candidates: [{ threshold: 2, other_signatories: [hex(SS58)] }],
+        newest_ms: String(CAPTURED_MS + 9),
+      },
+    ]);
     const store = createPgAccountMultisigsStore({ read });
-    assert.deepEqual(await store.byMember(SS58), [multisigRow()]);
-    assert.match(
-      calls[0].sql,
-      /WHERE multisig=\$1 OR signatories @> \$2::jsonb/,
-    );
-    assert.match(calls[0].sql, /LIMIT 256/);
+    assert.deepEqual(await store.byMember(SS58), [
+      {
+        multisig: encodeAccountId32(multisig),
+        threshold: "2",
+        signatories: [SS58, OTHER].sort((a, b) => (hex(a) < hex(b) ? -1 : 1)),
+        captured_at: String(CAPTURED_MS + 5),
+      },
+    ]);
+    assert.match(calls[0].sql, /FROM relation_event_rows/);
+    assert.match(calls[0].sql, /family = 'multisig'/);
+    assert.match(calls[0].sql, /\(detail -> 'multisig'\) @> \?::jsonb/);
     // The containment bind is JSON TEXT (#10179): a raw array would be
     // reinterpreted as a Postgres array literal by the driver.
-    assert.deepEqual(calls[0].params, [SS58, JSON.stringify([SS58])]);
+    assert.deepEqual(calls[0].params, [
+      "finney",
+      hex(SS58),
+      hex(SS58),
+      JSON.stringify([{ other_signatories: [hex(SS58)] }]),
+    ]);
     await assert.rejects(
       store.byMember(""),
       /Invalid native account multisigs identity/,

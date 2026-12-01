@@ -49,17 +49,27 @@ export function formatEvmAssociation(row: Row): Row | null {
   };
 }
 
-/** The association block of the /evm/address/{h160} answer. */
+/** The association block of the /evm/address/{h160} answer, and `current`:
+ * the newest association the chain still holds (a row whose `current` is
+ * true), or null when every stored row is one the key has since lost. It is
+ * never served itself; the address mapping answers from it. */
 export function buildEvmAssociations(rows: readonly Row[] | null): {
   association_count: number | null;
   associations: Row[];
+  current: Row | null;
 } {
-  const associations = (rows ?? [])
-    .map((row) => formatEvmAssociation(row))
-    .filter((row): row is Row => row !== null);
+  const associations: Row[] = [];
+  let current: Row | null = null;
+  for (const row of rows ?? []) {
+    const association = formatEvmAssociation(row);
+    if (association === null) continue;
+    associations.push(association);
+    if (current === null && row?.current === true) current = association;
+  }
   return {
     association_count: associations.length > 0 ? associations.length : null,
     associations,
+    current,
   };
 }
 

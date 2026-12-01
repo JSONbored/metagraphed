@@ -1,14 +1,25 @@
 // The coldkey-swap v2 PostgreSQL schema (#13166) against the real engine:
 // migration 0053's app.coldkey_swap_announcements / app.coldkey_swap_policy /
-// app.key_successors read through createPgColdkeySwapsStore, proving the
-// column spellings, the CHECK constraints and the bigint-to-text crossings
-// the unit tests fake.
+// app.key_successors, whose CHECK constraints still hold for their writer,
+// and the routes' reads of the state schema (ADR 0029 phase 5, migration
+// 0076) -- the current rows of state.coldkey_swap_announcements,
+// coldkey_swap_policy, coldkey_successors and hotkey_successors under the
+// `coldkey_swaps` observation, and the ColdkeySwapAnnounced relation events
+// -- through createPgColdkeySwapsStore on a disposable database holding the
+// shared relation state fixture.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { Client, Pool } from "pg";
+import { Client } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
-import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
+import {
+  openRelationStateDatabase,
+  type RelationStateDatabase,
+} from "./helpers/pg18-relation-state.ts";
+import {
+  assertColdkeySwapReads,
+  keyHex,
+} from "./helpers/relation-state-fixture.ts";
 import { createPgColdkeySwapsStore } from "../src/pg-coldkey-swaps.ts";
 
 const COLDKEY = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
@@ -21,24 +32,13 @@ const control = new Client({
   connectionTimeoutMillis: 2000,
   statement_timeout: 5000,
 });
-const runtime = createPgStoreRuntime(
-  {
-    connectionString: url.toString(),
-    maxConnections: 1,
-    connectionTimeoutMillis: 2000,
-    idleTimeoutMillis: 1000,
-    statementTimeoutMillis: 5000,
-    onIdleError() {},
-  },
-  (config) => new Pool(config),
-);
 const migration = (name: string) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
 
-describe("pg coldkey swap v2 schema and store", { concurrency: false }, () => {
+describe("pg coldkey swap v2 app schema", { concurrency: false }, () => {
   before(async () => {
     await control.connect();
     assert.equal(
@@ -78,92 +78,6 @@ describe("pg coldkey swap v2 schema and store", { concurrency: false }, () => {
   after(async () => {
     await control.query("DROP SCHEMA IF EXISTS app CASCADE");
     await control.end();
-    await runtime.close();
-  });
-
-  it("lists pending announcements soonest-executable first, bigints as text", async () => {
-    const store = createPgColdkeySwapsStore(runtime);
-    const rows = await store.pending();
-    assert.equal(rows.length, 3);
-    assert.deepEqual(rows[0], {
-      coldkey: OTHER,
-      new_coldkey: null,
-      announcement_hash: null,
-      announced_at: null,
-      execute_at: "5035000",
-      disputed: null,
-      disputed_at: null,
-      policy_snapshot: null,
-      status: null,
-      captured_at: "1763000000000",
-    });
-    assert.deepEqual(rows[1], {
-      coldkey: COLDKEY,
-      new_coldkey: OTHER,
-      announcement_hash: HASH,
-      announced_at: "5000000",
-      execute_at: "5036000",
-      disputed: false,
-      disputed_at: "5001000",
-      policy_snapshot: true,
-      status: "announced",
-      captured_at: "1763000000001",
-    });
-    // The announcement without a carried execute block sorts last, not out.
-    assert.equal(rows[2].execute_at, null);
-  });
-
-  it("reads one account's announcement and refuses a bad identity", async () => {
-    const store = createPgColdkeySwapsStore(runtime);
-    const rows = await store.announcement(COLDKEY);
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].coldkey, COLDKEY);
-    await assert.rejects(
-      store.announcement("not-an-address"),
-      /Invalid native coldkey swap identity/,
-    );
-  });
-
-  it("reads the newest policy capture only", async () => {
-    const store = createPgColdkeySwapsStore(runtime);
-    assert.deepEqual(await store.policy(), [
-      {
-        announcement_delay: "36000",
-        reannouncement_delay: "7200",
-        captured_at: "1763000000000",
-      },
-    ]);
-  });
-
-  it("reads one key's lineage across both planes and refuses a bad identity", async () => {
-    const store = createPgColdkeySwapsStore(runtime);
-    assert.deepEqual(await store.lineage(COLDKEY), [
-      {
-        kind: "coldkey",
-        netuid: null,
-        successor: OTHER,
-        root: null,
-        captured_at: "1763000000000",
-      },
-      {
-        kind: "hotkey",
-        netuid: 3,
-        successor: OTHER,
-        root: OTHER,
-        captured_at: "1763000000000",
-      },
-      {
-        kind: "hotkey",
-        netuid: 7,
-        successor: null,
-        root: OTHER,
-        captured_at: "1763000000001",
-      },
-    ]);
-    await assert.rejects(
-      store.lineage(""),
-      /Invalid native key lineage identity/,
-    );
   });
 
   it("refuses announcement rows no chain state can produce", async () => {
@@ -224,3 +138,62 @@ describe("pg coldkey swap v2 schema and store", { concurrency: false }, () => {
     }
   });
 });
+
+describe(
+  "pg coldkey swaps from the state schema",
+  { concurrency: false },
+  () => {
+    let fixture: RelationStateDatabase;
+    before(async () => {
+      fixture = await openRelationStateDatabase();
+    });
+    after(async () => {
+      await fixture.close();
+    });
+
+    it("reads the pending list, one account's card, the policy and the lineage", async () => {
+      await assertColdkeySwapReads(
+        createPgColdkeySwapsStore({
+          state: fixture.state,
+          views: fixture.views,
+        }),
+      );
+    });
+
+    it("refuses swap ranges no storage read can produce", async () => {
+      for (const [sql, pattern] of [
+        // an announcement hash that is not an H256
+        [
+          "INSERT INTO state.coldkey_swap_announcements (coldkey, valid_from, announcement_hash) " +
+            `VALUES (decode('${keyHex(5)}', 'hex'), 1, '\\x00')`,
+          /check constraint/,
+        ],
+        // a second current announcement for one coldkey
+        [
+          "INSERT INTO state.coldkey_swap_announcements (coldkey, valid_from) " +
+            `VALUES (decode('${keyHex(1)}', 'hex'), 30)`,
+          /duplicate key/,
+        ],
+        // a lineage naming neither side
+        [
+          "INSERT INTO state.coldkey_successors (coldkey, valid_from) " +
+            `VALUES (decode('${keyHex(5)}', 'hex'), 1)`,
+          /check constraint/,
+        ],
+        // a subnet past the u16
+        [
+          "INSERT INTO state.hotkey_successors (netuid, hotkey, valid_from, root) " +
+            `VALUES (65536, decode('${keyHex(5)}', 'hex'), 1, decode('${keyHex(1)}', 'hex'))`,
+          /check constraint/,
+        ],
+        // a second current policy
+        [
+          "INSERT INTO state.coldkey_swap_policy (valid_from) VALUES (30)",
+          /duplicate key/,
+        ],
+      ] as const) {
+        await assert.rejects(fixture.control.query(sql), pattern, sql);
+      }
+    });
+  },
+);

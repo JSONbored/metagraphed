@@ -22931,6 +22931,101 @@ describe("MCP account identity/position-history tools (#5225 parity)", () => {
     });
   });
 
+  // ADR 0029 phase 5: where the state schema's identity store is bound it
+  // answers both tools first, as REST reads it; the data tier is never asked.
+  describe("the state schema's identity store", () => {
+    const stateEnv = (store: Record<string, unknown>) => ({
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current: async () => null,
+        all: async () => [],
+        history: async () => null,
+        ...store,
+      },
+      METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async () => {
+          throw new Error("the data tier must not be asked");
+        },
+      },
+    });
+
+    test("get_account_identity answers from the current IdentitiesV2 row", async () => {
+      const res = await callTool(
+        "get_account_identity",
+        { ss58: SS58 },
+        {
+          env: stateEnv({
+            current: async () => ({
+              row: {
+                account: SS58,
+                name: "StateAlice",
+                url: "",
+                github: "",
+                image: "",
+                discord: "",
+                description: "",
+                additional: "",
+                captured_at: "1796000300000",
+              },
+            }),
+          }),
+        },
+      );
+      const out = res.body.result.structuredContent;
+      assert.equal(res.body.result.isError, false);
+      assert.equal(out.has_identity, true);
+      assert.equal(out.name, "StateAlice");
+      assert.equal(out.storage_version, 2);
+    });
+
+    test("nothing read yet is the no-identity shape, never the data tier", async () => {
+      const res = await callTool(
+        "get_account_identity",
+        { ss58: SS58 },
+        { env: stateEnv({}) },
+      );
+      assert.equal(res.body.result.isError, false);
+      assert.equal(res.body.result.structuredContent.has_identity, false);
+      const history = await callTool(
+        "get_account_identity_history",
+        { ss58: SS58, limit: 10 },
+        { env: stateEnv({}) },
+      );
+      assert.equal(history.body.result.structuredContent.entry_count, 0);
+      assert.equal(history.body.result.structuredContent.limit, 10);
+    });
+
+    test("get_account_identity_history answers from the identity events", async () => {
+      const res = await callTool(
+        "get_account_identity_history",
+        { ss58: SS58, limit: 1 },
+        {
+          env: stateEnv({
+            history: async () => [
+              {
+                block_number: "5000003",
+                event_index: 2,
+                observed_at: "1796000036000",
+                name: "StateAlice",
+                url: "",
+                github: "",
+                image: "",
+                discord: "",
+                description: "",
+                additional: "",
+              },
+            ],
+          }),
+        },
+      );
+      const out = res.body.result.structuredContent;
+      assert.equal(out.entry_count, 1);
+      assert.equal(out.next_cursor, "5000003.2");
+      assert.equal(out.entries[0].storage_version, 2);
+      assert.match(out.entries[0].identity_hash, /^[0-9a-f]{64}$/);
+    });
+  });
+
   test("get_account_identity_history returns an empty timeline on a cold store", async () => {
     const res = await callTool("get_account_identity_history", {
       ss58: SS58,

@@ -448,9 +448,11 @@ describe("GET /api/v1/evm/address/{h160} via the Worker", () => {
   });
 });
 
-// The #13165 storage-first path: when the engine's AssociatedEvmAddress
-// capture holds the key's owning ss58, the stored association answers and
-// provenance says so; otherwise the precompile path above is unchanged.
+// The #13165 storage-first path: when the newest association the chain
+// still holds for the key (a `current` validity range of
+// SubtensorModule.AssociatedEvmAddress) carries its owning ss58, the stored
+// association answers and provenance says so; otherwise the precompile path
+// above is unchanged.
 describe("loadAddressMapping — stored associations (#13165)", () => {
   const ASSOCIATION = {
     ss58: GOLDEN_SS58,
@@ -458,6 +460,7 @@ describe("loadAddressMapping — stored associations (#13165)", () => {
     uid: 7,
     associated_at: "9000000",
     captured_at: 1_763_000_000_000,
+    current: true,
   };
 
   test("a stored association answers ss58 with storage provenance, no RPC", async () => {
@@ -536,6 +539,49 @@ describe("loadAddressMapping — stored associations (#13165)", () => {
     } finally {
       globalThis.fetch = orig;
     }
+  });
+
+  test("an association the key has since lost never answers, though it is served", async () => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({ result: GOLDEN_ETH_CALL_RESULT }),
+    })) as unknown as typeof fetch;
+    try {
+      const env = {
+        EVM_ASSOCIATIONS_STORE: {
+          // The newest row is a range the key lost; the older held one has
+          // no hotkey: neither answers ss58.
+          byH160: async () => [
+            { ...ASSOCIATION, uid: 9, current: false },
+            { ...ASSOCIATION, ss58: null },
+          ],
+        },
+      };
+      const data = await loadAddressMapping(mockEnv(env), H160);
+      assert.equal(data.source, "precompile");
+      assert.equal(data.ss58, GOLDEN_SS58);
+      assert.equal(data.association_count, 2);
+      assert.equal((data.associations[0] as Row).ss58, GOLDEN_SS58);
+      assert.ok(!("current" in (data.associations[0] as Row)));
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
+  test("the newest held association answers even when a lost one is newer", async () => {
+    const env = {
+      EVM_ASSOCIATIONS_STORE: {
+        byH160: async () => [
+          { ...ASSOCIATION, ss58: null, uid: 9, current: false },
+          { ...ASSOCIATION, captured_at: 1_762_000_000_000 },
+        ],
+      },
+    };
+    const data = await loadAddressMapping(mockEnv(env), H160);
+    assert.equal(data.source, "storage");
+    assert.equal(data.ss58, GOLDEN_SS58);
+    assert.equal(data.queried_at, new Date(1_762_000_000_000).toISOString());
   });
 
   test("a testnet-addressed call keeps the precompile path outright", async () => {

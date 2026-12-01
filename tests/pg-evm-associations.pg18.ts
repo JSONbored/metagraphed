@@ -1,13 +1,23 @@
 // The EVM-associations PostgreSQL schema (#13165) against the real engine:
-// migration 0051's app.evm_associations, read through
-// createPgEvmAssociationsStore, proving the column spellings, the CHECK
-// constraints and the bigint-to-text crossings the unit tests fake.
+// migration 0051's app.evm_associations, whose CHECK constraints still hold
+// for its writer, and the route's read of the state schema (ADR 0029 phase
+// 5, migration 0076) -- every validity range of state.evm_associations for a
+// key, through the evm_association_rows view -- by
+// createPgEvmAssociationsStore on a disposable database holding the shared
+// relation state fixture.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { Client, Pool } from "pg";
+import { Client } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
-import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
+import {
+  openRelationStateDatabase,
+  type RelationStateDatabase,
+} from "./helpers/pg18-relation-state.ts";
+import {
+  assertEvmAssociationReads,
+  H160_HELD,
+} from "./helpers/relation-state-fixture.ts";
 import { createPgEvmAssociationsStore } from "../src/pg-evm-associations.ts";
 
 const SS58 = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
@@ -20,24 +30,13 @@ const control = new Client({
   connectionTimeoutMillis: 2000,
   statement_timeout: 5000,
 });
-const runtime = createPgStoreRuntime(
-  {
-    connectionString: url.toString(),
-    maxConnections: 1,
-    connectionTimeoutMillis: 2000,
-    idleTimeoutMillis: 1000,
-    statementTimeoutMillis: 5000,
-    onIdleError() {},
-  },
-  (config) => new Pool(config),
-);
 const migration = (name: string) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
 
-describe("pg evm-associations schema and store", { concurrency: false }, () => {
+describe("pg evm-associations app schema", { concurrency: false }, () => {
   before(async () => {
     await control.connect();
     assert.equal(
@@ -66,32 +65,6 @@ describe("pg evm-associations schema and store", { concurrency: false }, () => {
   after(async () => {
     await control.query("DROP SCHEMA IF EXISTS app CASCADE");
     await control.end();
-    await runtime.close();
-  });
-
-  it("reads one key's associations newest-first, bigints as text", async () => {
-    const store = createPgEvmAssociationsStore(runtime);
-    assert.deepEqual(await store.byH160(H160_A), [
-      {
-        ss58: null,
-        netuid: 64,
-        uid: 7,
-        associated_at: null,
-        captured_at: "1763000000001",
-      },
-      {
-        ss58: SS58,
-        netuid: 64,
-        uid: 7,
-        associated_at: "9000000",
-        captured_at: "1763000000000",
-      },
-    ]);
-    assert.deepEqual(await store.byH160(`0x${"ef".repeat(20)}`), []);
-    await assert.rejects(
-      store.byH160("not-an-address"),
-      /Invalid native evm association identity/,
-    );
   });
 
   it("refuses an association with a malformed key, identity or stamp", async () => {
@@ -124,3 +97,49 @@ describe("pg evm-associations schema and store", { concurrency: false }, () => {
     );
   });
 });
+
+describe(
+  "pg evm associations from the state schema",
+  { concurrency: false },
+  () => {
+    let fixture: RelationStateDatabase;
+    before(async () => {
+      fixture = await openRelationStateDatabase();
+    });
+    after(async () => {
+      await fixture.close();
+    });
+
+    it("reads a key's ranges newest first, with the time each was first observed", async () => {
+      await assertEvmAssociationReads(
+        createPgEvmAssociationsStore(fixture.views),
+      );
+    });
+
+    it("refuses association ranges no storage read can produce", async () => {
+      for (const [values, pattern] of [
+        // an EVM key that is not an H160
+        [`70, 7, 1, NULL, '\\x00', 1`, /check constraint/],
+        // a uid past the u16
+        [
+          `70, 65536, 1, NULL, decode('${H160_HELD.slice(2)}', 'hex'), 1`,
+          /check constraint/,
+        ],
+        // a second current association for one (netuid, uid)
+        [
+          `64, 7, 30, NULL, decode('${H160_HELD.slice(2)}', 'hex'), 1`,
+          /duplicate key/,
+        ],
+      ] as const) {
+        await assert.rejects(
+          fixture.control.query(
+            "INSERT INTO state.evm_associations (netuid, uid, valid_from, valid_to, evm_key, associated_block) " +
+              `VALUES (${values})`,
+          ),
+          pattern,
+          values,
+        );
+      }
+    });
+  },
+);

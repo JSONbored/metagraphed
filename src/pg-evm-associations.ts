@@ -1,11 +1,23 @@
 // PostgreSQL implementation of the evm-associations store (#13165): one
-// bounded read of app.evm_associations (migration 0051), the association
-// history the engine's SubtensorModule.AssociatedEvmAddress decode fills
-// (event EvmKeyAssociated). The bigint columns cross as text because the
-// driver would otherwise hand back BigInts the JSON builders cannot
-// serialize.
-import type { PgStoreRuntime } from "./pg-store-runtime.ts";
+// bounded read of an EVM key's validity ranges in state.evm_associations
+// (ADR 0029 phase 5, migration 0076), the producer's complete reads of
+// SubtensorModule.AssociatedEvmAddress, through the evm_association_rows view
+// that carries the time of the read each range was first observed at. Handed
+// the read-only `state_views` source, whose search_path is the schema.
+//
+// Every range is served, newest first: a closed range is an association the
+// key held and no longer does, which is the history an auditor asks for.
+// `current` says which ranges are still held, so the address mapping answers
+// from storage only with an association the chain holds now.
 import type { EvmAssociationsStore } from "./evm-associations-store.ts";
+import { ss58FromKeyHex } from "./state-account-keys.ts";
+
+interface Query {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
 
 /** The hard row bound: one key's association history is small (one row per
  * re-association per (netuid, uid)), so one read is capped well above any
@@ -18,18 +30,28 @@ const H160_LOWER_PATTERN = /^0x[0-9a-f]{40}$/;
 
 /** The row the SELECT below produces, named so the read is drift-covered. */
 type EvmAssociationRow = {
-  ss58: string | null;
+  hotkey: string | null;
   netuid: number;
   uid: number;
-  /** bigint block height, crossed as text -- see the module header. */
-  associated_at: string | null;
-  /** bigint epoch-ms, crossed as text -- see the module header. */
-  captured_at: string;
+  /** bigint block height, crossed as text. */
+  associated_at: string;
+  /** The epoch-ms of the read the range was first observed at, as text;
+   * null when the chain core holds no time for that block. */
+  captured_at: string | null;
+  current: boolean;
 };
 
-export function createPgEvmAssociationsStore(
-  runtime: Pick<PgStoreRuntime, "read">,
-): EvmAssociationsStore {
+const EVM_ASSOCIATIONS_SQL =
+  "SELECT encode(hotkey, 'hex') AS hotkey, netuid, uid, " +
+  "associated_block::text AS associated_at, " +
+  "(extract(epoch FROM valid_from_at) * 1000)::bigint::text AS captured_at, " +
+  "valid_to IS NULL AS current " +
+  "FROM evm_association_rows WHERE evm_key = decode(?, 'hex') " +
+  `ORDER BY valid_from DESC, netuid, uid LIMIT ${EVM_ASSOCIATIONS_ROW_CAP}`;
+
+export function createPgEvmAssociationsStore(database: {
+  read: Query;
+}): EvmAssociationsStore {
   return {
     async byH160(h160: string) {
       // Same identity bound the route enforces (a 20-byte 0x hex address,
@@ -37,15 +59,14 @@ export function createPgEvmAssociationsStore(
       // asked for.
       if (typeof h160 !== "string" || !H160_LOWER_PATTERN.test(h160))
         throw new TypeError("Invalid native evm association identity");
-      return await runtime.read.query<EvmAssociationRow>(
-        "SELECT ss58, netuid::int AS netuid, uid::int AS uid, " +
-          "associated_at::text AS associated_at, " +
-          "captured_at::text AS captured_at " +
-          "FROM app.evm_associations WHERE h160=$1 " +
-          "ORDER BY captured_at DESC, netuid, uid " +
-          `LIMIT ${EVM_ASSOCIATIONS_ROW_CAP}`,
-        [h160],
+      const rows = await database.read.query<EvmAssociationRow>(
+        EVM_ASSOCIATIONS_SQL,
+        [h160.slice(2)],
       );
+      return rows.map(({ hotkey, ...row }) => ({
+        ss58: ss58FromKeyHex(hotkey),
+        ...row,
+      }));
     },
   };
 }

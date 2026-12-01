@@ -17545,6 +17545,64 @@ describe("graphql — account_identity_history (#5709, Postgres-tier + D1-live f
     );
   });
 
+  // ADR 0029 phase 5: the state schema's identity events, where the store is
+  // bound, answer before any tier, paged as REST pages them.
+  test("the state schema's identity store answers first, paged", async () => {
+    let tierAsked = false;
+    let page: unknown;
+    const env = {
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current: async () => null,
+        all: async () => [],
+        history: async (_key: string | null, asked: unknown) => {
+          page = asked;
+          return [
+            {
+              block_number: "5000003",
+              event_index: 2,
+              observed_at: "1796000036000",
+              name: "FromState",
+              url: "",
+              github: "",
+              image: "",
+              discord: "",
+              description: "",
+              additional: "",
+            },
+          ];
+        },
+      },
+      METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async () => {
+          tierAsked = true;
+          return Response.json({});
+        },
+      },
+    };
+    const { status, body } = await gql(
+      historyQuery(`(ss58: "${SS58}", limit: 1, cursor: "5000009.4")`),
+      env as unknown as Env,
+    );
+    assert.equal(status, 200);
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(page, {
+      limit: 1,
+      offset: 0,
+      before: { block: 5000009, index: 4 },
+    });
+    const got = body.data.account_identity_history;
+    assert.equal(got.entry_count, 1);
+    assert.equal(got.next_cursor, "5000003.2");
+    assert.equal(got.entries[0].name, "FromState");
+    assert.equal(
+      got.entries[0].observed_at,
+      new Date(1796000036000).toISOString(),
+    );
+    assert.match(got.entries[0].identity_hash, /^[0-9a-f]{64}$/);
+    assert.equal(tierAsked, false);
+  });
+
   test("a bare Postgres-tier response ({}) still resolves schema-stable defaults", async () => {
     const env = {
       METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
@@ -22054,6 +22112,58 @@ describe("Query.account_identity", () => {
       FIELD_COMPLEXITY.account_identity,
       FIELD_COMPLEXITY.account_identity_history,
     );
+  });
+
+  // ADR 0029 phase 5: the state schema's identity store, where bound, is
+  // read before any tier -- the answer REST serves -- and a cold or failed
+  // read is the same no-identity shape, the data tier never asked.
+  test("the state schema's identity store answers first", async () => {
+    let tierAsked = false;
+    const row = {
+      account: AI_SS58,
+      name: "FromState",
+      url: "",
+      github: "https://github.com/alice/repo",
+      image: "",
+      discord: "",
+      description: "",
+      additional: "",
+      captured_at: "1796000300000",
+    };
+    const env = (current: () => Promise<unknown>) => ({
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current,
+        all: async () => [],
+        history: async () => [],
+      },
+      METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async () => {
+          tierAsked = true;
+          return Response.json({ has_identity: true, name: "FromTier" });
+        },
+      },
+    });
+    const served = await gql(
+      `{ account_identity(ss58: "${AI_SS58}") { ${AI_FIELDS} } }`,
+      env(async () => ({ row })) as unknown as Env,
+    );
+    assert.equal(served.body.errors, undefined);
+    assert.equal(served.body.data.account_identity.name, "FromState");
+    assert.equal(
+      served.body.data.account_identity.github,
+      "https://github.com/alice/repo",
+    );
+    assert.equal(
+      served.body.data.account_identity.captured_at,
+      new Date(1796000300000).toISOString(),
+    );
+    const cold = await gql(
+      `{ account_identity(ss58: "${AI_SS58}") { ${AI_FIELDS} } }`,
+      env(async () => null) as unknown as Env,
+    );
+    assert.equal(cold.body.data.account_identity.has_identity, false);
+    assert.equal(tierAsked, false);
   });
 });
 

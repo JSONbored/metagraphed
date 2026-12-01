@@ -109,6 +109,7 @@ describe("data-api's bundle boundary", () => {
     "src/pg-daily-quota.ts",
     "src/account-block-pg.ts",
     "src/account-identity-pg.ts",
+    "src/pg-account-identity.ts",
     "src/account-usage-pg.ts",
     "src/account-usage-read-pg.ts",
     "src/native-account-state.ts",
@@ -506,7 +507,7 @@ describe("data-api's bundle boundary", () => {
     // A block too large for one request posted in parts, claimed by its last
     // part: 5,298,867 bytes. Same margin.
     // The state-sync route for the producer's state passes (ADR 0029 phases
-    // 2 and 3, migration 0070): its contract in schemas-src/state-sync.ts
+    // 2 and 3, migration 0076): its contract in schemas-src/state-sync.ts
     // (+11,309), the route in src/state-sync-route.ts (+4,485), the store
     // seam in src/state-sync-store.ts (+2,238) and its dispatch in
     // workers/data-api.ts. The PostgreSQL writer (src/db/state-sync.ts)
@@ -527,6 +528,13 @@ describe("data-api's bundle boundary", () => {
     // schemas-src/query-enums.ts, computed-tier patterns in
     // src/artifact-storage.ts). The artifact schemas, the store, its reads and
     // the builders stay out of the graph. Inside the bound, which stays.
+    // The identity routes read the state schema first (ADR 0029 phase 5):
+    // +12,987 source bytes over the relations, for 5,313,949 -- the identity
+    // state store's contract and loaders in src/account-identity-state.ts, the
+    // key codec in src/state-account-keys.ts, the read before the relational
+    // tier in workers/data-api.ts and the join's note in
+    // src/account-identity.ts. The PostgreSQL store (src/pg-account-identity.ts)
+    // stays out, and is named above. Inside the bound, which stays.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
