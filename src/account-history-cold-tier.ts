@@ -47,7 +47,7 @@ function dayStartMs(day: string): number | null {
 
 /**
  * The day groups a page needs, newest first: from the chain core's day
- * rollup (migration 0067) for the days it holds whole, and from the rows, as
+ * rollup (migration 0068) for the days it holds whole, and from the rows, as
  * before, for any older day the page still needs. The rows' path keeps the
  * advertised mainnet retention floor for an unbounded request; the rollup
  * holds only the hotkey's own days, so it needs no floor. When the older days

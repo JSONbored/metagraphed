@@ -29,7 +29,7 @@
 -- The rows held before this file are folded by the writer itself, a bounded
 -- slice per insert, never by this file: account_event_fill records, per
 -- network, the block range held when the trigger arrived and how far down the
--- fill has reached. Each insert's trigger folds the next 500 blocks of it,
+-- fill has reached. Each insert's trigger folds the next 250 blocks of it,
 -- newest first, in a subtransaction that never fails the insert. A row the
 -- trigger sees inside the range the fill has not reached yet is the fill's to
 -- count, and the trigger holds the fill's record while it decides, so no row
@@ -69,7 +69,7 @@ CREATE TABLE chain.account_event_fill (
   pending_through bigint NOT NULL CHECK (pending_through BETWEEN first_block - 1 AND last_block)
 );
 
--- One slice of the fill: the next 500 blocks below pending_through, folded
+-- One slice of the fill: the next 250 blocks below pending_through, folded
 -- from the table, in a subtransaction. A network whose record another
 -- transaction holds is skipped, never waited for, and a failure is a warning:
 -- the fill is the writer's background work, and the insert it rides on must
@@ -89,7 +89,7 @@ BEGIN
   IF NOT FOUND THEN
     RETURN;
   END IF;
-  low := greatest(f.first_block, f.pending_through - 499);
+  low := greatest(f.first_block, f.pending_through - 249);
   INSERT INTO chain.account_event_spans (network_id, account, side, span)
   SELECT DISTINCT k.network_id, k.account, k.side, k.span FROM (
     SELECT e.network_id, e.coldkey AS account, 1::smallint AS side, (e.block_number / 100)::integer AS span

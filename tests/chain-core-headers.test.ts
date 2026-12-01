@@ -1,4 +1,4 @@
-// The chain core's header repair (migration 0066), end to end through
+// The chain core's header repair (migration 0067), end to end through
 // workers/data-api.ts over a real chain core, plus the workers/api.ts proxy
 // and the body and query parsers in src/chain-core-headers.ts.
 import assert from "node:assert/strict";
@@ -40,7 +40,7 @@ beforeAll(async () => {
     "0057_chain_core.sql",
     "0058_chain_core_reads.sql",
     "0059_chain_core_block_time.sql",
-    "0066_chain_core_block_headers.sql",
+    "0067_chain_core_block_headers.sql",
   ])
     await db.exec(
       readFileSync(

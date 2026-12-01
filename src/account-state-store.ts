@@ -3,6 +3,7 @@ import type { AccountBlockStore } from "./account-block-store.ts";
 import type { DailyQuotaStore } from "./daily-quota-store.ts";
 import type { createPgAccountUsage } from "./account-usage-pg.ts";
 import type { createPgAccountUsageReaders } from "./account-usage-read-pg.ts";
+import type { AccountApiKeyStore } from "./account-api-keys.ts";
 
 export interface AccountStateStore {
   sql: PgSql;
@@ -10,6 +11,7 @@ export interface AccountStateStore {
     ReturnType<typeof createPgAccountUsageReaders>;
   quota: DailyQuotaStore;
   blocks: AccountBlockStore;
+  keys: AccountApiKeyStore;
 }
 
 export function selectedAccountStateStore(
@@ -37,7 +39,10 @@ export function selectedAccountStateStore(
     !store.blocks ||
     typeof store.blocks !== "object" ||
     !("read" in store.blocks) ||
-    typeof store.blocks.read !== "function"
+    typeof store.blocks.read !== "function" ||
+    !("keys" in store) ||
+    !store.keys ||
+    typeof store.keys !== "object"
   )
     throw new TypeError("Native account state capability is incomplete");
   for (const method of [
@@ -52,5 +57,11 @@ export function selectedAccountStateStore(
       typeof Reflect.get(store.usage, method) !== "function"
     )
       throw new TypeError("Native account usage capability is incomplete");
+  for (const method of ["mint", "list", "revoke", "authenticate"])
+    if (
+      !(method in store.keys) ||
+      typeof Reflect.get(store.keys, method) !== "function"
+    )
+      throw new TypeError("Native account key capability is incomplete");
   return store as AccountStateStore;
 }

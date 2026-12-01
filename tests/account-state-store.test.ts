@@ -32,6 +32,9 @@ test("native account selection requires the complete family and never falls back
     { ...store, blocks: 42 },
     { ...store, blocks: {} },
     { ...store, blocks: { read: true } },
+    { ...store, keys: undefined },
+    { ...store, keys: null },
+    { ...store, keys: 42 },
   ];
   for (const value of invalid)
     assert.throws(
@@ -55,5 +58,19 @@ test("native account selection requires the complete family and never falls back
             },
           }),
         /usage capability/,
+      );
+  // The key store is part of the family: a store that cannot mint, list,
+  // revoke or verify is refused whole, never half-selected.
+  for (const method of ["mint", "list", "revoke", "authenticate"])
+    for (const value of [undefined, 42])
+      assert.throws(
+        () =>
+          selectedAccountStateStore({
+            ACCOUNT_STATE_STORE: {
+              ...store,
+              keys: { ...store.keys, [method]: value },
+            },
+          }),
+        /key capability/,
       );
 });

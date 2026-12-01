@@ -89,7 +89,7 @@ async function accountWindow(env: unknown, network: ChainNetworkId) {
 /**
  * The selectors' rows in blocks `from` to `through`, newest first, at most
  * `limit`. One named account's side each reads through its own spans
- * (migration 0067) once the keys hold the whole window, so a sparse account
+ * (migration 0068) once the keys hold the whole window, so a sparse account
  * costs its rows and never the window; anything else, or an aggregate over
  * an account busy across the window, is one ordered walk of each selector.
  */

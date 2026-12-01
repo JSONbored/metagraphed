@@ -258,6 +258,7 @@ import { csvRequested, csvResponse } from "./csv.ts";
 import {
   apiHeaders,
   errorResponse,
+  EXPOSED_RESPONSE_HEADERS_VALUE,
   exposeCustomResponseHeaders,
   ifNoneMatchSatisfied,
   isPathUnder,
@@ -945,7 +946,13 @@ import {
   type TieredRateLimitResult,
 } from "./tiered-rate-limit.ts";
 import { buildTierPolicies } from "../src/api-tiers.ts";
-import { API_KEY_LOOKUP_TOKEN_HEADER } from "../src/api-key-validation.ts";
+import {
+  API_KEY_LOOKUP_TOKEN_HEADER,
+  API_KEY_REFUSAL_MESSAGES,
+  apiKeyChallengeHeaders,
+  presentsApiKey,
+  validateRequestApiKey,
+} from "../src/api-key-validation.ts";
 
 import { coalescedReadMemo } from "../src/coalesced-read-memo.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
@@ -4945,7 +4952,7 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
 }
 
 // Proxies GET and POST /api/v1/internal/chain-detail-sync/headers -- the
-// chain core's header repair (migration 0066), the producer posting the parent
+// chain core's header repair (migration 0067), the producer posting the parent
 // hash and author of blocks stored before the core kept them. Same binding
 // and token as the sync itself.
 async function handleChainDetailHeadersProxy(request: Request, env: Env) {
@@ -5788,6 +5795,8 @@ export async function handleRequest(
 ): Promise<Response> {
   env = withArchiveObjects(env);
   return withResponseTiming(async () => {
+    const refused = await refuseUnverifiedApiKey(request, env);
+    if (refused) return refused;
     try {
       return await dispatchCached(request, env, ctx);
     } catch (error) {
@@ -5795,6 +5804,56 @@ export async function handleRequest(
       return errorResponse("history_unavailable", error.message, 503);
     }
   });
+}
+
+/**
+ * A request that presents an `mg_` API key is served only once the key
+ * verifies, on every route.
+ *
+ * HERE, AHEAD OF EVERYTHING, because most routes never ask who is calling:
+ * only the limited families (chain detail, accounts, AI, webhooks, MCP, the
+ * RPC proxies) read the key, and only for a rate. Without this, a revoked or
+ * unknown key was served on every other route exactly as no key is -- a 200
+ * that tells its holder the key works -- and on the limited families it was
+ * metered as anonymous. Now a key that does not verify is refused, with its
+ * reason (src/api-key-validation.ts), before the cache, the payment gate or
+ * any handler runs; a request with no key, or with a session or OAuth bearer,
+ * is untouched and costs nothing here.
+ *
+ * The verdict is the request's: the family limiter that asks again for the
+ * key's identity reuses it rather than verifying twice.
+ */
+async function refuseUnverifiedApiKey(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  if (!presentsApiKey(request.headers.get("authorization"))) return null;
+  const verdict = await validateRequestApiKey(request, env);
+  if (verdict.ok) return null;
+  const message = API_KEY_REFUSAL_MESSAGES[verdict.code];
+  const headers = apiKeyChallengeHeaders(verdict.code);
+  const { pathname } = new URL(request.url);
+  // The MCP endpoint answers in its own JSON-RPC shape, as its limiter's
+  // refusals do, so a client reads one error format from it.
+  if (isMcpEndpointPath(pathname) || isMcpCorePath(pathname))
+    return new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message },
+      }),
+      {
+        status: 401,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "access-control-allow-origin": "*",
+          "access-control-expose-headers": EXPOSED_RESPONSE_HEADERS_VALUE,
+          "cache-control": "no-store",
+          ...headers,
+        },
+      },
+    );
+  return errorResponse(verdict.code, message, 401, {}, headers);
 }
 
 /**
@@ -6193,7 +6252,7 @@ async function dispatchRequest(
   if (url.pathname === "/api/v1/internal/chain-detail-sync/head") {
     return handleChainDetailSyncHeadProxy(request, env);
   }
-  // The chain core's header repair (migration 0066): a GET page of blocks
+  // The chain core's header repair (migration 0067): a GET page of blocks
   // without an author and the POST that fills them, under the same token.
   if (url.pathname === "/api/v1/internal/chain-detail-sync/headers") {
     return handleChainDetailHeadersProxy(request, env);

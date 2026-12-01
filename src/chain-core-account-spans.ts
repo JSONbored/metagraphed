@@ -1,4 +1,4 @@
-// An account's events through its own spans (migration 0067).
+// An account's events through its own spans (migration 0068).
 //
 // A read of chain.account_events by coldkey or hotkey over the compressed
 // window checks a Bloom filter on every compressed batch it may touch, each
@@ -19,7 +19,7 @@ import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import type { AccountFeedSelector } from "./history-account-feed.ts";
 
-/** The blocks an account span covers (migration 0067's account_event_spans). */
+/** The blocks an account span covers (migration 0068's account_event_spans). */
 export const CHAIN_CORE_ACCOUNT_SPAN = 100;
 /** The spans one directory read returns. */
 const SPANS_PER_READ = 256;

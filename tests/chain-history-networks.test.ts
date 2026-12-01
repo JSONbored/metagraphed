@@ -520,7 +520,7 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The account feeds' read of one of those views, filtered by network_id.
   "src/chain-core-account-feed.ts",
   // An account's events through its spans, and a hotkey's day rollup
-  // (migration 0067), each filtered by network_id.
+  // (migration 0068), each filtered by network_id.
   "src/chain-core-account-spans.ts",
   "src/chain-core-account-days.ts",
   // The projection lanes' derived tables over the same schema, each filtered

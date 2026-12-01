@@ -1,4 +1,4 @@
-// Migration 0067: an account's event spans and a hotkey's day rollup beside
+// Migration 0068: an account's event spans and a hotkey's day rollup beside
 // the columnstore, kept by a statement trigger on chain.account_events, filled
 // for the rows held before it by the writer itself, a slice per insert; and
 // the two readers over them (src/chain-core-account-spans.ts,
@@ -10,12 +10,16 @@ import { beforeAll, describe, test } from "vitest";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import { loadIndexedAccountFeedPage } from "../src/indexed-account-feeds.ts";
+import { loadChainCoreAccountFeed } from "../src/chain-core-account-feed.ts";
+import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 import { loadChainCoreAccountDays } from "../src/chain-core-account-days.ts";
 import { loadAccountHistoryColdTier } from "../src/account-history-cold-tier.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import {
+  CHAIN_CORE_ACCOUNT_AGGREGATE_SPANS,
   CHAIN_CORE_ACCOUNT_SPAN,
   spanRanges,
+  spanSelectors,
 } from "../src/chain-core-account-spans.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -30,9 +34,9 @@ const BEFORE = [
   "0058_chain_core_reads.sql",
   "0059_chain_core_block_time.sql",
   "0064_chain_core_extrinsic_keys.sql",
-  "0066_chain_core_block_headers.sql",
+  "0067_chain_core_block_headers.sql",
 ];
-const KEYS = "0067_chain_core_account_keys.sql";
+const KEYS = "0068_chain_core_account_keys.sql";
 
 const BASE = 9_700_000;
 /** An hour a block, so a day is 24 blocks and the run spans 50 days. */
@@ -246,17 +250,20 @@ describe("the account keys' trigger and the writer's fill", () => {
       },
     ]);
     // The hole, inside the range the fill has not reached: its rows are the
-    // fill's to count, and its own insert's slice reaches them.
+    // fill's to count, and a later slice reaches them.
     await core.write("finney", range(300, 309));
-    assert.equal((await fill(db))[0]!.pending_through, String(BASE + 299));
-    // The follower's next blocks, each insert folding the next slice.
-    await core.write("finney", range(800, 899));
-    assert.equal(
-      (await fill(db))[0]!.pending_through,
+    assert.equal((await fill(db))[0]!.pending_through, String(BASE + 549));
+    // The follower's next blocks, each insert folding the next 250 blocks.
+    const reached: string[] = [];
+    for (let at = 800; at < BLOCKS; at += 100) {
+      await core.write("finney", range(at, at + 99));
+      reached.push((await fill(db))[0]!.pending_through);
+    }
+    assert.deepEqual(reached.slice(0, 3), [
+      String(BASE + 299),
+      String(BASE + 49),
       String(BASE - 1),
-      "the fill has passed the first held block",
-    );
-    await core.write("finney", range(900, BLOCKS - 1));
+    ]);
     assert.deepEqual(await held(db), await expected(db));
     await db.close();
   });
@@ -375,6 +382,8 @@ describe("the readers over the keys", () => {
       [both(BUSY_COLD, { kind: "Withdraw" }), 5, 2],
       [both(QUIET), 5, 0],
       [both(SPARSE, { kind: "NoSuchKind" }), 5, 0],
+      [both(SPARSE, { observedEnd: T0 + 100_000 * HOUR }), 20, 0],
+      [both(SPARSE, { blockStart: BASE + 900, blockEnd: BASE + 800 }), 5, 0],
       [both(SPARSE, { counterparty: QUIET }), 5, 0],
     ] as const) {
       const { keyed, walked } = await bothWays(() =>
@@ -404,6 +413,13 @@ describe("the readers over the keys", () => {
     });
     assert.deepEqual(keyed, walked);
     assert.equal(keyed.length, 2 * BLOCKS);
+  });
+
+  test("only selectors that each name one account's side read through spans", () => {
+    const one = { side: "hotkey" as const, account: SPARSE };
+    assert.deepEqual(spanSelectors([one]), [one]);
+    assert.equal(spanSelectors([one, { side: "all", account: SPARSE }]), null);
+    assert.equal(spanSelectors([{ side: "coldkey", account: "*" }]), null);
   });
 
   test("merged spans are ranges clipped to the request", () => {
@@ -493,5 +509,154 @@ describe("the readers over the keys", () => {
     } finally {
       await db.exec("DELETE FROM chain.account_event_fill");
     }
+  });
+
+  test("an aggregate over an account in more spans than a walk of them is worth walks the window", async () => {
+    // The directory answers as for an account busy across the window.
+    const busy = {
+      ...env,
+      NATIVE_CHAIN_READ_STORE: {
+        tables: ["account_event_rows"],
+        store: {
+          query: async (text: string, values: unknown[] = []) =>
+            text.includes("FROM chain.account_event_spans")
+              ? Array.from(
+                  { length: CHAIN_CORE_ACCOUNT_AGGREGATE_SPANS + 1 },
+                  (_, i) => ({ span: 97_011 - i }),
+                )
+              : env.NATIVE_CHAIN_READ_STORE.store.query(text, values),
+        },
+      },
+    };
+    const selectors = [
+      { side: "hotkey" as const, account: SPARSE, blockStart: BASE },
+    ];
+    const read = (bound: unknown) =>
+      loadChainCoreAccountFeed(
+        bound,
+        selectors,
+        "mainnet",
+        true,
+        async (streams) => {
+          const rows: number[] = [];
+          for (const stream of streams)
+            for await (const entry of stream)
+              rows.push(entry.row.block_number!);
+          return rows;
+        },
+      );
+    const walked = await read(busy);
+    assert.deepEqual(walked, await read(env));
+    assert.equal(walked!.length, 11);
+  });
+
+  test("a page reads past a full directory read of spans its filters leave empty", async () => {
+    // 300 spans of one hotkey's stakes on subnet 9 below the window's newest,
+    // then one transfer older than all of them: the page asks for the
+    // transfer, so the walk reads 256 spans, finds nothing, and reads on.
+    const { db: deep, core, env: deepEnv } = await fresh();
+    await deep.exec(sql(KEYS));
+    await core.write("finney", range(0, 0));
+    const id = (ss58: string) =>
+      deep
+        .query<{ account: string }>(
+          "SELECT account::text FROM chain.accounts WHERE ss58 = $1",
+          [ss58],
+        )
+        .then((r) => r.rows[0]!.account);
+    const [hot, cold] = [await id(BUSY_HOT), await id(BUSY_COLD)];
+    const top = BASE + 31_000;
+    await deep.exec(`
+      SELECT chain.ensure_partitions('finney', ${BASE}, ${top});
+      INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+        produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+      SELECT 'finney', b, decode(lpad(to_hex(b), 64, '0'), 'hex'), 497,
+        to_timestamp(${T0 / 1000} + (b - ${BASE}) * 12), 0, 1, 0, 0, now()
+      FROM generate_series(${BASE + 1}, ${top}) b;
+      INSERT INTO chain.account_events (network_id, block_number, event_index, kind, coldkey, hotkey, netuid)
+      SELECT 'finney', ${BASE + 500} + g * 100, 0,
+        (SELECT kind FROM chain.event_kinds WHERE name = 'StakeAdded'), ${cold}, ${hot}, 9
+      FROM generate_series(0, 299) g;
+      INSERT INTO chain.event_kinds (pallet, name) VALUES ('Balances', 'Transfer');
+      INSERT INTO chain.account_events (network_id, block_number, event_index, kind, coldkey, hotkey)
+      SELECT 'finney', ${BASE + 200}, 5, kind, ${cold}, ${hot} FROM chain.event_kinds WHERE name = 'Transfer';
+      UPDATE chain.coverage SET complete_from = ${BASE}, complete_through = ${top};`);
+    const page = await loadIndexedAccountFeedPage(
+      deepEnv,
+      [
+        {
+          side: "hotkey",
+          account: BUSY_HOT,
+          kind: "Transfer",
+          blockStart: BASE,
+        },
+      ],
+      5,
+    );
+    assert.deepEqual(
+      page!.map((row) => [row.block_number, row.event_kind]),
+      [[BASE + 200, "Transfer"]],
+    );
+    await deep.close();
+  });
+
+  test("the rollup's edges: no core, no whole window, a request below or above the whole days, and genesis", async () => {
+    assert.equal(
+      await loadChainCoreAccountDays({}, BUSY_HOT, { startMs: 0, need: 5 }),
+      undefined,
+    );
+    assert.equal(
+      await loadChainCoreAccountDays(
+        env,
+        BUSY_HOT,
+        { startMs: 0, need: 5 },
+        "testnet",
+      ),
+      undefined,
+    );
+    // Wholly before the first whole day: nothing from the rollup, and the
+    // caller reads those days from the rows.
+    assert.deepEqual(
+      await loadChainCoreAccountDays(env, BUSY_HOT, {
+        startMs: 0,
+        endMs: Date.parse("2026-10-01T23:59:59.999Z"),
+        need: 5,
+      }),
+      { rows: [], olderThanMs: Date.parse("2026-10-02T00:00:00Z") },
+    );
+    // Wholly after the head: whole, and empty.
+    assert.deepEqual(
+      await loadChainCoreAccountDays(env, BUSY_HOT, {
+        startMs: Date.parse("2027-01-01T00:00:00Z"),
+        need: 5,
+      }),
+      { rows: [], olderThanMs: null },
+    );
+    // From genesis the floor's own day is whole too.
+    await db.exec(`
+      INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+        produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+      VALUES ('finney', 0, decode(repeat('00', 32), 'hex'), 1,
+        '2026-10-01T00:00:00Z', 0, 0, 0, 0, now());
+      UPDATE chain.coverage SET complete_from = 0 WHERE family = 'account_events';`);
+    try {
+      const genesis = await loadChainCoreAccountDays(env, BUSY_HOT, {
+        startMs: 0,
+        need: 1000,
+      });
+      assert.equal(genesis!.olderThanMs, null);
+      assert.equal(genesis!.rows.at(-1)!.day, "2026-10-01");
+    } finally {
+      await db.exec(`
+        UPDATE chain.coverage SET complete_from = ${BASE} WHERE family = 'account_events';
+        DELETE FROM chain.blocks WHERE block_number = 0;`);
+    }
+  });
+
+  test("an account with no days in the window and an unreadable past declines as before", async () => {
+    await assert.rejects(
+      loadAccountHistoryColdTier(env as never, QUIET, { limit: 5 }),
+      RetainedHistoryUnavailableError,
+    );
   });
 });

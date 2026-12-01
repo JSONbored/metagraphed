@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Client } from "pg";
@@ -72,6 +73,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       "0035_usage_row_identity.sql",
       "0036_usage_row_identity_activate.sql",
       "0056_identity_plane_handoff.sql",
+      "0066_account_api_keys.sql",
       "0009_auth_kv.sql",
     ])
       await control.query(
@@ -220,31 +222,26 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       assert.deepEqual(actual, expected, path);
       return actual;
     };
-    // Key management on the native selection refuses EXPLICITLY until the
-    // producer-plane re-point (infra#820 step 3, #13040): the source path
-    // keeps its full legacy lifecycle, the native path returns the interim
-    // 503 before any side effect (the Unkey mock sees no native calls on key
-    // routes, which is the point -- the intent-before-provider proof moves to
-    // the step-3 parity work).
-    const INTERIM_KEYS = {
-      status: 503,
-      text: '{"error":"native key management is pending the producer-plane re-point (infra#820 step 3)"}',
-    };
-    const keysInterim = async (
-      expectedSourceStatus: number,
+    // Key management parts here by design: the source keeps its Unkey
+    // lifecycle, and the native selection runs on its own key store
+    // (migration 0066) -- no provider call at all, which the fetch stub above
+    // would see. Each leg asserts its own side.
+    const sourceStatus = async (
+      expectedStatus: number,
       path: string,
       body?: object,
       headers: Record<string, string> = {},
       method = body ? "POST" : "GET",
     ) => {
       const expected = await call(sourceEnv, path, body, headers, method);
-      assert.equal(expected.status, expectedSourceStatus, path);
-      assert.deepEqual(
-        await call(nativeEnv, path, body, headers, method),
-        INTERIM_KEYS,
-        path,
-      );
+      assert.equal(expected.status, expectedStatus, path);
       return expected;
+    };
+    let providerCalls = 0;
+    const countedFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (nativeRequest) providerCalls++;
+      return countedFetch(input, init);
     };
     const sessions = [];
     for (const env of [sourceEnv, nativeEnv]) {
@@ -279,23 +276,66 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       ).status,
       200,
     );
-    await keysInterim(201, "keys", {}, session);
-    fixtureKey = "key_second";
-    await keysInterim(201, "keys", {}, session);
-    await keysInterim(200, "keys", undefined, session);
-    await keysInterim(
+    await sourceStatus(201, "keys", {}, session);
+    const nativeKeys: { key: string; key_id: string; tier: string }[] = [];
+    for (const name of ["key_fixture", "key_second"]) {
+      fixtureKey = name;
+      if (name !== "key_fixture") await sourceStatus(201, "keys", {}, session);
+      const minted = await call(nativeEnv, "keys", {}, session);
+      assert.equal(minted.status, 201, minted.text);
+      nativeKeys.push(JSON.parse(minted.text));
+    }
+    for (const minted of nativeKeys) {
+      assert.match(minted.key, /^mg_[0-9a-f]{16}_[0-9a-f]{64}$/);
+      assert.equal(minted.tier, "free");
+    }
+    // Only each secret's digest is stored, never the key.
+    const stored = await control.query(
+      "SELECT prefix, encode(secret_sha256,'hex') AS digest FROM app.account_api_keys ORDER BY created_at, prefix",
+    );
+    assert.deepEqual(
+      stored.rows.map((row) => row.prefix).sort(),
+      nativeKeys.map((minted) => minted.key_id).sort(),
+    );
+    for (const row of stored.rows) {
+      const minted = nativeKeys.find((k) => k.key_id === row.prefix)!;
+      assert.equal(
+        row.digest,
+        createHash("sha256").update(minted.key.slice(20)).digest("hex"),
+      );
+    }
+    await sourceStatus(200, "keys", undefined, session);
+    const nativeList = await call(nativeEnv, "keys", undefined, session);
+    assert.equal(nativeList.status, 200);
+    assert.equal(
+      (JSON.parse(nativeList.text) as { keys: unknown[] }).keys.length,
+      2,
+    );
+    const promote = { "x-account-tier-promote-token": "fixture-tier" };
+    await sourceStatus(
       200,
       "internal/accounts/tier",
       { ss58: address, tier: "paid" },
-      { "x-account-tier-promote-token": "fixture-tier" },
+      promote,
     );
-    // The interim refusal leaves the native tier unpromoted by design; the
-    // parity legs below compare LIKE states, so the induced divergence is
-    // reconciled directly. Removed with the step-3 re-point, when promote
-    // itself regains a native path to compare.
-    await control.query(
-      "UPDATE app.rpc_accounts SET tier='paid' WHERE ss58=$1",
-      [address],
+    // The native promotion moves the account, and every key reads its tier
+    // live, so the two stores agree again without any reconciliation.
+    assert.deepEqual(
+      await call(
+        nativeEnv,
+        "internal/accounts/tier",
+        { ss58: address, tier: "paid" },
+        promote,
+      ),
+      {
+        status: 200,
+        text: JSON.stringify({
+          ss58: address,
+          tier: "paid",
+          keys_updated: 2,
+          keys_failed: 0,
+        }),
+      },
     );
     assert.equal(
       (
@@ -392,16 +432,51 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       200,
     );
     failRevocation = true;
-    await keysInterim(502, "keys/key_fixture", undefined, session, "DELETE");
-    await keysInterim(
+    await sourceStatus(502, "keys/key_fixture", undefined, session, "DELETE");
+    await sourceStatus(
       200,
       "internal/keys/state",
       { keyId: "key_fixture", accountId: 1 },
       internal,
     );
+    // The native database holds no Unkey ledger, and says so before anything.
+    assert.deepEqual(
+      await call(
+        nativeEnv,
+        "internal/keys/state",
+        { keyId: "key_fixture", accountId: 1 },
+        internal,
+      ),
+      {
+        status: 503,
+        text: '{"error":"the Unkey key ledger does not exist on this deployment; its keys are the account key store\'s"}',
+      },
+    );
     failRevocation = false;
-    await keysInterim(200, "keys/key_fixture", undefined, session, "DELETE");
-    await keysInterim(200, "keys", undefined, session);
+    await sourceStatus(200, "keys/key_fixture", undefined, session, "DELETE");
+    await sourceStatus(200, "keys", undefined, session);
+    const nativeRevoked = await call(
+      nativeEnv,
+      `keys/${nativeKeys[0]!.key_id}`,
+      undefined,
+      session,
+      "DELETE",
+    );
+    assert.deepEqual(nativeRevoked, {
+      status: 200,
+      text: JSON.stringify({ key_id: nativeKeys[0]!.key_id, revoked: true }),
+    });
+    const afterRevoke = JSON.parse(
+      (await call(nativeEnv, "keys", undefined, session)).text,
+    ) as { keys: { key_id: string; revocation_state: string }[] };
+    assert.deepEqual(
+      afterRevoke.keys.map((key) => [key.key_id, key.revocation_state]).sort(),
+      [
+        [nativeKeys[0]!.key_id, "revoked"],
+        [nativeKeys[1]!.key_id, "active"],
+      ].sort(),
+    );
+    assert.equal(providerCalls, 0, "the native key store calls no provider");
     // The producer shape came through the whole suite untouched: the drop in
     // 0056 fired on nothing, and no account statement reached its table.
     assert.equal(

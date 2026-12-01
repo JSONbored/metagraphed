@@ -1,4 +1,4 @@
-// An account's day series from the chain core's day rollup (migration 0067).
+// An account's day series from the chain core's day rollup (migration 0068).
 //
 // /accounts/{ss58}/history is a hotkey's (UTC day, subnet) groups: the events
 // it held, its first and last block and the event kinds. The route folded
@@ -89,13 +89,21 @@ export async function loadChainCoreAccountDays(
     query.endMs === undefined ? window.head_day : dayOf(query.endMs);
   const low = startDay > firstWhole ? startDay : firstWhole;
   const high = endDay < window.head_day ? endDay : window.head_day;
-  const whole = startDay >= firstWhole;
+  // From genesis nothing lies below the window, so every request is whole.
+  const whole = floor === 0 || startDay >= firstWhole;
   if (low > high)
     return {
       rows: [],
       olderThanMs: whole ? null : dayStart(firstWhole),
     };
-  const rows = await store.query<Record<string, unknown>>(
+  const rows = await store.query<{
+    day: unknown;
+    netuid: unknown;
+    event_count: unknown;
+    first_block: unknown;
+    last_block: unknown;
+    event_kinds: unknown;
+  }>(
     "SELECT d.day::text AS day, d.netuid, d.events AS event_count, d.first_block, d.last_block, " +
       "(SELECT string_agg(DISTINCT k.name, ',' ORDER BY k.name) FROM chain.event_kinds k " +
       "WHERE k.kind = ANY(d.kinds)) AS event_kinds " +
@@ -119,7 +127,8 @@ export async function loadChainCoreAccountDays(
     event_count: Number(row.event_count),
     first_block: Number(row.first_block),
     last_block: Number(row.last_block),
-    event_kinds: typeof row.event_kinds === "string" ? row.event_kinds : "",
+    // Never empty: a group exists because at least one event of a kind did.
+    event_kinds: String(row.event_kinds),
   }));
   return {
     rows: groups,

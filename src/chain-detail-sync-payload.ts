@@ -99,7 +99,7 @@ function isPlainObject(value: unknown): value is Row {
 const SS58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{46,48}$/;
 
 /**
- * A block's header fields (migration 0066), each optional so a producer that
+ * A block's header fields (migration 0067), each optional so a producer that
  * does not send them yet is unchanged: the parent hash, and the author, the
  * Aura authority the header's slot names. `null` is a real answer for the
  * author (a header with no slot, as genesis has) and is kept; an absent key

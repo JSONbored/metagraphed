@@ -4,6 +4,7 @@ import { parseNativeCron } from "./native-cron.ts";
 import { createNativeWorkGroup } from "./native-work-group.ts";
 import type { PgTransaction } from "./pg-pool.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
+import { boundLockWaits } from "./pg-lock-bounds.ts";
 
 export type NativeCronOwner = "api" | "data" | "registry";
 export interface NativeCronDefinition {
@@ -115,7 +116,7 @@ export async function createPgCronScheduler(
       execution_ms: number;
       max_attempts: number;
       history_limit: number;
-    }>("SELECT * FROM jobs.cron_policy WHERE singleton FOR UPDATE");
+    }>("SELECT * FROM jobs.cron_policy WHERE singleton");
     if (
       !policy ||
       JSON.stringify([
@@ -128,9 +129,16 @@ export async function createPgCronScheduler(
     )
       throw new Error("Native cron policy differs");
   };
+  // The policy is read, never locked: it is written once and compared, and
+  // locking it FOR UPDATE made every cron transaction -- a claim, a plan, a
+  // run's completion -- wait behind whichever was slowest (2026-12-01). A
+  // claim, a plan and a registration take turns on the schedule rows they
+  // lock; a completion touches its own run only. Every lock wait is bounded
+  // (src/pg-lock-bounds.ts), so a waiter frees its pool slot in seconds.
   const transact = <T>(operation: (tx: PgTransaction) => Promise<T>) =>
     runtime.transaction(
       async (tx) => {
+        await boundLockWaits(tx);
         await checkPolicy(tx);
         return operation(tx);
       },

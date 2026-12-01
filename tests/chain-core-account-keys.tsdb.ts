@@ -1,4 +1,4 @@
-// Migration 0067 on TimescaleDB itself (ADR 0033): an account's event spans
+// Migration 0068 on TimescaleDB itself (ADR 0033): an account's event spans
 // and a hotkey's day rollup beside the compressed account index, measured in
 // the engine the fleet runs.
 //
@@ -6,10 +6,10 @@
 // block: 6 fee withdrawals by about 1,500 signers, 4 stakes onto 300
 // validators, 4 emissions to 3,000 neurons on 128 subnets, 1 transfer to one
 // of 50,000 recipients) fills 8 chunks, the oldest 6 compressed as
-// chain.compress_covered_chunks would, BEFORE 0067 exists: the rows the
+// chain.compress_covered_chunks would, BEFORE 0068 exists: the rows the
 // writer's fill must fold. Then:
 //
-// - 0067's own cost on that table, and the writer's cost per inserted event
+// - 0068's own cost on that table, and the writer's cost per inserted event
 //   with no trigger, with the trigger, and with the trigger and a fill slice;
 // - the fill's rate, a slice at a time, and two writers inserting at once
 //   while it runs, after which the keys must equal what the rows derive;
@@ -144,13 +144,16 @@ function costedEnv() {
 
 /** The keys' fill forced pending, so a read takes the Bloom walk. */
 async function walking<T>(read: () => Promise<T>): Promise<T> {
+  // The migration's own record, put back as it was after the read.
   await client.query(
-    `INSERT INTO chain.account_event_fill VALUES ('finney', ${BASE}, ${BASE}, ${BASE})`,
+    "UPDATE chain.account_event_fill SET pending_through = first_block WHERE network_id = 'finney'",
   );
   try {
     return await read();
   } finally {
-    await client.query("DELETE FROM chain.account_event_fill");
+    await client.query(
+      "UPDATE chain.account_event_fill SET pending_through = first_block - 1 WHERE network_id = 'finney'",
+    );
   }
 }
 
@@ -181,13 +184,16 @@ describe("the chain core's account keys on TimescaleDB", () => {
   before(async () => {
     await client.connect();
     await client.query("CREATE EXTENSION IF NOT EXISTS timescaledb");
+    // The suite's files share one database: each starts and ends with no
+    // chain schema of its own.
+    await client.query("DROP SCHEMA IF EXISTS chain CASCADE");
     for (const name of [
       "0057_chain_core.sql",
       "0058_chain_core_reads.sql",
       "0059_chain_core_block_time.sql",
       "0063_chain_core_columnstore.sql",
       "0064_chain_core_extrinsic_keys.sql",
-      "0066_chain_core_block_headers.sql",
+      "0067_chain_core_block_headers.sql",
     ])
       await client.query(migration(name));
     await client.query(
@@ -208,7 +214,7 @@ describe("the chain core's account keys on TimescaleDB", () => {
       INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
       SELECT 'finney', f, ${BASE}, ${BASE + BLOCKS - 1}
       FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
-    // The window as it stood before 0067: written, then compressed but the
+    // The window as it stood before 0068: written, then compressed but the
     // newest two chunks.
     let bare = 0;
     for (let at = 0; at < BLOCKS; at += 504)
@@ -217,15 +223,22 @@ describe("the chain core's account keys on TimescaleDB", () => {
       SELECT compress_chunk(c, true) FROM (
         SELECT c FROM show_chunks('chain.account_events') c ORDER BY 1 LIMIT ${CHUNKS - 2}) s`);
     await client.query("ANALYZE");
-    const keys = await time(migration("0067_chain_core_account_keys.sql"));
+    // The follower's shape, one block an insert, with no trigger yet: the
+    // same statements timed again below with the trigger.
+    let single = 0;
+    for (let at = 200; at < 220; at += 1)
+      single += await time(batch(BASE + BLOCKS + at, 1));
+    const keys = await time(migration("0068_chain_core_account_keys.sql"));
     measured.migration = { ms: keys };
     measured.writer = {
-      us_per_event_without_trigger: (bare * 1000) / (BLOCKS * PER_BLOCK),
+      us_per_event_bulk_without_trigger: (bare * 1000) / (BLOCKS * PER_BLOCK),
+      us_per_event_without_trigger: (single * 1000) / (20 * PER_BLOCK),
     };
   });
 
   after(async () => {
     console.log(`chain-core-account-keys: ${JSON.stringify(measured)}`);
+    await client.query("DROP SCHEMA IF EXISTS chain CASCADE");
     await client.end();
   });
 

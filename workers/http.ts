@@ -114,6 +114,8 @@ const EXPOSED_RESPONSE_HEADERS = [
   "x-ratelimit-scope", // which ceiling rejected the caller: per-minute | daily-quota | blocked
   "x-ratelimit-tier", // which tier the caller was measured against
   "x-api-key-block-reason", // closed-set reason code on a 403 api_key_blocked
+  "x-api-key-refusal", // closed-set reason code on a 401 for a key that did not verify
+  "www-authenticate", // the RFC 6750 challenge on that 401
   // x-metagraph-* diagnostics
   "x-metagraph-contract-version",
   X_METAGRAPH_STALE_CONTRACT_HEADER,

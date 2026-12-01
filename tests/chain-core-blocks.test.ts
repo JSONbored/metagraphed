@@ -33,7 +33,7 @@ beforeAll(async () => {
     "0057_chain_core.sql",
     "0058_chain_core_reads.sql",
     "0059_chain_core_block_time.sql",
-    "0066_chain_core_block_headers.sql",
+    "0067_chain_core_block_headers.sql",
   ])
     await db.exec(sql(file));
   const core = createPgChainCore({
@@ -62,7 +62,7 @@ beforeAll(async () => {
           subnet_ids: "[7]",
           economics_complete: true,
           synced_at: MS + i * 12_000 + 1,
-          // The header's fields from the third block on (migration 0066);
+          // The header's fields from the third block on (migration 0067);
           // the first two were stored before the producer sent them.
           ...(i >= 2 ? { parent_hash: hash(n - 1), author: AUTHOR } : {}),
         },

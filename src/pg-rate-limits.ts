@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { boundLockWaits } from "./pg-lock-bounds.ts";
 import type { PgKvRuntime } from "./pg-kv.ts";
 import type { PgTransaction } from "./pg-pool.ts";
 
@@ -118,6 +119,8 @@ export function createPgRateLimits(
             runtime.transaction(
               async (tx) => {
                 await tx.run("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+                // A key's lock is waited for a few seconds at most (src/pg-lock-bounds.ts).
+                await boundLockWaits(tx);
                 await requirePolicy(tx, policy);
                 await tx.query<{ pg_advisory_xact_lock: null }>(
                   "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",

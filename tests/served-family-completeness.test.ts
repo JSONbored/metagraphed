@@ -298,11 +298,24 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Fills 0064's tables from the rows held before its trigger: data only,
   // no table and no surface of its own.
   "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
+  // API keys in the application's own database (ADR 0029 phase 6): the
+  // dashboard's /api/v1/keys routes mint, list and revoke through the store,
+  // and the router verifies every presented key against it.
+  "0066_account_api_keys.sql": {
+    tables: ["app.account_api_keys"],
+    anchors: [
+      {
+        file: "src/account-api-keys-pg.ts",
+        symbol: "INSERT INTO app.account_api_keys",
+      },
+      { file: "src/api-key-validation.ts", symbol: "keys.authenticate" },
+    ],
+  },
   // An account's event spans and each hotkey's day rollup beside the
-  // columnstore, kept by 0067's trigger, and the record of the writer's fill
+  // columnstore, kept by 0068's trigger, and the record of the writer's fill
   // of the rows held before it: the account feeds and the history route read
   // them first.
-  "0067_chain_core_account_keys.sql": {
+  "0068_chain_core_account_keys.sql": {
     tables: [
       "chain.account_event_spans",
       "chain.account_event_days",
@@ -326,7 +339,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.
-  "0066_chain_core_block_headers.sql": {
+  "0067_chain_core_block_headers.sql": {
     tables: [],
     anchors: [
       {

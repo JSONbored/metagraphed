@@ -7,6 +7,7 @@ import type {
  * retained forensic copies belong to the separate import/custody process. */
 export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   app: Object.freeze([
+    "account_api_keys",
     "account_balances",
     "account_balances_passes",
     "account_identity",
@@ -227,6 +228,9 @@ export const NATIVE_SERVING_WRITES: Readonly<
   Record<NativeSchemaName, readonly string[]>
 > = Object.freeze({
   app: Object.freeze([
+    // An account's API keys: minted, revoked and stamped with their last use
+    // by requests (migration 0066).
+    "account_api_keys",
     "api_key_blocks",
     "api_key_usage_daily",
     "api_quota_daily",
@@ -239,10 +243,9 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "blocks_head",
     "chain_alert_deliveries",
     "chain_alert_triggers",
-    // Login upserts run on the serving path until the infra#820 step-3
-    // re-point moves identity onto the producer plane; api_keys is absent
-    // deliberately -- the colliding twin retires in 0056 and key management
-    // lands on the producer functions at step 3 (#13040).
+    // Login upserts run on the serving path. app.api_keys is absent
+    // deliberately: that name is the producer plane's table (0056), and this
+    // application's keys are account_api_keys above.
     "github_accounts",
     "rpc_accounts",
     "rpc_usage_events",

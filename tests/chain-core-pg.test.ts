@@ -24,7 +24,7 @@ const reads = readFileSync(
 );
 const later = [
   "0059_chain_core_block_time.sql",
-  "0066_chain_core_block_headers.sql",
+  "0067_chain_core_block_headers.sql",
 ].map((name) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
@@ -730,7 +730,7 @@ test("the views serve the typed tables in the row shapes the formatters read", a
       subnet_ids: "[1,7]",
       economics_complete: false,
       produced_at: String(MS + 600 * 12_000),
-      // No header fields were sent and block 599 is not held (0066).
+      // No header fields were sent and block 599 is not held (0067).
       parent_hash: null,
       author: null,
     },

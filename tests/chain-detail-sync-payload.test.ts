@@ -300,7 +300,7 @@ describe("parseChainDetailSync — what it refuses", () => {
     rejects({ blocks: [block({ author: 7 })] }, /author must be/);
   });
 
-  test("a block's header fields are carried when sent, and absent when not (migration 0066)", () => {
+  test("a block's header fields are carried when sent, and absent when not (migration 0067)", () => {
     const author = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM";
     const sent = parse({
       blocks: [

@@ -29,7 +29,11 @@
 // method -- a deliberate v1 scope cut, not an oversight.
 import { errorResponse } from "../http.ts";
 import { registerModuleStateReset } from "../../src/module-state-registry.ts";
-import { validateApiKey } from "../../src/api-key-validation.ts";
+import {
+  API_KEY_REFUSAL_MESSAGES,
+  apiKeyChallengeHeaders,
+  validateApiKey,
+} from "../../src/api-key-validation.ts";
 import {
   orderSafeRpcEndpoints,
   proxyWithFailover,
@@ -259,12 +263,17 @@ export async function handleFullnodeRpcProxyRequest(
     // No accountId to attribute an event to yet -- an unauthenticated guess
     // is exactly what FULLNODE_RPC_GUESS_RATE_LIMITER above already bounds
     // the cost of, not a real caller worth recording.
+    // The reason is the shared refusal's, so a verifier that could not answer
+    // is never reported as a bad key; only a key that is simply not valid
+    // also gets the hint about where to send one.
     return errorResponse(
       "fullnode_rpc_unauthorized",
-      auth.code === "key_revoked"
-        ? "This API key has been revoked."
-        : "Provide a valid API key via the Authorization header (preferred) or ?authorization=.",
+      auth.code === "invalid_key"
+        ? "Provide a valid API key via the Authorization header (preferred) or ?authorization=."
+        : API_KEY_REFUSAL_MESSAGES[auth.code],
       401,
+      {},
+      apiKeyChallengeHeaders(auth.code),
     );
   }
 

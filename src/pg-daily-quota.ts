@@ -1,4 +1,5 @@
 import { asAccountKind } from "./account-kind.ts";
+import { boundLockWaits } from "./pg-lock-bounds.ts";
 import { applyQuotaSpend, utcDayKey } from "./daily-quota.ts";
 import type { DailyQuotaStore } from "./daily-quota-store.ts";
 import type { PgKvRuntime } from "./pg-kv.ts";
@@ -35,6 +36,8 @@ export function createPgDailyQuota(
       return runtime.transaction(
         async (tx) => {
           await tx.run("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+          // A key's lock is waited for a few seconds at most (src/pg-lock-bounds.ts).
+          await boundLockWaits(tx);
           await tx.query<{ pg_advisory_xact_lock: null }>(
             "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?,0))",
             [
