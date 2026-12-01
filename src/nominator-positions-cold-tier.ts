@@ -18,6 +18,10 @@ import { selectedNeuronViewStore } from "./neuron-view-store.ts";
 import { COMPARE_VALIDATORS_MAX } from "./analytics-live.ts";
 import { loadIndexedAccountFeedPage } from "./indexed-account-feeds.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
+import {
+  selectedStakeStateStore,
+  type StakeStateRead,
+} from "./stake-state-store.ts";
 
 async function positionRows(
   env: unknown,
@@ -30,6 +34,29 @@ async function positionRows(
         ? readStore(env, ["nominator_positions"])
         : selectedD1Store(env, ["nominator_positions"]);
     return store ? await store.query(text, values) : undefined;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One coldkey's positions and the ledger's stamp from the state tables once
+ * the producer has observed stake (ADR 0029 phase 3): undefined to read the
+ * app ledger as before, null when the state read failed. Both tiers ask it
+ * first, so a failed state read is never answered from the ledger it
+ * replaced.
+ */
+export async function statePositions(
+  env: unknown,
+  coldkey: string,
+): Promise<StakeStateRead | null | undefined> {
+  const state = selectedStakeStateStore(env);
+  if (!state) return undefined;
+  try {
+    return (
+      (await state.accountPositions(coldkey, POSITION_SCAN_CAP + 1)) ??
+      undefined
+    );
   } catch {
     return null;
   }
@@ -198,12 +225,15 @@ export async function loadAccountPositionsColdTier(
 
   // One row over the cap is enough to know the cap was exceeded, and cheaper
   // than a second counting query over the same predicate.
-  const native = await positionRows(
-    env,
-    `SELECT ${POSITION_COLUMNS} FROM nominator_positions WHERE coldkey = ? LIMIT ?`,
-    [coldkey, POSITION_SCAN_CAP + 1],
-  );
-  const rows = native;
+  const state = await statePositions(env, coldkey);
+  const rows =
+    state === undefined
+      ? await positionRows(
+          env,
+          `SELECT ${POSITION_COLUMNS} FROM nominator_positions WHERE coldkey = ? LIMIT ?`,
+          [coldkey, POSITION_SCAN_CAP + 1],
+        )
+      : state?.rows;
   if (rows == null || rows.length > POSITION_SCAN_CAP) return null;
 
   const stake = await neuronStakeByHotkeys(env, distinctHotkeys(rows));
@@ -214,7 +244,7 @@ export async function loadAccountPositionsColdTier(
   // own stamp and is not the answer this issue is about.
   if (result.position_count > 0) return result;
   const [snapshotCapturedAtMs, latestStakeEventMs] = await Promise.all([
-    ledgerCapturedAt(env),
+    state ? state.capturedAt : ledgerCapturedAt(env),
     latestStakeEventAt(env, coldkey),
   ]);
   return annotatePositionsSnapshot(result, {

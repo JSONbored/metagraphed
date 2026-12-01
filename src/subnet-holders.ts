@@ -50,6 +50,7 @@ import {
   SUBNET_HOLDERS_LIMIT_DEFAULT,
   SUBNET_HOLDERS_LIMIT_MAX,
 } from "./route-limits.ts";
+import { selectedStakeStateStore } from "./stake-state-store.ts";
 
 export { SUBNET_HOLDERS_LIMIT_DEFAULT, SUBNET_HOLDERS_LIMIT_MAX };
 
@@ -164,6 +165,7 @@ export async function loadSubnetHolders(
   db: SubnetHoldersDb | null | undefined,
   netuid: number,
   { limit = SUBNET_HOLDERS_LIMIT_DEFAULT }: { limit?: number } = {},
+  env?: unknown,
 ): Promise<SubnetHoldersRead> {
   const declined = (decline: SubnetHoldersDecline): SubnetHoldersRead => ({
     rows: [],
@@ -175,6 +177,23 @@ export async function loadSubnetHolders(
   // Checked before the binding: root has no holder set whether or not D1 is
   // reachable, so the reason a caller gets should not depend on that.
   if (netuid === ROOT_NETUID) return declined("root_not_in_alpha_map");
+  // The state tables answer once the producer has observed stake (ADR 0029
+  // phase 3); their failure is this route's, not a reason to read the ledger.
+  const state = selectedStakeStateStore(env);
+  if (state) {
+    try {
+      const held = await state.subnetHolders(netuid, limit);
+      if (held)
+        return {
+          rows: held.rows,
+          aggregate: readAggregate(held.aggregate),
+          capturedAt: held.capturedAt,
+          decline: null,
+        };
+    } catch {
+      return declined("unavailable");
+    }
+  }
   if (!db?.query) return declined("unavailable");
 
   const alpha = await latestCompleteHotkeyAlphaPass(db);
