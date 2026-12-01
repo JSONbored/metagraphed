@@ -16,10 +16,10 @@
 //
 // WHAT "ADVANCING" MEANS HERE. The lane follows the finalized head at ~12s per
 // block and POSTs every 2 blocks, so the freshest thing it writes is the
-// `observed_at` of the newest block in `chain_detail_blocks`. That is the
-// chain's own clock as the poller saw it, not our write clock, so it measures
-// the lane end to end -- a poller that keeps POSTing the same two blocks
-// forever does not advance it.
+// newest block the chain core holds, timed by the block's own timestamp. That
+// is the chain's clock, not our write clock, so it measures the lane end to
+// end -- a poller that keeps POSTing the same two blocks forever does not
+// advance it.
 //
 // Zero alerts is the correct steady state. A stale verdict records ONE
 // exception event per tick (route watchdog:chain-detail-staleness), which is
@@ -30,7 +30,9 @@ import { laneHealthStore } from "./lane-health-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import { readStore, safeIntOrNull } from "./read-store.ts";
+import { safeIntOrNull } from "./read-store.ts";
+import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
+import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import type { StoreEnv } from "./read-store.ts";
 import type { TelemetryEnv } from "./usage-telemetry.ts";
 
@@ -47,6 +49,9 @@ type ChainDetailStalenessWatchdogEnv = StoreEnv &
   TelemetryEnv & {
     CHAIN_DETAIL_STALENESS_THRESHOLD_MS?: unknown;
   };
+
+/** The `lane_health` lane this watchdog records its verdict under. */
+export const CHAIN_DETAIL_STALENESS_LANE = "chain-detail-staleness";
 
 /**
  * How far behind the lane may fall before this is a stall.
@@ -142,6 +147,12 @@ export function evaluateChainDetailStaleness(input: {
   };
 }
 
+/** (network): the newest block the chain core holds and its own time, through
+ * the base table's primary key. */
+export const CHAIN_DETAIL_HEAD_SQL =
+  "SELECT block_number AS head, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS latest " +
+  "FROM chain.blocks WHERE network_id = ? ORDER BY block_number DESC LIMIT 1";
+
 /**
  * The live-follow lane's head, as one read.
  *
@@ -153,12 +164,12 @@ export function evaluateChainDetailStaleness(input: {
 export async function readChainDetailHead(
   env: ChainDetailStalenessWatchdogEnv | null | undefined,
 ): Promise<{ latestObservedAtMs: number | null; headBlock: number | null }> {
-  const db = readStore(env, ["chain_detail_blocks"]);
-  if (!db?.first) return { latestObservedAtMs: null, headBlock: null };
-  const row = (await db.first(
-    "SELECT MAX(observed_at) AS latest, MAX(block_number) AS head " +
-      "FROM chain_detail_blocks",
-  )) as { latest?: unknown; head?: unknown } | null;
+  const core = chainViewsStore(env);
+  if (!core) return { latestObservedAtMs: null, headBlock: null };
+  const [row] = await core.query<{ latest?: unknown; head?: unknown }>(
+    CHAIN_DETAIL_HEAD_SQL,
+    [chainCoreNetwork(DEFAULT_CHAIN_NETWORK)],
+  );
   return {
     latestObservedAtMs: safeIntOrNull(row?.latest),
     headBlock: safeIntOrNull(row?.head),
@@ -185,12 +196,9 @@ export async function runChainDetailStalenessWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  // Whichever store holds the table (#10154). The verdict WRITE moved to
-  // laneHealthStore already; this read did not, so the watchdog was measuring
-  // the frozen copy D1 left and would have alarmed permanently -- reporting the lane
-  // stalled while the lane was fine.
-  const db = readStore(env, ["chain_detail_blocks"]);
-  if (!db?.first) return { ok: false, reason: "no store bound" };
+  // The chain core is the lane's one store; without it there is nothing to
+  // measure, which is a skipped tick, not a stale lane.
+  if (!chainViewsStore(env)) return { ok: false, reason: "no store bound" };
 
   const thresholdMs =
     Number(env?.CHAIN_DETAIL_STALENESS_THRESHOLD_MS) ||
@@ -225,7 +233,7 @@ export async function runChainDetailStalenessWatchdog(
     // every tick is also what makes "the watchdog stopped running" visible at all.
     // Never throws -- see recordLaneVerdict.
     await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
-      lane: "chain-detail-staleness",
+      lane: CHAIN_DETAIL_STALENESS_LANE,
       verdict: verdict.stale ? "stale" : "ok",
       age_ms: verdict.age_ms,
       detail: laneVerdictDetail(verdict.reason, {

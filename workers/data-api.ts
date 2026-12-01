@@ -5,7 +5,6 @@ import type {
 import {
   selectedNativeWriteRunner,
   selectedNativeProducerSql,
-  selectedNativeProducerStore,
 } from "../src/native-producer-store.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import { classifyLaneHealthWriteError } from "../src/lane-health-write-diagnostics.ts";
@@ -495,7 +494,10 @@ import { buildValidatorOperatorDirectory } from "../src/validator-operator-direc
 import { createNeuronWriteReporter } from "../src/neuron-write-diagnostics.ts";
 import { mirrorNeuronSnapshotToNeon } from "../src/neurons-neon-write.ts";
 import { selectedNeuronCaptureStore } from "../src/neuron-capture-store.ts";
-import { mirrorChainDetailToNeon } from "../src/chain-detail-neon-write.ts";
+import {
+  chainCoreStore,
+  writeChainDetail,
+} from "../src/chain-core-detail-write.ts";
 import {
   ACCOUNT_IDENTITY_NEON_LANE,
   SUBNET_HYPERPARAMS_NEON_LANE,
@@ -544,10 +546,6 @@ import {
   chainCoreNetwork,
   chainViewsStore,
 } from "../src/chain-core-read.ts";
-import {
-  chainDetailHead,
-  CHAIN_DETAIL_HOT_TIER_TABLES,
-} from "../src/chain-detail-hot-tier.ts";
 import {
   answerHeadersPending,
   answerHeadersRepair,
@@ -1062,8 +1060,8 @@ async function handleNeuronsSync(
 // batch lane uses (#9208 requirement 1: one decoder, never two). It batches 2
 // blocks per POST, ~350-662 KiB and ~800-3,000 rows.
 //
-// Everything payload-shaped lives in src/chain-detail-sync-payload.ts and
-// everything statement-shaped in src/chain-detail-d1-write.ts; what is left
+// Everything payload-shaped lives in src/chain-detail-sync-payload.ts and the
+// store write in src/chain-core-detail-write.ts (the chain core); what is left
 // here is auth, body size, and the ack -- deliberately, because those three are
 // the parts that must match the other sync routes exactly, and the rest is the
 // part that benefits from being a pure function.
@@ -1096,7 +1094,7 @@ function chainDetailSyncAuth(
 async function handleChainDetailSync(
   request: Request,
   env: DataApiEnv,
-  ctx: AppExecutionContext,
+  _ctx: AppExecutionContext,
 ) {
   const denied = chainDetailSyncAuth(request, env);
   if (denied) return denied;
@@ -1124,17 +1122,12 @@ async function handleChainDetailSync(
   const batch = parseChainDetailSync(parsed, Date.now());
   if (!batch.ok) return writeJson({ error: batch.error }, batch.status);
 
-  // D1 is the binding this path requires UNTIL Neon owns the four families
-  // (#10144) -- asked only when the store write below is going to happen, since an
-  // unconditional check answered 503 here and never reached the Neon write.
-  //
-  // Checked HERE, after parsing and validation, not at the top: a malformed
-  // body is a 400 whether or not a store happens to be bound, and answering 503
-  // to it would blame the infrastructure for the caller's payload. Same
-  // ordering, and the same reason, as handleNeuronsSync above.
-  // ALL FOUR FAMILIES, OR NONE -- they must land together, so a partial
-  // declaration is the "no store" case rather than a weaker version of owned.
-  if (!neonOwnsChainDetail(env)) {
+  // The chain core is the binding this path requires. Checked HERE, after
+  // parsing and validation, not at the top: a malformed body is a 400 whether
+  // or not a store happens to be bound, and answering 503 to it would blame
+  // the infrastructure for the caller's payload. Same ordering, and the same
+  // reason, as handleNeuronsSync above.
+  if (!chainCoreStore(env)) {
     return writeJson({ error: "no store bound for this route" }, 503);
   }
 
@@ -1185,35 +1178,21 @@ async function handleChainDetailSync(
     });
   }
 
-  let neon: Awaited<ReturnType<typeof mirrorChainDetailToNeon>>;
-  try {
-    // ONE OF THIS LANE'S TWO WRITERS. The sync-batches queue consumer is the
-    // other and mirrors too -- #9728 is the precedent for why covering one of
-    // two is worse than covering neither: the row count looks nearly right.
-    neon = await mirrorChainDetailToNeon(env, ctx, batch.rows);
-  } catch (err) {
-    console.error("data-api chain-detail-sync write failed:", err);
-    await captureDataApiError(err, "chain-detail-sync-d1", env);
-    return writeJson({ error: "store write failed" }, 502);
-  }
-
+  // ONE OF THIS LANE'S TWO WRITERS; the sync-batches queue consumer is the
+  // other, and both write through writeChainDetail.
+  //
   // The write's failure IS the pass's failure. Reporting ok:true would tell the
   // producer its blocks are durable when nothing holds them -- and this lane's
   // producer advances its resume head on ok, so a false ok skips those blocks
   // forever rather than retrying them.
-  const failed = failedTables(neon);
-  if (!neon.attempted || (failed && failed.length > 0)) {
-    console.error("data-api chain-detail-sync Neon write failed:", failed);
+  const written = await writeChainDetail(env, batch.rows);
+  if (!written.ok) {
     await captureDataApiError(
-      new Error(
-        failed && failed.length > 0
-          ? `neon write failed: ${failed.join(", ")}`
-          : "neon write not attempted",
-      ),
-      "chain-detail-sync-neon",
+      new Error(`chain core write failed: ${written.reason}`),
+      "chain-detail-sync-core",
       env,
     );
-    return writeJson({ error: "neon write failed" }, 502);
+    return writeJson({ error: "store write failed" }, 502);
   }
 
   return writeJson({
@@ -1223,9 +1202,7 @@ async function handleChainDetailSync(
     chain_events_written: batch.rows.chainEventRows.length,
     account_events_written: batch.rows.accountEventRows.length,
     head: batch.rows.head,
-    stores: [
-      selectedD1Store(env, CHAIN_DETAIL_HOT_TIER_TABLES) ? "d1" : "neon",
-    ],
+    stores: ["chain"],
   });
 }
 
@@ -1247,29 +1224,24 @@ async function handleChainDetailSyncHead(request: Request, env: DataApiEnv) {
   // `head: null` is a documented real answer that tells the producer to start
   // from the current finalized head. A 503 makes it retry; a wrong null makes
   // it skip, and leaves a hole nothing will ever fill.
-  if (!neonOwnsChainDetail(env)) {
+  const core = chainCoreStore(env) ? chainViewsStore(env) : null;
+  if (!core) {
     return writeJson({ error: "no store bound for this route" }, 503);
   }
-  const native = selectedNativeProducerStore(env, CHAIN_DETAIL_HOT_TIER_TABLES);
-  const d1 = native ?? selectedD1Store(env, CHAIN_DETAIL_HOT_TIER_TABLES);
-  if (d1) {
-    try {
-      const row = await d1.first<{ head: number | null }>(
-        "SELECT MAX(block_number) AS head FROM chain_detail_blocks",
-      );
-      if (!row) throw new Error("Missing chain detail resume result");
-      const head = native ? safeBlockNumber(row.head) : row.head;
-      if (native && row.head !== null && head === null)
-        throw new Error("Invalid native chain detail resume result");
-      return writeJson({ head, ...(await chainCoreCoverage(env)) });
-    } catch {
-      return writeJson({ error: "chain detail resume read failed" }, 503);
-    }
+  try {
+    // The newest block the chain core holds: the lane writes upward from the
+    // finalized head, and the backfill and header repair only ever write
+    // below it.
+    const [row] = await core.query<{ head?: unknown }>(CHAIN_CORE_DETAIL.head, [
+      chainCoreNetwork("mainnet"),
+    ]);
+    const head = safeBlockNumber(row?.head);
+    if (row?.head != null && head === null)
+      throw new Error("Invalid chain core resume result");
+    return writeJson({ head, ...(await chainCoreCoverage(env)) });
+  } catch {
+    return writeJson({ error: "chain detail resume read failed" }, 503);
   }
-  return writeJson({
-    head: await chainDetailHead(env),
-    ...(await chainCoreCoverage(env)),
-  });
 }
 
 // --- GET|POST /api/v1/internal/chain-detail-sync/headers (migration 0067) ---
@@ -3931,15 +3903,6 @@ export function neonOwnsNominatorPositions(env: DataApiEnv): boolean {
     return true;
   // the ownership term collapsed with the flag (#10051): Neon is the only
   // store, so durability is the binding question alone.
-  return Boolean(env.HYPERDRIVE?.connectionString);
-}
-
-/** Whether Neon solely owns every chain_detail table. Shared by BOTH of this
- * lane's writers -- #9728 is the precedent for why covering one of two is worse
- * than covering neither: the row count looks nearly right. */
-export function neonOwnsChainDetail(env: DataApiEnv): boolean {
-  if (selectedNativeWriteRunner(env, "chain-detail")) return true;
-  if (selectedD1Store(env, CHAIN_DETAIL_HOT_TIER_TABLES)) return true;
   return Boolean(env.HYPERDRIVE?.connectionString);
 }
 
@@ -11300,21 +11263,14 @@ export default {
           chainEventRows: families.chainEventRows ?? [],
           accountEventRows: families.accountEventRows ?? [],
         };
-        // THE LANE'S OTHER WRITER, mirrored here as well as on the HTTP
-        // path.
-        const outcome = await mirrorChainDetailToNeon(env, ctx, rows);
-        const results = Object.values(outcome.results);
-        const failed = results.find((result) => !result.ok);
+        // THE LANE'S OTHER WRITER, through the same store write as the
+        // HTTP path.
+        const written = await writeChainDetail(env, rows);
         // The writer reports failure in-band. Returning here would ACK a
         // block whose data never landed, so surface it to the queue retry.
-        if (failed)
-          throw new Error(`chain-detail store write failed: ${failed.reason}`);
-        return {
-          statements: results.reduce(
-            (sum, result) => sum + result.statements,
-            0,
-          ),
-        };
+        if (!written.ok)
+          throw new Error(`chain-detail store write failed: ${written.reason}`);
+        return { statements: 1 };
       },
     };
     const writers: SyncBatchWriters = {

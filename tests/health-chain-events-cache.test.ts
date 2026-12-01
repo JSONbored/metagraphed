@@ -1,59 +1,45 @@
 import assert from "node:assert/strict";
-import { test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-
-// The store is Postgres now (#10179), reached through `new Client(...)` inside
-// src/read-store.ts, which readChainEventsDb -> readChainDetailHead reaches via
-// readStore(env, ...). A caller cannot inject into that, so the module is the
-// seam; see tests/helpers/pg-mock.ts for why it is a module mock and why the
-// controller has to be built inside vi.hoisted.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
-
+import { test } from "vitest";
 import { CHAIN_EVENTS_DB_TTL_MS, readChainEventsDb } from "../workers/api.ts";
 
-// readChainEventsDb reads the chain-event index heartbeat from
-// `chain_detail_blocks` (#8700). It went through the DATA_API binding to a
-// Postgres tier until that store was destroyed (#9186/#9193) -- after which
-// /health published `chain_events: {null, null, null}` forever, verified live.
-// The live-follow lane's own table is the right source rather than merely a
-// working one: this field is the LIVE-FOLLOW streamer's heartbeat, and that
-// lane is what fills the table.
+// readChainEventsDb reads the chain-event index heartbeat (#8700) through the
+// staleness watchdog's own reader: the newest block the chain core holds and
+// its own time. The live-follow lane is what writes it, so this field is that
+// lane's heartbeat.
 
-/**
- * Arm the pg double to answer the heartbeat aggregate, and clear the query log
- * so `pg.control.queries.length` counts only the reads this test provoked.
- *
- * The count is the whole subject of most of these tests -- "the memo served it"
- * is exactly "the store was not asked a second time" -- so it is read from the
- * double's own log rather than from a per-env counter. There is one double per
- * FILE, not per env, so every arming resets the log.
- *
- * `throws` is re-armed from inside `onQuery` (which fires before the double
- * consults `failNext`) rather than set once, because `failNext` is consumed by
- * the query it fails and these tests need EVERY read to throw.
- */
+/** What the chain core answers, and how many reads it has served. */
+const core: {
+  row: { head: number | null; latest: unknown } | null;
+  behaviour: "ok" | "throw";
+  reads: number;
+} = { row: null, behaviour: "ok", reads: 0 };
+
+/** Arm the chain core to answer the heartbeat read, and clear its read count
+ * so it counts only the reads this test provoked: "the memo served it" is
+ * exactly "the store was not asked a second time". */
 function serve(
   row: { head: number | null; latest: number | null | undefined } | null,
   behaviour: "ok" | "throw" = "ok",
 ) {
-  pg.control.queries.length = 0;
-  pg.control.rows = row ? [row] : [];
-  pg.control.failNext = null;
-  pg.control.onQuery =
-    behaviour === "throw"
-      ? () => {
-          pg.control.failNext = new Error("store unavailable");
-        }
-      : null;
+  core.row = row;
+  core.behaviour = behaviour;
+  core.reads = 0;
 }
 
 /** A fresh env each time: the memo is keyed by env IDENTITY, so two tests
  * sharing one object would share its memo. */
 function pgEnv() {
-  return pgMockEnv(["chain_detail_blocks"]) as unknown as Env;
+  return {
+    NATIVE_CHAIN_READ_STORE: {
+      store: {
+        async query() {
+          core.reads += 1;
+          if (core.behaviour === "throw") throw new Error("store unavailable");
+          return core.row ? [core.row] : [];
+        },
+      },
+    },
+  } as unknown as Env;
 }
 
 test("readChainEventsDb memoizes within the TTL — one store read for repeated calls", async () => {
@@ -64,17 +50,13 @@ test("readChainEventsDb memoizes within the TTL — one store read for repeated 
   const b = await readChainEventsDb(env, t0 + 1000);
   assert.deepEqual(a, b);
   assert.equal(
-    pg.control.queries.length,
+    core.reads,
     1,
     "a second call within the TTL must be served from the in-isolate memo",
   );
 
   await readChainEventsDb(env, t0 + CHAIN_EVENTS_DB_TTL_MS + 1);
-  assert.equal(
-    pg.control.queries.length,
-    2,
-    "an expired memo triggers a fresh store read",
-  );
+  assert.equal(core.reads, 2, "an expired memo triggers a fresh store read");
 });
 
 test("readChainEventsDb never cross-reads a different env (isolation safety)", async () => {
@@ -83,14 +65,14 @@ test("readChainEventsDb never cross-reads a different env (isolation safety)", a
   const t0 = 6_000_000;
   serve({ head: 10, latest: 1_000 });
   const a = await readChainEventsDb(envA, t0);
-  assert.equal(pg.control.queries.length, 1);
+  assert.equal(core.reads, 1);
   // Same instant, so envA's memo is still live -- envB must miss it anyway and
   // go to the store, which is now answering a DIFFERENT head.
   serve({ head: 20, latest: 2_000 });
   const b = await readChainEventsDb(envB, t0);
   assert.equal(a?.block, 10);
   assert.equal(b?.block, 20);
-  assert.equal(pg.control.queries.length, 1);
+  assert.equal(core.reads, 1);
 });
 
 test("readChainEventsDb returns null when no store is bound", async () => {
@@ -106,11 +88,7 @@ test("readChainEventsDb does not cache a null result (no sticky cold miss)", asy
   const t0 = 8_000_000;
   await readChainEventsDb(env, t0);
   await readChainEventsDb(env, t0 + 1000);
-  assert.equal(
-    pg.control.queries.length,
-    2,
-    "a null result must not be memoized",
-  );
+  assert.equal(core.reads, 2, "a null result must not be memoized");
 });
 
 test("readChainEventsDb returns null (not cached) when the store read throws", async () => {
@@ -121,11 +99,7 @@ test("readChainEventsDb returns null (not cached) when the store read throws", a
   const b = await readChainEventsDb(env, t0 + 1000);
   assert.equal(a, null);
   assert.equal(b, null);
-  assert.equal(
-    pg.control.queries.length,
-    2,
-    "a thrown read must not be memoized",
-  );
+  assert.equal(core.reads, 2, "a thrown read must not be memoized");
 });
 
 test("readChainEventsDb returns null when the aggregate row is missing", async () => {

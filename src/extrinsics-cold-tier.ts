@@ -16,7 +16,7 @@ import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
   chainDetailCoverage,
   loadExtrinsicsHeadHotTier,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 import { chainViewsStore } from "./chain-core-read.ts";
 import {
   safeBlockNumber,

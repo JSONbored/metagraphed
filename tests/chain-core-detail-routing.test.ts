@@ -1,4 +1,4 @@
-// The chain-detail hot tier and, more importantly, the routing around it
+// The chain core detail tier and, more importantly, the routing around it
 // (#9208).
 //
 // THE PROPERTY THIS FILE EXISTS FOR: a gap between the live-follow window and
@@ -11,18 +11,8 @@
 // resolved watermark the cold tier routes on -- so these tests move the seam by
 // publishing a watermark, never by introducing a second knob.
 import assert from "node:assert/strict";
-import { beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-
-// The store is Postgres now (#10179), reached through `new Client(...)` inside
-// src/read-store.ts -- which these loaders cannot be handed, because they take
-// only `(env, ...)`. Mocking the module is the seam; see tests/helpers/pg-mock.ts
-// for why it is a module mock and not an export, and why the controller has to
-// be built inside vi.hoisted.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
+import { beforeEach, describe, test } from "vitest";
+import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 
 import {
   answerBlockDetail,
@@ -39,7 +29,8 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   loadExtrinsicHotTier,
-} from "../src/chain-detail-hot-tier.ts";
+  loadExtrinsicsHeadHotTier,
+} from "../src/chain-core-detail.ts";
 import { DEFAULT_BLOCKS_SEAM } from "../src/blocks-cold-tier.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import {
@@ -53,15 +44,9 @@ const BELOW = SEAM - 1_000; // history the lakehouse owns
 const HASH = `0x${"ab".repeat(32)}`;
 const XT_HASH = `0x${"cd".repeat(32)}`;
 
-// The watermark memo is module state that outlives a test; so does the pg
-// double's controller, which is per-file rather than per-test.
+// The watermark memo is module state that outlives a test.
 beforeEach(() => {
   resetDecodeWatermarkCache();
-  pg.control.queries.length = 0;
-  pg.control.answers = [];
-  pg.control.rows = null;
-  pg.control.failNext = null;
-  pg.control.onQuery = null;
 });
 
 type Handler = (
@@ -70,39 +55,31 @@ type Handler = (
 ) => Record<string, unknown>[] | undefined;
 
 /**
- * The hot-tier store, driven by a per-query handler and recording every
- * statement. The handler may THROW to fail one specific query (a mid-read
- * store blip) and may return undefined for a query it has nothing to say
- * about.
- *
- * THE HANDLER RUNS IN `onQuery`, which the double calls before it consults its
- * canned answers -- so assigning `control.rows` from there is what turns a
- * static double into a per-statement one, with no change to the shared helper.
- * It has to be the subscription rather than a read-back for the reason
- * tests/helpers/pg-mock.ts spells out: every caller here destructures `seen`
- * and reads it after the loader has already run.
+ * The chain core's read store, driven by a per-query handler and recording
+ * every statement. The handler may THROW to fail one specific query (a
+ * mid-read store blip) and may return undefined for a query it has nothing to
+ * say about.
  */
 function runner(handler: Handler, opts: { throws?: boolean } = {}) {
   const seen: { sql: string; params: unknown[] }[] = [];
-  pg.control.queries.length = 0;
-  pg.control.answers = [];
-  pg.control.rows = null;
-  pg.control.onQuery = (q) => {
-    const sql = q.text.replace(/\s+/g, " ").trim();
-    seen.push({ sql, params: q.values });
-    // Re-armed on every statement: a store that is cold is cold for the whole
-    // read, not only for its first query.
-    pg.control.failNext = opts.throws ? new Error("store cold") : null;
-    pg.control.rows = handler(sql, q.values) ?? [];
+  const store = {
+    async query(text: string, values: unknown[] = []) {
+      const sql = text.replace(/\s+/g, " ").trim();
+      seen.push({ sql, params: values });
+      // A store that is cold is cold for the whole read.
+      if (opts.throws) throw new Error("store cold");
+      return handler(sql, values) ?? [];
+    },
   };
-  return { seen, env: { ...pgMockEnv() } };
+  return { seen, env: { NATIVE_CHAIN_READ_STORE: { store } } };
 }
 
-/** The coverage register carrying exactly these block heights. */
+/** The chain core holding every detail family whole for exactly these block
+ * heights, and resolving these block hashes. */
 function registry(heights: number[], hashes: Record<string, number> = {}) {
   return (sql: string, params: unknown[]): Record<string, unknown>[] => {
-    if (sql.startsWith("SELECT MIN(block_number)")) {
-      if (!heights.length) return [{ floor: null, head: null, observed: null }];
+    if (sql === CHAIN_CORE_DETAIL.coverage) {
+      if (!heights.length) return [];
       return [
         {
           floor: Math.min(...heights),
@@ -111,17 +88,15 @@ function registry(heights: number[], hashes: Record<string, number> = {}) {
         },
       ];
     }
-    // `$1`, not `?`: the loaders write SQLite's `?` and readStore rewrites it
-    // through toPositionalPlaceholders on the way to Postgres. #9821 is what
-    // happens when it does not -- six routes served zero rows because `?`
-    // reached Postgres unrewritten and matched nothing.
-    if (sql.includes("FROM chain_detail_blocks WHERE block_number = $1"))
-      return heights.includes(params[0] as number)
-        ? [{ block_number: params[0] }]
+    if (sql === CHAIN_CORE_DETAIL.coveredHeight)
+      return heights.includes(params[1] as number)
+        ? [{ block_number: params[1] }]
         : [];
-    if (sql.includes("FROM chain_detail_blocks WHERE block_hash = $1")) {
-      const height = hashes[String(params[0])];
-      return height == null ? [] : [{ block_number: height }];
+    if (sql === CHAIN_CORE_DETAIL.coveredHash) {
+      const height = hashes[`0x${String(params[1])}`];
+      return height == null
+        ? []
+        : [{ block_number: height, covered: heights.includes(height) }];
     }
     return [];
   };
@@ -258,7 +233,7 @@ describe("chainDetailCoverage / chainDetailHead", () => {
 describe("the hot loaders", () => {
   test("block extrinsics come back through the shared formatter, in read order", async () => {
     const { env, seen } = runner((sql) =>
-      sql.includes("chain_detail_extrinsics")
+      sql.includes("chain.extrinsic_rows")
         ? [extrinsicRow(ABOVE, 0), extrinsicRow(ABOVE, 1)]
         : [],
     );
@@ -279,9 +254,7 @@ describe("the hot loaders", () => {
 
   test("block account-events likewise", async () => {
     const { env, seen } = runner((sql) =>
-      sql.includes("chain_detail_account_events")
-        ? [accountEventRow(ABOVE)]
-        : [],
+      sql.includes("chain.account_event_rows") ? [accountEventRow(ABOVE)] : [],
     );
     const page = await loadBlockEventsHotTier(env, String(ABOVE), ABOVE, {
       limit: 10,
@@ -314,6 +287,18 @@ describe("the hot loaders", () => {
     const failing = runner(() => [], { throws: true });
     assert.equal(
       await loadBlockEventsHotTier(failing.env, "1", 1, { limit: 10 }),
+      null,
+    );
+  });
+});
+
+describe("loadExtrinsicsHeadHotTier", () => {
+  test("declines without a chain core, after its arguments are proven usable", async () => {
+    assert.equal(
+      await loadExtrinsicsHeadHotTier(
+        {},
+        { limit: 5, ceilingObservedAt: null },
+      ),
       null,
     );
   });
@@ -421,7 +406,7 @@ describe("formatChainEvent", () => {
 describe("loadBlockChainEventsHotTier", () => {
   test("returns the published {block_number,count,events} shape", async () => {
     const { env } = runner((sql) =>
-      sql.includes("chain_detail_chain_events")
+      sql.includes("chain.chain_event_rows")
         ? [
             {
               block_number: ABOVE,
@@ -444,25 +429,29 @@ describe("loadBlockChainEventsHotTier", () => {
 describe("loadExtrinsicHotTier", () => {
   test("resolves the composite <block>-<index> form and embeds its events", async () => {
     const { env, seen } = runner((sql) => {
-      if (sql.includes("chain_detail_extrinsics"))
-        return [extrinsicRow(ABOVE, 3)];
-      if (sql.includes("chain_detail_account_events"))
+      if (sql.includes("chain.extrinsic_rows")) return [extrinsicRow(ABOVE, 3)];
+      if (sql.includes("chain.account_event_rows"))
         return [accountEventRow(ABOVE, 9)];
       return [];
     });
     const detail = await loadExtrinsicHotTier(env, `${ABOVE}-3`);
     assert.equal(detail?.extrinsic?.extrinsic_index, 3);
     assert.equal(detail?.events.length, 1);
-    assert.deepEqual(seen[0].params, [ABOVE, 3]);
+    assert.deepEqual(seen[0].params, ["finney", ABOVE, 3]);
   });
 
   test("resolves the hash form case-insensitively", async () => {
-    const { env, seen } = runner((sql) =>
-      sql.includes("chain_detail_extrinsics") ? [extrinsicRow(ABOVE, 1)] : [],
-    );
+    const { env, seen } = runner((sql) => {
+      if (sql.includes("chain.extrinsic_hashes"))
+        return [{ block_number: ABOVE, extrinsic_index: 1 }];
+      // The keys' rows, confirmed by the whole hash.
+      return sql.includes("x.extrinsic_hash = decode")
+        ? [extrinsicRow(ABOVE, 1)]
+        : [];
+    });
     const detail = await loadExtrinsicHotTier(env, XT_HASH.toUpperCase());
     assert.ok(detail?.extrinsic);
-    assert.equal(seen[0].params[0], XT_HASH);
+    assert.deepEqual(seen[0].params, ["finney", XT_HASH.slice(2)]);
   });
 
   test("a ref it cannot hold is null -- absence here is never a confirmation", async () => {
@@ -483,8 +472,7 @@ describe("loadExtrinsicHotTier", () => {
     // Withholding a row we hold because a second query blipped would be the
     // opposite of this tier's posture; the cold tier makes the same call.
     const { env } = runner((sql) => {
-      if (sql.includes("chain_detail_extrinsics"))
-        return [extrinsicRow(ABOVE, 3)];
+      if (sql.includes("chain.extrinsic_rows")) return [extrinsicRow(ABOVE, 3)];
       throw new Error("d1 blip on the events read");
     });
     const detail = await loadExtrinsicHotTier(env, `${ABOVE}-3`);
@@ -494,7 +482,7 @@ describe("loadExtrinsicHotTier", () => {
 
   test("an unformattable position still yields the row, with no events", async () => {
     const { env } = runner((sql) =>
-      sql.includes("chain_detail_extrinsics")
+      sql.includes("chain.extrinsic_rows")
         ? [
             {
               ...extrinsicRow(ABOVE, 0),
@@ -528,8 +516,12 @@ describe("answerBlockDetail — the seam decides, and a gap DECLINES", () => {
     });
     assert.equal(answer.kind, "answer");
     assert.equal(answer.kind === "answer" && answer.tier, "cold");
-    // Not one register query was issued for a block the lakehouse owns.
-    assert.equal(seen.length, 0);
+    // Not one detail query was issued for a block the lakehouse owns: the
+    // only read is the window the seam resolves by.
+    assert.deepEqual(
+      seen.map((statement) => statement.sql),
+      [CHAIN_CORE_DETAIL.coverage],
+    );
   });
 
   test("below the seam, a cold tier that cannot answer is a MISS, not a gap", async () => {
@@ -713,8 +705,7 @@ describe("answerExtrinsicDetail — a position declines, a hash does not", () =>
     const { env } = runner((sql, params) => {
       const base = registry([ABOVE])(sql, params);
       if (base.length) return base;
-      if (sql.includes("chain_detail_extrinsics"))
-        return [extrinsicRow(ABOVE, 2)];
+      if (sql.includes("chain.extrinsic_rows")) return [extrinsicRow(ABOVE, 2)];
       return [];
     });
     const answer = await answerExtrinsicDetail(
@@ -726,9 +717,13 @@ describe("answerExtrinsicDetail — a position declines, a hash does not", () =>
   });
 
   test("the HASH form asks hot first, then cold, and never declines", async () => {
-    const hot = runner((sql) =>
-      sql.includes("chain_detail_extrinsics") ? [extrinsicRow(ABOVE, 0)] : [],
-    );
+    const hot = runner((sql) => {
+      if (sql.includes("chain.extrinsic_hashes"))
+        return [{ block_number: ABOVE, extrinsic_index: 0 }];
+      return sql.includes("x.extrinsic_hash = decode")
+        ? [extrinsicRow(ABOVE, 0)]
+        : [];
+    });
     const hotAnswer = await answerExtrinsicDetail(
       hot.env,
       XT_HASH,

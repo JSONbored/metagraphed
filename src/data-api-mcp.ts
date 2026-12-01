@@ -11,7 +11,7 @@
 // What still goes through DATA_API here is everything backed by D1 (user state,
 // the neurons families); that binding is alive, just not for chain events.
 
-import { chainDetailGapMessage } from "./chain-detail-hot-tier.ts";
+import { chainDetailGapMessage } from "./chain-core-detail.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { hotTierBlockChainEvents } from "./chain-events-degraded.ts";
 import { CHAIN_EVENTS_LIMIT_DEFAULT } from "./route-limits.ts";

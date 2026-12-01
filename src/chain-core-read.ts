@@ -113,7 +113,7 @@ function qualified(columns: string, alias: string): string {
 
 /**
  * The block-detail hot tier's statements over the chain core (ADR 0029 phase
- * 1b), one per D1-era statement in src/chain-detail-hot-tier.ts, which binds
+ * 1b), one per D1-era statement in src/chain-core-detail.ts, which binds
  * them. Every one takes the network first. `columns` is the caller's own
  * column list, so both stores hand the formatters the identical shape.
  *
@@ -132,6 +132,9 @@ export type ChainCoreNewestBlockRow = {
 };
 
 export const CHAIN_CORE_DETAIL = Object.freeze({
+  /** (network): the newest block the core holds, through the base table's
+   * primary key -- the chain-detail lane's resume point. */
+  head: "SELECT MAX(block_number) AS head FROM chain.blocks WHERE network_id = ?",
   /** (network, network): the window every detail family holds, and its head's time. */
   coverage:
     "SELECT w.floor, w.head, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +

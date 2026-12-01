@@ -37,16 +37,12 @@ const { default: worker } = await import("../workers/data-api.ts");
 const HYPERDRIVE = { connectionString: "postgresql://example/db" };
 const NEURONS_SYNC_SECRET = "neurons-secret";
 const NEURON_DAILY_BACKFILL_SECRET = "backfill-secret";
-const CHAIN_DETAIL_SYNC_SECRET = "chain-detail-secret";
 const POLLER_LANE_HEALTH_SYNC_SECRET = "poller-secret";
 
-// The three tables neonOwnsNeuronsSnapshot requires together, and the four
-// chain_detail families. Listed in full because both gates are all-or-nothing:
-// a partial list is the "not owned" case, not a weaker version of owned.
+// The three tables neonOwnsNeuronsSnapshot requires together. Listed in full
+// because the gate is all-or-nothing: a partial list is the "not owned" case,
+// not a weaker version of owned.
 const NEURON_TABLES = "neurons,neuron_daily,account_position_daily";
-const CHAIN_DETAIL_TABLES =
-  "chain_detail_blocks,chain_detail_extrinsics," +
-  "chain_detail_account_events,chain_detail_chain_events";
 
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 
@@ -57,7 +53,6 @@ function env(_owned: string): Record<string, unknown> {
     HYPERDRIVE,
     NEURONS_SYNC_SECRET,
     NEURON_DAILY_BACKFILL_SECRET,
-    CHAIN_DETAIL_SYNC_SECRET,
     POLLER_LANE_HEALTH_SYNC_SECRET,
   };
 }
@@ -179,67 +174,8 @@ describe("backfill-neuron-daily", () => {
   // The no-store refusals this suite is named for stand above.
 });
 
-describe("chain-detail-sync", () => {
-  const send = (owned: string) =>
-    post(
-      "chain-detail-sync",
-      "x-chain-detail-sync-token",
-      CHAIN_DETAIL_SYNC_SECRET,
-      {
-        // Same shape as tests/chain-detail-sync-route.test.ts's fixture --
-        // parseChainDetailSync wants the nested per-block families, not a flat
-        // block row.
-        blocks: [
-          {
-            block_number: 5_000_000,
-            block_hash: "0x" + "a".repeat(64),
-            observed_at: 1_785_799_000_000,
-            spec_version: 441,
-            extrinsics: [
-              {
-                block_number: 5_000_000,
-                extrinsic_index: 0,
-                extrinsic_hash: "0x" + "b".repeat(64),
-                signer: null,
-                call_module: "Timestamp",
-                call_function: "set",
-                success: null,
-                fee_tao: null,
-                tip_tao: null,
-                call_args: null,
-                observed_at: 1_785_799_000_000,
-              },
-            ],
-            chain_events: [
-              {
-                block_number: 5_000_000,
-                event_index: 0,
-                pallet: "System",
-                method: "ExtrinsicSuccess",
-                args: null,
-                phase: "ApplyExtrinsic",
-                extrinsic_index: 0,
-                observed_at: 1_785_799_000_000,
-              },
-            ],
-            account_events: [],
-          },
-        ],
-      },
-      owned,
-    );
-
-  test("reaches the store when Neon owns all four families", async () => {
-    await assertReachedTheStore(
-      await send(CHAIN_DETAIL_TABLES),
-      "chain-detail-sync",
-    );
-  });
-
-  // The partial-family arm retired with NEON_SOLE_STORE_TABLES (#10051):
-  // Neon is the only store, so a family split across stores cannot exist.
-  // The no-store refusals this suite is named for stand above.
-});
+// chain-detail-sync writes the chain core, not Neon: its store checks live in
+// tests/chain-detail-sync-route.test.ts.
 
 describe("poller-lane-health-sync", () => {
   const outcome = {

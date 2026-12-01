@@ -267,6 +267,20 @@ export async function createPgCronScheduler(
         );
       return work.track(() =>
         transact(async (tx) => {
+          // A schedule this inventory no longer names is retired here, at the
+          // one start-time write, with the run and skip history that
+          // references it. Every other read still refuses a stored inventory
+          // that differs, so a process built for the retired schedule stops
+          // planning instead of running it again.
+          for (const row of await tx.query<NativeCronDefinition>(
+            "SELECT owner,cron FROM jobs.cron_schedules ORDER BY owner,cron FOR UPDATE",
+          ))
+            if (!inventory.has(key(row)))
+              for (const table of ["cron_skips", "cron_runs", "cron_schedules"])
+                await tx.run(
+                  `DELETE FROM jobs.${table} WHERE owner=? AND cron=?`,
+                  [row.owner, row.cron],
+                );
           for (const definition of definitions)
             await tx.run(
               "INSERT INTO jobs.cron_schedules(owner,cron,start_at_ms,cursor_ms) VALUES(?,?,?,?) ON CONFLICT(owner,cron) DO NOTHING",

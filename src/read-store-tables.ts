@@ -153,9 +153,6 @@ export const EMISSION_CHANGES_TABLES = [
 /** loadFailureReasons */
 export const FAILURE_REASONS_TABLES = ["surface_failure_daily"] as const;
 
-/** loadIndexerLag */
-export const INDEXER_LAG_TABLES = ["chain_detail_blocks"] as const;
-
 /** loadChainConcentrationHistory */
 export const CHAIN_CONCENTRATION_HISTORY_TABLES = [
   "chain_concentration_daily",

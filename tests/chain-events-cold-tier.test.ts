@@ -3,7 +3,7 @@ import { beforeEach, describe, test, vi } from "vitest";
 import * as history from "../src/indexed-history-store.ts";
 import * as windows from "../src/indexed-chain-windows.ts";
 import * as seam from "../src/blocks-seam.ts";
-import * as hot from "../src/chain-detail-hot-tier.ts";
+import * as hot from "../src/chain-core-detail.ts";
 import * as lease from "../src/lease-presence-native.ts";
 import { CHAIN_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { ChainEventsRowSchema } from "../schemas-src/lakehouse.ts";

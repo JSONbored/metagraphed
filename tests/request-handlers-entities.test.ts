@@ -4802,15 +4802,10 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // Nothing asks the binding, and the answer carries none of its marker.
     assert.deepEqual(tier.paths, []);
     assert.equal(body.data.marker, undefined);
-    // ANY store read here is the HOT TIER's, never the retired one. This used
-    // to assert `captures.sql` empty, which was INCIDENTAL rather than the
-    // property under test: the lakehouse leg reads over `fetch`, so nothing
-    // reached pg at all. The extrinsic feeds now try `chain_detail_extrinsics`
-    // first, which is a legitimate store read that says nothing about the
-    // retired flag -- so this asserts what the test is named for.
-    for (const sql of captures.sql) {
-      assert.match(String(sql), /FROM chain_detail_/, String(sql));
-    }
+    // ANY store read here is never the retired tier's: the hot leg reads the
+    // chain core, and the lakehouse leg reads over `fetch`.
+    for (const sql of captures.sql)
+      assert.doesNotMatch(String(sql), /chain_detail_/, String(sql));
   });
 
   test("handleExtrinsic: the retired tier flag is not consulted even when set (#10190)", async () => {
@@ -4828,10 +4823,10 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // Nothing asks the binding, and the answer carries none of its marker.
     assert.deepEqual(tier.paths, []);
     assert.equal(body.data.marker, undefined);
-    // The store read this used to assert AWAY is now the answer: the tier
-    // short-circuited it, and with the tier gone the composer reads the store
-    // itself. Asserting it happened is the honest inverse of the old claim.
-    assert.ok(captures.sql.length > 0);
+    // The hot leg reads the chain core, which this env does not bind, so no
+    // store read of any retired table happens either.
+    for (const sql of captures.sql)
+      assert.doesNotMatch(String(sql), /chain_detail_/, String(sql));
   });
 
   test("handleAccountEvents: the retired tier flag is not consulted even when set (#10190)", async () => {

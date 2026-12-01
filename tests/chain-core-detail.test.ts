@@ -17,7 +17,7 @@ import {
   loadChainEventsStatsHotTier,
   loadExtrinsicHotTier,
   loadExtrinsicsHeadHotTier,
-} from "../src/chain-detail-hot-tier.ts";
+} from "../src/chain-core-detail.ts";
 import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
 import {
   loadAccountExtrinsicsColdTier,

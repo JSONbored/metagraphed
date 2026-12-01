@@ -40,7 +40,7 @@ import {
   formatChainEvent,
   loadChainEventsHeadHotTier,
   loadChainEventsStatsHotTier,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { safeBlockNumber, safeNameLiteral } from "./history-readers.ts";

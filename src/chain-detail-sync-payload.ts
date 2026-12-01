@@ -257,8 +257,8 @@ function parseAccountEvent(raw: unknown, blockNumber: number): Row | string {
 }
 
 /**
- * One parsed, validated batch, already shaped into the exact column sets
- * src/chain-detail-d1-write.ts binds.
+ * One parsed, validated batch, already shaped into the column sets the chain
+ * core's write reads (src/chain-core-pg.ts).
  *
  * `syncedAt` is passed in rather than read from Date.now() here so the whole
  * module stays a pure function of its input -- the handler owns the clock.

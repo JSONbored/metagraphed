@@ -26059,16 +26059,10 @@ describe("graphql — account_root_claim basket_claims (#13163)", () => {
 
   test("serves the era block from the event store while legacy RPC is down", async () => {
     const env = {
-      NATIVE_READ_STORE: {
-        tables: [
-          "chain_detail_blocks",
-          "chain_detail_extrinsics",
-          "chain_detail_chain_events",
-          "chain_detail_account_events",
-        ],
+      NATIVE_CHAIN_READ_STORE: {
         store: {
           async query(sql: string) {
-            if (/MIN\(observed_at\)/.test(sql))
+            if (/AS floor_ms/.test(sql))
               return [{ floor_ms: 1_762_000_000_000 }];
             return [
               {
@@ -26085,9 +26079,6 @@ describe("graphql — account_root_claim basket_claims (#13163)", () => {
                 observed_at: 1_763_000_000_000,
               },
             ];
-          },
-          async first() {
-            return null;
           },
         },
       },

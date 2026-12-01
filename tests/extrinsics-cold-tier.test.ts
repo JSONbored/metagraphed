@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-import { loadExtrinsicsHeadHotTier } from "../src/chain-detail-hot-tier.ts";
+import { loadExtrinsicsHeadHotTier } from "../src/chain-core-detail.ts";
 import { encodeCursor } from "../src/cursor.ts";
 import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
@@ -190,17 +189,23 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
     ...over,
   });
 
+  /** The chain core's read store holding these rows: a page's keys, then
+   * exactly those rows (src/chain-core-read.ts). */
   function store(rows: Record<string, unknown>[]) {
-    const seen: string[] = [];
-    pg.control.queries.length = 0;
-    pg.control.answers = [];
-    pg.control.rows = null;
-    pg.control.failNext = null;
-    pg.control.onQuery = ({ text }) => {
-      seen.push(text);
-      pg.control.rows = rows;
+    const seen: { sql: string; values: unknown[] }[] = [];
+    const query = async (sql: string, values: unknown[] = []) => {
+      seen.push({ sql, values });
+      return sql.includes("x.extrinsic_index = ?")
+        ? rows
+        : rows.map((row) => ({
+            block_number: row.block_number,
+            extrinsic_index: row.extrinsic_index,
+          }));
     };
-    return { seen, env: { ...TOKEN, ...pgMockEnv() } as never };
+    return {
+      seen,
+      env: { ...TOKEN, NATIVE_CHAIN_READ_STORE: { store: { query } } } as never,
+    };
   }
 
   test("A FULL PAGE COMES FROM THE HOT STORE, with no lakehouse query", async () => {
@@ -212,10 +217,13 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
     assert.ok(page);
     assert.equal(page.extrinsics.length, 2);
     assert.equal(q.length, 0, `expected no R2 SQL:\n${q.join("\n")}`);
-    assert.match(
-      seen[0]!,
-      /ORDER BY observed_at DESC, block_number DESC, extrinsic_index DESC/,
-      "the hot leg must use the feed's own composite order",
+    assert.ok(
+      seen.every((read) =>
+        /ORDER BY (?:\w+\.)?block_number DESC, (?:\w+\.)?extrinsic_index DESC/.test(
+          read.sql,
+        ),
+      ),
+      "the hot leg reads the feed's order, the block's own time",
     );
   });
 
@@ -273,9 +281,12 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
       limit: 2,
       cursor: first.next_cursor,
     });
-    assert.match(
-      second.seen[0]!,
-      /\(observed_at, block_number, extrinsic_index\) < \(\$\d, \$\d, \$\d\)/,
+    // The core seeks on the token's (block, index): its rows tell time by the
+    // block, so that order is the feed's.
+    assert.ok(
+      second.seen[0]!.values.includes(899) &&
+        second.seen[0]!.values.includes(0),
+      JSON.stringify(second.seen[0]),
     );
   });
 
@@ -289,14 +300,15 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
       callFunction: "set_weights",
       success: true,
     });
-    for (const column of [
-      "signer",
-      "call_module",
-      "call_function",
-      "success",
-    ]) {
-      assert.match(seen[0]!, new RegExp(`${column} = \\$\\d`), column);
-    }
+    // Each filter reaches the core's key read (tests/chain-core-detail.test.ts
+    // proves each one narrows it against the real schema).
+    const reads = JSON.stringify(seen);
+    for (const value of [
+      "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F",
+      "SubtensorModule",
+      "set_weights",
+    ])
+      assert.ok(reads.includes(value), value);
   });
 
   test("AN UNUSABLE ARGUMENT REFUSES, and issues no query", async () => {
@@ -304,11 +316,7 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
     // validated it" is a property of today's code and not of the function.
     // An INVERTED window is in here too: it matches nothing at any height, so
     // refusing beats asking a question whose answer is already known.
-    pg.control.queries.length = 0;
-    pg.control.onQuery = () => {
-      pg.control.rows = [];
-    };
-    const env = pgMockEnv();
+    const { seen, env } = store([]);
     for (const [label, opts] of [
       ["zero limit", { limit: 0, ceilingObservedAt: null }],
       ["NaN limit", { limit: Number.NaN, ceilingObservedAt: null }],
@@ -357,11 +365,7 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
         `${label} must be refused`,
       );
     }
-    assert.equal(
-      pg.control.queries.length,
-      0,
-      "an unusable argument reached the store",
-    );
+    assert.equal(seen.length, 0, "an unusable argument reached the store");
   });
 
   test("A VALID BLOCK WINDOW IS APPLIED, not dropped", async () => {
@@ -375,8 +379,12 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
       blockStart: 100,
       blockEnd: 900,
     });
-    assert.match(seen[0]!, /block_number >= \$\d/);
-    assert.match(seen[0]!, /block_number <= \$\d/);
+    assert.ok(
+      seen.some(
+        (read) => read.values.includes(100) && read.values.includes(900),
+      ),
+      JSON.stringify(seen),
+    );
   });
 
   test("ANOTHER NETWORK never reads mainnet's hot store", async () => {

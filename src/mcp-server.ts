@@ -343,7 +343,7 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 import { loadTopHoldersFlowTier } from "./top-holders-flow-tier.ts";
 import { loadChainTransfersFromArtifact } from "./chain-transfers-artifact.ts";
 import { loadChainStakeFlowFromArtifact } from "./chain-stake-flow-artifact.ts";
@@ -1803,6 +1803,7 @@ import {
   DEFAULT_CHAIN_HOLDERS_SORT,
 } from "./chain-holders.ts";
 import { buildIndexerLag, loadIndexerLag } from "./indexer-lag.ts";
+import { chainViewsStore } from "./chain-core-read.ts";
 import {
   buildChainConcentrationHistory,
   declineChainConcentrationHistory,
@@ -1999,7 +2000,6 @@ import {
   FAILURE_REASONS_TABLES,
   ATTRIBUTION_SWEEP_TABLES,
   HEALTH_CHECK_TABLES,
-  INDEXER_LAG_TABLES,
   LEADERBOARD_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
   SUBNET_DEREGISTRATION_DAILY_TABLES,
@@ -11612,7 +11612,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       _args: z.infer<typeof GetIndexerLagInputSchema>,
       ctx: McpCtx,
     ) {
-      const row = await loadIndexerLag(readStore(ctx.env, INDEXER_LAG_TABLES));
+      const row = await loadIndexerLag(chainViewsStore(ctx.env));
       return buildIndexerLag(row, Date.now());
     },
   },
