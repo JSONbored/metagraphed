@@ -38,6 +38,7 @@ import {
 } from "./entity-labels.ts";
 import { readArtifact } from "../workers/storage.ts";
 import { readStore } from "./read-store.ts";
+import type { SubnetOwnership } from "../generated/db/types.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { DEGRADED_UNAVAILABLE } from "./uncurated-event-streams.ts";
 import type { StoreEnv } from "./read-store.ts";
@@ -200,9 +201,12 @@ export async function readStoredSubnetOwners(
     return null;
   }
   if (!db) return undefined;
-  let rows: Row[];
+  let rows: Pick<SubnetOwnership, "netuid" | "owner_coldkey" | "captured_at">[];
   try {
-    rows = await db.query<Row>(STORED_OWNERS_SQL);
+    rows =
+      await db.query<
+        Pick<SubnetOwnership, "netuid" | "owner_coldkey" | "captured_at">
+      >(STORED_OWNERS_SQL);
   } catch {
     return null;
   }

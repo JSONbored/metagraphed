@@ -20,6 +20,7 @@ import {
 import { loadOwnershipArtifact } from "./subnet-ownership-artifact.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 import { readStore } from "./read-store.ts";
+import type { SubnetOwnershipHistory } from "../generated/db/types.ts";
 import {
   OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR,
   type EventStreamDegraded,
@@ -239,7 +240,9 @@ export async function loadSubnetOwnerObservations(
   if (!db) return null;
   try {
     return (
-      await db.query<Record<string, unknown>>(OWNER_OBSERVATIONS_SQL, [n])
+      await db.query<
+        Pick<SubnetOwnershipHistory, "owner_coldkey" | "captured_at">
+      >(OWNER_OBSERVATIONS_SQL, [n])
     ).map(({ owner_coldkey, captured_at }) => ({
       owner_coldkey,
       captured_at: Number(captured_at),
