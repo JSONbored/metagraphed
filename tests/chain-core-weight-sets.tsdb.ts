@@ -1,4 +1,4 @@
-// Migration 0072 on TimescaleDB itself: the weights projections' 7-day
+// Migration 0074 on TimescaleDB itself: the weights projections' 7-day
 // window from the WeightsSet spans, against the same window read from the
 // rows, in the engine the fleet runs.
 //
@@ -6,11 +6,11 @@
 // setters (128 subnets of 64 uids) each setting weights about once a tempo,
 // so 23 WeightsSet events a block, among 40 events a block, over 8 chunks of
 // 5,040 blocks (a tenth of the fleet's chunk), the oldest 6 compressed as
-// chain.compress_covered_chunks would, BEFORE 0072 exists. Blocks are 16 s
+// chain.compress_covered_chunks would, BEFORE 0074 exists. Blocks are 16 s
 // apart, so the 7-day window starts inside the oldest, compressed chunk and
 // part-way through a span. Then:
 //
-// - 0072's own cost on that table, and the writer's fill of it, a slice at a
+// - 0074's own cost on that table, and the writer's fill of it, a slice at a
 //   time; the spans must equal what the rows fold to;
 // - chain-weights and chain-weight-setters computed by the lanes through the
 //   spans and through the rows (a pending fill forces the rows): the same
@@ -170,7 +170,7 @@ describe("the chain core's WeightsSet spans on TimescaleDB", () => {
       INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
       SELECT 'finney', f, ${BASE}, ${BASE + BLOCKS - 1}
       FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
-    // The window as it stood before 0072: written, then compressed but the
+    // The window as it stood before 0074: written, then compressed but the
     // newest two chunks.
     let written = 0;
     for (let at = 0; at < BLOCKS; at += 504)
@@ -179,7 +179,7 @@ describe("the chain core's WeightsSet spans on TimescaleDB", () => {
       SELECT compress_chunk(c, true) FROM (
         SELECT c FROM show_chunks('chain.events') c ORDER BY 1 LIMIT ${CHUNKS - 2}) s`);
     await client.query("ANALYZE");
-    const spans = await time(migration("0072_chain_core_weight_spans.sql"));
+    const spans = await time(migration("0074_chain_core_weight_spans.sql"));
     measured.migration = { ms: spans };
     measured.writer = {
       us_per_event_bulk_without_trigger:

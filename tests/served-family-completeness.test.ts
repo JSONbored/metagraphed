@@ -368,9 +368,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
     ],
   },
   // The WeightsSet events by (span, subnet, uid) beside the columnstore, kept
-  // by 0072's trigger, and the record of the writer's fill of the rows held
+  // by 0074's trigger, and the record of the writer's fill of the rows held
   // before it: the weights projections read them first.
-  "0072_chain_core_weight_spans.sql": {
+  "0074_chain_core_weight_spans.sql": {
     tables: ["chain.weight_set_spans", "chain.weight_set_fill"],
     anchors: [
       {

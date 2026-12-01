@@ -537,7 +537,7 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The projection lanes' derived tables over the same schema, each filtered
   // by network_id, standing in for the lakehouse tables chainTable() names.
   "src/chain-core-projection.ts",
-  // The weights lanes' WeightsSet spans (migration 0072) and their window's
+  // The weights lanes' WeightsSet spans (migration 0074) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-weight-sets.ts",
 ];
