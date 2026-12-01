@@ -26046,6 +26046,32 @@ describe("graphql — validator_baskets (#13163)", () => {
 // The ≥v441 basket-claim era block on account_root_claim (#13163): attached
 // by the shared loader beside field_sources, so GraphQL serves it with no
 // resolver change -- and the legacy compatibility read cannot take it down.
+describe("graphql — indexer_lag (#9620)", () => {
+  test("reads the card from the chain core's newest blocks", async () => {
+    const reads: unknown[][] = [];
+    const env = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          async query(_sql: string, values: unknown[] = []) {
+            reads.push(values);
+            return [{ block_count: "3", p50_ms: "34000" }];
+          },
+        },
+      },
+    } as unknown as Row;
+    const { status, body } = await gql(
+      "{ indexer_lag { block_count write_latency_ms { p50 } } }",
+      env,
+    );
+    assert.equal(status, 200);
+    assert.deepEqual((body.data as Row).indexer_lag, {
+      block_count: 3,
+      write_latency_ms: { p50: 34000 },
+    });
+    assert.equal(reads[0]![0], "finney");
+  });
+});
+
 describe("graphql — account_root_claim basket_claims (#13163)", () => {
   const SS58 = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
 
