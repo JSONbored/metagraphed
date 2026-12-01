@@ -601,15 +601,13 @@ describe("structured store failure (#13159, 2026-11-16)", () => {
     const { handleChainAxonRemovals } =
       await import("../workers/request-handlers/analytics.ts");
     const { mockEnv } = await import("./row-type.ts");
+    const overloaded = async () => {
+      throw new Error("store is overloaded");
+    };
     const env = mockEnv({
-      D1_STATE_TABLES: "neuron_daily,generated_artifacts",
-      D1_STATE: {
-        prepare() {
-          throw new Error("D1 is overloaded");
-        },
-        batch() {
-          throw new Error("D1 is overloaded");
-        },
+      NATIVE_READ_STORE: {
+        tables: ["neuron_daily", "generated_artifacts"],
+        store: { query: overloaded, first: overloaded },
       },
     });
     const url = new URL("https://api.metagraph.sh/api/v1/chain/axon-removals");

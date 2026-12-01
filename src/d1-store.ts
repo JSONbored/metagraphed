@@ -33,18 +33,6 @@ function d1TableOwners(env: unknown): Set<string> {
   );
 }
 
-/** Census queries may span owners; JOINs still must select a single owner. */
-export function partitionStoreTables(
-  env: unknown,
-  tables: readonly string[],
-): string[][] {
-  const owners = d1TableOwners(env);
-  return [
-    tables.filter((table) => owners.has(table)),
-    tables.filter((table) => !owners.has(table)),
-  ].filter((partition) => partition.length > 0);
-}
-
 /** D1 does not accept booleans, objects, undefined, or bigint bindings. */
 function bindValue(value: unknown): string | number | null | ArrayBuffer {
   if (value === null) return null;

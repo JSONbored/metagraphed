@@ -2,8 +2,7 @@ import { healthRetentionTestSql } from "./helpers/lane-health-retention-fixture.
 import assert from "node:assert/strict";
 import { afterAll, beforeAll, describe, test } from "vitest";
 import { Miniflare } from "miniflare";
-import { createD1Store, partitionStoreTables } from "../src/d1-store.ts";
-import { runTableFreshnessWatchdog } from "../src/table-freshness-watchdog.ts";
+import { createD1Store } from "../src/d1-store.ts";
 import { readStore } from "../src/read-store.ts";
 import {
   withRequestTiming,
@@ -299,51 +298,6 @@ describe("D1 implements the existing store contract", () => {
 });
 
 describe("explicit table ownership", () => {
-  test("the estate census partitions owners and reports an unbound destination as unreadable", async () => {
-    assert.deepEqual(partitionStoreTables(null, ["rows"]), [["rows"]]);
-    assert.deepEqual(partitionStoreTables("invalid", []), []);
-    assert.deepEqual(partitionStoreTables({ D1_STATE_TABLES: 1 }, ["rows"]), [
-      ["rows"],
-    ]);
-    assert.deepEqual(
-      partitionStoreTables({ D1_STATE_TABLES: "rows" }, ["rows", "legacy"]),
-      [["rows"], ["legacy"]],
-    );
-    const spec = {
-      rows: {
-        column: "stamp",
-        kind: "ms" as const,
-        maxAgeMs: 100,
-        reason: "test",
-      },
-      legacy: {
-        column: "stamp",
-        kind: "ms" as const,
-        maxAgeMs: 100,
-        reason: "test",
-      },
-    };
-    const writes: unknown[][] = [];
-    const laneHealthDb = {
-      query: async () => [],
-      run: async (_text: string, values: unknown[] = []) => {
-        writes.push(values);
-        return { changes: 1 };
-      },
-    };
-    const result = await runTableFreshnessWatchdog(
-      { D1_STATE: db, D1_STATE_TABLES: "rows" },
-      { spec, now: () => 1790000000010, laneHealthDb },
-    );
-    assert.equal(result.checked, 1);
-    assert.equal(writes[0][1], "unknown");
-    assert.match(String(writes[0][3]), /1 unreadable: legacy/);
-    const unbound = await runTableFreshnessWatchdog(
-      { D1_STATE_TABLES: "rows" },
-      { spec: { rows: spec.rows } },
-    );
-    assert.equal(unbound.reason, "all batches failed");
-  });
   test("no fallback to Neon after cutover, including mixed-owner JOINs and missing bindings", () => {
     const env = {
       D1_STATE: db,

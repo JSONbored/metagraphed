@@ -48,7 +48,6 @@
 // so ~2.9M store rows read a day.
 
 import { laneHealthStore } from "./lane-health-store.ts";
-import { selectedD1Store } from "./d1-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
 import { missedTicksMs, passWindowMs } from "./producer-cadence.ts";
 import {
@@ -342,8 +341,7 @@ export async function runNeuronsStalenessWatchdog(
   // laneHealthStore already; this read did not, so the watchdog was measuring
   // the frozen copy D1 left and would have alarmed permanently -- reporting the lane
   // stalled while the lane was fine.
-  const native = selectedD1Store(env, ["neurons", "neurons_passes"]);
-  const db = native ?? readStore(env, ["neurons"]);
+  const db = readStore(env, ["neurons"]);
   if (!db?.first) return { ok: false, reason: "no store bound" };
 
   const thresholdMs = neuronsStalenessThresholdMs(env);
@@ -354,13 +352,9 @@ export async function runNeuronsStalenessWatchdog(
     NEURONS_COVERAGE_FLOOR_NETUIDS;
 
   try {
-    const checkedAt = now();
-    const row = await db.first<NeuronsCoverageRow>(
-      native ? NEURONS_D1_COVERAGE_SQL : NEURONS_COVERAGE_SQL,
-      native
-        ? [checkedAt, checkedAt - passWindowMs, passWindowMs]
-        : [passWindowMs],
-    );
+    const row = await db.first<NeuronsCoverageRow>(NEURONS_COVERAGE_SQL, [
+      passWindowMs,
+    ]);
     const verdict = evaluateNeuronsStaleness({
       latestCapturedAtMs: numberOrNull(row?.latest),
       coveredNetuids: countOrZero(row?.covered),

@@ -17,7 +17,6 @@
 // (one lane's throw never skips the next) and each failure records exactly
 // one exception under `projection:<name>` so a silently dead lane is visible.
 
-import { refreshAxonRemovalProjection } from "./axon-removals-loader.ts";
 import {
   projectionFloor,
   projectionNow,
@@ -1906,16 +1905,6 @@ export async function runProjectionLanes(
   reason?: string;
   lanes: Record<string, number | null>;
 }> {
-  let axonOk = true;
-  try {
-    await refreshAxonRemovalProjection(bound);
-  } catch (error) {
-    axonOk = false;
-    await (deps.recordException ?? recordExceptionEvent)(bound, {
-      error: error instanceof Error ? error : new Error(String(error)),
-      route: "projection:axon-removals",
-    });
-  }
   // Where the chain core is bound, the lanes compute from it and write their
   // own keys (src/chain-core-projection.ts); the native manifest, which no
   // producer writes there, owns nothing.
@@ -1952,7 +1941,7 @@ export async function runProjectionLanes(
       }
       if (network === DEFAULT_CHAIN_NETWORK) ok = current;
     }
-    return { ok: ok && axonOk, lanes };
+    return { ok, lanes };
   }
   if (!projectionQuery(env)) {
     // Unconfigured is a deliberate deployment state (local/CI/self-hosters
@@ -1980,5 +1969,5 @@ export async function runProjectionLanes(
       if (network === DEFAULT_CHAIN_NETWORK) ok = ok && result.ok;
     }
   }
-  return { ok: ok && axonOk, lanes };
+  return { ok, lanes };
 }

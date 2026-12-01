@@ -33,7 +33,6 @@
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { nativeReadTables, readStore } from "./read-store.ts";
-import { partitionStoreTables, selectedD1Store } from "./d1-store.ts";
 import { missedTicksMs, type ProducerLane } from "./producer-cadence.ts";
 // DERIVED, not quoted. This read "RAW_CAPTURE_CRON every 5 min" until #11402
 // moved the lane to */1 and left the prose behind -- the drift
@@ -840,20 +839,7 @@ export function freshnessSql(
 function actualStampSql(
   table: string,
   expectation: FreshnessExpectation,
-  env?: unknown,
 ): string {
-  if (
-    expectation.column === "captured_at" &&
-    ["neurons", "neuron_daily", "account_position_daily"].includes(table) &&
-    selectedD1Store(env, [table])
-  ) {
-    // The producer writes JSONB objects and updates each document's maximum in
-    // the same transaction as its members. Pruning removes older rows only, so
-    // the maximum survives unless the entire document becomes empty. Blob
-    // length excludes those empty objects without decoding retained payloads.
-    // Expanding the row views here exceeded D1's CPU limit in production.
-    return `SELECT MAX(stamp) FROM ${table}_documents WHERE length(payload) > length(jsonb('{}'))`;
-  }
   return `SELECT MAX(${expectation.column}) FROM ${table}`;
 }
 
@@ -889,7 +875,6 @@ function actualStampSql(
  */
 export function crossCheckSql(
   spec: Readonly<Record<string, FreshnessExpectation>> = TABLE_FRESHNESS,
-  env?: unknown,
 ): string {
   return Object.entries(spec)
     .filter(([, e]) => e.stampFrom && e.column !== "")
@@ -897,7 +882,7 @@ export function crossCheckSql(
       ([t, e]) =>
         `SELECT '${t}' AS t, ` +
         `(SELECT MAX(${e.column}) FROM ${e.stampFrom}) AS cheap, ` +
-        `(${actualStampSql(t, e, env)}) AS actual`,
+        `(${actualStampSql(t, e)}) AS actual`,
     )
     .sort()
     .join(" UNION ALL ");
@@ -1077,7 +1062,7 @@ export async function confirmRedirectedStale(
       tables
         .map(
           (table) =>
-            `SELECT '${table}' AS t, (${actualStampSql(table, spec[table], env)}) AS mx`,
+            `SELECT '${table}' AS t, (${actualStampSql(table, spec[table])}) AS mx`,
         )
         .join(" UNION ALL "),
     );
@@ -1110,7 +1095,7 @@ export async function crossCheckStamps(
   try {
     const db = deps.db ?? (readStore(env, involved) as FreshnessDb | undefined);
     if (!db?.query) throw new Error("no store");
-    const rows = await db.query(crossCheckSql(spec, env));
+    const rows = await db.query(crossCheckSql(spec));
     return {
       divergences: stampDivergences(rows, spec),
       failed: false,
@@ -1178,7 +1163,7 @@ export async function runTableFreshnessWatchdog(
   const nativeOwned = nativeReadTables(env);
   const partitions =
     nativeOwned === null
-      ? partitionStoreTables(env, tables)
+      ? [tables]
       : [tables.filter((table) => nativeOwned.includes(table))].filter(
           (partition) => partition.length > 0,
         );
