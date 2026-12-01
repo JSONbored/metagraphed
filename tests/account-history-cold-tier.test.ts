@@ -4,6 +4,9 @@ import { beforeEach, describe, test, vi } from "vitest";
 import { loadAccountHistoryColdTier } from "../src/account-history-cold-tier.ts";
 import * as indexed from "../src/account-history-indexed.ts";
 import * as projection from "../src/account-summary-projection.ts";
+import * as rollup from "../src/chain-core-account-days.ts";
+import { currentChainCoreWindowAnswerGeneration } from "../src/chain-core-window.ts";
+import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
 type Row = Record<string, unknown>;
 const reader = vi.spyOn(indexed, "loadIndexedAccountHistoryRows"),
   floor = vi.spyOn(projection, "accountHistoryFloorMs");
@@ -147,6 +150,39 @@ describe("native account history", () => {
     assert.equal(
       (await loadAccountHistoryColdTier({}, SS58, { limit: 2 }))?.day_count,
       1,
+    );
+  });
+});
+describe("the chain core's day rollup when the older days cannot be read", () => {
+  const days = vi.spyOn(rollup, "loadChainCoreAccountDays");
+  const unavailable = () =>
+    new RetainedHistoryUnavailableError("no retained copy");
+  test("a rollup holding none of the account's days is an empty window, labelled", async () => {
+    days.mockResolvedValueOnce({
+      rows: [],
+      olderThanMs: Date.UTC(2026, 10, 10),
+    });
+    reader.mockRejectedValueOnce(unavailable());
+    const before = currentChainCoreWindowAnswerGeneration();
+    const empty = await loadAccountHistoryColdTier({}, SS58, { limit: 5 });
+    assert.equal(empty?.day_count, 0);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before + 1);
+  });
+  test("with no rollup, or a failure other than the retained copy's absence, it declines", async () => {
+    days.mockResolvedValueOnce(undefined);
+    reader.mockRejectedValueOnce(unavailable());
+    await assert.rejects(
+      loadAccountHistoryColdTier({}, SS58, { limit: 5 }),
+      RetainedHistoryUnavailableError,
+    );
+    days.mockResolvedValueOnce({
+      rows: [],
+      olderThanMs: Date.UTC(2026, 10, 10),
+    });
+    reader.mockRejectedValueOnce(new Error("read failed"));
+    await assert.rejects(
+      loadAccountHistoryColdTier({}, SS58, { limit: 5 }),
+      /read failed/,
     );
   });
 });
