@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, test } from "vitest";
 import {
+  CHAIN_CORE_HEADER_SCAN_BLOCKS,
   createPgChainCore,
   decimalToRao,
   mergeCoverage,
@@ -20,6 +21,15 @@ const migration = readFileSync(
 const reads = readFileSync(
   new URL("../migrations/postgres/0058_chain_core_reads.sql", import.meta.url),
   "utf8",
+);
+const later = [
+  "0059_chain_core_block_time.sql",
+  "0066_chain_core_block_headers.sql",
+].map((name) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  ),
 );
 
 const key = (fill: number) => new Uint8Array(32).fill(fill);
@@ -166,6 +176,7 @@ beforeEach(async () => {
   db = new PGlite();
   await db.exec(migration);
   await db.exec(reads);
+  for (const file of later) await db.exec(file);
   const database: ChainCoreDatabase = {
     transaction: (callback) =>
       db.transaction((tx) =>
@@ -707,7 +718,8 @@ test("the views serve the typed tables in the row shapes the formatters read", a
       extrinsic_count: 2,
       chain_event_count: 3,
       account_event_count: 3,
-      observed_at: String(MS + 600),
+      // The block's own time (0059), from its Timestamp.set.
+      observed_at: String(MS + 600 * 12_000),
       synced_at: String(MS + 1),
       native_transfer_tao: "1.5",
       stake_flow_tao: "21000000.123456789",
@@ -718,6 +730,9 @@ test("the views serve the typed tables in the row shapes the formatters read", a
       subnet_ids: "[1,7]",
       economics_complete: false,
       produced_at: String(MS + 600 * 12_000),
+      // No header fields were sent and block 599 is not held (0066).
+      parent_hash: null,
+      author: null,
     },
   );
   const xt = await one<Record<string, unknown>>(
@@ -772,4 +787,215 @@ test("the views serve the typed tables in the row shapes the formatters read", a
     (await one<{ t: string | null }>("SELECT chain.tao_text(NULL) AS t")).t,
     null,
   );
+});
+
+/** `numbers` with each block's header fields: block n's parent is n - 1's
+ * hash, and its author is BOB, as the producer's header lane sends them. */
+const withHeaders = (
+  rows: ChainDetailSyncRows,
+  fields: (n: number) => Record<string, unknown> = (n) => ({
+    parent_hash: hash(n - 1),
+    author: BOB,
+  }),
+): ChainDetailSyncRows => ({
+  ...rows,
+  blockRows: rows.blockRows.map((row) => ({
+    ...row,
+    ...fields(Number(row.block_number)),
+  })),
+});
+
+const header = async (n: number) =>
+  one<{ parent_hash: string | null; author: string | null }>(
+    "SELECT parent_hash, author FROM chain.block_rows WHERE network_id = 'finney' AND block_number = $1",
+    [n],
+  );
+
+test("a block's parent hash and author land from its header; a re-send fills only what is missing", async () => {
+  // Stored before the header fields existed: the parent renders from the
+  // previous row, and the author is unknown.
+  await core.write("finney", batch([700, 701]));
+  assert.deepEqual(await header(701), { parent_hash: hash(700), author: null });
+  assert.deepEqual(await header(700), { parent_hash: null, author: null });
+  // Sent with them: both stored, the author as an account the core resolves.
+  await core.write("finney", withHeaders(batch([702])));
+  assert.deepEqual(await header(702), { parent_hash: hash(701), author: BOB });
+  const stored = await one<{ parent: string; author: string }>(
+    `SELECT encode(b.parent_hash, 'hex') AS parent, a.ss58 AS author
+     FROM chain.blocks b JOIN chain.accounts a ON a.account = b.author WHERE b.block_number = 702`,
+  );
+  assert.deepEqual(stored, { parent: hash(701).slice(2), author: BOB });
+  // A re-send carrying them fills the block that lacked them, and a re-send
+  // naming another author never rewrites one held.
+  await core.write("finney", withHeaders(batch([700, 701])));
+  assert.deepEqual(await header(700), { parent_hash: hash(699), author: BOB });
+  await core.write(
+    "finney",
+    withHeaders(batch([702]), (n) => ({
+      parent_hash: hash(n - 1),
+      author: ALICE,
+    })),
+  );
+  assert.deepEqual(await header(702), { parent_hash: hash(701), author: BOB });
+  // A header with no slot names no author, and that is kept as unknown.
+  await core.write(
+    "finney",
+    withHeaders(batch([703]), (n) => ({
+      parent_hash: hash(n - 1),
+      author: null,
+    })),
+  );
+  assert.deepEqual(await header(703), { parent_hash: hash(702), author: null });
+});
+
+test("a parent hash that is not the previous block's hash refuses the batch, on either side of it", async () => {
+  await core.write("finney", withHeaders(batch([800])));
+  const before = await one<{ n: number }>(
+    "SELECT count(*)::int AS n FROM chain.blocks",
+  );
+  // Block 801 names a parent other than the held 800.
+  await assert.rejects(
+    core.write(
+      "finney",
+      withHeaders(batch([801]), () => ({ parent_hash: hash(1), author: BOB })),
+    ),
+    /block 801's parent hash is not block 800's hash/,
+  );
+  // Block 799, written under another hash than 800's stored parent names:
+  // the held link above the batch refuses it too.
+  await assert.rejects(
+    core.write("finney", batch([799], { hash: () => hash(5) })),
+    /block 800's parent hash is not block 799's hash/,
+  );
+  assert.deepEqual(
+    await one<{ n: number }>("SELECT count(*)::int AS n FROM chain.blocks"),
+    before,
+  );
+  // The right ones land.
+  await core.write("finney", withHeaders(batch([799, 801])));
+  assert.deepEqual(await header(801), { parent_hash: hash(800), author: BOB });
+});
+
+test("the header repair pages the blocks without an author and fills them, never rewriting one held", async () => {
+  await core.write("finney", batch([900, 901, 902, 903]));
+  await core.write("finney", withHeaders(batch([904])));
+  const pending = await core.headersPending!("finney", null, 2);
+  assert.deepEqual(pending, {
+    blocks: [
+      { block_number: 903, block_hash: hash(903) },
+      { block_number: 902, block_hash: hash(902) },
+    ],
+    next: 902,
+  });
+  const rest = await core.headersPending!("finney", pending.next, 2);
+  // The page reaches the lowest block the core holds: the walk is done.
+  assert.deepEqual(rest, {
+    blocks: [
+      { block_number: 901, block_hash: hash(901) },
+      { block_number: 900, block_hash: hash(900) },
+    ],
+    next: null,
+  });
+  const repaired = await core.repairHeaders!("finney", [
+    ...[900, 901, 902, 903].map((n) => ({
+      block_number: n,
+      block_hash: hash(n),
+      parent_hash: hash(n - 1),
+      author: n % 2 ? ALICE : BOB,
+    })),
+    // A block the core does not hold is left for the writer.
+    {
+      block_number: 950,
+      block_hash: hash(950),
+      parent_hash: hash(949),
+      author: BOB,
+    },
+  ]);
+  assert.deepEqual(repaired, { repaired: 4, unheld: 1 });
+  assert.deepEqual(await header(900), { parent_hash: hash(899), author: BOB });
+  assert.deepEqual(await header(901), {
+    parent_hash: hash(900),
+    author: ALICE,
+  });
+  assert.deepEqual(await core.headersPending!("finney", null, 8), {
+    blocks: [],
+    next: null,
+  });
+  // Posting the same fields again repairs nothing and rewrites nothing.
+  assert.deepEqual(
+    await core.repairHeaders!("finney", [
+      {
+        block_number: 901,
+        block_hash: hash(901),
+        parent_hash: hash(900),
+        author: ALICE,
+      },
+    ]),
+    { repaired: 0, unheld: 0 },
+  );
+});
+
+test("the header repair refuses a disagreement with what the core holds, and writes nothing of the request", async () => {
+  await core.write("finney", batch([1000, 1001]));
+  await core.write("finney", withHeaders(batch([1002])));
+  const post = (n: number, fields: Record<string, unknown> = {}) => ({
+    block_number: n,
+    block_hash: hash(n),
+    parent_hash: hash(n - 1),
+    author: BOB as string | null,
+    ...fields,
+  });
+  for (const [headers, reason] of [
+    [
+      [post(1001), post(1000, { block_hash: hash(7) })],
+      /block 1000 is held with a different hash/,
+    ],
+    [
+      [post(1001, { parent_hash: hash(7) })],
+      /block 1001 names a parent other than the held previous block/,
+    ],
+    [
+      [post(1002, { parent_hash: hash(7) })],
+      /block 1002 is held with a different parent hash/,
+    ],
+    [
+      [post(1002, { author: ALICE })],
+      /block 1002 is held with a different author/,
+    ],
+  ] as const) {
+    await assert.rejects(
+      core.repairHeaders!("finney", headers as never),
+      reason,
+    );
+    assert.deepEqual(await header(1001), {
+      parent_hash: hash(1000),
+      author: null,
+    });
+  }
+});
+
+test("a pending read walks a bounded window, so a page costs the same however much is repaired", async () => {
+  const top = 2 * CHAIN_CORE_HEADER_SCAN_BLOCKS;
+  await core.write("finney", batch([10, top]));
+  // The window below the newest held block holds nothing pending: the page
+  // is empty and names where the next window starts.
+  const first = await core.headersPending!("finney", null, 4);
+  assert.deepEqual(first.blocks, [
+    { block_number: top, block_hash: hash(top) },
+  ]);
+  const empty = await core.headersPending!("finney", top, 4);
+  assert.deepEqual(empty, {
+    blocks: [],
+    next: top - CHAIN_CORE_HEADER_SCAN_BLOCKS,
+  });
+  let at = empty.next;
+  const found: number[] = [];
+  while (at !== null) {
+    const page = await core.headersPending!("finney", at, 4);
+    found.push(...page.blocks.map((block) => block.block_number));
+    at = page.next;
+  }
+  assert.deepEqual(found, [10]);
+  await assert.rejects(core.headersPending!("finney", null, 0), RangeError);
+  await assert.rejects(core.headersPending!("finney", null, 513), RangeError);
 });

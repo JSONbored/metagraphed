@@ -493,6 +493,8 @@ describe("data-api's bundle boundary", () => {
     // and its PostgreSQL store, migration 0066): the native key routes, and
     // the verify route's plane-then-Unkey order with its refusal reasons:
     // 5,249,438 bytes. Same margin.
+    // The chain core's header repair route and a block's header fields
+    // (migration 0066): 5,242,985 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);

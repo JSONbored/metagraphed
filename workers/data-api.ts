@@ -548,6 +548,10 @@ import {
   chainDetailHead,
   CHAIN_DETAIL_HOT_TIER_TABLES,
 } from "../src/chain-detail-hot-tier.ts";
+import {
+  answerHeadersPending,
+  answerHeadersRepair,
+} from "../src/chain-core-headers.ts";
 import { buildAccountPositionHistory } from "../src/account-position-history.ts";
 import {
   createUnkeyKey,
@@ -1266,6 +1270,42 @@ async function handleChainDetailSyncHead(request: Request, env: DataApiEnv) {
     head: await chainDetailHead(env),
     ...(await chainCoreCoverage(env)),
   });
+}
+
+// --- GET|POST /api/v1/internal/chain-detail-sync/headers (migration 0066) ---
+//
+// The chain core's header repair: the blocks it stored before it kept a
+// parent hash and author, and the producer's re-read fields for them. Same
+// token as the sync it repairs, since it is the same producer on the same
+// trust boundary; the logic is src/chain-core-headers.ts.
+async function handleChainDetailHeaders(request: Request, env: DataApiEnv) {
+  const denied = chainDetailSyncAuth(request, env);
+  if (denied) return denied;
+  if (request.method === "GET") {
+    const answer = await answerHeadersPending(env, new URL(request.url));
+    return writeJson(answer.body, answer.status);
+  }
+  let raw: string | null;
+  try {
+    raw = await readChainDetailSyncBody(request);
+  } catch (error) {
+    if (error instanceof SyncBodyEncodingError)
+      return writeJson({ error: error.message }, error.status);
+    throw error;
+  }
+  if (raw === null)
+    return writeJson(
+      { error: `body exceeds ${CHAIN_DETAIL_SYNC_MAX_BODY_BYTES} bytes` },
+      413,
+    );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return writeJson({ error: "body must be JSON" }, 400);
+  }
+  const answer = await answerHeadersRepair(env, parsed);
+  return writeJson(answer.body, answer.status);
 }
 
 /**
@@ -10462,6 +10502,12 @@ async function dispatchDataApiRequest(
       url.pathname === "/api/v1/internal/chain-detail-sync/head"
     ) {
       return handleChainDetailSyncHead(request, env);
+    }
+    if (
+      (request.method === "GET" || request.method === "POST") &&
+      url.pathname === "/api/v1/internal/chain-detail-sync/headers"
+    ) {
+      return handleChainDetailHeaders(request, env);
     }
     if (
       request.method === "POST" &&
