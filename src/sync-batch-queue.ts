@@ -32,6 +32,8 @@
 //
 // Both survive this migration deliberately. See metagraphed-infra#352.
 
+import { compressSyncBatchMessage } from "./sync-batch-compress.ts";
+
 /** One chunk of a lane's pass, as producers enqueue it. */
 export interface SyncBatchMessage {
   /** Which lane produced it -- `hotkey-alpha`, `account-balances`, … */
@@ -198,6 +200,22 @@ export type SyncBatchLane = (typeof SYNC_BATCH_LANES)[number];
 export const SYNC_BATCH_MAX_ROWS = 5_000;
 
 /**
+ * Rows ONE prune key's message may carry, which the sanity bound above does not
+ * describe.
+ *
+ * A pruning lane's key group is indivisible (see `key_complete`), so its size
+ * is the chain's fact, not a packing choice. nominator-positions' largest
+ * coldkey held 7,951 to 7,968 positions from 2026-11-29 to 2026-12-01, and every
+ * pass refused it: the consumer would have dropped any message over 5,000 rows
+ * as malformed even had the transport carried it. A message whose key is
+ * hoisted holds exactly one key by construction, so it answers to this bound
+ * instead: the most rows the route admits in one request
+ * (NOMINATOR_POSITIONS_SYNC_MAX_ROWS in workers/data-api.ts), since a group
+ * cannot span two requests and no larger one can reach the packer.
+ */
+export const SYNC_BATCH_MAX_KEY_GROUP_ROWS = 25_000;
+
+/**
  * The transport's hard ceiling: a Cloudflare Queues message is capped at
  * **128 KB**, of which up to ~100 bytes is internal metadata.
  * https://developers.cloudflare.com/queues/platform/limits/
@@ -348,10 +366,11 @@ function rowBytes(row: Record<string, unknown>): number {
  * places whole groups, never part of one. Every emitted message then genuinely
  * satisfies `key_complete`, which the consumer already refuses to take on trust.
  *
- * A single key whose rows exceed the budget THROWS rather than being split.
- * Splitting it would silently reintroduce exactly the deletion this guards, and
- * a coldkey needing more than 96 KB of positions is a fact worth surfacing
- * loudly rather than a case to quietly degrade.
+ * A single key whose rows exceed the transport cap is NEVER split. Splitting it
+ * would silently reintroduce exactly the deletion this guards. Its message goes
+ * whole, with the key hoisted, and may be larger than `maxMessageBytes`:
+ * `enqueueSyncBatch` sends such a message compressed and refuses it only if the
+ * compressed bytes still exceed the cap. Any other row over the cap throws.
  */
 export function packSyncBatchMessages(input: {
   lane: SyncBatchLane;
@@ -440,8 +459,13 @@ export function packSyncBatchMessages(input: {
     // a transient network fault and retried into -- a stopped lane wearing the
     // costume of a flaky one. Measured here, at the boundary, where the failure
     // names itself.
+    //
+    // One key's hoisted group is the exception, and not a weakening of it: it is
+    // indivisible by construction, so the only honest options are to send it
+    // whole or to refuse the lane. It is returned whole, and `enqueueSyncBatch`
+    // measures it again as the compressed bytes the transport actually carries.
     const bytes = JSON.stringify(message).length;
-    if (bytes > maxMessageBytes) {
+    if (bytes > maxMessageBytes && !hoisted) {
       throw new Error(
         `sync-batches: ${lane} message of ${current.length} row(s) is ` +
           `${bytes} bytes, over the ${maxMessageBytes}-byte transport ` +
@@ -469,7 +493,10 @@ export function packSyncBatchMessages(input: {
     //
     // It goes ALONE, and `flush()` checks it against the real cap -- so a group
     // that genuinely cannot fit still fails loudly rather than being split.
-    if (groupBytes > maxBytes) {
+    //
+    // A key group over the ROW bound goes alone too, for the same reason: it
+    // cannot be combined, and it cannot be split.
+    if (groupBytes > maxBytes || (keyColumn && group.length > maxRows)) {
       if (current.length > 0) flush();
       current = [...group];
       currentBytes = groupBytes;
@@ -479,7 +506,15 @@ export function packSyncBatchMessages(input: {
       // brings a 722-position group from 141 KB under the 128 KB cap. The
       // consumer re-injects before writing, so the writer never sees the
       // difference.
-      if (keyColumn && groupBytes > maxMessageBytes - ENVELOPE_HEADROOM) {
+      //
+      // Hoisted also when the group holds more rows than `maxRows`: a hoisted
+      // key is what tells the consumer the message is ONE key's group, which
+      // answers to SYNC_BATCH_MAX_KEY_GROUP_ROWS rather than the sanity bound.
+      if (
+        keyColumn &&
+        (groupBytes > maxMessageBytes - ENVELOPE_HEADROOM ||
+          group.length > maxRows)
+      ) {
         hoistKey = keyColumn;
       }
       flush();
@@ -542,9 +577,44 @@ export function packMultiFamilyMessage(input: {
  * hand it a plain object rather than stand up a binding. */
 export interface SyncBatchQueue {
   /** Returns `unknown` rather than `void` so the real `Queue<T>` binding, whose
-   * `send` resolves a `QueueSendResponse`, satisfies this structurally. */
-  send(body: SyncBatchMessage): Promise<unknown>;
+   * `send` resolves a `QueueSendResponse`, satisfies this structurally. A
+   * compressed message travels as `bytes`, the content type the consumer's
+   * decoder reads (src/sync-batch-compress.ts). */
+  send(
+    body: SyncBatchMessage | ArrayBuffer,
+    options?: { contentType?: "json" | "bytes" },
+  ): Promise<unknown>;
   readonly maxMessageBytes?: number;
+}
+
+/**
+ * Send one packed message: as JSON when it fits the transport, compressed when
+ * it is one key's group that does not.
+ *
+ * Only a hoisted group can arrive here over the cap (`packSyncBatchMessages`
+ * throws for anything else), and it is indivisible. nominator-positions'
+ * largest coldkey held 7,968 positions on 2026-12-01: 1.35 MB of JSON with its
+ * key hoisted, over the native queue's 1 MiB, so the lane refused every pass
+ * from 2026-11-29 and the ledger stayed partial. Its rows repeat the same
+ * hotkeys, field names and stamp, which is what gzip removes. The compressor
+ * still refuses a message whose compressed bytes exceed the cap, so a group
+ * that cannot travel fails loudly (502 to the producer) rather than being split.
+ *
+ * An ArrayBuffer of exactly the compressed bytes, because that is the body the
+ * native queue's `bytes` encoding accepts (src/pg-queue.ts).
+ */
+async function sendSyncBatchMessage(
+  queue: SyncBatchQueue,
+  message: SyncBatchRowsMessage,
+  maxMessageBytes: number,
+): Promise<unknown> {
+  if (JSON.stringify(message).length <= maxMessageBytes) {
+    return queue.send(message);
+  }
+  const packed = await compressSyncBatchMessage(message, maxMessageBytes);
+  const body = new ArrayBuffer(packed.byteLength);
+  new Uint8Array(body).set(packed);
+  return queue.send(body, { contentType: "bytes" });
 }
 
 /**
@@ -572,11 +642,13 @@ export async function enqueueSyncBatch(
     rows: Record<string, unknown>[];
   },
 ): Promise<number> {
-  const messages = packSyncBatchMessages({
-    ...input,
-    maxMessageBytes: queue.maxMessageBytes,
-  });
-  await Promise.all(messages.map((message) => queue.send(message)));
+  const maxMessageBytes = queue.maxMessageBytes ?? QUEUE_MESSAGE_MAX_BYTES;
+  const messages = packSyncBatchMessages({ ...input, maxMessageBytes });
+  await Promise.all(
+    messages.map((message) =>
+      sendSyncBatchMessage(queue, message, maxMessageBytes),
+    ),
+  );
   return messages.length;
 }
 
@@ -639,10 +711,19 @@ export function validSyncBatchMessage(body: unknown): body is SyncBatchMessage {
   if (PRUNING_LANES.includes(m.lane) && m.key_complete !== true) {
     return false;
   }
-  if (m.rows.length > SYNC_BATCH_MAX_ROWS) return false;
+  // A hoisted key marks ONE key's indivisible group, whose size is the chain's
+  // rather than the packer's, so it answers to its own bound. The checks below
+  // refuse a hoisted key on any message that is not a pruning lane's group.
+  const keyed = m.key_column !== undefined || m.key_value !== undefined;
+  if (
+    m.rows.length >
+    (keyed ? SYNC_BATCH_MAX_KEY_GROUP_ROWS : SYNC_BATCH_MAX_ROWS)
+  ) {
+    return false;
+  }
   // A hoisted key needs both halves, and only makes sense for a pruning lane --
   // it is the prune key that is constant, and nothing else is.
-  if (m.key_column !== undefined || m.key_value !== undefined) {
+  if (keyed) {
     if (typeof m.key_column !== "string" || !m.key_column) return false;
     if (typeof m.key_value !== "string" || !m.key_value) return false;
     if (!PRUNING_LANES.includes(m.lane)) return false;
