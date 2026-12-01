@@ -156,6 +156,7 @@ function chain(storage: Map<string, string>, opts: { pageCap?: number } = {}) {
     }
     if (method === "state_call")
       return storage.get(`state_call:${String(params[0])}`) ?? "0x00";
+    if (method === "state_getRuntimeVersion") return { specVersion: 497 };
     if (method === "state_getKeysPaged") {
       const [itemPrefix, count, start] = params as [string, number, string];
       const keys = [...storage.keys()]
@@ -209,6 +210,17 @@ function storageFixture(): Map<string, string> {
   s.set(prefix("SubnetMovingPrice") + "0300", POOL.movingPrice);
   s.set(twoxKey("Swap", "FeeRate", 3), "0x2100");
   s.set(twoxKey("AlphaAssets", "TotalAlphaIssuance", 3), POOL.alphaIn);
+  // The beta baskets' chain-wide marks: a NAV, the two index levels, and an
+  // empty pricing page with no cursor.
+  s.set(
+    "state_call:BetaBasketRuntimeApi_get_root_basket_total_nav",
+    "0x080dc4dd78270000",
+  );
+  s.set(
+    "state_call:BetaBasketRuntimeApi_get_beta_index",
+    "0x" + "00".repeat(32),
+  );
+  s.set("state_call:BetaBasketRuntimeApi_get_all_beta_pricing", "0x0000");
   s.set(
     "state_call:SwapRuntimeApi_current_alpha_price_all",
     "0x08" + "0000" + "00ca9a3b00000000" + "0300" + "3174740000000000",
@@ -225,6 +237,36 @@ const POOL = {
   taoIn: "0x" + "00b506458c040000",
   alphaIn: "0x" + "00f05312b8530200",
   movingPrice: "0x" + "0100008000000000" + "0000000000000000",
+};
+
+/** Migration 0077's pool items as the runtime defaults them where the
+ * block holds no key; an OptionQuery's absence is no value. */
+const ECONOMIC_DEFAULTS = {
+  volume: "0",
+  tao_in_emission: "0",
+  alpha_in_emission: "0",
+  alpha_out_emission: "0",
+  excess_tao: "0",
+  root_sell_tao: "0",
+  protocol_alpha: "0",
+  tao_flow: "0",
+  protocol_flow: "0",
+  pending_server_emission: "0",
+  pending_validator_emission: "0",
+  pending_root_alpha_divs: "0",
+  pending_owner_cut: "0",
+  owner_cut_accrued: "0",
+  miner_burned: "0",
+  root_prop: "0",
+  fast_moving_price: null,
+  locked: "0",
+  recycled_for_registration: "0",
+  balancer_quote: "500000000000000000",
+  scrap_alpha: "0",
+  ema_tao_flow: null,
+  ema_tao_flow_block: null,
+  ema_protocol_flow: null,
+  ema_protocol_flow_block: null,
 };
 
 test("one finalized block's state, read whole and decoded", async () => {
@@ -276,6 +318,7 @@ test("one finalized block's state, read whole and decoded", async () => {
     alpha_issuance: "0",
     alpha_burned: "0",
     alpha_recycled: "0",
+    ...ECONOMIC_DEFAULTS,
   });
   assert.equal(snapshot.pools[1].price, null);
   assert.deepEqual(snapshot.pools[3], {
@@ -291,7 +334,14 @@ test("one finalized block's state, read whole and decoded", async () => {
     alpha_issuance: "655000000000000",
     alpha_burned: "0",
     alpha_recycled: "0",
+    ...ECONOMIC_DEFAULTS,
   });
+  // The chain-wide sample and the (empty) baskets and delegates, read at the
+  // same block.
+  assert.equal(snapshot.chain?.root_basket_nav, "43400070171912");
+  assert.equal(snapshot.chain?.spec_version, 497);
+  assert.deepEqual(snapshot.baskets, { funds: [], holdings: [] });
+  assert.deepEqual(snapshot.delegates, []);
   // Every listed subnet has mechanism 0; subnet 3 has a second, on its split.
   assert.deepEqual(
     snapshot.mechanisms?.map((m) => [m.netuid, m.mechid, m.consensus]),
@@ -973,5 +1023,98 @@ describe("the spends listing and the typed writes' edges", () => {
       gammaStateObservation({ ...snapshot, oracle: null }, 1).network,
       { enabled: true, oracle: null },
     );
+  });
+});
+
+describe("migration 0077's writes beside the capture", () => {
+  const ok = {
+    run: async () => ({ changes: 0 }),
+    transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),
+  };
+  const writers = (sampled: number, calls: string[]) => ({
+    writePoolSamples: async () => 0,
+    anchorTaoUsdFeed: async () => ({ disagreed: false }),
+    writeChainSample: async () => {
+      calls.push("chain");
+      return true;
+    },
+    writeBasketSamples: async () => {
+      calls.push("baskets");
+      return sampled;
+    },
+    replaceBasketHoldings: async () => {
+      calls.push("holdings");
+      return 7;
+    },
+  });
+
+  test("the chain sample is written, and the holdings only with a basket sample", async () => {
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      chain(storageFixture()).rpc,
+    );
+    for (const [sampled, expected] of [
+      [0, ["chain", "baskets"]],
+      [2, ["chain", "baskets", "holdings"]],
+    ] as const) {
+      const calls: string[] = [];
+      const result = await captureChainGamma(null, {
+        db: ok,
+        load: async () => snapshot,
+        market: writers(sampled, calls),
+      });
+      assert.deepEqual(calls, expected);
+      assert.equal(result.ok, true);
+    }
+    // A capture whose chain sample did not read writes none, and a sample
+    // already held counts nothing.
+    const calls: string[] = [];
+    const held = await captureChainGamma(null, {
+      db: ok,
+      load: async () => ({ ...snapshot, chain: null, baskets: null }),
+      market: writers(0, calls),
+    });
+    assert.deepEqual(calls, []);
+    assert.equal(held.ok, true);
+    const again = await captureChainGamma(null, {
+      db: ok,
+      load: async () => ({ ...snapshot, baskets: null }),
+      market: { ...writers(0, calls), writeChainSample: async () => false },
+    });
+    assert.equal(again.ok, true);
+  });
+
+  test("a basket, chain or delegate read that throws is left null and counted", async () => {
+    const storage = storageFixture();
+    const { rpc } = chain(storage);
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      async (method, params) => {
+        if (method === "state_getRuntimeVersion") throw new Error("gone");
+        if (
+          method === "state_call" &&
+          params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+        )
+          throw new Error("too large");
+        if (
+          method === "state_getKeysPaged" &&
+          String(params[0]) ===
+            bytesToHex(
+              storageMapPrefix("SubtensorModule", "MechWeightDelegate"),
+            )
+        )
+          throw new Error("work limit");
+        return rpc(method, params);
+      },
+    );
+    assert.equal(snapshot.chain, null);
+    assert.equal(snapshot.baskets, null);
+    assert.equal(snapshot.delegates, null);
+    assert.equal(snapshot.undecoded, 3);
+    // The gamma state keeps its capture.
+    assert.equal(snapshot.services?.length, 1);
+    const observation = gammaStateObservation(snapshot, 1);
+    assert.equal(observation.basketHoldings, null);
+    assert.equal(observation.weightDelegates, null);
   });
 });

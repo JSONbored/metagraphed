@@ -59,6 +59,38 @@ const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 10, 30);
 const FIRST = 9_600_000;
 
+/** Migration 0077's pool columns, unread: every one NULL. */
+const ECONOMICS_COLUMNS = [
+  "volume",
+  "tao_in_emission",
+  "alpha_in_emission",
+  "alpha_out_emission",
+  "excess_tao",
+  "root_sell_tao",
+  "protocol_alpha",
+  "tao_flow",
+  "protocol_flow",
+  "ema_tao_flow",
+  "ema_tao_flow_block",
+  "ema_protocol_flow",
+  "ema_protocol_flow_block",
+  "pending_server_emission",
+  "pending_validator_emission",
+  "pending_root_alpha_divs",
+  "pending_owner_cut",
+  "owner_cut_accrued",
+  "miner_burned",
+  "root_prop",
+  "fast_moving_price",
+  "locked",
+  "recycled_for_registration",
+  "balancer_quote",
+  "scrap_alpha",
+] as const;
+const ECONOMICS = Object.fromEntries(
+  ECONOMICS_COLUMNS.map((column) => [column, null]),
+) as Record<(typeof ECONOMICS_COLUMNS)[number], null>;
+
 let db: PGlite;
 
 async function chainCore(blocks: number) {
@@ -127,6 +159,7 @@ beforeEach(async () => {
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0074_market.sql",
+    "0077_market_economics.sql",
   ])
     await db.exec(migration(file));
 });
@@ -410,10 +443,15 @@ describe("the capture's writes", () => {
       gamma_pending: "0",
       gamma_unconverted: null,
       gamma_whitelisted: false,
+      ...ECONOMICS,
     };
     const T = 1_796_000_000_000;
     assert.equal(await market.writePoolSamples(9_626_000, T, [sample]), 1);
     assert.equal(await market.writePoolSamples(9_626_000, T, [sample]), 0);
+    assert.deepEqual(await market.sampledRange(), {
+      oldest_block: 9_626_000,
+      newest_block: 9_626_000,
+    });
     const [held] = (
       await db.query<Record<string, string>>(
         "SELECT moving_price::text, gamma_price::text FROM market.pool_samples",
@@ -666,6 +704,7 @@ describe("the store contracts answered from the typed tables", () => {
       gamma_pending: "0",
       gamma_unconverted: "5",
       gamma_whitelisted: true,
+      ...ECONOMICS,
     });
     await market.writePoolSamples(FIRST + 5, T, [sample(3), sample(19)]);
     const hot = encodeAccountId32(new Uint8Array(32).fill(0x22))!;
@@ -934,5 +973,189 @@ describe("the typed stores' own edges", () => {
     const hotkeys = (await stores.services.rows(4)).map((row) => row.hotkey);
     assert.deepEqual(hotkeys, [...hotkeys].sort());
     assert.equal(hotkeys.length, 3);
+  });
+});
+
+describe("migration 0077: chain samples, baskets and the new ranges", () => {
+  const T = 1_796_000_000_000;
+  const HASH = "0x" + "ab".repeat(32);
+  const chainSample = {
+    block_hash: HASH,
+    spec_version: 497,
+    total_issuance: "11782942036167102",
+    total_stake: "7493988348477924",
+    block_emission: "1000000000",
+    tao_weight: "3320413933267719290",
+    moving_alpha: "0.0002999999560415744781494140625",
+    root_basket_nav: "43446733987608",
+    bag_index:
+      "0.8458245999952970054533256394346807383044506423175334930419921875",
+    stake_index: "1",
+    basket_trading_enabled: true,
+  };
+  const key = (byte: number) =>
+    encodeAccountId32(new Uint8Array(32).fill(byte))!;
+  const fund = (byte: number, nav: string) => ({
+    hotkey: key(byte),
+    nav_tao: nav,
+    spot_nav_tao: nav,
+    shares: "18446744073709551615",
+    deposited_tao: "5",
+    redeemed_tao: "1",
+    holdings_count: 2,
+    spot_price: "0.5",
+    display_price:
+      "0.95833333333333335104196881726323908878839574754238128662109375",
+    stake_price: "1",
+    staker_yield: "0",
+    staker_twr: "1",
+    display_shares: "384",
+    first_block: "8767561",
+    provisional: false,
+    trading_frozen: byte === 0x22,
+  });
+
+  test("a chain sample once a block, a basket sample once an hour, the newest holdings whole", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    // No capture yet: the basket routes decline.
+    assert.equal(await market.baskets(), null);
+    assert.equal(await market.basket("0x" + "22".repeat(32)), null);
+    assert.equal(
+      await market.writeChainSample(9_626_000, T, chainSample),
+      true,
+    );
+    assert.equal(
+      await market.writeChainSample(9_626_000, T, chainSample),
+      false,
+    );
+    assert.equal(
+      await market.writeBasketSamples(9_626_000, T, [
+        fund(0x22, "368"),
+        fund(0x33, "4749"),
+      ]),
+      2,
+    );
+    // Fifteen minutes later: inside the hour, nothing is written.
+    assert.equal(
+      await market.writeBasketSamples(9_626_075, T + 900_000, [
+        fund(0x22, "1"),
+      ]),
+      0,
+    );
+    assert.equal(await market.writeBasketSamples(9_626_000, T, []), 0);
+    assert.equal(
+      await market.replaceBasketHoldings(9_626_000, [
+        {
+          hotkey: key(0x22),
+          netuid: 0,
+          alpha: "100",
+          spot_tao: "100",
+          realizable_tao: "100",
+        },
+        {
+          hotkey: key(0x22),
+          netuid: 104,
+          alpha: "80867",
+          spot_tao: "368",
+          realizable_tao: "360",
+        },
+      ]),
+      2,
+    );
+    // An older capture changes nothing.
+    assert.equal(await market.replaceBasketHoldings(9_625_000, []), 0);
+
+    const listed = await market.baskets();
+    assert.deepEqual(listed?.capture, {
+      finalized_block: "9626000",
+      finalized_block_hash: HASH,
+      runtime_spec_version: 497,
+      decoder_version: "metagraphed/chain-gamma-capture",
+      accepted_at_ms: String(T),
+    });
+    assert.deepEqual(
+      listed?.funds.map((f) => [f.hotkey, f.realizable_nav_rao]),
+      [
+        ["0x" + "33".repeat(32), "4749"],
+        ["0x" + "22".repeat(32), "368"],
+      ],
+    );
+    const [first] = listed!.funds;
+    // U64F64 marks back to their raw bits, exactly.
+    assert.equal(first.stake_price_q64_bits, "18446744073709551616");
+    // 0.958333... is the U64F64 whose bits are 17,678,129,737,304,987,292.
+    assert.equal(first.display_price_q64_bits, "17678129737304987292");
+    assert.equal(first.provisional, 0);
+    assert.equal(first.targets_count, null);
+    const one = await market.basket("0x" + "22".repeat(32));
+    assert.deepEqual(
+      one?.holdings.map((h) => [
+        h.netuid,
+        h.quantity_unit,
+        h.realizable_value_rao,
+      ]),
+      [
+        [0, "rao", "100"],
+        [104, "alpha_atomic", "360"],
+      ],
+    );
+    assert.deepEqual(one?.targets, []);
+    assert.deepEqual(await market.basket("0x" + "44".repeat(32)), {
+      capture: listed!.capture,
+      fund: null,
+      holdings: [],
+      targets: [],
+    });
+    await assert.rejects(market.basket("5Fnot"), /basket identity/);
+    await assert.rejects(
+      market.writeBasketSamples(9_700_000, T, [
+        { ...fund(0x22, "1"), hotkey: "5Fnot" },
+      ]),
+      /not SS58/,
+    );
+    assert.deepEqual(await market.sampledRange(), {
+      oldest_block: null,
+      newest_block: null,
+    });
+  });
+
+  test("basket holdings and weight delegates as validity ranges", async () => {
+    const gamma = createPgGammaStateStore(source(db, "state"));
+    const base = {
+      observedAtMs: T,
+      network: null,
+      deposits: null,
+      spent: null,
+      services: null,
+    };
+    assert.deepEqual(
+      await gamma.write({
+        ...base,
+        block: 10,
+        basketHoldings: [{ hotkey: key(0x22), netuid: 104, alpha: "80867" }],
+        weightDelegates: [
+          { mechanismIndex: 4096 + 12, hotkey: key(0x22), delegate: key(0x55) },
+        ],
+      }),
+      { written: 2, opened: 2, closed: 0 },
+    );
+    assert.deepEqual(
+      await gamma.write({
+        ...base,
+        block: 11,
+        basketHoldings: [{ hotkey: key(0x22), netuid: 104, alpha: "90000" }],
+        weightDelegates: [],
+      }),
+      { written: 2, opened: 1, closed: 2 },
+    );
+    const rows = (
+      await db.query<{ alpha: string; valid_to: string | null }>(
+        "SELECT alpha::text, valid_to::text FROM state.basket_holdings ORDER BY valid_from",
+      )
+    ).rows;
+    assert.deepEqual(rows, [
+      { alpha: "80867", valid_to: "11" },
+      { alpha: "90000", valid_to: null },
+    ]);
   });
 });

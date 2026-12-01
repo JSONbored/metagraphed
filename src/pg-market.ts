@@ -8,7 +8,22 @@
 // `chain.` in full. The trusted process that runs the builds reads both.
 
 import type { TaoUsdIndexRow } from "./tao-usd-ingest.ts";
-import type { PoolSample } from "./market-capture.ts";
+import type {
+  BasketFund,
+  BasketHolding,
+  ChainSample,
+  PoolSample,
+} from "./market-capture.ts";
+import { decodeSs58 } from "./ss58.ts";
+
+/** An SS58 address as its public key's hex, without 0x. */
+function accountKeyHex(address: string): string {
+  const decoded = decodeSs58(address);
+  if (!decoded) throw new TypeError("market account is not SS58");
+  return Array.from(decoded.publicKey, (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 interface Transaction {
   query<T = Record<string, unknown>>(
@@ -540,7 +555,69 @@ const SAMPLE_COLUMNS = [
   ["gamma_pending", "bigint"],
   ["gamma_unconverted", "bigint"],
   ["gamma_whitelisted", "boolean"],
+  // Migration 0077's columns.
+  ["volume", "numeric"],
+  ["tao_in_emission", "bigint"],
+  ["alpha_in_emission", "bigint"],
+  ["alpha_out_emission", "bigint"],
+  ["excess_tao", "bigint"],
+  ["root_sell_tao", "bigint"],
+  ["protocol_alpha", "bigint"],
+  ["tao_flow", "bigint"],
+  ["protocol_flow", "bigint"],
+  ["ema_tao_flow", "numeric"],
+  ["ema_tao_flow_block", "bigint"],
+  ["ema_protocol_flow", "numeric"],
+  ["ema_protocol_flow_block", "bigint"],
+  ["pending_server_emission", "bigint"],
+  ["pending_validator_emission", "bigint"],
+  ["pending_root_alpha_divs", "bigint"],
+  ["pending_owner_cut", "bigint"],
+  ["owner_cut_accrued", "bigint"],
+  ["miner_burned", "numeric"],
+  ["root_prop", "numeric"],
+  ["fast_moving_price", "numeric"],
+  ["locked", "bigint"],
+  ["recycled_for_registration", "bigint"],
+  ["balancer_quote", "bigint"],
+  ["scrap_alpha", "bigint"],
 ] as const;
+const CHAIN_SAMPLE_COLUMNS = [
+  ["spec_version", "integer"],
+  ["total_issuance", "bigint"],
+  ["total_stake", "bigint"],
+  ["block_emission", "bigint"],
+  ["tao_weight", "numeric"],
+  ["moving_alpha", "numeric"],
+  ["root_basket_nav", "bigint"],
+  ["bag_index", "numeric"],
+  ["stake_index", "numeric"],
+  ["basket_trading_enabled", "boolean"],
+] as const;
+const BASKET_COLUMNS = [
+  ["nav_tao", "bigint"],
+  ["spot_nav_tao", "bigint"],
+  ["shares", "numeric"],
+  ["deposited_tao", "bigint"],
+  ["redeemed_tao", "bigint"],
+  ["holdings_count", "integer"],
+  ["spot_price", "numeric"],
+  ["display_price", "numeric"],
+  ["stake_price", "numeric"],
+  ["staker_yield", "numeric"],
+  ["staker_twr", "numeric"],
+  ["display_shares", "numeric"],
+  ["first_block", "bigint"],
+  ["provisional", "boolean"],
+  ["trading_frozen", "boolean"],
+] as const;
+/** A basket sample a capture takes at most every this many blocks: an hour. */
+export const BASKET_SAMPLE_SPACING = 300;
+/** How one jsonb_to_recordset column reads, and the cast to its table type. */
+const castTo = (name: string, type: string, alias = "r") =>
+  type === "bigint" || type === "numeric"
+    ? `${alias}.${name}::${type}`
+    : `${alias}.${name}`;
 const recordType = (type: string) =>
   type === "integer" || type === "boolean" ? type : "text";
 
@@ -552,6 +629,43 @@ export interface MarketStore {
   ): Promise<number>;
   anchorTaoUsdFeed(state: TaoUsdFeedState): Promise<{ disagreed: boolean }>;
   writeTaoUsd(row: TaoUsdIndexRow): Promise<boolean>;
+  /** The chain-wide sample of one capture block; false when already held. */
+  writeChainSample(
+    block: number,
+    observedAtMs: number,
+    sample: ChainSample,
+  ): Promise<boolean>;
+  /** Every fund's basket at one capture block, unless a sample was taken in
+   * the last BASKET_SAMPLE_SPACING blocks; the rows written. */
+  writeBasketSamples(
+    block: number,
+    observedAtMs: number,
+    funds: readonly BasketFund[],
+  ): Promise<number>;
+  /** The pool samples' oldest and newest blocks, null while none is held:
+   * where the producer's archive walk continues from. */
+  sampledRange(): Promise<{
+    oldest_block: number | null;
+    newest_block: number | null;
+  }>;
+  /** The newest basket capture: its identity and every fund, in the shape
+   * the basket routes format (src/validator-baskets.ts); null before one. */
+  baskets(): Promise<{
+    capture: Record<string, unknown>;
+    funds: Record<string, unknown>[];
+  } | null>;
+  /** One validator's fund and holdings at the newest basket capture. */
+  basket(accountHex: string): Promise<{
+    capture: Record<string, unknown>;
+    fund: Record<string, unknown> | null;
+    holdings: Record<string, unknown>[];
+    targets: Record<string, unknown>[];
+  } | null>;
+  /** The newest capture's holding values, replacing the last capture's. */
+  replaceBasketHoldings(
+    block: number,
+    holdings: readonly BasketHolding[],
+  ): Promise<number>;
   buildCandles(options?: {
     sliceHours?: number;
     budgetMs?: number;
@@ -574,6 +688,40 @@ export interface MarketStore {
   ): Promise<MarketFlow>;
 }
 
+/** The basket routes' fund ceiling (VALIDATOR_BASKETS_FUND_CAP). */
+const BASKET_FUND_CAP = 2_048;
+/** A U64F64 mark's raw bits: its exact decimal times 2^64. */
+const Q64 = (column: string) =>
+  `(${column} * 18446744073709551616)::numeric(39, 0)::text`;
+const BASKET_FUND_COLUMNS =
+  "'0x' || encode(hotkey, 'hex') AS hotkey, shares::text AS shares_atomic, " +
+  "spot_nav_tao::text AS spot_nav_rao, nav_tao::text AS realizable_nav_rao, " +
+  "deposited_tao::text AS deposited_rao, redeemed_tao::text AS redeemed_rao, " +
+  `${Q64("display_price")} AS display_price_q64_bits, ` +
+  `${Q64("stake_price")} AS stake_price_q64_bits, ` +
+  `${Q64("staker_twr")} AS staker_twr_q64_bits, ` +
+  `${Q64("staker_yield")} AS pending_entitlement_q64_bits, ` +
+  "provisional::int AS provisional, first_block::text AS first_block, " +
+  "holdings_count, NULL::int AS targets_count";
+
+/** The newest basket capture's identity, in the shape the basket routes
+ * format: the sample block, its hash and runtime spec from the same
+ * capture's chain sample, and when it was taken. */
+async function basketCapture(
+  database: MarketDatabase,
+): Promise<Record<string, unknown> | null> {
+  const [capture] = await database.read.query(
+    "SELECT c.block_number::text AS finalized_block, " +
+      "'0x' || encode(c.block_hash, 'hex') AS finalized_block_hash, " +
+      "c.spec_version AS runtime_spec_version, " +
+      "'metagraphed/chain-gamma-capture' AS decoder_version, " +
+      "(extract(epoch FROM c.observed_at) * 1000)::bigint::text AS accepted_at_ms " +
+      "FROM chain_samples c WHERE c.block_number = " +
+      "(SELECT max(block_number) FROM basket_samples)",
+  );
+  return capture ?? null;
+}
+
 export function createPgMarketStore(database: MarketDatabase): MarketStore {
   return Object.freeze({
     async writePoolSamples(
@@ -587,13 +735,8 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         tx.query<{ n: number }>(
           "WITH written AS (INSERT INTO pool_samples (block_number, observed_at, " +
             `${names.join(", ")}) SELECT ?, to_timestamp(?::double precision / 1000), ` +
-            `${SAMPLE_COLUMNS.map(([name, type]) =>
-              type === "bigint" || type === "numeric"
-                ? `r.${name}::${type}`
-                : `r.${name}`,
-            ).join(
-              ", ",
-            )} FROM jsonb_to_recordset(?::jsonb) AS r(${SAMPLE_COLUMNS.map(
+            `${SAMPLE_COLUMNS.map(([name, type]) => castTo(name, type)).join(", ")} ` +
+            `FROM jsonb_to_recordset(?::jsonb) AS r(${SAMPLE_COLUMNS.map(
               ([name, type]) => `${name} ${recordType(type)}`,
             ).join(
               ", ",
@@ -603,6 +746,135 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         ),
       );
       return row.n;
+    },
+    async writeChainSample(
+      block: number,
+      observedAtMs: number,
+      sample: ChainSample,
+    ) {
+      const names = CHAIN_SAMPLE_COLUMNS.map(([name]) => name);
+      const [row] = await database.transaction((tx) =>
+        tx.query<{ n: number }>(
+          "WITH written AS (INSERT INTO chain_samples (block_number, block_hash, observed_at, " +
+            `${names.join(", ")}) SELECT ?, decode(substr(r.block_hash, 3), 'hex'), ` +
+            "to_timestamp(?::double precision / 1000), " +
+            `${CHAIN_SAMPLE_COLUMNS.map(([name, type]) => castTo(name, type)).join(", ")} ` +
+            `FROM jsonb_to_record(?::jsonb) AS r(block_hash text, ${CHAIN_SAMPLE_COLUMNS.map(
+              ([name, type]) => `${name} ${recordType(type)}`,
+            ).join(
+              ", ",
+            )}) ON CONFLICT (block_number) DO NOTHING RETURNING 1) ` +
+            "SELECT count(*)::integer AS n FROM written",
+          [block, observedAtMs, JSON.stringify(sample)],
+        ),
+      );
+      return row.n > 0;
+    },
+    async writeBasketSamples(
+      block: number,
+      observedAtMs: number,
+      funds: readonly BasketFund[],
+    ) {
+      if (funds.length === 0) return 0;
+      const names = BASKET_COLUMNS.map(([name]) => name);
+      const rows = funds.map((fund) => ({
+        ...fund,
+        hotkey: accountKeyHex(fund.hotkey),
+      }));
+      const [row] = await database.transaction((tx) =>
+        tx.query<{ n: number }>(
+          "WITH written AS (INSERT INTO basket_samples (hotkey, block_number, observed_at, " +
+            `${names.join(", ")}) SELECT decode(r.hotkey, 'hex'), ?, ` +
+            "to_timestamp(?::double precision / 1000), " +
+            `${BASKET_COLUMNS.map(([name, type]) => castTo(name, type)).join(", ")} ` +
+            `FROM jsonb_to_recordset(?::jsonb) AS r(hotkey text, ${BASKET_COLUMNS.map(
+              ([name, type]) => `${name} ${recordType(type)}`,
+            ).join(", ")}) WHERE NOT EXISTS (SELECT 1 FROM basket_samples ` +
+            "WHERE block_number > ?::bigint - ?::bigint AND block_number <= ?::bigint) " +
+            "ON CONFLICT (hotkey, block_number) DO NOTHING RETURNING 1) " +
+            "SELECT count(*)::integer AS n FROM written",
+          [
+            block,
+            observedAtMs,
+            JSON.stringify(rows),
+            block,
+            BASKET_SAMPLE_SPACING,
+            block,
+          ],
+        ),
+      );
+      return row.n;
+    },
+    async replaceBasketHoldings(
+      block: number,
+      holdings: readonly BasketHolding[],
+    ) {
+      const rows = holdings.map((holding) => ({
+        ...holding,
+        hotkey: accountKeyHex(holding.hotkey),
+      }));
+      return database.transaction(async (tx) => {
+        // An older capture than the one held changes nothing.
+        const [{ newer }] = await tx.query<{ newer: boolean }>(
+          "SELECT EXISTS (SELECT 1 FROM basket_holdings_latest WHERE block_number > ?) AS newer",
+          [block],
+        );
+        if (newer) return 0;
+        await tx.query("DELETE FROM basket_holdings_latest");
+        const [{ n }] = await tx.query<{ n: number }>(
+          "WITH written AS (INSERT INTO basket_holdings_latest (hotkey, netuid, block_number, " +
+            "alpha, spot_tao, realizable_tao) SELECT decode(r.hotkey, 'hex'), r.netuid, ?, " +
+            "r.alpha::bigint, r.spot_tao::bigint, r.realizable_tao::bigint " +
+            "FROM jsonb_to_recordset(?::jsonb) AS r(hotkey text, netuid integer, alpha text, " +
+            "spot_tao text, realizable_tao text) RETURNING 1) SELECT count(*)::integer AS n FROM written",
+          [block, JSON.stringify(rows)],
+        );
+        return n;
+      });
+    },
+    async sampledRange() {
+      const [range] = await database.read.query<{
+        oldest: string | null;
+        newest: string | null;
+      }>(
+        "SELECT min(block_number)::text AS oldest, max(block_number)::text AS newest " +
+          "FROM pool_samples",
+      );
+      return {
+        oldest_block: range.oldest === null ? null : Number(range.oldest),
+        newest_block: range.newest === null ? null : Number(range.newest),
+      };
+    },
+    async baskets() {
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      const funds = await database.read.query(
+        `SELECT ${BASKET_FUND_COLUMNS} FROM basket_samples WHERE block_number = ? ` +
+          "ORDER BY spot_nav_tao DESC, hotkey LIMIT ?",
+        [capture.finalized_block, BASKET_FUND_CAP],
+      );
+      return { capture, funds };
+    },
+    async basket(accountHex: string) {
+      if (!/^0x[0-9a-f]{64}$/.test(accountHex))
+        throw new TypeError("Invalid market basket identity");
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      const [fund] = await database.read.query(
+        `SELECT ${BASKET_FUND_COLUMNS} FROM basket_samples ` +
+          "WHERE block_number = ? AND hotkey = decode(?, 'hex')",
+        [capture.finalized_block, accountHex.slice(2)],
+      );
+      if (!fund) return { capture, fund: null, holdings: [], targets: [] };
+      const holdings = await database.read.query(
+        "SELECT netuid, alpha::text AS quantity_atomic, " +
+          "CASE WHEN netuid = 0 THEN 'rao' ELSE 'alpha_atomic' END AS quantity_unit, " +
+          "spot_tao::text AS spot_value_rao, realizable_tao::text AS realizable_value_rao " +
+          "FROM basket_holdings_latest WHERE hotkey = decode(?, 'hex') ORDER BY netuid",
+        [accountHex.slice(2)],
+      );
+      // v497's funds hold no target weights: none is a measurement.
+      return { capture, fund, holdings, targets: [] };
     },
     async anchorTaoUsdFeed(state: TaoUsdFeedState) {
       return database.transaction(async (tx) => {

@@ -141,13 +141,33 @@ describe("the pool reads' edges", () => {
   test("a runtime that answers no price string leaves every price unknown, counted", async () => {
     const { loadPoolSamples } = await import("../src/market-capture.ts");
     const miss = { undecoded: 0 };
+    const flowKey = (item: string) =>
+      bytesToHex(storageMapPrefix("SubtensorModule", item)).toLowerCase() +
+      "0100";
     const samples = await loadPoolSamples(
       async (method) =>
-        method === "state_queryStorageAt" ? [{ changes: [] }] : null,
+        method === "state_queryStorageAt"
+          ? [
+              {
+                changes: [
+                  // -5 rao of net flow, and an EMA of -1 at block 8,453,922.
+                  [flowKey("SubnetTaoFlow"), "0xfbffffffffffffff"],
+                  [
+                    flowKey("SubnetEmaTaoFlow"),
+                    "0x22ff800000000000" + "00".repeat(8) + "ff".repeat(8),
+                  ],
+                ],
+              },
+            ]
+          : null,
       "0xh",
       [0, 1],
       miss,
     );
+    assert.equal(samples[1].tao_flow, "-5");
+    assert.equal(samples[1].ema_tao_flow, "-1");
+    assert.equal(samples[1].ema_tao_flow_block, "8453922");
+    assert.equal(samples[0].ema_tao_flow, null);
     assert.deepEqual(
       samples.map((s) => [s.netuid, s.price, s.tao_in, s.fee_rate]),
       [
@@ -174,5 +194,202 @@ describe("the pool reads' edges", () => {
     assert.equal(await taoUsdArchiveAnchor({})(9_400_000), null);
     assert.ok(urls.length > 0);
     assert.ok(urls.every((url) => url === rpcUrlForNetwork("mainnet")));
+  });
+});
+
+// Real answers from finney (block 9,627,396): the first two of 191 validator
+// baskets, and the first fund's beta pricing.
+const SUMMARIES =
+  "0x08e08d6ca8aef999e816fcfe4043c7bbee9dcf4bfae9de07e2875812272cc8947370010000000000007001000000000000820100000000000000000000000000000000000000000000046800e33b010000000000700100000000000070010000000000004c050d14320d29d6efe752157b28985774b1d1a765f9a5e3dc4b67ff05d584118d120000000000008d12000000000000ad1900000000000000000000000000000000000000000000042d0034182a00000000008d120000000000008d12000000000000";
+const PRICING_LAST =
+  "0x04e08d6ca8aef999e816fcfe4043c7bbee9dcf4bfae9de07e2875812272cc89473f00bb7f6c6ea0ff400000000000000009c565555555555f50000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000100000000000000d326d02103f687d80000000000000000f908a027e56f9403010000000000000049c885000000000000700100000000000082010000000000000000feffffffffff7f0100000000000000";
+const FIRST_FUND =
+  "e08d6ca8aef999e816fcfe4043c7bbee9dcf4bfae9de07e2875812272cc89473";
+
+describe("beta baskets, chain-wide economics and weight delegates", () => {
+  test("baskets: every fund with its pricing, a frozen fund, and pages followed", async () => {
+    const { loadBaskets, decodeBetaPricingPage } =
+      await import("../src/market-capture.ts");
+    const frozenPrefix = bytesToHex(
+      storageMapPrefix("SubtensorModule", "BasketTradingFrozen"),
+    );
+    const calls: string[] = [];
+    // The first page names a cursor, the second page ends.
+    const firstPage = PRICING_LAST.slice(0, -2) + "01" + FIRST_FUND;
+    const rpc = async (method: string, params: unknown[]) => {
+      calls.push(
+        `${method}:${String(params[0]).slice(0, 48)}:${String(params[1]).slice(0, 4)}`,
+      );
+      if (
+        method === "state_call" &&
+        params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+      )
+        return SUMMARIES;
+      if (method === "state_call")
+        return String(params[1]).startsWith("0x00") ? firstPage : "0x0000";
+      if (method === "state_getKeysPaged")
+        return [
+          frozenPrefix + "ab".repeat(16) + FIRST_FUND,
+          frozenPrefix + "00",
+        ];
+      throw new Error(method);
+    };
+    const miss = { undecoded: 0 };
+    const baskets = await loadBaskets(rpc, "0xh", miss);
+    assert.equal(baskets?.funds.length, 2);
+    const [first, second] = baskets!.funds;
+    assert.equal(first.nav_tao, "368");
+    assert.equal(first.shares, "386");
+    assert.equal(first.holdings_count, 1);
+    assert.equal(first.trading_frozen, true);
+    assert.equal(first.first_block, "8767561");
+    assert.equal(first.provisional, false);
+    assert.equal(first.stake_price, "1");
+    assert.equal(second.display_price, null);
+    assert.equal(second.trading_frozen, false);
+    assert.deepEqual(baskets!.holdings[0], {
+      hotkey: first.hotkey,
+      netuid: 104,
+      alpha: "80867",
+      spot_tao: "368",
+      realizable_tao: "368",
+    });
+    // The second pricing call resumes after the cursor.
+    assert.ok(calls.some((call) => call.includes(":0x01")));
+    // The frozen key too short to name its account is counted.
+    assert.equal(miss.undecoded, 1);
+    assert.equal(decodeBetaPricingPage(PRICING_LAST).next, null);
+  });
+
+  test("no summaries is no basket read; a failed pricing page keeps the funds unpriced", async () => {
+    const { loadBaskets } = await import("../src/market-capture.ts");
+    const miss = { undecoded: 0 };
+    assert.equal(await loadBaskets(async () => null, "0xh", miss), null);
+    assert.equal(miss.undecoded, 1);
+    const partial = await loadBaskets(
+      async (method, params) =>
+        method === "state_call" &&
+        params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+          ? SUMMARIES
+          : method === "state_call"
+            ? "0xzz"
+            : Array.from({ length: 1000 }, () => "0x00"),
+      "0xh",
+      miss,
+    );
+    assert.equal(partial?.funds[0].display_price, null);
+    assert.equal(partial?.funds[0].trading_frozen, false);
+  });
+
+  test("the chain sample: values, ValueQuery's false, and a runtime that answers nothing", async () => {
+    const { loadChainSample } = await import("../src/market-capture.ts");
+    const key = (item: string) =>
+      bytesToHex(storageMapPrefix("SubtensorModule", item)).toLowerCase();
+    const storage: Record<string, string> = {
+      [key("TotalIssuance")]: "0xbe0f6ab31b922900",
+      [key("BlockEmission")]: "0x00ca9a3b00000000",
+      [key("SubnetMovingAlpha")]: "0x" + "00000080" + "00".repeat(12),
+    };
+    const miss = { undecoded: 0 };
+    const sample = await loadChainSample(
+      async (method, params) => {
+        if (method === "state_queryStorageAt")
+          return [
+            {
+              changes: (params[0] as string[])
+                .filter((k) => storage[k] !== undefined)
+                .map((k) => [k, storage[k]]),
+            },
+          ];
+        if (method === "state_getRuntimeVersion") return { specVersion: 497 };
+        if (params[0] === "BetaBasketRuntimeApi_get_root_basket_total_nav")
+          return "0x080dc4dd78270000";
+        return "0x" + "00".repeat(16) + "00000000000000000100000000000000";
+      },
+      "0x" + "ab".repeat(32),
+      miss,
+    );
+    assert.deepEqual(sample, {
+      block_hash: "0x" + "ab".repeat(32),
+      spec_version: 497,
+      total_issuance: "11701121716981694",
+      total_stake: null,
+      block_emission: "1000000000",
+      tao_weight: null,
+      moving_alpha: "0.5",
+      basket_trading_enabled: false,
+      root_basket_nav: "43400070171912",
+      bag_index: "0",
+      stake_index: "1",
+    });
+    const empty = await loadChainSample(
+      async (method) =>
+        method === "state_queryStorageAt" ? [{ changes: [] }] : null,
+      "0xh",
+      miss,
+    );
+    assert.equal(empty.spec_version, null);
+    assert.equal(empty.root_basket_nav, null);
+    assert.equal(empty.bag_index, null);
+  });
+
+  test("weight delegates: a delegate, a key it cannot parse, and a value gone or malformed", async () => {
+    const { loadMechWeightDelegates } =
+      await import("../src/market-capture.ts");
+    const prefix = bytesToHex(
+      storageMapPrefix("SubtensorModule", "MechWeightDelegate"),
+    ).toLowerCase();
+    const good = prefix + "0c10" + "ab".repeat(16) + "22".repeat(32);
+    const gone = prefix + "0c10" + "ab".repeat(16) + "33".repeat(32);
+    const bad = prefix + "0c10" + "ab".repeat(16) + "44".repeat(32);
+    const miss = { undecoded: 0 };
+    const rows = await loadMechWeightDelegates(
+      async (method) =>
+        method === "state_getKeysPaged"
+          ? [good, gone, bad, prefix + "0c"]
+          : [
+              {
+                changes: [
+                  [good, "0x" + "55".repeat(32)],
+                  [bad, "0x55"],
+                ],
+              },
+            ],
+      "0xh",
+      miss,
+    );
+    assert.equal(rows?.length, 1);
+    // 0x100c: mechanism 1 of subnet 12.
+    assert.equal(rows?.[0].mechanismIndex, 4096 + 12);
+    assert.equal(miss.undecoded, 3);
+    assert.equal(
+      await loadMechWeightDelegates(
+        async () =>
+          Array.from(
+            { length: 1000 },
+            (_, i) => prefix + String(i).padStart(4, "0"),
+          ),
+        "0xh",
+        { undecoded: 0 },
+      ),
+      null,
+    );
+  });
+
+  test("the fixed-point and flow decoders", async () => {
+    const { decodeU96F32, decodeU64F64, decodeEmaFlow } =
+      await import("../src/market-capture.ts");
+    assert.equal(decodeU96F32("0x" + "00000080" + "00".repeat(12)), "0.5");
+    // An unsigned value with its top bit set stays positive.
+    assert.equal(
+      decodeU64F64("0x" + "00".repeat(15) + "80"),
+      "9223372036854775808",
+    );
+    assert.deepEqual(
+      decodeEmaFlow(
+        "0x" + "22ff800000000000" + "00".repeat(8) + "ff".repeat(8),
+      ),
+      { block: "8453922", ema: "-1" },
+    );
   });
 });

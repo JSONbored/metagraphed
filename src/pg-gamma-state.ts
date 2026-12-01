@@ -40,6 +40,12 @@ export interface GammaStateObservation {
     | { netuid: number; service: string; hotkey: string; amount: string }[]
     | null;
   services: { netuid: number; hotkey: string; url: string }[] | null;
+  /** Every validator basket's holdings (migration 0077); null when the
+   * baskets did not read whole. */
+  basketHoldings?: { hotkey: string; netuid: number; alpha: string }[] | null;
+  /** MechWeightDelegate whole (migration 0077); null when not listed whole. */
+  weightDelegates?:
+    { mechanismIndex: number; hotkey: string; delegate: string }[] | null;
 }
 
 export interface GammaStateWriteOutcome {
@@ -89,6 +95,21 @@ const FAMILIES = Object.freeze({
     keys: [NETUID, { name: "hotkey", type: "bytea" }],
     values: [{ name: "url", type: "text" }],
   },
+  basketHoldings: {
+    family: "basket_holdings",
+    table: "basket_holdings",
+    keys: [{ name: "hotkey", type: "bytea" }, NETUID],
+    values: [{ name: "alpha", type: "bigint" }],
+  },
+  weightDelegates: {
+    family: "mech_weight_delegates",
+    table: "mech_weight_delegates",
+    keys: [
+      { name: "mechanism_index", type: "integer" },
+      { name: "hotkey", type: "bytea" },
+    ],
+    values: [{ name: "delegate", type: "bytea" }],
+  },
 } satisfies Record<string, RangeFamily>);
 
 /** An SS58 address as its public key's hex, without 0x; refused when it does
@@ -132,6 +153,18 @@ export function gammaStateRows(observation: GammaStateObservation) {
         hotkey: accountHex(s.hotkey),
         url: s.url,
       })) ?? null,
+    basketHoldings:
+      observation.basketHoldings?.map((h) => ({
+        hotkey: accountHex(h.hotkey),
+        netuid: h.netuid,
+        alpha: h.alpha,
+      })) ?? null,
+    weightDelegates:
+      observation.weightDelegates?.map((d) => ({
+        mechanism_index: d.mechanismIndex,
+        hotkey: accountHex(d.hotkey),
+        delegate: accountHex(d.delegate),
+      })) ?? null,
   };
 }
 
@@ -153,7 +186,9 @@ export function createPgGammaStateStore(
           (
             await tx.query<{ family: string; block_number: string }>(
               "SELECT family, block_number::text AS block_number FROM observations " +
-                "WHERE family IN (?, ?, ?, ?)",
+                `WHERE family IN (${Object.values(FAMILIES)
+                  .map(() => "?")
+                  .join(", ")})`,
               Object.values(FAMILIES).map((f) => f.family),
             )
           ).map((mark) => [mark.family, Number(mark.block_number)]),

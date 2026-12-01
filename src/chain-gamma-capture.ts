@@ -63,7 +63,15 @@ import {
 } from "./twox-storage-key.ts";
 import { decodeEpochConsensus } from "./subnet-emission-capture.ts";
 import { encodeAccountId32 } from "./ss58.ts";
-import { loadPoolSamples, type PoolSample } from "./market-capture.ts";
+import {
+  type BasketSnapshot,
+  type ChainSample,
+  loadBaskets,
+  loadChainSample,
+  loadMechWeightDelegates,
+  loadPoolSamples,
+  type PoolSample,
+} from "./market-capture.ts";
 import type { MarketSample, MarketStore } from "./pg-market.ts";
 import type {
   GammaStateObservation,
@@ -255,6 +263,13 @@ export interface ChainGammaSnapshot {
   /** Every listed subnet's pool, balancer and alpha ledger
    * (src/market-capture.ts), read at the same block. */
   pools: PoolSample[];
+  /** The chain-wide economics at the same block (migration 0077). */
+  chain?: ChainSample | null;
+  /** Every validator's beta basket, or null when they did not read whole. */
+  baskets?: BasketSnapshot | null;
+  /** MechWeightDelegate whole, or null when it was not listed whole. */
+  delegates?:
+    { mechanismIndex: number; hotkey: string; delegate: string }[] | null;
   oracle: {
     accepted: string;
     feed: string;
@@ -336,6 +351,20 @@ export async function loadChainGammaSnapshot(
     at,
   );
   const pools = await loadPoolSamples(rpc, at, netuids, miss);
+  // The chain-wide sample, the baskets and the weight delegates read at the
+  // same block, each on its own: one that fails is counted and left null, and
+  // never costs the gamma state its capture.
+  const own = async <T>(read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch {
+      miss.undecoded += 1;
+      return null;
+    }
+  };
+  const chainSample = await own(() => loadChainSample(rpc, at, miss));
+  const baskets = await own(() => loadBaskets(rpc, at, miss));
+  const delegates = await own(() => loadMechWeightDelegates(rpc, at, miss));
 
   // The subnet's unconverted total across its targets.
   const unconverted = new Map<number, bigint>();
@@ -429,6 +458,9 @@ export async function loadChainGammaSnapshot(
     deposits,
     spent,
     pools,
+    chain: chainSample,
+    baskets,
+    delegates,
     oracle: price
       ? {
           ...price,
@@ -603,7 +635,15 @@ export interface ChainGammaDb {
  * store's pool samples and oracle anchor, and the gamma state store's
  * validity ranges. Structural, so tests inject plain objects. */
 export interface ChainGammaTypedWriters {
-  market?: Pick<MarketStore, "writePoolSamples" | "anchorTaoUsdFeed"> | null;
+  market?:
+    | (Pick<MarketStore, "writePoolSamples" | "anchorTaoUsdFeed"> &
+        Partial<
+          Pick<
+            MarketStore,
+            "writeChainSample" | "writeBasketSamples" | "replaceBasketHoldings"
+          >
+        >)
+    | null;
   gammaState?: Pick<GammaStateStore, "write"> | null;
 }
 
@@ -643,6 +683,8 @@ export function gammaStateObservation(
     deposits: snapshot.deposits,
     spent: snapshot.spent,
     services: snapshot.services,
+    basketHoldings: snapshot.baskets?.holdings ?? null,
+    weightDelegates: snapshot.delegates ?? null,
   };
 }
 
@@ -670,6 +712,35 @@ async function writeTyped(
         marketSamples(snapshot),
       ),
     );
+    const chainSample = snapshot.chain;
+    if (chainSample && market.writeChainSample)
+      await attempt("chain_samples", async () =>
+        (await market.writeChainSample!(
+          snapshot.block,
+          capturedAt,
+          chainSample,
+        ))
+          ? 1
+          : 0,
+      );
+    const baskets = snapshot.baskets;
+    // The holdings' values move with the fund sample, so the route reads
+    // both at one block: they are replaced only when a sample was taken.
+    if (baskets && market.writeBasketSamples && market.replaceBasketHoldings)
+      await attempt("basket_samples", async () => {
+        const sampled = await market.writeBasketSamples!(
+          snapshot.block,
+          capturedAt,
+          baskets.funds,
+        );
+        return sampled === 0
+          ? 0
+          : sampled +
+              (await market.replaceBasketHoldings!(
+                snapshot.block,
+                baskets.holdings,
+              ));
+      });
     const oracle = snapshot.oracle;
     if (oracle)
       await attempt("tao_usd_feeds", async () => {
