@@ -9,6 +9,9 @@ import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
 // fails here instead of passing on a canned answer (the #8687 lesson).
 
 import assert from "node:assert/strict";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import {
   GITHUB_SIGNALS_MAX_REPOS_PER_RUN,
@@ -260,6 +263,89 @@ describe("runGithubSignalsSync", () => {
       ).length,
       2,
     );
+  });
+
+  test("a token file is re-read on every run, so a token replaced in place is the one sent", async () => {
+    // A short-lived token (a GitHub App installation token lives one hour) is
+    // replaced in place while the process runs. The value at start would be
+    // expired by the next daily tick, so each run must read the file again.
+    const dir = mkdtempSync(join(tmpdir(), "github-signals-token-"));
+    try {
+      const file = join(dir, "token");
+      const rotate = (value: string) => {
+        // Replaced the way a renderer replaces it: a new file renamed over.
+        writeFileSync(join(dir, "next"), value);
+        renameSync(join(dir, "next"), file);
+      };
+      const { bucket } = fakeBucket();
+      const env = mockEnv({
+        GITHUB_SIGNALS_TOKEN_FILE: file,
+        D1_STATE: generatedArtifactDb(bucket),
+      });
+      const sent: string[] = [];
+      for (const token of ["tok-first", "tok-second"]) {
+        rotate(`${token}\n`);
+        const calls: Array<{ url: string; headers: unknown }> = [];
+        const result = await runGithubSignalsSync(
+          env,
+          undefined,
+          syncDeps({
+            fetchImpl: githubFetchImpl(calls) as unknown as typeof fetch,
+          }),
+        );
+        assert.equal(result.ok, true);
+        assert.equal(calls.length, 4);
+        sent.push(
+          ...new Set(
+            calls.map(
+              (call) => (call.headers as Record<string, string>).authorization,
+            ),
+          ),
+        );
+      }
+      assert.deepEqual(sent, ["Bearer tok-first", "Bearer tok-second"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a named token file that yields no token is no token, never a fallback to GITHUB_SIGNALS_TOKEN", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const dir = mkdtempSync(join(tmpdir(), "github-signals-token-"));
+    try {
+      const empty = join(dir, "empty");
+      writeFileSync(empty, "  \n");
+      for (const file of [join(dir, "missing"), empty]) {
+        const deps = syncDeps();
+        const result = await runGithubSignalsSync(
+          mockEnv({
+            GITHUB_SIGNALS_TOKEN_FILE: file,
+            GITHUB_SIGNALS_TOKEN: "tok-static",
+          }),
+          undefined,
+          deps,
+        );
+        assert.deepEqual(result, {
+          ok: false,
+          skipped: true,
+          reason: "GITHUB_SIGNALS_TOKEN_FILE holds no readable token",
+        });
+        // The capture never ran, so the static token was never sent.
+        assert.equal(
+          (deps.readArtifact as AnyFn & { mock: Row }).mock.calls.length,
+          0,
+        );
+      }
+      assert.ok(
+        errorSpy.mock.calls.some((call) =>
+          String(call[0]).includes(
+            "GITHUB_SIGNALS_TOKEN_FILE holds no readable token",
+          ),
+        ),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("refuses to run without an injected artifact reader", async () => {

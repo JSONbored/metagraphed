@@ -182,7 +182,11 @@ test("the GitHub read tokens are optional, and are carried when supplied", () =>
   // Their readers fall back to unauthenticated reads of public repositories.
   // A required token forces a placeholder, and GitHub answers a placeholder
   // 401, which is worse than sending none.
-  for (const key of ["GITHUB_TOKEN", "GITHUB_SIGNALS_TOKEN"] as const) {
+  for (const key of [
+    "GITHUB_TOKEN",
+    "GITHUB_SIGNALS_TOKEN",
+    "GITHUB_SIGNALS_TOKEN_FILE",
+  ] as const) {
     assert(
       !(NATIVE_REQUIRED_SECRETS.api as readonly string[]).includes(key),
       `${key} must not be a required credential`,

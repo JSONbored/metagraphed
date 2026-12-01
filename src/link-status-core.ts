@@ -31,6 +31,7 @@
 // the least-recently-checked first, so every URL is still covered every ~2 days
 // and the invocation keeps headroom under the platform ceiling.
 
+import { readFile } from "node:fs/promises";
 import {
   classifyProbe,
   mapLimit,
@@ -343,14 +344,60 @@ export function isConfirmedDeadLink(
  * without a token; the link lane skips its github subset rather than
  * mass-"dead"ing it, and the compute lane's 17 surfaces fit inside 60/hour.
  */
-export function githubAuthHeader(env: {
+export async function githubAuthHeader(
+  env: GithubTokenEnv,
+): Promise<string | null> {
+  const token = await githubSignalsToken(env);
+  return token ? `Bearer ${token}` : null;
+}
+
+export interface GithubTokenEnv {
   GITHUB_SIGNALS_TOKEN?: unknown;
-}): string | null {
-  const token =
-    typeof env?.GITHUB_SIGNALS_TOKEN === "string"
+  GITHUB_SIGNALS_TOKEN_FILE?: unknown;
+}
+
+/** A token file larger than this is not a token: GitHub's are far smaller. */
+export const GITHUB_TOKEN_FILE_MAX_BYTES = 4096;
+
+/**
+ * The GitHub read token every caller sends, or "" when there is none.
+ *
+ * GITHUB_SIGNALS_TOKEN_FILE, when set, names a file holding the token, and the
+ * file is read again on EVERY call. A deployment that issues short-lived tokens
+ * (a GitHub App installation token lives one hour) replaces that file in place
+ * while the process runs; a value read once at start would be expired by the
+ * next daily tick, and the capture would fail every repo on a 401.
+ *
+ * A named file that cannot be read, is empty or oversized, or holds anything
+ * but one token is NO token -- never a fallback to GITHUB_SIGNALS_TOKEN, so a
+ * broken file is reported as the missing credential it is instead of quietly
+ * sending a different one. Without the file setting, GITHUB_SIGNALS_TOKEN,
+ * trimmed, exactly as before.
+ */
+export async function githubSignalsToken(
+  env: GithubTokenEnv,
+  read: (path: string) => Promise<string> = (path) => readFile(path, "utf8"),
+): Promise<string> {
+  const path =
+    typeof env?.GITHUB_SIGNALS_TOKEN_FILE === "string"
+      ? env.GITHUB_SIGNALS_TOKEN_FILE.trim()
+      : "";
+  if (!path) {
+    return typeof env?.GITHUB_SIGNALS_TOKEN === "string"
       ? env.GITHUB_SIGNALS_TOKEN.trim()
       : "";
-  return token ? `Bearer ${token}` : null;
+  }
+  let text: string;
+  try {
+    text = await read(path);
+  } catch {
+    return "";
+  }
+  if (text.length > GITHUB_TOKEN_FILE_MAX_BYTES) return "";
+  const token = text.trim();
+  // One printable token: no interior whitespace, line break or control byte,
+  // any of which would corrupt (or split) the Authorization header.
+  return /^[\x21-\x7e]+$/.test(token) ? token : "";
 }
 
 export interface CheckLinkDeps {

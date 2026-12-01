@@ -114,6 +114,11 @@ interface RuntimeSecretEnv {
    * unauthenticated capture would mass-`unreachable` the published artifact,
    * so an unset token here is a loud no-op, never a degraded run. */
   GITHUB_SIGNALS_TOKEN?: string;
+  /** A file holding the GITHUB_SIGNALS_TOKEN value instead, re-read at every
+   * use (src/link-status-core.ts githubSignalsToken), for a deployment whose
+   * token is short-lived and replaced in place. When set it wins, and a file
+   * that yields no token means no token. */
+  GITHUB_SIGNALS_TOKEN_FILE?: string;
   /** #8702: authenticates the upgrade radar's twice-hourly GitHub reads
    * (releases + BITs). Unauthenticated GitHub allows 60 requests/hour per IP
    * against Cloudflare's SHARED egress addresses -- a budget we neither

@@ -1772,7 +1772,7 @@ async function runComputeDeclarationJobs(
         // The same token the link lane uses. Without one the GitHub API
         // allows 60 requests an hour, which still covers 17 surfaces --
         // so a missing token degrades the rate limit, never the lane.
-        githubAuth: githubAuthHeader(env),
+        githubAuth: await githubAuthHeader(env),
       },
     );
   } finally {
