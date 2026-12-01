@@ -156,35 +156,35 @@ export interface FreshnessExpectation {
 export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   // --- live capture: minutes old in steady state -------------------------
   // The chain-detail lane writes the chain core; these four were its D1-era
-  // copies, dropped by migration 0070. Nothing is read for them (no column);
+  // copies, dropped by migration 0071. Nothing is read for them (no column);
   // the lane's liveness is its own watchdog's, from the chain core's newest
   // block.
   chain_detail_blocks: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "dropped (0070); the chain-detail lane writes the chain core",
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_extrinsics: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "dropped (0070); the chain-detail lane writes the chain core",
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_chain_events: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "dropped (0070); the chain-detail lane writes the chain core",
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_account_events: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "dropped (0070); the chain-detail lane writes the chain core",
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
     coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   blocks_head: {
