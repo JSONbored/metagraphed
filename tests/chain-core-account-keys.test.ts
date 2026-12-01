@@ -653,10 +653,31 @@ describe("the readers over the keys", () => {
     }
   });
 
-  test("an account with no days in the window and an unreadable past declines as before", async () => {
-    await assert.rejects(
-      loadAccountHistoryColdTier(env as never, QUIET, { limit: 5 }),
-      RetainedHistoryUnavailableError,
-    );
+  test("an account with no days in the window and an unreadable past is the window's empty series, labelled", async () => {
+    // A coldkey, or a hotkey quiet since the floor: the rollup holds every
+    // day of the window, none of them its, and the days below cannot be read.
+    // The event feed answers that as an empty window; so does the history.
+    const before = currentChainCoreWindowAnswerGeneration();
+    const quiet = (await loadAccountHistoryColdTier(env as never, QUIET, {
+      limit: 5,
+    })) as { days: Record<string, unknown>[] } | null;
+    assert.deepEqual(quiet!.days, []);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before + 1);
+    // With no window at all neither the rollup nor the rows can answer, and
+    // the unreadable past still declines.
+    await db.exec(`
+      CREATE TEMP TABLE held_coverage AS
+        SELECT * FROM chain.coverage WHERE family = 'account_events';
+      DELETE FROM chain.coverage WHERE family = 'account_events';`);
+    try {
+      await assert.rejects(
+        loadAccountHistoryColdTier(env as never, QUIET, { limit: 5 }),
+        RetainedHistoryUnavailableError,
+      );
+    } finally {
+      await db.exec(`
+        INSERT INTO chain.coverage SELECT * FROM held_coverage;
+        DROP TABLE held_coverage;`);
+    }
   });
 });

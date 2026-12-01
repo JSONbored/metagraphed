@@ -292,7 +292,14 @@ export async function loadChainCoreAccountFeed<T>(
   // Wholly below what the core holds: the retained owner's, and it cannot answer.
   if (requestedEnd < floor) return undefined;
   const whole = await insideWindow(store, core, selectors, floor);
-  if (aggregate && !whole) return undefined;
+  // A windowed aggregate (a route's last 7, 30 or 90 days, bounded by time)
+  // whose window starts below the floor is answered from the part the core
+  // holds and labelled, as the account summary's window is: declining it
+  // answered 503 for every account until the backfill reached the window's
+  // start. A lifetime aggregate, or one asked for a complete answer, declines.
+  const windowed =
+    !complete && selectors.every((selector) => selector.observedStart != null);
+  if (aggregate && !whole && !windowed) return undefined;
   const limit = aggregate
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
     : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
@@ -305,6 +312,7 @@ export async function loadChainCoreAccountFeed<T>(
     aggregate,
   );
   if (aggregate && rows.length > limit) return undefined;
+  if (aggregate && !whole) recordChainCoreWindowAnswer();
   // A short page for a request reaching below the floor: the newest rows the
   // window holds, labelled, never presented as the account's whole history --
   // or, asked for a complete answer, none.

@@ -359,26 +359,48 @@ describe("account feed aggregates from the chain core", () => {
     );
   });
 
-  test("a windowed aggregate starting at or after the floor block's time is whole; one before it declines", async () => {
+  test("a windowed aggregate starting at or after the floor block's time is whole; one before it is the window's, labelled", async () => {
     // A windowed route (stake-flow, stake-moves) bounds its read by time, not
     // by block, and was declined for reaching "below" a floor it never named.
     // The floor block is BASE, read at T0 + 900 (no timestamp inherent here).
     const floorMs = T0 + 900;
+    let generation = currentChainCoreWindowAnswerGeneration();
     const groups = await loadIndexedAccountFeedGroups(
       env,
       both(ALICE).map((selector) => ({ ...selector, observedStart: floorMs })),
     );
     assert.ok(Array.isArray(groups) && groups.length > 0);
-    await assert.rejects(
-      loadIndexedAccountFeedGroups(
+    assert.equal(currentChainCoreWindowAnswerGeneration(), generation);
+    // A window starting before the floor (a 30-day window over a core that
+    // holds 21 days) answers the days the core holds, the same groups,
+    // labelled rather than declined.
+    const earlier = both(ALICE).map((selector) => ({
+      ...selector,
+      observedStart: floorMs - 1,
+    }));
+    assert.deepEqual(await loadIndexedAccountFeedGroups(env, earlier), groups);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), generation + 1);
+    // Asked for a complete answer, the core still declines it, so a reader
+    // that can supply the older days is asked first.
+    generation = currentChainCoreWindowAnswerGeneration();
+    assert.equal(
+      await loadChainCoreAccountFeed(
         env,
-        both(ALICE).map((selector) => ({
-          ...selector,
-          observedStart: floorMs - 1,
-        })),
+        earlier,
+        "mainnet",
+        true,
+        async () => "folded",
+        undefined,
+        true,
       ),
+      undefined,
+    );
+    // A lifetime aggregate names no window and still declines.
+    await assert.rejects(
+      loadIndexedAccountFeedGroups(env, both(ALICE)),
       RetainedHistoryUnavailableError,
     );
+    assert.equal(currentChainCoreWindowAnswerGeneration(), generation);
   });
 });
 
