@@ -507,3 +507,148 @@ describe("the weights lanes over the spans", () => {
     await bare.db.close();
   });
 });
+
+describe("the spans' readers, at their edges", () => {
+  /** A chain core whose window read answers `window` and whose span read
+   * answers `parts`, or throws when either is an Error. */
+  function store(window: Row | Error, parts: Row[] | Error = []) {
+    const reads: { text: string; values: unknown[] }[] = [];
+    return {
+      reads,
+      env: {
+        NATIVE_CHAIN_READ_STORE: {
+          tables: [],
+          store: {
+            query: async (text: string, values: unknown[] = []) => {
+              reads.push({ text, values });
+              const answer = text.includes("AS keyed") ? window : parts;
+              if (answer instanceof Error) throw answer;
+              return Array.isArray(answer) ? answer : [answer];
+            },
+          },
+        },
+      },
+    };
+  }
+  const whole = { floor: 100, keyed: true, first_block: 1500, kind: 7 };
+
+  test("nothing is asked without a chain core, a usable cutoff or a WeightsSet spec", async () => {
+    const bound = store(whole);
+    for (const cutoff of [-1, 1.5, Number.NaN])
+      assert.equal(
+        await loadChainCoreWeightRollup(
+          bound.env,
+          "mainnet",
+          CHAIN_WEIGHTS_ROLLUP,
+          cutoff,
+        ),
+        null,
+      );
+    assert.equal(
+      await loadChainCoreWeightIdentityRollup(
+        bound.env,
+        "mainnet",
+        CHAIN_SERVING_ROLLUP,
+        1,
+      ),
+      null,
+    );
+    assert.equal(bound.reads.length, 0);
+    assert.equal(
+      await loadChainCoreWeightRollup({}, "mainnet", CHAIN_WEIGHTS_ROLLUP, 1),
+      null,
+    );
+    assert.equal(
+      await loadChainCoreWeightIdentityRollup(
+        {},
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        1,
+      ),
+      null,
+    );
+  });
+
+  test("a read that fails, or answers without its network or totals row, is no answer", async () => {
+    for (const [window, parts] of [
+      [new Error("down"), []],
+      [whole, new Error("down")],
+      [whole, []],
+    ] as [Row | Error, Row[] | Error][]) {
+      const bound = store(window, parts);
+      assert.equal(
+        await loadChainCoreWeightRollup(
+          bound.env,
+          "mainnet",
+          CHAIN_WEIGHTS_ROLLUP,
+          1,
+        ),
+        null,
+      );
+      assert.equal(
+        await loadChainCoreWeightIdentityRollup(
+          bound.env,
+          "mainnet",
+          CHAIN_WEIGHTS_ROLLUP,
+          1,
+        ),
+        null,
+      );
+    }
+  });
+
+  test("an unreadable window, or one that starts below the events' floor, is no answer", async () => {
+    for (const window of [
+      { ...whole, floor: null },
+      { ...whole, first_block: "x" },
+      { ...whole, keyed: false },
+      { ...whole, floor: 2000 },
+    ]) {
+      const bound = store(window, [{ part: "network" }]);
+      assert.equal(
+        await loadChainCoreWeightRollup(
+          bound.env,
+          "mainnet",
+          CHAIN_WEIGHTS_ROLLUP,
+          1,
+        ),
+        null,
+      );
+      assert.equal(bound.reads.length, 1, "the spans are never read");
+    }
+  });
+
+  test("the window's statement reads whole spans from the first whole one and the edge below it, with no kind before one is seen", async () => {
+    const bound = store({ ...whole, kind: null }, [
+      {
+        part: "total",
+        weight_sets: "0",
+        newest_observed: null,
+        distinct_setters: "0",
+      },
+    ]);
+    assert.deepEqual(
+      await loadChainCoreWeightIdentityRollup(
+        bound.env,
+        "mainnet",
+        CHAIN_WEIGHTS_ROLLUP,
+        1,
+        0,
+      ),
+      { kind: "empty" },
+    );
+    // Span 2 is whole from block 2,000; blocks 1,500 to 1,999 are the edge.
+    // A limit the lanes never send falls back to the route's default page.
+    assert.deepEqual(bound.reads[1]!.values, [
+      "finney",
+      2,
+      "finney",
+      1500,
+      2000,
+      null,
+      "finney",
+      "finney",
+      200,
+    ]);
+  });
+});
