@@ -3124,6 +3124,7 @@ const rootValue = {
     const rows = await loadEmissionChanges(
       readStore(context.env, EMISSION_CHANGES_TABLES),
       { limit: safeLimit, kind: safeKind },
+      context.env,
     );
     return buildEmissionChanges(rows, { limit: safeLimit, kind: safeKind });
   },

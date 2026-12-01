@@ -11496,6 +11496,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const rows = await loadEmissionChanges(
         readStore(ctx.env, EMISSION_CHANGES_TABLES),
         { limit, kind },
+        ctx.env,
       );
       return buildEmissionChanges(rows, { limit, kind });
     },

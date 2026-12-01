@@ -7034,6 +7034,7 @@ export async function handleEmissionChanges(
   const rows = await loadEmissionChanges(
     readStore(env, EMISSION_CHANGES_TABLES),
     { limit: limit, kind: kindParam ?? undefined },
+    env,
   );
   // These tables gain a row only when a value MOVED, so an empty feed is the
   // steady state -- never a 404.
