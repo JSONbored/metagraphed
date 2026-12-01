@@ -62,7 +62,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0041_native_export_revisions_activate.sql": { tables: [], anchors: [] },
   "0042_rpc_usage_archive.sql": {
     // Archive receipts for the public pool's days. Retired from the serving
-    // path by 0070 (nothing exports a day); declared, and granted, until the
+    // path by 0076 (nothing exports a day); declared, and granted, until the
     // change that drops the old RPC usage tables.
     tables: ["app.rpc_usage_archive_days"],
     anchors: [
@@ -367,7 +367,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // typed tables (ADR 0029 phase 6): the alert, watch and push routes run
   // every statement through src/alert-state-pg.ts, and /api/v1/rpc/usage
   // reads the requests its proxies record.
-  "0070_alerts_push_rpc_usage.sql": {
+  "0076_alerts_push_rpc_usage.sql": {
     tables: [
       "app.alert_triggers",
       "app.alert_deliveries",

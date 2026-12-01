@@ -276,7 +276,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // by requests (migration 0066).
     "account_api_keys",
     // Alert triggers, their delivery log, push subscriptions and RPC usage on
-    // their typed tables (migration 0070). The chain_alert_*,
+    // their typed tables (migration 0076). The chain_alert_*,
     // watch_push_subscriptions and rpc_usage_events tables below are no longer
     // written by this application; they stay declared, and granted, so the
     // previous image can still run, until the change that drops them.
