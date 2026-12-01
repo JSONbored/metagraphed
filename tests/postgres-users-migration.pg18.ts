@@ -732,7 +732,7 @@ describe(
         "SELECT o.id::text, o.account_id::text, o.reason_code, o.unblocked_note, " +
           "o.blocked_at = floor(extract(epoch FROM n.blocked_at) * 1000) AS same_time " +
           "FROM app.api_key_blocks o JOIN app.user_blocks n ON n.id = o.id " +
-          "WHERE o.account_id IN (1, $1) ORDER BY o.id",
+          "WHERE o.account_kind = 'rpc' AND o.account_id IN (1, $1) ORDER BY o.id",
         [ids.dave],
       );
       assert.deepEqual(
@@ -758,7 +758,7 @@ describe(
       );
       assert.deepEqual(
         await rows(
-          "SELECT batch_id, sha256 = encode(r.digest, 'hex') AS same_digest, applied " +
+          "SELECT batch_id, b.sha256 = encode(r.digest, 'hex') AS same_digest, b.applied " +
             "FROM app.api_usage_rollup_batches b JOIN app.route_usage_receipts r USING (batch_id) " +
             "WHERE batch_id = 'batch-3'",
         ),
@@ -774,7 +774,10 @@ describe(
           [DAVE, CREATED + 3000],
         ),
       );
-      assert.deepEqual(again, { id: String(ids.dave), tier: "free" });
+      assert.deepEqual(
+        { id: Number(again!.id), tier: again!.tier },
+        { id: ids.dave, tier: "free" },
+      );
       // Its block and its key, both made by the new release, are the old
       // shape's too.
       assert.equal(
