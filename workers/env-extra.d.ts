@@ -234,7 +234,8 @@ interface RuntimeSecretEnv {
   /** Authentication for the fixed-table native D1 archive export. */
   STATE_EXPORT_SECRET?: string;
   /** Authentication for the producer's state-family snapshots
-   * (src/state-snapshot-sync.ts); the route is unprovisioned without it. */
+   * (src/state-snapshot-sync.ts) and its state-sync passes
+   * (src/state-sync-route.ts); each route is unprovisioned without it. */
   STATE_SNAPSHOT_SYNC_SECRET?: string;
   /** The archive tier's producer route (src/archive-history-sync.ts):
    * unprovisioned unless all four are set. */
@@ -247,6 +248,8 @@ interface RuntimeSecretEnv {
   ARCHIVE_HISTORY_HOSTNAME?: string;
   /** The native state-family writer (src/pg-state-snapshot.ts). */
   STATE_SNAPSHOT_STORE?: unknown;
+  /** The state schema's pass writer (src/db/state-sync.ts). */
+  STATE_SYNC_STORE?: unknown;
   /** Separate credential and database for retained block source ingestion. */
   RETAINED_BLOCKS_SYNC_SECRET?: string;
   RETAINED_BLOCKS_NETWORKS?: string;
