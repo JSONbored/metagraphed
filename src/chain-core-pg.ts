@@ -355,6 +355,20 @@ async function heldFloor(
     : Number(held.bottom);
 }
 
+/** The part a lone block row carries when its block came in parts
+ * (src/chain-detail-sync-payload.ts), or null. */
+function partOf(
+  blocks: readonly Row[],
+): { index: number; count: number } | null {
+  if (blocks.length !== 1) return null;
+  const part = blocks[0].part as { index?: unknown; count?: unknown } | null;
+  if (!part || typeof part !== "object") return null;
+  const { index, count } = part;
+  return Number.isInteger(index) && Number.isInteger(count)
+    ? { index: index as number, count: count as number }
+    : null;
+}
+
 /** Write one batch. Throws on any refusal, leaving nothing written. */
 export async function writeChainCoreBatch(
   tx: ChainCoreTransaction,
@@ -393,6 +407,20 @@ export async function writeChainCoreBatch(
   );
   const below = window !== undefined && last < Number(window.complete_from);
   if (below) await tx.query("SET LOCAL synchronous_commit = off");
+
+  // A block in parts lands its row with part 0 (extrinsic 0 among its rows,
+  // so the block's time); a later part adds rows to a block already held.
+  const part = partOf(blocks);
+  if (part && part.index > 0) {
+    const [held] = await tx.query(
+      "SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?",
+      [network, String(first)],
+    );
+    if (!held)
+      throw new Error(
+        `block ${first}'s part ${part.index} arrived before its part 0`,
+      );
+  }
 
   // Accounts, each first seen at the lowest block that names it.
   const addresses = resolveAddresses(rows);
@@ -475,9 +503,13 @@ export async function writeChainCoreBatch(
       blockHashes,
       blocks.map((row) => String(row.spec_version)),
       blocks.map((row) => producedAtMs(of(row))),
-      blocks.map((row) => String(of(row).length)),
+      blocks.map((row) => String(part ? row.extrinsic_count : of(row).length)),
       blocks.map((row) =>
-        String(eventCount.get(Number(row.block_number)) ?? 0),
+        String(
+          part
+            ? row.chain_event_count
+            : (eventCount.get(Number(row.block_number)) ?? 0),
+        ),
       ),
       blocks.map((row) => total(of(row), "fee_tao")),
       blocks.map((row) => total(of(row), "tip_tao")),
@@ -615,6 +647,50 @@ export async function writeChainCoreBatch(
         indexed.map((row) => decimalToRao(row.alpha_amount)),
       ],
     );
+
+  // A block in parts is claimed by its last part, once every extrinsic and
+  // event the parts declared is held; until then it stays below the window,
+  // where no read answers from the core.
+  if (part && part.index < part.count - 1)
+    return {
+      blocks: blocks.length,
+      extrinsics: xt.length,
+      events: ev.length,
+      accountEvents: indexed.length,
+      accounts: ss58.length,
+      coverage: null,
+      below,
+    };
+  if (part) {
+    const [held] = await tx.query<{
+      extrinsics: string | number;
+      events: string | number;
+      x: string | number;
+      e: string | number;
+    }>(
+      `SELECT (SELECT count(*) FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) AS extrinsics,
+         (SELECT count(*) FROM chain.events WHERE network_id = ? AND block_number = ?) AS events,
+         b.extrinsic_count AS x, b.event_count AS e
+       FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ?`,
+      [network, String(first), network, String(first), network, String(first)],
+    );
+    if (
+      !held ||
+      Number(held.extrinsics) !== Number(held.x) ||
+      Number(held.events) !== Number(held.e)
+    )
+      throw new Error(
+        `block ${first} holds ${held ? `${held.extrinsics} of ${held.x} extrinsics and ${held.events} of ${held.e} events` : "no row"}: its parts are sent again from part 0`,
+      );
+    // Its fees and tips, totalled as a whole batch's are, from every part.
+    await tx.query(
+      `UPDATE chain.blocks b SET fee_rao = t.f, tip_rao = t.tp
+       FROM (SELECT COALESCE(sum(fee_rao), 0) AS f, COALESCE(sum(tip_rao), 0) AS tp
+         FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) t
+       WHERE b.network_id = ? AND b.block_number = ?`,
+      [network, String(first), network, String(first)],
+    );
+  }
 
   // Coverage: the newest contiguous range each family holds completely.
   const held = await tx.query<{

@@ -747,17 +747,58 @@ describe("the workers/api.ts proxy", () => {
 });
 
 describe("the chain core's write (ADR 0029)", () => {
-  function postWith(store: unknown) {
+  function postWith(store: unknown, over: Record<string, unknown> = {}) {
     return dataApi.fetch(
       new Request("https://d/api/v1/internal/chain-detail-sync", {
         method: "POST",
         headers: { "content-type": "application/json", [HEADER]: SECRET },
-        body: JSON.stringify(body()),
+        body: JSON.stringify(body(over)),
       }),
-      { ...(env as object), CHAIN_CORE_STORE: store } as never,
+      {
+        ...(env as object),
+        ...(store === undefined ? {} : { CHAIN_CORE_STORE: store }),
+      } as never,
       CTX,
     );
   }
+
+  test("a block in parts is written to the chain core alone, and refused without one", async () => {
+    const part = {
+      index: 0,
+      count: 2,
+      extrinsic_count: 1,
+      chain_event_count: 2,
+      account_event_count: 0,
+    };
+    const writes: unknown[] = [];
+    const res = await postWith(
+      {
+        write: async (_network: string, rows: { blockRows: unknown[] }) => {
+          writes.push(rows.blockRows[0]);
+          return {
+            blocks: 1,
+            extrinsics: 1,
+            events: 1,
+            accountEvents: 0,
+            accounts: 0,
+            coverage: null,
+            below: false,
+          };
+        },
+      },
+      { part },
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(insertedTables(), []);
+    assert.deepEqual((writes[0] as { part: unknown }).part, {
+      index: 0,
+      count: 2,
+    });
+    // The hot tier's register would vouch for the block from its first part.
+    const unbound = await postWith(undefined, { part });
+    assert.equal(unbound.status, 502);
+    assert.deepEqual(insertedTables(), []);
+  });
 
   test("a stored batch is also written to the chain core, as finney", async () => {
     const writes: { network: string; blocks: number }[] = [];

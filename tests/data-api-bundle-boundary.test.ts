@@ -503,11 +503,13 @@ describe("data-api's bundle boundary", () => {
     // The chain core is the chain-detail write's verdict, a backfilled batch
     // writes only the core, and coverage finds the run held below a closed
     // gap: 5,292,354 bytes. Same margin.
+    // A block too large for one request posted in parts, claimed by its last
+    // part: 5,298,362 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_294_866,
+      firstParty < 5_300_874,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

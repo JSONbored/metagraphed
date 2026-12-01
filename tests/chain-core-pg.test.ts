@@ -422,6 +422,114 @@ test("only a batch below the window commits without waiting for the volume", asy
   assert.equal(asyncCommits(), 2);
 });
 
+test("a block too large for one request lands in parts, and only its last part claims it", async () => {
+  await core.write("finney", batch([100, 101]));
+  const whole = batch([99]);
+  // As the payload parser shapes a part: the whole block's counts, and
+  // economics the share cannot know.
+  const partRows = (index: number, xs: number[], es: number[]) => ({
+    blockRows: whole.blockRows.map((row) => ({
+      ...row,
+      extrinsic_count: 2,
+      chain_event_count: 3,
+      account_event_count: 3,
+      economics_complete: 0,
+      part: { index, count: 3 },
+    })),
+    extrinsicRows: whole.extrinsicRows.filter((row) =>
+      xs.includes(Number(row.extrinsic_index)),
+    ),
+    chainEventRows: whole.chainEventRows.filter((row) =>
+      es.includes(Number(row.event_index)),
+    ),
+    accountEventRows: whole.accountEventRows.filter((row) =>
+      es.includes(Number(row.event_index)),
+    ),
+  });
+  const heldOf99 = async () =>
+    one<{ b: number; x: number; e: number }>(
+      `SELECT (SELECT count(*)::int FROM chain.blocks WHERE block_number = 99) b,
+         (SELECT count(*)::int FROM chain.extrinsics WHERE block_number = 99) x,
+         (SELECT count(*)::int FROM chain.events WHERE block_number = 99) e`,
+    );
+  const window = async () =>
+    (await coverageRows()).map((row) => [row.from, row.through]);
+
+  // A later part before its part 0 is refused, and writes nothing.
+  await assert.rejects(
+    core.write("finney", partRows(1, [1], [1])),
+    /block 99's part 1 arrived before its part 0/,
+  );
+  assert.deepEqual(await heldOf99(), { b: 0, x: 0, e: 0 });
+
+  const first = await core.write("finney", partRows(0, [0], [0]));
+  assert.equal(first.coverage, null);
+  assert.equal(first.below, true);
+  assert.deepEqual(await heldOf99(), { b: 1, x: 1, e: 1 });
+  // Held, but not claimed: the window still starts at 100.
+  assert.deepEqual((await window())[1], [100, 101]);
+
+  // A last part while a part is missing is refused whole.
+  await assert.rejects(
+    core.write("finney", partRows(2, [], [2])),
+    /block 99 holds 1 of 2 extrinsics and 2 of 3 events: its parts are sent again from part 0/,
+  );
+  assert.deepEqual(await heldOf99(), { b: 1, x: 1, e: 1 });
+
+  await core.write("finney", partRows(1, [1], [1]));
+  assert.deepEqual((await window())[1], [100, 101]);
+  const last = await core.write("finney", partRows(2, [], [2]));
+  assert.deepEqual(last.coverage, { from: 99, through: 101 });
+  assert.deepEqual(await window(), [
+    [99, 101],
+    [99, 101],
+    [99, 101],
+    [99, 101],
+  ]);
+  const block = await one<{
+    extrinsic_count: number;
+    event_count: number;
+    fee_rao: string;
+    produced_at: Date;
+    economics_complete: boolean;
+    native_transfer_rao: string | null;
+  }>(
+    `SELECT extrinsic_count, event_count, fee_rao::text, produced_at, economics_complete, native_transfer_rao
+     FROM chain.blocks WHERE block_number = 99`,
+  );
+  // The declared counts, the fees of every part's extrinsics, the time from
+  // part 0's timestamp, and the economics a share could not total.
+  assert.deepEqual(
+    { ...block, produced_at: block.produced_at.getTime() },
+    {
+      extrinsic_count: 2,
+      event_count: 3,
+      fee_rao: "104320",
+      produced_at: MS + 99 * 12_000,
+      economics_complete: false,
+      native_transfer_rao: null,
+    },
+  );
+  assert.equal(
+    (
+      await one<{ n: number }>(
+        "SELECT count(*)::int n FROM chain.account_events WHERE block_number = 99",
+      )
+    ).n,
+    2,
+  );
+
+  // Every part sent again changes nothing.
+  for (const [index, xs, es] of [
+    [0, [0], [0]],
+    [1, [1], [1]],
+    [2, [], [2]],
+  ] as const)
+    await core.write("finney", partRows(index, [...xs], [...es]));
+  assert.deepEqual(await heldOf99(), { b: 1, x: 2, e: 3 });
+  assert.deepEqual((await window())[1], [99, 101]);
+});
+
 test("partitions are created per network and range, and retention drops whole ones", async () => {
   const span = 50_400;
   await core.write("finney", batch([span - 1, span]));
