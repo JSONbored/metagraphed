@@ -90,10 +90,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // verified on #13145). The postgres tree was previously unguarded, which is
   // exactly how the #12765/#12908-class prefix collision and this gap went
   // unflagged there.
+  // 0075 and 0076 are reserved for two product-state migrations landing beside
+  // 0077, so the three never collide on a number; a file that fills a declared
+  // hole is legal, and the two entries go once both files are on main.
   const KNOWN_GAPS: Record<string, ReadonlySet<number>> = {
     neon: new Set(),
     d1: new Set(),
-    postgres: new Set([23]),
+    postgres: new Set([23, 75, 76]),
   };
   for (const store of ["neon", "d1", "postgres"]) {
     const migrationsRoot = path.join(repoRoot, "migrations", store);

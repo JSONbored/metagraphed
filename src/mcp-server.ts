@@ -370,12 +370,11 @@ import {
 } from "../workers/request-handlers/rpc-proxy.ts";
 import {
   isValidSubscriptionId,
-  subscriptionStorageKey,
   publicSubscriptionView,
-  deliveryStoragePrefix,
   summarizeDeliveryRecords,
   WEBHOOK_REDELIVERY_LIST_LIMIT,
 } from "./webhooks.ts";
+import { selectedWebhookStore, type WebhookStore } from "./webhook-store.ts";
 import { ALERT_TRIGGER_OWNER_TOKEN_HEADER } from "./alert-triggers.ts";
 import {
   MCP_CHAIN_STREAM_RESOURCE_URI,
@@ -3478,31 +3477,13 @@ function mcpNeuronsTierRequest(pathname: string, params: Row = {}) {
 
 // Delivery health for get_webhook_subscription -- mirrors workers/api.ts's
 // readDeliveryStatus (the same helper the public GET /api/v1/webhooks/
-// subscriptions/{id} route uses), best-effort: a list/get hiccup or a store
-// without `list` (local dev KV mock) degrades to "ok" rather than failing
-// the whole lookup.
-async function readMcpWebhookDeliveryStatus(env: Env, id: unknown) {
+// subscriptions/{id} route uses), best-effort: a store hiccup, or a KV mock
+// without `list` (local dev), degrades to "ok" rather than failing the whole
+// lookup.
+async function readMcpWebhookDeliveryStatus(store: WebhookStore, id: string) {
   try {
-    if (typeof env.METAGRAPH_CONTROL.list !== "function") {
-      return summarizeDeliveryRecords([]);
-    }
-    const { keys } = await env.METAGRAPH_CONTROL.list({
-      prefix: deliveryStoragePrefix(id),
-      limit: WEBHOOK_REDELIVERY_LIST_LIMIT,
-    });
-    const records = await Promise.all(
-      keys
-        .slice(0, WEBHOOK_REDELIVERY_LIST_LIMIT)
-        // No `(entry: Row)` annotation: `list()` already types its keys, and
-        // restating the parameter as a bag was what picked `get`'s STRING
-        // overload -- so the records below were `(string | null)[]` and the
-        // `as Row[]` put them back (#10782).
-        .map((entry) =>
-          env.METAGRAPH_CONTROL.get(entry.name, { type: "json" }),
-        ),
-    );
     return summarizeDeliveryRecords(
-      records.filter((record): record is Row => rowOf(record) !== null),
+      await store.deliveries(id, WEBHOOK_REDELIVERY_LIST_LIMIT),
     );
   } catch {
     return summarizeDeliveryRecords([]);
@@ -10265,7 +10246,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Argument `id` must be a valid subscription id (UUID v4).",
         );
       }
-      if (!ctx.env.METAGRAPH_CONTROL?.get) {
+      const store = selectedWebhookStore(ctx.env);
+      if (!store) {
         throw toolError(
           "webhooks_unavailable",
           "The webhook subscription store is not configured on this deployment.",
@@ -10273,10 +10255,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       }
       let record;
       try {
-        record = await ctx.env.METAGRAPH_CONTROL.get(
-          subscriptionStorageKey(id),
-          { type: "json" },
-        );
+        record = await store.get(id);
       } catch {
         record = null;
       }
@@ -10284,8 +10263,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         throw toolError("not_found", `No such subscription: ${id}.`);
       }
       return {
-        ...publicSubscriptionView(record as Row),
-        delivery: await readMcpWebhookDeliveryStatus(ctx.env, id),
+        ...publicSubscriptionView(record),
+        delivery: await readMcpWebhookDeliveryStatus(store, id),
       };
     },
   },
