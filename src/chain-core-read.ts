@@ -155,8 +155,12 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   /** (network): the block range the account index holds completely -- the
    * window an account timeline read may answer from (src/chain-core-account-feed.ts). */
   accountEventsCoverage:
-    "SELECT complete_from AS floor, complete_through AS head FROM chain.coverage " +
-    "WHERE network_id = ? AND family = 'account_events'",
+    "SELECT c.complete_from AS floor, c.complete_through AS head, " +
+    // Whether migration 0068's keys hold every row the window does: its fill
+    // has passed the first block of the range held before its trigger.
+    "NOT EXISTS (SELECT FROM chain.account_event_fill f WHERE f.network_id = c.network_id " +
+    "AND f.pending_through >= f.first_block) AS keyed " +
+    "FROM chain.coverage c WHERE c.network_id = ? AND c.family = 'account_events'",
   /** (network): the time of the first block the account index holds completely. */
   accountEventsFloor:
     "SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS floor_ms FROM chain.coverage c " +

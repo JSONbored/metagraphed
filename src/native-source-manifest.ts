@@ -163,6 +163,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // The chain core (ADR 0029, migration 0057): finalized chain facts, written
   // by the producer profile's chain-detail lane and read by everything else.
   chain: Object.freeze([
+    "account_event_days",
+    "account_event_fill",
+    "account_event_spans",
     "account_events",
     "accounts",
     "blocks",
