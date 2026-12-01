@@ -532,7 +532,7 @@ var QUERY_PARAMETER_ENUMS = {
     "window": ["7d", "30d", "90d"]
   },
   "/api/v1/accounts/{ss58}/relations": {
-    "family": ["identity", "proxy", "multisig", "key_swap", "evm", "liquidity", "limit_order", "lease", "crowdloan", "gamma"]
+    "family": ["identity", "proxy", "multisig", "key_swap", "evm", "liquidity", "limit_order", "lease", "crowdloan", "gamma", "hashed_account", "safe_mode", "contract"]
   },
   "/api/v1/accounts/{ss58}/serving": {
     "window": ["7d", "30d", "90d"]

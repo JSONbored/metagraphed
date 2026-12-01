@@ -10922,7 +10922,10 @@
               "limit_order",
               "lease",
               "crowdloan",
-              "gamma"
+              "gamma",
+              "hashed_account",
+              "safe_mode",
+              "contract"
             ],
             "type": "string"
           }

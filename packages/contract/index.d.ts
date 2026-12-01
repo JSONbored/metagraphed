@@ -6354,7 +6354,7 @@ export interface components {
             event_index: number;
             extrinsic_index: number | null;
             /** @enum {string} */
-            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma";
+            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
             /** @description For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set. */
             identity: {
                 additional: string | null;
@@ -6383,7 +6383,7 @@ export interface components {
              */
             role: "account" | "counterparty";
         };
-        /** @description An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans and gamma deposits, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations. */
+        /** @description An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans, gamma deposits, hashed accounts, safe-mode deposits and contract deployments, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations. */
         AccountRelationsArtifact: {
             account: string;
             /** @description The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all. */
@@ -6397,7 +6397,7 @@ export interface components {
             event_count: number | null;
             /** @description Newest first. */
             events: components["schemas"]["AccountRelationEvent"][];
-            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma") | null;
+            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract") | null;
             limit: number;
             /** @description Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
             next_cursor: string | null;
@@ -26150,7 +26150,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Restrict the relations to one family. Omit for every family. */
-                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma";
+                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
                 /** @description Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset. */
                 cursor?: string;
                 /** @description Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */

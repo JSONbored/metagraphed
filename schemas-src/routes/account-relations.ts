@@ -122,7 +122,7 @@ export const AccountRelationsArtifactSchema = z
   })
   .strict()
   .describe(
-    "An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans and gamma deposits, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations.",
+    "An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans, gamma deposits, hashed accounts, safe-mode deposits and contract deployments, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations.",
   );
 
 export const AdminActionSchema = z
