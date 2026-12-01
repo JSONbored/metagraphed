@@ -83,16 +83,16 @@ async function loadAccountHistoryRows(
       want - (days?.rows.length ?? 0),
     );
   } catch (error) {
-    // Older days the retained copy cannot answer: the rollup's groups stand.
-    if (
-      !(error instanceof RetainedHistoryUnavailableError) ||
-      !days?.rows.length
-    )
+    // Older days the retained copy cannot answer: the rollup's groups stand,
+    // even none. A hotkey with no event in the days the rollup holds (a
+    // coldkey, or an account quiet since its floor) is an empty window,
+    // labelled, as the event feed answers it, never a 503.
+    if (!(error instanceof RetainedHistoryUnavailableError) || !days)
       throw error;
     older = null;
   }
   if (older == null) {
-    if (!days?.rows.length) return older;
+    if (!days) return older;
     recordChainCoreWindowAnswer();
     return days.rows;
   }
