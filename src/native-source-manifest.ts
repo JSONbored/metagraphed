@@ -43,8 +43,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "github_accounts",
     "hotkey_alpha",
     "hotkey_alpha_passes",
-    "iceberg_catalog_namespaces",
-    "iceberg_catalog_tables",
     "key_successors",
     "lane_health",
     "lane_health_clocks",

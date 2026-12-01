@@ -477,6 +477,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The lakehouse's Iceberg catalog tables, dropped while empty (ADR 0029
+  // phase 8): no table and nothing served, so no surface to anchor.
+  "0075_iceberg_catalog_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

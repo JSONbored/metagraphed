@@ -27,7 +27,6 @@
     "build:logo-thumbnails": "node scripts/build-logo-thumbnails.ts --write",
     "build:db-types": "node scripts/generate-db-types.ts",
     "build:lakehouse-types": "node scripts/generate-lakehouse-types.ts",
-    "refresh:lakehouse-schema": "node scripts/refresh-lakehouse-schema.ts",
     "snapshot:d1-schema": "node scripts/snapshot-d1-schema.ts",
     "pipeline:check": "node scripts/pipeline.ts --check",
     "pipeline:refresh": "node scripts/pipeline.ts --refresh",
