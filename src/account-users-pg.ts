@@ -1,4 +1,4 @@
-// Users on PostgreSQL (migrations/postgres/0075_users_and_usage.sql): one row
+// Users on PostgreSQL (migrations/postgres/0076_users_and_usage.sql): one row
 // a user in app.users, keyed (kind, id). A wallet signs in as kind `rpc`, a
 // GitHub account as kind `github`, and each kind keeps its own id sequence --
 // the sequence its sign-in table has always drawn from, so an id this store

@@ -516,15 +516,15 @@ describe("data-api's bundle boundary", () => {
     // whose PostgreSQL stores stay outside the graph, and the index tick's
     // typed write beside its app row in workers/data-api.ts (+550). Same
     // margin.
-    // Users, usage, quotas and blocks on the typed tables (migration 0075):
+    // Users, usage, quotas and blocks on the typed tables (migration 0076):
     // each account route's native branch through the typed store, and the
     // tier vocabulary check: +4,147 source bytes over main (measured
-    // 5,291,325 there), for 5,295,472. Same margin.
+    // 5,290,656 there), for 5,294,803. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_297_984,
+      firstParty < 5_297_315,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
