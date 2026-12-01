@@ -311,7 +311,7 @@ export function chainCoreExtrinsicIds(
 export type ChainCoreExtrinsicKey = readonly [number, number];
 
 /** The blocks a call span covers (migration 0064's extrinsic_call_spans). */
-export const CHAIN_CORE_CALL_SPAN = 1000;
+export const CHAIN_CORE_CALL_SPAN = 100;
 
 /** The spans one span read returns, and the most spans one page query walks:
  * a page asks the newest span, then the next two, four and so on, so a common
@@ -480,7 +480,7 @@ export function chainCoreCallSpans(
 
 /**
  * The page's keys inside some spans: one ordered walk per span, each bounded
- * to its own 1,000 blocks as constants, so the columnstore opens only the
+ * to its own 100 blocks as constants, so the columnstore opens only the
  * batches those blocks are in.
  */
 export function chainCoreCallSpanPage(

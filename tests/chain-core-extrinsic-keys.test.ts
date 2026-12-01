@@ -19,6 +19,8 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 // with one extrinsic in each tenth span, and two extrinsics sharing one hash.
 const BASE = 9_000_000;
 const SPANS = 70;
+/** Where in its span each AdminUtils call sits. */
+const MID = CHAIN_CORE_CALL_SPAN / 2;
 const BLOCKS = SPANS * CHAIN_CORE_CALL_SPAN;
 const RARE_SIGNER = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM";
 const BUSY_SIGNER = "5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT";
@@ -79,11 +81,11 @@ beforeAll(async () => {
       UNION ALL
       SELECT 'finney', ${BASE} + g, 1, decode(md5('x' || g) || md5('x' || g), 'hex'),
         (SELECT account FROM chain.accounts WHERE ss58 =
-          CASE WHEN g % ${CHAIN_CORE_CALL_SPAN * 10} = 500 THEN '${RARE_SIGNER}' ELSE '${BUSY_SIGNER}' END),
+          CASE WHEN g % ${CHAIN_CORE_CALL_SPAN * 10} = ${MID} THEN '${RARE_SIGNER}' ELSE '${BUSY_SIGNER}' END),
         (SELECT call FROM chain.calls WHERE pallet = 'AdminUtils' AND name =
           CASE WHEN (g / ${CHAIN_CORE_CALL_SPAN}) % 2 = 0 THEN 'sudo_set_tempo' ELSE 'sudo_set_kappa' END),
         g % 3 <> 0
-      FROM generate_series(${from}, ${to}) g WHERE g % ${CHAIN_CORE_CALL_SPAN} = 500
+      FROM generate_series(${from}, ${to}) g WHERE g % ${CHAIN_CORE_CALL_SPAN} = ${MID}
       ON CONFLICT DO NOTHING`);
 });
 
@@ -99,7 +101,7 @@ const blocks = (keys: readonly (readonly [number, number])[]) =>
 const rareBlocks = (count: number) =>
   Array.from(
     { length: count },
-    (_, i) => BASE + (SPANS - 1 - i) * CHAIN_CORE_CALL_SPAN + 500,
+    (_, i) => BASE + (SPANS - 1 - i) * CHAIN_CORE_CALL_SPAN + MID,
   );
 
 test("the trigger writes every inserted extrinsic's keys, and 0065 rebuilds the same tables", async () => {
@@ -143,7 +145,7 @@ test("a rare call's page walks only the spans that hold it, newest first, past o
   );
   // Every other span holds sudo_set_tempo (the even ones).
   const even = rareBlocks(SPANS).filter(
-    (block) => ((block - BASE - 500) / CHAIN_CORE_CALL_SPAN) % 2 === 0,
+    (block) => ((block - BASE - MID) / CHAIN_CORE_CALL_SPAN) % 2 === 0,
   );
   assert.deepEqual(blocks(keys), even.slice(0, 25));
   // One id read, one span read and five growing span groups (1+2+4+8+16).
@@ -175,12 +177,12 @@ test("a call page keeps the feed's window, cursor and outcome, and a common call
     feed({
       module: "AdminUtils",
       blockStart: BASE + 10 * CHAIN_CORE_CALL_SPAN,
-      blockEnd: BASE + 12 * CHAIN_CORE_CALL_SPAN + 499,
+      blockEnd: BASE + 12 * CHAIN_CORE_CALL_SPAN + MID - 1,
     }),
   );
   assert.deepEqual(blocks(windowed), [
-    BASE + 11 * CHAIN_CORE_CALL_SPAN + 500,
-    BASE + 10 * CHAIN_CORE_CALL_SPAN + 500,
+    BASE + 11 * CHAIN_CORE_CALL_SPAN + MID,
+    BASE + 10 * CHAIN_CORE_CALL_SPAN + MID,
   ]);
   const after = await chainCoreExtrinsicKeys(
     store,
@@ -235,7 +237,7 @@ test("a signer's page is its own keys, with any call or outcome checked on each 
     blocks(rare),
     Array.from(
       { length: SPANS / 10 },
-      (_, i) => BASE + (SPANS / 10 - 1 - i) * 10 * CHAIN_CORE_CALL_SPAN + 500,
+      (_, i) => BASE + (SPANS / 10 - 1 - i) * 10 * CHAIN_CORE_CALL_SPAN + MID,
     ),
   );
   assert.ok(seen.every((sql) => !/FROM chain\.extrinsics x/.test(sql)));
@@ -250,7 +252,7 @@ test("a signer's page is its own keys, with any call or outcome checked on each 
     }),
   );
   for (const [block] of busy) {
-    const span = (block - BASE - 500) / CHAIN_CORE_CALL_SPAN;
+    const span = (block - BASE - MID) / CHAIN_CORE_CALL_SPAN;
     assert.equal(span % 2, 1);
     assert.notEqual((block - BASE) % 3, 0);
     assert.notEqual(span % 10, 0);
@@ -265,8 +267,8 @@ test("a signer's page is its own keys, with any call or outcome checked on each 
     }),
   );
   assert.deepEqual(blocks(timed), [
-    BASE + 30 * CHAIN_CORE_CALL_SPAN + 500,
-    BASE + 20 * CHAIN_CORE_CALL_SPAN + 500,
+    BASE + 30 * CHAIN_CORE_CALL_SPAN + MID,
+    BASE + 20 * CHAIN_CORE_CALL_SPAN + MID,
   ]);
 });
 
@@ -279,8 +281,8 @@ test("the hot tier's account page and hash lookup read the keys", async () => {
   assert.deepEqual(
     page?.map((row) => [Number(row.block_number), row.signer]),
     [
-      [BASE + 60 * CHAIN_CORE_CALL_SPAN + 500, RARE_SIGNER],
-      [BASE + 50 * CHAIN_CORE_CALL_SPAN + 500, RARE_SIGNER],
+      [BASE + 60 * CHAIN_CORE_CALL_SPAN + MID, RARE_SIGNER],
+      [BASE + 50 * CHAIN_CORE_CALL_SPAN + MID, RARE_SIGNER],
     ],
   );
   const hashOf = (
@@ -305,7 +307,7 @@ test("the hot tier's account page and hash lookup read the keys", async () => {
 });
 
 test("a rendered row is the view's row, column for column", async () => {
-  const range = `BETWEEN ${BASE} AND ${BASE + 1500}`;
+  const range = `BETWEEN ${BASE} AND ${BASE + 15 * CHAIN_CORE_CALL_SPAN}`;
   const view = await db.query(
     `SELECT * FROM chain.extrinsic_rows WHERE network_id = 'finney' AND block_number ${range} ` +
       "ORDER BY block_number, extrinsic_index",
@@ -318,7 +320,8 @@ test("a rendered row is the view's row, column for column", async () => {
     rendered.fields.map((field) => [field.name, field.dataTypeID]),
     view.fields.map((field) => [field.name, field.dataTypeID]),
   );
-  // 1,501 Timestamp rows and the AdminUtils calls of blocks 500 and 1,500.
-  assert.equal(view.rows.length, 1501 + 2);
+  // A Timestamp in every block of 15 spans and the next block, and the
+  // AdminUtils call in the middle of each of the 15 spans.
+  assert.equal(view.rows.length, 15 * CHAIN_CORE_CALL_SPAN + 1 + 15);
   assert.deepEqual(rendered.rows, view.rows);
 });

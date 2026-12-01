@@ -17,6 +17,6 @@ WHERE extrinsic_hash IS NOT NULL
 ON CONFLICT DO NOTHING;
 
 INSERT INTO chain.extrinsic_call_spans (network_id, call, span)
-SELECT DISTINCT network_id, call, (block_number / 1000)::integer FROM chain.extrinsics
+SELECT DISTINCT network_id, call, (block_number / 100)::integer FROM chain.extrinsics
 WHERE call IS NOT NULL
 ON CONFLICT DO NOTHING;

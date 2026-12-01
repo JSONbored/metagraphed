@@ -14,9 +14,10 @@
 --   extrinsic_signers     every signed extrinsic's key, by signer
 --   extrinsic_hashes      every extrinsic's key, by the first 8 bytes of its
 --                         hash (a reader confirms the whole hash on the row)
---   extrinsic_call_spans  each 1,000-block span that holds a call: a call is
+--   extrinsic_call_spans  each 100-block span that holds a call: a call is
 --                         too common for a key per extrinsic and too rare for
---                         the window, and a span is about 20 compressed batches
+--                         the window, and a span is one or two compressed
+--                         batches
 --
 -- One statement trigger on chain.extrinsics writes them from each insert's
 -- own rows. The writer inserts ON CONFLICT DO NOTHING, and a transition table
@@ -71,7 +72,7 @@ BEGIN
   WHERE extrinsic_hash IS NOT NULL
   ON CONFLICT DO NOTHING;
   INSERT INTO chain.extrinsic_call_spans (network_id, call, span)
-  SELECT DISTINCT network_id, call, (block_number / 1000)::integer FROM inserted
+  SELECT DISTINCT network_id, call, (block_number / 100)::integer FROM inserted
   WHERE call IS NOT NULL
   ON CONFLICT DO NOTHING;
   RETURN NULL;

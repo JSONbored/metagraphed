@@ -224,7 +224,7 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
         (SELECT count(*)::int FROM chain.extrinsic_signers) AS signer_keys,
         (SELECT count(*)::int FROM chain.extrinsics) AS extrinsics,
         (SELECT count(*)::int FROM chain.extrinsic_hashes) AS hash_keys,
-        (SELECT count(DISTINCT (call, block_number / 1000))::int FROM chain.extrinsics) AS spans,
+        (SELECT count(DISTINCT (call, block_number / 100))::int FROM chain.extrinsics) AS spans,
         (SELECT count(*)::int FROM chain.extrinsic_call_spans) AS span_keys`);
     const counts = rows[0]!;
     assert.equal(counts.signer_keys, counts.signed);
@@ -370,10 +370,10 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     assert.deepEqual(keyed.keys, walked);
     assert.equal(keyed.keys.length, 25);
     // One span's walk, the unit a rare call's page pays per row it finds.
-    const span = Math.floor(keyed.keys[0]![0] / 1000);
+    const span = Math.floor(keyed.keys[0]![0] / 100);
     const one =
       "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x " +
-      `WHERE x.network_id = 'finney' AND x.block_number BETWEEN ${span * 1000} AND ${span * 1000 + 999} ` +
+      `WHERE x.network_id = 'finney' AND x.block_number BETWEEN ${span * 100} AND ${span * 100 + 99} ` +
       `AND x.call = ANY('{${RARE_CALL}}'::smallint[]) ` +
       "ORDER BY x.block_number DESC, x.extrinsic_index DESC LIMIT 25";
     measured.rare_call = {
