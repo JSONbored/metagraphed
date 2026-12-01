@@ -584,3 +584,19 @@ test("a claim that completes after the drain deadline never starts its consumer"
     vi.useRealTimers();
   }
 });
+
+test("an empty batch inserts nothing and still reports the backlog, holding no capacity", async () => {
+  const queue = fixture.transport.binding("probe-jobs");
+  await queue.send({ one: 1 });
+  const capacity = async () =>
+    (
+      await db.query<{ message_count: number; body_bytes: number }>(
+        "SELECT message_count::int AS message_count, body_bytes::int AS body_bytes FROM jobs.capacity",
+      )
+    ).rows[0];
+  const before = await capacity();
+  const empty = await queue.sendBatch([]);
+  assert.equal(empty.metadata.metrics.backlogCount, 1);
+  assert.equal((await rows()).length, 1);
+  assert.deepEqual(await capacity(), before);
+});
