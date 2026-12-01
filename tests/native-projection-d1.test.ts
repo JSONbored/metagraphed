@@ -487,10 +487,15 @@ for (const failure of [
     if (failure === "empty") assert.match(messages[0]!, /fresh, 0 rows/);
     if (failure === "stale") assert.match(messages[0]!, /5.0 h old/);
     assert.equal(legacyReads, 0);
-    for (const network of ["mainnet", "testnet"])
+    // The ingested chain's manifest is read once; testnet, which nothing
+    // ingests, is not watched and not read.
+    for (const [network, count] of [
+      ["mainnet", 1],
+      ["testnet", 0],
+    ] as const)
       assert.equal(
         reads.filter((key) => key === currentKey(network)).length,
-        1,
+        count,
       );
   });
 }

@@ -15,6 +15,7 @@ import {
 import { readArtifactObject } from "../src/projection-store.ts";
 import {
   PROJECTION_LANES,
+  PROJECTION_NETWORKS,
   runProjectionLanes,
   projectionKey,
 } from "../src/projection-lanes.ts";
@@ -384,13 +385,24 @@ test("scheduled native ownership never issues SQL, writes artifacts, or hides a 
     recordException,
   });
   assert.equal(result.ok, true);
-  assert.equal(Object.keys(result.lanes).length, PROJECTION_LANES.length * 2);
+  assert.equal(
+    Object.keys(result.lanes).length,
+    PROJECTION_LANES.length * PROJECTION_NETWORKS.length,
+  );
   assert.equal(errors.length, 0);
+  // A chain nothing ingests is not projected, so its manifest is never read.
   records[currentKey("testnet")].raw = "{}";
   result = await runProjectionLanes(env as unknown as Env, { recordException });
   assert.equal(result.ok, true);
-  assert.equal(result.lanes["chain-fees:testnet"], null);
+  assert.equal("chain-fees:testnet" in result.lanes, false);
+  assert.equal(errors.length, 0);
+  // The ingested chain's unreadable manifest is reported and fails the tick.
+  records[currentKey("mainnet")].raw = "{}";
+  result = await runProjectionLanes(env as unknown as Env, { recordException });
+  assert.equal(result.ok, false);
+  assert.equal(result.lanes["chain-fees"], null);
   assert.equal(errors.length, 1);
+  records[currentKey("mainnet")].raw = objects[currentKey("mainnet")].raw;
   vi.mocked(Date.now).mockReturnValue(now + NATIVE_PROJECTION_STALE_MS + 1);
   result = await runProjectionLanes(env as unknown as Env, { recordException });
   assert.equal(result.ok, false);

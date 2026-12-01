@@ -21,7 +21,13 @@ import {
   CHAIN_DEREGISTRATIONS_UID_PROJECTION_KEY,
   CHAIN_DEREGISTRATIONS_PROJECTION_KEY,
 } from "../src/chain-deregistrations-artifact.ts";
-import { LAKEHOUSE_NAMESPACES } from "../src/chain-network.ts";
+import {
+  INGESTED_CHAIN_NETWORKS,
+  LAKEHOUSE_NAMESPACES,
+  type ChainNetworkId,
+} from "../src/chain-network.ts";
+import { CHAIN_DETAIL_NETWORK } from "../src/chain-detail-neon-write.ts";
+import { chainCoreNetwork } from "../src/chain-core-read.ts";
 import { type Row } from "./row-type.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1801,14 +1807,16 @@ describe("runProjectionLanes", () => {
     );
   });
 
-  // A testnet lane's decline is REPORTED but must not fail the tick: its decode
-  // lane is younger and its tables can genuinely be empty for a window, so
-  // letting it set `ok: false` would drain the meaning out of the one signal
-  // that says mainnet is broken.
-  test("only mainnet decides the tick verdict", async () => {
+  // A chain nothing ingests has no rows to project. Computing its lanes anyway
+  // declined every one of them on every tick, and the staleness watchdog
+  // reported each as absent: testnet's eighteen, after its decode lane retired.
+  test("a chain nothing ingests is neither computed nor reported", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    // EVERY testnet query fails; every mainnet one succeeds.
-    lakeFetchWithBlocks((sql) => sql.includes("chain_testnet."));
+    const queried: string[] = [];
+    lakeFetchWithBlocks((sql) => {
+      queried.push(sql);
+      return false;
+    });
     const { puts, bucket } = archiveBucket();
     const seen: string[] = [];
     const result = await runProjectionLanes(
@@ -1820,14 +1828,20 @@ describe("runProjectionLanes", () => {
         }) as never,
       },
     );
-    assert.equal(result.ok, true, "a testnet decline must not fail the tick");
-    // Reported, not swallowed: every testnet lane records under its own label.
-    assert.ok(seen.length > 0, "the testnet declines must still be recorded");
-    assert.ok(
-      seen.every((route) => route.endsWith(":testnet")),
-      `only testnet lanes should have declined: ${seen.join(", ")}`,
+    assert.equal(result.ok, true);
+    assert.ok(queried.length > 0, "the ingested chain's lanes ran");
+    assert.deepEqual(
+      queried.filter((sql) => sql.includes("chain_testnet.")),
+      [],
+      "no query reads a chain nothing ingests",
     );
-    // And mainnet's artifacts still landed, unprefixed.
+    assert.deepEqual(
+      Object.keys(result.lanes).filter((name) => name.endsWith(":testnet")),
+      [],
+    );
+    assert.deepEqual(seen, [], "and no decline is recorded for it");
+    // The ingested chain's artifacts still landed, unprefixed, and nothing
+    // was written under testnet's prefix.
     for (const lane of PROJECTION_LANES) {
       assert.ok(
         puts.some((put) => put.key === lane.artifactKey),
@@ -1837,7 +1851,7 @@ describe("runProjectionLanes", () => {
         !puts.some(
           (put) => put.key === projectionKey(lane.artifactKey, "testnet"),
         ),
-        `${lane.name} must not write a testnet artifact from a failed read`,
+        `${lane.name} must not write a testnet artifact`,
       );
     }
   });
@@ -2068,18 +2082,28 @@ describe("projection lanes are network-scoped end to end", () => {
     );
   });
 
-  test("the network list is derived from the lakehouse namespaces", () => {
-    // Not a second hand-written roster: a chain that gains a decode namespace
-    // is exactly a chain these lanes can project, and listing them separately
-    // would let one gain tables and silently never get artifacts.
-    assert.deepEqual(
-      [...PROJECTION_NETWORKS].sort(),
-      Object.keys(LAKEHOUSE_NAMESPACES).sort(),
-    );
+  test("the lanes run for exactly the chains the chain core ingests", () => {
+    // Not a second hand-written roster: a lane computes from the chain core,
+    // so the chains it can project are the chains written into it.
+    assert.deepEqual(PROJECTION_NETWORKS, [...INGESTED_CHAIN_NETWORKS]);
+    // And that list is the chain-detail route's: it writes one chain, so a
+    // chain added to the list without an ingest (or an ingest added without
+    // the list) fails here rather than as lanes that never answer.
+    assert.deepEqual(INGESTED_CHAIN_NETWORKS.map(chainCoreNetwork), [
+      CHAIN_DETAIL_NETWORK,
+    ]);
+    // Testnet keeps its namespace for any reader asked about it, and gains
+    // lanes only with an ingest.
+    assert.equal(LAKEHOUSE_NAMESPACES.testnet, "chain_testnet");
+    assert.equal(PROJECTION_NETWORKS.includes("testnet"), false);
   });
 
   test("every lane reads its own namespace, and never the other's", async () => {
-    for (const network of PROJECTION_NETWORKS) {
+    // Every namespace, not only the ingested chains: a lane asked about any
+    // chain must read that chain's tables.
+    for (const network of Object.keys(
+      LAKEHOUSE_NAMESPACES,
+    ) as ChainNetworkId[]) {
       const expected = LAKEHOUSE_NAMESPACES[network];
       const foreign = Object.values(LAKEHOUSE_NAMESPACES).filter(
         (ns) => ns !== expected,

@@ -333,8 +333,10 @@ export async function mirrorChainDetailToNeon(
   return { attempted: true, results };
 }
 
-/** The network the chain-detail lane reads (its producer's archive). */
-const CHAIN_DETAIL_NETWORK = "finney";
+/** The network the chain-detail lane reads (its producer's archive), as the
+ * chain core names it. The projection lanes run for exactly this chain
+ * (INGESTED_CHAIN_NETWORKS in src/chain-network.ts). */
+export const CHAIN_DETAIL_NETWORK = "finney";
 
 /**
  * ADR 0029 phase 1: a stored batch is also written to the chain core

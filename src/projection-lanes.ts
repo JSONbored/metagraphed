@@ -45,7 +45,7 @@ import {
   type ChainNetworkId,
   chainTable,
   DEFAULT_CHAIN_NETWORK,
-  LAKEHOUSE_NAMESPACES,
+  INGESTED_CHAIN_NETWORKS,
   projectionKey,
 } from "./chain-network.ts";
 import { HISTORY_READ_TIMEOUT_MS } from "./history-readers.ts";
@@ -1729,16 +1729,19 @@ export const PROJECTION_LANES: ProjectionLane[] = [
 ];
 
 /**
- * Which chains the lanes run for.
+ * Which chains the lanes run for, and so which the staleness watchdog expects.
  *
- * DERIVED from the lakehouse namespace map rather than listed again: a network
- * that has a namespace has decoded tables, and a network that has decoded
- * tables is exactly one these lanes can project. A second hand-written list
- * would let a chain gain a decode lane and silently never get its artifacts.
+ * DERIVED from the chains the chain core ingests rather than listed again: a
+ * lane computes from the chain core, so a chain nothing ingests has no rows to
+ * project, and a lane for it declines on every tick. It was derived from the
+ * lakehouse namespace map, which still names testnet after its decode lane
+ * retired: the runner computed eighteen testnet lanes that could never answer,
+ * and the watchdog reported every one absent. A chain gains lanes the moment
+ * it gains an ingest (INGESTED_CHAIN_NETWORKS), never before.
  */
-export const PROJECTION_NETWORKS = Object.keys(
-  LAKEHOUSE_NAMESPACES,
-) as ChainNetworkId[];
+export const PROJECTION_NETWORKS: ChainNetworkId[] = [
+  ...INGESTED_CHAIN_NETWORKS,
+];
 
 /** Re-exported from its home in chain-network.ts, where it sits beside
  * `networkKvKey` and `chainTable` -- the same scoping rule for the third
