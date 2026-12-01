@@ -47,10 +47,12 @@
 --   * A BEFORE INSERT trigger gives a new old-table row its id from the new
 --     table's sequence, so an alert, delivery or subscription either image
 --     creates never collides with one the other created.
---   * Every function here is SECURITY DEFINER or called only by one, owned by
---     the migrating role, with a pinned search_path, and no role but its
---     owner may execute it: the writing role needs no grant on the new tables
---     or sequences at any point of the rollout.
+--   * Every function here is owned by the migrating role, pins its
+--     search_path, and may be executed by no role but its owner. The trigger
+--     functions are SECURITY DEFINER (a trigger runs without its caller's
+--     EXECUTE), so the writing role needs no grant on the new tables or
+--     sequences at any point of the rollout; the conversions are called only
+--     by them and by this file's fill.
 SET LOCAL lock_timeout = '10s';
 
 LOCK TABLE app.chain_alert_triggers, app.chain_alert_deliveries,
