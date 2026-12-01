@@ -705,7 +705,6 @@ import { runDegenerateOutputWatchdog } from "../src/degenerate-output-watchdog.t
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
 import { resolveEmissionPipelineEconomics } from "../src/emission-pipeline-surface.ts";
-import { pruneChainDetail } from "../src/chain-detail-prune.ts";
 import { runRpcUsageStalenessWatchdog } from "../src/rpc-usage-staleness-watchdog.ts";
 import { runTopHoldersStalenessWatchdog } from "../src/top-holders-staleness-watchdog.ts";
 import {
@@ -798,7 +797,6 @@ import {
   EMISSION_GATE_SAMPLE_INTERVAL_MS,
   EMISSION_DRIFT_CHECK_CRON,
   WATCHDOG_HEARTBEAT_CRON,
-  CHAIN_DETAIL_PRUNE_CRON,
   DAILY_SERIES_COVERAGE_CRON,
   REGISTRY_RESYNC_CRON,
   REGISTRY_SYNC_CRON,
@@ -2427,7 +2425,6 @@ export function cronLabel(cron: string): string {
   if (cron === PROJECTION_LANES_CRON) return "projection-lanes";
   if (cron === EMISSION_GATE_SAMPLE_CRON) return "emission-gate-sample";
   if (cron === EMISSION_DRIFT_CHECK_CRON) return "emission-drift-check";
-  if (cron === CHAIN_DETAIL_PRUNE_CRON) return "chain-detail-prune";
   if (cron === REGISTRY_SYNC_CRON) return "registry-sync";
   if (cron === REGISTRY_RESYNC_CRON) return "registry-resync";
   if (cron === DAILY_SERIES_COVERAGE_CRON) return "daily-series-coverage";
@@ -3140,7 +3137,6 @@ export const API_HANDLED_CRONS: readonly string[] = [
   REGISTRY_SYNC_CRON,
   REGISTRY_RESYNC_CRON,
   DAILY_SERIES_COVERAGE_CRON,
-  CHAIN_DETAIL_PRUNE_CRON,
   CHAIN_CONCENTRATION_ROLLUP_CRON,
   SUBNET_DEREGISTRATION_DAILY_CRON,
   TOP_HOLDERS_FLOW_CRON,
@@ -3685,13 +3681,6 @@ async function dispatchScheduled(
       runAxonAnnouncementWatchdog(bag),
     ]);
     return series;
-  }
-  if (cron === CHAIN_DETAIL_PRUNE_CRON) {
-    // #9208 retention. Returns a summary rather than throwing so the #8998
-    // wrapper records the tick either way; `ok:false` on an unbound D1 or a
-    // failed delete is a real "did not do the work" outcome, and the wrapper
-    // honours it.
-    return pruneChainDetail(env, ctx);
   }
   if (cron === CHAIN_CONCENTRATION_ROLLUP_CRON) {
     // #9628: compute the network-wide concentration card for every COMPLETE
@@ -6349,6 +6338,18 @@ async function dispatchRequest(
       notBoundMessage: "The state snapshot writer is not bound.",
       unreadableMessage:
         "The state snapshot writer returned an unreadable response.",
+    });
+  }
+  // The write path for the producer's state-sync passes
+  // (src/state-sync-route.ts): one path per family, every one a POST the
+  // data role validates and writes, under the same per-IP speed bump as the
+  // state-snapshot route whose token it shares.
+  if (url.pathname.startsWith("/api/v1/internal/state-sync/")) {
+    return proxyToDataApi(request, env, {
+      code: "state_sync_unavailable",
+      notBoundMessage: "The state sync writer is not bound.",
+      unreadableMessage:
+        "The state sync writer returned an unreadable response.",
     });
   }
   if (url.pathname === "/api/v1/internal/retained-blocks-sync") {
@@ -9079,7 +9080,7 @@ const PROJECTION_ROUTE_HANDLERS: Record<
  * api_usage_rollup row -- not "mostly anonymous", entirely anonymous -- while
  * `chain_detail_blocks` retains ~1800 blocks (chainDetailPruneWindow's floor).
  * A ref outside that window still costs a Neon round-trip to discover it is
- * cold, because resolveHotRef (src/chain-detail-hot-tier.ts:177) IS the check.
+ * cold, because resolveHotRef (src/chain-core-detail.ts:177) IS the check.
  * Enumerating refs therefore converts directly into database wakeups, and the
  * edge cache cannot absorb it: every distinct ref is its own cache key, so a
  * walk of the chain is a 100% miss workload by construction. The gate has to

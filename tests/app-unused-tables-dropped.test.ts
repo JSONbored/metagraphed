@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, test } from "vitest";
 
-// Migration 0070 drops two app tables no reader or writer names, and only
+// Migration 0072 drops two app tables no reader or writer names, and only
 // while both are empty: the emptiness is checked by the database at apply, so
 // a row in either refuses the whole file with nothing dropped.
 const sql = (name: string) =>
@@ -11,7 +11,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0070_app_unused_tables_dropped.sql");
+const drop = sql("0072_app_unused_tables_dropped.sql");
 
 let db: PGlite;
 const present = async () =>

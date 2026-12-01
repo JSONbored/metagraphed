@@ -18076,7 +18076,7 @@ describe("MCP block-explorer tools (list_blocks, get_block, list_block_extrinsic
   // (buildBlockExtrinsics([], ref, null, {...}) / buildBlockEvents([], ref,
   // null, {...})); ABOVE it, #9208 declines rather than answering empty --
   // both cases are covered below, and the routing itself in
-  // tests/chain-detail-hot-tier.ts + tests/chain-detail-serving.test.ts.
+  // tests/chain-core-detail.ts + tests/chain-detail-serving.test.ts.
   //
   // The two refs differ ONLY in which side of the seam they land on, which is
   // the whole point: 9,999,999 is past chain head, so an empty answer for it

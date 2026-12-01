@@ -4,17 +4,20 @@ import {
   durationLabel,
   formatAmount,
   formatAmountFixed,
+  formatAtomicAmount,
   formatCompact,
   formatCompactAmount,
   formatCompactDelta,
   formatCompactUsd,
   formatDecimal,
+  formatGammaUsd,
   formatNumber,
   formatPct,
   formatRelative,
   formatSignedAmount,
   formatSubnetAge,
   formatTao,
+  formatTaoPerAlpha,
   formatUsdApprox,
   formatUsd,
   humaniseSeconds,
@@ -552,5 +555,34 @@ describe("deltaCell", () => {
   it("has no cell at all when there is no change to state", () => {
     expect(deltaCell(null)).toBeUndefined();
     expect(deltaCell(Number.NaN)).toBeUndefined();
+  });
+});
+
+describe("chain integers served as decimal strings", () => {
+  it("formatAtomicAmount tiers raw alpha and rao like any amount", () => {
+    expect(formatAtomicAmount("1461002018928818", "α")).toBe("1.46M α");
+    expect(formatAtomicAmount("7599999924", "α")).toBe("7.60 α");
+    expect(formatAtomicAmount("34430037", "α")).toBe("0.0344 α");
+    expect(formatAtomicAmount("1234000000000", "τ")).toBe("1.2kτ");
+  });
+
+  it("formatAtomicAmount reads zero as 0 and an unreadable value as a dash, never zero", () => {
+    expect(formatAtomicAmount("0", "α")).toBe("0 α");
+    expect(formatAtomicAmount(null, "α")).toBe("—");
+    expect(formatAtomicAmount("-5", "α")).toBe("—");
+  });
+
+  it("formatGammaUsd reads 10^9 gamma units as one dollar", () => {
+    expect(formatGammaUsd("26033159877512")).toBe("$26,033.16");
+    expect(formatGammaUsd("5000000000")).toBe("$5");
+    expect(formatGammaUsd("0")).toBe("$0");
+    expect(formatGammaUsd(null)).toBe("—");
+  });
+
+  it("formatTaoPerAlpha keeps four significant digits of a pool-scale price", () => {
+    expect(formatTaoPerAlpha(0.007631380142988841)).toBe("0.007631τ");
+    expect(formatTaoPerAlpha(3.5)).toBe("3.5τ");
+    expect(formatTaoPerAlpha(0)).toBe("0τ");
+    expect(formatTaoPerAlpha(null)).toBe("—");
   });
 });

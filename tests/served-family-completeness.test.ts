@@ -298,6 +298,8 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Fills 0064's tables from the rows held before its trigger: data only,
   // no table and no surface of its own.
   "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
+  // Drops the chain-detail lane's D1-era hot tier; creates nothing.
+  "0071_drop_chain_detail_hot_tier.sql": { tables: [], anchors: [] },
   // API keys in the application's own database (ADR 0029 phase 6): the
   // dashboard's /api/v1/keys routes mint, list and revoke through the store,
   // and the router verifies every presented key against it.
@@ -377,9 +379,39 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Subnets, the metagraph, stake and balances as decoded state over time
+  // (ADR 0029 phases 2 and 3): the producer's state lanes write them through
+  // the state-sync route, one pass of chunks at a time.
+  "0070_state_subnets_and_stake.sql": {
+    tables: [
+      "state.walks",
+      "state.subnets",
+      "state.subnet_identities",
+      "state.hyperparams",
+      "state.subnet_hyperparams",
+      "state.chain_params",
+      "state.neuron_registrations",
+      "state.axons",
+      "state.metagraph_epochs",
+      "state.metagraph_current",
+      "state.stake_shares",
+      "state.hotkey_alpha_epochs",
+      "state.balances",
+      "state.balance_days",
+      "state.child_keys",
+      "state.pending_child_keys",
+      "state.delegate_takes",
+      "state.childkey_takes",
+    ],
+    anchors: [
+      { file: "src/db/state-sync.ts", symbol: "createPgStateSyncStore" },
+      { file: "src/state-sync-route.ts", symbol: "handleStateSync" },
+      { file: "schemas-src/state-sync.ts", symbol: "StateSyncSchema" },
+    ],
+  },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
-  "0070_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
+  "0072_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

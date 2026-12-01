@@ -5,6 +5,9 @@ import { NATIVE_PROJECTION_FILES } from "../../src/native-projection-store.ts";
 export function nativeOwnershipEnv(
   stream: Record<string, unknown>[] | null = [],
   observations: Record<string, unknown>[] | null = [],
+  /** Where the stored stream starts; omitted, the artifact carries no field,
+   * as one written before it existed (a stream read from genesis). */
+  eventsFrom?: string | null,
 ) {
   const table = "subnet_ownership_history";
   const source = {
@@ -53,6 +56,9 @@ export function nativeOwnershipEnv(
       schema_version: 1,
       generated_at: new Date(generatedAt).toISOString(),
       rows: file === "chain-ownership.json" ? stream : [],
+      ...(file === "chain-ownership.json" && eventsFrom !== undefined
+        ? { events_from: eventsFrom }
+        : {}),
     });
     return {
       artifactKey: `metagraph/projections/${file}`,

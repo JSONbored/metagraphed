@@ -264,12 +264,24 @@ describe("the hot tier is mainnet's alone", () => {
   /** An env whose hot tier is reachable, plus a live view of the statements it
    * was asked. Subscribed rather than read back so the array the caller holds
    * stays live across the loader call. */
+  /** The hot tier is the chain core's read store; record what it is asked. */
   function hotTierEnv() {
     const queries: string[] = [];
     pg.control.queries.length = 0;
     pg.control.rows = [];
     pg.control.onQuery = (q) => queries.push(q.text);
-    return { env: mockEnv({ ...TOKEN, ...pgMockEnv() }), queries };
+    const query = async (text: string) => {
+      queries.push(text);
+      return [];
+    };
+    return {
+      env: mockEnv({
+        ...TOKEN,
+        ...pgMockEnv(),
+        NATIVE_CHAIN_READ_STORE: { store: { query } },
+      }),
+      queries,
+    };
   }
 
   test("the seam is 0 off mainnet, so nothing is 'above' it", async () => {
@@ -306,7 +318,7 @@ describe("the hot tier is mainnet's alone", () => {
       await loadBlockFeedColdTier(env, { limit: 5, offset: 0 });
     });
     assert.ok(
-      queries.some((q) => q.includes("blocks_head")),
+      queries.some((q) => q.includes("chain.block_rows")),
       "the mainnet feed stopped consulting its hot tier",
     );
   });
@@ -498,7 +510,6 @@ const NAMESPACE_HARDCODED_READERS: Readonly<Record<string, readonly string[]>> =
     "src/nominator-positions-cold-tier.ts": [
       "/api/v1/validators/{hotkey}/nominators",
     ],
-    "src/self-health-cold-tier.ts": ["/api/v1/self-health"],
     "src/subnet-ohlc-cold-tier.ts": ["/api/v1/subnets/{netuid}/ohlc"],
   };
 

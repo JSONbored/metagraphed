@@ -42,7 +42,7 @@ import {
   loadBlockChainEventsHotTier,
   type ChainDetailAnswer,
   type ChainEventApi,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 import { loadBlockChainEventsColdTier } from "./events-cold-tier.ts";
 import { buildSubnetConviction } from "./subnet-conviction.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";

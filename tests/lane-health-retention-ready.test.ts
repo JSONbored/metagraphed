@@ -1,13 +1,11 @@
 import { healthRetentionTestSql } from "./helpers/lane-health-retention-fixture.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { Miniflare } from "miniflare";
 import { test } from "vitest";
 import {
   LANE_HEALTH_RETENTION_TRIGGER_HASHES,
   laneHealthRetentionReady,
 } from "../src/lane-health-retention-ready.ts";
-import { laneHealthStore } from "../src/lane-health-store.ts";
 import { recordLaneVerdict } from "../src/lane-health.ts";
 
 const ddl = healthRetentionTestSql;
@@ -117,73 +115,5 @@ test("a throwing readiness dependency cannot override either insertion acknowled
     );
     assert.equal(ok, !rejected);
     assert.equal(calls.length, 1, "no cleanup or insertion replay");
-  }
-});
-
-test("native D1 metadata gates cleanup, caches once per store and refreshes on the next request", async () => {
-  const runtime = new Miniflare({
-    modules: true,
-    script: "export default {fetch(){return new Response('fixture')}}",
-    compatibilityDate: "2026-06-06",
-    d1Databases: ["DB"],
-  });
-  try {
-    const db = await runtime.getD1Database("DB");
-    const apply = async (name: string) => {
-      for (const sql of ddl(name).split("-- statement-breakpoint"))
-        await db.prepare(sql).run();
-    };
-    for (const name of [
-      "0001_lane_health.sql",
-      "0002_lane_health_current.sql",
-      "0003_lane_health_history_indexes.sql",
-    ])
-      await apply(name);
-    let queries = 0;
-    const measured = {
-      prepare(sql: string) {
-        if (sql.includes("FROM sqlite_master")) queries++;
-        return db.prepare(sql);
-      },
-      batch: db.batch.bind(db),
-    };
-    const old = laneHealthStore({
-      D1_STATE: measured,
-      D1_STATE_TABLES: "lane_health",
-    })!;
-    assert.equal(await old.retentionReady!(), false);
-    assert.equal(await old.retentionReady!(), false);
-    assert.equal(queries, 1);
-    await apply("retention-trigger-repair.sql");
-    assert.equal(
-      await old.retentionReady!(),
-      false,
-      "the in-flight request remains conservatively disabled",
-    );
-    assert.equal(queries, 1);
-    const fresh = laneHealthStore({
-      D1_STATE: measured,
-      D1_STATE_TABLES: "lane_health",
-    })!;
-    assert.equal(
-      await fresh.retentionReady!(),
-      true,
-      "real SQLite SQL must match all six independently pinned hashes",
-    );
-    assert.equal(await fresh.retentionReady!(), true);
-    assert.equal(queries, 2);
-    await db.prepare("DROP TRIGGER lane_health_verdict_delete").run();
-    const missing = laneHealthStore({
-      D1_STATE: measured,
-      D1_STATE_TABLES: "lane_health",
-    })!;
-    assert.equal(
-      await missing.retentionReady!(),
-      false,
-      "a different request rechecks actual schema; no isolate-global readiness cache",
-    );
-    assert.equal(queries, 3);
-  } finally {
-    await runtime.dispose();
   }
 });

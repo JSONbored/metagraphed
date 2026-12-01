@@ -60,3 +60,16 @@ export const AXON_REMOVALS_DEGRADED_NEVER_EMITTED =
  */
 export const DEREGISTRATIONS_DEGRADED_NOT_DERIVED =
   "deregistrations_not_derived";
+
+/**
+ * The SubnetOwnerChanged stream behind an ownership answer starts at its
+ * source's events floor rather than at genesis, so a transfer the chain
+ * announced before that floor is not in the event half. `detail` names the
+ * floor.
+ *
+ * A PARTIAL marker, like the entities route's transfer-half decline: what the
+ * answer carries is measured (current ownership is a storage read, and the
+ * stream is whole from the floor), it simply does not reach back further. An
+ * answer whose stream is read from genesis does not carry it.
+ */
+export const OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR = "events_from_floor";

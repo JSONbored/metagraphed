@@ -78,7 +78,7 @@ function toIso(value: unknown): string | null {
 
 /**
  * Nominal seconds per block. Subtensor targets 12s and this repo already reasons in it
- * throughout (chain-detail-prune, the staleness watchdogs, the events cold tier).
+ * throughout (the staleness watchdogs, the events cold tier).
  *
  * It is NOMINAL on purpose. `tempo` is expressed in blocks and `last_set_at` is a
  * wall-clock stamp, so converting between them requires a block time, and the chain's

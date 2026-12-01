@@ -15,7 +15,6 @@ import {
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
 } from "../src/capture-state-neon-write.ts";
-import { mirrorChainDetailToNeon } from "../src/chain-detail-neon-write.ts";
 import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
 import { mirrorNominatorPositionsToNeon } from "../src/nominator-positions-neon-write.ts";
@@ -25,11 +24,11 @@ import dataApi, {
   neonOwnsLedger,
   neonOwnsFamily,
   neonOwnsNominatorPositions,
-  neonOwnsChainDetail,
 } from "../workers/data-api.ts";
 import type { PgSql } from "../src/pg-sql.ts";
 import { mockEnv } from "./row-type.ts";
 import { dataApiEnv } from "../scripts/lib/worker-env.ts";
+import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 
 const tables = [
   "attribution_sweeps",
@@ -38,10 +37,6 @@ const tables = [
   "compute_declarations",
   "blocks_head",
   "raw_capture_state",
-  "chain_detail_extrinsics",
-  "chain_detail_chain_events",
-  "chain_detail_account_events",
-  "chain_detail_blocks",
   "account_balances",
   "account_balances_passes",
   "hotkey_alpha",
@@ -64,7 +59,6 @@ const tables = [
 const lanes = [
   "blocks-head",
   "raw-capture-state",
-  "chain-detail",
   "account-balances",
   "hotkey-alpha",
   "validator-nominator-counts",
@@ -230,11 +224,9 @@ describe("native producer ownership", () => {
     assert.equal(neonOwnsLedger(dataApiEnv(), "account-balances"), false);
     assert.equal(neonOwnsFamily(dataApiEnv(), "account-identity"), false);
     assert.equal(neonOwnsNominatorPositions(dataApiEnv()), false);
-    assert.equal(neonOwnsChainDetail(dataApiEnv()), false);
     assert.equal(neonOwnsLedger(env, "account-balances"), true);
     assert.equal(neonOwnsFamily(env, "account-identity"), true);
     assert.equal(neonOwnsNominatorPositions(env), true);
-    assert.equal(neonOwnsChainDetail(env), true);
     assert.throws(() => neonOwnsFamily(env, "unknown"), /unavailable/);
     const sql = selectedNativeProducerSql(f.env, ["account_identity"]);
     assert.ok(sql);
@@ -320,27 +312,8 @@ describe("native producer ownership", () => {
       1790000000000,
       deps,
     );
-    await mirrorChainDetailToNeon(
-      f.env,
-      null,
-      {
-        blockRows: [{ block_number: 1, economics_complete: 1 }],
-        extrinsicRows: [{ block_number: 1, extrinsic_index: 0, success: 1 }],
-        chainEventRows: [],
-        accountEventRows: [],
-      },
-      deps,
-    );
     assert.ok(f.calls.some((call) => call.text.includes("blocks_head")));
     assert.ok(f.calls.some((call) => call.text.includes("raw_capture_state")));
-    const extrinsic = f.calls.find((call) =>
-      call.text.includes("chain_detail_extrinsics"),
-    );
-    assert.ok(extrinsic?.values.includes(true));
-    const block = f.calls.find((call) =>
-      call.text.includes("chain_detail_blocks"),
-    );
-    assert.ok(block?.values.includes(true));
     await assert.rejects(
       mirrorNeuronSnapshotToNeon(
         f.env,
@@ -418,7 +391,7 @@ describe("native producer ownership", () => {
     assert.ok(f.calls.some((call) => call.text.includes("tao_usd_index")));
   });
 
-  test("native resume reads preserve numbers, empty heads and failures", async () => {
+  test("the resume head reads the chain core and refuses what it cannot prove", async () => {
     for (const value of [
       null,
       "15",
@@ -426,21 +399,24 @@ describe("native producer ownership", () => {
       undefined,
       new Error("query failed"),
     ]) {
-      const f = fixture();
+      const read: unknown[][] = [];
+      // The chain core's two bindings are native-only, so the Worker env
+      // type does not name them.
       const env = dataApiEnv({
-        ...f.env,
         CHAIN_DETAIL_SYNC_SECRET: "fixture",
-        NATIVE_PRODUCER_STORE: {
-          ...f.bindings.NATIVE_PRODUCER_STORE,
+        CHAIN_CORE_STORE: { write: async () => ({}) },
+        NATIVE_CHAIN_READ_STORE: {
           store: {
-            ...f.bindings.NATIVE_PRODUCER_STORE.store,
-            first: async () => {
+            query: async (text: string, values: unknown[] = []) => {
+              read.push([text, values]);
               if (value instanceof Error) throw value;
-              return value === undefined ? null : { head: value };
+              if (text === CHAIN_CORE_DETAIL.head)
+                return value === undefined ? [] : [{ head: value }];
+              return [];
             },
           },
         },
-      });
+      } as never);
       const response = await dataApi.fetch(
         new Request(
           "https://fixture.invalid/api/v1/internal/chain-detail-sync/head",
@@ -449,15 +425,28 @@ describe("native producer ownership", () => {
         env,
         { waitUntil() {} },
       );
+      assert.deepEqual(read[0], [CHAIN_CORE_DETAIL.head, ["finney"]]);
       assert.equal(
         response.status,
-        value === null || value === "15" ? 200 : 503,
+        value === null || value === "15" || value === undefined ? 200 : 503,
       );
       if (response.status === 200)
         assert.deepEqual(await response.json(), {
-          head: value === null ? null : 15,
+          head: value === "15" ? 15 : null,
+          coverage: null,
+          block_parts: true,
         });
     }
+    // No chain core bound: the producer is told to retry, never to start over.
+    const unbound = await dataApi.fetch(
+      new Request(
+        "https://fixture.invalid/api/v1/internal/chain-detail-sync/head",
+        { headers: { "x-chain-detail-sync-token": "fixture" } },
+      ),
+      dataApiEnv({ CHAIN_DETAIL_SYNC_SECRET: "fixture" }),
+      { waitUntil() {} },
+    );
+    assert.equal(unbound.status, 503);
   });
 
   test("native identity sync performs its diff read without Hyperdrive", async () => {

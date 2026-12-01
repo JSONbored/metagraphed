@@ -825,12 +825,19 @@ describe("/health readiness", () => {
    * rather than a store binding, and that flag is what gates the whole
    * chain_events block -- so arming the answers and binding the store are one
    * step here, or a test would arm rows nothing ever reads. */
+  /** The heartbeat is the chain core's newest block; the pg double stays
+   * bound for the rest of /health. */
   function healthDb(row: { head: unknown; latest: unknown } | null) {
     pg.control.db = null;
     pg.control.failNext = null;
     pg.control.onQuery = null;
     pg.control.rows = row ? [row] : [];
-    return pgMockEnv();
+    return {
+      ...pgMockEnv(),
+      NATIVE_CHAIN_READ_STORE: {
+        store: { query: async () => (row ? [row] : []) },
+      },
+    };
   }
 
   test("reports chain-event index freshness (#1361, #5357)", async () => {

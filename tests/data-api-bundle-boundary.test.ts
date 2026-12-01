@@ -358,7 +358,7 @@ describe("data-api's bundle boundary", () => {
     // graph. Same 2,512 bytes of margin.
     // The block-detail hot tier reads the chain core (ADR 0029 phase 1b,
     // #13287): +14,975 source bytes, for 4,976,456 -- every statement in
-    // src/chain-detail-hot-tier.ts gains its chain-core twin, kept with its
+    // src/chain-core-detail.ts gains its chain-core twin, kept with its
     // documentation in src/chain-core-read.ts (CHAIN_CORE_DETAIL: the views,
     // the coverage window, the account index's two ordered scans), which holds
     // no dependency of its own and enters the graph with it. Same 2,512 bytes
@@ -505,11 +505,17 @@ describe("data-api's bundle boundary", () => {
     // gap: 5,292,354 bytes. Same margin.
     // A block too large for one request posted in parts, claimed by its last
     // part: 5,298,867 bytes. Same margin.
+    // The state-sync route for the producer's state passes (ADR 0029 phases
+    // 2 and 3, migration 0070): its contract in schemas-src/state-sync.ts
+    // (+11,309), the route in src/state-sync-route.ts (+4,485), the store
+    // seam in src/state-sync-store.ts (+2,238) and its dispatch in
+    // workers/data-api.ts. The PostgreSQL writer (src/db/state-sync.ts)
+    // stays outside the graph: 5,311,551 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_301_379,
+      firstParty < 5_314_063,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

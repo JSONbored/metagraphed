@@ -313,15 +313,6 @@ export const EMISSION_DRIFT_CHECK_CRON = "9,39 * * * *";
  * workers/api.ts, not here. Must match a wrangler.jsonc cron entry.
  */
 export const WATCHDOG_HEARTBEAT_CRON = "6,21,36,51 * * * *";
-// #9208 retention for the chain-detail hot tier. The window only has to cover
-// the gap between chain tip and the decoded seam, so everything the lakehouse
-// has already absorbed is dropped -- see src/chain-detail-prune.ts for the
-// measured sizing and for why the retained depth follows the seam instead of
-// being a fixed number of hours. Four times an hour against the chain's ~300
-// blocks/hour, with a per-run block cap, so no single run tries to delete a
-// whole backlog in one D1 transaction. Minutes 12/27/42/57 tick on none of the
-// crons in this file and stay off the */5 raw-capture and */15 probe grids.
-export const CHAIN_DETAIL_PRUNE_CRON = "12,27,42,57 * * * *";
 // The registry writer (#9779). Four times an hour: registry changes arrive on
 // merges, so the only cost of a slower tick is how stale surface_history is,
 // and the only cost of a faster one is GitHub API calls against a 5,000/hour

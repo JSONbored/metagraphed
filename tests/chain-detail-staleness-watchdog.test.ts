@@ -22,11 +22,11 @@ vi.mock("pg", () => pg.module);
 
 import {
   CHAIN_DETAIL_STALENESS_THRESHOLD_MS,
+  readChainDetailHead,
   evaluateChainDetailStaleness,
   runChainDetailStalenessWatchdog,
 } from "../src/chain-detail-staleness-watchdog.ts";
-import { handleScheduled } from "../workers/api.ts";
-import * as workerConfig from "../workers/config.ts";
+import { CHAIN_CORE_NEWEST_BLOCK_SQL as CHAIN_DETAIL_HEAD_SQL } from "../src/chain-core-read.ts";
 import { runStalenessLane } from "./helpers/staleness-lane.ts";
 
 const NOW = 1_785_800_000_000;
@@ -55,17 +55,30 @@ function resetPg() {
 function fakeDb(latest: unknown, head: unknown = HEAD) {
   const queries: string[] = [];
   resetPg();
-  pg.control.rows = [{ latest, head }];
-  pg.control.onQuery = (q) => queries.push(q.text.replace(/\s+/g, " ").trim());
-  return { queries, env: pgMockEnv() };
+  return {
+    queries,
+    env: chainEnv(async (text, values) => {
+      queries.push(`${text} ${JSON.stringify(values)}`);
+      return head === null && latest === null ? [] : [{ latest, head }];
+    }),
+  };
 }
 
-/** A store whose next statement throws. `unknown` rather than `Error` because a
- * driver rejecting with a bare string is one of the cases under test. */
+/** The env the watchdog reads: the chain core's read store, with the pg double
+ * kept beside it for the lane verdict it records. */
+function chainEnv(
+  query: (text: string, values?: unknown[]) => Promise<unknown[]>,
+) {
+  return { ...pgMockEnv(), NATIVE_CHAIN_READ_STORE: { store: { query } } };
+}
+
+/** A store whose read throws. `unknown` rather than `Error` because a driver
+ * rejecting with a bare string is one of the cases under test. */
 function failingDb(error: unknown) {
   resetPg();
-  pg.control.failNext = error as Error;
-  return pgMockEnv();
+  return chainEnv(async () => {
+    throw error;
+  });
 }
 
 function collector() {
@@ -161,9 +174,11 @@ describe("runChainDetailStalenessWatchdog", () => {
     assert.equal(result.ok, true);
     assert.equal(result.alerted, false);
     assert.deepEqual(recorded, []);
-    // It measures the CHAIN's clock as the poller saw it, not our write clock:
-    // a poller re-POSTing the same two blocks forever must not read as fresh.
-    assert.match(queries[0], /MAX\(observed_at\) AS latest/);
+    // It measures the CHAIN's clock (the block's own time), not our write
+    // clock: a poller re-POSTing the same two blocks forever must not read as
+    // fresh. Mainnet's newest block, through the primary key.
+    assert.equal(queries[0], `${CHAIN_DETAIL_HEAD_SQL} ["finney"]`);
+    assert.match(CHAIN_DETAIL_HEAD_SQL, /COALESCE\(produced_at, observed_at\)/);
   });
 
   test("a stalled lane records ONE exception naming the age, threshold and head", async () => {
@@ -257,6 +272,13 @@ describe("runChainDetailStalenessWatchdog", () => {
     assert.match(String(recorded[0].error?.message), /no blocks at all/);
   });
 
+  test("the head read answers nothing without a chain core, for /health too", async () => {
+    assert.deepEqual(await readChainDetailHead({}), {
+      latestObservedAtMs: null,
+      headBlock: null,
+    });
+  });
+
   test("a non-Error throw is still reported as a string", async () => {
     const result = await runChainDetailStalenessWatchdog(failingDb("boom"));
     assert.equal(result.detail, "boom");
@@ -282,24 +304,5 @@ describe("the cron wiring", () => {
     )) as Record<string, unknown>;
     assert.equal(result.ok, true);
     assert.equal(result.alerted, false);
-  });
-
-  test("the prune cron reaches the prune, not the watchdog", async () => {
-    // The two branches sit next to each other and both decline on an unbound
-    // store, so "reason" no longer tells them apart -- since #10179 they both
-    // say "no store bound". What still does is the SHAPE of a successful
-    // answer: only the prune reports `blocks_pruned`, and an empty tier is a
-    // success for it ("the lane has simply not written yet") where an empty
-    // tier is an ALARM for the watchdog. So this drives it with a store that
-    // answers, and reads the shape.
-    const empty = { floor: null, head: null };
-    resetPg();
-    pg.control.rows = [empty];
-    const result = (await handleScheduled(
-      { cron: workerConfig.CHAIN_DETAIL_PRUNE_CRON } as never,
-      pgMockEnv() as never,
-      {} as never,
-    )) as Record<string, unknown>;
-    assert.deepEqual(result, { ok: true, reason: "no rows", blocks_pruned: 0 });
   });
 });

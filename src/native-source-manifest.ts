@@ -27,11 +27,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "chain_alert_deliveries",
     "chain_alert_triggers",
     "chain_concentration_daily",
-    "chain_detail_account_events",
-    "chain_detail_blocks",
-    "chain_detail_chain_events",
-    "chain_detail_extrinsics",
-    "chain_detail_payload_chunks",
     "chain_gamma",
     "child_keys_history",
     "childkey_takes",
@@ -185,13 +180,32 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "chain_event_rows",
     "extrinsic_rows",
   ]),
-  // Decoded on-chain state over time (ADR 0029 phase 2, migrations 0060 and
-  // 0061): validity ranges a producer lane writes and the routes read.
+  // Decoded on-chain state over time (ADR 0029 phases 2 and 3, migrations
+  // 0060, 0061 and 0070): validity ranges and per-epoch rows the producer's
+  // state lanes write and the routes read.
   state: Object.freeze([
+    "axons",
+    "balance_days",
+    "balances",
+    "chain_params",
+    "child_keys",
+    "childkey_takes",
     "commitments",
+    "delegate_takes",
+    "hotkey_alpha_epochs",
+    "hyperparams",
+    "metagraph_current",
+    "metagraph_epochs",
+    "neuron_registrations",
     "observations",
+    "pending_child_keys",
+    "stake_shares",
     "subnet_emission_splits",
+    "subnet_hyperparams",
+    "subnet_identities",
     "subnet_lifecycle_states",
+    "subnets",
+    "walks",
   ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;

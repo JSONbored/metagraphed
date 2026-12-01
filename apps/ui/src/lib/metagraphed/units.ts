@@ -83,3 +83,49 @@ export function asRao(units: bigint): Rao {
 export function asRawAlpha(units: bigint): RawAlpha {
   return units as RawAlpha;
 }
+
+// ── Chain integers the API serves as decimal strings, read for display ──────
+//
+// A u64 crosses the API as a canonical decimal string because it does not fit
+// a JSON number: `Number("140774116426904167")` is already rounded before any
+// arithmetic happens. These readers split the integer with BigInt FIRST and
+// only hand the parts to floating point, so the leading digits a reader sees
+// are the chain's own. The result is a display value, never an amount to sign.
+
+/** The largest value a decimal string of this many bits can hold. */
+const maxOf = (bits: number) => (1n << BigInt(bits)) - 1n;
+
+/** A U64F64 fixed-point value's raw bits are its value times 2^64. */
+const U64F64_ONE = 1n << 64n;
+
+/**
+ * A canonical unsigned decimal string as a bigint, or null when it is absent,
+ * not a plain run of digits, or wider than `bits` (a u64 by default).
+ */
+export function parseUnsignedDecimal(value: string | null | undefined, bits = 64): bigint | null {
+  if (typeof value !== "string" || !/^\d{1,40}$/.test(value)) return null;
+  const parsed = BigInt(value);
+  return parsed <= maxOf(bits) ? parsed : null;
+}
+
+/**
+ * A count of 1e9-scaled atomic units as whole units: rao to TAO, raw alpha to
+ * alpha, and gamma units to US dollars (10^9 gamma units are one dollar).
+ * Null when the string is not a u64.
+ */
+export function atomicToWhole(units: string | null | undefined): number | null {
+  const parsed = parseUnsignedDecimal(units);
+  if (parsed === null) return null;
+  return Number(parsed / UNITS_PER_WHOLE) + Number(parsed % UNITS_PER_WHOLE) / 1e9;
+}
+
+/**
+ * A U64F64 fixed-point value from its raw bits (`SubtensorModule.SubnetGammaPrice`
+ * serves them as a decimal u128): the integer part is `bits >> 64`, the
+ * fraction `(bits mod 2^64) / 2^64`. Null when the string is not a u128.
+ */
+export function u64f64ToNumber(bits: string | null | undefined): number | null {
+  const parsed = parseUnsignedDecimal(bits, 128);
+  if (parsed === null) return null;
+  return Number(parsed / U64F64_ONE) + Number(parsed % U64F64_ONE) / 2 ** 64;
+}
