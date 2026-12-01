@@ -248,29 +248,39 @@ describe(
         "a key that verified carries its last use",
       );
 
-      // MCP opens a session on the key and lists every tool.
+      // MCP opens a session on the key. Its default listing is the discovery
+      // profile, which reaches every tool through search_tools and
+      // invoke_tool; ?catalog=full lists every tool by name.
       const initialized = await call("/mcp", mcp(keyed, INITIALIZE));
       assert.equal(initialized.status, 200, await initialized.clone().text());
       const sessionId = initialized.headers.get("mcp-session-id");
       const opened = await rpcAnswer(initialized);
       assert.ok(opened.result, JSON.stringify(opened));
-      const tools = await call(
-        "/mcp",
-        mcp(
-          { ...keyed, ...(sessionId ? { "mcp-session-id": sessionId } : {}) },
-          { jsonrpc: "2.0", id: 2, method: "tools/list" },
-        ),
-      );
-      assert.equal(tools.status, 200, await tools.clone().text());
-      const listing = (await rpcAnswer(tools)) as {
-        result: { tools: { name: string }[] };
+      const sessionHeaders = {
+        ...keyed,
+        ...(sessionId ? { "mcp-session-id": sessionId } : {}),
       };
-      assert.deepEqual(
-        listing.result.tools.map((tool) => tool.name).sort(),
-        listToolDefinitions("full")
-          .map((tool) => tool.name)
-          .sort(),
-      );
+      for (const [path, profile] of [
+        ["/mcp", "discovery"],
+        ["/mcp?catalog=full", "full"],
+      ] as const) {
+        const tools = await call(
+          path,
+          mcp(sessionHeaders, { jsonrpc: "2.0", id: 2, method: "tools/list" }),
+        );
+        assert.equal(tools.status, 200, await tools.clone().text());
+        const listing = (await rpcAnswer(tools)) as {
+          result: { tools: { name: string }[] };
+        };
+        assert.deepEqual(
+          listing.result.tools.map((tool) => tool.name).sort(),
+          listToolDefinitions(profile)
+            .map((tool) => tool.name)
+            .sort(),
+          path,
+        );
+      }
+      assert.ok(listToolDefinitions("full").length > 100);
 
       // Revoked through the dashboard: refused on its next request, on every
       // surface, with the reason.
