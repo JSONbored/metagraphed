@@ -11,7 +11,7 @@ name: Deploy wss-lb
 # (scripts/worker-bundle-budget.ts) builds the bundle on every pull request
 # and fails one whose Worker is built from a file this list does not name, or
 # whose list names a file the bundle no longer reads. A dependency bump alone
-# does not redeploy: dispatch this workflow to ship one.
+# does not redeploy: dispatch this workflow on main to ship one.
 on:
   push:
     branches: [main]
@@ -46,6 +46,9 @@ concurrency:
 jobs:
   deploy:
     name: Deploy metagraphed-wss-lb
+    # From main alone: a dispatch can name any branch, and the Worker serves
+    # production, so nothing but main's reviewed code deploys it.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
