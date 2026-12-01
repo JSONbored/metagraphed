@@ -618,6 +618,32 @@ describe("the spans' readers, at their edges", () => {
     }
   });
 
+  test("subnets with equal counts are ordered by subnet, and a count the driver hands back as a bigint is read", async () => {
+    const bound = store(whole, [
+      { part: "subnet", netuid: 5, weight_sets: "3", distinct_setters: "1" },
+      { part: "subnet", netuid: 2, weight_sets: "3", distinct_setters: "2" },
+      { part: "subnet", netuid: 9, weight_sets: "4", distinct_setters: "1" },
+      {
+        part: "network",
+        distinct_setters: "4",
+        newest_observed: "9",
+        subnet_count: 3n,
+      },
+    ]);
+    const answer = await loadChainCoreWeightRollup(
+      bound.env,
+      "mainnet",
+      CHAIN_WEIGHTS_ROLLUP,
+      1,
+    );
+    assert.ok(answer?.kind === "answer");
+    assert.deepEqual(
+      answer.rollup.rows.map((row) => row.netuid),
+      [9, 2, 5],
+    );
+    assert.equal(answer.rollup.subnetCount, 3);
+  });
+
   test("the window's statement reads whole spans from the first whole one and the edge below it, with no kind before one is seen", async () => {
     const bound = store({ ...whole, kind: null }, [
       {

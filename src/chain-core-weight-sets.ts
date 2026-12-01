@@ -102,7 +102,6 @@ const wholeNumber = (value: unknown): number | null => {
     typeof value !== "string"
   )
     return null;
-  if (value === "") return null;
   const n = Number(value);
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 };
