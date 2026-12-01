@@ -1,5 +1,7 @@
 import type { ChainNetworkId } from "./chain-network.ts";
+import { registerModuleStateReset } from "./module-state-registry.ts";
 import { recordOrNull } from "./read-store.ts";
+import { timed, TIMING_CORE } from "./request-timing.ts";
 
 /** A read-only query handle over the chain core's views (migration 0058). */
 export interface ChainViewsStore {
@@ -23,9 +25,27 @@ function isChainViewsStore(value: unknown): value is ChainViewsStore {
   );
 }
 
+// One timed handle per bound store, so a reader that keys a memo on the handle
+// (the blocks summary's per-store card) still finds it on the next request.
+let timedStores = new WeakMap<ChainViewsStore, ChainViewsStore>();
+registerModuleStateReset("src/chain-core-read.ts", () => {
+  timedStores = new WeakMap();
+});
+
 export function chainViewsStore(env: unknown): ChainViewsStore | null {
   const store = recordOrNull(recordOrNull(env)?.NATIVE_CHAIN_READ_STORE)?.store;
-  return isChainViewsStore(store) ? store : null;
+  if (!isChainViewsStore(store)) return null;
+  // Every read is timed under `core` in the response's Server-Timing, so a
+  // slow chain-core route says where its time went, as an archive read does.
+  let timedStore = timedStores.get(store);
+  if (!timedStore) {
+    timedStore = {
+      query: (text, values) =>
+        timed(TIMING_CORE, () => store.query(text, values)),
+    };
+    timedStores.set(store, timedStore);
+  }
+  return timedStore;
 }
 
 /** The chain core keys a network by its chain's own name. */
