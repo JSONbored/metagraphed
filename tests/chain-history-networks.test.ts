@@ -537,6 +537,12 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The projection lanes' derived tables over the same schema, each filtered
   // by network_id, standing in for the lakehouse tables chainTable() names.
   "src/chain-core-projection.ts",
+  // The market build's reads of the same schema (ADR 0029 phase 4, migration
+  // 0070): the trades its candles and the events its oracle feeds are built
+  // from, and the block times the typed stores render, each filtered by
+  // network_id.
+  "src/pg-market.ts",
+  "src/typed-economics-stores.ts",
 ];
 
 describe("readers that hardcode the mainnet namespace", () => {

@@ -106,6 +106,7 @@ function hyperdriveStateEntry(connectionString: string): HyperdriveStateEntry {
     retained: owner,
     search: owner,
     state: owner,
+    market: owner,
   });
   const cleanups: HyperdriveStateEntry["cleanups"] = [];
   const runtime: PgStoreRuntime = createPgStoreRuntime({

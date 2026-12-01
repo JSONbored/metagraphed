@@ -31,6 +31,7 @@ import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { readProjectionWindow } from "./projection-store.ts";
 import { ProjectionRowsCellSchema } from "../schemas-src/projection-artifact.ts";
 import { CHAIN_STAKE_FLOW_PROJECTION_KEY } from "./chain-stake-flow-artifact.ts";
+import type { MarketStore } from "./pg-market.ts";
 
 export interface SubnetStakeFlowFromArtifact {
   data: ReturnType<typeof buildStakeFlow>;
@@ -91,4 +92,57 @@ function latestObserved(rows: Record<string, unknown>[]): string | null {
     }
   }
   return newest === null ? null : new Date(newest).toISOString();
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * One subnet's stake flow from market.candles (migration 0074): the buy and
+ * sell legs of the hourly candles the market build makes from the chain
+ * core's StakeAdded and StakeRemoved rows, summed over the window's whole
+ * hours, through the same buildStakeFlow formatter. Null -- the caller keeps
+ * its other answer -- unless the build's coverage reaches back to the
+ * window's first hour, so a window is never summed short.
+ */
+export async function loadSubnetStakeFlowFromMarket(
+  market: Pick<MarketStore, "coverage" | "flow"> | null,
+  netuid: number,
+  query: { window?: string | null; direction?: string | null } = {},
+  now: () => number = Date.now,
+): Promise<SubnetStakeFlowFromArtifact | null> {
+  if (!market) return null;
+  const label = query.window ?? DEFAULT_STAKE_FLOW_WINDOW;
+  const days = STAKE_FLOW_WINDOWS[label];
+  if (!days) return null;
+  try {
+    const coverage = await market.coverage("candles");
+    if (!coverage || coverage.from_ms === null || coverage.until_ms === null)
+      return null;
+    const sinceMs = Math.floor((now() - days * DAY_MS) / HOUR_MS) * HOUR_MS;
+    if (coverage.from_ms > sinceMs) return null;
+    const flow = await market.flow(netuid, {
+      sinceMs,
+      untilMs: coverage.until_ms,
+    });
+    const wanted = kindForDirection(query.direction);
+    const rows = [
+      {
+        event_kind: STAKE_ADDED_KIND,
+        total_tao: Number(flow.staked) / 1e9,
+        event_count: flow.stake_events,
+      },
+      {
+        event_kind: STAKE_REMOVED_KIND,
+        total_tao: Number(flow.unstaked) / 1e9,
+        event_count: flow.unstake_events,
+      },
+    ].filter((row) => wanted === null || row.event_kind === wanted);
+    return {
+      data: buildStakeFlow(rows, netuid, { window: label }),
+      generatedAt: new Date(coverage.until_ms).toISOString(),
+    };
+  } catch {
+    return null;
+  }
 }
