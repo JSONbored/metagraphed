@@ -4762,10 +4762,14 @@ async function handleRegistrySyncProxy(request: Request, env: Env) {
 // row cap would put a pass at ~8 requests and need no limit here at all.
 export const INTERNAL_SYNC_RATE_LIMIT = { limit: 300, windowSeconds: 60 };
 
-async function internalSyncRateLimited(request: Request, env: Env) {
+async function internalSyncRateLimited(
+  request: Request,
+  env: Env,
+  bucket = "internal-sync",
+) {
   if (!env.INTERNAL_SYNC_RATE_LIMITER?.limit) return null;
   const { success } = await env.INTERNAL_SYNC_RATE_LIMITER.limit({
-    key: `internal-sync:${resolveClientIp(request)}`,
+    key: `${bucket}:${resolveClientIp(request)}`,
   });
   if (success) return null;
   return errorResponse(
@@ -4853,6 +4857,7 @@ async function proxyToDataApi(
     method = "POST",
     preserveResponse = false,
     rateLimited = true,
+    rateLimitBucket,
   }: {
     code: string;
     notBoundMessage: string;
@@ -4867,6 +4872,9 @@ async function proxyToDataApi(
     preserveResponse?: boolean;
     /** Whether the per-IP internal-sync speed bump applies (default true). */
     rateLimited?: boolean;
+    /** The speed bump's bucket, when a route keeps its own budget of the same
+     * per-IP limit instead of sharing the internal-sync one. */
+    rateLimitBucket?: string;
   },
 ) {
   if (request.method !== method) {
@@ -4880,7 +4888,11 @@ async function proxyToDataApi(
     return errorResponse(code, notBoundMessage, 503);
   }
   if (rateLimited) {
-    const limited = await internalSyncRateLimited(request, env);
+    const limited = await internalSyncRateLimited(
+      request,
+      env,
+      rateLimitBucket,
+    );
     if (limited) return limited;
   }
   const fetched = await fetchDataApiOrUnreachable(env, request);
@@ -4920,12 +4932,15 @@ async function handleNeuronsSyncProxy(request: Request, env: Env) {
 }
 
 // Proxies POST /api/v1/internal/chain-detail-sync -- the write path into the
-// chain-detail hot tier (#9208), which is what makes drill-down on a recent
-// block current rather than empty. metagraphed-infra's live-follow poller lane
-// calls this every ~24s with 2 decoded blocks. Same DATA_API service binding,
-// and the same INTERNAL_SYNC_RATE_LIMITER bucket, as neurons-sync above: at
-// ~2.5 requests/minute the lane sits an order of magnitude under that bucket's
-// 30/60s, so it shares the limit without needing its own.
+// chain core and the chain-detail hot tier (#9208): the poller's block
+// follower, and its backfill that fills the core down to genesis. Same
+// DATA_API service binding as neurons-sync above, and the same per-IP speed
+// bump, but in a bucket of its own: shared with every other lane of the same
+// poller, the internal-sync bucket answered the backfill 429 every two minutes
+// and each cost a minute's wait (2026-12-01: 7-10 an hour, about a seventh of
+// the fill). Its own 300 a minute still bounds a leaked secret, at 16 blocks
+// and 80,000 rows a request.
+const CHAIN_DETAIL_SYNC_BUCKET = "chain-detail-sync";
 async function handleChainDetailSyncProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -4933,13 +4948,15 @@ async function handleChainDetailSyncProxy(request: Request, env: Env) {
       "The chain-detail sync tier is not bound to this deployment.",
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
+    rateLimitBucket: CHAIN_DETAIL_SYNC_BUCKET,
   });
 }
 
 // Proxies GET /api/v1/internal/chain-detail-sync/head -- the producer's resume
 // point (#9208). A GET rather than a POST because it reads one integer and
 // changes nothing; it carries the same token as the sync itself, so it is not a
-// public read.
+// public read. The backfill reads it before every pass, so it shares the
+// POST's bucket.
 async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -4948,6 +4965,7 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
     method: "GET",
+    rateLimitBucket: CHAIN_DETAIL_SYNC_BUCKET,
   });
 }
 

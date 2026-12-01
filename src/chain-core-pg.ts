@@ -44,6 +44,9 @@ export interface ChainCoreWriteOutcome {
   accountEvents: number;
   accounts: number;
   coverage: { from: number; through: number } | null;
+  /** Every block of the batch lay below the window the core held when the
+   * batch began: history the backfill writes downward. */
+  below: boolean;
 }
 
 /** The four families of one chain-detail batch. */
@@ -303,6 +306,55 @@ function required<T>(map: Map<string, T>, key: string, what: string): T {
   return value;
 }
 
+/**
+ * The first block of the held run that ends just below `from`, or `from`
+ * itself when the block below it is not held.
+ *
+ * Coverage is one run, so a batch past a gap replaces the record and forgets
+ * every block held below the gap (mergeCoverage). Once the gap is filled, the
+ * run below is found again here, so the backfill moves on from its true floor
+ * instead of posting the held blocks again (on 2026-12-01 a 20-minute write
+ * outage near the head moved the floor from 8,962,873 to 9,625,485, and the
+ * backfill re-posted every block in between, into compressed chunks).
+ *
+ * A held block is a whole one: this writer is chain.blocks' only inserter, it
+ * lands a block with its extrinsics, events and account events in one
+ * transaction, and nothing deletes a family's rows since 0063 retired
+ * retention. A family whose own window starts elsewhere is not extended. A
+ * migration that drops a family's rows and clears coverage (as 0063 did)
+ * deletes their blocks' rows too, or this would claim them.
+ *
+ * The walk reads one primary-key entry and probes the one below it per held
+ * block, and only when the block below `from` is held: never on a batch at
+ * the window's edge, once on the batch that closes a gap. It reaches at most
+ * CHAIN_CORE_HELD_RUN_WALK blocks a batch (about a second of index reads, under
+ * the coverage lock); a longer run joins over the batches after it.
+ */
+const CHAIN_CORE_HELD_RUN_WALK = 1_000_000;
+
+async function heldFloor(
+  tx: ChainCoreTransaction,
+  network: string,
+  from: number,
+): Promise<number> {
+  if (from <= 0) return from;
+  // Every block of [lowest, from) has its predecessor held unless one is
+  // found, and the block below `from` is held, so the run reaches `lowest`.
+  const lowest = String(Math.max(0, from - CHAIN_CORE_HELD_RUN_WALK));
+  const [held] = await tx.query<{ bottom: string | number | null }>(
+    `SELECT CASE WHEN NOT EXISTS (SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?) THEN NULL
+       ELSE COALESCE((SELECT b.block_number FROM chain.blocks b
+         WHERE b.network_id = ? AND b.block_number >= ? AND b.block_number < ?
+           AND NOT EXISTS (SELECT FROM chain.blocks p
+             WHERE p.network_id = b.network_id AND p.block_number = b.block_number - 1)
+         ORDER BY b.block_number DESC LIMIT 1), ?) END AS bottom`,
+    [network, String(from - 1), network, lowest, String(from), lowest],
+  );
+  return held?.bottom === null || held?.bottom === undefined
+    ? from
+    : Number(held.bottom);
+}
+
 /** Write one batch. Throws on any refusal, leaving nothing written. */
 export async function writeChainCoreBatch(
   tx: ChainCoreTransaction,
@@ -318,6 +370,7 @@ export async function writeChainCoreBatch(
       accountEvents: 0,
       accounts: 0,
       coverage: null,
+      below: false,
     };
   const numbers = blocks.map((row) => Number(row.block_number));
   const first = Math.min(...numbers);
@@ -327,6 +380,19 @@ export async function writeChainCoreBatch(
     String(first),
     String(last),
   ]);
+
+  // A batch wholly below the window is the backfill's: it commits without
+  // waiting for its WAL to reach the volume. The production volume is
+  // replicated network block storage whose writes take about 40 ms, so a
+  // synchronous commit is most of a small batch's time. A crash can lose such a commit, and the batch's coverage
+  // with it in the same transaction, so the window never claims a block it
+  // lost and the producer posts it again from the window's floor.
+  const [window] = await tx.query<{ complete_from: string | number }>(
+    "SELECT complete_from FROM chain.coverage WHERE network_id = ? AND family = 'blocks'",
+    [network],
+  );
+  const below = window !== undefined && last < Number(window.complete_from);
+  if (below) await tx.query("SET LOCAL synchronous_commit = off");
 
   // Accounts, each first seen at the lowest block that names it.
   const addresses = resolveAddresses(rows);
@@ -569,13 +635,21 @@ export async function writeChainCoreBatch(
       },
     ]),
   );
-  const coverage = mergeCoverage(existing.get("blocks") ?? null, numbers)!;
+  const merge = mergeCoverage(existing.get("blocks") ?? null, numbers)!;
+  // The run held below a gap this batch closed joins the window.
+  const coverage = {
+    from: await heldFloor(tx, network, merge.from),
+    through: merge.through,
+  };
   for (const family of CHAIN_CORE_FAMILIES) {
-    // Retention moves a family's start on its own; a batch extends each.
-    const merged =
+    // Retention moves a family's start on its own; a batch extends each, and
+    // a family whose window starts where the blocks' did reaches as far down.
+    const own =
       family === "blocks"
-        ? coverage
+        ? merge
         : mergeCoverage(existing.get(family) ?? null, numbers)!;
+    const merged =
+      own.from === merge.from ? { ...own, from: coverage.from } : own;
     await tx.query(
       `INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
        VALUES (?, ?, ?, ?)
@@ -593,6 +667,7 @@ export async function writeChainCoreBatch(
     accountEvents: indexed.length,
     accounts: ss58.length,
     coverage,
+    below,
   };
 }
 

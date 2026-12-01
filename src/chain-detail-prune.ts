@@ -68,6 +68,7 @@ import { readStore, type ReadStoreDb, safeIntOrNull } from "./read-store.ts";
 import { CHAIN_DETAIL_HOT_TIER_TABLES } from "./chain-detail-hot-tier.ts";
 import { selectedD1Store } from "./d1-store.ts";
 import { readSelectedHistorySegments } from "./indexed-history-store.ts";
+import { ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS } from "./chain-detail-retention.ts";
 
 /** Decoding can finish before its serving indexes publish. Retention must
  * preserve the hot bridge to every selected table, including sparse feeds. */
@@ -139,7 +140,7 @@ export const CHAIN_DETAIL_MAX_RETAINED_BLOCKS = 7_200;
  * while the container-lane watchdog pages within 6h. Sizing retention for an
  * outage is how a hot tier becomes the archive this one refuses to be.
  */
-export const ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS = 9_000;
+export { ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS };
 /**
  * Blocks removed per run, at most.
  *

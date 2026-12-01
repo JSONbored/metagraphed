@@ -500,11 +500,14 @@ describe("data-api's bundle boundary", () => {
     // One prune key's group over the queue's message cap sent whole and
     // compressed, and the consumer's bound for a single key's message:
     // 5,285,999 bytes. Same margin.
+    // The chain core is the chain-detail write's verdict, a backfilled batch
+    // writes only the core, and coverage finds the run held below a closed
+    // gap: 5,292,354 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_288_511,
+      firstParty < 5_294_866,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
