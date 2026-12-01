@@ -69,13 +69,25 @@ const coverage = () =>
     .bind(NOW - NOMINATOR_HISTORY_MS)
     .first<Record<string, unknown>>();
 
+/** The watchdog's verdicts, through the native lane-health store. */
+const verdicts: unknown[][] = [];
+const laneHealth = {
+  async run(text: string, values: unknown[] = []) {
+    if (text.startsWith("INSERT INTO lane_health")) verdicts.push(values);
+    return { changes: 1 };
+  },
+  async query() {
+    return [];
+  },
+};
+
 const tick = (record = vi.fn(async () => true)) =>
   runNominatorPositionsStalenessWatchdog(
     {
       D1_STATE: db,
-      D1_STATE_TABLES:
-        "nominator_scan_receipts,nominator_positions_passes,lane_health",
+      D1_STATE_TABLES: "nominator_scan_receipts,nominator_positions_passes",
       NOMINATOR_POSITIONS_COVERAGE_FLOOR_COLDKEYS: 4,
+      ...{ LANE_HEALTH_STORE: laneHealth },
     },
     { now: () => NOW, recordException: record },
   );
@@ -90,10 +102,7 @@ test("D1 measures and persists empty, complete and partial scans without a Neon 
   assert.equal(complete.alerted, false);
   assert.equal(complete.covered_coldkeys, 5);
   assert.equal(complete.latest_captured_at, CAPTURE);
-  const verdict = await db
-    .prepare("SELECT verdict FROM lane_health ORDER BY rowid DESC LIMIT 1")
-    .first();
-  assert.equal(verdict?.verdict, "ok");
+  assert.equal(verdicts.at(-1)?.[1], "ok");
 
   await pass(CAPTURE + 60_000, 0, 5, null);
   const record = vi.fn(async () => true);
