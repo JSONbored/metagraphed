@@ -439,7 +439,7 @@ describe(
 
     it("refuses to drop an existing alert channel's required credentials", async () => {
       await control.query(
-        "INSERT INTO app.chain_alert_triggers(owner_token,channel,destination,created_at,updated_at) VALUES('fixture','telegram','fixture',1,1)",
+        "INSERT INTO app.alert_triggers(owner_token_sha256,channel,destination,created_at,updated_at) VALUES(sha256('fixture'),'telegram','fixture',now(),now())",
       );
       const count = pools.length;
       try {
@@ -450,7 +450,7 @@ describe(
         assert.equal(pools[count]!.ended, 1);
       } finally {
         await control.query(
-          "DELETE FROM app.chain_alert_triggers WHERE owner_token='fixture'",
+          "DELETE FROM app.alert_triggers WHERE owner_token_sha256=sha256('fixture')",
         );
       }
       assert.equal(outbound, 0);

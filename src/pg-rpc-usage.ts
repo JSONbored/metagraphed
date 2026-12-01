@@ -8,6 +8,7 @@ import {
   createPgRpcUsageReader,
 } from "./pg-rpc-usage-reader.ts";
 import { RPC_USAGE_STALENESS_LOOKBACK_MS } from "./rpc-usage-store.ts";
+import { isPgExceptionalTextKey } from "./pg-sql.ts";
 
 export interface PgRpcUsageOptions {
   maxPending: number;
@@ -78,10 +79,10 @@ export function createPgRpcUsageStore(
             );
             await runtime.transaction(async (transaction) => {
               await transaction.run(
-                `INSERT INTO app.rpc_usage_events
-          (event_id,occurred_at,pool,network_key,endpoint_key,provider_key,cache,ok,attempts,latency_ms,status,sample_weight)
-          SELECT event_id::uuid,occurred_at::bigint,pool,network_key,endpoint_key,provider_key,cache,ok::boolean,attempts::float8,latency_ms::float8,status::float8,sample_weight::bigint
-          FROM (VALUES ${tuples.join(",")}) AS incoming(event_id,occurred_at,pool,network_key,endpoint_key,provider_key,cache,ok,attempts,latency_ms,status,sample_weight)
+                `INSERT INTO app.rpc_requests
+          (event_id,occurred_at,pool,network,endpoint_id,provider,cache,ok,attempts,latency_ms,status,sample_weight)
+          SELECT event_id::uuid,to_timestamp(occurred_at::bigint / 1000.0),pool,network,nullif(endpoint_id,''),nullif(provider,''),cache,ok::boolean,attempts::integer,latency_ms::integer,status::smallint,sample_weight::bigint
+          FROM (VALUES ${tuples.join(",")}) AS incoming(event_id,occurred_at,pool,network,endpoint_id,provider,cache,ok,attempts,latency_ms,status,sample_weight)
           ON CONFLICT (event_id) DO NOTHING`,
                 values,
               );
@@ -120,11 +121,25 @@ export function createPgRpcUsageStore(
         const stamp = now();
         bounded(stamp, 0, Number.MAX_SAFE_INTEGER, "timestamp");
         const point = usageDataPoint(event);
+        // Identities are text: one PostgreSQL text cannot hold (a NUL or a
+        // lone surrogate) is refused here rather than failing its batch.
         const keys = point.blobs.slice(1, 4).map((value) => {
-          if (typeof value !== "string")
+          if (typeof value !== "string" || isPgExceptionalTextKey(value))
             throw new TypeError("Invalid RPC identity");
-          return JSON.stringify(value);
+          return value;
         });
+        // Attempts and status are whole numbers by construction; a latency
+        // reading is kept to the millisecond.
+        const [, attempts, latency, status] = point.doubles as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        bounded(attempts, 0, 2147483647, "attempts");
+        bounded(status, 0, 999, "status");
+        const latencyMs = Math.round(latency);
+        bounded(latencyMs, 0, 2147483647, "latency");
         const size = new TextEncoder().encode(keys.join("")).length + 256;
         if (size > 16384 || bytes + size > maxBytes)
           throw new Error("RPC byte budget exceeded");
@@ -144,9 +159,9 @@ export function createPgRpcUsageStore(
             ...keys,
             event.cache,
             point.doubles[0] === 1,
-            point.doubles[1],
-            point.doubles[2],
-            point.doubles[3],
+            attempts,
+            latencyMs,
+            status,
             "1",
           ],
         });
@@ -168,8 +183,13 @@ export function createPgRpcUsageStore(
         (scope) =>
           scope.invoke(() =>
             runtime.transaction(async (transaction) => {
+              // Every pool by age: no archive keeps a copy to wait for.
               const rows = await transaction.query<{ removed: number }>(
-                "SELECT app.rpc_usage_prune($1::bigint,10000) AS removed",
+                `WITH gone AS (DELETE FROM app.rpc_requests WHERE event_id IN (
+                   SELECT event_id FROM app.rpc_requests
+                   WHERE occurred_at < to_timestamp($1::bigint / 1000.0)
+                   ORDER BY occurred_at LIMIT 10000) RETURNING 1)
+                 SELECT count(*)::int AS removed FROM gone`,
                 [String(stamp - retention)],
               );
               if (

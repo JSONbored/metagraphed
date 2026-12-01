@@ -61,14 +61,26 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   },
   "0041_native_export_revisions_activate.sql": { tables: [], anchors: [] },
   "0042_rpc_usage_archive.sql": {
-    // Closed-day archive rollups behind /api/v1/rpc/usage's cold windows.
+    // Archive receipts for the public pool's days. Retired from the serving
+    // path by 0070 (nothing exports a day); declared, and granted, until the
+    // change that drops the old RPC usage tables.
     tables: ["app.rpc_usage_archive_days"],
-    anchors: [{ file: "src/pg-rpc-usage-reader.ts", symbol: "rpc_usage" }],
+    anchors: [
+      {
+        file: "src/native-source-manifest.ts",
+        symbol: '"rpc_usage_archive_days"',
+      },
+    ],
   },
   "0043_rpc_usage_archive_prune.sql": {
-    // Prune bookkeeping for the archive -- internal, owned by the store.
+    // The archive-gated prune's cursor, retired with 0042's receipts.
     tables: ["app.rpc_usage_prune_state"],
-    anchors: [{ file: "src/pg-rpc-usage.ts", symbol: "prune" }],
+    anchors: [
+      {
+        file: "src/native-source-manifest.ts",
+        symbol: '"rpc_usage_prune_state"',
+      },
+    ],
   },
   "0044_mechanisms.sql": {
     tables: ["app.subnet_mechanisms"],
@@ -349,6 +361,34 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         symbol: "parent_hash, extrinsic_count",
       },
       { file: "src/chain-core-headers.ts", symbol: "answerHeadersRepair" },
+    ],
+  },
+  // Alert triggers, their delivery log, push subscriptions and RPC usage on
+  // typed tables (ADR 0029 phase 6): the alert, watch and push routes run
+  // every statement through src/alert-state-pg.ts, and /api/v1/rpc/usage
+  // reads the requests its proxies record.
+  "0070_alerts_push_rpc_usage.sql": {
+    tables: [
+      "app.alert_triggers",
+      "app.alert_deliveries",
+      "app.push_subscriptions",
+      "app.rpc_requests",
+    ],
+    anchors: [
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "INSERT INTO app.alert_triggers",
+      },
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "FROM app.alert_deliveries",
+      },
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "INSERT INTO app.push_subscriptions",
+      },
+      { file: "src/pg-rpc-usage.ts", symbol: "INSERT INTO app.rpc_requests" },
+      { file: "src/pg-rpc-usage-reader.ts", symbol: "FROM app.rpc_requests" },
     ],
   },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),

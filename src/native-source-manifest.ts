@@ -14,6 +14,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "account_identity_history",
     "account_position_daily_documents",
     "account_position_daily_members",
+    "alert_deliveries",
+    "alert_triggers",
     "alpha_assets",
     "api_key_blocks",
     "api_key_usage_daily",
@@ -66,6 +68,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "pending_child_keys",
     "providers",
     "proxies",
+    "push_subscriptions",
     "raw_capture_archives",
     "raw_capture_batches",
     "raw_capture_budget",
@@ -82,6 +85,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "root_basket_holdings",
     "root_basket_targets",
     "rpc_accounts",
+    "rpc_requests",
     "rpc_usage_archive_days",
     "rpc_usage_events",
     "rpc_usage_prune_state",
@@ -271,6 +275,13 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // An account's API keys: minted, revoked and stamped with their last use
     // by requests (migration 0066).
     "account_api_keys",
+    // Alert triggers, their delivery log, push subscriptions and RPC usage on
+    // their typed tables (migration 0070). The chain_alert_*,
+    // watch_push_subscriptions and rpc_usage_events tables below are no longer
+    // written by this application; they stay declared, and granted, so the
+    // previous image can still run, until the change that drops them.
+    "alert_deliveries",
+    "alert_triggers",
     "api_key_blocks",
     "api_key_usage_daily",
     "api_quota_daily",
@@ -287,7 +298,9 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // deliberately: that name is the producer plane's table (0056), and this
     // application's keys are account_api_keys above.
     "github_accounts",
+    "push_subscriptions",
     "rpc_accounts",
+    "rpc_requests",
     "rpc_usage_events",
     "watch_push_subscriptions",
   ]),
