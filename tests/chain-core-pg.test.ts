@@ -988,7 +988,7 @@ test("a pending read walks a bounded window, so a page costs the same however mu
     blocks: [],
     next: top - CHAIN_CORE_HEADER_SCAN_BLOCKS,
   });
-  let at = empty.next;
+  let at: number | null = empty.next;
   const found: number[] = [];
   while (at !== null) {
     const page = await core.headersPending!("finney", at, 4);
