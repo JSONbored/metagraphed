@@ -117,6 +117,7 @@ import {
   DEGRADED_UNAVAILABLE,
 } from "../src/uncurated-event-streams.ts";
 import type { Row } from "./row-type.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 import { assertValid } from "./helpers/assert-valid.ts";
 
 const MCP_URL = "https://api.metagraph.sh/mcp?catalog=full";
@@ -197,7 +198,11 @@ async function rpc(
     headers: { "content-type": "application/json", ...headers },
     body: method === "POST" ? JSON.stringify(payload) : undefined,
   });
-  const response = await handleMcpRequest(request, env as unknown as Env, deps);
+  const response = await handleMcpRequest(
+    request,
+    withAiCapabilities(env) as unknown as Env,
+    deps,
+  );
   const text = await response.text();
   return {
     status: response.status,
@@ -9090,7 +9095,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
   function aiEnv(): Row {
     return {
       METAGRAPH_ENABLE_AI: "true",
-      AI: {
+      MODEL_STUB: {
         run(model: string, input: Row) {
           if (Array.isArray(input?.text) || typeof input?.text === "string") {
             const n = Array.isArray(input.text) ? input.text.length : 1;
@@ -9101,7 +9106,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
           return Promise.resolve({ response: "Subnet 1 exposes an API [1]." });
         },
       },
-      VECTORIZE: {
+      INDEX_STUB: {
         query() {
           return Promise.resolve({
             matches: [
@@ -9151,10 +9156,10 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     assert.equal(out.results[0].netuid, 1);
   });
 
-  test("semantic_search forwards the type scope to Vectorize", async () => {
+  test("semantic_search forwards the type scope to the index", async () => {
     const env = aiEnv();
     let lastOptions;
-    env.VECTORIZE.query = (_vector: unknown, options: Row) => {
+    env.INDEX_STUB.query = (_vector: unknown, options: Row) => {
       lastOptions = options;
       return Promise.resolve({ matches: [] });
     };
@@ -9179,10 +9184,10 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     assert.match(res.body.result.content[0].text, /Unknown type|Valid types/);
   });
 
-  test("ask forwards the type scope to Vectorize", async () => {
+  test("ask forwards the type scope to the index", async () => {
     const env = aiEnv();
     let lastOptions;
-    env.VECTORIZE.query = (_vector: unknown, options: Row) => {
+    env.INDEX_STUB.query = (_vector: unknown, options: Row) => {
       lastOptions = options;
       return Promise.resolve({ matches: [] });
     };
@@ -9212,7 +9217,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     const env = aiEnv();
     let limiterKey;
     let aiRuns = 0;
-    env.AI.run = () => {
+    env.MODEL_STUB.run = () => {
       aiRuns += 1;
       return Promise.resolve({ data: [new Array(1024).fill(0.02)] });
     };
@@ -9240,7 +9245,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     const env = aiEnv();
     let limiterCalls = 0;
     let aiRuns = 0;
-    env.AI.run = () => {
+    env.MODEL_STUB.run = () => {
       aiRuns += 1;
       return Promise.resolve({ response: "should not run" });
     };
@@ -9576,7 +9581,7 @@ describe("MCP goal-shaped tools — branch coverage", () => {
   function aiEnvWithMatches(netuids: number[]) {
     return {
       METAGRAPH_ENABLE_AI: "true",
-      AI: {
+      MODEL_STUB: {
         run(_model: unknown, input: Row) {
           if (input?.text) {
             return Promise.resolve({ data: [new Array(1024).fill(0.02)] });
@@ -9584,7 +9589,7 @@ describe("MCP goal-shaped tools — branch coverage", () => {
           return Promise.resolve({ response: "ok" });
         },
       },
-      VECTORIZE: {
+      INDEX_STUB: {
         query() {
           return Promise.resolve({
             matches: netuids.map((n: number, i: number) => ({
@@ -9649,8 +9654,10 @@ describe("MCP goal-shaped tools — branch coverage", () => {
   test("find_subnet_for_task: falls back to keyword when semantic search throws", async () => {
     const env = {
       METAGRAPH_ENABLE_AI: "true",
-      AI: { run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }) },
-      VECTORIZE: { query: () => Promise.reject(new Error("vectorize down")) },
+      MODEL_STUB: {
+        run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }),
+      },
+      INDEX_STUB: { query: () => Promise.reject(new Error("vectorize down")) },
     };
     const deps = makeDeps({
       "/metagraph/search.json": {
@@ -9758,8 +9765,10 @@ describe("MCP goal-shaped tools — branch coverage", () => {
   test("find_subnet_for_task uses keyword when semantic returns no subnet hits", async () => {
     const env = {
       METAGRAPH_ENABLE_AI: "true",
-      AI: { run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }) },
-      VECTORIZE: { query: () => Promise.resolve({ matches: [] }) },
+      MODEL_STUB: {
+        run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }),
+      },
+      INDEX_STUB: { query: () => Promise.resolve({ matches: [] }) },
     };
     const deps = makeDeps({
       "/metagraph/search.json": {

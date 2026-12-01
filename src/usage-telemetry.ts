@@ -2771,8 +2771,8 @@ export interface AiEmbeddingEvent {
   isError: boolean;
   inputTokens?: number;
   /** How many texts were embedded in this call — 1 for a query, a batch size
-   * for the cron sync. Workers AI bills per call, so a 200-document batch and a
-   * single query are not comparable without it. */
+   * for the cron sync. A 200-document batch and a single query are not
+   * comparable without it. */
   inputCount?: number;
   error?: unknown;
 }
@@ -2781,12 +2781,11 @@ export interface AiEmbeddingEvent {
  * Capture one embedding call as a PostHog `$ai_embedding` event (#8965). Same
  * no-throw, no-op-when-unconfigured contract as recordAiGenerationEvent.
  *
- * No cost is reported. Workers AI bills embeddings in neurons, not per token,
- * and there is no published neuron→USD rate stable enough to hard-code the way
- * ASK_MODEL's per-million-token prices are (see ai-search.ts). Emitting a
- * fabricated $ai_total_cost_usd would poison the same cost dashboards the
- * generation events feed honestly, so the call count and token count are
- * reported and the cost column is left genuinely empty.
+ * No cost is reported: the deployment's own model server bills nothing per
+ * call, and a completion's cost comes only from rates its inference identity
+ * declares. Emitting a fabricated $ai_total_cost_usd would poison the same
+ * cost dashboards the generation events feed honestly, so the call count and
+ * token count are reported and the cost column is left genuinely empty.
  */
 export async function recordAiEmbeddingEvent(
   env: TelemetryEnv | null | undefined,
@@ -2814,13 +2813,13 @@ export async function recordAiEmbeddingEvent(
       $ai_is_error: event.isError,
     };
 
-    // Workers AI's embedding response carries no `usage` object, so a token
+    // An embedding response carries no `usage` object, so a token
     // count is genuinely unavailable here -- not zero. Reporting 0 would be
     // the same fabricated-value defect #8963 fixed for $mcp_duration_ms: it
     // makes "we cannot measure this" indistinguishable from "this embedded
     // nothing", and it drags any sum or average over embeddings toward zero.
     // Omit unless a caller actually has a count. ($ai_generation keeps its own
-    // 0 default: Workers AI does return usage for completions, so a 0 there is
+    // 0 default: a completion does return usage, so a 0 there is
     // a real reading, and changing it would rewrite established semantics
     // mid-stream.)
     if (Number.isFinite(event.inputTokens)) {
@@ -2878,8 +2877,8 @@ export async function recordAiGenerationEvent(
       $ai_provider: sanitizeLabel(event.provider) ?? "unknown",
       // PostHog's $ai_generation schema reports latency in SECONDS, not ms.
       $ai_latency: event.latencyMs / 1000,
-      // env.AI.run() is a Workers RPC binding, not raw HTTP -- there is no
-      // real transport status to report, so this is derived from isError.
+      // The inference client surfaces a failed call as an error, not its HTTP
+      // status, so this is derived from isError.
       $ai_http_status: event.isError ? 500 : 200,
       $ai_input_tokens: Number.isFinite(event.inputTokens)
         ? event.inputTokens

@@ -6,9 +6,6 @@ import {
   askQuestion,
   runEmbeddingSync,
   semanticSearch,
-  EMBED_MANIFEST_KEY,
-  EMBED_MODEL,
-  EMBED_DIMENSIONS,
 } from "../src/ai-search.ts";
 import type { SemanticIndex } from "../src/semantic-index.ts";
 import { mockEnv, type Row } from "./row-type.ts";
@@ -101,12 +98,6 @@ function fixture(
     AI_INFERENCE: inference,
     SEMANTIC_INDEX: index,
     CONTROL_KV_STORE: kv,
-    AI: {
-      run() {
-        throw new Error("Workers AI must not be called");
-      },
-    },
-    METAGRAPH_AI_GATEWAY: "must-not-be-used",
   });
   const documents = [
     {
@@ -180,7 +171,6 @@ test("normal sync, semantic and grounded-answer callers use native inference and
   assert.equal(answer.citations.length, 1);
   assert.equal(f.control.size, 1);
   assert.ok([...f.control.keys()][0].startsWith("ai:embed-manifest:native:"));
-  assert.equal(f.control.has(EMBED_MANIFEST_KEY), false);
   const prompt = f.calls.find((call) => call.url.endsWith("completions"))!.body;
   assert.equal(prompt.model, "local-answer");
 });
@@ -258,39 +248,9 @@ test("native inference reports its provider and models without Cloudflare pricin
   assert.equal(generation.properties.$ai_total_cost_usd, undefined);
 });
 
-test("storage remains required and existing Vectorize requires its original embedding identity", async () => {
+test("an index is required, and it must name the inference client's embedding model", () => {
   const f = fixture();
   assert.equal(aiConfigured(mockEnv({ AI_INFERENCE: f.inference })), false);
-  const legacyModel = {
-    ...f.inference,
-    identity: {
-      ...f.inference.identity,
-      embedding: {
-        provider: "self_hosted",
-        model: EMBED_MODEL,
-        dimensions: EMBED_DIMENSIONS,
-      },
-    },
-  };
-  const env = mockEnv({ AI_INFERENCE: legacyModel, VECTORIZE: {} });
-  assert.equal(aiConfigured(env), true);
-  assert.equal(
-    (
-      await runEmbeddingSync(env, {
-        readArtifact: async () => ({
-          ok: true as const,
-          source: "static-assets" as const,
-          storage_tier: "static",
-          data: { documents: [] },
-        }),
-      })
-    ).embedded,
-    0,
-  );
-  assert.throws(
-    () => aiConfigured(mockEnv({ AI_INFERENCE: f.inference, VECTORIZE: {} })),
-    /identity differs/,
-  );
   assert.throws(
     () =>
       aiConfigured(

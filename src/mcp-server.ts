@@ -2548,7 +2548,7 @@ const READ_ONLY_TOOL_ANNOTATIONS = {
 };
 
 /** Read-only in effect, but reaches a host we do not operate — the public
- * Bittensor RPC, Workers AI/Vectorize, a third-party RPC pool, or a
+ * Bittensor RPC, the deployment's model server, a third-party RPC pool, or a
  * catalogued subnet surface. Still safe to call unprompted; an agent that
  * cares about egress, latency, or somebody else's rate limits needs to know. */
 const OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS = {
@@ -2644,7 +2644,7 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   call_rpc: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   // Issues a real request to the catalogued surface's own host.
   verify_integration: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
-  // Cloudflare Workers AI + Vectorize.
+  // The deployment's model server and semantic index.
   ask: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   semantic_search: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   // Escape hatch: resolves the same live-RPC loaders as the get_* tools above.
@@ -4171,8 +4171,8 @@ async function loadEconomicsSubnetRows(ctx: McpCtx) {
     : [];
 }
 
-// AI-dependent tools (semantic_search, ask) need the VECTORIZE + AI bindings and
-// the kill-switch on. In a cold/CI env they degrade to a graceful isError result
+// AI-dependent tools (semantic_search, ask) need the deployment's inference
+// client and semantic index, and the kill-switch on. In a cold/CI env they degrade to a graceful isError result
 // pointing at the keyword fallback, never a transport error.
 function requireAi(ctx: McpCtx) {
   if (!aiEnabled(ctx.env)) {
@@ -4215,7 +4215,7 @@ async function requireAiRateLimit(ctx: McpCtx, scope: string) {
  * names — a rate limit, a mainnet-only refusal — and wrong for exactly one
  * family. An upstream AI failure is BOTH: the agent needs a stable code it can
  * act on (`ai_unavailable` → fall back to keyword discovery, the whole reason
- * that code exists), and we need the stack, because from outside "Workers AI
+ * that code exists), and we need the stack, because from outside "the model server
  * blipped" and "our embedding code is broken" are the same event. Making it a
  * plain toolError buys the first and silently gives up the second — measured,
  * one `semantic_search` call failed as `internal_error: The tool failed to
@@ -18344,7 +18344,7 @@ async function dispatchTool(
         isError: true,
       };
     }
-    // A non-toolError (an AI/D1/Vectorize/readArtifact rejection or a programmer
+    // A non-toolError (an AI/D1/index/readArtifact rejection or a programmer
     // error) is an unexpected internal fault. Per MCP (SEP-1303) tool failures
     // are isError results, not transport errors — and raw internals must never
     // reach the unauthenticated public /mcp client. Log server-side; return a

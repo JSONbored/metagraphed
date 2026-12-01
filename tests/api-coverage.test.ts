@@ -60,6 +60,7 @@ import {
 import { GapsArtifactSchema } from "../schemas-src/routes/curation-gaps.ts";
 import { SubnetGapsArtifactSchema } from "../schemas-src/routes/review-gaps-profile.ts";
 import { EconomicsArtifactSchema } from "../schemas-src/routes/economics.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 
 const req = (path: string, init?: RequestInit) =>
   new Request(`https://api.metagraph.sh${path}`, init);
@@ -4072,12 +4073,12 @@ describe("overlay edge-cache", () => {
 // --- HEAD probe on an AI route -------------------------------------------------
 describe("semantic-search HEAD probe", () => {
   test("HEAD returns a headers-only 200 without running inference", async () => {
-    const env = {
+    const env = withAiCapabilities({
       ...createLocalArtifactEnv(),
       METAGRAPH_ENABLE_AI: "true",
-      AI: { run: async () => ({}) },
-      VECTORIZE: { query: async () => ({ matches: [] }) },
-    };
+      MODEL_STUB: { run: async () => ({}) },
+      INDEX_STUB: { query: async () => ({ matches: [] }) },
+    });
     const res = await handleRequest(
       req("/api/v1/search/semantic?q=x", { method: "HEAD" }),
       env as unknown as Env,

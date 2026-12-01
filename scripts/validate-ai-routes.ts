@@ -3,14 +3,14 @@
 // so they are validated here rather than through validate-api's
 // `checks.length === API_ROUTES.length` invariant.
 //
-// Two passes: (1) bindings absent -> 503 ai_unavailable; (2) stubbed AI +
-// Vectorize bindings + kill-switch on -> 200 with a payload that matches the
-// standalone AI response schemas, plus the input/rate-limit negative paths.
+// Two passes: (1) capabilities absent -> 503 ai_unavailable; (2) a stubbed
+// inference client and semantic index + kill-switch on -> 200 with a payload
+// that matches the standalone AI response schemas, plus the input/rate-limit
+// negative paths.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { handleRequest } from "../workers/api.ts";
-import { EMBED_MODEL } from "../src/ai-search.ts";
 import { createLocalArtifactEnv, readJson, repoRoot } from "./lib.ts";
 import { apiEnv } from "./lib/worker-env.ts";
 import { addAjvFormats } from "./lib/ajv-formats.ts";
@@ -80,7 +80,7 @@ const coldAsk = await post(
 assert.equal(coldAsk.status, 503, "ask must 503 when AI is unconfigured");
 assert.equal(((await coldAsk.json()) as Row).error.code, "ai_unavailable");
 
-// --- Stub AI + Vectorize bindings ------------------------------------------
+// --- Stub inference client + semantic index -------------------------------
 
 function stubMatch(i: number): Row {
   return {
@@ -97,22 +97,43 @@ function stubMatch(i: number): Row {
   };
 }
 
+// The deployment's two AI capabilities, as the native application binds
+// them: an inference client and the semantic index, naming one embedding model.
+const EMBEDDING = {
+  provider: "fixture",
+  model: "fixture-embed",
+  dimensions: 8,
+};
 function makeAiEnv(overrides: Row = {}): Row {
   return {
     ...createLocalArtifactEnv(),
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
-      run(model: unknown, input: Row) {
-        if (model === EMBED_MODEL) {
-          const n = Array.isArray(input.text) ? input.text.length : 1;
-          return Promise.resolve({
-            data: Array.from({ length: n }, () => new Array(1024).fill(0.01)),
-          });
-        }
+    AI_INFERENCE: {
+      identity: {
+        embedding: EMBEDDING,
+        completion: { provider: "fixture", model: "fixture-answer" },
+      },
+      embed(text: readonly string[]) {
+        return Promise.resolve({
+          data: text.map(() => new Array(EMBEDDING.dimensions).fill(0.01)),
+        });
+      },
+      complete() {
         return Promise.resolve({ response: "Subnet 1 serves images [1]." });
       },
     },
-    VECTORIZE: {
+    SEMANTIC_INDEX: {
+      identity: {
+        name: "fixture",
+        model: EMBEDDING.model,
+        dimensions: EMBEDDING.dimensions,
+      },
+      upsert() {
+        return Promise.resolve({ mutationId: "fixture" });
+      },
+      deleteByIds() {
+        return Promise.resolve({ mutationId: "fixture" });
+      },
       query(_vector: unknown, options: Row | undefined) {
         const topK = options?.topK ?? 3;
         return Promise.resolve({

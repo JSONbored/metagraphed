@@ -7,13 +7,10 @@ import {
   type PgStoreRuntime,
 } from "../src/pg-store-runtime.ts";
 import { createPgSemanticIndex } from "../src/semantic-index-pg.ts";
-import {
-  runEmbeddingSync,
-  semanticSearch,
-  EMBED_MODEL,
-} from "../src/ai-search.ts";
+import { runEmbeddingSync, semanticSearch } from "../src/ai-search.ts";
 import { mockEnv } from "./row-type.ts";
 import { pgvectorFixtureUrl } from "./helpers/pg18-fixture.ts";
+import { EMBED_MODEL, inferenceFrom } from "./helpers/ai-capabilities.ts";
 
 const connectionString = pgvectorFixtureUrl().toString();
 const control = new Client({
@@ -211,7 +208,7 @@ describe(
       );
     });
 
-    it("serves the real embedding sync and semantic reader without a Vectorize binding", async () => {
+    it("serves the real embedding sync and semantic reader", async () => {
       const index = await createPgSemanticIndex(scoped, {
         ...config,
         name: "registry",
@@ -221,11 +218,11 @@ describe(
       const kv = new Map<string, string>();
       const env = mockEnv({
         SEMANTIC_INDEX: index,
-        AI: {
+        AI_INFERENCE: inferenceFrom({
           run: async (_model: string, input: { text: string[] }) => ({
             data: input.text.map(() => [1, ...Array(1023).fill(0)]),
           }),
-        },
+        }),
         METAGRAPH_CONTROL: {
           get: async (key: string) =>
             kv.has(key) ? JSON.parse(kv.get(key)!) : null,
