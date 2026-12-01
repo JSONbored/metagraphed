@@ -10,12 +10,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import {
   buildIndexerLag,
-  INDEXER_LAG_SQL,
   INDEXER_LAG_WINDOW_BLOCKS,
   loadIndexerLag,
 } from "../src/indexer-lag.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
-import type { ChainViewsStore } from "../src/chain-core-read.ts";
+import {
+  CHAIN_CORE_INDEXER_LAG_SQL as INDEXER_LAG_SQL,
+  type ChainViewsStore,
+} from "../src/chain-core-read.ts";
 
 let pg: PGlite;
 beforeAll(async () => {

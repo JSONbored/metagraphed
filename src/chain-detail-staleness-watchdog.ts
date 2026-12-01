@@ -31,7 +31,11 @@ import { laneVerdictDetail } from "./lane-verdict-detail.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { safeIntOrNull } from "./read-store.ts";
-import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
+import {
+  CHAIN_CORE_NEWEST_BLOCK_SQL,
+  chainCoreNetwork,
+  chainViewsStore,
+} from "./chain-core-read.ts";
 import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import type { StoreEnv } from "./read-store.ts";
 import type { TelemetryEnv } from "./usage-telemetry.ts";
@@ -147,12 +151,6 @@ export function evaluateChainDetailStaleness(input: {
   };
 }
 
-/** (network): the newest block the chain core holds and its own time, through
- * the base table's primary key. */
-export const CHAIN_DETAIL_HEAD_SQL =
-  "SELECT block_number AS head, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS latest " +
-  "FROM chain.blocks WHERE network_id = ? ORDER BY block_number DESC LIMIT 1";
-
 /**
  * The live-follow lane's head, as one read.
  *
@@ -167,7 +165,7 @@ export async function readChainDetailHead(
   const core = chainViewsStore(env);
   if (!core) return { latestObservedAtMs: null, headBlock: null };
   const [row] = await core.query<{ latest?: unknown; head?: unknown }>(
-    CHAIN_DETAIL_HEAD_SQL,
+    CHAIN_CORE_NEWEST_BLOCK_SQL,
     [chainCoreNetwork(DEFAULT_CHAIN_NETWORK)],
   );
   return {

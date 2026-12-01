@@ -39,48 +39,18 @@
 // whose entire subject is the difference between those clocks -- so a negative
 // value is served as measured.
 
-import { chainCoreNetwork, type ChainViewsStore } from "./chain-core-read.ts";
+import {
+  CHAIN_CORE_INDEXER_LAG_SQL,
+  chainCoreNetwork,
+  type ChainViewsStore,
+} from "./chain-core-read.ts";
 import { DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 
 type Row = Record<string, unknown>;
 
-/** The newest blocks the card measures: about six hours at twelve seconds. */
+/** The newest blocks the card measures: about six hours at twelve seconds.
+ * The statement is CHAIN_CORE_INDEXER_LAG_SQL (src/chain-core-read.ts). */
 export const INDEXER_LAG_WINDOW_BLOCKS = 1_800;
-
-/**
- * The whole card in one statement, over the newest blocks the chain core
- * holds (network, window), read newest first through the primary key.
- *
- * Percentiles come from a ROW_NUMBER window rather than a sort-and-offset per
- * quantile: three `LIMIT 1 OFFSET n` subqueries would scan the window three
- * more times for numbers that all fall out of a single ranking. `MAX(CASE WHEN
- * rn <= k THEN l END)` is the value at rank k -- the largest lag among the k
- * smallest, which is the nearest-rank definition.
- *
- * The `(n * 95 + 99) / 100` form is integer arithmetic that rounds UP, so p95
- * on a short window names a real row rather than truncating toward p94. On a
- * single-row window every quantile is that row, which is correct.
- */
-export const INDEXER_LAG_SQL =
-  "WITH recent AS (" +
-  "SELECT block_number, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS observed, " +
-  "chain.epoch_ms(synced_at) AS synced FROM chain.blocks " +
-  "WHERE network_id = ? ORDER BY block_number DESC LIMIT ?" +
-  "), lag AS (" +
-  "SELECT synced - observed AS l FROM recent WHERE synced IS NOT NULL" +
-  "), ranked AS (" +
-  "SELECT l, ROW_NUMBER() OVER (ORDER BY l) AS rn, COUNT(*) OVER () AS n" +
-  " FROM lag" +
-  ") SELECT n AS block_count," +
-  " MIN(l) AS min_ms, MAX(l) AS max_ms, AVG(l) AS mean_ms," +
-  " MAX(CASE WHEN rn <= (n + 1) / 2 THEN l END) AS p50_ms," +
-  " MAX(CASE WHEN rn <= (n * 95 + 99) / 100 THEN l END) AS p95_ms," +
-  " MAX(CASE WHEN rn <= (n * 99 + 99) / 100 THEN l END) AS p99_ms," +
-  " (SELECT MIN(block_number) FROM recent) AS oldest_block," +
-  " (SELECT MAX(block_number) FROM recent) AS newest_block," +
-  " (SELECT MIN(observed) FROM recent) AS oldest_observed_at," +
-  " (SELECT MAX(observed) FROM recent) AS newest_observed_at" +
-  " FROM ranked GROUP BY n";
 
 /** One aggregate row, or null when the chain core is unbound, the read
  * fails or it holds no block. */
@@ -89,7 +59,7 @@ export async function loadIndexerLag(
 ): Promise<Row | null> {
   if (!store) return null;
   try {
-    const [row] = await store.query<Row>(INDEXER_LAG_SQL, [
+    const [row] = await store.query<Row>(CHAIN_CORE_INDEXER_LAG_SQL, [
       chainCoreNetwork(DEFAULT_CHAIN_NETWORK),
       INDEXER_LAG_WINDOW_BLOCKS,
     ]);

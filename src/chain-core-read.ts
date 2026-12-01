@@ -655,3 +655,46 @@ export const CHAIN_CORE_EXTRINSIC_HASH_KEYS =
   "SELECT block_number, extrinsic_index FROM chain.extrinsic_hashes " +
   "WHERE network_id = ? AND hash_prefix = chain.hash_prefix(decode(?, 'hex')) " +
   "ORDER BY block_number DESC, extrinsic_index DESC LIMIT 8";
+
+/** (network): the newest block the chain core holds and its own time, through
+ * the base table's primary key -- the chain-detail lane's heartbeat
+ * (src/chain-detail-staleness-watchdog.ts). */
+export const CHAIN_CORE_NEWEST_BLOCK_SQL =
+  "SELECT block_number AS head, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS latest " +
+  "FROM chain.blocks WHERE network_id = ? ORDER BY block_number DESC LIMIT 1";
+
+/**
+ * The indexer-lag card (src/indexer-lag.ts) in one statement, over the newest
+ * blocks the chain core holds (network, window), read newest first through
+ * the primary key.
+ *
+ * Percentiles come from a ROW_NUMBER window rather than a sort-and-offset per
+ * quantile: three `LIMIT 1 OFFSET n` subqueries would scan the window three
+ * more times for numbers that all fall out of a single ranking. `MAX(CASE WHEN
+ * rn <= k THEN l END)` is the value at rank k -- the largest lag among the k
+ * smallest, which is the nearest-rank definition.
+ *
+ * The `(n * 95 + 99) / 100` form is integer arithmetic that rounds UP, so p95
+ * on a short window names a real row rather than truncating toward p94. On a
+ * single-row window every quantile is that row, which is correct.
+ */
+export const CHAIN_CORE_INDEXER_LAG_SQL =
+  "WITH recent AS (" +
+  "SELECT block_number, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS observed, " +
+  "chain.epoch_ms(synced_at) AS synced FROM chain.blocks " +
+  "WHERE network_id = ? ORDER BY block_number DESC LIMIT ?" +
+  "), lag AS (" +
+  "SELECT synced - observed AS l FROM recent WHERE synced IS NOT NULL" +
+  "), ranked AS (" +
+  "SELECT l, ROW_NUMBER() OVER (ORDER BY l) AS rn, COUNT(*) OVER () AS n" +
+  " FROM lag" +
+  ") SELECT n AS block_count," +
+  " MIN(l) AS min_ms, MAX(l) AS max_ms, AVG(l) AS mean_ms," +
+  " MAX(CASE WHEN rn <= (n + 1) / 2 THEN l END) AS p50_ms," +
+  " MAX(CASE WHEN rn <= (n * 95 + 99) / 100 THEN l END) AS p95_ms," +
+  " MAX(CASE WHEN rn <= (n * 99 + 99) / 100 THEN l END) AS p99_ms," +
+  " (SELECT MIN(block_number) FROM recent) AS oldest_block," +
+  " (SELECT MAX(block_number) FROM recent) AS newest_block," +
+  " (SELECT MIN(observed) FROM recent) AS oldest_observed_at," +
+  " (SELECT MAX(observed) FROM recent) AS newest_observed_at" +
+  " FROM ranked GROUP BY n";

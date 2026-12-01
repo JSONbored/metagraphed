@@ -21,12 +21,12 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 import {
-  CHAIN_DETAIL_HEAD_SQL,
   CHAIN_DETAIL_STALENESS_THRESHOLD_MS,
   readChainDetailHead,
   evaluateChainDetailStaleness,
   runChainDetailStalenessWatchdog,
 } from "../src/chain-detail-staleness-watchdog.ts";
+import { CHAIN_CORE_NEWEST_BLOCK_SQL as CHAIN_DETAIL_HEAD_SQL } from "../src/chain-core-read.ts";
 import { runStalenessLane } from "./helpers/staleness-lane.ts";
 
 const NOW = 1_785_800_000_000;
