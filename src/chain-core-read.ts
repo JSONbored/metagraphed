@@ -582,35 +582,59 @@ export async function chainCoreExtrinsicKeys(
 }
 
 /**
- * The view's rows for exactly the keys a page chose, newest first, every key
- * a constant. Joined to the page query instead, the planner may hash the
- * whole view -- every chunk decompressed for 25 rows -- and the plain feed
- * timed out at 30 s and answered 503 (measured 2026-12-01); constants bound
- * the read to the chunks and batches holding those blocks.
+ * chain.extrinsic_rows' row (migration 0063) for an `x` its caller bounds,
+ * each join a lookup on the row it renders. Through the view the planner
+ * joined a compressed chunk's rows, which it estimates by the batch, to every
+ * account and block by hash and merge: rendering 3 rows read the whole
+ * accounts table and the blocks index, 1,181 pages, where the rows themselves
+ * took 49 (TimescaleDB 2.32.1, tests/chain-core-columnstore.tsdb.ts).
+ * Columns, names and types are the view's, which
+ * tests/chain-core-extrinsic-keys.test.ts holds them to.
+ */
+export const CHAIN_CORE_EXTRINSIC_ROW =
+  "SELECT x.network_id, x.block_number, x.extrinsic_index, " +
+  "'0x' || encode(x.extrinsic_hash, 'hex') AS extrinsic_hash, a.ss58 AS signer, " +
+  "c.pallet AS call_module, c.name AS call_function, x.success, " +
+  "chain.tao_text(x.fee_rao) AS fee_tao, chain.tao_text(x.tip_rao) AS tip_tao, " +
+  "x.args::text AS call_args, b.observed_at FROM chain.extrinsics x " +
+  "CROSS JOIN LATERAL (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS observed_at " +
+  "FROM chain.blocks b WHERE b.network_id = x.network_id AND b.block_number = x.block_number) b " +
+  "LEFT JOIN LATERAL (SELECT a.ss58 FROM chain.accounts a WHERE a.account = x.signer) a ON true " +
+  "LEFT JOIN LATERAL (SELECT c.pallet, c.name FROM chain.calls c WHERE c.call = x.call) c ON true";
+
+/**
+ * The rows for exactly the keys a page chose, newest first: one lookup a key,
+ * each key's block a constant, so the columnstore opens that key's chunk and
+ * batch alone. A key list under one block range instead opened every chunk
+ * between the newest and the oldest key, which for a sparse account is the
+ * window; joined to the page query, the planner hashed the whole view and
+ * the plain feed timed out at 30 s (measured 2026-12-01).
  */
 export function chainCoreExtrinsicRows(
   columns: string,
   network: string,
   keys: readonly (readonly [number, number])[],
-  /** Only the row with this hash, `0x`-prefixed lowercase hex. */
+  /** Only the row with this hash, hex without 0x. */
   hash: string | null = null,
 ): { sql: string; params: unknown[] } {
-  const blocks = keys.map(([block]) => block);
+  const check = hash === null ? "" : " AND x.extrinsic_hash = decode(?, 'hex')";
   return {
     sql:
-      `SELECT ${columns} FROM chain.extrinsic_rows WHERE network_id = ? ` +
-      "AND block_number BETWEEN ? AND ? AND (block_number, extrinsic_index) IN (" +
-      keys.map(() => "(?::bigint, ?::integer)").join(", ") +
-      ")" +
-      (hash === null ? "" : " AND extrinsic_hash = ?") +
-      " ORDER BY block_number DESC, extrinsic_index DESC",
-    params: [
+      `SELECT ${columns} FROM (` +
+      keys
+        .map(
+          () =>
+            `(${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = ? AND x.block_number = ? ` +
+            `AND x.extrinsic_index = ?${check})`,
+        )
+        .join(" UNION ALL ") +
+      ") r ORDER BY block_number DESC, extrinsic_index DESC",
+    params: keys.flatMap(([block, index]) => [
       network,
-      Math.min(...blocks),
-      Math.max(...blocks),
-      ...keys.flat(),
+      block,
+      index,
       ...(hash === null ? [] : [hash]),
-    ],
+    ]),
   };
 }
 

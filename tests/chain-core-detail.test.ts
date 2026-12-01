@@ -357,7 +357,11 @@ test("a feed's signer and calls are ids read once, then one walk to the page", a
   });
   assert.deepEqual(blocks(pallet), [BASE + 2]);
   assert.equal(
-    seen.filter((text) => text.includes("FROM chain.extrinsics x")).length,
+    seen.filter((text) =>
+      text.includes(
+        "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x",
+      ),
+    ).length,
     1,
   );
   assert.deepEqual(

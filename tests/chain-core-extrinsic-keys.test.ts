@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
 import {
   CHAIN_CORE_CALL_SPAN,
+  CHAIN_CORE_EXTRINSIC_ROW,
   chainCoreExtrinsicKeys,
   type ChainCoreExtrinsicFeed,
 } from "../src/chain-core-read.ts";
@@ -301,4 +302,23 @@ test("the hot tier's account page and hash lookup read the keys", async () => {
   const lookalike = `${hashOf.slice(0, 18)}${"0".repeat(48)}`;
   assert.equal(await loadExtrinsicHotTier(env, lookalike), null);
   assert.equal(await loadExtrinsicHotTier(env, `0x${"cd".repeat(32)}`), null);
+});
+
+test("a rendered row is the view's row, column for column", async () => {
+  const range = `BETWEEN ${BASE} AND ${BASE + 1500}`;
+  const view = await db.query(
+    `SELECT * FROM chain.extrinsic_rows WHERE network_id = 'finney' AND block_number ${range} ` +
+      "ORDER BY block_number, extrinsic_index",
+  );
+  const rendered = await db.query(
+    `SELECT * FROM (${CHAIN_CORE_EXTRINSIC_ROW} WHERE x.network_id = 'finney' ` +
+      `AND x.block_number ${range}) r ORDER BY block_number, extrinsic_index`,
+  );
+  assert.deepEqual(
+    rendered.fields.map((field) => [field.name, field.dataTypeID]),
+    view.fields.map((field) => [field.name, field.dataTypeID]),
+  );
+  // 1,501 Timestamp rows and the AdminUtils calls of blocks 500 and 1,500.
+  assert.equal(view.rows.length, 1501 + 2);
+  assert.deepEqual(rendered.rows, view.rows);
 });

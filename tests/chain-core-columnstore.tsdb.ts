@@ -111,41 +111,28 @@ async function plan(name: string, sql: string, params: unknown[] = []) {
     console.log(`chain-core-plan ${name}: ${row["QUERY PLAN"]}`);
 }
 
-/** Each key's row by its own constants, newest first: one subquery a key. */
-function renderEach(keys: readonly (readonly [number, number])[]) {
-  return {
-    sql:
-      keys
-        .map(
-          () =>
-            `(SELECT ${COLUMNS} FROM chain.extrinsic_rows WHERE network_id = ? ` +
-            "AND block_number = ? AND extrinsic_index = ?)",
-        )
-        .join(" UNION ALL ") +
-      " ORDER BY block_number DESC, extrinsic_index DESC",
-    params: keys.flatMap(([block, index]) => ["finney", block, index]),
-  };
-}
-
 /** The API's own read of a page's keys, every statement costed as it runs. */
 async function keysCosted(feed: ChainCoreExtrinsicFeed) {
   let pages = 0;
   let ms = 0;
   let statements = 0;
+  const spent: { pages: number; sql: string; params: unknown[] }[] = [];
   const keys = await chainCoreExtrinsicKeys(
     {
       query: async <Row>(text: string, values: unknown[] = []) => {
-        const spent = await cost(text, values);
-        pages += spent.pages;
-        ms += spent.ms;
+        const one = await cost(text, values);
+        pages += one.pages;
+        ms += one.ms;
         statements += 1;
+        spent.push({ pages: one.pages, sql: text, params: values });
         return (await client.query(toPositionalPlaceholders(text), values))
           .rows as Row[];
       },
     },
     feed,
   );
-  return { keys, pages, ms, statements };
+  const costliest = spent.sort((a, b) => b.pages - a.pages)[0];
+  return { keys, pages, ms, statements, costliest };
 }
 
 const keyList = (
@@ -290,8 +277,8 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       await client.query<{ name: string }>(`
         SELECT format('%I.%I', n.nspname, c.relname) AS name
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = '_timescaledb_internal' AND c.relkind = 'r'
-          AND c.relname LIKE 'compress\\_hyper\\_%'
+        WHERE c.relkind = 'r'
+          AND c.relname LIKE '%\\_chunk\\_compressed'
           AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid
             AND a.attname LIKE '%bloom%signer%')
         ORDER BY c.oid LIMIT 1`)
@@ -352,15 +339,16 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     );
     const render = chainCoreExtrinsicRows(COLUMNS, "finney", keyed.keys);
     const rendered = await cost(render.sql, render.params);
-    const each = renderEach(keyed.keys);
     measured.rare_signer = {
       walk,
       keys: { pages: keyed.pages, ms: keyed.ms, statements: keyed.statements },
       render: rendered,
-      render_each: await cost(each.sql, each.params),
     };
     await plan("signer-render", render.sql, render.params);
-    await plan("signer-render-each", each.sql, each.params);
+    assert.ok(
+      (keyed.pages + rendered.pages) * 10 < walk.pages,
+      `keys ${keyed.pages} + render ${rendered.pages} pages, walk ${walk.pages}`,
+    );
     assert.ok(
       keyed.pages * 10 < walk.pages,
       `keys ${keyed.pages} pages, walk ${walk.pages}`,
@@ -397,13 +385,15 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
           await client.query<{ n: string }>(
             `SELECT sum(c.reltuples)::bigint AS n FROM pg_class c
              JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = '_timescaledb_internal' AND c.relname LIKE 'compress\\_hyper\\_%'`,
+             WHERE c.relname LIKE '%\\_chunk\\_compressed'`,
           )
         ).rows[0]!.n,
       ),
     };
     await plan("call-walk", walkSql);
     await plan("call-one-span", one);
+    if (keyed.costliest)
+      await plan("call-costliest", keyed.costliest.sql, keyed.costliest.params);
     // A common call fills from its newest span.
     const common = await keysCosted({
       network: "finney",
@@ -441,15 +431,9 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       ).rows,
     );
     assert.deepEqual(found, [[block, 9]]);
-    const render = chainCoreExtrinsicRows(COLUMNS, "finney", found, `0x${hex}`);
+    const render = chainCoreExtrinsicRows(COLUMNS, "finney", found, hex);
     const rendered = await cost(render.sql, render.params);
-    const each = renderEach(found);
-    measured.hash = {
-      walk,
-      keys,
-      render: rendered,
-      render_each: await cost(each.sql, each.params),
-    };
+    measured.hash = { walk, keys, render: rendered };
     await plan("hash-render", render.sql, render.params);
     await plan(
       "hash-walk",
@@ -458,7 +442,7 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
         "ORDER BY block_number DESC LIMIT 1",
     );
     assert.ok(
-      (keys.pages + rendered.pages) * 3 < walk.pages,
+      (keys.pages + rendered.pages) * 10 < walk.pages,
       `keys ${keys.pages} + render ${rendered.pages} pages, walk ${walk.pages}`,
     );
   });

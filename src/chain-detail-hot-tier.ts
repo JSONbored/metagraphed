@@ -981,7 +981,7 @@ export async function loadExtrinsicHotTier(
           EXTRINSIC_COLUMNS,
           CORE_NETWORK,
           keys,
-          `0x${hex}`,
+          hex,
         );
         return (await store.query<Row>(rows.sql, rows.params)).slice(0, 1);
       },
