@@ -587,7 +587,8 @@ export async function chainCoreExtrinsicKeys(
  * joined a compressed chunk's rows, which it estimates by the batch, to every
  * account and block by hash and merge: rendering 3 rows read the whole
  * accounts table and the blocks index, 1,181 pages, where the rows themselves
- * took 49 (TimescaleDB 2.32.1, tests/chain-core-columnstore.tsdb.ts).
+ * took 49 (TimescaleDB 2.32.1, tests/chain-core-columnstore.tsdb.ts). Each
+ * lookup's `LIMIT 1` keeps the planner from flattening it back into that join.
  * Columns, names and types are the view's, which
  * tests/chain-core-extrinsic-keys.test.ts holds them to.
  */
@@ -598,9 +599,9 @@ export const CHAIN_CORE_EXTRINSIC_ROW =
   "chain.tao_text(x.fee_rao) AS fee_tao, chain.tao_text(x.tip_rao) AS tip_tao, " +
   "x.args::text AS call_args, b.observed_at FROM chain.extrinsics x " +
   "CROSS JOIN LATERAL (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS observed_at " +
-  "FROM chain.blocks b WHERE b.network_id = x.network_id AND b.block_number = x.block_number) b " +
-  "LEFT JOIN LATERAL (SELECT a.ss58 FROM chain.accounts a WHERE a.account = x.signer) a ON true " +
-  "LEFT JOIN LATERAL (SELECT c.pallet, c.name FROM chain.calls c WHERE c.call = x.call) c ON true";
+  "FROM chain.blocks b WHERE b.network_id = x.network_id AND b.block_number = x.block_number LIMIT 1) b " +
+  "LEFT JOIN LATERAL (SELECT a.ss58 FROM chain.accounts a WHERE a.account = x.signer LIMIT 1) a ON true " +
+  "LEFT JOIN LATERAL (SELECT c.pallet, c.name FROM chain.calls c WHERE c.call = x.call LIMIT 1) c ON true";
 
 /**
  * The rows for exactly the keys a page chose, newest first: one lookup a key,

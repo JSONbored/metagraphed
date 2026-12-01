@@ -394,6 +394,15 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
     await plan("call-one-span", one);
     if (keyed.costliest)
       await plan("call-costliest", keyed.costliest.sql, keyed.costliest.params);
+    // A span costs its own batches, whatever the window: on a compressed
+    // chunk, one bounded scan. (Buffer touches, not distinct pages: an open
+    // chunk's heap revisits the same few pages, which the walk's total counts
+    // too, so the two totals are not compared at this test's scale.)
+    assert.ok(
+      (measured.rare_call as { one_span: { pages: number } }).one_span.pages <=
+        100,
+    );
+    assert.ok(keyed.statements <= 8, `${keyed.statements} statements`);
     // A common call fills from its newest span.
     const common = await keysCosted({
       network: "finney",
