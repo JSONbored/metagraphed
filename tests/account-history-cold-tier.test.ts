@@ -155,8 +155,7 @@ describe("native account history", () => {
 });
 describe("the chain core's day rollup when the older days cannot be read", () => {
   const days = vi.spyOn(rollup, "loadChainCoreAccountDays");
-  const unavailable = () =>
-    new RetainedHistoryUnavailableError("no retained copy");
+  const unavailable = () => new RetainedHistoryUnavailableError();
   test("a rollup holding none of the account's days is an empty window, labelled", async () => {
     days.mockResolvedValueOnce({
       rows: [],
