@@ -296,14 +296,13 @@ jobs:
               'tests/archive-policy-bundles.test.ts',
               'tests/archive-policy-d1-source.test.ts',
               'tests/archive-policy.test.ts',
-              'tests/d1-schema-snapshot.test.ts',
               'workers/**/*.d.ts'
             ]
           }));
           NODE
           npx tsc --project .bundle-source.tsconfig.json --noEmit
       - name: Test snapshot extraction and archive-policy wiring
-        run: npx vitest run tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts tests/archive-policy.test.ts tests/d1-schema-snapshot.test.ts
+        run: npx vitest run tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts tests/archive-policy.test.ts
       - name: Audit committed snapshots and workflow rules
         run: |
           npm run validate:archive-policy

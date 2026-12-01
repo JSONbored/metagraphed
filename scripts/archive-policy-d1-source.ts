@@ -1,7 +1,14 @@
 // Derive a column census from the committed physical D1 snapshot. This never
 // connects to D1, reads rows, or replaces the retained logical view contract.
 import type { BundleSourceColumn } from "./archive-policy-bundles.ts";
-import type { SchemaObject } from "./snapshot-d1-schema.ts";
+
+/** One object of the committed physical D1 snapshot (generated/db/d1-schema.json). */
+export interface SchemaObject {
+  type: string;
+  name: string;
+  tbl_name: string;
+  sql: string;
+}
 
 const NAME = /^[a-z][a-z0-9_]{0,127}$/;
 const statementText = (sql: string): string =>
