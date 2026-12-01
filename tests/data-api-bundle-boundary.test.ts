@@ -489,11 +489,15 @@ describe("data-api's bundle boundary", () => {
     // core read is timed: 5,224,200 bytes. Same margin.
     // A signer's page from its own keys, a call's from its spans and a hash
     // from its keys (migration 0064): 5,231,522 bytes. Same margin.
+    // API keys in the application's own database (src/account-api-keys.ts
+    // and its PostgreSQL store, migration 0066): the native key routes, and
+    // the verify route's plane-then-Unkey order with its refusal reasons:
+    // 5,249,438 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_234_034,
+      firstParty < 5_251_950,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

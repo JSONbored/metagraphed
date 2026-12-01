@@ -664,6 +664,11 @@ import {
   type IdentityPlane,
 } from "../src/identity-plane.ts";
 import {
+  isAccountApiKeyId,
+  type AccountApiKey,
+  type AccountApiKeyStore,
+} from "../src/account-api-keys.ts";
+import {
   ACCOUNT_BALANCE_INSERT_COLUMNS,
   HOTKEY_ALPHA_INSERT_COLUMNS,
 } from "../src/ledger-neon-write.ts";
@@ -5116,13 +5121,12 @@ async function withAccountsSql<T>(
   }
 }
 
-/** Key management targets the retired api_keys staging shape. On the native
- * path that shape is gone -- the composed database's app.api_keys is the
- * PRODUCER'S (uuid/token_digest, no serving grant), and key operations
- * re-point onto the producer plane's functions at infra#820 step 3 (#13040).
- * Until that lands, the native selection refuses EXPLICITLY and BEFORE any
- * side effect: never a 502 after an external provider mint, never a
- * half-applied promote. The Worker default (legacy database) is unchanged. */
+/** The Unkey-era key ledger (the retired api_keys staging shape). The native
+ * database has none -- its app.api_keys is the producer plane's, and this
+ * application's keys are app.account_api_keys (handleStoreKeysRoute) -- so a
+ * native selection refuses EXPLICITLY and BEFORE any side effect: never a
+ * 502 after an external provider call, never a half-applied promote. The
+ * Worker default (legacy database) is unchanged. */
 async function withAccountKeysSql<T>(
   env: DataApiEnv,
   ctx: AppExecutionContext,
@@ -5132,7 +5136,7 @@ async function withAccountKeysSql<T>(
     return writeJson(
       {
         error:
-          "native key management is pending the producer-plane re-point (infra#820 step 3)",
+          "the Unkey key ledger does not exist on this deployment; its keys are the account key store's",
       },
       503,
     );
@@ -5648,6 +5652,29 @@ async function requireAccountSession(request: Request, env: DataApiEnv) {
   return { session, token };
 }
 
+/** The per-account mint limiter's refusal, or null when this mint may go
+ * ahead. Every mint path asks it before its store is asked anything. */
+async function accountKeysMintLimited(
+  env: DataApiEnv,
+  accountId: number,
+): Promise<Response | null> {
+  if (!env.ACCOUNT_KEYS_MINT_RATE_LIMITER?.limit) return null;
+  const { success } = await env.ACCOUNT_KEYS_MINT_RATE_LIMITER.limit({
+    key: `account-keys-mint:${accountId}`,
+  });
+  if (success) return null;
+  return writeJson(
+    { error: "too many key-creation requests for this account; slow down" },
+    429,
+    {
+      "retry-after": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds),
+      "x-ratelimit-limit": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.limit),
+      "x-ratelimit-policy": `${ACCOUNT_KEYS_MINT_RATE_LIMIT.limit};w=${ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds}`,
+      "x-ratelimit-remaining": "0",
+    },
+  );
+}
+
 async function handleAccountKeyCreate(
   request: Request,
   env: DataApiEnv,
@@ -5667,23 +5694,8 @@ async function handleAccountKeyCreate(
     );
   }
 
-  if (env.ACCOUNT_KEYS_MINT_RATE_LIMITER?.limit) {
-    const { success } = await env.ACCOUNT_KEYS_MINT_RATE_LIMITER.limit({
-      key: `account-keys-mint:${session.accountId}`,
-    });
-    if (!success) {
-      return writeJson(
-        { error: "too many key-creation requests for this account; slow down" },
-        429,
-        {
-          "retry-after": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds),
-          "x-ratelimit-limit": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.limit),
-          "x-ratelimit-policy": `${ACCOUNT_KEYS_MINT_RATE_LIMIT.limit};w=${ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds}`,
-          "x-ratelimit-remaining": "0",
-        },
-      );
-    }
-  }
+  const limited = await accountKeysMintLimited(env, session.accountId);
+  if (limited) return limited;
 
   return withAccountKeysSql(env, ctx, async (sql) => {
     // The session's signature already proved this account row exists at
@@ -5955,52 +5967,89 @@ async function handleApiKeyVerify(
   if (!rawKey) {
     return writeJson({ error: "provide a key to verify" }, 400);
   }
-  // On the fleet the producer plane is the key verifier. Its answer
-  // names no serving account (see PLANE_KEY_TIER) and is never cached as a
-  // positive, so a revoked key refuses on its next request, as does one whose
-  // plane account is disabled (app.authenticate refuses its owner). It names
-  // the plane account instead, which the limiters key by. An unreachable
-  // plane fails closed, as an unreachable provider does below.
+  // This route answers the keys minted before the application's own store
+  // (src/account-api-keys.ts verifies those in the request path itself): the
+  // producer plane's where one is bound, then Unkey's, and Unkey only with a
+  // real root key -- a placeholder is never sent anywhere. Every answer is
+  // definitive (VALID, NOT_FOUND, DISABLED, Unkey's own codes), or says why
+  // there is none: UNAVAILABLE (503) when a verifier could not answer,
+  // UNCONFIGURED when no verifier is configured. Neither is ever NOT_FOUND,
+  // so the caller refuses with the true reason and caches neither.
   const plane = selectedIdentityPlane(env);
+  let planeFailed = false;
   if (plane) {
+    // A plane answer names no serving account (see PLANE_KEY_TIER) and is
+    // never cached as a positive, so a revoked key refuses on its next
+    // request, as does one whose plane account is disabled. It names the
+    // plane account instead, which the limiters key by.
     let credential: Awaited<ReturnType<IdentityPlane["authenticateApiKey"]>>;
     try {
       credential = await plane.authenticateApiKey(rawKey);
     } catch {
       credential = null;
+      planeFailed = true;
     }
+    if (credential)
+      return writeJson(
+        {
+          valid: true,
+          code: "VALID",
+          tier: null,
+          accountId: null,
+          planeAccountId: credential.accountId,
+          plane: true,
+        },
+        200,
+        { "cache-control": "no-store" },
+      );
+  }
+  const unavailable = () =>
+    writeJson({ valid: false, code: "UNAVAILABLE" }, 503, {
+      "cache-control": "no-store",
+    });
+  if (!isUnkeyRootKey(env.UNKEY_ROOT_KEY) || !env.UNKEY_API_ID) {
+    if (planeFailed) return unavailable();
     return writeJson(
-      credential
-        ? {
-            valid: true,
-            code: "VALID",
-            tier: null,
-            accountId: null,
-            planeAccountId: credential.accountId,
-            plane: true,
-          }
-        : { valid: false, code: "NOT_FOUND" },
-      200,
-      { "cache-control": "no-store" },
+      plane
+        ? { valid: false, code: "NOT_FOUND" }
+        : { valid: false, code: "UNCONFIGURED" },
     );
   }
   const result = await verifyUnkeyKey(env, rawKey);
-  if (!result.ok) {
-    // Unkey itself unreachable/misconfigured -- fail closed as not found,
-    // same posture the old Postgres-lookup-failure path used (a validation
-    // call must never 500 the caller's RPC request).
-    return writeJson({ valid: false, code: "NOT_FOUND" });
-  }
-  if (!result.valid)
+  // Unkey unreachable or answering malformed: no verdict, so none is given.
+  if (!result.ok) return unavailable();
+  if (!result.valid) {
+    // A key the plane could not check may still be the plane's.
+    if (planeFailed && result.code === "NOT_FOUND") return unavailable();
     return writeJson({
       valid: false,
       code: result.code,
       tier: result.tier,
       accountId: result.accountId,
     });
+  }
   if (!isUnkeyKeyId(result.keyId))
     return writeJson({ valid: false, code: "NOT_FOUND" });
   const keyId = result.keyId;
+  // The application's own database holds no Unkey ledger, and the account an
+  // Unkey key names (its externalId) is an id of the retired Worker
+  // database, not of this one: attributing it here would hand the key holder
+  // another account's usage, quota and stored credentials. A pre-cutover key
+  // therefore verifies as a key of no account -- the keyed tier, bucketed by
+  // its caller -- and is never cached as a positive.
+  if (selectedAccountStateStore(env))
+    return writeJson(
+      {
+        valid: true,
+        code: result.code,
+        tier: null,
+        accountId: null,
+        keyId,
+        managed: false,
+      },
+      200,
+      { "cache-control": "no-store" },
+    );
   return withAccountKeysSql(env, ctx, async (sql) => {
     // The guard follows provider verification so an earlier in-flight lookup
     // cannot restore access after revocation intent commits.
@@ -6470,6 +6519,23 @@ async function handleAccountTierPromote(
   if (!ss58 || !tier) {
     return writeJson({ error: "provide ss58 and tier" }, 400);
   }
+  // On the native store a key carries its account's tier, read live at every
+  // verification, so moving the account moves every key with it at once.
+  if (selectedAccountStateStore(env))
+    return withAccountsSql(env, ctx, async (sql) => {
+      const [account] = await sql<{ id: RpcAccounts["id"] }>`
+        UPDATE rpc_accounts SET tier = ${tier} WHERE ss58 = ${ss58} RETURNING id`;
+      if (!account) return writeJson({ error: "no such account" }, 404);
+      const [live] = await sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM account_api_keys
+        WHERE account_id = ${account.id} AND revoked_at IS NULL`;
+      return writeJson({
+        ss58,
+        tier,
+        keys_updated: Number(live?.n ?? 0),
+        keys_failed: 0,
+      });
+    });
   return withAccountKeysSql(env, ctx, async (sql) => {
     const [account] = await sql<{ id: RpcAccounts["id"] }>`
       UPDATE rpc_accounts SET tier = ${tier} WHERE ss58 = ${ss58} RETURNING id`;
@@ -7015,27 +7081,8 @@ async function handlePlaneKeysRoute(
   try {
     if (!keyId) {
       if (request.method === "POST") {
-        if (env.ACCOUNT_KEYS_MINT_RATE_LIMITER?.limit) {
-          const { success } = await env.ACCOUNT_KEYS_MINT_RATE_LIMITER.limit({
-            key: `account-keys-mint:${session.accountId}`,
-          });
-          if (!success)
-            return writeJson(
-              {
-                error:
-                  "too many key-creation requests for this account; slow down",
-              },
-              429,
-              {
-                "retry-after": String(
-                  ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds,
-                ),
-                "x-ratelimit-limit": String(ACCOUNT_KEYS_MINT_RATE_LIMIT.limit),
-                "x-ratelimit-policy": `${ACCOUNT_KEYS_MINT_RATE_LIMIT.limit};w=${ACCOUNT_KEYS_MINT_RATE_LIMIT.windowSeconds}`,
-                "x-ratelimit-remaining": "0",
-              },
-            );
-        }
+        const limited = await accountKeysMintLimited(env, session.accountId);
+        if (limited) return limited;
         const minted = await plane.createApiKey(token);
         // Returned once, at creation: the plane keeps only the key's digest.
         return writeJson(
@@ -7052,16 +7099,9 @@ async function handlePlaneKeysRoute(
       // GET: the router sends no other verb without a key id.
       const keys = await plane.listApiKeys(token);
       return writeJson({
-        keys: keys.map((key) => ({
-          key_id: key.keyId,
-          tier: PLANE_KEY_TIER,
-          created_at: key.createdAt,
-          expires_at: key.expiresAt,
-          revoked_at: key.revokedAt,
-          revocation_requested_at: null,
-          last_used_at: null,
-          revocation_state: key.revokedAt != null ? "revoked" : "active",
-        })),
+        keys: keys.map((key) =>
+          listedKey({ ...key, tier: PLANE_KEY_TIER, lastUsedAt: null }),
+        ),
       });
     }
     // DELETE: the one verb the router sends with a key id.
@@ -7075,6 +7115,133 @@ async function handlePlaneKeysRoute(
   }
 }
 
+// --- API keys in the application's own database (ADR 0029 phase 6) ---------
+//
+// Where the native account store is bound (the fleet), every key is minted,
+// listed and revoked in its own table (src/account-api-keys-pg.ts) and owned
+// by the session's wallet account, so its requests draw on that account's
+// tier, usage, quota and block. The plane's keys, minted before this store,
+// stay listed and revocable through the plane while one is bound; nothing
+// mints there any more.
+
+/** One key as the list reports it, whichever store holds it. */
+function listedKey(
+  key: Pick<AccountApiKey, "keyId" | "createdAt" | "revokedAt"> & {
+    tier: string;
+    expiresAt: number | null;
+    lastUsedAt: number | null;
+  },
+) {
+  return {
+    key_id: key.keyId,
+    tier: key.tier,
+    created_at: key.createdAt,
+    expires_at: key.expiresAt,
+    revoked_at: key.revokedAt,
+    revocation_requested_at: null,
+    last_used_at: key.lastUsedAt,
+    revocation_state: key.revokedAt != null ? "revoked" : "active",
+  };
+}
+
+function storeKeysUnavailable(): Response {
+  return writeJson({ error: "the key store is unavailable; try again" }, 503);
+}
+
+/** The key routes on the store: POST and GET with no key id, DELETE with
+ * one, exactly the shapes handleAccountKeysRoute sends. */
+async function handleStoreKeysRoute(
+  request: Request,
+  env: DataApiEnv,
+  store: AccountApiKeyStore,
+  plane: IdentityPlane | null,
+  keyId: string | undefined,
+) {
+  const {
+    session,
+    token,
+    error: sessionError,
+  } = await requireAccountSession(request, env);
+  if (sessionError) return sessionError;
+  if (!keyId && request.method === "POST") {
+    const limited = await accountKeysMintLimited(env, session.accountId);
+    if (limited) return limited;
+    let minted: Awaited<ReturnType<AccountApiKeyStore["mint"]>>;
+    try {
+      minted = await store.mint(session.accountId);
+    } catch {
+      return storeKeysUnavailable();
+    }
+    if (!minted.ok)
+      return minted.reason === "limit"
+        ? writeJson(
+            {
+              error:
+                "this account already holds the maximum of active keys; revoke one first",
+            },
+            409,
+          )
+        : writeJson({ error: "no such account" }, 404);
+    // Returned once, at creation: the store keeps only the secret's digest.
+    return writeJson(
+      {
+        key: minted.key,
+        key_id: minted.keyId,
+        tier: minted.tier,
+        created_at: minted.createdAt,
+        expires_at: null,
+      },
+      201,
+    );
+  }
+  if (!keyId) {
+    // GET: the account's keys in the store, then any the plane still holds.
+    // A plane that cannot answer fails the list rather than hiding its keys.
+    let keys: AccountApiKey[];
+    try {
+      keys = await store.list(session.accountId);
+    } catch {
+      return storeKeysUnavailable();
+    }
+    let planeKeys: Awaited<ReturnType<IdentityPlane["listApiKeys"]>> = [];
+    if (plane)
+      try {
+        planeKeys = await plane.listApiKeys(token);
+      } catch (error) {
+        return planeKeysFailure(error);
+      }
+    return writeJson({
+      keys: [
+        ...keys.map((key) => listedKey({ ...key, expiresAt: null })),
+        ...planeKeys.map((key) =>
+          listedKey({ ...key, tier: PLANE_KEY_TIER, lastUsedAt: null }),
+        ),
+      ],
+    });
+  }
+  // DELETE: the key's id says which store holds it.
+  if (isAccountApiKeyId(keyId)) {
+    let revoked: boolean;
+    try {
+      revoked = await store.revoke(session.accountId, keyId);
+    } catch {
+      return storeKeysUnavailable();
+    }
+    return revoked
+      ? writeJson({ key_id: keyId, revoked: true })
+      : writeJson({ error: "no such key" }, 404);
+  }
+  if (plane && isPlaneKeyId(keyId))
+    try {
+      return (await plane.revokeApiKey(token, keyId))
+        ? writeJson({ key_id: keyId, revoked: true })
+        : writeJson({ error: "no such key" }, 404);
+    } catch (error) {
+      return planeKeysFailure(error);
+    }
+  return writeJson({ error: "malformed key id" }, 400);
+}
+
 async function handleAccountKeysRoute(
   request: Request,
   env: DataApiEnv,
@@ -7084,15 +7251,16 @@ async function handleAccountKeysRoute(
   const segments = url.pathname.split("/").filter(Boolean);
   // ["api", "v1", "keys", <key_id?>, <"usage"?>]
   const keyId = segments[3];
-  const plane = selectedIdentityPlane(env);
-  if (
-    plane &&
+  const managing =
     keyId !== "usage" &&
     keyId !== "status" &&
     ((!keyId && (request.method === "POST" || request.method === "GET")) ||
-      (keyId && request.method === "DELETE"))
-  ) {
-    return handlePlaneKeysRoute(request, env, plane, keyId);
+      (keyId && request.method === "DELETE"));
+  if (managing) {
+    const store = selectedAccountStateStore(env)?.keys;
+    const plane = selectedIdentityPlane(env);
+    if (store) return handleStoreKeysRoute(request, env, store, plane, keyId);
+    if (plane) return handlePlaneKeysRoute(request, env, plane, keyId);
   }
   if (!keyId && request.method === "POST") {
     return handleAccountKeyCreate(request, env, ctx);

@@ -220,7 +220,7 @@ export function buildOAuthProviderOptions(
  *
  * The no-token case was the original fix (#7151 silently 401'd every anonymous
  * MCP client until it was added). The `mg_` case is #8643: the same bug, one
- * scheme over. Our Unkey API keys are sent as `Authorization: Bearer mg_...`,
+ * scheme over. Our API keys are sent as `Authorization: Bearer mg_...`,
  * which is a Bearer token OAuthProvider did not issue, so the old
  * "any Bearer at all" test handed them to the library and the library 401'd
  * them. The visible consequence was that MCP_TIERED_RATE_LIMIT.keyed
@@ -231,12 +231,11 @@ export function buildOAuthProviderOptions(
  * minted (#8640).
  *
  * `mg_` is matched as a prefix only, deliberately: this decides ROUTING, not
- * authentication. A forged `mg_` string reaches the plain handler and is then
- * rejected by the real validator (src/api-key-validation.ts, Unkey-backed) --
- * exactly as an anonymous request would be, and with the anonymous rate-limit
- * ceiling still applied, which is what workers/tiered-rate-limit.ts already
- * documents as intended ("a bad key is not itself abuse"). Nothing here grants
- * access; it only chooses which code gets to say no.
+ * authentication. A forged `mg_` string reaches the plain handler, whose router
+ * verifies every presented key before it dispatches (workers/api.ts) and
+ * refuses one that does not verify with a 401 naming the reason
+ * (src/api-key-validation.ts). Nothing here grants access; it only chooses
+ * which code gets to say no.
  *
  * Everything else -- /authorize, /oauth/token, /oauth/register, OAuthProvider's
  * discovery endpoints, and /mcp with a genuine OAuth Bearer -- still needs the
