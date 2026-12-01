@@ -178,9 +178,10 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "chain_event_rows",
     "extrinsic_rows",
   ]),
-  // Decoded on-chain state over time (ADR 0029 phases 2 and 3, migrations
-  // 0060, 0061, 0070 and 0073): validity ranges and per-epoch rows the producer's
-  // state lanes write and the routes read.
+  // Decoded on-chain state over time (ADR 0029 phases 2 to 4, migrations
+  // 0060, 0061, 0070, 0073 and 0074): validity ranges and per-epoch rows
+  // the producer's state lanes and the gamma capture write and the routes
+  // read.
   state: Object.freeze([
     "axons",
     "balance_days",
@@ -195,6 +196,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "decaying_locks",
     "delegate_takes",
     "epoch_weight_commits",
+    "gamma_deposits",
+    "gamma_network",
+    "gamma_spent",
     "hotkey_alpha_epochs",
     "hotkey_locks",
     "hotkey_owners",
@@ -213,12 +217,23 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_hyperparams",
     "subnet_identities",
     "subnet_lifecycle_states",
+    "subnet_services",
     "subnet_value_epochs",
     "subnet_values_current",
     "subnets",
     "walks",
     "weight_commits",
     "weights",
+  ]),
+  // Markets and economics (ADR 0029 phase 4, migration 0074): pool samples,
+  // candles, the TAO/USD index and the chain's own oracle, filled from the
+  // chain by the gamma capture, the index tick and the market build.
+  market: Object.freeze([
+    "candles",
+    "coverage",
+    "pool_samples",
+    "tao_usd",
+    "tao_usd_feeds",
   ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
@@ -298,6 +313,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
   search: Object.freeze([]),
   chain: Object.freeze([]),
   state: Object.freeze([]),
+  market: Object.freeze([]),
 });
 
 /** Relations with exactly ONE writing composition (infra#882 condition 1):
@@ -330,6 +346,7 @@ export function nativeSourceDefinitions(
     "retained",
     "search",
     "state",
+    "market",
   ];
   if (
     !owners ||

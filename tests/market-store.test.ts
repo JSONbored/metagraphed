@@ -1,0 +1,938 @@
+// Migration 0074's stores against a real PostgreSQL (PGlite): the market
+// build's candles and oracle feeds made from chain-core rows, the pool sample
+// and TAO/USD writes, the reads the routes serve, and gamma's validity ranges.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+
+import { acceptedAfter, createPgMarketStore } from "../src/pg-market.ts";
+import { createPgGammaStateStore } from "../src/pg-gamma-state.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+
+const migration = (name: string) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  );
+
+/** A NativeSource over PGlite, its search_path pinned to one schema. */
+function source(db: PGlite, schema: string) {
+  const scoped = async <T>(
+    run: (q: (text: string, values?: unknown[]) => Promise<T[]>) => Promise<T>,
+  ) =>
+    db.transaction(async (tx) => {
+      await tx.query(`SET LOCAL search_path TO pg_catalog, ${schema}, pg_temp`);
+      return run(
+        async (text, values = []) =>
+          (await tx.query<T>(toPositionalPlaceholders(text), values)).rows,
+      );
+    });
+  return {
+    transaction: <R>(
+      callback: (tx: {
+        query<T = Record<string, unknown>>(
+          text: string,
+          values?: unknown[],
+        ): Promise<T[]>;
+      }) => Promise<R>,
+    ) =>
+      db.transaction(async (tx) => {
+        await tx.query(
+          `SET LOCAL search_path TO pg_catalog, ${schema}, pg_temp`,
+        );
+        return callback({
+          query: async <T>(text: string, values: unknown[] = []) =>
+            (await tx.query<T>(toPositionalPlaceholders(text), values)).rows,
+        });
+      }),
+    read: {
+      query: <T = Record<string, unknown>>(text: string, values?: unknown[]) =>
+        scoped<T[]>(async (q) => (await q(text, values)) as unknown as T[]),
+    },
+  };
+}
+
+const HOUR = 3_600_000;
+/** 2026-11-30 00:00Z, an hour boundary. */
+const T0 = Date.UTC(2026, 10, 30);
+const FIRST = 9_600_000;
+
+let db: PGlite;
+
+async function chainCore(blocks: number) {
+  await db.exec(migration("0057_chain_core.sql"));
+  await db.query("SELECT chain.ensure_partitions('finney', $1, $2)", [
+    FIRST,
+    FIRST + blocks,
+  ]);
+  await db.query(
+    `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, produced_at,
+       extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+     SELECT 'finney', b, sha256(b::text::bytea), 497,
+       to_timestamp(($1::bigint + (b - $2) * 12000) / 1000.0), 0, 0, 0, 0, now()
+     FROM generate_series($2::bigint, $2::bigint + $3 - 1) b`,
+    [T0, FIRST, blocks],
+  );
+  await db.exec(`
+    INSERT INTO chain.event_kinds (pallet, name) VALUES
+      ('SubtensorModule', 'StakeAdded'), ('SubtensorModule', 'StakeRemoved'),
+      ('SubtensorModule', 'TaoUsdPriceFed'), ('Balances', 'Transfer');
+    INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
+      VALUES (decode(repeat('11', 32), 'hex'),
+        '5CMEDd4bQAUXKuBXmWMuMLXEq7Z7NTyEoFGYdPAPEwm8MgRg', 'finney', 0);`);
+}
+
+async function coverChain(family: string, from: number, through: number) {
+  await db.query(
+    `INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+     VALUES ('finney', $1, $2, $3) ON CONFLICT (network_id, family) DO UPDATE
+     SET complete_from = EXCLUDED.complete_from, complete_through = EXCLUDED.complete_through`,
+    [family, from, through],
+  );
+}
+
+/** One trade: a StakeAdded (buy) or StakeRemoved (sale) in `block`. */
+async function trade(
+  block: number,
+  index: number,
+  kind: "StakeAdded" | "StakeRemoved",
+  netuid: number,
+  tao: number,
+  alpha: number,
+) {
+  await db.query(
+    `INSERT INTO chain.account_events (network_id, block_number, event_index, kind, coldkey,
+       netuid, amount_rao, alpha_rao)
+     SELECT 'finney', $1, $2, kind, 1, $3, $4, $5 FROM chain.event_kinds
+     WHERE pallet = 'SubtensorModule' AND name = $6`,
+    [block, index, netuid, tao, alpha, kind],
+  );
+}
+
+async function feed(block: number, price: string) {
+  await db.query(
+    `INSERT INTO chain.events (network_id, block_number, event_index, kind, phase,
+       extrinsic_index, args)
+     SELECT 'finney', $1, 0, kind, 1, 0, jsonb_build_object('price', $2::numeric)
+     FROM chain.event_kinds WHERE name = 'TaoUsdPriceFed'`,
+    [block, price],
+  );
+}
+
+beforeEach(async () => {
+  db = new PGlite();
+  for (const file of [
+    "0060_subnet_emission_state.sql",
+    "0061_subnet_commitments.sql",
+    "0074_market.sql",
+  ])
+    await db.exec(migration(file));
+});
+
+describe("market.candles, built from the chain core's trades", () => {
+  test("whole hours only, newest first, then back to the core's first whole hour", async () => {
+    // Five and a half hours of blocks, 9,600,000 at 00:00Z: the core holds
+    // the account index from 9,600,150 (00:30Z) to 9,601,349 (04:29:48Z), so
+    // only 01:00, 02:00 and 03:00 are whole.
+    await chainCore(1650);
+    await coverChain("blocks", FIRST, FIRST + 1649);
+    await coverChain("account_events", FIRST + 150, FIRST + 1349);
+    // 01:00: a buy at 0.5, a sale at 0.4, a buy at 0.6 on subnet 7.
+    await trade(FIRST + 310, 1, "StakeAdded", 7, 50e9, 100e9);
+    await trade(FIRST + 400, 3, "StakeRemoved", 7, 20e9, 50e9);
+    await trade(FIRST + 590, 2, "StakeAdded", 7, 30e9, 50e9);
+    // 03:00: one buy at 0.8.
+    await trade(FIRST + 1000, 0, "StakeAdded", 7, 8e9, 10e9);
+    // In the uncovered 00:00 hour, and an alpha-less row, both ignored.
+    await trade(FIRST + 200, 0, "StakeAdded", 7, 1e9, 1e9);
+    await trade(FIRST + 320, 9, "StakeAdded", 7, 1e9, 0);
+
+    const market = createPgMarketStore(source(db, "market"));
+    const outcome = await market.buildCandles({ sliceHours: 2 });
+    // Slice 1: 02:00-04:00; slice 2: 01:00-02:00; then nothing is left.
+    assert.equal(outcome.built, 3);
+    assert.equal(outcome.reason, undefined);
+    assert.deepEqual(outcome.coverage, {
+      from: FIRST + 300,
+      through: FIRST + 1199,
+    });
+    const coverage = await market.coverage("candles");
+    assert.equal(coverage?.from_ms, T0 + HOUR);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+
+    const rows = (
+      await db.query<Record<string, string>>(
+        `SELECT netuid, extract(epoch FROM bucket)::bigint * 1000 AS bucket, open::text, high::text,
+           low::text, close::text, buy_tao::text, buy_alpha::text, sell_tao::text, sell_alpha::text,
+           buys, sells, first_block, last_block FROM market.candles ORDER BY bucket`,
+      )
+    ).rows;
+    assert.equal(rows.length, 2);
+    assert.deepEqual(
+      [rows[0].open, rows[0].high, rows[0].low, rows[0].close].map(Number),
+      [0.5, 0.6, 0.4, 0.6],
+    );
+    assert.equal(Number(rows[0].bucket), T0 + HOUR);
+    assert.deepEqual(
+      [
+        rows[0].buy_tao,
+        rows[0].buy_alpha,
+        rows[0].sell_tao,
+        rows[0].sell_alpha,
+      ],
+      ["80000000000", "150000000000", "20000000000", "50000000000"],
+    );
+    assert.deepEqual([rows[0].buys, rows[0].sells], [2, 1]);
+    assert.deepEqual(
+      [Number(rows[0].first_block), Number(rows[0].last_block)],
+      [FIRST + 310, FIRST + 590],
+    );
+    assert.equal(Number(rows[1].open), 0.8);
+
+    // A re-run changes nothing; a new whole hour extends the run forward.
+    assert.equal((await market.buildCandles()).built, 0);
+    await coverChain("account_events", FIRST + 150, FIRST + 1550);
+    await trade(FIRST + 1250, 0, "StakeRemoved", 7, 9e9, 10e9);
+    const forward = await market.buildCandles();
+    assert.equal(forward.built, 1);
+    assert.equal((await market.coverage("candles"))?.until_ms, T0 + 5 * HOUR);
+
+    // The reads: hourly, and rolled up to 4 h buckets.
+    const hourly = await market.candles(7, {
+      bucketMs: HOUR,
+      sinceMs: T0,
+    });
+    assert.deepEqual(
+      hourly.map((c) => c.bucket_start),
+      [T0 + 4 * HOUR, T0 + 3 * HOUR, T0 + HOUR],
+    );
+    const fourHourly = await market.candles(7, {
+      bucketMs: 4 * HOUR,
+      sinceMs: T0,
+    });
+    assert.deepEqual(
+      fourHourly.map((c) => [
+        c.bucket_start,
+        Number(c.open),
+        Number(c.high),
+        Number(c.low),
+        Number(c.close),
+        c.volume_tao,
+        c.event_count,
+      ]),
+      [
+        [T0 + 4 * HOUR, 0.9, 0.9, 0.9, 0.9, "9000000000", 1],
+        [T0, 0.5, 0.8, 0.4, 0.8, "108000000000", 4],
+      ],
+    );
+    // The flow is the candles' buy and sell legs over whole hours.
+    assert.deepEqual(
+      await market.flow(7, { sinceMs: T0, untilMs: T0 + 5 * HOUR }),
+      {
+        staked: "88000000000",
+        unstaked: "29000000000",
+        stake_events: 3,
+        unstake_events: 2,
+      },
+    );
+    assert.deepEqual(
+      await market.flow(8, { sinceMs: T0, untilMs: T0 + 5 * HOUR }),
+      { staked: "0", unstaked: "0", stake_events: 0, unstake_events: 0 },
+    );
+    await assert.rejects(
+      market.candles(7, { bucketMs: 1_800_000, sinceMs: T0 }),
+      /interval/,
+    );
+  });
+
+  test("no chain coverage is a reason, never a guess", async () => {
+    await chainCore(10);
+    const market = createPgMarketStore(source(db, "market"));
+    const outcome = await market.buildCandles();
+    assert.equal(outcome.reason, "no_chain_coverage");
+    assert.equal(outcome.coverage, null);
+    assert.equal(await market.coverage("candles"), null);
+  });
+});
+
+describe("market.tao_usd_feeds, from the oracle's events", () => {
+  test("the accepted price folds forward from the chain's own anchor", () => {
+    // The feed fell: the accepted price falls with it.
+    assert.equal(
+      acceptedAfter({ fedAt: 100, feed: 200n, accepted: 190n }, 110, 150n),
+      150n,
+    );
+    // The feed rose: the accepted price climbs 66 ppm of itself a block
+    // (rounded up), never past the previous feed.
+    const accepted = 187_000_000_000n;
+    const step = (accepted * 66_000n + 999_999_999n) / 1_000_000_000n;
+    assert.equal(
+      acceptedAfter(
+        { fedAt: 100, feed: 200_000_000_000n, accepted },
+        103,
+        210_000_000_000n,
+      ),
+      accepted + 3n * step,
+    );
+    assert.equal(
+      acceptedAfter(
+        { fedAt: 100, feed: 187_500_000_000n, accepted },
+        1_000,
+        210_000_000_000n,
+      ),
+      187_500_000_000n,
+    );
+  });
+
+  test("feeds from the events, accepted from the newest anchor below", async () => {
+    await chainCore(400);
+    await coverChain("events", FIRST, FIRST + 399);
+    await feed(FIRST + 10, "186000000000");
+    await feed(FIRST + 40, "187000000000");
+    await feed(FIRST + 70, "185000000000");
+    const market = createPgMarketStore(source(db, "market"));
+    // The capture's storage read anchors the second feed.
+    assert.deepEqual(
+      await market.anchorTaoUsdFeed({
+        fedAt: FIRST + 40,
+        feed: "187000000000",
+        accepted: "186500000000",
+      }),
+      { disagreed: false },
+    );
+    const outcome = await market.buildTaoUsdFeeds({ sliceBlocks: 200 });
+    assert.equal(outcome.reason, undefined);
+    assert.deepEqual(outcome.coverage, { from: FIRST, through: FIRST + 399 });
+    const rows = (
+      await db.query<{ fed_at: number; feed: string; accepted: string | null }>(
+        "SELECT fed_at, feed::text, accepted::text FROM market.tao_usd_feeds ORDER BY fed_at",
+      )
+    ).rows;
+    assert.deepEqual(
+      rows.map((r) => [Number(r.fed_at), r.feed, r.accepted]),
+      [
+        // Before the anchor, nothing names the accepted price.
+        [FIRST + 10, "186000000000", null],
+        [FIRST + 40, "187000000000", "186500000000"],
+        // The feed fell below what the anchor had risen to.
+        [FIRST + 70, "185000000000", "185000000000"],
+      ],
+    );
+    // An anchor the fold disagrees with is surfaced, and storage wins.
+    assert.deepEqual(
+      await market.anchorTaoUsdFeed({
+        fedAt: FIRST + 70,
+        feed: "185000000000",
+        accepted: "184000000000",
+      }),
+      { disagreed: true },
+    );
+  });
+});
+
+describe("an archive anchors the first feed the core holds", () => {
+  test("no price before it makes it the first; a state before it folds; a failed read waits", async () => {
+    await chainCore(400);
+    await coverChain("events", FIRST, FIRST + 399);
+    await feed(FIRST + 10, "186000000000");
+    await feed(FIRST + 40, "187000000000");
+    const market = createPgMarketStore(source(db, "market"));
+    const asked: number[] = [];
+    // A read that fails leaves every feed unanchored, for the next run.
+    await market.buildTaoUsdFeeds({
+      anchorBefore: async (block) => {
+        asked.push(block);
+        return null;
+      },
+    });
+    const accepted = async () =>
+      (
+        await db.query<{ accepted: string | null }>(
+          "SELECT accepted::text FROM market.tao_usd_feeds ORDER BY fed_at",
+        )
+      ).rows.map((r) => r.accepted);
+    assert.deepEqual(await accepted(), [null, null]);
+    // Asked once a run, for the earliest unanchored feed.
+    assert.deepEqual(asked, [FIRST + 10]);
+    // No price fed before it: it is the first, accepted as it is.
+    await market.buildTaoUsdFeeds({ anchorBefore: async () => "none" });
+    assert.deepEqual(await accepted(), ["186000000000", "186000000000"]);
+  });
+
+  test("a state read before the feed anchors the fold", async () => {
+    await chainCore(400);
+    await coverChain("events", FIRST, FIRST + 399);
+    await feed(FIRST + 10, "200000000000");
+    const market = createPgMarketStore(source(db, "market"));
+    await market.buildTaoUsdFeeds({
+      anchorBefore: async () => ({
+        fedAt: FIRST,
+        feed: "190000000000",
+        accepted: "180000000000",
+      }),
+    });
+    const [row] = (
+      await db.query<{ accepted: string }>(
+        "SELECT accepted::text FROM market.tao_usd_feeds",
+      )
+    ).rows;
+    assert.equal(
+      row.accepted,
+      acceptedAfter(
+        { fedAt: FIRST, feed: 190_000_000_000n, accepted: 180_000_000_000n },
+        FIRST + 10,
+        200_000_000_000n,
+      ).toString(),
+    );
+  });
+});
+
+describe("the capture's writes", () => {
+  test("pool samples and the TAO/USD index are idempotent", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const sample = {
+      netuid: 19,
+      tao_in: "5000500000000",
+      alpha_in: "655000000000000",
+      alpha_out: "1000",
+      price: "7631921",
+      moving_price: "0.50000000023283064365386962890625",
+      balancer_tao: "0",
+      balancer_alpha: "0",
+      fee_rate: 33,
+      alpha_issuance: "1",
+      alpha_burned: "0",
+      alpha_recycled: "0",
+      gamma_enabled: true,
+      gamma_price: "340282366920938463463374607431768211455",
+      gamma_pending: "0",
+      gamma_unconverted: null,
+      gamma_whitelisted: false,
+    };
+    const T = 1_796_000_000_000;
+    assert.equal(await market.writePoolSamples(9_626_000, T, [sample]), 1);
+    assert.equal(await market.writePoolSamples(9_626_000, T, [sample]), 0);
+    const [held] = (
+      await db.query<Record<string, string>>(
+        "SELECT moving_price::text, gamma_price::text FROM market.pool_samples",
+      )
+    ).rows;
+    assert.equal(held.moving_price, sample.moving_price);
+    assert.equal(held.gamma_price, sample.gamma_price);
+
+    const row = {
+      block_number: 23_000_000,
+      observed_at: 1_796_000_000_000,
+      usd_per_tao: 186.766,
+      price_basis: "wrapped_onchain_median" as const,
+      eth_usd: 3_100.5,
+      pool_count: 3,
+      pools: [],
+    };
+    assert.equal(await market.writeTaoUsd(row), true);
+    assert.equal(await market.writeTaoUsd(row), false);
+    await assert.rejects(
+      market.writeTaoUsd({
+        ...row,
+        block_number: 23_000_001,
+        usd_per_tao: null,
+      }),
+    );
+  });
+});
+
+describe("gamma state as validity ranges", () => {
+  const key = (byte: string) =>
+    encodeAccountId32(new Uint8Array(32).fill(parseInt(byte, 16)))!;
+  const HOT = key("22");
+  const COLD = key("44");
+  const SERVICE = key("55");
+
+  test("a change closes and opens; a vanished key closes; a stale block changes nothing", async () => {
+    const gamma = createPgGammaStateStore(source(db, "state"));
+    const first = {
+      block: 100,
+      observedAtMs: 1_796_000_000_000,
+      network: { enabled: true, oracle: SERVICE },
+      deposits: [
+        {
+          netuid: 3,
+          hotkey: HOT,
+          coldkey: COLD,
+          balance: "10",
+          dailyCap: null,
+        },
+      ],
+      spent: [
+        {
+          netuid: 3,
+          service: SERVICE,
+          hotkey: HOT,
+          amount: "18446744073709551615",
+        },
+      ],
+      services: [
+        {
+          netuid: 3,
+          hotkey: SERVICE,
+          url: "https://example.org/services.json",
+        },
+      ],
+    };
+    assert.deepEqual(await gamma.write(first), {
+      written: 4,
+      opened: 4,
+      closed: 0,
+    });
+    // The same state again at a later block: no row changes.
+    assert.deepEqual(await gamma.write({ ...first, block: 101 }), {
+      written: 4,
+      opened: 0,
+      closed: 0,
+    });
+    // A balance moved, the service went, and the spends did not read whole.
+    assert.deepEqual(
+      await gamma.write({
+        ...first,
+        block: 102,
+        deposits: [{ ...first.deposits[0], balance: "7", dailyCap: "5" }],
+        spent: null,
+        services: [],
+      }),
+      { written: 3, opened: 1, closed: 2 },
+    );
+    // A block a family has already passed is skipped.
+    assert.equal((await gamma.write({ ...first, block: 101 })).written, 0);
+
+    const current = async (sql: string) => (await db.query(sql)).rows;
+    assert.deepEqual(
+      await current(
+        "SELECT netuid, encode(hotkey, 'hex') AS hotkey, encode(coldkey, 'hex') AS coldkey, " +
+          "balance::text AS balance, daily_cap::text AS daily_cap FROM state.gamma_deposits " +
+          "WHERE valid_to IS NULL",
+      ),
+      [
+        {
+          netuid: 3,
+          hotkey: "22".repeat(32),
+          coldkey: "44".repeat(32),
+          balance: "7",
+          daily_cap: "5",
+        },
+      ],
+    );
+    assert.deepEqual(
+      await current(
+        "SELECT count(*)::int AS n FROM state.subnet_services WHERE valid_to IS NULL",
+      ),
+      [{ n: 0 }],
+    );
+    assert.deepEqual(
+      await current(
+        "SELECT amount::text AS amount FROM state.gamma_spent WHERE valid_to IS NULL",
+      ),
+      [{ amount: "18446744073709551615" }],
+    );
+    assert.deepEqual(
+      await current(
+        "SELECT enabled, encode(oracle, 'hex') AS oracle, valid_from::int AS valid_from " +
+          "FROM state.gamma_network WHERE valid_to IS NULL",
+      ),
+      [{ enabled: true, oracle: "55".repeat(32), valid_from: 100 }],
+    );
+    assert.deepEqual(
+      await current(
+        "SELECT family, block_number::int AS block FROM state.observations ORDER BY family",
+      ),
+      [
+        { family: "gamma_deposits", block: 102 },
+        { family: "gamma_network", block: 102 },
+        { family: "gamma_spent", block: 101 },
+        { family: "subnet_services", block: 102 },
+      ],
+    );
+    const history = (
+      await db.query<{
+        balance: string;
+        valid_from: number;
+        valid_to: number | null;
+      }>(
+        "SELECT balance::text, valid_from, valid_to FROM state.gamma_deposits ORDER BY valid_from",
+      )
+    ).rows;
+    assert.deepEqual(
+      history.map((r) => [
+        r.balance,
+        Number(r.valid_from),
+        r.valid_to && Number(r.valid_to),
+      ]),
+      [
+        ["10", 100, 102],
+        ["7", 102, null],
+      ],
+    );
+    // An account that is no SS58 address refuses the whole capture.
+    await assert.rejects(
+      gamma.write({
+        ...first,
+        block: 103,
+        deposits: [{ ...first.deposits[0], coldkey: "not an address" }],
+      }),
+      /SS58/,
+    );
+    // An oracle unset writes the network's switch without an account.
+    await gamma.write({
+      ...first,
+      block: 104,
+      network: { enabled: false, oracle: null },
+      services: null,
+    });
+    assert.deepEqual(
+      await current(
+        "SELECT enabled, oracle FROM state.gamma_network WHERE valid_to IS NULL",
+      ),
+      [{ enabled: false, oracle: null }],
+    );
+  });
+});
+
+describe("the store contracts answered from the typed tables", () => {
+  const legacyRows = (rows: Record<string, unknown>[]) => async () => rows;
+  const legacy = {
+    gamma: {
+      latest: legacyRows([{ price: "legacy" }]),
+      history: legacyRows([{ price: "a" }, { price: "b" }]),
+      chain: legacyRows([{ netuid: 1, price: "legacy" }]),
+      enabled: legacyRows([{ enabled: false, captured_at: "1" }]),
+    },
+    deposits: { rows: legacyRows([{ hotkey: "legacy" }]) },
+    services: {
+      rows: legacyRows([{ hotkey: "legacy" }]),
+      observedAt: async () => "1",
+    },
+    swap: { latest: legacyRows([{ tao_reservoir: "legacy" }]) },
+    alphaAssets: { latest: legacyRows([{ total_issuance: "legacy" }]) },
+    oracle: {
+      rows: legacyRows([{ block_number: "1" }, { block_number: "2" }]),
+    },
+  };
+
+  test("each read is the app table's until the typed family holds it", async () => {
+    await chainCore(10);
+    const { createTypedEconomicsStores } =
+      await import("../src/typed-economics-stores.ts");
+    const stores = createTypedEconomicsStores(source(db, "market"), legacy);
+    // Nothing typed yet: every read is the app table's.
+    assert.deepEqual(await stores.gamma.latest(19), [{ price: "legacy" }]);
+    assert.equal((await stores.gamma.history(19)).length, 2);
+    assert.deepEqual(await stores.deposits.rows(), [{ hotkey: "legacy" }]);
+    assert.deepEqual(await stores.services.rows(3), [{ hotkey: "legacy" }]);
+    assert.equal(await stores.services.observedAt?.(), "1");
+    assert.deepEqual(await stores.swap.latest(19), [
+      { tao_reservoir: "legacy" },
+    ]);
+    assert.deepEqual(await stores.alphaAssets.latest(19), [
+      { total_issuance: "legacy" },
+    ]);
+    assert.deepEqual(await stores.gamma.chain(), [
+      { netuid: 1, price: "legacy" },
+    ]);
+    assert.deepEqual(await stores.gamma.enabled(), [
+      { enabled: false, captured_at: "1" },
+    ]);
+    assert.equal((await stores.oracle.rows()).length, 2);
+
+    // One capture's worth of typed rows.
+    const T = 1_796_000_000_000;
+    const market = createPgMarketStore(source(db, "market"));
+    const gamma = createPgGammaStateStore(source(db, "state"));
+    const sample = (netuid: number) => ({
+      netuid,
+      tao_in: "1",
+      alpha_in: "2",
+      alpha_out: "3",
+      price: "7631921",
+      moving_price: "0.0076",
+      balancer_tao: "0",
+      balancer_alpha: "0",
+      fee_rate: 33,
+      alpha_issuance: "100",
+      alpha_burned: "10",
+      alpha_recycled: "1",
+      gamma_enabled: true,
+      gamma_price: "140776440917511988",
+      gamma_pending: "0",
+      gamma_unconverted: "5",
+      gamma_whitelisted: true,
+    });
+    await market.writePoolSamples(FIRST + 5, T, [sample(3), sample(19)]);
+    const hot = encodeAccountId32(new Uint8Array(32).fill(0x22))!;
+    const cold = encodeAccountId32(new Uint8Array(32).fill(0x44))!;
+    await gamma.write({
+      block: FIRST + 5,
+      observedAtMs: T,
+      network: { enabled: true, oracle: hot },
+      deposits: [
+        { netuid: 3, hotkey: hot, coldkey: cold, balance: "9", dailyCap: null },
+      ],
+      spent: [],
+      services: [{ netuid: 3, hotkey: hot, url: "https://example.org/s.json" }],
+    });
+    // A deposit closed by a later capture stays listed, closed at its block.
+    await gamma.write({
+      block: FIRST + 6,
+      observedAtMs: T + 1,
+      network: { enabled: true, oracle: hot },
+      deposits: [],
+      spent: [],
+      services: [{ netuid: 3, hotkey: hot, url: "https://example.org/s.json" }],
+    });
+
+    assert.deepEqual(await stores.gamma.latest(19), [
+      {
+        enabled: true,
+        price: "140776440917511988",
+        emission: null,
+        pending_emission: "0",
+        unconverted_emission: "5",
+        whitelisted: true,
+        captured_at: String(T),
+      },
+    ]);
+    assert.deepEqual(
+      (await stores.gamma.chain()).map((row) => row.netuid),
+      [3, 19],
+    );
+    assert.deepEqual(await stores.gamma.enabled(), [
+      { enabled: true, captured_at: String(T + 1) },
+    ]);
+    // One typed point is shorter than the app table's two: still the app's.
+    assert.equal((await stores.gamma.history(19))[0].price, "a");
+    await market.writePoolSamples(FIRST + 7, T + 2, [sample(19)]);
+    assert.equal(
+      (await stores.gamma.history(19))[0].price,
+      "140776440917511988",
+    );
+    assert.deepEqual(await stores.deposits.rows(), [
+      {
+        coldkey: cold,
+        hotkey: hot,
+        netuid: 3,
+        balance: "9",
+        spender: null,
+        daily_cap: null,
+        closed_at: String(FIRST + 6),
+        captured_at: String(T + 1),
+      },
+    ]);
+    assert.deepEqual(await stores.services.rows(3), [
+      {
+        hotkey: hot,
+        service_url: "https://example.org/s.json",
+        set_at: null,
+        captured_at: String(T + 1),
+      },
+    ]);
+    assert.deepEqual(await stores.swap.latest(19), [
+      {
+        tao_reservoir: "0",
+        alpha_reservoir: "0",
+        fee_rate: 33,
+        captured_at: String(T + 2),
+      },
+    ]);
+    assert.deepEqual(await stores.alphaAssets.latest(3), [
+      {
+        total_issuance: "100",
+        burned: "10",
+        recycled: "1",
+        captured_at: String(T),
+      },
+    ]);
+
+    // The oracle: typed once its feeds are as many as the app table's.
+    await market.anchorTaoUsdFeed({
+      fedAt: FIRST + 2,
+      feed: "187000000000",
+      accepted: "186500000000",
+    });
+    assert.equal((await stores.oracle.rows()).length, 2);
+    await market.anchorTaoUsdFeed({
+      fedAt: FIRST + 4,
+      feed: "187500000000",
+      accepted: "187500000000",
+    });
+    const [newest] = await stores.oracle.rows();
+    assert.equal(newest.block_number, String(FIRST + 4));
+    assert.equal(newest.usd_per_tao, 187.5);
+    assert.equal(newest.price_raw, "187500000000");
+    assert.equal(newest.oracle, hot);
+    assert.equal(newest.observed_at, String(T0 + 4 * 12_000));
+  });
+});
+
+describe("the market build's edges", () => {
+  test("no whole hour: a core range inside one hour, or a first block with no time", async () => {
+    await chainCore(400);
+    await coverChain("blocks", FIRST, FIRST + 399);
+    // 00:00:00 to 00:59:48 is one partial hour.
+    await coverChain("account_events", FIRST, FIRST + 299);
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal((await market.buildCandles()).reason, "no_whole_hour");
+    // A first block the core holds no time for.
+    await coverChain("account_events", FIRST - 5, FIRST + 399);
+    assert.equal((await market.buildCandles()).reason, "no_whole_hour");
+  });
+
+  test("hours a stalled chain made no block in are covered, and the build moves on", async () => {
+    await chainCore(1);
+    // One block at 00:00 and the next at 04:30: three whole empty hours.
+    await db.query(
+      `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, produced_at,
+         extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+       VALUES ('finney', $1, sha256('stall'::bytea), 497, to_timestamp($2 / 1000.0), 0, 0, 0, 0, now())`,
+      [FIRST + 1, T0 + 4.5 * HOUR],
+    );
+    await coverChain("blocks", FIRST, FIRST + 1);
+    await coverChain("account_events", FIRST, FIRST + 1);
+    const market = createPgMarketStore(source(db, "market"));
+    const outcome = await market.buildCandles({ sliceHours: 1 });
+    assert.equal(outcome.built, 3);
+    assert.equal(outcome.rows, 0);
+    const coverage = await market.coverage("candles");
+    assert.equal(coverage?.from_ms, T0 + HOUR);
+    assert.equal(coverage?.until_ms, T0 + 4 * HOUR);
+  });
+
+  test("feeds: no event coverage is a reason; a grown range is built forward", async () => {
+    await chainCore(400);
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal((await market.buildTaoUsdFeeds()).reason, "no_chain_coverage");
+    await coverChain("events", FIRST, FIRST + 99);
+    await feed(FIRST + 150, "186000000000");
+    await market.buildTaoUsdFeeds();
+    assert.deepEqual(
+      (await market.coverage("tao_usd_feeds"))?.complete_through,
+      String(FIRST + 99),
+    );
+    await coverChain("events", FIRST, FIRST + 399);
+    const forward = await market.buildTaoUsdFeeds({ sliceBlocks: 100 });
+    assert.equal(forward.built, 300);
+    assert.equal(forward.rows, 1);
+  });
+
+  test("an accepted price never passes u64, an empty capture writes nothing, and bad inputs are refused", async () => {
+    const max = (1n << 64n) - 1n;
+    assert.equal(
+      acceptedAfter(
+        { fedAt: 0, feed: max, accepted: max - 1n },
+        1_000_000,
+        max,
+      ),
+      max,
+    );
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal(await market.writePoolSamples(1, 1, []), 0);
+    assert.equal(
+      await market.writeTaoUsd({
+        block_number: 1,
+        observed_at: 1_796_000_000_000,
+        usd_per_tao: 186.5,
+        price_basis: "wrapped_onchain_median",
+        eth_usd: null,
+        pool_count: 1,
+        pools: [],
+      }),
+      true,
+    );
+    await assert.rejects(
+      market.candles(-1, { bucketMs: HOUR, sinceMs: T0 }),
+      /subnet identity/,
+    );
+    await assert.rejects(
+      market.flow(70_000, { sinceMs: T0, untilMs: T0 + HOUR }),
+      /subnet identity/,
+    );
+  });
+});
+
+describe("the validity-range writer's own rules", () => {
+  test("a bigint value, and a column that is not a name refused before any SQL", async () => {
+    const { writeValidityRanges } = await import("../src/validity-ranges.ts");
+    await db.exec(
+      "CREATE TABLE state.example (netuid integer, valid_from bigint, valid_to bigint, " +
+        "amount bigint, PRIMARY KEY (netuid, valid_from))",
+    );
+    const family = {
+      family: "example",
+      table: "example",
+      keys: [{ name: "netuid", type: "integer" as const }],
+      values: [{ name: "amount", type: "bigint" as const }],
+    };
+    const src = source(db, "state");
+    assert.deepEqual(
+      await src.transaction((tx) =>
+        writeValidityRanges(tx, family, 5, [
+          { netuid: 1, amount: "9007199254740993" },
+        ]),
+      ),
+      { closed: 0, opened: 1 },
+    );
+    const [row] = (
+      await db.query<{ amount: string }>(
+        "SELECT amount::text FROM state.example",
+      )
+    ).rows;
+    assert.equal(row.amount, "9007199254740993");
+    await assert.rejects(
+      src.transaction((tx) =>
+        writeValidityRanges(
+          tx,
+          { ...family, table: "example; DROP TABLE x" },
+          6,
+          [],
+        ),
+      ),
+      /is not a name/,
+    );
+  });
+});
+
+describe("the typed stores' own edges", () => {
+  test("a subnet identity out of range is refused, services sort by hotkey, and no observation anywhere is null", async () => {
+    await chainCore(10);
+    const { createTypedEconomicsStores } =
+      await import("../src/typed-economics-stores.ts");
+    const none = async () => [];
+    const stores = createTypedEconomicsStores(source(db, "market"), {
+      gamma: { latest: none, history: none, chain: none, enabled: none },
+      deposits: { rows: none },
+      services: { rows: none },
+      swap: { latest: none },
+      alphaAssets: { latest: none },
+      oracle: { rows: none },
+    });
+    await assert.rejects(stores.gamma.latest(65_536), /subnet identity/);
+    assert.equal(await stores.services.observedAt?.(), null);
+    const gamma = createPgGammaStateStore(source(db, "state"));
+    const key = (byte: number) =>
+      encodeAccountId32(new Uint8Array(32).fill(byte))!;
+    await gamma.write({
+      block: 9,
+      observedAtMs: 1_796_000_000_000,
+      network: null,
+      deposits: null,
+      spent: null,
+      services: [0x99, 0x11, 0x55, 0x11].slice(0, 3).map((byte) => ({
+        netuid: 4,
+        hotkey: key(byte),
+        url: `https://example.org/${byte}`,
+      })),
+    });
+    const hotkeys = (await stores.services.rows(4)).map((row) => row.hotkey);
+    assert.deepEqual(hotkeys, [...hotkeys].sort());
+    assert.equal(hotkeys.length, 3);
+  });
+});

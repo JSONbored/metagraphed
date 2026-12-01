@@ -745,6 +745,11 @@ import {
   captureChainGamma,
   type ChainGammaDb,
 } from "../src/chain-gamma-capture.ts";
+import {
+  selectedGammaStateStore,
+  selectedMarketStore,
+} from "../src/market-store.ts";
+import { taoUsdArchiveAnchor } from "../src/market-capture.ts";
 import { captureSubnetEmission } from "../src/subnet-emission-capture.ts";
 import { selectedSubnetEmissionStore } from "../src/subnet-emission-store.ts";
 import {
@@ -3162,6 +3167,9 @@ export async function runChainGammaLane(
     store = producerStore(env, ctx, [...CHAIN_GAMMA_CAPTURE_TABLES]);
     const gamma = await captureChainGamma(env, {
       db: store.db as ChainGammaDb,
+      // The typed tables of migration 0074, beside the capture's own.
+      market: selectedMarketStore(env),
+      gammaState: selectedGammaStateStore(env),
     });
     ok = gamma.ok;
     // A capture that did not succeed always names its reason.
@@ -3178,6 +3186,60 @@ export async function runChainGammaLane(
     detail,
     checked_at: Date.now(),
   });
+}
+
+/**
+ * The market families built in the database from the chain core (migration
+ * 0074): each subnet's hourly candles from the account index's trades, and
+ * the TAO/USD oracle's feeds from its events. Each runs bounded slices for at
+ * most its budget, newest hours first and then back toward the core's first
+ * whole hour, with its own verdict; it never rejects, so a failure is this
+ * lane's alone.
+ */
+export async function runMarketBuildLane(env: Env): Promise<void> {
+  let market: ReturnType<typeof selectedMarketStore> = null;
+  let unavailable: string | null = null;
+  try {
+    market = selectedMarketStore(env);
+  } catch (error) {
+    unavailable = `store_unavailable: ${String(error)}`;
+  }
+  const builds = [
+    ["market-candles", () => market!.buildCandles()],
+    [
+      "tao-usd-feeds",
+      () =>
+        market!.buildTaoUsdFeeds({
+          // The archive anchors the first feed the core holds unanchored.
+          anchorBefore: taoUsdArchiveAnchor(env),
+        }),
+    ],
+  ] as const;
+  for (const [lane, build] of builds) {
+    let ok = false;
+    let detail: string;
+    if (!market) detail = unavailable ?? "no_store_binding";
+    else
+      try {
+        const outcome = await build();
+        ok = outcome.reason === undefined && outcome.coverage !== null;
+        detail =
+          outcome.reason ??
+          `built ${outcome.built}, wrote ${outcome.rows}, covers ` +
+            (outcome.coverage
+              ? `${outcome.coverage.from}..=${outcome.coverage.through}`
+              : "nothing");
+      } catch (error) {
+        detail = `build_failed: ${String((error as Error)?.message ?? error)}`;
+      }
+    await recordLaneVerdict(laneHealthStore(env), {
+      lane,
+      verdict: ok ? "ok" : "stale",
+      age_ms: null,
+      detail,
+      checked_at: Date.now(),
+    });
+  }
 }
 
 /**
@@ -3482,6 +3544,9 @@ async function dispatchScheduled(
         // same tick, in the background like the watchdog: the burn result is
         // what the cron reports.
         ctx.waitUntil(runChainGammaLane(env, ctx));
+        // The market families the database builds from the chain core
+        // (candles, the oracle's feeds), the same way.
+        ctx.waitUntil(runMarketBuildLane(env));
         // Each subnet's emission split and lifecycle state (MET-7365), the
         // same way.
         ctx.waitUntil(runSubnetEmissionLane(env));

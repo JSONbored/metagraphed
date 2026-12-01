@@ -558,7 +558,11 @@ import { withAlphaVolumeUsd } from "../../src/alpha-usd-overlay.ts";
 import { withUsdAtTx } from "../../src/price-at-tx.ts";
 import { readTaoUsdCurrentKv } from "../tao-usd-current.ts";
 import { buildAccountStakeFlow } from "../../src/account-stake-flow.ts";
-import { loadSubnetStakeFlowFromArtifact } from "../../src/subnet-stake-flow-artifact.ts";
+import {
+  loadSubnetStakeFlowFromArtifact,
+  loadSubnetStakeFlowFromMarket,
+} from "../../src/subnet-stake-flow-artifact.ts";
+import { selectedMarketStore } from "../../src/market-store.ts";
 import {
   buildValidatorNominators,
   NOMINATOR_WINDOWS,
@@ -4229,10 +4233,25 @@ export async function handleSubnetStakeFlow(
   // (netuid, event_kind), so the numbers exist and were simply unread. The
   // reader declines (null) when it cannot answer faithfully, which keeps the
   // zeroed card as the floor.
-  const projected = await loadSubnetStakeFlowFromArtifact(env, netuid, {
-    window: windowParam,
-    direction,
-  });
+  //
+  // The typed table first (migration 0074): the buy and sell legs of the
+  // market build's hourly candles, wherever its coverage holds the window
+  // whole; the projection slice otherwise.
+  let market: ReturnType<typeof selectedMarketStore>;
+  try {
+    market = selectedMarketStore(env);
+  } catch {
+    market = null;
+  }
+  const projected =
+    (await loadSubnetStakeFlowFromMarket(market, netuid, {
+      window: windowParam,
+      direction,
+    })) ??
+    (await loadSubnetStakeFlowFromArtifact(env, netuid, {
+      window: windowParam,
+      direction,
+    }));
   const { data, generatedAt } = projected ?? {
     data: buildStakeFlow([], netuid, { window: windowParam }),
     generatedAt: null,

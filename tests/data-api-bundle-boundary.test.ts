@@ -511,11 +511,16 @@ describe("data-api's bundle boundary", () => {
     // seam in src/state-sync-store.ts (+2,238) and its dispatch in
     // workers/data-api.ts. The PostgreSQL writer (src/db/state-sync.ts)
     // stays outside the graph: 5,311,551 bytes. Same margin.
+    // The market tables (ADR 0029 phase 4, migration 0074): +2,064 source
+    // bytes, for 5,313,615 -- the store seam src/market-store.ts (+1,514),
+    // whose PostgreSQL stores stay outside the graph, and the index tick's
+    // typed write beside its app row in workers/data-api.ts (+550). Same
+    // margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_314_063,
+      firstParty < 5_316_127,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

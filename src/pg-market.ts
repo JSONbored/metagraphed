@@ -1,0 +1,743 @@
+// PostgreSQL implementation of the market store (migration 0074, ADR 0029
+// phase 4): the writers of market.pool_samples, market.tao_usd and
+// market.tao_usd_feeds, the in-database builds of market.candles and the
+// oracle feeds from the chain core, and the reads the routes serve.
+//
+// It is handed the `market` source, whose search_path is the schema, so its
+// own tables are named unqualified; the chain core it builds from is named
+// `chain.` in full. The trusted process that runs the builds reads both.
+
+import type { TaoUsdIndexRow } from "./tao-usd-ingest.ts";
+import type { PoolSample } from "./market-capture.ts";
+
+interface Transaction {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
+
+export interface MarketDatabase {
+  transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T>;
+  read: {
+    query<T = Record<string, unknown>>(
+      text: string,
+      values?: unknown[],
+    ): Promise<T[]>;
+  };
+}
+
+/** A pool sample with the subnet's gamma values from the same block. */
+export interface MarketSample extends PoolSample {
+  gamma_enabled: boolean | null;
+  gamma_price: string | null;
+  gamma_pending: string | null;
+  gamma_unconverted: string | null;
+  gamma_whitelisted: boolean | null;
+}
+
+/** The oracle's TaoUsdPrice storage at a block: the feed it last took and the
+ * price it accepted then. */
+export interface TaoUsdFeedState {
+  fedAt: number;
+  feed: string;
+  accepted: string;
+}
+
+/**
+ * The oracle's TaoUsdPrice storage just before a block, read from an archive:
+ * its state, "none" when no price had been fed yet (so the feed at the block
+ * is the first and is accepted as it is), or null when it could not be read.
+ */
+export type TaoUsdAnchorReader = (
+  block: number,
+) => Promise<TaoUsdFeedState | "none" | null>;
+
+export interface MarketBuildOutcome {
+  /** Hours (candles) or blocks (feeds) newly covered by this run. */
+  built: number;
+  /** Rows written. */
+  rows: number;
+  /** The family's whole range after the run, or null when it holds none. */
+  coverage: { from: number; through: number } | null;
+  reason?: string;
+}
+
+export interface MarketCoverage {
+  complete_from: string;
+  complete_through: string;
+  /** Epoch-ms, for the candles: the hours [from, until) are whole. */
+  from_ms: number | null;
+  until_ms: number | null;
+}
+
+export interface CandleRow {
+  bucket_start: number;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  /** alpha-rao and rao, as text. */
+  volume_alpha: string;
+  volume_tao: string;
+  event_count: number;
+}
+
+export interface MarketFlow {
+  staked: string;
+  unstaked: string;
+  stake_events: number;
+  unstake_events: number;
+}
+
+/** The chain core's network for mainnet: the market tables are mainnet's. */
+const NETWORK = "finney";
+const HOUR_MS = 3_600_000;
+const EPOCH = "TIMESTAMPTZ '1970-01-01 00:00:00+00'";
+/** Advisory locks: one build of each family at a time. Any constants the
+ * deployment does not already lock with. */
+const CANDLES_LOCK = 69_000_001;
+const FEEDS_LOCK = 69_000_002;
+/** The most candles one read returns before it says the window is a floor. */
+export const MARKET_CANDLE_READ_LIMIT = 2001;
+/** TAO_USD_PRICE_MAX_STEP: the accepted price rises by at most 66,000 parts
+ * per billion of itself a block (pallets/subtensor/src/lib.rs). */
+const TAO_USD_STEP_PARTS = 66_000n;
+const PARTS = 1_000_000_000n;
+const U64_MAX = (1n << 64n) - 1n;
+
+/** The trades the candles are built from: the chain core's account index. */
+const TRADE_KINDS =
+  "SELECT kind FROM chain.event_kinds WHERE pallet = 'SubtensorModule' " +
+  "AND name IN ('StakeAdded', 'StakeRemoved')";
+
+/** The accepted price a feed settles at, folded from the state before it:
+ * `tao_usd_price_at(previous, fed_at)`, never above the new feed. */
+export function acceptedAfter(
+  previous: { fedAt: number; feed: bigint; accepted: bigint },
+  fedAt: number,
+  feed: bigint,
+): bigint {
+  const blocks = BigInt(Math.max(0, fedAt - previous.fedAt));
+  // Perbill::mul_ceil: parts * value / 10^9, rounded up.
+  const step = (TAO_USD_STEP_PARTS * previous.accepted + PARTS - 1n) / PARTS;
+  let risen = previous.accepted + step * blocks;
+  if (risen > U64_MAX) risen = U64_MAX;
+  const settled = risen < previous.feed ? risen : previous.feed;
+  return settled < feed ? settled : feed;
+}
+
+function coverageOf(
+  rows: readonly {
+    complete_from: string;
+    complete_through: string;
+    from_ms: string | null;
+    until_ms: string | null;
+  }[],
+): MarketCoverage | null {
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    complete_from: row.complete_from,
+    complete_through: row.complete_through,
+    from_ms: row.from_ms === null ? null : Number(row.from_ms),
+    until_ms: row.until_ms === null ? null : Number(row.until_ms),
+  };
+}
+
+const COVERAGE_SQL =
+  "SELECT complete_from::text AS complete_from, complete_through::text AS complete_through, " +
+  "(extract(epoch FROM from_time) * 1000)::bigint::text AS from_ms, " +
+  "(extract(epoch FROM until_time) * 1000)::bigint::text AS until_ms " +
+  "FROM coverage WHERE family = ?";
+
+/** The chain core's whole range for one family on mainnet. */
+async function sourceRange(
+  tx: Transaction,
+  family: string,
+): Promise<{ from: number; through: number } | null> {
+  const [row] = await tx.query<{ from: string; through: string }>(
+    "SELECT complete_from::text AS from, complete_through::text AS through " +
+      "FROM chain.coverage WHERE network_id = ? AND family = ?",
+    [NETWORK, family],
+  );
+  return row ? { from: Number(row.from), through: Number(row.through) } : null;
+}
+
+/**
+ * The hours [from, until) whose every block lies in the chain core's whole
+ * account index: the first hour starting after the range's first block's own
+ * hour began, up to the hour holding its last block, which may still fill.
+ */
+async function wholeHours(
+  tx: Transaction,
+  range: { from: number; through: number },
+): Promise<{ from: number; until: number } | null> {
+  const [row] = await tx.query<{ first: string | null; last: string | null }>(
+    "SELECT (extract(epoch FROM (SELECT produced_at FROM chain.blocks WHERE network_id = ? " +
+      "AND block_number = ?)) * 1000)::bigint::text AS first, " +
+      "(extract(epoch FROM (SELECT produced_at FROM chain.blocks WHERE network_id = ? " +
+      "AND block_number = ?)) * 1000)::bigint::text AS last",
+    [NETWORK, range.from, NETWORK, range.through],
+  );
+  if (!row.first || !row.last) return null;
+  const from = (Math.floor(Number(row.first) / HOUR_MS) + 1) * HOUR_MS;
+  const until = Math.floor(Number(row.last) / HOUR_MS) * HOUR_MS;
+  return until > from ? { from, until } : null;
+}
+
+/** The first and last mainnet block produced in [fromMs, untilMs): block
+ * numbers rise with their timestamps, so each end is one row of the
+ * produced_at index, whatever the span's length. */
+async function blockSpan(
+  tx: Transaction,
+  fromMs: number,
+  untilMs: number,
+): Promise<{ first: number; last: number } | null> {
+  const [row] = await tx.query<{ first: string | null; last: string | null }>(
+    "SELECT (SELECT block_number FROM chain.blocks WHERE network_id = ? " +
+      "AND produced_at >= to_timestamp(?::double precision / 1000) " +
+      "AND produced_at < to_timestamp(?::double precision / 1000) " +
+      "ORDER BY produced_at, block_number LIMIT 1)::text AS first, " +
+      "(SELECT block_number FROM chain.blocks WHERE network_id = ? " +
+      "AND produced_at >= to_timestamp(?::double precision / 1000) " +
+      "AND produced_at < to_timestamp(?::double precision / 1000) " +
+      "ORDER BY produced_at DESC, block_number DESC LIMIT 1)::text AS last",
+    [NETWORK, fromMs, untilMs, NETWORK, fromMs, untilMs],
+  );
+  return row.first && row.last
+    ? { first: Number(row.first), last: Number(row.last) }
+    : null;
+}
+
+/** Rebuild the candles of the hours [fromMs, untilMs) from the chain core:
+ * every hour's row is replaced, and an hour with no trade has none. */
+async function buildHours(
+  tx: Transaction,
+  fromMs: number,
+  untilMs: number,
+): Promise<{ rows: number; first: number | null; last: number | null }> {
+  const span = await blockSpan(tx, fromMs, untilMs);
+  await tx.query(
+    "DELETE FROM candles WHERE bucket >= to_timestamp(?::double precision / 1000) " +
+      "AND bucket < to_timestamp(?::double precision / 1000)",
+    [fromMs, untilMs],
+  );
+  if (!span) return { rows: 0, first: null, last: null };
+  const price = "round(e.amount_rao::numeric / e.alpha_rao, 18)";
+  const added = "k.name = 'StakeAdded'";
+  const inserted = await tx.query<{ n: number }>(
+    "WITH built AS (INSERT INTO candles (netuid, bucket, first_block, last_block, open, high, low, " +
+      "close, buy_tao, buy_alpha, sell_tao, sell_alpha, buys, sells) " +
+      `SELECT e.netuid, date_bin('1 hour', b.produced_at, ${EPOCH}), min(e.block_number), ` +
+      `max(e.block_number), (array_agg(${price} ORDER BY e.block_number, e.event_index))[1], ` +
+      `max(${price}), min(${price}), ` +
+      `(array_agg(${price} ORDER BY e.block_number DESC, e.event_index DESC))[1], ` +
+      `coalesce(sum(e.amount_rao) FILTER (WHERE ${added}), 0), ` +
+      `coalesce(sum(e.alpha_rao) FILTER (WHERE ${added}), 0), ` +
+      `coalesce(sum(e.amount_rao) FILTER (WHERE NOT ${added}), 0), ` +
+      `coalesce(sum(e.alpha_rao) FILTER (WHERE NOT ${added}), 0), ` +
+      `count(*) FILTER (WHERE ${added}), count(*) FILTER (WHERE NOT ${added}) ` +
+      "FROM chain.account_events e JOIN chain.blocks b ON b.network_id = e.network_id " +
+      "AND b.block_number = e.block_number JOIN chain.event_kinds k ON k.kind = e.kind " +
+      `WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? AND e.kind IN (${TRADE_KINDS}) ` +
+      "AND e.netuid IS NOT NULL AND e.alpha_rao > 0 AND e.amount_rao >= 0 " +
+      "AND b.produced_at >= to_timestamp(?::double precision / 1000) " +
+      "AND b.produced_at < to_timestamp(?::double precision / 1000) " +
+      "GROUP BY 1, 2 RETURNING 1) SELECT count(*)::integer AS n FROM built",
+    [NETWORK, span.first, span.last, fromMs, untilMs],
+  );
+  return { rows: inserted[0].n, first: span.first, last: span.last };
+}
+
+async function setCoverage(
+  tx: Transaction,
+  family: string,
+  range: { from: number; through: number },
+  hours: { from: number; until: number } | null,
+): Promise<void> {
+  await tx.query(
+    "INSERT INTO coverage (family, complete_from, complete_through, from_time, until_time, updated_at) " +
+      "VALUES (?, ?, ?, to_timestamp(?::double precision / 1000), " +
+      "to_timestamp(?::double precision / 1000), transaction_timestamp()) " +
+      "ON CONFLICT (family) DO UPDATE SET complete_from = EXCLUDED.complete_from, " +
+      "complete_through = EXCLUDED.complete_through, from_time = EXCLUDED.from_time, " +
+      "until_time = EXCLUDED.until_time, updated_at = EXCLUDED.updated_at",
+    [
+      family,
+      range.from,
+      range.through,
+      hours?.from ?? null,
+      hours?.until ?? null,
+    ],
+  );
+}
+
+/**
+ * One slice of the candle build: the newest whole hours past what the table
+ * covers first, then the hours before it, back toward the chain core's first
+ * whole hour. Each slice is one transaction under the family's lock, so a
+ * killed run leaves the coverage it had.
+ */
+async function buildCandleSlice(
+  tx: Transaction,
+  sliceHours: number,
+): Promise<MarketBuildOutcome & { done: boolean }> {
+  await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [CANDLES_LOCK]);
+  const source = await sourceRange(tx, "account_events");
+  const headers = source ? await sourceRange(tx, "blocks") : null;
+  if (!source || !headers)
+    return {
+      built: 0,
+      rows: 0,
+      coverage: null,
+      reason: "no_chain_coverage",
+      done: true,
+    };
+  const whole = await wholeHours(tx, source);
+  if (!whole)
+    return {
+      built: 0,
+      rows: 0,
+      coverage: null,
+      reason: "no_whole_hour",
+      done: true,
+    };
+  const held = coverageOf(await tx.query(COVERAGE_SQL, ["candles"]));
+  const span = sliceHours * HOUR_MS;
+  // The covered hours stay one run: they grow from either end while they
+  // touch the source's whole hours, and start again from the newest when the
+  // two no longer meet.
+  const meets =
+    held !== null &&
+    held.from_ms !== null &&
+    held.until_ms !== null &&
+    held.until_ms >= whole.from &&
+    held.from_ms <= whole.until;
+  let slice: { from: number; until: number };
+  if (!meets) {
+    slice = {
+      from: Math.max(whole.from, whole.until - span),
+      until: whole.until,
+    };
+  } else if (held.until_ms! < whole.until) {
+    slice = {
+      from: held.until_ms!,
+      until: Math.min(whole.until, held.until_ms! + span),
+    };
+  } else if (held.from_ms! > whole.from) {
+    slice = {
+      from: Math.max(whole.from, held.from_ms! - span),
+      until: held.from_ms!,
+    };
+  } else {
+    return {
+      built: 0,
+      rows: 0,
+      coverage: {
+        from: Number(held.complete_from),
+        through: Number(held.complete_through),
+      },
+      done: true,
+    };
+  }
+  const result = await buildHours(tx, slice.from, slice.until);
+  const hours = meets
+    ? {
+        from: Math.min(held.from_ms!, slice.from),
+        until: Math.max(held.until_ms!, slice.until),
+      }
+    : slice;
+  // The block range the hours make up. Hours a stalled chain made no block in
+  // are covered all the same: the range keeps the ends it had, so the build
+  // moves past them instead of rebuilding the same empty slice forever.
+  const blocks = await blockSpan(tx, hours.from, hours.until);
+  const coverage = blocks
+    ? { from: blocks.first, through: blocks.last }
+    : meets
+      ? {
+          from: Number(held.complete_from),
+          through: Number(held.complete_through),
+        }
+      : { from: source.from, through: source.from };
+  await setCoverage(tx, "candles", coverage, hours);
+  return {
+    built: Math.round((slice.until - slice.from) / HOUR_MS),
+    rows: result.rows,
+    coverage,
+    done: false,
+  };
+}
+
+/** One slice of the oracle feed build: TaoUsdPriceFed events from the chain
+ * core's whole event range, newest first, then each feed's accepted price
+ * folded forward from the nearest anchor below it. */
+async function buildFeedSlice(
+  tx: Transaction,
+  sliceBlocks: number,
+  anchor: { read: TaoUsdAnchorReader | null },
+): Promise<MarketBuildOutcome & { done: boolean }> {
+  await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [FEEDS_LOCK]);
+  const source = await sourceRange(tx, "events");
+  if (!source)
+    return {
+      built: 0,
+      rows: 0,
+      coverage: null,
+      reason: "no_chain_coverage",
+      done: true,
+    };
+  const held = coverageOf(await tx.query(COVERAGE_SQL, ["tao_usd_feeds"]));
+  const from = held ? Number(held.complete_from) : null;
+  const through = held ? Number(held.complete_through) : null;
+  const meets =
+    from !== null &&
+    through !== null &&
+    through + 1 >= source.from &&
+    from <= source.through + 1;
+  let slice: { from: number; through: number } | null;
+  if (!meets)
+    slice = {
+      from: Math.max(source.from, source.through - sliceBlocks + 1),
+      through: source.through,
+    };
+  else if (through! < source.through)
+    slice = {
+      from: through! + 1,
+      through: Math.min(source.through, through! + sliceBlocks),
+    };
+  else if (from! > source.from)
+    slice = {
+      from: Math.max(source.from, from! - sliceBlocks),
+      through: from! - 1,
+    };
+  else slice = null;
+  let rows = 0;
+  if (slice) {
+    const inserted = await tx.query<{ n: number }>(
+      "WITH fed AS (INSERT INTO tao_usd_feeds (fed_at, feed) " +
+        "SELECT e.block_number, (e.args->>'price')::numeric FROM chain.events e " +
+        "WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? AND e.kind = (" +
+        "SELECT kind FROM chain.event_kinds WHERE pallet = 'SubtensorModule' " +
+        "AND name = 'TaoUsdPriceFed') AND jsonb_typeof(e.args->'price') = 'number' " +
+        "ON CONFLICT (fed_at) DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM fed",
+      [NETWORK, slice.from, slice.through],
+    );
+    rows += inserted[0].n;
+  }
+  const coverage = slice
+    ? meets
+      ? {
+          from: Math.min(from!, slice.from),
+          through: Math.max(through!, slice.through),
+        }
+      : slice
+    : { from: from!, through: through! };
+  if (slice) await setCoverage(tx, "tao_usd_feeds", coverage, null);
+  rows += await foldAccepted(tx, coverage, anchor);
+  return {
+    built: slice ? slice.through - slice.from + 1 : 0,
+    rows,
+    coverage,
+    done: slice === null,
+  };
+}
+
+/**
+ * Fill each feed's accepted price forward from the newest anchor below it,
+ * only across feeds the event range holds whole, so no feed is skipped. The
+ * first feed the range holds with no anchor below it asks the archive, once a
+ * run, for the storage just before it: the state there anchors the fold, and
+ * no state there makes that feed the first, accepted as it is.
+ */
+async function foldAccepted(
+  tx: Transaction,
+  coverage: { from: number; through: number },
+  anchor: { read: TaoUsdAnchorReader | null },
+): Promise<number> {
+  const feeds = await tx.query<{
+    fed_at: string;
+    feed: string;
+    accepted: string | null;
+  }>(
+    "SELECT fed_at::text AS fed_at, feed::text AS feed, accepted::text AS accepted " +
+      "FROM tao_usd_feeds WHERE fed_at BETWEEN ? AND ? ORDER BY fed_at",
+    [coverage.from, coverage.through],
+  );
+  let previous: { fedAt: number; feed: bigint; accepted: bigint } | null = null;
+  const fills: { fed_at: string; accepted: string }[] = [];
+  for (const row of feeds) {
+    const fedAt = Number(row.fed_at);
+    const feed = BigInt(row.feed);
+    if (row.accepted !== null) {
+      previous = { fedAt, feed, accepted: BigInt(row.accepted) };
+      continue;
+    }
+    let accepted: bigint | null = null;
+    if (previous) accepted = acceptedAfter(previous, fedAt, feed);
+    else if (anchor.read) {
+      const read = anchor.read;
+      anchor.read = null;
+      const state = await read(fedAt);
+      if (state === "none") accepted = feed;
+      else if (state && state.fedAt < fedAt)
+        accepted = acceptedAfter(
+          {
+            fedAt: state.fedAt,
+            feed: BigInt(state.feed),
+            accepted: BigInt(state.accepted),
+          },
+          fedAt,
+          feed,
+        );
+    }
+    if (accepted === null) continue;
+    fills.push({ fed_at: row.fed_at, accepted: accepted.toString() });
+    previous = { fedAt, feed, accepted };
+  }
+  if (fills.length === 0) return 0;
+  await tx.query(
+    "UPDATE tao_usd_feeds f SET accepted = r.accepted::numeric " +
+      "FROM jsonb_to_recordset(?::jsonb) AS r(fed_at bigint, accepted text) " +
+      "WHERE f.fed_at = r.fed_at AND f.accepted IS NULL",
+    [JSON.stringify(fills)],
+  );
+  return fills.length;
+}
+
+async function runSlices(
+  database: MarketDatabase,
+  slice: (tx: Transaction) => Promise<MarketBuildOutcome & { done: boolean }>,
+  { budgetMs, now }: { budgetMs: number; now: () => number },
+): Promise<MarketBuildOutcome> {
+  const started = now();
+  const total: MarketBuildOutcome = { built: 0, rows: 0, coverage: null };
+  for (;;) {
+    const step = await database.transaction(slice);
+    total.built += step.built;
+    total.rows += step.rows;
+    total.coverage = step.coverage ?? total.coverage;
+    if (step.reason) total.reason = step.reason;
+    if (step.done || now() - started >= budgetMs) return total;
+  }
+}
+
+const SAMPLE_COLUMNS = [
+  ["netuid", "integer"],
+  ["tao_in", "bigint"],
+  ["alpha_in", "bigint"],
+  ["alpha_out", "bigint"],
+  ["price", "bigint"],
+  ["moving_price", "numeric"],
+  ["balancer_tao", "bigint"],
+  ["balancer_alpha", "bigint"],
+  ["fee_rate", "integer"],
+  ["alpha_issuance", "bigint"],
+  ["alpha_burned", "bigint"],
+  ["alpha_recycled", "bigint"],
+  ["gamma_enabled", "boolean"],
+  ["gamma_price", "numeric"],
+  ["gamma_pending", "bigint"],
+  ["gamma_unconverted", "bigint"],
+  ["gamma_whitelisted", "boolean"],
+] as const;
+const recordType = (type: string) =>
+  type === "integer" || type === "boolean" ? type : "text";
+
+export interface MarketStore {
+  writePoolSamples(
+    block: number,
+    observedAtMs: number,
+    samples: readonly MarketSample[],
+  ): Promise<number>;
+  anchorTaoUsdFeed(state: TaoUsdFeedState): Promise<{ disagreed: boolean }>;
+  writeTaoUsd(row: TaoUsdIndexRow): Promise<boolean>;
+  buildCandles(options?: {
+    sliceHours?: number;
+    budgetMs?: number;
+    now?: () => number;
+  }): Promise<MarketBuildOutcome>;
+  buildTaoUsdFeeds(options?: {
+    sliceBlocks?: number;
+    budgetMs?: number;
+    now?: () => number;
+    anchorBefore?: TaoUsdAnchorReader;
+  }): Promise<MarketBuildOutcome>;
+  coverage(family: "candles" | "tao_usd_feeds"): Promise<MarketCoverage | null>;
+  candles(
+    netuid: number,
+    query: { bucketMs: number; sinceMs: number; limit?: number },
+  ): Promise<CandleRow[]>;
+  flow(
+    netuid: number,
+    query: { sinceMs: number; untilMs: number },
+  ): Promise<MarketFlow>;
+}
+
+export function createPgMarketStore(database: MarketDatabase): MarketStore {
+  return Object.freeze({
+    async writePoolSamples(
+      block: number,
+      observedAtMs: number,
+      samples: readonly MarketSample[],
+    ) {
+      if (samples.length === 0) return 0;
+      const names = SAMPLE_COLUMNS.map(([name]) => name);
+      const [row] = await database.transaction((tx) =>
+        tx.query<{ n: number }>(
+          "WITH written AS (INSERT INTO pool_samples (block_number, observed_at, " +
+            `${names.join(", ")}) SELECT ?, to_timestamp(?::double precision / 1000), ` +
+            `${SAMPLE_COLUMNS.map(([name, type]) =>
+              type === "bigint" || type === "numeric"
+                ? `r.${name}::${type}`
+                : `r.${name}`,
+            ).join(
+              ", ",
+            )} FROM jsonb_to_recordset(?::jsonb) AS r(${SAMPLE_COLUMNS.map(
+              ([name, type]) => `${name} ${recordType(type)}`,
+            ).join(
+              ", ",
+            )}) ON CONFLICT (netuid, block_number) DO NOTHING RETURNING 1) ` +
+            "SELECT count(*)::integer AS n FROM written",
+          [block, observedAtMs, JSON.stringify(samples)],
+        ),
+      );
+      return row.n;
+    },
+    async anchorTaoUsdFeed(state: TaoUsdFeedState) {
+      return database.transaction(async (tx) => {
+        await tx.query("SELECT pg_advisory_xact_lock(?::bigint)", [FEEDS_LOCK]);
+        const [held] = await tx.query<{ accepted: string | null }>(
+          "SELECT accepted::text AS accepted FROM tao_usd_feeds WHERE fed_at = ?",
+          [state.fedAt],
+        );
+        await tx.query(
+          "INSERT INTO tao_usd_feeds (fed_at, feed, accepted) VALUES (?, ?::numeric, ?::numeric) " +
+            "ON CONFLICT (fed_at) DO UPDATE SET feed = EXCLUDED.feed, accepted = EXCLUDED.accepted",
+          [state.fedAt, state.feed, state.accepted],
+        );
+        // A folded price the chain's own storage names otherwise is a
+        // disagreement the build must surface, not overwrite in silence.
+        return {
+          disagreed:
+            held !== undefined &&
+            held.accepted !== null &&
+            held.accepted !== state.accepted,
+        };
+      });
+    },
+    async writeTaoUsd(row: TaoUsdIndexRow) {
+      const [written] = await database.transaction((tx) =>
+        tx.query<{ n: number }>(
+          "WITH w AS (INSERT INTO tao_usd (eth_block, observed_at, usd_per_tao, price_basis, eth_usd, " +
+            "pool_count, pools) VALUES (?, to_timestamp(?::double precision / 1000), ?::numeric, ?, " +
+            "?::numeric, ?, ?::jsonb) ON CONFLICT (eth_block) DO NOTHING RETURNING 1) " +
+            "SELECT count(*)::integer AS n FROM w",
+          [
+            row.block_number,
+            row.observed_at,
+            row.usd_per_tao === null ? null : String(row.usd_per_tao),
+            row.price_basis,
+            row.eth_usd === null ? null : String(row.eth_usd),
+            row.pool_count,
+            JSON.stringify(row.pools),
+          ],
+        ),
+      );
+      return written.n > 0;
+    },
+    buildCandles({ sliceHours = 6, budgetMs = 20_000, now = Date.now } = {}) {
+      return runSlices(database, (tx) => buildCandleSlice(tx, sliceHours), {
+        budgetMs,
+        now,
+      });
+    },
+    buildTaoUsdFeeds({
+      sliceBlocks = 50_400,
+      budgetMs = 10_000,
+      now = Date.now,
+      anchorBefore,
+    }: {
+      sliceBlocks?: number;
+      budgetMs?: number;
+      now?: () => number;
+      anchorBefore?: TaoUsdAnchorReader;
+    } = {}) {
+      const anchor = { read: anchorBefore ?? null };
+      return runSlices(
+        database,
+        (tx) => buildFeedSlice(tx, sliceBlocks, anchor),
+        { budgetMs, now },
+      );
+    },
+    async coverage(family: "candles" | "tao_usd_feeds") {
+      return coverageOf(await database.read.query(COVERAGE_SQL, [family]));
+    },
+    async candles(
+      netuid: number,
+      {
+        bucketMs,
+        sinceMs,
+        limit = MARKET_CANDLE_READ_LIMIT,
+      }: { bucketMs: number; sinceMs: number; limit?: number },
+    ) {
+      if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+        throw new TypeError("Invalid market subnet identity");
+      if (
+        !Number.isInteger(bucketMs) ||
+        bucketMs < HOUR_MS ||
+        bucketMs % HOUR_MS
+      )
+        throw new TypeError("Invalid market candle interval");
+      const rows = await database.read.query<{
+        bucket_start: string;
+        open: string;
+        high: string;
+        low: string;
+        close: string;
+        volume_alpha: string;
+        volume_tao: string;
+        event_count: number;
+      }>(
+        `SELECT (extract(epoch FROM date_bin(make_interval(secs => ?), bucket, ${EPOCH})) * 1000)` +
+          "::bigint::text AS bucket_start, (array_agg(open ORDER BY bucket))[1]::text AS open, " +
+          "max(high)::text AS high, min(low)::text AS low, " +
+          "(array_agg(close ORDER BY bucket DESC))[1]::text AS close, " +
+          "sum(buy_alpha + sell_alpha)::text AS volume_alpha, sum(buy_tao + sell_tao)::text AS volume_tao, " +
+          "sum(buys + sells)::integer AS event_count FROM candles WHERE netuid = ? " +
+          `AND bucket >= date_bin(make_interval(secs => ?), to_timestamp(?::double precision / 1000), ${EPOCH}) ` +
+          "GROUP BY 1 ORDER BY 1 DESC LIMIT ?",
+        [bucketMs / 1000, netuid, bucketMs / 1000, sinceMs, limit],
+      );
+      return rows.map((row) => ({
+        ...row,
+        bucket_start: Number(row.bucket_start),
+      }));
+    },
+    async flow(
+      netuid: number,
+      { sinceMs, untilMs }: { sinceMs: number; untilMs: number },
+    ) {
+      if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+        throw new TypeError("Invalid market subnet identity");
+      const [row] = await database.read.query<{
+        staked: string | null;
+        unstaked: string | null;
+        stake_events: number | null;
+        unstake_events: number | null;
+      }>(
+        "SELECT sum(buy_tao)::text AS staked, sum(sell_tao)::text AS unstaked, " +
+          "sum(buys)::integer AS stake_events, sum(sells)::integer AS unstake_events " +
+          "FROM candles WHERE netuid = ? AND bucket >= to_timestamp(?::double precision / 1000) " +
+          "AND bucket < to_timestamp(?::double precision / 1000)",
+        [netuid, sinceMs, untilMs],
+      );
+      return {
+        staked: row?.staked ?? "0",
+        unstaked: row?.unstaked ?? "0",
+        stake_events: row?.stake_events ?? 0,
+        unstake_events: row?.unstake_events ?? 0,
+      };
+    },
+  });
+}

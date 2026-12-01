@@ -27,6 +27,9 @@ import { createPgSubnetGammaStore } from "./pg-subnet-gamma.ts";
 import { createPgGammaDepositsStore } from "./pg-gamma-deposits.ts";
 import { createPgSubnetServicesStore } from "./pg-subnet-services.ts";
 import { createPgSubnetEmissionStore } from "./pg-subnet-emission.ts";
+import { createPgMarketStore } from "./pg-market.ts";
+import { createPgGammaStateStore } from "./pg-gamma-state.ts";
+import { createTypedEconomicsStores } from "./typed-economics-stores.ts";
 import { createPgCommitmentsStore } from "./pg-commitments.ts";
 import { createPgStateSyncStore } from "./db/state-sync.ts";
 import { createPgSubnetSwapStore } from "./pg-subnet-swap.ts";
@@ -80,6 +83,17 @@ export function createNativeStateBindings(
   const chain = nativeSource(sources, "chain");
   const chainViews = nativeSource(sources, "chain_views");
   const state = nativeSource(sources, "state");
+  const market = nativeSource(sources, "market");
+  // Phase 4's store contracts read the typed tables wherever they hold what
+  // the app tables do (src/typed-economics-stores.ts).
+  const economics = createTypedEconomicsStores(market, {
+    gamma: createPgSubnetGammaStore(app),
+    deposits: createPgGammaDepositsStore(app),
+    services: createPgSubnetServicesStore(app),
+    swap: createPgSubnetSwapStore(app),
+    alphaAssets: createPgSubnetAlphaAssetsStore(app),
+    oracle: createPgTaoUsdOracleStore(app),
+  });
   const capture = createPgNeuronCaptureStore(app, decoder, limits.capture);
   onStartupCleanup(() => capture.close());
   const rpcUsage = createPgRpcUsageStore(app, limits.rpcUsage);
@@ -108,17 +122,19 @@ export function createNativeStateBindings(
     CHILD_KEYS_STORE: createPgChildKeysStore(app),
     ACCOUNT_PROXIES_STORE: createPgAccountProxiesStore(app),
     ACCOUNT_MULTISIGS_STORE: createPgAccountMultisigsStore(app),
-    SUBNET_GAMMA_STORE: createPgSubnetGammaStore(app),
-    GAMMA_DEPOSITS_STORE: createPgGammaDepositsStore(app),
-    SUBNET_SERVICES_STORE: createPgSubnetServicesStore(app),
+    SUBNET_GAMMA_STORE: economics.gamma,
+    GAMMA_DEPOSITS_STORE: economics.deposits,
+    SUBNET_SERVICES_STORE: economics.services,
     SUBNET_EMISSION_STORE: createPgSubnetEmissionStore(state),
+    GAMMA_STATE_STORE: createPgGammaStateStore(state),
+    MARKET_STORE: createPgMarketStore(market),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
     STATE_SYNC_STORE: createPgStateSyncStore(state, chain.read),
-    SUBNET_SWAP_STORE: createPgSubnetSwapStore(app),
-    SUBNET_ALPHA_ASSETS_STORE: createPgSubnetAlphaAssetsStore(app),
+    SUBNET_SWAP_STORE: economics.swap,
+    SUBNET_ALPHA_ASSETS_STORE: economics.alphaAssets,
     SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore(app),
     EVM_ASSOCIATIONS_STORE: createPgEvmAssociationsStore(app),
-    TAO_USD_ORACLE_STORE: createPgTaoUsdOracleStore(app),
+    TAO_USD_ORACLE_STORE: economics.oracle,
     NEURON_CAPTURE_STORE: capture,
     ROOT_BASKET_STORE: createPgRootBasketStore(app),
     STATE_SNAPSHOT_STORE: createPgStateSnapshotStore(app),

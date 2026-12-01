@@ -536,6 +536,7 @@ import {
 import { NEON_PRUNE_CRON, runNeonPrune } from "../src/neon-prune.ts";
 import { runTableFreshnessWatchdog } from "../src/table-freshness-watchdog.ts";
 import { runTaoUsdIndexWatchdog } from "../src/tao-usd-index-watchdog.ts";
+import { selectedMarketStore } from "../src/market-store.ts";
 
 import { VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 import {
@@ -11014,6 +11015,14 @@ async function writeTaoUsdCurrentKv(env: DataApiEnv, row: TaoUsdIndexRow) {
   }
 }
 
+async function writeTaoUsdMarket(env: DataApiEnv, row: TaoUsdIndexRow) {
+  try {
+    await selectedMarketStore(env)?.writeTaoUsd(row);
+  } catch (err) {
+    console.error("data-api tao-usd market write failed:", err);
+  }
+}
+
 export async function ingestTaoUsdIndex(
   env: DataApiEnv,
   ctx?: AppExecutionContext,
@@ -11046,6 +11055,10 @@ export async function ingestTaoUsdIndex(
     if (!row) return { ok: false, reason: "observation_unusable" };
 
     const { written } = await writeTaoUsdIndexRow(env, row, ctx);
+    // The typed series (migration 0074), beside the app table until the
+    // readers move to it. Best-effort like the KV copy below: a typed write
+    // that fails is logged and costs this minute of market.tao_usd only.
+    await writeTaoUsdMarket(env, row);
     // The hot-path copy, beside the durable row (#10381). Best-effort and
     // AFTER the Neon write, in that order deliberately: KV is a cache of the
     // series, so a KV failure must never cost a minute of the series itself.

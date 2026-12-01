@@ -333,6 +333,49 @@ describe("the ingestion tick", () => {
     });
   });
 
+  it("writes the typed series beside the app row, and a failed typed write costs only its own minute", async () => {
+    // Migration 0070's market.tao_usd: the same reading, written after the
+    // app row. Best-effort like the KV copy, so the tick still reports its
+    // durable write when the typed store refuses.
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    const written: Array<Record<string, unknown>> = [];
+    const store = (writeTaoUsd: (row: Record<string, unknown>) => unknown) =>
+      ({
+        ...(env as unknown as Record<string, unknown>),
+        MARKET_STORE: {
+          writePoolSamples: async () => 0,
+          anchorTaoUsdFeed: async () => ({ disagreed: false }),
+          writeTaoUsd,
+          buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
+          buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
+          coverage: async () => null,
+          candles: async () => [],
+          flow: async () => null,
+        },
+      }) as unknown as typeof env;
+    const result = await ingestTaoUsdIndex(
+      store(async (row) => {
+        written.push(row);
+        return true;
+      }),
+      ctx,
+    );
+    expect(result.ok).toBe(true);
+    expect(written).toHaveLength(1);
+    expect(written[0].block_number).toBe(result.block_number);
+    expect(written[0].usd_per_tao).toBe(result.usd_per_tao);
+
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    await expect(
+      ingestTaoUsdIndex(
+        store(async () => {
+          throw new Error("market schema missing");
+        }),
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, written: true });
+  });
+
   it("is a recorded no-op with no endpoint configured", async () => {
     // Unset must not silently fall back to somebody's public node: which
     // endpoint we accept terms with is an ops decision.

@@ -56,9 +56,12 @@ export function tablesReadInSql(files: readonly string[]): Map<string, string> {
 
 /** The PostgreSQL `chain` schema's own modules (ADR 0029): their `chain.`
  * names a database schema, not the lakehouse namespace, so they hold no
- * lakehouse snapshot to check. The prefix is the declaration; the lakehouse
- * readers, and this check with them, retire in the ADR's phase 8. */
-const CHAIN_CORE_MODULE = /(^|\/)src\/chain-core-[a-z0-9-]+\.ts$/;
+ * lakehouse snapshot to check. The prefix is the declaration, with the two
+ * market modules that build from and render through the same schema (phase
+ * 4); the lakehouse readers, and this check with them, retire in the ADR's
+ * phase 8. */
+const CHAIN_CORE_MODULE =
+  /(^|\/)src\/(chain-core-[a-z0-9-]+|pg-market|typed-economics-stores)\.ts$/;
 
 function main(): void {
   const files = sourceFiles(["src", "workers"], repoRoot).filter(
