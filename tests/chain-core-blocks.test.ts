@@ -22,14 +22,20 @@ const sql = (name: string) =>
 const BASE = 9_600_000;
 const MS = 1_795_783_140_000;
 const ALICE = encodeAccountId32(new Uint8Array(32).fill(1))!;
+const AUTHOR = encodeAccountId32(new Uint8Array(32).fill(9))!;
 const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 let db: PGlite;
 let env: Record<string, unknown>;
 
 beforeAll(async () => {
   db = new PGlite();
-  await db.exec(sql("0057_chain_core.sql"));
-  await db.exec(sql("0058_chain_core_reads.sql"));
+  for (const file of [
+    "0057_chain_core.sql",
+    "0058_chain_core_reads.sql",
+    "0059_chain_core_block_time.sql",
+    "0066_chain_core_block_headers.sql",
+  ])
+    await db.exec(sql(file));
   const core = createPgChainCore({
     transaction: (callback) =>
       db.transaction((tx) =>
@@ -56,6 +62,9 @@ beforeAll(async () => {
           subnet_ids: "[7]",
           economics_complete: true,
           synced_at: MS + i * 12_000 + 1,
+          // The header's fields from the third block on (migration 0066);
+          // the first two were stored before the producer sent them.
+          ...(i >= 2 ? { parent_hash: hash(n - 1), author: AUTHOR } : {}),
         },
       ],
       extrinsicRows: [
@@ -155,6 +164,40 @@ test("the feed answers the filters the chain core holds, and leaves an author fi
   assert.equal(
     await loadBlockFeedColdTier(env, { limit: 10, offset: 0, author: ALICE }),
     null,
+  );
+});
+
+test("a block serves its parent hash and author, the fields the archive served", async () => {
+  const detail = async (ref: string) =>
+    (await loadBlockColdTier(env, ref))?.block as
+      { parent_hash?: unknown; author?: unknown } | undefined;
+  // Sent with its header: both as the producer read them.
+  assert.deepEqual(
+    (({ parent_hash, author }) => ({ parent_hash, author }))(
+      (await detail(String(BASE + 3)))!,
+    ),
+    { parent_hash: hash(BASE + 2), author: AUTHOR },
+  );
+  // Stored before the header fields: the parent is the previous block's hash,
+  // and the author is unknown until the producer's header repair posts it.
+  assert.deepEqual(
+    (({ parent_hash, author }) => ({ parent_hash, author }))(
+      (await detail(hash(BASE + 1)))!,
+    ),
+    { parent_hash: hash(BASE), author: null },
+  );
+  // The lowest block has no held previous block.
+  assert.equal((await detail(String(BASE)))!.parent_hash, null);
+  const feed = (await loadBlockFeedColdTier(env, {
+    limit: 2,
+    offset: 0,
+  })) as { blocks?: { parent_hash?: unknown; author?: unknown }[] } | null;
+  assert.deepEqual(
+    feed?.blocks?.map(({ parent_hash, author }) => ({ parent_hash, author })),
+    [
+      { parent_hash: hash(BASE + 3), author: AUTHOR },
+      { parent_hash: hash(BASE + 2), author: AUTHOR },
+    ],
   );
 });
 

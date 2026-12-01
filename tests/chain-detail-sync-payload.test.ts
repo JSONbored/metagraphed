@@ -289,6 +289,49 @@ describe("parseChainDetailSync — what it refuses", () => {
     rejects({ blocks: [block({ extrinsics: null })] }, /each block needs/);
     rejects({ blocks: [block({ chain_events: null })] }, /each block needs/);
     rejects({ blocks: [block({ account_events: null })] }, /each block needs/);
+    rejects(
+      { blocks: [block({ parent_hash: "0xdeadbeef" })] },
+      /parent_hash must be 0x \+ 64 hex, or null/,
+    );
+    rejects(
+      { blocks: [block({ author: "0x" + "ab".repeat(32) })] },
+      /author must be an SS58 address, or null/,
+    );
+    rejects({ blocks: [block({ author: 7 })] }, /author must be/);
+  });
+
+  test("a block's header fields are carried when sent, and absent when not (migration 0066)", () => {
+    const author = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM";
+    const sent = parse({
+      blocks: [
+        block({ parent_hash: `0x${"AB".repeat(32)}`, author }),
+        block({
+          block_number: 8_762_601,
+          parent_hash: null,
+          author: null,
+          extrinsics: [],
+          chain_events: [],
+          account_events: [],
+        }),
+        block({
+          block_number: 8_762_602,
+          extrinsics: [],
+          chain_events: [],
+          account_events: [],
+        }),
+      ],
+    });
+    assert.ok(sent.ok);
+    if (!sent.ok) return;
+    const [first, second, third] = sent.rows.blockRows;
+    assert.equal(first!.parent_hash, `0x${"ab".repeat(32)}`);
+    assert.equal(first!.author, author);
+    // A null is the header's own answer (no slot): kept as null.
+    assert.equal(second!.parent_hash, null);
+    assert.equal(second!.author, null);
+    // A producer that does not send them yet adds nothing to the row.
+    assert.ok(!("parent_hash" in third!));
+    assert.ok(!("author" in third!));
   });
 
   test("a row whose block_number disagrees with its block's", () => {

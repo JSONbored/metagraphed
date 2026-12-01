@@ -93,6 +93,37 @@ function isPlainObject(value: unknown): value is Row {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+/** An SS58 account address: the generic-prefix rendering the producer emits.
+ * The chain core resolves it to its key, which is where a malformed one is
+ * refused whole; this bounds what reaches that decode. */
+const SS58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{46,48}$/;
+
+/**
+ * A block's header fields (migration 0066), each optional so a producer that
+ * does not send them yet is unchanged: the parent hash, and the author, the
+ * Aura authority the header's slot names. `null` is a real answer for the
+ * author (a header with no slot, as genesis has) and is kept; an absent key
+ * adds nothing to the row, so the writer leaves the stored field as it is.
+ */
+function parseHeaderFields(block: Row): Row | string {
+  const fields: Row = {};
+  const parent = block.parent_hash;
+  if (parent !== undefined) {
+    if (parent === null) fields.parent_hash = null;
+    else if (typeof parent === "string" && BLOCK_HASH.test(parent))
+      fields.parent_hash = parent.toLowerCase();
+    else return "parent_hash must be 0x + 64 hex, or null";
+  }
+  const author = block.author;
+  if (author !== undefined) {
+    if (author === null) fields.author = null;
+    else if (typeof author === "string" && SS58_ADDRESS.test(author))
+      fields.author = author;
+    else return "author must be an SS58 address, or null";
+  }
+  return fields;
+}
+
 /** The 0/1 D1 stored for a three-valued boolean; null stays null. */
 function toFlag(value: unknown): number | null {
   return value === null ? null : value ? 1 : 0;
@@ -283,6 +314,9 @@ export function parseChainDetailSync(
         error: "spec_version must be a non-negative integer",
         status: 400,
       };
+    const header = parseHeaderFields(block);
+    if (typeof header === "string")
+      return { ok: false, error: header, status: 400 };
     const { extrinsics, chain_events, account_events } = block;
     if (
       !Array.isArray(extrinsics) ||
@@ -339,6 +373,7 @@ export function parseChainDetailSync(
       // node-postgres treats a JS array as a Postgres array literal. Bind JSON
       // text instead so the jsonb column receives `[1,19]`, not `{1,19}`.
       subnet_ids: JSON.stringify(economics.subnet_ids),
+      ...header,
     });
     if (blockNumber > head) head = blockNumber;
   }

@@ -298,6 +298,19 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Fills 0064's tables from the rows held before its trigger: data only,
   // no table and no surface of its own.
   "0065_chain_core_extrinsic_keys_fill.sql": { tables: [], anchors: [] },
+  // A block's parent hash and author on the chain core's blocks (columns, no
+  // table): served by the block routes, and repaired for blocks stored before
+  // them through the sync route's header repair.
+  "0066_chain_core_block_headers.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "parent_hash, extrinsic_count",
+      },
+      { file: "src/chain-core-headers.ts", symbol: "answerHeadersRepair" },
+    ],
+  },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
   // as validity ranges, read by the commitment routes.
   "0061_subnet_commitments.sql": {
