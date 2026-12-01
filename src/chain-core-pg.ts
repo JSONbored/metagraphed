@@ -355,18 +355,13 @@ async function heldFloor(
     : Number(held.bottom);
 }
 
-/** The part a lone block row carries when its block came in parts
- * (src/chain-detail-sync-payload.ts), or null. */
+/** The part a lone block row carries when its block came in parts (its shape
+ * checked by src/chain-detail-sync-payload.ts), or null. */
 function partOf(
   blocks: readonly Row[],
 ): { index: number; count: number } | null {
-  if (blocks.length !== 1) return null;
-  const part = blocks[0].part as { index?: unknown; count?: unknown } | null;
-  if (!part || typeof part !== "object") return null;
-  const { index, count } = part;
-  return Number.isInteger(index) && Number.isInteger(count)
-    ? { index: index as number, count: count as number }
-    : null;
+  const part = blocks.length === 1 ? blocks[0].part : undefined;
+  return part ? (part as { index: number; count: number }) : null;
 }
 
 /** Write one batch. Throws on any refusal, leaving nothing written. */
@@ -674,13 +669,11 @@ export async function writeChainCoreBatch(
        FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ?`,
       [network, String(first), network, String(first), network, String(first)],
     );
-    if (
-      !held ||
-      Number(held.extrinsics) !== Number(held.x) ||
-      Number(held.events) !== Number(held.e)
-    )
+    // The block's row is held: this batch upserted it above.
+    const { extrinsics, events, x, e } = held!;
+    if (Number(extrinsics) !== Number(x) || Number(events) !== Number(e))
       throw new Error(
-        `block ${first} holds ${held ? `${held.extrinsics} of ${held.x} extrinsics and ${held.events} of ${held.e} events` : "no row"}: its parts are sent again from part 0`,
+        `block ${first} holds ${extrinsics} of ${x} extrinsics and ${events} of ${e} events: its parts are sent again from part 0`,
       );
     // Its fees and tips, totalled as a whole batch's are, from every part.
     await tx.query(
