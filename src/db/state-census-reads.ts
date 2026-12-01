@@ -190,6 +190,25 @@ const EMISSION_PARAMS = [
   "emission_gate_exponent",
 ] as const;
 
+/** A chain parameter's change, as the SELECT below names it. */
+type ParamChangeRow = {
+  kind: "param";
+  block_number: string;
+  key: string;
+  value: number;
+  previous_value: number | null;
+};
+
+/** A subnet's emission flag moving, as the SELECT below names it. */
+type SubnetChangeRow = {
+  kind: "subnet";
+  block_number: string;
+  netuid: number;
+  observed_at: string;
+  enabled: boolean;
+  previous_enabled: boolean;
+};
+
 export function createStateEmissionChangesStore(
   state: Query,
   chain: Query,
@@ -203,7 +222,7 @@ export function createStateEmissionChangesStore(
         return null;
       const params =
         kind === undefined || kind === "param"
-          ? await state.query<Record<string, unknown>>(
+          ? await state.query<ParamChangeRow>(
               "SELECT 'param' AS kind, p.valid_from::text AS block_number, h.name AS key, " +
                 "(p.value / 18446744073709551616)::float8 AS value, " +
                 "(lag(p.value) OVER (PARTITION BY p.param ORDER BY p.valid_from) / 18446744073709551616)::float8 AS previous_value " +
@@ -214,7 +233,7 @@ export function createStateEmissionChangesStore(
           : [];
       const subnets =
         kind === undefined || kind === "subnet"
-          ? await state.query<Record<string, unknown>>(
+          ? await state.query<SubnetChangeRow>(
               "SELECT 'subnet' AS kind, block_number::text AS block_number, netuid, " +
                 "(extract(epoch FROM block_time) * 1000)::bigint::text AS observed_at, enabled, previous_enabled " +
                 "FROM (SELECT netuid, block_number, block_time, " +
