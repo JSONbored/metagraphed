@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, test } from "vitest";
 
-// Migration 0073 drops the lakehouse's two Iceberg catalog tables, and only
+// Migration 0074 drops the lakehouse's two Iceberg catalog tables, and only
 // while both are empty: the emptiness is checked by the database at apply, so
 // a row in either refuses the whole file with nothing dropped.
 const sql = (name: string) =>
@@ -11,7 +11,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0073_iceberg_catalog_dropped.sql");
+const drop = sql("0074_iceberg_catalog_dropped.sql");
 
 let db: PGlite;
 const present = async () =>

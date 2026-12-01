@@ -46,6 +46,17 @@ export const STATE_SYNC_FAMILIES = [
   "balances",
   "child-keys",
   "takes",
+  "subnet-values",
+  "chain-values",
+  "subnet-accounts",
+  "account-subnets",
+  "stake-locks",
+  "weights",
+  "bonds",
+  "axon-extras",
+  "weight-commits",
+  "childkey-thresholds",
+  "hotkey-owners",
 ] as const;
 export type StateSyncFamily = (typeof STATE_SYNC_FAMILIES)[number];
 
@@ -162,13 +173,22 @@ export const SubnetIdentitiesSyncSchema = z.strictObject({
 });
 
 export const HYPERPARAM_KINDS = [
+  "u8",
   "u16",
   "u32",
   "u64",
   "u128",
+  "i16",
+  "i32",
+  "i64",
   "tao",
+  "alpha",
+  "peru16",
   "u64f64",
+  "u96f32",
   "i32f32",
+  "i64f64",
+  "i96f32",
   "bool",
 ] as const;
 export type HyperparamKind = (typeof HYPERPARAM_KINDS)[number];
@@ -176,13 +196,22 @@ export type HyperparamKind = (typeof HYPERPARAM_KINDS)[number];
 export const HYPERPARAM_BOUNDS: Readonly<
   Record<HyperparamKind, readonly [bigint, bigint]>
 > = Object.freeze({
+  u8: [0n, 255n],
   u16: [0n, 65_535n],
   u32: [0n, 4_294_967_295n],
   u64: [0n, U64_MAX],
   u128: [0n, (1n << 128n) - 1n],
+  i16: [-32_768n, 32_767n],
+  i32: [-2_147_483_648n, 2_147_483_647n],
+  i64: [-(1n << 63n), (1n << 63n) - 1n],
   tao: [0n, U64_MAX],
+  alpha: [0n, U64_MAX],
+  peru16: [0n, 65_535n],
   u64f64: [0n, (1n << 128n) - 1n],
+  u96f32: [0n, (1n << 128n) - 1n],
   i32f32: [-(1n << 63n), (1n << 63n) - 1n],
+  i64f64: [-(1n << 127n), (1n << 127n) - 1n],
+  i96f32: [-(1n << 127n), (1n << 127n) - 1n],
   bool: [0n, 1n],
 });
 
@@ -357,6 +386,204 @@ export const TakesSyncSchema = z.strictObject({
   childkeys: list(z.strictObject({ hotkey: key, netuid, take: u16 })),
 });
 
+/** A storage item's name as the dimension spells it: the runtime's own
+ * name in snake case. */
+const itemName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
+/** Storage values decoded losslessly, by item name. */
+const values = z.record(itemName, z.json());
+const rawInteger = z.string().regex(/^-?(0|[1-9][0-9]{0,38})$/);
+
+export const SubnetValuesSyncSchema = z.strictObject({
+  family: z.literal("subnet-values"),
+  ...Read,
+  range: NetuidRange,
+  subnets: list(z.strictObject({ netuid, epoch_block: block, values })),
+});
+
+export const ChainValuesSyncSchema = z.strictObject({
+  family: z.literal("chain-values"),
+  ...Read,
+  values,
+});
+
+/** One storage item keyed by subnet and account, for one subnet: each
+ * account holding a value and its raw integer. */
+const SubnetAccountItem = z
+  .strictObject({
+    name: itemName,
+    kind: z.enum(HYPERPARAM_KINDS),
+    accounts: list(key),
+    values: list(rawInteger),
+  })
+  .refine(
+    (item) => item.values.length === item.accounts.length,
+    "one value per account",
+  )
+  .refine(
+    (item) =>
+      item.values.every((value) => {
+        const [min, max] = HYPERPARAM_BOUNDS[item.kind];
+        return BigInt(value) >= min && BigInt(value) <= max;
+      }),
+    "a value is outside its kind",
+  );
+const SubnetAccountsBody = {
+  ...Read,
+  range: NetuidRange,
+  subnets: list(
+    z.strictObject({
+      netuid,
+      epoch_block: block,
+      items: list(SubnetAccountItem),
+    }),
+  ),
+};
+export const SubnetAccountsSyncSchema = z.strictObject({
+  family: z.literal("subnet-accounts"),
+  ...SubnetAccountsBody,
+});
+export const AccountSubnetsSyncSchema = z.strictObject({
+  family: z.literal("account-subnets"),
+  ...SubnetAccountsBody,
+});
+
+const LockState = {
+  locked_mass: amount,
+  /** FixedU128 bits. */
+  conviction: decimal((1n << 128n) - 1n),
+  last_update: block,
+};
+export const StakeLocksSyncSchema = z.strictObject({
+  family: z.literal("stake-locks"),
+  ...Read,
+  locks: list(
+    z.strictObject({ coldkey: key, netuid, hotkey: key, ...LockState }),
+  ),
+  hotkey_locks: list(
+    z.strictObject({
+      netuid,
+      hotkey: key,
+      decaying: z.boolean(),
+      ...LockState,
+    }),
+  ),
+  decaying: list(
+    z.strictObject({ coldkey: key, netuid, decaying: z.boolean() }),
+  ),
+});
+
+/** u16 lists of equal length. */
+const pairs = <T extends z.ZodRawShape>(
+  shape: T,
+  left: string,
+  right: string,
+) =>
+  z
+    .strictObject(shape)
+    .refine(
+      (row) =>
+        (row as Record<string, unknown[]>)[left].length ===
+        (row as Record<string, unknown[]>)[right].length,
+      "the lists align",
+    );
+export const WeightsSyncSchema = z.strictObject({
+  family: z.literal("weights"),
+  ...Read,
+  rows: list(
+    pairs(
+      { netuid_index: u16, uid: u16, targets: list(u16), weights: list(u16) },
+      "targets",
+      "weights",
+    ),
+  ),
+});
+
+export const BondsSyncSchema = z.strictObject({
+  family: z.literal("bonds"),
+  ...Read,
+  subnets: list(
+    z
+      .strictObject({
+        netuid_index: u16,
+        epoch_block: block,
+        uids: list(u16),
+        targets: list(u16),
+        bonds: list(u16),
+      })
+      .refine(
+        (row) =>
+          row.targets.length === row.uids.length &&
+          row.bonds.length === row.uids.length,
+        "the lists align",
+      ),
+  ),
+});
+
+export const AxonExtrasSyncSchema = z.strictObject({
+  family: z.literal("axon-extras"),
+  ...Read,
+  prometheus: list(
+    z.strictObject({
+      netuid,
+      hotkey: key,
+      ip: z.union([z.ipv4(), z.ipv6()]),
+      ip_type: z.union([z.literal(4), z.literal(6)]),
+      port: u16,
+      version: z.int().min(0).max(4_294_967_295),
+      block,
+    }),
+  ),
+  certificates: list(
+    z.strictObject({
+      netuid,
+      hotkey: key,
+      algorithm: z.int().min(0).max(255),
+      public_key: z.string().regex(/^0x([0-9a-f]{2}){0,1024}$/),
+    }),
+  ),
+});
+
+export const WeightCommitsSyncSchema = z.strictObject({
+  family: z.literal("weight-commits"),
+  ...Read,
+  hash_commits: list(
+    z.strictObject({
+      netuid_index: u16,
+      hotkey: key,
+      commits: z.array(z.json()).max(STATE_SYNC_MAX_ROWS),
+    }),
+  ),
+  epoch_commits: list(
+    z.strictObject({
+      netuid_index: u16,
+      epoch: block,
+      item: z.enum(["crv3", "crv3_v2", "timelocked"]),
+      commits: z.array(z.json()).max(STATE_SYNC_MAX_ROWS),
+    }),
+  ),
+});
+
+export const ChildkeyThresholdsSyncSchema = z.strictObject({
+  family: z.literal("childkey-thresholds"),
+  ...Read,
+  parents: list(
+    z
+      .strictObject({
+        parent: key,
+        pending_check: z.boolean(),
+        suspended: z.boolean(),
+      })
+      .refine((row) => row.pending_check || row.suspended, "a flag is set"),
+  ),
+});
+
+export const HotkeyOwnersSyncSchema = z.strictObject({
+  family: z.literal("hotkey-owners"),
+  ...Read,
+  range: KeyRange,
+  rows: list(z.strictObject({ hotkey: key, coldkey: key })),
+});
+
 export const StateSyncSchema = z.discriminatedUnion("family", [
   SubnetsSyncSchema,
   SubnetIdentitiesSyncSchema,
@@ -368,5 +595,16 @@ export const StateSyncSchema = z.discriminatedUnion("family", [
   BalancesSyncSchema,
   ChildKeysSyncSchema,
   TakesSyncSchema,
+  SubnetValuesSyncSchema,
+  ChainValuesSyncSchema,
+  SubnetAccountsSyncSchema,
+  AccountSubnetsSyncSchema,
+  StakeLocksSyncSchema,
+  WeightsSyncSchema,
+  BondsSyncSchema,
+  AxonExtrasSyncSchema,
+  WeightCommitsSyncSchema,
+  ChildkeyThresholdsSyncSchema,
+  HotkeyOwnersSyncSchema,
 ]);
 export type StateSync = z.infer<typeof StateSyncSchema>;
