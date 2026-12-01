@@ -3,10 +3,12 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, afterEach, afterAll, test, vi } from "vitest";
 import {
   createNativeChainFirehose,
+  createNativeChainOwner,
   retiredLine,
   type NativeChainOptions,
   type NativeChainSocket,
 } from "../src/native-chain-firehose.ts";
+import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
 import {
   chainFixture,
   chainStateLimits,
@@ -959,4 +961,184 @@ test("a retired chain owner logs its reason's class, code and frames, never its 
   assert.equal(line.code, "57P01");
   assert.ok(Array.isArray(line.at) && line.at.length > 0);
   assert.ok(!JSON.stringify(line).includes("postgres://"));
+});
+
+test("a retired owner's frames keep the function that refused, and a bare location stays a location", () => {
+  const error = new Error("PostgreSQL runtime is at capacity");
+  error.stack = [
+    "Error: PostgreSQL runtime is at capacity",
+    "    at admit (file:///opt/metagraphed/api.mjs:12760:7138)",
+    "    at Object.transaction (file:///opt/metagraphed/api.mjs:12760:7687)",
+    "    at file:///opt/metagraphed/api.mjs:12436:109",
+    "    at withAccountsSql (file:///opt/metagraphed/api.mjs:12361:1535)",
+  ].join("\n");
+  assert.deepEqual(JSON.parse(retiredLine(error)).at, [
+    "admit api.mjs:12760:7138",
+    "Object.transaction api.mjs:12760:7687",
+    "api.mjs:12436:109",
+  ]);
+});
+
+test("a refused admission is waited out and retried without retiring the owner", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const service = await peer({
+    leaseMilliseconds: 6000,
+    renewIntervalMillis: 1000,
+    executionTimeoutMillis: 2000,
+  });
+  const owner = async () =>
+    (
+      await db.query<{ owner_token: string; lease_until_ms: string }>(
+        "SELECT owner_token, lease_until_ms FROM realtime.chain_firehose_actor",
+      )
+    ).rows[0]!;
+  const before = await owner();
+  const transaction = vi
+    .spyOn(f.runtime, "transaction")
+    .mockRejectedValueOnce(new PgRuntimeAtCapacityError())
+    .mockRejectedValueOnce(new PgRuntimeAtCapacityError())
+    .mockRejectedValueOnce(new PgRuntimeAtCapacityError());
+  await vi.advanceTimersByTimeAsync(1000 + 50 + 100 + 200);
+  assert.equal(transaction.mock.calls.length, 4);
+  assert.equal(service.state, "ready");
+  const after = await owner();
+  assert.equal(after.owner_token, before.owner_token);
+  assert.ok(Number(after.lease_until_ms) > Number(before.lease_until_ms));
+  assert.equal(logged.mock.calls.length, 0);
+  assert.equal((await service.fetch(request("/latest"))).status, 200);
+});
+
+test("a refusal that outlasts the lease still retires the owner at its deadline", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const service = await peer({
+    leaseMilliseconds: 6000,
+    renewIntervalMillis: 1000,
+    executionTimeoutMillis: 2000,
+  });
+  const transaction = vi
+    .spyOn(f.runtime, "transaction")
+    .mockRejectedValue(new PgRuntimeAtCapacityError());
+  await vi.advanceTimersByTimeAsync(7000);
+  assert.equal(service.state, "closing");
+  assert.match(logged.mock.calls[0]![0] as string, /native-chain-retired/);
+  transaction.mockRestore();
+});
+
+const replaceable = (
+  overrides: Partial<NativeChainOptions> = {},
+  backoff = { minMillis: 1, maxMillis: 2 },
+) => {
+  const service = createNativeChainOwner(
+    f.runtime,
+    { ...options, ...overrides },
+    backoff,
+  );
+  void service.then((owned) => peers.push(owned));
+  return service;
+};
+const leaseToken = async () =>
+  (
+    await db.query<{ owner_token: string | null }>(
+      "SELECT owner_token FROM realtime.chain_firehose_actor",
+    )
+  ).rows[0]!.owner_token;
+const failHub = () =>
+  vi
+    .spyOn(ChainFirehoseHub.prototype, "fetch")
+    .mockRejectedValueOnce(new Error("hub call failed"));
+
+test("a retired owner is replaced in process: the lease is re-acquired and the persisted state carries over", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const replaced = vi.spyOn(console, "log").mockImplementation(() => {});
+  const service = await replaceable();
+  assert.equal(service.maxMessageBytes, options.maxSocketMessageBytes);
+  assert.equal(service.activeGraphqlSubscriptions, 0);
+  assert.equal(
+    (await service.fetch(request("/mcp-subscribe", { sessionId: "kept" })))
+      .status,
+    200,
+  );
+  const socket = new Socket();
+  assert.equal(
+    await service.openSocket(request("/subscribe"), async () => socket),
+    null,
+  );
+  const first = await leaseToken();
+  failHub();
+  await assert.rejects(service.fetch(request("/latest")), /hub call failed/);
+  assert.equal(service.state, "closing");
+  assert.equal(socket.closed?.code, 1012);
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  const second = await leaseToken();
+  assert.ok(second && second !== first);
+  assert.deepEqual(JSON.parse(replaced.mock.calls[0]![0] as string), {
+    event: "native-chain-replaced",
+    attempts: 1,
+  });
+  assert.deepEqual((await state())["mcp:subscribed-sessions"], ["kept"]);
+  assert.equal((await service.fetch(request("/latest"))).status, 200);
+  assert.equal(await service.runDueAlarm(), "skipped");
+  const reconnected = new Socket();
+  assert.equal(
+    await service.openSocket(request("/subscribe"), async () => reconnected),
+    null,
+  );
+  await service.close();
+  assert.equal(service.state, "closed");
+  assert.equal(reconnected.closed?.code, 1012);
+  assert.equal(await leaseToken(), null);
+});
+
+test("replacement backs off while its lease cannot be taken and takes it once released", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const errors: unknown[] = [];
+  const service = await replaceable({
+    onBackgroundError: (error) => {
+      errors.push(error);
+      throw new Error("reporter unavailable");
+    },
+  });
+  const first = await leaseToken();
+  failHub();
+  vi.spyOn(f.runtime, "transaction").mockRejectedValueOnce(
+    new Error("release failed"),
+  );
+  await assert.rejects(service.fetch(request("/latest")), /hub call failed/);
+  await vi.waitFor(() =>
+    assert.ok(
+      errors.some((error) => /owned by another process/.test(String(error))),
+    ),
+  );
+  assert.ok(errors.some((error) => /release failed/.test(String(error))));
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  assert.notEqual(await leaseToken(), first);
+});
+
+test("closing stops a pending replacement, and a failed close can be retried", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const errors: unknown[] = [];
+  const service = await replaceable(
+    { onBackgroundError: (error) => errors.push(error) },
+    { minMillis: 60000, maxMillis: 60000 },
+  );
+  failHub();
+  await assert.rejects(service.fetch(request("/latest")), /hub call failed/);
+  assert.equal(service.state, "closing");
+  await service.close();
+  assert.equal(service.state, "closed");
+  assert.equal(await leaseToken(), null);
+  assert.deepEqual(errors, []);
+
+  const idle = await replaceable();
+  vi.spyOn(f.runtime, "transaction").mockRejectedValueOnce(
+    new Error("release failed"),
+  );
+  await assert.rejects(idle.close(), /release failed/);
+  await idle.close();
+  assert.equal(await idle.close(), undefined);
+  assert.equal(idle.state, "closed");
+  assert.equal(await leaseToken(), null);
 });

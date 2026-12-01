@@ -9,7 +9,6 @@ import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
 // plausible-but-empty snapshot strips the trust tier off the whole registry.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { afterEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
@@ -695,16 +694,13 @@ describe("runSurfaceVerificationSync", () => {
     assert.ok(store.has(SURFACE_HEALTH_R2_KEY));
   });
 
-  test("the registered cron matches the wrangler trigger", async () => {
+  test("the registered cron is in the native schedule", async () => {
     const { SURFACE_VERIFICATION_SYNC_CRON } =
       await import("../workers/config.ts");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${SURFACE_VERIFICATION_SYNC_CRON}"`),
-      `wrangler.jsonc has no trigger for ${SURFACE_VERIFICATION_SYNC_CRON}`,
+      scheduledCrons().includes(SURFACE_VERIFICATION_SYNC_CRON),
+      `the native schedule has no trigger for ${SURFACE_VERIFICATION_SYNC_CRON}`,
     );
   });
 });

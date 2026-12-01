@@ -31,6 +31,7 @@ import {
   RPC_RATE_LIMIT,
   STATE_QUERY_RATE_LIMIT,
 } from "../workers/request-handlers/rpc-proxy.ts";
+import { NATIVE_RATE_POLICIES } from "../src/native-rate-policies.ts";
 
 const graphqlDocs = readFileSync("apps/ui/content/docs/graphql.mdx", "utf8");
 const rpcDocs = readFileSync("apps/ui/content/docs/rpc.mdx", "utf8");
@@ -38,7 +39,6 @@ const chainEventsDocs = readFileSync(
   "apps/ui/content/docs/chain-events.mdx",
   "utf8",
 );
-const wranglerConfig = readFileSync("wrangler.jsonc", "utf8");
 
 /** Extracts a markdown table row's "Value" cell (2nd column) by its exact "Label" cell text. */
 function tableValue(text: string, label: string) {
@@ -55,17 +55,11 @@ function formatBytes(bytes: number) {
   return `${bytes} B`;
 }
 
-/** Extracts a JSONC ratelimit binding's {limit, period} by its "name". */
-function wranglerRateLimit(name: string) {
-  const re = new RegExp(
-    `"name":\\s*"${name}"[\\s\\S]*?"limit":\\s*(\\d+),[\\s\\S]*?"period":\\s*(\\d+),`,
-  );
-  const match = wranglerConfig.match(re);
-  assert.ok(
-    match,
-    `No ratelimit binding found for "${name}" in wrangler.jsonc`,
-  );
-  return { limit: Number(match[1]), period: Number(match[2]) };
+/** A native rate policy's {limit, period} by its binding name. */
+function nativeRateLimit(name: string) {
+  const policy = NATIVE_RATE_POLICIES.find((item) => item.binding === name);
+  assert.ok(policy, `No native rate policy found for "${name}"`);
+  return { limit: policy.limit, period: policy.period };
 }
 
 describe("content/docs/graphql.mdx matches src/graphql.ts", () => {
@@ -172,18 +166,18 @@ describe("content/docs/rpc.mdx matches workers/config.ts + rpc-proxy.ts", () => 
 });
 
 describe("content/docs/chain-events.mdx matches its rate-limit binding", () => {
-  test("rate limit mirrors wrangler.jsonc's DATA_RATE_LIMITER", () => {
+  test("rate limit mirrors the DATA_RATE_LIMITER policy", () => {
     // handleChainEventsProxy (workers/api.ts) has no local mirror constant --
-    // env.DATA_RATE_LIMITER is read directly, so the binding config itself is
-    // the only source of truth to check the docs against.
-    const { limit, period } = wranglerRateLimit("DATA_RATE_LIMITER");
+    // env.DATA_RATE_LIMITER is read directly, so the binding's native policy
+    // is the only source of truth to check the docs against.
+    const { limit, period } = nativeRateLimit("DATA_RATE_LIMITER");
     assert.match(chainEventsDocs, new RegExp(`${limit} requests / ${period}s`));
   });
 
   // #8386: the keyed-free tier's own binding -- same "binding config is the
   // only source of truth" reasoning as the anonymous tier's own check above.
-  test("keyed-tier rate limit mirrors wrangler.jsonc's DATA_RATE_LIMITER_KEYED", () => {
-    const { limit, period } = wranglerRateLimit("DATA_RATE_LIMITER_KEYED");
+  test("keyed-tier rate limit mirrors the DATA_RATE_LIMITER_KEYED policy", () => {
+    const { limit, period } = nativeRateLimit("DATA_RATE_LIMITER_KEYED");
     assert.match(chainEventsDocs, new RegExp(`${limit} requests / ${period}s`));
   });
 });

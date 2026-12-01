@@ -2,7 +2,7 @@
 // tier sweep emptied must reach a cold-tier/artifact loader, or it can only
 // ever answer zero.
 //
-// Eight tier flags read "retired" in wrangler.jsonc when this was written;
+// Eight tier flags read "retired" in the API Worker's config when this was written;
 // #10228 deleted them from config outright. Either way tryDataApiTier cannot
 // answer for them. A resolver whose ladder was
 // `tryDataApiTier(...) ?? build...([])` is therefore structurally empty in
@@ -44,14 +44,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "vitest";
+import { NATIVE_ROLE_DEFAULTS } from "../src/native-runtime-settings.ts";
 
 const GRAPHQL_SRC = path.join(process.cwd(), "src/graphql.ts");
 const MCP_SRC = path.join(process.cwd(), "src/mcp-server.ts");
 const REST_DIR = path.join(process.cwd(), "workers/request-handlers");
-const WRANGLER = path.join(process.cwd(), "wrangler.jsonc");
 
-/** Flags whose config value names a tier that can actually answer. Read from
- * wrangler.jsonc rather than hardcoded, so flipping a flag live automatically
+/** Flags whose configured value names a tier that can actually answer. Read
+ * from the API owner's native defaults (which replaced the retired Worker
+ * config's vars) rather than hardcoded, so flipping a flag live automatically
  * narrows what this test polices.
  *
  * INVERTED from the original retired-value allowlist (#10228): the fossil
@@ -62,12 +63,10 @@ const WRANGLER = path.join(process.cwd(), "wrangler.jsonc");
  * flag, a "retired" value, or the one "postgres" holdout (#10893) all stay
  * counted, and only a flag that really forwards excuses its ladder. */
 function liveFlags(): Set<string> {
-  const text = fs.readFileSync(WRANGLER, "utf8");
   const flags = new Set<string>();
-  for (const match of text.matchAll(
-    /"(METAGRAPH_[A-Z_]*SOURCE)"\s*:\s*"([a-z-]+)"/g,
-  )) {
-    if (match[2] === "data-api") flags.add(match[1]);
+  for (const [name, value] of Object.entries(NATIVE_ROLE_DEFAULTS.api)) {
+    if (/^METAGRAPH_[A-Z_]*SOURCE$/.test(name) && value === "data-api")
+      flags.add(name);
   }
   return flags;
 }

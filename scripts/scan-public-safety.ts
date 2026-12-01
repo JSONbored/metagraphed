@@ -27,7 +27,7 @@ const targetRoots = [
   "dist/metagraph-r2",
   ".github",
   "workers",
-  "wrangler.jsonc",
+  "wrangler.wss-lb.jsonc",
   // scripts/ and deploy/ were unscanned until a real internal box hostname +
   // container-name leak shipped in deploy/README.md and two
   // scripts/backfill-*-postgres.mjs files (redacted by hand, PR #5064) -- CI

@@ -696,18 +696,15 @@ describe("the cron wiring", () => {
     );
   });
 
-  test("the cron constant matches a wrangler schedule", async () => {
-    // A constant with no matching wrangler entry never fires at all, and a
-    // wrangler entry with no matching constant falls through to the health
-    // prober. Both are silent.
-    const { readFileSync } = await import("node:fs");
+  test("the cron constant is in the native schedule", async () => {
+    // A constant with no matching schedule entry never fires at all, and an
+    // entry with no matching constant falls through to the health prober.
+    // Both are silent.
     const { LAKEHOUSE_SEAM_CRON } = await import("../workers/config.ts");
-    const { declaredCrons } = await import("../scripts/lib/jsonc.ts");
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      declaredCrons(readFileSync("wrangler.jsonc", "utf8")).includes(
-        LAKEHOUSE_SEAM_CRON,
-      ),
-      `wrangler.jsonc declares no "${LAKEHOUSE_SEAM_CRON}" cron, so this watchdog never runs`,
+      scheduledCrons().includes(LAKEHOUSE_SEAM_CRON),
+      `the native schedule declares no "${LAKEHOUSE_SEAM_CRON}" cron, so this watchdog never runs`,
     );
   });
 

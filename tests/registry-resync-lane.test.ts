@@ -496,19 +496,15 @@ describe("the verdict carries counts", () => {
 });
 
 describe("the lane is actually scheduled", () => {
-  test("wrangler.jsonc declares the trigger", async () => {
+  test("the native schedule declares the trigger", async () => {
     // Without this, the code merges, the dispatcher branch exists, every test
     // here passes -- and the lane never runs, which is precisely how the thing
     // it replaces went unnoticed for six days.
     const { REGISTRY_RESYNC_CRON } = await import("../workers/config.ts");
-    const { readFileSync } = await import("node:fs");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${REGISTRY_RESYNC_CRON}"`),
-      `wrangler.jsonc has no trigger for ${REGISTRY_RESYNC_CRON}`,
+      scheduledCrons().includes(REGISTRY_RESYNC_CRON),
+      `the native schedule has no trigger for ${REGISTRY_RESYNC_CRON}`,
     );
   });
 

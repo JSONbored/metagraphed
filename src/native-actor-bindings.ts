@@ -18,7 +18,7 @@ import {
   type NativeAlertOutboundOptions,
 } from "./native-alert-outbound.ts";
 import {
-  createNativeChainFirehose,
+  createNativeChainOwner,
   type NativeChainOptions,
 } from "./native-chain-firehose.ts";
 import {
@@ -127,7 +127,7 @@ export async function createNativeActorBindings(
     onBackgroundError,
   });
   onStartupCleanup(() => alerter.close());
-  const chain = await createNativeChainFirehose(realtime, {
+  const chain = await createNativeChainOwner(realtime, {
     ...limits.chain,
     head,
     sessions: sessionService,

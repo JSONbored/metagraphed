@@ -10,8 +10,6 @@
 // public. A blanket gate on the `ai` family would have broken the product it
 // was meant to monetise.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { stripJsonComments } from "../scripts/lib.ts";
 import { describe, test } from "vitest";
 import {
   X402_ATOMIC_UNITS_PER_COST_WEIGHT,
@@ -31,6 +29,7 @@ import {
   x402PriceFor,
 } from "../src/x402.ts";
 import type { Row } from "./row-type.ts";
+import { NATIVE_ROLE_DEFAULTS } from "../src/native-runtime-settings.ts";
 
 const PAY_TO = "0x224809C91CF942d00ef04b23f7BaB87d5DA5013f";
 const PAY_TO_SOL = "EQvVxQ9WShSUjSUj8rod2PFRcQfZ4Ymejx6hJLFMsx87";
@@ -439,18 +438,12 @@ describe("verifyAndSettle", () => {
 });
 
 describe("the DEPLOYED configuration", () => {
-  // The unit tests above all build a config from a literal. These read
-  // wrangler.jsonc, because that file is what actually moves money -- and the
-  // failure mode is silent: an unrecognised network makes resolveX402Config
-  // return null, which stops every payment without erroring anywhere.
-  // `stripJsonComments`, not a regex: wrangler.jsonc holds route globs ending
-  // in `/*` and a cron containing `*/`, which a naive stripper splices
-  // together and deletes the config between.
-  const vars = JSON.parse(
-    stripJsonComments(
-      readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
-    ),
-  ).vars as Row;
+  // The unit tests above all build a config from a literal. These read the
+  // API owner's native defaults, because those are what actually move money --
+  // and the failure mode is silent: an unrecognised network makes
+  // resolveX402Config return null, which stops every payment without erroring
+  // anywhere.
+  const vars = NATIVE_ROLE_DEFAULTS.api as unknown as Row;
 
   test("names a network this build knows", () => {
     const network = String(vars.X402_NETWORK);
@@ -468,7 +461,7 @@ describe("the DEPLOYED configuration", () => {
     // The end-to-end check: these two vars, read as a Worker reads them,
     // produce a config that can quote a price.
     const config = resolveX402Config(vars as unknown as Env);
-    assert.ok(config, "wrangler.jsonc must produce a usable x402 config");
+    assert.ok(config, "the native defaults must produce a usable x402 config");
     const byNetwork = new Map(config!.legs.map((l) => [l.network, l]));
     assert.equal(
       byNetwork.get(String(vars.X402_NETWORK))?.payTo,

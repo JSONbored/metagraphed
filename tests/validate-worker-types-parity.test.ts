@@ -147,7 +147,7 @@ describe("binding parity", () => {
 
 describe("config parsing (scripts/lib.ts's shared stripJsonComments)", () => {
   // Not this file's helper any more -- it reuses the one
-  // scripts/cloudflare-verify.ts already reads wrangler.jsonc with. These stay
+  // scripts/cloudflare-verify.ts already reads the wrangler configs with. These stay
   // because the gate depends on all three behaviours, and a change to the
   // shared helper should fail HERE rather than by silently reporting every
   // var as missing.
@@ -201,7 +201,10 @@ describe("the worker list", () => {
     // WORKERS has to be reported by name. Without this the roster check is a
     // function nobody proves can fire.
     expect(
-      findUnlistedConfigs(["wrangler.jsonc", "wrangler.brand-new.jsonc"]),
+      findUnlistedConfigs([
+        "wrangler.wss-lb.jsonc",
+        "wrangler.brand-new.jsonc",
+      ]),
     ).toEqual(["wrangler.brand-new.jsonc"]);
     expect(findUnlistedConfigs(WORKERS.map((w) => w.config))).toEqual([]);
     // Not every .jsonc is a wrangler config.

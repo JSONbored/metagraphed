@@ -189,15 +189,12 @@ describe("SafeMode alerting rule (#8696)", () => {
     );
   });
 
-  test("the cron constant matches a wrangler schedule", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { declaredCrons } = await import("../scripts/lib/jsonc.ts");
+  test("the cron constant is in the native schedule", async () => {
     const { SAFE_MODE_WATCHDOG_CRON } = await import("../workers/config.ts");
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      declaredCrons(readFileSync("wrangler.jsonc", "utf8")).includes(
-        SAFE_MODE_WATCHDOG_CRON,
-      ),
-      `wrangler.jsonc declares no "${SAFE_MODE_WATCHDOG_CRON}" cron, so this watchdog never runs`,
+      scheduledCrons().includes(SAFE_MODE_WATCHDOG_CRON),
+      `the native schedule declares no "${SAFE_MODE_WATCHDOG_CRON}" cron, so this watchdog never runs`,
     );
   });
 

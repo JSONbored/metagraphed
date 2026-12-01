@@ -1,29 +1,27 @@
 #!/usr/bin/env bash
-# Builds/publishes one of the 3 core Cloudflare Workers and uploads its
-# source maps to PostHog Error Tracking, so a captured error's minified
-# stack trace resolves to real source. wrangler.*.jsonc's own
+# Builds/publishes a Cloudflare Worker (today only metagraphed-wss-lb,
+# wrangler.wss-lb.jsonc) and uploads its source maps to PostHog Error
+# Tracking, so a captured error's minified stack trace resolves to real
+# source. The wrangler config's own
 # upload_source_maps is Cloudflare's own separate Sourcemap Uploads
 # product (its own dashboard/logs symbolication) -- it does not push
 # anything to PostHog; that needs the posthog-cli steps below.
 #
-# Two modes, matching the two Cloudflare Workers Builds command slots each of
-# the 3 Worker projects has (Settings -> Build):
-#   Deploy command:                      scripts/deploy-worker-with-sourcemaps.sh <config.jsonc>
-#   Non-production branch deploy command: scripts/deploy-worker-with-sourcemaps.sh <config.jsonc> --preview
+# Two modes. .github/workflows/deploy-wss-lb.yml runs the first on a merge
+# that changes the Worker's sources; the second uploads a version by hand:
+#   Deploy:  scripts/deploy-worker-with-sourcemaps.sh <config.jsonc>
+#   Preview: scripts/deploy-worker-with-sourcemaps.sh <config.jsonc> --preview
 # --preview uses `wrangler versions upload` (a non-promoting version, not
 # live traffic) instead of `wrangler deploy`, and tags the release as
-# preview so these don't dilute production release data -- none of the 3
-# wrangler configs define a separate non-prod environment
-# (wrangler.data.jsonc/wrangler.registry.jsonc even say so explicitly,
-# "preview_urls: false"), so this is the one thing that keeps a branch
-# build's errors distinguishable from production's despite sharing the
-# exact same bindings/database.
+# preview so these don't dilute production release data -- the wrangler
+# config defines no separate non-prod environment ("preview_urls: false"),
+# so this is the one thing that keeps a branch build's errors
+# distinguishable from production's despite sharing the same bindings.
 #
-# Needs POSTHOG_CLI_API_KEY/POSTHOG_CLI_PROJECT_ID set as Workers BUILD
-# secrets/vars (not a runtime Variable/Secret -- posthog-cli only runs
-# during the build, never reaches the deployed Worker) on each of the 3
-# Worker projects. Fully inert -- a plain build+deploy, no sourcemap
-# upload attempted -- when either is unset.
+# Needs POSTHOG_CLI_API_KEY/POSTHOG_CLI_PROJECT_ID in the deploying
+# environment (not a runtime Variable/Secret -- posthog-cli only runs
+# during the build, never reaches the deployed Worker). Fully inert -- a
+# plain build+deploy, no sourcemap upload attempted -- when either is unset.
 #
 # `posthog-cli` embeds a `//# chunkId=...` marker directly into the shipped
 # JS: that marker MUST be present in the EXACT bytes Cloudflare actually
@@ -40,25 +38,35 @@
 # `posthog-cli sourcemap inject` embeds the marker into that build output,
 # (3) `wrangler deploy --no-bundle` ships THAT EXACT injected file,
 # skipping wrangler's own esbuild step (which would otherwise silently
-# rebuild from source and discard the marker just injected). The API Worker
-# uses native ESM chunks below its entry; both PostHog phases traverse them,
-# and Wrangler collects them unchanged through find_additional_modules.
+# rebuild from source and discard the marker just injected). A Worker with
+# native ESM chunks below its entry has them traversed by both PostHog
+# phases, and Wrangler collects them unchanged through
+# find_additional_modules.
 #
 # --message passed on the wrangler call itself (metagraphed#7224): the
 # deployed commit SHA needs to land in the deployment's own real
 # `workers/message` annotation (confirmed against Cloudflare's List
 # Deployments API reference + wrangler's own CLI source -- `workers/message`/
 # `workers/tag`/`workers/triggered_by` are the only Workers deployment
-# annotations that actually exist; `workers/commit_hash`
-# scripts/check-worker-deploys.ts reads was never a real
+# annotations that actually exist; `workers/commit_hash` was never a real
 # one, that key only exists on Cloudflare Pages' unrelated deploy command)
-# so that scheduled drift check can read the live commit directly.
+# so the deployed commit can be read back from the deployment itself.
 #
 # Usage: scripts/deploy-worker-with-sourcemaps.sh <wrangler-config.jsonc> [--preview]
 set -euo pipefail
 
 CONFIG="$1"
 PREVIEW="${2:-}"
+
+# Only .github/workflows/deploy-wss-lb.yml deploys this Worker: on a merge that
+# changes its sources, or by hand. The Cloudflare git integration that used to
+# run this script on every push sets WORKERS_CI=1, and while it stays
+# connected its builds stop here, before anything is uploaded or deployed.
+if [[ "${WORKERS_CI:-}" == "1" ]]; then
+  echo "deploy-worker-with-sourcemaps: not deploying from Workers Builds;" \
+    ".github/workflows/deploy-wss-lb.yml deploys this Worker." >&2
+  exit 0
+fi
 
 BASENAME="$(basename "$CONFIG" .jsonc)"
 ENVIRONMENT="production"
@@ -186,7 +194,7 @@ if [[ "$POSTHOG_ENABLED" == "true" ]]; then
   # hit `release_hash_in_use` and the whole deploy command failed
   # (metagraphed-data-api, 2026-07-31). posthog-cli's own help says these are
   # "strongly recommended to be set explicitly during release CD workflows",
-  # and this is why: they are what makes the 3 Workers x 2 modes distinct.
+  # and this is why: they are what makes each Worker's two modes distinct.
   if ! posthog_phase npx @posthog/cli sourcemap inject \
     --directory "$OUTDIR" \
     --release-name "$RELEASE_NAME" \

@@ -34,6 +34,7 @@ import {
 import worker, { handleScheduled } from "../workers/api.ts";
 import { LANE_HEARTBEAT_CRON } from "../workers/config.ts";
 import { REVENUE_OBSERVATION_TABLES } from "../src/read-store-tables.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -795,16 +796,11 @@ describe("degenerate input", () => {
 
 describe("the wiring — a correct lane nobody calls is the defect", () => {
   test("the cron expression is registered as a trigger", async () => {
-    // Code and trigger are deployed by different mechanisms: Workers Builds
-    // ships the former and not the latter. A constant with no matching entry
-    // here never fires, which looks exactly like the state before this lane.
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
-      "utf8",
-    );
+    // A constant with no matching schedule entry never fires, which looks
+    // exactly like the state before this lane.
     assert.ok(
-      wrangler.includes(`"${LANE_HEARTBEAT_CRON}"`),
-      `${LANE_HEARTBEAT_CRON} is not in wrangler.jsonc triggers.crons`,
+      scheduledCrons().includes(LANE_HEARTBEAT_CRON),
+      `${LANE_HEARTBEAT_CRON} is not in the native schedule`,
     );
   });
 
@@ -1191,12 +1187,13 @@ describe("the queue lane (#10715)", () => {
   });
 
   test("both queues are declared, with a dead letter", async () => {
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
+    // The native queue's own declaration: the queue exists and dead-letters.
+    const queues = await fs.readFile(
+      path.join(repoRoot, "src/pg-queue.ts"),
       "utf8",
     );
-    assert.match(wrangler, /"binding": "PROBE_JOBS"/);
-    assert.match(wrangler, /"dead_letter_queue": "probe-jobs-dlq"/);
+    assert.match(queues, /"probe-jobs": \[[^\]]*"probe-jobs-dlq"\]/);
+    assert.match(queues, /"probe-jobs-dlq": \[[^\]]*null\]/);
   });
 
   test("the consumer branches on the queue name", async () => {

@@ -208,6 +208,24 @@ export async function mirrorChainDetailToNeon(
   input: ChainDetailMirrorInput,
   deps: ChainDetailMirrorDeps = {},
 ): Promise<ChainDetailMirrorOutcome> {
+  // A block in parts is the chain core's alone: the hot tier's register would
+  // vouch for a block from its first part.
+  const inParts = input.blockRows.some((row) => row.part != null);
+  if (
+    inParts &&
+    !(env as { CHAIN_CORE_STORE?: unknown } | null)?.CHAIN_CORE_STORE
+  )
+    return {
+      attempted: true,
+      results: {
+        [CHAIN_CORE_RESULT]: {
+          ok: false,
+          rows: 0,
+          statements: 0,
+          reason: "a block in parts needs the chain core",
+        },
+      },
+    };
   const native = deps.sql
     ? undefined
     : selectedNativeWriteRunner(env, CHAIN_DETAIL_NEON_LANE);
@@ -291,7 +309,7 @@ export async function mirrorChainDetailToNeon(
         },
       },
     };
-  if (core && historyOnly(core.outcome, input))
+  if (core && (inParts || historyOnly(core.outcome, input)))
     return {
       attempted: true,
       results: {

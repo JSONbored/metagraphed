@@ -174,7 +174,7 @@ vi.mock("../src/native-alerter.ts", () => ({
   }),
 }));
 vi.mock("../src/native-chain-firehose.ts", () => ({
-  createNativeChainFirehose: async () => ({
+  createNativeChainOwner: async () => ({
     fetch: async () => new Response("chain"),
     runDueAlarm: async () => 1,
     openSocket: async () => null,

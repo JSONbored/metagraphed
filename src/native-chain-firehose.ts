@@ -22,6 +22,7 @@ import {
 } from "./pg-chain-firehose-store.ts";
 import type { ChainHeadProvider } from "./native-chain-head.ts";
 import { ChainFirehoseUnavailableError } from "./chain-firehose-service.ts";
+import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
 
 export interface NativeChainSocket {
   readonly bufferedBytes: number;
@@ -61,7 +62,9 @@ interface SocketEntry {
 
 /** Prepares one owned chain core; no HTTP listener or automatic alarm loop. */
 /** The one line a retired chain owner logs: what retired it, by class, code
- * and the top three frames (function and file basename), never its message. */
+ * and the top three frames (function and file basename), never its message.
+ * A bundled build puts many functions on one line, so a frame keeps its
+ * function name: a location alone did not say which call refused. */
 export function retiredLine(reason: unknown): string {
   const error =
     typeof reason === "object" && reason !== null
@@ -82,15 +85,28 @@ export function retiredLine(reason: unknown): string {
       .split("\n")
       .filter((line) => line.trimStart().startsWith("at "))
       .slice(0, 3)
-      .map((line) =>
-        (line.trim().slice(3).split(/[\\/]/).pop() ?? "").slice(0, 120),
-      ),
+      .map((line) => {
+        const frame = line.trim().slice(3);
+        const open = frame.indexOf(" (");
+        const file = (open < 0 ? frame : frame.slice(open + 2, -1))
+          .split(/[\\/]/)
+          .pop();
+        return (open < 0 ? file! : `${frame.slice(0, open)} ${file}`).slice(
+          0,
+          120,
+        );
+      }),
   });
 }
+
+/** Base and ceiling of the wait before a refused admission is retried. */
+const ADMISSION_RETRY_MIN_MILLIS = 50;
+const ADMISSION_RETRY_MAX_MILLIS = 1000;
 
 export async function createNativeChainFirehose(
   runtime: Pick<PgStoreRuntime, "transaction">,
   requested: NativeChainOptions,
+  onRetired: () => void = () => {},
 ) {
   const options = { ...requested };
   for (const [key, value, max] of [
@@ -163,13 +179,16 @@ export async function createNativeChainFirehose(
       /* Reporters do not own custody. */
     }
   };
-  // A retired owner is never replaced in this process, so why it retired is
-  // logged once: the reason's class, code and top frames, never its message.
-  // A close() is not news.
+  // Why an owner retired is logged once: the reason's class, code and top
+  // frames, never its message. A close() is not news, and is not replaced;
+  // any other retirement is handed to the process owner to replace.
   const retire = (reason: unknown, quiet = false) => {
     if (status !== "ready") return;
     status = "closing";
-    if (!quiet) console.error(retiredLine(reason));
+    if (!quiet) {
+      console.error(retiredLine(reason));
+      onRetired();
+    }
     ownedAbort.abort(reason);
     clearTimeout(expiry);
     clearTimeout(renewal);
@@ -189,10 +208,30 @@ export async function createNativeChainFirehose(
     currentSignal?.throwIfAborted();
   };
   const signal = () => currentSignal ?? ownedAbort.signal;
+  // A refused admission never reached the database, so it is waited out and
+  // retried, not taken for a failed write: a burst that fills the shared pool
+  // for a moment retired the owner every time it happened (2026-11-30 to
+  // 2026-12-01). The lease still bounds the wait: past its deadline,
+  // assertOwner retires the owner as before.
+  const admitted = async <T>(operation: () => Promise<T>): Promise<T> => {
+    for (
+      let wait = ADMISSION_RETRY_MIN_MILLIS;
+      ;
+      wait = Math.min(wait * 2, ADMISSION_RETRY_MAX_MILLIS)
+    ) {
+      try {
+        return await operation();
+      } catch (error) {
+        if (!(error instanceof PgRuntimeAtCapacityError)) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      assertOwner();
+    }
+  };
   const issue = <T>(operation: () => Promise<T>): Promise<T> => {
     const result = storageTail.then(async () => {
       assertOwner();
-      const value = await operation();
+      const value = await admitted(operation);
       assertOwner();
       return value;
     });
@@ -643,6 +682,97 @@ export async function createNativeChainFirehose(
         await store.release(lease);
         status = "closed";
       });
+      void closing.catch(() => {
+        closing = undefined;
+      });
+      return closing;
+    },
+  };
+}
+
+type NativeChainOwner = Awaited<ReturnType<typeof createNativeChainFirehose>>;
+
+/**
+ * The process's chain owner, kept: an owner that retires (its lease lost, a
+ * storage fault, a failed serialized call) is closed, which releases its
+ * lease, and a new owner re-acquires the lease and rebuilds the hub from the
+ * persisted state, so MCP memberships and head cursors carry over and live
+ * sockets reconnect to it. A fault costs one reconnect instead of the
+ * firehose until the next restart. While the lease cannot be taken (the
+ * retired owner's release failed, or another process holds it), each attempt
+ * waits twice as long as the last, up to the ceiling. Only the current owner
+ * can retire, and its replacement is assigned before any of its own timers or
+ * calls can run, so one replacement runs at a time.
+ */
+export async function createNativeChainOwner(
+  runtime: Pick<PgStoreRuntime, "transaction">,
+  options: NativeChainOptions,
+  backoff = { minMillis: 1000, maxMillis: 30000 },
+) {
+  let stopped = false,
+    closing: Promise<void> | undefined,
+    replacing: Promise<void> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined,
+    wake: (() => void) | undefined;
+  const report = (error: unknown) => {
+    try {
+      options.onBackgroundError(error);
+    } catch {
+      /* Reporters do not own custody. */
+    }
+  };
+  const replace = async () => {
+    for (
+      let wait = backoff.minMillis, attempts = 1;
+      ;
+      wait = Math.min(wait * 2, backoff.maxMillis), attempts++
+    ) {
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        timer = setTimeout(resolve, wait);
+      });
+      if (stopped) return;
+      await current.close().catch(report);
+      try {
+        current = await start();
+        console.log(
+          JSON.stringify({ event: "native-chain-replaced", attempts }),
+        );
+        return;
+      } catch (error) {
+        report(error);
+      }
+    }
+  };
+  const start = () =>
+    createNativeChainFirehose(runtime, options, () => {
+      replacing = replace();
+    });
+  let current: NativeChainOwner = await start();
+  return {
+    get state() {
+      return stopped || current.state === "ready" ? current.state : "closing";
+    },
+    get activeGraphqlSubscriptions() {
+      return current.activeGraphqlSubscriptions;
+    },
+    get maxMessageBytes() {
+      return current.maxMessageBytes;
+    },
+    fetch: (request: Request) => current.fetch(request),
+    runDueAlarm: () => current.runDueAlarm(),
+    openSocket: (
+      request: Request,
+      connect: (protocol: string | null) => Promise<NativeChainSocket>,
+    ) => current.openSocket(request, connect),
+    close() {
+      stopped = true;
+      clearTimeout(timer);
+      wake?.();
+      closing ??= (async () => {
+        await replacing;
+        await current.close();
+      })();
       void closing.catch(() => {
         closing = undefined;
       });

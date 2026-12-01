@@ -1,25 +1,19 @@
-import { readFile } from "node:fs/promises";
 import { registryObjectKey } from "../src/registry-kv.ts";
-import { stripJsonComments } from "./lib.ts";
 import {
   configuredRegistryKvStore,
   readRegistryManifest,
   registryDigest,
 } from "./registry-kv-store.ts";
 
-async function configuredRegistryStore() {
-  const config = JSON.parse(
-    stripJsonComments(
-      await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
-    ),
-  ) as { kv_namespaces: { binding: string; id: string }[] };
-  const namespace =
-    process.env.METAGRAPH_KV_NAMESPACE_ID ??
-    config.kv_namespaces.find((entry) => entry.binding === "METAGRAPH_CONTROL")
-      ?.id;
-  if (!namespace)
-    throw new Error("Existing METAGRAPH_CONTROL namespace is required");
-  return configuredRegistryKvStore(namespace);
+/** The registry store's namespace (METAGRAPH_CONTROL). It was read from the
+ * retired API Worker config's kv_namespaces; the id is public and the fleet's
+ * registry intake serves the same namespace. */
+const REGISTRY_KV_NAMESPACE_ID = "9c5577a3454d4830b2ffd2f83775efb1";
+
+function configuredRegistryStore() {
+  return configuredRegistryKvStore(
+    process.env.METAGRAPH_KV_NAMESPACE_ID || REGISTRY_KV_NAMESPACE_ID,
+  );
 }
 
 export async function readPublishedRegistryJson(
@@ -30,7 +24,7 @@ export async function readPublishedRegistryJson(
   // with an empty placeholder when its baseline cannot be read.
   if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN)
     return null;
-  const store = await configuredRegistryStore();
+  const store = configuredRegistryStore();
   const pointerBytes = await store.read("metagraph:latest");
   if (!pointerBytes) throw new Error("Published registry pointer is missing");
   const pointer = JSON.parse(Buffer.from(pointerBytes).toString("utf8"));
