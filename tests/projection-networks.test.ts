@@ -8,7 +8,12 @@
 // artifact key off mainnet, and an edge cache the two chains share.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { DEFAULT_CHAIN_NETWORK, projectionKey } from "../src/chain-network.ts";
+import {
+  DEFAULT_CHAIN_NETWORK,
+  LAKEHOUSE_NAMESPACES,
+  projectionKey,
+  type ChainNetworkId,
+} from "../src/chain-network.ts";
 import { loadChainServingFromArtifact } from "../src/chain-serving-artifact.ts";
 import { loadChainPrometheusFromArtifact } from "../src/chain-prometheus-artifact.ts";
 import { loadChainWeightsFromArtifact } from "../src/chain-weights-artifact.ts";
@@ -17,10 +22,7 @@ import {
   isProjectionRouteTemplate,
   PROJECTION_ROUTE_PATHS,
 } from "../src/projection-routes.ts";
-import {
-  PROJECTION_LANES,
-  PROJECTION_NETWORKS,
-} from "../src/projection-lanes.ts";
+import { PROJECTION_LANES } from "../src/projection-lanes.ts";
 import { MAINNET_ONLY_ROUTE_PATHS } from "../src/contracts.ts";
 import { edgeCacheScope } from "../workers/request-handlers/analytics.ts";
 import { concretePath } from "./concrete-path.ts";
@@ -205,7 +207,10 @@ describe("the edge cache is scoped per network", () => {
   });
 
   test("every other chain gets its own keyspace", () => {
-    for (const network of PROJECTION_NETWORKS) {
+    // Every chain a route can be asked about, not only the ingested ones.
+    for (const network of Object.keys(
+      LAKEHOUSE_NAMESPACES,
+    ) as ChainNetworkId[]) {
       if (network === DEFAULT_CHAIN_NETWORK) continue;
       assert.equal(
         edgeCacheScope("chain-transfers", network),

@@ -1,12 +1,8 @@
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import {
-  PROJECTION_LANES,
-  PROJECTION_NETWORKS,
-  projectionKey,
-} from "../src/projection-lanes.ts";
+import { PROJECTION_LANES, projectionKey } from "../src/projection-lanes.ts";
 import { projectionComputeEnv } from "../src/projection-compute-context.ts";
-import { chainTable } from "../src/chain-network.ts";
+import { chainTable, LAKEHOUSE_NAMESPACES } from "../src/chain-network.ts";
 import type { ChainNetworkId } from "../src/chain-network.ts";
 import type { HistoricalQueryReader } from "../src/history-readers.ts";
 import { topHoldersFlowSql } from "../src/top-holders-flow-tier.ts";
@@ -21,7 +17,9 @@ export async function computeNativeProjections(
   now: number,
   query: HistoricalQueryReader,
 ) {
-  if (!PROJECTION_NETWORKS.includes(network))
+  // Any chain the lanes can be asked about, not only the scheduled runner's:
+  // this computes on request from the reader it is handed.
+  if (!Object.hasOwn(LAKEHOUSE_NAMESPACES, network))
     throw new Error("Unknown projection network");
   const env = projectionComputeEnv({} as Env, { query, now });
   const artifacts: { key: string; body: Record<string, unknown> }[] = [];

@@ -3911,9 +3911,10 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
     assert.ok(
       !puts.includes("metagraph/projections/chain-transfer-pairs.json"),
     );
-    // The Transfer filter is network-agnostic, so BOTH chains' copies of those
-    // two lanes fail: two per network, plus the two extra objects the
-    // chain-deregistrations split writes beyond its own lane key on each.
+    // The Transfer filter is network-agnostic, so every projected chain's
+    // copies of those two lanes fail: two per network, plus the two extra
+    // objects the chain-deregistrations split writes beyond its own lane key
+    // on each.
     const failedPerNetwork = 2;
     const splitExtraPerNetwork = 2;
     assert.equal(
@@ -3923,9 +3924,9 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
         splitExtraPerNetwork * PROJECTION_NETWORKS.length,
     );
     assert.ok(puts.includes("metagraph/projections/chain-stake-flow.json"));
-    // And mainnet's verdict is what set ok:false -- the testnet copies of the
-    // same two lanes failed too, but they never decide the tick.
-    assert.equal(lanes["chain-transfers:testnet"], null);
+    // And mainnet's verdict is what set ok:false. Testnet is not projected at
+    // all: nothing ingests it, so it has no lanes to fail.
+    assert.equal("chain-transfers:testnet" in lanes, false);
   });
 });
 
