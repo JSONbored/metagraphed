@@ -440,6 +440,43 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "schemas-src/state-sync.ts", symbol: "SubnetValuesSyncSchema" },
     ],
   },
+  // Markets and economics (ADR 0029 phase 4): candles, pool samples, the
+  // TAO/USD index and the chain's oracle in `market`, and gamma's switch,
+  // deposits, spends and the service registry as `state` validity ranges,
+  // read by the OHLC, stake-flow, gamma, swap, alpha-asset, service and
+  // TAO/USD routes through their stores.
+  "0074_market.sql": {
+    tables: [
+      "market.candles",
+      "market.coverage",
+      "market.pool_samples",
+      "market.tao_usd",
+      "market.tao_usd_feeds",
+      "state.gamma_network",
+      "state.gamma_deposits",
+      "state.gamma_spent",
+      "state.subnet_services",
+    ],
+    anchors: [
+      { file: "src/subnet-ohlc-market.ts", symbol: "market.candles" },
+      { file: "src/pg-market.ts", symbol: "FROM candles" },
+      { file: "src/typed-economics-stores.ts", symbol: "FROM pool_samples" },
+      {
+        file: "src/typed-economics-stores.ts",
+        symbol: "FROM state.gamma_deposits",
+      },
+      {
+        file: "src/typed-economics-stores.ts",
+        symbol: "FROM state.subnet_services",
+      },
+      { file: "src/typed-economics-stores.ts", symbol: "FROM tao_usd_feeds" },
+      { file: "src/pg-gamma-state.ts", symbol: "gamma_spent" },
+      {
+        file: "schemas-src/routes/subnet-gamma.ts",
+        symbol: "SubnetGammaArtifactSchema",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

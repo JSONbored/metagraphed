@@ -24,6 +24,7 @@ const owners = {
   retained: "owner",
   search: "owner",
   state: "owner",
+  market: "owner",
 };
 
 test("every declared serving write is a declared relation of its schema", () => {

@@ -506,6 +506,7 @@ describe(
         retained: url.username,
         search: url.username,
         state: url.username,
+        market: url.username,
       };
       const roles: Partial<Record<NativeProcessProfile, string>> = {};
       for (const profile of ["serving", "producer"] as const) {

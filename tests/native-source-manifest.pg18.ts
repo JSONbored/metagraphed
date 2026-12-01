@@ -42,6 +42,7 @@ const owners = {
   retained: url.username,
   search: url.username,
   state: url.username,
+  market: url.username,
 };
 const sources = new Map<string, NativeSource>(
   nativeSourceDefinitions(owners).map((definition) => [
