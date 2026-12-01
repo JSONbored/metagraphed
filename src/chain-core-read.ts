@@ -215,13 +215,6 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   extrinsicAt: (columns: string) =>
     `SELECT ${columns} FROM chain.extrinsic_rows ` +
     "WHERE network_id = ? AND block_number = ? AND extrinsic_index = ? LIMIT 1",
-  /** (network, network, hash hex without 0x): through the base table's own
-   * index (the view renders the hash as text, which no index of it can
-   * answer); the newest holder wins should two extrinsics ever share one. */
-  extrinsicByHash: (columns: string) =>
-    `SELECT ${columns} FROM chain.extrinsic_rows WHERE network_id = ? AND ` +
-    "(block_number, extrinsic_index) = (SELECT block_number, extrinsic_index FROM chain.extrinsics " +
-    "WHERE network_id = ? AND extrinsic_hash = decode(?, 'hex') ORDER BY block_number DESC LIMIT 1) LIMIT 1",
   /** (network, height, index, limit): the account events one extrinsic emitted. */
   extrinsicAccountEvents: (columns: string) =>
     `SELECT ${columns} FROM chain.account_event_rows ` +
@@ -314,51 +307,68 @@ export function chainCoreExtrinsicIds(
   return { signer, calls: callFilter ? calls : null };
 }
 
-/**
- * A page of extrinsics' keys, newest first: one ordered walk of the base
- * table, every filter on its own column, stopping at the page;
- * `chainCoreExtrinsicRows` renders them.
- *
- * A filter on the view's rendered columns (`signer = ?`, `call_module = ?`) is
- * a join output no index answers, so the read walked the window newest first
- * until the page filled: a rare signer or call never fills it, and the
- * account extrinsics and sudo routes ran 15 to 31 s and answered 503 (measured
- * 2026-11-30). A call filter then walked once per matching `chain.calls` row,
- * each walk to its own page or the window's floor: a pallet of a hundred
- * calls walked a hundred times, and every rare one of them read the whole
- * window, so `call_module=SubtensorModule` and `/governance/config-changes`
- * still ran 30 s and answered 503 (measured 2026-12-01). Here the signer is its
- * account id and the calls are one id set, so the one walk stops at the
- * page's last row: at once for a common call, after the window for a rare one.
- */
-export function chainCoreExtrinsicFeed(
+/** A page's keys: (block, index), newest first. */
+export type ChainCoreExtrinsicKey = readonly [number, number];
+
+/** The blocks a call span covers (migration 0064's extrinsic_call_spans). */
+export const CHAIN_CORE_CALL_SPAN = 1000;
+
+/** The spans one span read returns, and the most spans one page query walks:
+ * a page asks the newest span, then the next two, four and so on, so a common
+ * call fills from one span and a rare one reaches its 25 rows in five reads. */
+const CALL_SPANS_PER_READ = 64;
+
+/** A block's own time, the feed's `observed_at`, for the row `alias` names. */
+const blockTime = (alias: string) =>
+  "(SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) FROM chain.blocks b " +
+  `WHERE b.network_id = ${alias}.network_id AND b.block_number = ${alias}.block_number)`;
+
+/** A feed's window, cursor and time filters on the row `alias` names. */
+function windowPredicates(
+  alias: string,
   feed: ChainCoreExtrinsicFeed,
-  ids: ChainCoreExtrinsicIds = { signer: null, calls: null },
-): {
-  sql: string;
-  params: unknown[];
-} {
-  const preds: string[] = ["x.network_id = ?"];
-  const values: unknown[] = [feed.network];
+): { preds: string[]; values: unknown[] } {
+  const preds: string[] = [];
+  const values: unknown[] = [];
   const add = (pred: string, ...value: unknown[]) => {
     preds.push(pred);
     values.push(...value);
   };
-  const time =
-    "(SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) FROM chain.blocks b " +
-    "WHERE b.network_id = x.network_id AND b.block_number = x.block_number)";
-  if (feed.blockStart != null) add("x.block_number >= ?", feed.blockStart);
-  if (feed.blockEnd != null) add("x.block_number <= ?", feed.blockEnd);
-  if (feed.block != null) add("x.block_number = ?", feed.block);
+  if (feed.blockStart != null)
+    add(`${alias}.block_number >= ?`, feed.blockStart);
+  if (feed.blockEnd != null) add(`${alias}.block_number <= ?`, feed.blockEnd);
+  if (feed.block != null) add(`${alias}.block_number = ?`, feed.block);
   if (feed.cursor)
-    add("(x.block_number, x.extrinsic_index) < (?, ?)", ...feed.cursor);
-  if (feed.floorObservedAt != null) add(`${time} >= ?`, feed.floorObservedAt);
+    add(
+      `(${alias}.block_number, ${alias}.extrinsic_index) < (?, ?)`,
+      ...feed.cursor,
+    );
+  if (feed.floorObservedAt != null)
+    add(`${blockTime(alias)} >= ?`, feed.floorObservedAt);
   if (feed.ceilingObservedAt != null)
-    add(`${time} <= ?`, feed.ceilingObservedAt);
-  if (ids.signer !== null) add("x.signer = ?::bigint", ids.signer);
-  if (ids.calls !== null)
-    add("x.call = ANY(?::smallint[])", `{${ids.calls.join(",")}}`);
-  if (feed.success != null) add("x.success = ?", feed.success);
+    add(`${blockTime(alias)} <= ?`, feed.ceilingObservedAt);
+  return { preds, values };
+}
+
+/** A key list in the driver's text form: no driver's parsing decides it. */
+const idArray = (ids: readonly number[]) => `{${ids.join(",")}}`;
+
+/**
+ * A page of extrinsics' keys, newest first, with no signer or call filter:
+ * one ordered walk of the base table, stopping at the page;
+ * `chainCoreExtrinsicRows` renders them.
+ */
+export function chainCoreExtrinsicFeed(feed: ChainCoreExtrinsicFeed): {
+  sql: string;
+  params: unknown[];
+} {
+  const window = windowPredicates("x", feed);
+  const preds = ["x.network_id = ?", ...window.preds];
+  const values: unknown[] = [feed.network, ...window.values];
+  if (feed.success != null) {
+    preds.push("x.success = ?");
+    values.push(feed.success);
+  }
   return {
     sql:
       "SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x " +
@@ -366,6 +376,209 @@ export function chainCoreExtrinsicFeed(
       "ORDER BY x.block_number DESC, x.extrinsic_index DESC LIMIT ?",
     params: [...values, feed.limit],
   };
+}
+
+/**
+ * A signer's page: its own keys in extrinsic_signers (migration 0064), newest
+ * first through the table's primary key, so it costs the page and never the
+ * window. A call or outcome filter beside it is checked on each candidate's
+ * own row, so the walk is bounded by what the signer signed.
+ */
+export function chainCoreSignerPage(
+  feed: ChainCoreExtrinsicFeed,
+  ids: ChainCoreExtrinsicIds & { signer: string },
+): { sql: string; params: unknown[] } {
+  const window = windowPredicates("s", feed);
+  const own: string[] = [];
+  const ownValues: unknown[] = [];
+  if (ids.calls !== null) {
+    own.push("x.call = ANY(?::smallint[])");
+    ownValues.push(idArray(ids.calls));
+  }
+  if (feed.success != null) {
+    own.push("x.success = ?");
+    ownValues.push(feed.success);
+  }
+  const preds = [
+    "s.network_id = ?",
+    "s.signer = ?::bigint",
+    ...window.preds,
+    ...(own.length
+      ? [
+          "EXISTS (SELECT FROM chain.extrinsics x WHERE x.network_id = s.network_id " +
+            "AND x.block_number = s.block_number AND x.extrinsic_index = s.extrinsic_index " +
+            `AND ${own.join(" AND ")})`,
+        ]
+      : []),
+  ];
+  return {
+    sql:
+      "SELECT s.block_number, s.extrinsic_index FROM chain.extrinsic_signers s " +
+      `WHERE ${preds.join(" AND ")} ` +
+      "ORDER BY s.block_number DESC, s.extrinsic_index DESC LIMIT ?",
+    params: [
+      feed.network,
+      ids.signer,
+      ...window.values,
+      ...ownValues,
+      feed.limit,
+    ],
+  };
+}
+
+/** The span range a feed's block filters allow, inclusive; null for no bound. */
+function spanRange(feed: ChainCoreExtrinsicFeed): {
+  low: number | null;
+  high: number | null;
+} {
+  const span = (block: number) => Math.floor(block / CHAIN_CORE_CALL_SPAN);
+  const lows = [feed.blockStart, feed.block].filter((v) => v != null);
+  const highs = [feed.blockEnd, feed.block, feed.cursor?.[0]].filter(
+    (v) => v != null,
+  );
+  return {
+    low: lows.length ? span(Math.max(...lows)) : null,
+    high: highs.length ? span(Math.min(...highs)) : null,
+  };
+}
+
+/**
+ * The newest spans below `high` that hold any of a feed's calls: each call's
+ * own newest spans through extrinsic_call_spans' primary key, merged.
+ */
+export function chainCoreCallSpans(
+  network: string,
+  calls: readonly number[],
+  low: number | null,
+  high: number | null,
+): { sql: string; params: unknown[] } {
+  const bounds: string[] = [];
+  const values: unknown[] = [];
+  if (low !== null) {
+    bounds.push("s.span >= ?");
+    values.push(low);
+  }
+  if (high !== null) {
+    bounds.push("s.span <= ?");
+    values.push(high);
+  }
+  const where = ["s.network_id = ?", "s.call = c.id", ...bounds].join(" AND ");
+  return {
+    sql:
+      "SELECT DISTINCT k.span FROM unnest(?::smallint[]) AS c(id) CROSS JOIN LATERAL " +
+      `(SELECT s.span FROM chain.extrinsic_call_spans s WHERE ${where} ` +
+      "ORDER BY s.span DESC LIMIT ?) k ORDER BY k.span DESC LIMIT ?",
+    params: [
+      idArray(calls),
+      network,
+      ...values,
+      CALL_SPANS_PER_READ,
+      CALL_SPANS_PER_READ,
+    ],
+  };
+}
+
+/**
+ * The page's keys inside some spans: one ordered walk per span, each bounded
+ * to its own 1,000 blocks as constants, so the columnstore opens only the
+ * batches those blocks are in.
+ */
+export function chainCoreCallSpanPage(
+  feed: ChainCoreExtrinsicFeed,
+  calls: readonly number[],
+  spans: readonly number[],
+  limit: number,
+): { sql: string; params: unknown[] } {
+  const window = windowPredicates("x", feed);
+  const own = feed.success != null ? ["x.success = ?"] : [];
+  const ownValues = feed.success != null ? [feed.success] : [];
+  const parts: string[] = [];
+  const params: unknown[] = [];
+  for (const span of spans) {
+    parts.push(
+      "(SELECT x.block_number, x.extrinsic_index FROM chain.extrinsics x " +
+        "WHERE x.network_id = ? AND x.block_number BETWEEN ? AND ? " +
+        `AND x.call = ANY(?::smallint[]) ${[...window.preds, ...own]
+          .map((pred) => `AND ${pred} `)
+          .join("")}` +
+        "ORDER BY x.block_number DESC, x.extrinsic_index DESC LIMIT ?)",
+    );
+    params.push(
+      feed.network,
+      span * CHAIN_CORE_CALL_SPAN,
+      span * CHAIN_CORE_CALL_SPAN + CHAIN_CORE_CALL_SPAN - 1,
+      idArray(calls),
+      ...window.values,
+      ...ownValues,
+      limit,
+    );
+  }
+  return {
+    sql:
+      `SELECT block_number, extrinsic_index FROM (${parts.join(" UNION ALL ")}) k ` +
+      "ORDER BY block_number DESC, extrinsic_index DESC LIMIT ?",
+    params: [...params, limit],
+  };
+}
+
+const asKeys = (rows: { block_number: unknown; extrinsic_index: unknown }[]) =>
+  rows.map(
+    (row) => [Number(row.block_number), Number(row.extrinsic_index)] as const,
+  );
+
+/**
+ * One extrinsic feed page's keys, newest first, each filter answered by the
+ * cheapest owner of it: a signer by its own keys, a call by the spans that
+ * hold it, and anything else by one ordered walk that stops at the page.
+ *
+ * A signer or call filter walked the columnstore before, checking a Bloom
+ * filter on every compressed batch: a value rare in the window read the whole
+ * window, from TOAST, and an account's extrinsics and the governance changes
+ * ran 3 to 13 s warm and into the 30 s statement timeout cold (2026-12-01).
+ */
+export async function chainCoreExtrinsicKeys(
+  store: ChainViewsStore,
+  feed: ChainCoreExtrinsicFeed,
+): Promise<ChainCoreExtrinsicKey[]> {
+  type KeyRow = { block_number: unknown; extrinsic_index: unknown };
+  const lookup = chainCoreExtrinsicIdsQuery(feed);
+  if (lookup === null) {
+    const page = chainCoreExtrinsicFeed(feed);
+    return asKeys(await store.query<KeyRow>(page.sql, page.params));
+  }
+  const [row] = await store.query<{ signer: unknown; calls: unknown }>(
+    lookup.sql,
+    lookup.params,
+  );
+  const ids = chainCoreExtrinsicIds(feed, row);
+  if (ids === null) return [];
+  if (ids.signer !== null) {
+    const page = chainCoreSignerPage(feed, { ...ids, signer: ids.signer });
+    return asKeys(await store.query<KeyRow>(page.sql, page.params));
+  }
+  const calls = ids.calls!;
+  const keys: ChainCoreExtrinsicKey[] = [];
+  const { low, high: top } = spanRange(feed);
+  let high = top;
+  while (keys.length < feed.limit) {
+    const read = chainCoreCallSpans(feed.network, calls, low, high);
+    const spans = (
+      await store.query<{ span: unknown }>(read.sql, read.params)
+    ).map((span) => Number(span.span));
+    for (let at = 0, size = 1; at < spans.length; at += size, size *= 2) {
+      const page = chainCoreCallSpanPage(
+        feed,
+        calls,
+        spans.slice(at, at + size),
+        feed.limit - keys.length,
+      );
+      keys.push(...asKeys(await store.query<KeyRow>(page.sql, page.params)));
+      if (keys.length >= feed.limit) return keys;
+    }
+    if (spans.length < CALL_SPANS_PER_READ) break;
+    high = spans.at(-1)! - 1;
+  }
+  return keys;
 }
 
 /**
@@ -379,6 +592,8 @@ export function chainCoreExtrinsicRows(
   columns: string,
   network: string,
   keys: readonly (readonly [number, number])[],
+  /** Only the row with this hash, `0x`-prefixed lowercase hex. */
+  hash: string | null = null,
 ): { sql: string; params: unknown[] } {
   const blocks = keys.map(([block]) => block);
   return {
@@ -386,7 +601,23 @@ export function chainCoreExtrinsicRows(
       `SELECT ${columns} FROM chain.extrinsic_rows WHERE network_id = ? ` +
       "AND block_number BETWEEN ? AND ? AND (block_number, extrinsic_index) IN (" +
       keys.map(() => "(?::bigint, ?::integer)").join(", ") +
-      ") ORDER BY block_number DESC, extrinsic_index DESC",
-    params: [network, Math.min(...blocks), Math.max(...blocks), ...keys.flat()],
+      ")" +
+      (hash === null ? "" : " AND extrinsic_hash = ?") +
+      " ORDER BY block_number DESC, extrinsic_index DESC",
+    params: [
+      network,
+      Math.min(...blocks),
+      Math.max(...blocks),
+      ...keys.flat(),
+      ...(hash === null ? [] : [hash]),
+    ],
   };
 }
+
+/** (network, hash hex without 0x): the keys whose hash starts as this one
+ * does (migration 0064's extrinsic_hashes), newest first; the row render
+ * confirms the whole hash. */
+export const CHAIN_CORE_EXTRINSIC_HASH_KEYS =
+  "SELECT block_number, extrinsic_index FROM chain.extrinsic_hashes " +
+  "WHERE network_id = ? AND hash_prefix = chain.hash_prefix(decode(?, 'hex')) " +
+  "ORDER BY block_number DESC, extrinsic_index DESC LIMIT 8";
