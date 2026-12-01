@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
@@ -129,6 +129,12 @@ describe(
       directory = await mkdtemp(join(tmpdir(), "native-api-keys-"));
       await mkdir(join(directory, "assets"), { mode: 0o700 });
       await mkdir(join(directory, "archive"), { mode: 0o700 });
+      // The static asset tree refuses to start empty.
+      await writeFile(
+        join(directory, "assets", "fixture.txt"),
+        "native fixture\n",
+        { mode: 0o600 },
+      );
       oauth = await nativeOAuthFixture();
       // No SaaS in the request path: any outbound request fails the suite.
       globalThis.fetch = async () => {
@@ -150,7 +156,10 @@ describe(
     });
 
     it("a dashboard-minted key answers on /api/v1, opens MCP with every tool, and is refused once revoked", async () => {
-      const application = await createNativeEnvironment(options(), poolFactory);
+      // The fixture server admits twelve connections in all.
+      const requested = options();
+      requested.postgres.maxConnections = 5;
+      const application = await createNativeEnvironment(requested, poolFactory);
       applications.push(application);
       const call = (path: string, init: RequestInit = {}) =>
         application.fetch(new Request(`https://fixture.example${path}`, init));
@@ -297,9 +306,11 @@ describe(
     });
 
     it("the store holds an account to its live-key limit under concurrent mints, and verifies by digest, scope and owner", async () => {
+      // Four mints at once, within the fixture server's twelve connections.
+      const RACERS = 4;
       const runtime = createPgStoreRuntime({
         connectionString: target.toString(),
-        maxConnections: ACCOUNT_API_KEY_LIMIT + 4,
+        maxConnections: RACERS,
         connectionTimeoutMillis: 2000,
         idleTimeoutMillis: 1000,
         statementTimeoutMillis: 5000,
@@ -314,18 +325,23 @@ describe(
           ).rows[0].id,
         );
         const store = createPgAccountApiKeys(runtime);
+        // Two places left under the limit, four mints racing for them: the
+        // account row's lock lets exactly two through.
+        const earlier = [];
+        for (let index = 0; index < ACCOUNT_API_KEY_LIMIT - 2; index += 1)
+          earlier.push(await store.mint(account));
+        assert.ok(earlier.every((result) => result.ok));
         const results = await Promise.all(
-          Array.from({ length: ACCOUNT_API_KEY_LIMIT + 2 }, () =>
-            store.mint(account),
-          ),
+          Array.from({ length: RACERS }, () => store.mint(account)),
         );
-        const minted = results.filter((result) => result.ok);
-        assert.equal(minted.length, ACCOUNT_API_KEY_LIMIT);
+        assert.equal(results.filter((result) => result.ok).length, 2);
         assert.equal(
           results.filter((result) => !result.ok && result.reason === "limit")
             .length,
-          2,
+          RACERS - 2,
         );
+        const minted = [...earlier, ...results].filter((result) => result.ok);
+        assert.equal(minted.length, ACCOUNT_API_KEY_LIMIT);
         assert.deepEqual(await store.mint(account + 1000), {
           ok: false,
           reason: "no_account",

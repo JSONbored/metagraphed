@@ -606,7 +606,7 @@ test("native tier promotion: an unknown address is 404, and an account with no l
         ...f.env,
         ACCOUNT_TIER_PROMOTE_INTERNAL_TOKEN: "fixture-tier",
         ACCOUNT_STATE_STORE: { ...f.state, sql },
-      },
+      } as unknown as DataApiEnv,
       { waitUntil() {} } as unknown as ExecutionContext,
     );
   };
