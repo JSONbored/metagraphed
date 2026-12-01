@@ -93,7 +93,16 @@ function isWeightSets(spec: ChainEventRollupSpec): boolean {
   return spec.eventKind === "WeightsSet" && spec.distinctColumn === "uid";
 }
 
+/** A non-negative integer the driver returned (a number, a bigint, or a
+ * bigint's digits), or null: an absent value is never read as zero. */
 const wholeNumber = (value: unknown): number | null => {
+  if (
+    typeof value !== "number" &&
+    typeof value !== "bigint" &&
+    typeof value !== "string"
+  )
+    return null;
+  if (value === "") return null;
   const n = Number(value);
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 };
