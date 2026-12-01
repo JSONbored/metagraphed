@@ -377,6 +377,36 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Subnets, the metagraph, stake and balances as decoded state over time
+  // (ADR 0029 phases 2 and 3): the producer's state lanes write them through
+  // the state-sync route, one pass of chunks at a time.
+  "0070_state_subnets_and_stake.sql": {
+    tables: [
+      "state.walks",
+      "state.subnets",
+      "state.subnet_identities",
+      "state.hyperparams",
+      "state.subnet_hyperparams",
+      "state.chain_params",
+      "state.neuron_registrations",
+      "state.axons",
+      "state.metagraph_epochs",
+      "state.metagraph_current",
+      "state.stake_shares",
+      "state.hotkey_alpha_epochs",
+      "state.balances",
+      "state.balance_days",
+      "state.child_keys",
+      "state.pending_child_keys",
+      "state.delegate_takes",
+      "state.childkey_takes",
+    ],
+    anchors: [
+      { file: "src/db/state-sync.ts", symbol: "createPgStateSyncStore" },
+      { file: "src/state-sync-route.ts", symbol: "handleStateSync" },
+      { file: "schemas-src/state-sync.ts", symbol: "StateSyncSchema" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

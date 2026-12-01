@@ -71,6 +71,7 @@ import {
   handleStateSnapshotSync,
   stateSnapshotFamily,
 } from "../src/state-snapshot-sync.ts";
+import { handleStateSync, stateSyncFamily } from "../src/state-sync-route.ts";
 import {
   archiveSyncAction,
   handleArchiveSync,
@@ -10622,6 +10623,13 @@ async function dispatchDataApiRequest(
       return handleStateSnapshotSync(request, env, stateFamily, {
         onError: (error) =>
           captureDataApiError(error, "state-snapshot-sync", env),
+      });
+    }
+    const stateSyncPath =
+      request.method === "POST" ? stateSyncFamily(url.pathname) : null;
+    if (stateSyncPath !== null) {
+      return handleStateSync(request, env, stateSyncPath, {
+        onError: (error) => captureDataApiError(error, "state-sync", env),
       });
     }
     // Internal-only key verification for the isolated fullnode RPC gate's

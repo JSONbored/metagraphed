@@ -28,6 +28,7 @@ import { createPgGammaDepositsStore } from "./pg-gamma-deposits.ts";
 import { createPgSubnetServicesStore } from "./pg-subnet-services.ts";
 import { createPgSubnetEmissionStore } from "./pg-subnet-emission.ts";
 import { createPgCommitmentsStore } from "./pg-commitments.ts";
+import { createPgStateSyncStore } from "./db/state-sync.ts";
 import { createPgSubnetSwapStore } from "./pg-subnet-swap.ts";
 import { createPgSubnetAlphaAssetsStore } from "./pg-subnet-alpha-assets.ts";
 import { createPgSubnetLimitOrdersStore } from "./pg-subnet-limit-orders.ts";
@@ -112,6 +113,7 @@ export function createNativeStateBindings(
     SUBNET_SERVICES_STORE: createPgSubnetServicesStore(app),
     SUBNET_EMISSION_STORE: createPgSubnetEmissionStore(state),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
+    STATE_SYNC_STORE: createPgStateSyncStore(state, chain.read),
     SUBNET_SWAP_STORE: createPgSubnetSwapStore(app),
     SUBNET_ALPHA_ASSETS_STORE: createPgSubnetAlphaAssetsStore(app),
     SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore(app),
