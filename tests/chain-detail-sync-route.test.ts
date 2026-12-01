@@ -551,7 +551,11 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
   test("reports the highest synced block, behind the same token", async () => {
     const res = await getHead({ secret: SECRET });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { head: BLOCK, coverage: null });
+    assert.deepEqual(await res.json(), {
+      head: BLOCK,
+      coverage: null,
+      block_parts: true,
+    });
 
     assert.equal((await getHead({})).status, 401);
     // No secret provisioned at all, and a provisioned secret with no store
@@ -603,6 +607,7 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
     assert.deepEqual(await held.json(), {
       head: BLOCK,
       coverage: { from: 9_601_447, through: BLOCK },
+      block_parts: true,
     });
     assert.deepEqual(queries, [["finney"], ["finney", "finney"]]);
     // No whole window yet: a real null, beside the head.
@@ -637,7 +642,11 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
     head = null;
     const res = await getHead({ secret: SECRET });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { head: null, coverage: null });
+    assert.deepEqual(await res.json(), {
+      head: null,
+      coverage: null,
+      block_parts: true,
+    });
   });
 });
 
@@ -781,5 +790,41 @@ describe("the workers/api.ts proxy", () => {
         "chain_detail_sync_unavailable",
       );
     }
+  });
+});
+
+describe("block parts (a block too large for one request)", () => {
+  const part = {
+    index: 0,
+    count: 2,
+    extrinsic_count: 1,
+    chain_event_count: 2,
+    account_event_count: 0,
+  };
+
+  test("a part is written to the chain core with its share of the block", async () => {
+    const res = await post(body({ part }), { secret: SECRET });
+    assert.equal(res.status, 200);
+    assert.equal(coreWrites.length, 1);
+    // Refused without a chain core, like any batch: nothing else holds it.
+    const unbound = await dataApi.fetch(
+      new Request("https://d/api/v1/internal/chain-detail-sync", {
+        method: "POST",
+        headers: { "content-type": "application/json", [HEADER]: SECRET },
+        body: JSON.stringify(body({ part })),
+      }),
+      { CHAIN_DETAIL_SYNC_SECRET: SECRET, ...pgMockEnv() } as never,
+      CTX,
+    );
+    assert.equal(unbound.status, 503);
+    assert.equal(coreWrites.length, 1);
+  });
+
+  test("the head read says the deployment takes block parts", async () => {
+    const res = await getHead({ secret: SECRET });
+    assert.equal(
+      ((await res.json()) as { block_parts?: boolean }).block_parts,
+      true,
+    );
   });
 });

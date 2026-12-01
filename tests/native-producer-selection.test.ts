@@ -434,6 +434,7 @@ describe("native producer ownership", () => {
         assert.deepEqual(await response.json(), {
           head: value === "15" ? 15 : null,
           coverage: null,
+          block_parts: true,
         });
     }
     // No chain core bound: the producer is told to retry, never to start over.

@@ -124,6 +124,48 @@ function parseHeaderFields(block: Row): Row | string {
   return fields;
 }
 
+/**
+ * One part of a block too large for one request (a block's rows past
+ * CHAIN_DETAIL_SYNC_MAX_ROWS or its JSON past the body bound: #3,014,340
+ * holds 144,163 events). The producer posts the parts in order, alone, each
+ * with the block's header and a share of its extrinsics and events, each event
+ * with its account events, and part 0 with extrinsic 0 (the block's
+ * timestamp). Each part declares the whole block's counts; the chain core
+ * claims the block only on the last part, and only when it holds every
+ * extrinsic and event the parts declared.
+ */
+interface ChainDetailBlockPart {
+  index: number;
+  count: number;
+  extrinsic_count: number;
+  chain_event_count: number;
+  account_event_count: number;
+}
+
+function parsePart(raw: unknown): ChainDetailBlockPart | string | null {
+  if (raw === undefined) return null;
+  if (!isPlainObject(raw)) return "part must be an object";
+  const { index, count, extrinsic_count, chain_event_count } = raw;
+  const accountEventCount = raw.account_event_count;
+  if (
+    !isIndex(index) ||
+    !isIndex(count) ||
+    count < 2 ||
+    index >= count ||
+    !isIndex(extrinsic_count) ||
+    !isIndex(chain_event_count) ||
+    !isIndex(accountEventCount)
+  )
+    return "part needs index < count (count at least 2) and the block's extrinsic, chain event and account event counts";
+  return {
+    index,
+    count,
+    extrinsic_count,
+    chain_event_count,
+    account_event_count: accountEventCount,
+  };
+}
+
 /** The 0/1 D1 stored for a three-valued boolean; null stays null. */
 function toFlag(value: unknown): number | null {
   return value === null ? null : value ? 1 : 0;
@@ -317,6 +359,16 @@ export function parseChainDetailSync(
     const header = parseHeaderFields(block);
     if (typeof header === "string")
       return { ok: false, error: header, status: 400 };
+    const part = parsePart(block.part);
+    if (typeof part === "string")
+      return { ok: false, error: part, status: 400 };
+    if (part && blocks.length !== 1)
+      return {
+        ok: false,
+        error: "a block part is posted alone",
+        status: 400,
+      };
+
     const { extrinsics, chain_events, account_events } = block;
     if (
       !Array.isArray(extrinsics) ||
@@ -360,19 +412,38 @@ export function parseChainDetailSync(
 
     // The counts are the LANE's assertion of what the block held, recorded
     // alongside the rows so a later short read is detectable against them.
+    // A part declares the whole block's. Its rows are a share of the
+    // block's, so the totals they feed (transfers, stake flow, issuance,
+    // subnets) are unknown and stored as such; the chain core totals fees and
+    // tips from the stored extrinsics once the last part lands.
     blockRows.push({
       block_number: blockNumber,
       block_hash: block.block_hash,
       spec_version: block.spec_version,
-      extrinsic_count: extrinsics.length,
-      chain_event_count: chain_events.length,
-      account_event_count: account_events.length,
+      extrinsic_count: part ? part.extrinsic_count : extrinsics.length,
+      chain_event_count: part ? part.chain_event_count : chain_events.length,
+      account_event_count: part
+        ? part.account_event_count
+        : account_events.length,
       observed_at: block.observed_at,
       synced_at: syncedAt,
       ...economics,
-      // node-postgres treats a JS array as a Postgres array literal. Bind JSON
-      // text instead so the jsonb column receives `[1,19]`, not `{1,19}`.
-      subnet_ids: JSON.stringify(economics.subnet_ids),
+      ...(part
+        ? {
+            native_transfer_tao: null,
+            stake_flow_tao: null,
+            economic_activity_tao: null,
+            issuance_tao: null,
+            subnet_ids: null,
+            economics_complete: 0,
+            part: { index: part.index, count: part.count },
+          }
+        : {
+            // node-postgres treats a JS array as a Postgres array literal.
+            // Bind JSON text instead so the jsonb column receives `[1,19]`,
+            // not `{1,19}`.
+            subnet_ids: JSON.stringify(economics.subnet_ids),
+          }),
       ...header,
     });
     if (blockNumber > head) head = blockNumber;

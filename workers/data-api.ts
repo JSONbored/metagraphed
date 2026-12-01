@@ -1238,7 +1238,11 @@ async function handleChainDetailSyncHead(request: Request, env: DataApiEnv) {
     const head = safeBlockNumber(row?.head);
     if (row?.head != null && head === null)
       throw new Error("Invalid chain core resume result");
-    return writeJson({ head, ...(await chainCoreCoverage(env)) });
+    return writeJson({
+      head,
+      ...(await chainCoreCoverage(env)),
+      ...blockPartsAdvertised(env),
+    });
   } catch {
     return writeJson({ error: "chain detail resume read failed" }, 503);
   }
@@ -1287,6 +1291,15 @@ async function handleChainDetailHeaders(request: Request, env: DataApiEnv) {
  * whole window. Absent where no chain core is bound or its read fails, so the
  * head the follower resumes from never waits on it.
  */
+/** The producer posts a block too large for one request in parts only to a
+ * deployment that says it takes them: one that predates them would read a
+ * part as a whole block. Parts need the chain core (src/chain-core-pg.ts). */
+function blockPartsAdvertised(env: DataApiEnv): { block_parts?: true } {
+  return (env as { CHAIN_CORE_STORE?: unknown }).CHAIN_CORE_STORE
+    ? { block_parts: true }
+    : {};
+}
+
 async function chainCoreCoverage(
   env: DataApiEnv,
 ): Promise<{ coverage?: { from: number; through: number } | null }> {

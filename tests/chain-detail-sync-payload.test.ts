@@ -424,3 +424,66 @@ describe("parseChainDetailSync — what it refuses", () => {
     bad({ observed_at: null }, /an account event's observed_at/);
   });
 });
+
+describe("parseChainDetailSync — a block in parts", () => {
+  const PART = {
+    index: 1,
+    count: 3,
+    extrinsic_count: 40,
+    chain_event_count: 144_163,
+    account_event_count: 90_000,
+  };
+
+  test("a part declares the whole block's counts, and the totals a share cannot know stay unknown", () => {
+    const result = parse({ blocks: [block({ part: PART })] });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    const [row] = result.rows.blockRows;
+    assert.equal(row.extrinsic_count, 40);
+    assert.equal(row.chain_event_count, 144_163);
+    assert.equal(row.account_event_count, 90_000);
+    assert.deepEqual(row.part, { index: 1, count: 3 });
+    assert.equal(row.economics_complete, 0);
+    for (const key of [
+      "native_transfer_tao",
+      "stake_flow_tao",
+      "economic_activity_tao",
+      "issuance_tao",
+      "subnet_ids",
+    ])
+      assert.equal(row[key], null, key);
+    // Its rows are the share it carries.
+    assert.equal(result.rows.chainEventRows.length, 1);
+  });
+
+  test("a block without a part is unchanged", () => {
+    const result = parse({ blocks: [block()] });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    const [row] = result.rows.blockRows;
+    assert.equal(row.part, undefined);
+    assert.equal(row.economics_complete, 1);
+    assert.equal(row.subnet_ids, "[1]");
+  });
+
+  test("a part is posted alone, and names a real part of the block", () => {
+    rejects(
+      {
+        blocks: [
+          block({ part: PART }),
+          block({ block_number: 8_762_599, part: PART }),
+        ],
+      },
+      /a block part is posted alone/,
+    );
+    rejects({ blocks: [block({ part: [] })] }, /part must be an object/);
+    for (const part of [
+      { ...PART, index: 3 },
+      { ...PART, count: 1, index: 0 },
+      { ...PART, extrinsic_count: -1 },
+      { ...PART, chain_event_count: "1" },
+      { ...PART, account_event_count: undefined },
+    ])
+      rejects({ blocks: [block({ part })] }, /part needs index < count/);
+  });
+});
