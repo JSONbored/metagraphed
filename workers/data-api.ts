@@ -1272,7 +1272,7 @@ async function handleChainDetailSyncHead(request: Request, env: DataApiEnv) {
   });
 }
 
-// --- GET|POST /api/v1/internal/chain-detail-sync/headers (migration 0066) ---
+// --- GET|POST /api/v1/internal/chain-detail-sync/headers (migration 0067) ---
 //
 // The chain core's header repair: the blocks it stored before it kept a
 // parent hash and author, and the producer's re-read fields for them. Same

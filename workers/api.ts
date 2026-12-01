@@ -4952,7 +4952,7 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
 }
 
 // Proxies GET and POST /api/v1/internal/chain-detail-sync/headers -- the
-// chain core's header repair (migration 0066), the producer posting the parent
+// chain core's header repair (migration 0067), the producer posting the parent
 // hash and author of blocks stored before the core kept them. Same binding
 // and token as the sync itself.
 async function handleChainDetailHeadersProxy(request: Request, env: Env) {
@@ -6252,7 +6252,7 @@ async function dispatchRequest(
   if (url.pathname === "/api/v1/internal/chain-detail-sync/head") {
     return handleChainDetailSyncHeadProxy(request, env);
   }
-  // The chain core's header repair (migration 0066): a GET page of blocks
+  // The chain core's header repair (migration 0067): a GET page of blocks
   // without an author and the POST that fills them, under the same token.
   if (url.pathname === "/api/v1/internal/chain-detail-sync/headers") {
     return handleChainDetailHeadersProxy(request, env);

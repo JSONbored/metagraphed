@@ -1,8 +1,8 @@
-// The chain core's header repair (migration 0066): the producer's way to
+// The chain core's header repair (migration 0067): the producer's way to
 // post the parent hash and author of blocks the core stored before it kept
 // them.
 //
-// A block stored before 0066 renders its parent hash from the previous
+// A block stored before 0067 renders its parent hash from the previous
 // block's row, but its author is chain state the core never held: the Aura
 // authority its header's slot names. The producer walks the blocks that lack
 // one (GET .../chain-detail-sync/headers), re-reads each header and the

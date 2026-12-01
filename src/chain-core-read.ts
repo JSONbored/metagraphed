@@ -55,7 +55,7 @@ export function chainCoreNetwork(network: ChainNetworkId): string {
 
 /** The block store leg's row (blocks-cold-tier.ts), from the chain core's
  * view (ADR 0029 phase 1b). The parent hash and author are the header's
- * (migration 0066): a block stored before them renders its previous block's
+ * (migration 0067): a block stored before them renders its previous block's
  * hash, and its author once the producer's header repair has posted it.
  * Every block the core holds is fully decoded, so its status is its
  * economics' completeness. */
@@ -146,7 +146,7 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   coveredHash: `SELECT b.block_number, ${COVERED} AS covered FROM chain.blocks b WHERE b.network_id = ? AND b.block_hash = decode(?, 'hex') LIMIT 1`,
   /** (network, limit): the newest blocks, newest first, in the read shape of
    * the blocks-summary card (src/blocks-summary.ts), through the base table's
-   * primary key, each with its author (migration 0066). */
+   * primary key, each with its author (migration 0067). */
   newestBlocks:
     "SELECT block_number, author, extrinsic_count, " +
     "chain_event_count AS event_count, spec_version, observed_at " +

@@ -314,7 +314,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.
-  "0066_chain_core_block_headers.sql": {
+  "0067_chain_core_block_headers.sql": {
     tables: [],
     anchors: [
       {

@@ -54,7 +54,7 @@ export type ChainCoreRows = Pick<
 
 export interface ChainCoreStore {
   write(network: string, rows: ChainCoreRows): Promise<ChainCoreWriteOutcome>;
-  /** Held blocks that lack an author, newest first (migration 0066). */
+  /** Held blocks that lack an author, newest first (migration 0067). */
   headersPending?(
     network: string,
     below: number | null,
@@ -383,7 +383,7 @@ export async function writeChainCoreBatch(
   const blockHashes = blocks.map((row) => hexBytes(row.block_hash));
   const of = (row: Row) =>
     extrinsicsByBlock.get(Number(row.block_number)) ?? [];
-  // A re-sent block fills a header field it lacks (migration 0066) and
+  // A re-sent block fills a header field it lacks (migration 0067) and
   // changes nothing else; a block held under another hash keeps its row, and
   // the check below refuses the batch.
   await tx.query(
