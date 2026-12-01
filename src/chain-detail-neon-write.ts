@@ -12,7 +12,8 @@
 // write returns, never instead of it, and never throws past its own boundary.
 // While D1 is still the store the routes read, a Neon failure costs a mirror
 // and a lane verdict and nothing else.
-import type { ChainCoreStore } from "./chain-core-pg.ts";
+import type { ChainCoreStore, ChainCoreWriteOutcome } from "./chain-core-pg.ts";
+import { ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS } from "./chain-detail-prune.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import {
@@ -274,6 +275,34 @@ export async function mirrorChainDetailToNeon(
     return { attempted: true, results };
   }
 
+  // The chain core first: it serves every block it holds, so its write is
+  // this batch's verdict, and a batch it refuses is one the producer must
+  // send again.
+  const core = await writeChainCore(env, input);
+  if (core && !core.ok)
+    return {
+      attempted: true,
+      results: {
+        [CHAIN_CORE_RESULT]: {
+          ok: false,
+          rows: 0,
+          statements: 0,
+          reason: core.reason,
+        },
+      },
+    };
+  if (core && historyOnly(core.outcome, input))
+    return {
+      attempted: true,
+      results: {
+        [CHAIN_CORE_RESULT]: {
+          ok: true,
+          rows: core.outcome.blocks,
+          statements: 1,
+        },
+      },
+    };
+
   const byTable: Record<string, Row[]> = {
     chain_detail_extrinsics: input.extrinsicRows,
     chain_detail_chain_events: input.chainEventRows,
@@ -329,7 +358,6 @@ export async function mirrorChainDetailToNeon(
     now(),
     buffered,
   );
-  if (failed.length === 0) await shadowChainCore(env, input);
   return { attempted: true, results };
 }
 
@@ -338,32 +366,66 @@ export async function mirrorChainDetailToNeon(
  * (INGESTED_CHAIN_NETWORKS in src/chain-network.ts). */
 export const CHAIN_DETAIL_NETWORK = "finney";
 
+/** The result key a chain-core write reports under, beside the hot tier's
+ * tables: a sync route names it when the core refuses a batch. */
+export const CHAIN_CORE_RESULT = "chain.core";
+
 /**
- * ADR 0029 phase 1: a stored batch is also written to the chain core
- * (migration 0057), from here because both of the lane's writers -- the HTTP
- * sync and the queue consumer -- come through this mirror. It is a shadow
- * until the chain routes read it, so its failure is reported and never
- * fails the lane: the store that serves today keeps its producer.
+ * ADR 0029: a batch is written to the chain core (migration 0057) from here,
+ * because both of the lane's writers -- the HTTP sync and the queue consumer
+ * -- come through this mirror. The core serves every block it holds, so a
+ * refusal is the batch's failure: answered ok, the producer would move past a
+ * block the core never took (on 2026-12-01 a 20-minute refusal left a hole
+ * near the head that the follower never re-sent). Null when no core is bound.
  */
-async function shadowChainCore(
+async function writeChainCore(
   env: unknown,
   input: ChainDetailMirrorInput,
-): Promise<void> {
+): Promise<
+  | { ok: true; outcome: ChainCoreWriteOutcome }
+  | { ok: false; reason: string }
+  | null
+> {
   const store = (env as { CHAIN_CORE_STORE?: ChainCoreStore } | null)
     ?.CHAIN_CORE_STORE;
-  if (!store) return;
+  if (!store) return null;
   try {
     const outcome = await store.write(CHAIN_DETAIL_NETWORK, input);
     console.log(
       JSON.stringify({ event: "chain-core-write", ok: true, ...outcome }),
     );
+    return { ok: true, outcome };
   } catch (err) {
-    console.error(
-      JSON.stringify({
-        event: "chain-core-write",
-        ok: false,
-        reason: String(err instanceof Error ? err.message : err).slice(0, 300),
-      }),
+    const reason = String(err instanceof Error ? err.message : err).slice(
+      0,
+      300,
     );
+    console.error(
+      JSON.stringify({ event: "chain-core-write", ok: false, reason }),
+    );
+    return { ok: false, reason: `chain core write failed: ${reason}` };
   }
+}
+
+/**
+ * A batch the core took below its window, deeper below its head than the hot
+ * tier's deepest floor (ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS,
+ * src/chain-detail-prune.ts), is history only the core answers: a read at or
+ * above the core's floor reads the core (resolveReadBlocksSeam), so the hot
+ * tier's rows for it are never read, and its prune, which deletes from the
+ * tier's lowest block up at 120 blocks a run, cannot keep up with a backfill.
+ * Writing them was most of a backfill POST's database time and WAL --
+ * re-posting blocks the core already held, a no-op for the core, still wrote
+ * about 0.6 MB of WAL a block on 2026-12-01 -- and most of the database's
+ * growth.
+ */
+function historyOnly(
+  outcome: ChainCoreWriteOutcome,
+  input: ChainDetailMirrorInput,
+): boolean {
+  if (!outcome.below || !outcome.coverage) return false;
+  const newest = Math.max(
+    ...input.blockRows.map((row) => Number(row.block_number)),
+  );
+  return newest < outcome.coverage.through - ACCOUNT_EVENTS_MIN_RETAINED_BLOCKS;
 }

@@ -638,6 +638,47 @@ describe("the workers/api.ts proxy", () => {
     assert.equal(seen.method, "POST");
   });
 
+  test("the POST and the head GET pass outside the per-IP internal-sync speed bump", async () => {
+    // The backfill posts one request at a time under its own secret; the
+    // shared bucket only paced it (a 429 every two minutes, 2026-12-01).
+    let limiterCalls = 0;
+    const seen: { path?: string; method?: string } = {};
+    const env = {
+      ...(proxyEnv(seen) as object),
+      INTERNAL_SYNC_RATE_LIMITER: {
+        limit: async () => {
+          limiterCalls += 1;
+          return { success: false };
+        },
+      },
+    } as never;
+    const post = await handleRequest(
+      new Request(
+        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
+        {
+          method: "POST",
+          headers: { [HEADER]: SECRET },
+          body: JSON.stringify(body()),
+        },
+      ),
+      env,
+      {} as never,
+    );
+    assert.equal(post.status, 200);
+    assert.equal(seen.method, "POST");
+    const read = await handleRequest(
+      new Request(
+        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync/head",
+        { headers: { [HEADER]: SECRET } },
+      ),
+      env,
+      {} as never,
+    );
+    assert.equal(read.status, 200);
+    assert.equal(seen.method, "GET");
+    assert.equal(limiterCalls, 0);
+  });
+
   test("forwards the head GET, and refuses the wrong method on each route", async () => {
     const seen: { path?: string; method?: string } = {};
     const ok = await handleRequest(
@@ -695,7 +736,7 @@ describe("the workers/api.ts proxy", () => {
   });
 });
 
-describe("the chain core's shadow write (ADR 0029 phase 1a)", () => {
+describe("the chain core's write (ADR 0029)", () => {
   function postWith(store: unknown) {
     return dataApi.fetch(
       new Request("https://d/api/v1/internal/chain-detail-sync", {
@@ -720,7 +761,58 @@ describe("the chain core's shadow write (ADR 0029 phase 1a)", () => {
     assert.deepEqual(writes, [{ network: "finney", blocks: 1 }]);
   });
 
-  test("a failing chain core write is reported and never fails the lane", async () => {
+  test("history the core took below its window writes no hot-tier rows, and the hot tier's own depth still does", async () => {
+    const core = (through: number) => ({
+      write: async (_network: string, rows: { blockRows: unknown[] }) => ({
+        blocks: rows.blockRows.length,
+        extrinsics: 1,
+        events: 1,
+        accountEvents: 0,
+        accounts: 0,
+        coverage: { from: BLOCK, through },
+        below: true,
+      }),
+    });
+    // 9,001 blocks below the head: past the deepest the hot tier keeps.
+    const deep = await postWith(core(BLOCK + 9_001));
+    assert.equal(deep.status, 200);
+    assert.deepEqual(insertedTables(), []);
+    // Within the hot tier's depth (a hole near the head): its rows land too.
+    const near = await postWith(core(BLOCK + 9_000));
+    assert.equal(near.status, 200);
+    assert.deepEqual(insertedTables(), [
+      "chain_detail_extrinsics",
+      "chain_detail_chain_events",
+      "chain_detail_blocks",
+    ]);
+  });
+
+  test("a batch at the head writes the core first, then the hot tier", async () => {
+    const order: string[] = [];
+    pg.control.onQuery = ({ text }) => {
+      const table = /INSERT INTO (chain_detail_\w+)/.exec(text)?.[1];
+      if (table) order.push(table);
+    };
+    const res = await postWith({
+      write: async () => {
+        order.push("chain.core");
+        return {
+          blocks: 1,
+          extrinsics: 1,
+          events: 1,
+          accountEvents: 0,
+          accounts: 0,
+          coverage: { from: 1, through: BLOCK },
+          below: false,
+        };
+      },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(order[0], "chain.core");
+    assert.ok(order.includes("chain_detail_blocks"), order.join(","));
+  });
+
+  test("a failing chain core write fails the POST, so the producer sends the batch again", async () => {
     const logged: string[] = [];
     const spy = vi
       .spyOn(console, "error")
@@ -731,9 +823,10 @@ describe("the chain core's shadow write (ADR 0029 phase 1a)", () => {
           throw new Error("chain core unavailable");
         },
       });
-      // The store that serves today still acks its producer.
-      assert.equal(res.status, 200);
-      assert.equal(((await res.json()) as { ok: boolean }).ok, true);
+      // The core serves the blocks it holds: an ok here would move the
+      // producer past a block the core never took.
+      assert.equal(res.status, 502);
+      assert.equal(((await res.json()) as { ok?: boolean }).ok, undefined);
     } finally {
       spy.mockRestore();
     }
@@ -759,7 +852,7 @@ describe("the chain core's shadow write (ADR 0029 phase 1a)", () => {
           throw "chain core offline";
         },
       });
-      assert.equal(res.status, 200);
+      assert.equal(res.status, 502);
     } finally {
       spy.mockRestore();
     }

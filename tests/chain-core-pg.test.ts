@@ -204,6 +204,7 @@ test("a batch lands typed, and re-sending it changes nothing", async () => {
       accountEvents: 4,
       accounts: 3,
       coverage: { from: 100, through: 101 },
+      below: false,
     },
   );
   const block = await one<{
@@ -339,6 +340,86 @@ test("coverage is the newest contiguous range, and backfill extends it downward"
     from: 9,
     through: 10,
   });
+});
+
+const coverageRows = async () =>
+  (
+    await db.query<{ family: string; from: number; through: number }>(
+      `SELECT family, complete_from::int AS from, complete_through::int AS through
+       FROM chain.coverage WHERE network_id = 'finney' ORDER BY family`,
+    )
+  ).rows;
+
+test("a batch that closes a gap joins the run held below it, in every family", async () => {
+  await core.write("finney", batch([100, 101, 102, 103, 104, 105]));
+  // A gap at 106..109: the run past it replaces the record.
+  const past = await core.write("finney", batch([110, 111]));
+  assert.deepEqual(past.coverage, { from: 110, through: 111 });
+  // An older run that does not reach the record leaves it alone.
+  await core.write("finney", batch([90, 91]));
+  assert.deepEqual(
+    (await coverageRows()).map((row) => [row.from, row.through]),
+    [
+      [110, 111],
+      [110, 111],
+      [110, 111],
+      [110, 111],
+    ],
+  );
+  // The batch that fills the gap reaches the run held below it, which the
+  // backfill would otherwise post again block by block.
+  const closed = await core.write("finney", batch([106, 107, 108, 109]));
+  assert.deepEqual(closed.coverage, { from: 100, through: 111 });
+  assert.equal(closed.below, true);
+  assert.deepEqual(await coverageRows(), [
+    { family: "account_events", from: 100, through: 111 },
+    { family: "blocks", from: 100, through: 111 },
+    { family: "events", from: 100, through: 111 },
+    { family: "extrinsics", from: 100, through: 111 },
+  ]);
+  // It stops at the next block not held (89 is not, so 90..91 stays out).
+  const next = await core.write("finney", batch([99]));
+  assert.deepEqual(next.coverage, { from: 99, through: 111 });
+  const joined = await core.write(
+    "finney",
+    batch([92, 93, 94, 95, 96, 97, 98]),
+  );
+  assert.deepEqual(joined.coverage, { from: 90, through: 111 });
+});
+
+test("only a batch below the window commits without waiting for the volume", async () => {
+  const issued: string[] = [];
+  const recorded = createPgChainCore({
+    transaction: (callback) =>
+      db.transaction((tx) =>
+        callback({
+          query: async (text, values = []) => {
+            issued.push(text);
+            return (await tx.query(toPositionalPlaceholders(text), values))
+              .rows as never;
+          },
+        }),
+      ),
+  });
+  const asyncCommits = () =>
+    issued.filter((text) => /synchronous_commit\s*=\s*off/i.test(text)).length;
+  // No window yet: the first batch is not below one.
+  assert.equal(
+    (await recorded.write("finney", batch([100, 101]))).below,
+    false,
+  );
+  assert.equal(asyncCommits(), 0);
+  // At the head: synchronous.
+  assert.equal((await recorded.write("finney", batch([102]))).below, false);
+  assert.equal(asyncCommits(), 0);
+  // Below the window's floor: the backfill's batch.
+  assert.equal((await recorded.write("finney", batch([98, 99]))).below, true);
+  assert.equal(asyncCommits(), 1);
+  assert.equal((await recorded.write("finney", batch([96, 97]))).below, true);
+  assert.equal(asyncCommits(), 2);
+  // A batch reaching into the window is not wholly below it.
+  assert.equal((await recorded.write("finney", batch([95, 96]))).below, false);
+  assert.equal(asyncCommits(), 2);
 });
 
 test("partitions are created per network and range, and retention drops whole ones", async () => {
@@ -577,6 +658,7 @@ test("an empty batch writes nothing, and a block alone writes only the block", a
       accountEvents: 0,
       accounts: 0,
       coverage: null,
+      below: false,
     },
   );
   const bare = batch([400]);
@@ -595,6 +677,7 @@ test("an empty batch writes nothing, and a block alone writes only the block", a
       accountEvents: 0,
       accounts: 0,
       coverage: { from: 400, through: 400 },
+      below: false,
     },
   );
   const block = await one<{

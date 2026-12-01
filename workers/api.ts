@@ -4920,12 +4920,15 @@ async function handleNeuronsSyncProxy(request: Request, env: Env) {
 }
 
 // Proxies POST /api/v1/internal/chain-detail-sync -- the write path into the
-// chain-detail hot tier (#9208), which is what makes drill-down on a recent
-// block current rather than empty. metagraphed-infra's live-follow poller lane
-// calls this every ~24s with 2 decoded blocks. Same DATA_API service binding,
-// and the same INTERNAL_SYNC_RATE_LIMITER bucket, as neurons-sync above: at
-// ~2.5 requests/minute the lane sits an order of magnitude under that bucket's
-// 30/60s, so it shares the limit without needing its own.
+// chain core and the chain-detail hot tier (#9208): the poller's block
+// follower, and its backfill that fills the core down to genesis. Same
+// DATA_API service binding as neurons-sync above, but outside the per-IP
+// internal-sync speed bump, for the archive-sync route's reason: its own
+// secret authenticates every call, each request is capped at 16 blocks and
+// 80,000 rows, and the producer posts one request at a time, so the bucket
+// only paced the history fill. Shared with every other lane from the same
+// poller, it answered the backfill 429 every two minutes, and each cost a
+// minute's wait (2026-12-01: 7-10 an hour, about a seventh of the fill).
 async function handleChainDetailSyncProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -4933,13 +4936,15 @@ async function handleChainDetailSyncProxy(request: Request, env: Env) {
       "The chain-detail sync tier is not bound to this deployment.",
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
+    rateLimited: false,
   });
 }
 
 // Proxies GET /api/v1/internal/chain-detail-sync/head -- the producer's resume
 // point (#9208). A GET rather than a POST because it reads one integer and
 // changes nothing; it carries the same token as the sync itself, so it is not a
-// public read.
+// public read. The backfill reads it before every pass, so it sits outside the
+// speed bump with the POST it paces.
 async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -4948,6 +4953,7 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
     method: "GET",
+    rateLimited: false,
   });
 }
 
