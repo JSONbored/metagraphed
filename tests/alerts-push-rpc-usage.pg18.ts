@@ -78,8 +78,13 @@ function migration(name: string) {
 /** One transaction per file, as the deployment applies them. */
 async function apply(name: string) {
   await control.query("BEGIN");
-  await control.query(migration(name));
-  await control.query("COMMIT");
+  try {
+    await control.query(migration(name));
+    await control.query("COMMIT");
+  } catch (error) {
+    await control.query("ROLLBACK");
+    throw error;
+  }
 }
 
 async function rows(sql: string, values: unknown[] = []) {

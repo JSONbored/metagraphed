@@ -134,73 +134,102 @@ CREATE INDEX rpc_requests_by_time ON app.rpc_requests (occurred_at);
 -- One old row as its new row: the fill and the triggers share these, so the
 -- two cannot convert a row differently.
 --
+-- PL/pgSQL, statement by statement: a cast runs only once its guard has
+-- passed. In one SQL expression a CASE would not keep it from running, since
+-- the planner folds a cast of a constant -- and an argument is a constant to
+-- a plan cached for it.
+--
 -- A table filter is a JSON array, or the Postgres array literal an earlier
 -- writer stored by mistake; anything else read back as no filter and still
 -- does. The threshold reads the float's shortest exact digits (the
 -- extra_float_digits setting), the same digits the API's JSON carried.
 CREATE FUNCTION app.alert_trigger_from_legacy(o app.chain_alert_triggers)
 RETURNS app.alert_triggers
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 SET extra_float_digits = 1
 AS $$
-  SELECT o.id,
-    sha256(convert_to(o.owner_token, 'UTF8')),
-    o.owner_ss58,
-    o.name,
-    CASE
-      WHEN pg_input_is_valid(o.table_filter, 'jsonb') THEN
-        CASE WHEN jsonb_typeof(o.table_filter::jsonb) = 'array' THEN
-          ARRAY(SELECT e.value FROM jsonb_array_elements_text(o.table_filter::jsonb)
-            WITH ORDINALITY AS e (value, position) ORDER BY e.position)
-        END
-      WHEN pg_input_is_valid(o.table_filter, 'text[]') THEN o.table_filter::text[]
-    END,
-    o.netuid::integer,
-    o.event_kind,
-    o.account,
-    ceil(o.min_amount_tao::text::numeric * 1000000000)::bigint,
-    CASE WHEN pg_input_is_valid(o.condition, 'jsonb') THEN
-      CASE WHEN jsonb_typeof(o.condition::jsonb) = 'object' THEN o.condition::jsonb END
-    END,
-    o.channel,
-    o.destination,
-    o.active,
-    to_timestamp(o.created_at / 1000.0),
-    to_timestamp(o.updated_at / 1000.0),
-    to_timestamp(o.last_matched_at / 1000.0),
-    o.match_count
-$$;
+DECLARE
+  t app.alert_triggers;
+BEGIN
+  t.id := o.id;
+  t.owner_token_sha256 := sha256(convert_to(o.owner_token, 'UTF8'));
+  t.owner_ss58 := o.owner_ss58;
+  t.name := o.name;
+  IF pg_input_is_valid(o.table_filter, 'jsonb') THEN
+    IF jsonb_typeof(o.table_filter::jsonb) = 'array' THEN
+      t.table_filter := ARRAY(
+        SELECT e.value FROM jsonb_array_elements_text(o.table_filter::jsonb)
+          WITH ORDINALITY AS e (value, position)
+        ORDER BY e.position);
+    END IF;
+  ELSIF pg_input_is_valid(o.table_filter, 'text[]') THEN
+    t.table_filter := o.table_filter::text[];
+  END IF;
+  t.netuid := o.netuid;
+  t.event_kind := o.event_kind;
+  t.account := o.account;
+  t.min_amount_rao := ceil(o.min_amount_tao::text::numeric * 1000000000);
+  IF pg_input_is_valid(o.condition, 'jsonb') THEN
+    IF jsonb_typeof(o.condition::jsonb) = 'object' THEN
+      t.condition := o.condition::jsonb;
+    END IF;
+  END IF;
+  t.channel := o.channel;
+  t.destination := o.destination;
+  t.active := o.active;
+  t.created_at := to_timestamp(o.created_at / 1000.0);
+  t.updated_at := to_timestamp(o.updated_at / 1000.0);
+  t.last_matched_at := to_timestamp(o.last_matched_at / 1000.0);
+  t.match_count := o.match_count;
+  RETURN t;
+END $$;
 
 -- The old status_code was any integer; one outside HTTP's range is no status.
 CREATE FUNCTION app.alert_delivery_from_legacy(o app.chain_alert_deliveries)
 RETURNS app.alert_deliveries
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT o.id, o.trigger_id, to_timestamp(o.delivered_at / 1000.0), o.success,
-    CASE WHEN o.status_code BETWEEN 100 AND 599 THEN o.status_code::smallint END,
-    o.response_snippet
-$$;
+DECLARE
+  d app.alert_deliveries;
+BEGIN
+  d.id := o.id;
+  d.trigger_id := o.trigger_id;
+  d.delivered_at := to_timestamp(o.delivered_at / 1000.0);
+  d.success := o.success;
+  IF o.status_code BETWEEN 100 AND 599 THEN
+    d.status_code := o.status_code;
+  END IF;
+  d.response_snippet := o.response_snippet;
+  RETURN d;
+END $$;
 
--- The keys decoded from base64url. A key that is not one (intake has always
--- refused those) decodes to NULL, and the row cannot deliver, so it is not
--- carried: the 87 characters of a 65-byte point beginning 0x04, and the 22 of
--- a 16-byte secret.
+-- The keys decoded from base64url: the 87 characters of a 65-byte point
+-- beginning 0x04, and the 22 of a 16-byte secret. A row holding anything else
+-- (intake has always refused it) could never deliver, and is not carried
+-- (NULL).
 CREATE FUNCTION app.push_subscription_from_legacy(o app.watch_push_subscriptions)
 RETURNS app.push_subscriptions
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT o.id, o.address, o.endpoint,
-    CASE WHEN o.p256dh ~ '^B[A-P][A-Za-z0-9_-]{85}$'
-      THEN decode(translate(o.p256dh, '-_', '+/') || '=', 'base64') END,
-    CASE WHEN o.auth ~ '^[A-Za-z0-9_-]{22}$'
-      THEN decode(translate(o.auth, '-_', '+/') || '==', 'base64') END,
-    o.user_agent,
-    to_timestamp(o.created_at / 1000.0),
-    to_timestamp(o.last_used_at / 1000.0)
-$$;
+DECLARE
+  s app.push_subscriptions;
+BEGIN
+  IF o.p256dh !~ '^B[A-P][A-Za-z0-9_-]{85}$' OR o.auth !~ '^[A-Za-z0-9_-]{22}$' THEN
+    RETURN NULL;
+  END IF;
+  s.id := o.id;
+  s.address := o.address;
+  s.endpoint := o.endpoint;
+  s.p256dh := decode(translate(o.p256dh, '-_', '+/') || '=', 'base64');
+  s.auth := decode(translate(o.auth, '-_', '+/') || '==', 'base64');
+  s.user_agent := o.user_agent;
+  s.created_at := to_timestamp(o.created_at / 1000.0);
+  s.last_used_at := to_timestamp(o.last_used_at / 1000.0);
+  RETURN s;
+END $$;
 
 -- An identity is JSON string text; one PostgreSQL text cannot hold (a NUL or a
 -- lone surrogate), or a count or status that is not a whole number in range,
@@ -209,28 +238,44 @@ $$;
 -- half away from zero, as the new writer's Math.round does.
 CREATE FUNCTION app.rpc_request_from_legacy(o app.rpc_usage_events)
 RETURNS app.rpc_requests
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT o.event_id, to_timestamp(o.occurred_at / 1000.0), o.pool,
-    k.network, nullif(k.endpoint_id, ''), nullif(k.provider, ''), o.cache, o.ok,
-    o.attempts::integer, round(o.latency_ms::numeric)::integer, o.status::smallint,
-    o.sample_weight
-  FROM (SELECT
-      CASE WHEN pg_input_is_valid(o.network_key, 'jsonb') THEN o.network_key::jsonb END AS network,
-      CASE WHEN pg_input_is_valid(o.endpoint_key, 'jsonb') THEN o.endpoint_key::jsonb END AS endpoint_id,
-      CASE WHEN pg_input_is_valid(o.provider_key, 'jsonb') THEN o.provider_key::jsonb END AS provider
-    ) j
-  CROSS JOIN LATERAL (SELECT
-      CASE WHEN jsonb_typeof(j.network) = 'string' THEN j.network #>> '{}' END AS network,
-      CASE WHEN jsonb_typeof(j.endpoint_id) = 'string' THEN j.endpoint_id #>> '{}' END AS endpoint_id,
-      CASE WHEN jsonb_typeof(j.provider) = 'string' THEN j.provider #>> '{}' END AS provider
-    ) k
-  WHERE k.network IS NOT NULL AND k.endpoint_id IS NOT NULL AND k.provider IS NOT NULL
-    AND o.attempts = trunc(o.attempts) AND o.attempts BETWEEN 0 AND 2147483647
-    AND o.status = trunc(o.status) AND o.status BETWEEN 0 AND 999
-    AND round(o.latency_ms::numeric) <= 2147483647
-$$;
+DECLARE
+  r app.rpc_requests;
+  network jsonb;
+  endpoint_id jsonb;
+  provider jsonb;
+BEGIN
+  IF NOT (pg_input_is_valid(o.network_key, 'jsonb')
+      AND pg_input_is_valid(o.endpoint_key, 'jsonb')
+      AND pg_input_is_valid(o.provider_key, 'jsonb')) THEN
+    RETURN NULL;
+  END IF;
+  network := o.network_key::jsonb;
+  endpoint_id := o.endpoint_key::jsonb;
+  provider := o.provider_key::jsonb;
+  IF jsonb_typeof(network) <> 'string' OR jsonb_typeof(endpoint_id) <> 'string'
+      OR jsonb_typeof(provider) <> 'string'
+      OR o.attempts <> trunc(o.attempts) OR o.attempts NOT BETWEEN 0 AND 2147483647
+      OR o.status <> trunc(o.status) OR o.status NOT BETWEEN 0 AND 999
+      OR round(o.latency_ms::numeric) > 2147483647 THEN
+    RETURN NULL;
+  END IF;
+  r.event_id := o.event_id;
+  r.occurred_at := to_timestamp(o.occurred_at / 1000.0);
+  r.pool := o.pool;
+  r.network := network #>> '{}';
+  r.endpoint_id := nullif(endpoint_id #>> '{}', '');
+  r.provider := nullif(provider #>> '{}', '');
+  r.cache := o.cache;
+  r.ok := o.ok;
+  r.attempts := o.attempts;
+  r.latency_ms := round(o.latency_ms::numeric);
+  r.status := o.status;
+  r.sample_weight := o.sample_weight;
+  RETURN r;
+END $$;
 
 -- Each old table's writes, applied to its new table.
 CREATE FUNCTION app.chain_alert_triggers_follow() RETURNS trigger
@@ -296,15 +341,15 @@ BEGIN
     -- registered the same browser in the meantime.
     INSERT INTO app.push_subscriptions
     SELECT c.* FROM app.push_subscription_from_legacy(NEW) c
-    WHERE c.p256dh IS NOT NULL AND c.auth IS NOT NULL
+    WHERE c.id IS NOT NULL
     ON CONFLICT DO NOTHING;
   ELSIF TG_OP = 'UPDATE' THEN
+    -- Keys no browser issues are not carried, here as in the fill.
     UPDATE app.push_subscriptions p SET
-      p256dh = coalesce(c.p256dh, p.p256dh), auth = coalesce(c.auth, p.auth),
-      user_agent = c.user_agent,
+      p256dh = c.p256dh, auth = c.auth, user_agent = c.user_agent,
       last_used_at = GREATEST(p.last_used_at, c.last_used_at)
     FROM app.push_subscription_from_legacy(NEW) c
-    WHERE p.id = OLD.id;
+    WHERE p.id = OLD.id AND c.id IS NOT NULL;
   ELSE
     DELETE FROM app.push_subscriptions WHERE id = OLD.id;
   END IF;
@@ -366,12 +411,12 @@ WHERE EXISTS (SELECT FROM app.alert_triggers t WHERE t.id = c.trigger_id);
 INSERT INTO app.push_subscriptions
 SELECT c.* FROM app.watch_push_subscriptions o
 CROSS JOIN LATERAL app.push_subscription_from_legacy(o) c
-WHERE c.p256dh IS NOT NULL AND c.auth IS NOT NULL;
+WHERE c.id IS NOT NULL;
 
 INSERT INTO app.rpc_requests
 SELECT c.* FROM app.rpc_usage_events o
 CROSS JOIN LATERAL app.rpc_request_from_legacy(o) c
-WHERE o.occurred_at >= floor(extract(epoch FROM now()) * 1000)::bigint - 93 * 86400000
+WHERE o.occurred_at >= floor(extract(epoch FROM now() - interval '93 days') * 1000)::bigint
   AND c.event_id IS NOT NULL;
 
 -- Each new sequence starts past every id the old one gave out, deleted rows'

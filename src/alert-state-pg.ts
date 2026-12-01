@@ -16,6 +16,7 @@ import type {
   AlertConditionInput,
   AlertTriggerValidated,
 } from "./alert-triggers.ts";
+import type { PushSubscriptionKeys } from "../schemas-src/internal-wire.ts";
 
 /** Delivery records kept per trigger: the Alert Center's "last 20". */
 export const ALERT_DELIVERY_LOG_RETAIN = 20;
@@ -73,12 +74,6 @@ export type PushSubscriptionRow = {
   user_agent: string | null;
   created_at: Int8;
   last_used_at: Int8 | null;
-};
-
-export type PushSubscriptionKeys = {
-  endpoint: string;
-  p256dh: string;
-  auth: string;
 };
 
 const ms = (column: string) =>

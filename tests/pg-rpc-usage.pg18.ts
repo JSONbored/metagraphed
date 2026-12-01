@@ -76,13 +76,18 @@ describe("native RPC usage on PostgreSQL 18", { concurrency: false }, () => {
     ]) {
       // One transaction per file, as the deployment applies them.
       await control.query("BEGIN");
-      await control.query(
-        readFileSync(
-          new URL(`../migrations/postgres/${name}`, import.meta.url),
-          "utf8",
-        ),
-      );
-      await control.query("COMMIT");
+      try {
+        await control.query(
+          readFileSync(
+            new URL(`../migrations/postgres/${name}`, import.meta.url),
+            "utf8",
+          ),
+        );
+        await control.query("COMMIT");
+      } catch (error) {
+        await control.query("ROLLBACK");
+        throw error;
+      }
     }
   });
   after(async () => {
