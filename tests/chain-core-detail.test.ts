@@ -171,6 +171,7 @@ beforeAll(async () => {
     "0059_chain_core_block_time.sql",
     "0064_chain_core_extrinsic_keys.sql",
     "0065_chain_core_extrinsic_keys_fill.sql",
+    "0067_chain_core_block_headers.sql",
   ])
     await db.exec(sql(file));
   const core = createPgChainCore({

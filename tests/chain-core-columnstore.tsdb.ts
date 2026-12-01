@@ -150,6 +150,7 @@ describe("the chain core's extrinsic keys on TimescaleDB", () => {
       "0059_chain_core_block_time.sql",
       "0063_chain_core_columnstore.sql",
       "0064_chain_core_extrinsic_keys.sql",
+      "0067_chain_core_block_headers.sql",
     ])
       await client.query(migration(name));
     await client.query(

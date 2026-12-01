@@ -311,6 +311,19 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/api-key-validation.ts", symbol: "keys.authenticate" },
     ],
   },
+  // A block's parent hash and author on the chain core's blocks (columns, no
+  // table): served by the block routes, and repaired for blocks stored before
+  // them through the sync route's header repair.
+  "0067_chain_core_block_headers.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/chain-core-read.ts",
+        symbol: "parent_hash, extrinsic_count",
+      },
+      { file: "src/chain-core-headers.ts", symbol: "answerHeadersRepair" },
+    ],
+  },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
   // as validity ranges, read by the commitment routes.
   "0061_subnet_commitments.sql": {

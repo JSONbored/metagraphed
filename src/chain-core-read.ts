@@ -54,12 +54,14 @@ export function chainCoreNetwork(network: ChainNetworkId): string {
 }
 
 /** The block store leg's row (blocks-cold-tier.ts), from the chain core's
- * view (ADR 0029 phase 1b). The core holds no parent hash or author yet, so
- * both read as unknown; every block it holds is fully decoded, so its status
- * is its economics' completeness. */
+ * view (ADR 0029 phase 1b). The parent hash and author are the header's
+ * (migration 0067): a block stored before them renders its previous block's
+ * hash, and its author once the producer's header repair has posted it.
+ * Every block the core holds is fully decoded, so its status is its
+ * economics' completeness. */
 const BLOCK_SELECT =
-  "block_number, block_hash, NULL AS parent_hash, extrinsic_count, " +
-  "observed_at, NULL AS author, spec_version, chain_event_count AS event_count, " +
+  "block_number, block_hash, parent_hash, extrinsic_count, " +
+  "observed_at, author, spec_version, chain_event_count AS event_count, " +
   "CASE WHEN economics_complete THEN 'complete' ELSE 'unavailable' END AS decode_status, " +
   "native_transfer_tao, stake_flow_tao, economic_activity_tao, fee_tao, tip_tao, " +
   "issuance_tao, subnet_ids";
@@ -122,7 +124,7 @@ function qualified(columns: string, alias: string): string {
 /** One row of `CHAIN_CORE_DETAIL.newestBlocks`. */
 export type ChainCoreNewestBlockRow = {
   block_number: unknown;
-  author: null;
+  author: unknown;
   extrinsic_count: unknown;
   event_count: unknown;
   spec_version: unknown;
@@ -144,9 +146,9 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   coveredHash: `SELECT b.block_number, ${COVERED} AS covered FROM chain.blocks b WHERE b.network_id = ? AND b.block_hash = decode(?, 'hex') LIMIT 1`,
   /** (network, limit): the newest blocks, newest first, in the read shape of
    * the blocks-summary card (src/blocks-summary.ts), through the base table's
-   * primary key. The core keeps no author yet, so the column is a null. */
+   * primary key, each with its author (migration 0067). */
   newestBlocks:
-    "SELECT block_number, NULL AS author, extrinsic_count, " +
+    "SELECT block_number, author, extrinsic_count, " +
     "chain_event_count AS event_count, spec_version, observed_at " +
     "FROM chain.block_rows WHERE network_id = ? " +
     "ORDER BY block_number DESC LIMIT ?",
