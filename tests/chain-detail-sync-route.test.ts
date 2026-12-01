@@ -800,6 +800,25 @@ describe("the chain core's write (ADR 0029)", () => {
     assert.deepEqual(insertedTables(), []);
   });
 
+  test("the head read says the deployment takes block parts only when a chain core is bound", async () => {
+    const read = (bindings: Record<string, unknown>) =>
+      dataApi.fetch(
+        new Request("https://d/api/v1/internal/chain-detail-sync/head", {
+          headers: { [HEADER]: SECRET },
+        }),
+        { ...(env as object), ...bindings } as never,
+        CTX,
+      );
+    const bound = (await (
+      await read({ CHAIN_CORE_STORE: { write: async () => ({}) } })
+    ).json()) as { block_parts?: boolean };
+    assert.equal(bound.block_parts, true);
+    const unbound = (await (await read({})).json()) as {
+      block_parts?: boolean;
+    };
+    assert.equal(unbound.block_parts, undefined);
+  });
+
   test("a stored batch is also written to the chain core, as finney", async () => {
     const writes: { network: string; blocks: number }[] = [];
     const res = await postWith({
