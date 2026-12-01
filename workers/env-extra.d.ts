@@ -99,7 +99,6 @@ interface RuntimeSecretEnv {
    * CHAIN_HEAD_RPC_URL and then the public archive endpoint. */
   EMISSION_SAMPLER_RPC_URL?: string;
   EMISSION_DRIFT_RPC_URL?: string;
-  LIVE_ALERT_WEBHOOK_URL?: string;
   /** RPC endpoint for the Worker-cron live-economics refresh
    * (src/live-economics-refresh.ts); falls back to CHAIN_HEAD_RPC_URL and then
    * the public archive endpoint, matching the sampler and drift-check lanes. */

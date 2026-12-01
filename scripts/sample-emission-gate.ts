@@ -71,7 +71,7 @@ interface EmissionGateSyncSummary {
 async function main(): Promise<void> {
   // The chain-read + assembly now lives in src/emission-gate-sampler.ts so
   // the Worker cron runs the identical logic; this shell owns only the env
-  // handling, the POST, the stdout contract, and the optional webhook alarm.
+  // handling, the POST, the stdout contract, and the stderr ALERT line.
   const sample: EmissionGateSample = await sampleEmissionGate({
     rpcUrl: RPC_URL,
     timeoutMs: RPC_TIMEOUT_MS,
@@ -111,26 +111,6 @@ async function main(): Promise<void> {
       .map((e) => `${e.item}${e.netuid === null ? "" : `#${e.netuid}`}`)
       .join(", ");
     console.error(`ALERT: dormant TAO-flow path stirred — ${what}`);
-    const webhook = process.env.LIVE_ALERT_WEBHOOK_URL;
-    if (webhook) {
-      try {
-        await fetch(webhook, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: AbortSignal.timeout(15_000),
-          body: JSON.stringify({
-            content:
-              `🚨 metagraphed: the dormant TAO-flow emission path stirred at block ` +
-              `${sample.block_number} — ${what}. v440's get_shares_flow may be going live; ` +
-              `every published emission number moves if it does (#8750).`,
-          }),
-        });
-      } catch (err) {
-        console.error(
-          `alert webhook failed: ${err instanceof Error ? err.message : err}`,
-        );
-      }
-    }
   }
 }
 

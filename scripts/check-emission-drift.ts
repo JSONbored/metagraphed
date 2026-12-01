@@ -6,7 +6,7 @@
 // read-reconstruct-judge sequence -- shared verbatim with the Worker cron
 // that replaced the 30-minute Actions schedule. This shell owns only the
 // script-caller policy: env handling, the summary line on stdout, ALERT
-// lines + optional webhook on divergence, and the non-zero exit.
+// lines on divergence, and the non-zero exit.
 //
 // Zero alerts is the correct steady state and means the reconstruction still
 // holds -- not that the monitor is broken. It prints a summary line every run
@@ -38,33 +38,7 @@ async function main(): Promise<void> {
 
   for (const reason of reasons) console.error(`ALERT: ${reason}`);
 
-  // Same optional-webhook convention as sample-emission-gate.ts: quietly
-  // no-ops when unset rather than failing the run.
-  const webhook = process.env.LIVE_ALERT_WEBHOOK_URL;
-  if (webhook) {
-    try {
-      await fetch(webhook, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({
-          content:
-            `🚨 metagraphed: the v440 emission reconstruction diverged at block ${summary.block_number}.\n` +
-            reasons.map((r) => `• ${r}`).join("\n") +
-            `\nOne of: our capture broke, a runtime upgrade changed the pipeline, ` +
-            `or a dormant switch was flipped (#8750). Published emission ` +
-            `decomposition is suspect until this is explained (#8749).`,
-        }),
-      });
-    } catch (err) {
-      console.error(
-        `alert webhook failed: ${err instanceof Error ? err.message : err}`,
-      );
-    }
-  }
-
-  // Non-zero exit so the calling harness records a failure -- a monitor whose
-  // alerts only go to a webhook is invisible when the webhook is misconfigured.
+  // Non-zero exit so the calling harness records the divergence as a failure.
   process.exit(1);
 }
 

@@ -289,7 +289,7 @@ test("every extrinsic filter narrows the chain core's feed", async () => {
     blockEnd: BASE + 3,
   });
   assert.deepEqual(blocks(windowed), [BASE + 2, BASE + 2, BASE + 1, BASE + 1]);
-  // A pallet alone, or a call's name alone, walks each matching call.
+  // A pallet alone, or a call's name alone, selects every matching call.
   const pallet = await loadExtrinsicsHeadHotTier(env, {
     limit: 10,
     ceilingObservedAt: null,
@@ -312,6 +312,69 @@ test("every extrinsic filter narrows the chain core's feed", async () => {
       limit: 10,
       ceilingObservedAt: null,
       signer: CAROL,
+    }),
+    [],
+  );
+});
+
+test("a feed's signer and calls are ids read once, then one walk to the page", async () => {
+  const seen: string[] = [];
+  const spy = {
+    NATIVE_CHAIN_READ_STORE: {
+      store: {
+        query: async (text: string, values: unknown[] = []) => {
+          seen.push(text);
+          return (await db.query(toPositionalPlaceholders(text), values)).rows;
+        },
+      },
+    },
+  };
+  // A call the core has never decoded, or an address it has never seen,
+  // holds no row: the page is empty after the one id read, with no walk.
+  for (const filter of [{ module: "Sudo" }, { signer: CAROL }])
+    assert.deepEqual(
+      await loadExtrinsicsHeadHotTier(spy, {
+        limit: 10,
+        ceilingObservedAt: null,
+        ...filter,
+      }),
+      [],
+    );
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every((text) => !text.includes("chain.extrinsics")));
+  // A pallet of several calls is one id set and one walk, which stops at the
+  // page rather than walking each call to the window's floor.
+  await db.query(
+    "INSERT INTO chain.calls (pallet, name) VALUES ('SubtensorModule', 'set_weights')",
+  );
+  seen.length = 0;
+  const pallet = await loadExtrinsicsHeadHotTier(spy, {
+    limit: 1,
+    ceilingObservedAt: null,
+    module: "SubtensorModule",
+  });
+  assert.deepEqual(blocks(pallet), [BASE + 2]);
+  assert.equal(
+    seen.filter((text) => text.includes("FROM chain.extrinsics x")).length,
+    1,
+  );
+  assert.deepEqual(
+    blocks(
+      await loadExtrinsicsHeadHotTier(spy, {
+        limit: 10,
+        ceilingObservedAt: null,
+        signer: ALICE,
+        module: "SubtensorModule",
+      }),
+    ),
+    [BASE + 2, BASE],
+  );
+  assert.deepEqual(
+    await loadExtrinsicsHeadHotTier(spy, {
+      limit: 10,
+      ceilingObservedAt: null,
+      signer: BOB,
+      module: "SubtensorModule",
     }),
     [],
   );

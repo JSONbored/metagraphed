@@ -57,6 +57,9 @@ import { resolveReadBlocksSeam } from "./blocks-seam.ts";
 import {
   CHAIN_CORE_DETAIL,
   chainCoreExtrinsicFeed,
+  chainCoreExtrinsicIds,
+  chainCoreExtrinsicIdsQuery,
+  chainCoreExtrinsicRows,
   chainCoreNetwork,
   chainViewsStore,
   type ChainCoreExtrinsicFeed,
@@ -739,18 +742,48 @@ export async function loadExtrinsicsHeadHotTier(
     legacy("success = ?", options.success);
     core.success = options.success;
   }
-  return read(
-    env,
-    {
-      sql:
-        `SELECT ${EXTRINSIC_COLUMNS} FROM chain_detail_extrinsics` +
+  const store = chainViewsStore(env);
+  if (!store)
+    return query(
+      env,
+      `SELECT ${EXTRINSIC_COLUMNS} FROM chain_detail_extrinsics` +
         (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
         " ORDER BY observed_at DESC, block_number DESC, extrinsic_index DESC" +
         " LIMIT ?",
-      params: [...params, need],
-    },
-    chainCoreExtrinsicFeed(EXTRINSIC_COLUMNS, core),
-  );
+      [...params, need],
+    );
+  // The chain core: the filters' ids, the page's keys, then exactly those rows.
+  try {
+    const lookup = chainCoreExtrinsicIdsQuery(core);
+    const ids = lookup
+      ? chainCoreExtrinsicIds(
+          core,
+          (
+            await store.query<{ signer: unknown; calls: unknown }>(
+              lookup.sql,
+              lookup.params,
+            )
+          )[0],
+        )
+      : undefined;
+    if (ids === null) return [];
+    const page = chainCoreExtrinsicFeed(core, ids);
+    const keys = (
+      await store.query<{ block_number: unknown; extrinsic_index: unknown }>(
+        page.sql,
+        page.params,
+      )
+    ).map(
+      (key) => [Number(key.block_number), Number(key.extrinsic_index)] as const,
+    );
+    if (keys.length === 0) return [];
+    const rows = chainCoreExtrinsicRows(EXTRINSIC_COLUMNS, CORE_NETWORK, keys);
+    return (await store.query<Row>(rows.sql, rows.params)).map((row) => ({
+      ...row,
+    }));
+  } catch {
+    return null;
+  }
 }
 
 export async function loadChainEventsHeadHotTier(
