@@ -3431,6 +3431,107 @@ export interface SubnetServices {
 }
 
 /**
+ * One captured gamma state of a subnet. Every chain integer stays the decimal
+ * string the API serves, because a u64 does not survive a JSON number; null
+ * is "not captured", never zero or false.
+ */
+export interface SubnetGammaState {
+  enabled: boolean | null;
+  /** `SubnetGammaPrice`'s raw U64F64 bits: TAO per alpha is bits / 2^64. */
+  price: string | null;
+  emission: string | null;
+  /** Alpha accrued for gamma and not yet minted, in raw alpha units. */
+  pending_emission: string | null;
+  /** Alpha minted for gamma and not yet converted, in raw alpha units. */
+  unconverted_emission: string | null;
+  whitelisted: boolean | null;
+  captured_at: string | null;
+}
+
+export interface SubnetGamma {
+  netuid: number;
+  /** Null is the decline: no capture observed for this subnet. */
+  gamma: SubnetGammaState | null;
+  captured_at: string | null;
+}
+
+export interface SubnetGammaHistory {
+  netuid: number;
+  /** Null is the decline; the API never publishes a zero count. */
+  point_count: number | null;
+  captured_at: string | null;
+  /** Newest first, as served. */
+  points: SubnetGammaState[];
+}
+
+export interface ChainGammaSubnet extends SubnetGammaState {
+  netuid: number;
+}
+
+export interface ChainGamma {
+  /** The global switch; null is the decline, never a measured off. */
+  enabled: boolean | null;
+  enabled_captured_at: string | null;
+  subnet_count: number | null;
+  captured_at: string | null;
+  /** Ordered by netuid. */
+  subnets: ChainGammaSubnet[];
+}
+
+/** One gamma deposit. Balances are gamma units: 10^9 of them are one US dollar. */
+export interface GammaDeposit {
+  coldkey: string;
+  hotkey: string;
+  netuid: number;
+  balance: string;
+  spender: string | null;
+  /** Null is "no cap"; "0" is a measured zero ceiling. */
+  daily_cap: string | null;
+  /** The block the deposit closed at; null while it is open. */
+  closed_at: number | null;
+  captured_at: string | null;
+}
+
+export interface GammaDeposits {
+  /** Null is the decline; the API never publishes a zero count. */
+  deposit_count: number | null;
+  captured_at: string | null;
+  /** Largest balance first, as served. */
+  deposits: GammaDeposit[];
+}
+
+/** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
+export interface SubnetSwapState {
+  tao_reservoir: string | null;
+  alpha_reservoir: string | null;
+  /** `Swap.FeeRate` in parts of 65,535. */
+  fee_rate: number | null;
+  captured_at: string | null;
+}
+
+export interface SubnetSwap {
+  netuid: number;
+  /** Null is the decline: no balancer capture observed. */
+  swap: SubnetSwapState | null;
+  captured_at: string | null;
+}
+
+/** A subnet's alpha accounting, in raw alpha units. */
+export interface SubnetAlphaAssetsState {
+  total_issuance: string | null;
+  burned: string | null;
+  recycled: string | null;
+  captured_at: string | null;
+}
+
+export interface SubnetAlphaAssets {
+  netuid: number;
+  /** Null is the decline: no alpha-assets capture observed. */
+  alpha_assets: SubnetAlphaAssetsState | null;
+  captured_at: string | null;
+}
+
+/**
  * Miner fairness (#10931). DESCRIPTIVE ONLY — there is no score field here and
  * the render must not invent one.
  */

@@ -356,7 +356,17 @@ import type {
   SubnetMechanisms,
   SubnetService,
   SubnetServices,
+  ChainGamma,
+  ChainGammaSubnet,
+  GammaDeposit,
+  GammaDeposits,
+  SubnetAlphaAssets,
+  SubnetGamma,
+  SubnetGammaHistory,
+  SubnetGammaState,
+  SubnetSwap,
 } from "./types";
+import { parseUnsignedDecimal } from "./units";
 
 const STALE_SHORT = 30_000;
 export const STALE_MED = 60_000;
@@ -9888,6 +9898,217 @@ export const subnetServicesQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetServices>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/**
+ * A chain integer as the decimal string the API serves, or null. The string is
+ * kept rather than parsed: a u64 does not survive a JSON number, and the
+ * reader that formats it splits it with BigInt first (`units.ts`).
+ */
+function unsignedText(value: unknown, bits = 64): string | null {
+  return typeof value === "string" && parseUnsignedDecimal(value, bits) !== null ? value : null;
+}
+
+/** One gamma state as served, or null when it is not an object. A field that
+ * does not read stays null -- "not captured" -- and is never coalesced to
+ * zero or false. */
+function normalizeGammaState(raw: unknown): SubnetGammaState | null {
+  if (!isRecord(raw)) return null;
+  return {
+    enabled: booleanValue(raw.enabled) ?? null,
+    price: unsignedText(raw.price, 128),
+    emission: unsignedText(raw.emission),
+    pending_emission: unsignedText(raw.pending_emission),
+    unconverted_emission: unsignedText(raw.unconverted_emission),
+    whitelisted: booleanValue(raw.whitelisted) ?? null,
+    captured_at: coerceString(raw.captured_at) ?? null,
+  };
+}
+
+/** A subnet's newest captured gamma state; `gamma: null` is the decline. */
+export const subnetGammaQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-gamma", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/gamma`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          netuid: firstFiniteNumber(d.netuid) ?? netuid,
+          gamma: normalizeGammaState(d.gamma),
+          captured_at: coerceString(d.captured_at) ?? null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetGamma>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's gamma capture series, newest first; a null count is the decline. */
+export const subnetGammaHistoryQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-gamma-history", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/gamma/history`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const points = (Array.isArray(d.points) ? d.points : [])
+        .map(normalizeGammaState)
+        .filter((point): point is SubnetGammaState => point !== null);
+      return {
+        data: {
+          netuid: firstFiniteNumber(d.netuid) ?? netuid,
+          point_count: positiveInteger(d.point_count),
+          captured_at: coerceString(d.captured_at) ?? null,
+          points,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetGammaHistory>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** The chain-wide gamma state: the global switch and every subnet's newest
+ * capture, ordered by netuid. A null count is the decline. */
+export const chainGammaQuery = () =>
+  queryOptions({
+    queryKey: k("chain-gamma"),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>("/api/v1/chain/gamma", { signal });
+      const d = isRecord(res.data) ? res.data : {};
+      const subnets = (Array.isArray(d.subnets) ? d.subnets : [])
+        .map((raw): ChainGammaSubnet | null => {
+          const state = normalizeGammaState(raw);
+          const netuid = isRecord(raw) ? nonNegativeInteger(raw.netuid) : null;
+          return state && netuid !== null && netuid <= 65_535 ? { ...state, netuid } : null;
+        })
+        .filter((row): row is ChainGammaSubnet => row !== null)
+        .sort((a, b) => a.netuid - b.netuid);
+      return {
+        data: {
+          enabled: booleanValue(d.enabled) ?? null,
+          enabled_captured_at: coerceString(d.enabled_captured_at) ?? null,
+          subnet_count: positiveInteger(d.subnet_count),
+          captured_at: coerceString(d.captured_at) ?? null,
+          subnets,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ChainGamma>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** The chain's gamma deposits, largest balance first. A deposit missing a key
+ * part or its balance names nothing the chain defines and is dropped. */
+export const gammaDepositsQuery = () =>
+  queryOptions({
+    queryKey: k("gamma-deposits"),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>("/api/v1/gamma/deposits", { signal });
+      const d = isRecord(res.data) ? res.data : {};
+      const deposits = (Array.isArray(d.deposits) ? d.deposits : [])
+        .map((raw): GammaDeposit | null => {
+          if (!isRecord(raw)) return null;
+          const coldkey = coerceString(raw.coldkey);
+          const hotkey = coerceString(raw.hotkey);
+          const netuid = nonNegativeInteger(raw.netuid);
+          const balance = unsignedText(raw.balance);
+          if (!coldkey || !hotkey || netuid === null || netuid > 65_535 || balance === null)
+            return null;
+          return {
+            coldkey,
+            hotkey,
+            netuid,
+            balance,
+            spender: coerceString(raw.spender) ?? null,
+            daily_cap: unsignedText(raw.daily_cap),
+            closed_at: nonNegativeInteger(raw.closed_at),
+            captured_at: coerceString(raw.captured_at) ?? null,
+          };
+        })
+        .filter((row): row is GammaDeposit => row !== null);
+      return {
+        data: {
+          deposit_count: positiveInteger(d.deposit_count),
+          captured_at: coerceString(d.captured_at) ?? null,
+          deposits,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<GammaDeposits>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's balancer pool: its reservoirs and raw fee rate. `swap: null` is
+ * the decline. */
+export const subnetSwapQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-swap", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/swap`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const swap = isRecord(d.swap) ? d.swap : null;
+      const fee = swap ? nonNegativeInteger(swap.fee_rate) : null;
+      return {
+        data: {
+          netuid: firstFiniteNumber(d.netuid) ?? netuid,
+          swap: swap
+            ? {
+                tao_reservoir: unsignedText(swap.tao_reservoir),
+                alpha_reservoir: unsignedText(swap.alpha_reservoir),
+                fee_rate: fee !== null && fee <= 65_535 ? fee : null,
+                captured_at: coerceString(swap.captured_at) ?? null,
+              }
+            : null,
+          captured_at: coerceString(d.captured_at) ?? null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetSwap>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's alpha accounting: issuance and its burn and recycle sinks.
+ * `alpha_assets: null` is the decline. */
+export const subnetAlphaAssetsQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-alpha-assets", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/alpha-assets`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const assets = isRecord(d.alpha_assets) ? d.alpha_assets : null;
+      return {
+        data: {
+          netuid: firstFiniteNumber(d.netuid) ?? netuid,
+          alpha_assets: assets
+            ? {
+                total_issuance: unsignedText(assets.total_issuance),
+                burned: unsignedText(assets.burned),
+                recycled: unsignedText(assets.recycled),
+                captured_at: coerceString(assets.captured_at) ?? null,
+              }
+            : null,
+          captured_at: coerceString(d.captured_at) ?? null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetAlphaAssets>;
     },
     staleTime: STALE_MED,
   });
