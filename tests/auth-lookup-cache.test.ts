@@ -121,7 +121,11 @@ const MODES = [
     negative: { valid: false, code: "DISABLED" },
     positiveResult: { ok: true, tier: "paid", accountId: "7" },
     negativeResult: { ok: false, code: "key_revoked" },
-    failedResult: { ok: false, code: "invalid_key" },
+    // A verifier that could not answer is no verdict on the key: it is
+    // refused with that reason and never cached, so the next request asks
+    // again at once (src/api-key-validation.ts).
+    failedResult: { ok: false, code: "key_verifier_unavailable" },
+    failureCached: false,
   },
   {
     name: "OAuth account tier",
@@ -134,6 +138,7 @@ const MODES = [
     positiveResult: { found: true, tier: "paid" },
     negativeResult: { found: false },
     failedResult: { found: false },
+    failureCached: true,
   },
 ];
 
@@ -226,9 +231,11 @@ for (const mode of MODES) {
           });
         });
         assert.deepEqual(await mode.lookup(env), mode.failedResult);
-        assert.equal(kv.puts[0]!.expirationTtl, 60);
         fetch.mockImplementation(async () => Response.json(mode.positive));
-        vi.setSystemTime(NOW + 30_000);
+        if (mode.failureCached) {
+          assert.equal(kv.puts[0]!.expirationTtl, 60);
+          vi.setSystemTime(NOW + 30_000);
+        } else assert.equal(kv.puts.length, 0);
         assert.deepEqual(await mode.lookup(env), mode.positiveResult);
       },
     );

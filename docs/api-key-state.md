@@ -1,3 +1,45 @@
+# API keys
+
+## Keys in the application's own database
+
+Where the native account store is bound (`ACCOUNT_STATE_STORE`), every key is minted, verified and revoked in
+PostgreSQL (`app.account_api_keys`, migration 0066), with no third party in the request path:
+
+- **Form.** `mg_<prefix>_<secret>`: an 8-byte public prefix and a 32-byte secret, both lowercase hex. The prefix is
+  the key's id everywhere a key is named, including `DELETE /api/v1/keys/{key_id}`. The secret is returned once, at
+  creation, and only its SHA-256 is stored; a verifier compares the digests in constant time.
+- **Row.** The prefix, the secret's digest, the owning wallet account (`app.rpc_accounts`), its scopes
+  (`api:read`), `created_at`, `last_used_at` (to the minute) and `revoked_at`. A revoked key keeps its row, so its
+  prefix is never issued again. An account holds at most ten live keys, enforced under a lock on its account row.
+- **Verification.** Every request that presents a key is verified against its row: one primary-key read, never
+  cached as a positive. The key draws on its account's tier (read live, so a promotion moves every key at once),
+  usage, quota and block, exactly as the account's other calls do, and opens an MCP session as that account.
+- **Revocation.** `DELETE /api/v1/keys/{key_id}` sets `revoked_at`; the key is refused on its next request.
+
+Keys minted before this store are still answered, through `POST /api/v1/internal/keys/verify`: the producer
+identity plane's where one is bound, then Unkey's, and Unkey only with a root key in its own `unkey_` form. Such a
+key names no serving account (an Unkey key's `externalId` is an id of the retired Worker database), so it is served
+at the keyed tier, bucketed by its caller, and never cached as a positive. Nothing mints there any more.
+
+## Refusal
+
+A request that presents an `mg_` key (`Authorization: Bearer mg_...`) is served only once the key verifies, on
+every route: the router checks it before the cache, the payment gate or any handler runs. Anything short of a live
+key is refused with HTTP 401, `x-api-key-refusal: <code>` and
+`www-authenticate: Bearer error="invalid_token", error_description="<message>"`, never served as anonymous and
+never as an empty success. The MCP endpoints answer the same 401 in their JSON-RPC error shape.
+
+| Code                        | Meaning                                                             |
+| --------------------------- | ------------------------------------------------------------------- |
+| `invalid_key`               | No live key: unknown, malformed, a wrong secret or a missing scope. |
+| `key_revoked`               | A key its account revoked.                                          |
+| `key_verifier_unavailable`  | The verifier exists but could not answer (the database, the plane). |
+| `key_verifier_unconfigured` | No verifier for the key's form is configured on this deployment.    |
+
+Only a verifier's definitive answer is ever cached. A verifier that could not answer, or is not configured, is
+asked again on the next request. The internal verify route says which: `UNAVAILABLE` (503) and `UNCONFIGURED` are
+never reported as `NOT_FOUND`.
+
 # Internal API-key state capability
 
 `POST /api/v1/internal/keys/state` checks the application ledger for a
@@ -87,7 +129,8 @@ does not independently observe provider-side disable, deletion, or expiry.
 ## Keys on the producer identity plane (#13040)
 
 Where the native environment binds the producer identity plane (`identity` in its options, `IDENTITY_PLANE` in each
-owner's environment), keys live on the plane, not in this ledger or at Unkey:
+owner's environment) beside the native account store, the store mints every new key, and the plane's keys stay
+listed and revocable until none is left. With a plane and no native store, keys live on the plane:
 
 - `POST`, `GET` and `DELETE /api/v1/keys` mint, list and revoke through the plane's `create_api_key`,
   `list_api_keys` and `revoke_api_key`, authorized by the SHA-256 of the session token. A wallet login opens that

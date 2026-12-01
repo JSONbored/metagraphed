@@ -37,7 +37,10 @@ import {
   AI_TIERED_RATE_LIMIT,
   type AskQuestionResult,
 } from "../../src/ai-search.ts";
-import { applyTieredRateLimit } from "../tiered-rate-limit.ts";
+import {
+  applyTieredRateLimit,
+  tieredRejectionResponse,
+} from "../tiered-rate-limit.ts";
 import {
   ifNoneMatchSatisfied,
   readBoundedRequestText,
@@ -225,7 +228,21 @@ export async function handleA2ARequest(
     AI_TIERED_RATE_LIMIT,
   );
   if (!rateLimit.allowed) {
-    return rpcError(null, RPC_INTERNAL, "Rate limited. Retry later.", 429);
+    // The gate names its own status: 429 for a rate, 403 for a block, 401 for
+    // a key that did not verify -- each with the headers that say so.
+    const rejection = tieredRejectionResponse(rateLimit, {
+      code: "rate_limited",
+      message: "Rate limited. Retry later.",
+    })!;
+    const response = rpcError(
+      null,
+      RPC_INTERNAL,
+      rejection.message,
+      rejection.status,
+    );
+    for (const [name, value] of Object.entries(rejection.headers))
+      response.headers.set(name, value);
+    return response;
   }
   const bounded = await readBoundedRequestText(request, MAX_A2A_BODY_BYTES);
   if (!bounded.ok) {

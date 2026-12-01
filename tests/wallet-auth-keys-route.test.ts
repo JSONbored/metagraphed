@@ -17,6 +17,7 @@ import {
 } from "@scure/sr25519";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { createSessionToken } from "../src/wallet-auth.ts";
+import { createNativeAccountState } from "../src/native-account-state.ts";
 import {
   PlaneDenied,
   PlaneKeyLimit,
@@ -888,7 +889,7 @@ test("internal key verify: does not bump last_used_at for an invalid key", async
   );
 });
 
-test("internal key verify: fails closed as NOT_FOUND when Unkey itself is unreachable", async () => {
+test("internal key verify: fails closed as UNAVAILABLE (503), never NOT_FOUND, when Unkey itself is unreachable", async () => {
   const env = baseEnv({ API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN });
   stubUnkeyFetch([{ throws: true }]);
   const res = await fetchRoute(
@@ -899,9 +900,36 @@ test("internal key verify: fails closed as NOT_FOUND when Unkey itself is unreac
     }),
     env,
   );
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get("cache-control"), "no-store");
   const body = (await res.json()) as Row;
-  assert.deepEqual(body, { valid: false, code: "NOT_FOUND" });
+  assert.deepEqual(body, { valid: false, code: "UNAVAILABLE" });
+});
+
+test("internal key verify: a placeholder root key with no plane is UNCONFIGURED and is never sent anywhere", async () => {
+  vi.stubGlobal("fetch", async (url: unknown) => {
+    throw new Error(`a placeholder root key must never reach ${url}`);
+  });
+  for (const UNKEY_ROOT_KEY of [
+    "0123456789abcdef0123456789abcdef",
+    undefined,
+    "unkey_short",
+  ]) {
+    const res = await fetchRoute(
+      req("/api/v1/internal/keys/verify", {
+        method: "POST",
+        headers: { "x-api-key-lookup-token": LOOKUP_TOKEN },
+        body: { key: "mg_real" },
+      }),
+      baseEnv({ API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN, UNKEY_ROOT_KEY }),
+    );
+    assert.equal(res.status, 200, String(UNKEY_ROOT_KEY));
+    assert.deepEqual(await res.json(), {
+      valid: false,
+      code: "UNCONFIGURED",
+    });
+  }
+  assert.equal(sqlCalls.length, 0);
 });
 
 // --- POST /api/v1/internal/keys/usage (#8386) -------------------------------
@@ -3032,23 +3060,158 @@ test("plane: the internal verify answers the plane's verdict with its plane acco
     req(`/api/v1/keys/${created.key_id}`, { method: "DELETE", headers }),
     env,
   );
-  assert.deepEqual(await (await verify(String(created.key))).json(), {
+  // The fleet's shape: a plane and a placeholder Unkey root key. A key the
+  // plane does not hold is NOT_FOUND, and Unkey is never asked.
+  const fleet = baseEnv({
+    IDENTITY_PLANE: fake.plane,
+    API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+    UNKEY_ROOT_KEY: "0123456789abcdef0123456789abcdef",
+  });
+  assert.deepEqual(await (await verify(String(created.key), fleet)).json(), {
     valid: false,
     code: "NOT_FOUND",
   });
 
+  // A plane that cannot answer is UNAVAILABLE, never NOT_FOUND.
   const down = fakePlane({ unavailable: true });
   const unreachable = await verify(
     String(created.key),
     baseEnv({
       IDENTITY_PLANE: down.plane,
       API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+      UNKEY_ROOT_KEY: "0123456789abcdef0123456789abcdef",
     }),
   );
+  assert.equal(unreachable.status, 503);
   assert.deepEqual(await unreachable.json(), {
     valid: false,
-    code: "NOT_FOUND",
+    code: "UNAVAILABLE",
   });
+});
+
+test("plane, then Unkey: a key the plane does not hold is Unkey's to answer only with a real root key", async () => {
+  const fake = fakePlane();
+  const verify = (env: DataApiWorkerEnv) =>
+    fetchRoute(
+      req("/api/v1/internal/keys/verify", {
+        method: "POST",
+        headers: { "x-api-key-lookup-token": LOOKUP_TOKEN },
+        body: { key: "mg_preCutoverUnkeyKey000" },
+      }),
+      env,
+    );
+  const env = baseEnv({
+    IDENTITY_PLANE: fake.plane,
+    API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+  });
+  // Unkey says the key is live: on a deployment with no native account store
+  // the ledger guard still runs, as before.
+  stubUnkeyFetch([
+    {
+      data: {
+        valid: true,
+        code: "VALID",
+        keyId: "key_legacy",
+        meta: { tier: "free" },
+        identity: { externalId: "42" },
+      },
+    },
+  ]);
+  mockQueue.current.push([
+    {
+      account_id: 42,
+      revocation_requested_at: null,
+      revoked_at: null,
+      owner_id: 42,
+    },
+  ]);
+  const live = await verify(env);
+  assert.equal(live.status, 200);
+  assert.equal(((await live.json()) as Row).valid, true);
+  assert.deepEqual(fake.calls, ["authenticateApiKey"]);
+
+  // Unkey rejects it.
+  stubUnkeyFetch([{ data: { valid: false, code: "NOT_FOUND" } }]);
+  assert.deepEqual(await (await verify(env)).json(), {
+    valid: false,
+    code: "NOT_FOUND",
+    tier: null,
+    accountId: null,
+  });
+
+  // The plane could not answer and Unkey does not hold the key: it may still
+  // be the plane's, so there is no verdict.
+  const down = fakePlane({ unavailable: true });
+  stubUnkeyFetch([{ data: { valid: false, code: "NOT_FOUND" } }]);
+  const unknown = await verify(
+    baseEnv({
+      IDENTITY_PLANE: down.plane,
+      API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+    }),
+  );
+  assert.equal(unknown.status, 503);
+  assert.deepEqual(await unknown.json(), {
+    valid: false,
+    code: "UNAVAILABLE",
+  });
+  // But Unkey's revocation is a verdict either way.
+  stubUnkeyFetch([{ data: { valid: false, code: "DISABLED" } }]);
+  assert.equal(
+    (
+      (await (
+        await verify(
+          baseEnv({
+            IDENTITY_PLANE: fakePlane({ unavailable: true }).plane,
+            API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+          }),
+        )
+      ).json()) as Row
+    ).code,
+    "DISABLED",
+  );
+});
+
+test("on the native store, an Unkey-verified pre-cutover key names no account and skips the ledger the native database does not hold", async () => {
+  const state = createNativeAccountState({
+    async transaction() {
+      throw new Error("no statement is expected");
+    },
+  });
+  stubUnkeyFetch([
+    {
+      data: {
+        valid: true,
+        code: "VALID",
+        keyId: "key_legacy",
+        meta: { tier: "pro" },
+        identity: { externalId: "42" },
+      },
+    },
+  ]);
+  const res = await fetchRoute(
+    req("/api/v1/internal/keys/verify", {
+      method: "POST",
+      headers: { "x-api-key-lookup-token": LOOKUP_TOKEN },
+      body: { key: "mg_preCutoverUnkeyKey000" },
+    }),
+    baseEnv({
+      API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
+      ACCOUNT_STATE_STORE: state,
+    }),
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  // Its externalId is an id of the retired Worker database: attributing it
+  // here would hand the holder another account's usage and quota.
+  assert.deepEqual(await res.json(), {
+    valid: true,
+    code: "VALID",
+    tier: null,
+    accountId: null,
+    keyId: "key_legacy",
+    managed: false,
+  });
+  assert.equal(sqlCalls.length, 0);
 });
 
 async function walletLogin(env: DataApiWorkerEnv, seedByte: number) {
