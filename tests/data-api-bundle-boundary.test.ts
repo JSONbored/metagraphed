@@ -485,11 +485,13 @@ describe("data-api's bundle boundary", () => {
     // The chain core's extrinsic feed chooses its page on the base table's
     // signer and call indexes, and a short page inside its window answers
     // whole: 5,219,520 bytes. Same margin.
+    // Its signer and calls are ids read once, one walk to the page, and every
+    // core read is timed: 5,224,200 bytes. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_222_032,
+      firstParty < 5_226_712,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

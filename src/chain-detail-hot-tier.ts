@@ -57,6 +57,8 @@ import { resolveReadBlocksSeam } from "./blocks-seam.ts";
 import {
   CHAIN_CORE_DETAIL,
   chainCoreExtrinsicFeed,
+  chainCoreExtrinsicIds,
+  chainCoreExtrinsicIdsQuery,
   chainCoreExtrinsicRows,
   chainCoreNetwork,
   chainViewsStore,
@@ -750,9 +752,22 @@ export async function loadExtrinsicsHeadHotTier(
         " LIMIT ?",
       [...params, need],
     );
-  // The chain core: the page's keys first, then exactly those rows.
+  // The chain core: the filters' ids, the page's keys, then exactly those rows.
   try {
-    const page = chainCoreExtrinsicFeed(core);
+    const lookup = chainCoreExtrinsicIdsQuery(core);
+    const ids = lookup
+      ? chainCoreExtrinsicIds(
+          core,
+          (
+            await store.query<{ signer: unknown; calls: unknown }>(
+              lookup.sql,
+              lookup.params,
+            )
+          )[0],
+        )
+      : undefined;
+    if (ids === null) return [];
+    const page = chainCoreExtrinsicFeed(core, ids);
     const keys = (
       await store.query<{ block_number: unknown; extrinsic_index: unknown }>(
         page.sql,
