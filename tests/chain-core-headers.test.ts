@@ -185,6 +185,43 @@ describe("the header repair route's refusals of what it cannot read or store", (
     assert.equal((await post(" ".repeat(16_000_001))).status, 413);
   });
 
+  test("a body that fails mid-read is the read's own error, and another method is not this route", async () => {
+    const broken = new ReadableStream({
+      pull(controller) {
+        controller.error(new Error("connection reset mid-body"));
+      },
+    });
+    const failed = await dataApi
+      .fetch(
+        new Request(`https://d${PATH}`, {
+          method: "POST",
+          headers: { [TOKEN]: SECRET },
+          body: broken,
+          duplex: "half",
+        } as RequestInit),
+        env as never,
+        CTX,
+      )
+      .then(
+        (res) => res.status,
+        (error: Error) => error.message,
+      );
+    assert.ok(
+      failed === 500 || failed === "connection reset mid-body",
+      `a failed read answered ${String(failed)}`,
+    );
+    const put = await dataApi.fetch(
+      new Request(`https://d${PATH}`, {
+        method: "PUT",
+        headers: { [TOKEN]: SECRET },
+        body: "{}",
+      }),
+      env as never,
+      CTX,
+    );
+    assert.notEqual(put.status, 200);
+  });
+
   test("a chain core that cannot repair headers, or fails to, answers 503 and names no internals", async () => {
     const answer = async (
       store: Record<string, unknown>,
