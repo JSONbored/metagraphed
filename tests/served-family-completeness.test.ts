@@ -390,6 +390,27 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Each account's (side, UTC day, kind, subnet) totals beside the
+  // columnstore, kept by 0093's trigger, and the record of the writer's fill
+  // of the rows held before it: the account summary and the windowed account
+  // aggregates sum their whole days from it.
+  "0093_chain_core_account_rollups.sql": {
+    tables: ["chain.account_event_rollups", "chain.account_event_rollup_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-account-rollups.ts",
+        symbol: "FROM chain.account_event_rollups",
+      },
+      {
+        file: "src/chain-core-account-rollups.ts",
+        symbol: "FROM chain.account_event_rollup_fill",
+      },
+      {
+        file: "src/chain-core-account-feed.ts",
+        symbol: "loadChainCoreAccountGroups",
+      },
+    ],
+  },
   // Change-feed webhooks and the OAuth provider's state on typed tables (ADR
   // 0029 phase 6): the webhook routes, MCP tool, consumer and cron go through
   // the webhook store, and the OAuth provider through its typed KV.
