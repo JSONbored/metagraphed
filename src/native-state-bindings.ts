@@ -39,6 +39,19 @@ import {
   withStateOwnerPositions,
 } from "./db/state-stake-reads.ts";
 import {
+  createStateChainConcentrationStore,
+  createStateNeuronAggregateStore,
+  createStateNeuronDailyViewStore,
+  createStateNeuronHistoryStore,
+  createStateNeuronLiveStore,
+  createStateNeuronMetricStore,
+  createStateNeuronSnapshotStore,
+  createStateNeuronSummaryStore,
+  createStateNeuronViewStore,
+  createStateValidatorEnrichmentStore,
+  createStateValidatorHistoryStore,
+} from "./db/state-neuron-stores.ts";
+import {
   createStateAccountLocksStore,
   createStateEmissionChangesStore,
   createStateSubnetAlphaDividendsStore,
@@ -124,27 +137,51 @@ export function createNativeStateBindings(
   const stake = createStateStakeReads(state.read);
   const bindings = Object.freeze({
     ACCOUNT_STATE_STORE: createNativeAccountState(app),
-    NEURON_SNAPSHOT_STORE: withStateBurnHotkey(
-      createPgNeuronSnapshotStore(app, decoder),
-      subnets,
+    // The metagraph's neurons read the state schema once the producer has
+    // observed it whole, and the documents until then.
+    NEURON_SNAPSHOT_STORE: createStateNeuronSnapshotStore(
+      state.read,
+      withStateBurnHotkey(createPgNeuronSnapshotStore(app, decoder), subnets),
     ),
-    NEURON_LIVE_STORE: createPgNeuronLiveStore(app, decoder),
-    NEURON_HISTORY_STORE: createPgNeuronHistoryStore(app, decoder),
-    NEURON_METRIC_STORE: createPgNeuronMetricStore(app, decoder),
+    NEURON_LIVE_STORE: createStateNeuronLiveStore(
+      state.read,
+      createPgNeuronLiveStore(app, decoder),
+    ),
+    NEURON_HISTORY_STORE: createStateNeuronHistoryStore(
+      state.read,
+      createPgNeuronHistoryStore(app, decoder),
+    ),
+    NEURON_METRIC_STORE: createStateNeuronMetricStore(
+      state.read,
+      createPgNeuronMetricStore(app, decoder),
+    ),
     NEURON_SUMMARY_STORE: withStateNominatorCounts(
       stake,
-      createPgNeuronSummaryStore(app, decoder),
+      createStateNeuronSummaryStore(
+        state.read,
+        createPgNeuronSummaryStore(app, decoder),
+      ),
     ),
-    NEURON_AGGREGATE_STORE: createPgNeuronAggregateStore(app, decoder),
-    NEURON_VIEW_STORE: createPgNeuronViewStore(app, decoder),
-    NEURON_DAILY_VIEW_STORE: createPgNeuronDailyViewStore(app, decoder),
-    VALIDATOR_ENRICHMENT_STORE: withStateTempos(
-      createPgValidatorEnrichmentStore(app),
-      subnets,
+    NEURON_AGGREGATE_STORE: createStateNeuronAggregateStore(
+      state.read,
+      createPgNeuronAggregateStore(app, decoder),
     ),
-    VALIDATOR_HISTORY_STORE: createPgValidatorHistoryStore(
-      app,
-      decoder,
+    NEURON_VIEW_STORE: createStateNeuronViewStore(
+      state.read,
+      createPgNeuronViewStore(app, decoder),
+    ),
+    NEURON_DAILY_VIEW_STORE: createStateNeuronDailyViewStore(
+      state.read,
+      createPgNeuronDailyViewStore(app, decoder),
+    ),
+    VALIDATOR_ENRICHMENT_STORE: createStateValidatorEnrichmentStore(
+      state.read,
+      withStateTempos(createPgValidatorEnrichmentStore(app), subnets),
+    ),
+    VALIDATOR_HISTORY_STORE: createStateValidatorHistoryStore(
+      state.read,
+      app.read,
+      createPgValidatorHistoryStore(app, decoder, limits.validatorHistory),
       limits.validatorHistory,
     ),
     SUBNET_ENRICHMENT_STORE: withStateOwnerPositions(
@@ -198,7 +235,11 @@ export function createNativeStateBindings(
     REGISTRY_SYNC_STORE: createPgRegistrySyncStore(app),
     GENERATED_ARTIFACT_STORE: createPgGeneratedArtifactStore(app),
     SELF_HEALTH_STORE: createPgSelfHealthStore(app),
-    CHAIN_CONCENTRATION_STORE: createPgChainConcentrationStore(app, decoder),
+    CHAIN_CONCENTRATION_STORE: createStateChainConcentrationStore(
+      state.read,
+      app.read,
+      createPgChainConcentrationStore(app, decoder),
+    ),
     AXON_TRANSITION_STORE: createPgAxonTransition(app),
     RETAINED_BLOCKS_STORE: createPgRetainedBlocks(retained),
     CHAIN_CORE_STORE: createPgChainCore(chain),
