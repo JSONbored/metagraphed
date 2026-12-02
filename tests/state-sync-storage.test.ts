@@ -148,6 +148,7 @@ describe("the storage writer lands passes in the state schema", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
+      "0090_state_param_scopes.sql",
       "0074_market.sql",
       "0077_state_storage_values.sql",
     ])

@@ -552,6 +552,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0072_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
+  // ALTER-only: state.hyperparams' names become unique per scope, so a
+  // hyperparameter and a storage item spelled alike are two parameters.
+  "0090_state_param_scopes.sql": { tables: [], anchors: [] },
   // The rest of SubtensorModule's storage as decoded state (ADR 0029 phases
   // 2 and 3): the producer's state lanes write it through the state-sync
   // route; the locks, alpha-dividends, mechanisms and emission-changes

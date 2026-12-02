@@ -120,6 +120,8 @@ beforeEach(async () => {
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
+    "0073_state_chain_census.sql",
+    "0090_state_param_scopes.sql",
   ])
     await db.exec(
       readFileSync(
@@ -188,6 +190,8 @@ test("a partial metagraph pass leaves the reads on the documents", async () => {
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
+    "0073_state_chain_census.sql",
+    "0090_state_param_scopes.sql",
   ])
     await db.exec(
       readFileSync(
