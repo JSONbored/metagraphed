@@ -664,7 +664,7 @@ describe("swap quotes", () => {
       "Swap fee on 1 τ",
     ]);
     expect(facts[1].value).toBe("0.06%");
-    expect(facts[2].value).toBe("—");
+    expect(facts[2]?.value).toBe("—");
   });
 
   it("names the block, or says the runtime gave no quote", () => {
