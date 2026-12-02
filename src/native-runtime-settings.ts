@@ -8,9 +8,16 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
     ARCHIVE_OBJECT_STORAGE: "native",
     NATIVE_PROJECTIONS: "enabled",
     RETAINED_BLOCKS_NETWORKS: "mainnet,testnet",
+    // x402 (docs/x402-payments.md): Base Sepolia test payments only. A
+    // mainnet leg is real money and resolves only when a deployment sets
+    // X402_MAINNET_ENABLED to "true" together with an X402_FACILITATOR_URL
+    // that settles it; the Solana leg stays out of every quote until
+    // X402_SOLANA_ENABLED is "true", once its recipient can receive USDC.
     X402_PAY_TO: "0x224809C91CF942d00ef04b23f7BaB87d5DA5013f",
     X402_NETWORK: "eip155:84532",
+    X402_MAINNET_ENABLED: "false",
     X402_PAY_TO_SOLANA: "EQvVxQ9WShSUjSUj8rod2PFRcQfZ4Ymejx6hJLFMsx87",
+    X402_SOLANA_ENABLED: "false",
     METAGRAPH_CONTRACT_VERSION: "2026-07-03.2",
     METAGRAPH_ENABLE_RPC_PROXY: "true",
     METAGRAPH_R2_LATEST_PREFIX: "latest/",
@@ -174,10 +181,12 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "WATCH_TRIGGER_TOKEN_SECRET",
   "WEBHOOK_DISPATCH_SECRET",
   "X402_FACILITATOR_URL",
+  "X402_MAINNET_ENABLED",
   "X402_NETWORK",
   "X402_NETWORK_SOLANA",
   "X402_PAY_TO",
   "X402_PAY_TO_SOLANA",
+  "X402_SOLANA_ENABLED",
 ] as const);
 export type NativeSettingKey = (typeof NATIVE_SETTING_KEYS)[number];
 export type NativeRuntimeSettings = Readonly<

@@ -409,6 +409,18 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The x402 payment-attempt journal: the REST payment gate binds a verified
+  // payment before settlement and claims the paid work once through it.
+  "0096_x402_payment_attempts.sql": {
+    tables: ["app.x402_payment_attempts"],
+    anchors: [
+      {
+        file: "src/x402-attempt-store-pg.ts",
+        symbol: "INSERT INTO app.x402_payment_attempts",
+      },
+      { file: "src/x402.ts", symbol: "attemptStore.bind" },
+    ],
+  },
   // Change-feed webhooks and the OAuth provider's state on typed tables (ADR
   // 0029 phase 6): the webhook routes, MCP tool, consumer and cron go through
   // the webhook store, and the OAuth provider through its typed KV.
