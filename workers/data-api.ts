@@ -95,6 +95,7 @@ import { recordExceptionEvent } from "../src/usage-telemetry.ts";
 import { isPathUnder } from "./http.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
 import { maskRouteParams } from "../src/route-label.ts";
+import { selectedSubnetStateStore } from "../src/subnet-state-store.ts";
 import {
   newSpanId,
   newTraceId,
@@ -537,6 +538,7 @@ import { NEON_PRUNE_CRON, runNeonPrune } from "../src/neon-prune.ts";
 import { runTableFreshnessWatchdog } from "../src/table-freshness-watchdog.ts";
 import { runTaoUsdIndexWatchdog } from "../src/tao-usd-index-watchdog.ts";
 import { selectedMarketStore } from "../src/market-store.ts";
+import { handleMarketSync, marketSyncFamily } from "../src/market-sync.ts";
 
 import { VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 import {
@@ -8517,7 +8519,7 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
   // grouped by netuid instead of collapsed into one network aggregate. Adding
   // no new read class is the point: the rows were always there.
   if (url.pathname === "/api/v1/chain/concentration/subnets") {
-    return async (sql) => {
+    return async (sql, env) => {
       // Parsed BEFORE the read, with the SAME function api.ts validates with,
       // so the two cannot disagree about what `limit=0` means and a rejected
       // request never costs a ~30,000-row scan. api.ts rejects ahead of the
@@ -8543,7 +8545,19 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
       // #11098/#11094 in bulk: every subnet's burn hotkey in two grouped
       // reads, so the emission lenses and the miner counts apply the same
       // discipline the per-subnet routes do. A netuid missing from either
-      // half simply has no map entry -- no exclusion invented.
+      // half simply has no map entry -- no exclusion invented. The state
+      // schema answers once the producer has observed subnets and their
+      // values (ADR 0029 phase 2).
+      const burning = await selectedSubnetStateStore(env)?.burnHotkeys();
+      if (burning)
+        return json(
+          buildSubnetConcentrationRanking(rows, {
+            ...query,
+            burnHotkeyByNetuid: new Map(
+              burning.map((row) => [row.netuid, row.hotkey]),
+            ),
+          }),
+        );
       const owners = await sql<{ netuid: number; owner_hotkey: string | null }>`
         SELECT netuid, owner_hotkey
         FROM subnet_ownership
@@ -9486,6 +9500,56 @@ type PerformanceHistoryRow = Pick<
   | "active"
   | "validator_permit"
 >;
+
+// GET /api/v1/subnets/:netuid/hyperparameters and its history from the state
+// schema (ADR 0029 phase 2) once the producer has observed the family, in the
+// same payloads; the store routes below answer until then. A history entry is
+// a block a served value changed at, so its cursor is keyset on that block,
+// [block, netuid], at the arity the store route's (observed_at, id) had.
+async function readStateHyperparams(
+  url: URL,
+  env: DataApiEnv,
+): Promise<Response | null> {
+  const match = url.pathname.match(
+    /^\/api\/v1\/subnets\/(\d+)\/hyperparameters(\/history)?$/,
+  );
+  if (!match) return null;
+  const store = selectedSubnetStateStore(env);
+  if (!store) return null;
+  const netuid = Number(match[1]);
+  try {
+    if (!match[2]) {
+      const held = await store.hyperparams(netuid);
+      return held && json(buildSubnetHyperparams(held.row, netuid));
+    }
+    const limit = clampRequestLimit(
+      url.searchParams.get("limit"),
+      FEED_PAGINATION,
+    );
+    const offset = clampRequestOffset(url.searchParams.get("offset"));
+    const cursor = decodeCursor(url.searchParams.get("cursor"), 2);
+    const rows = await store.hyperparamsHistory(netuid, {
+      limit,
+      offset: cursor ? 0 : offset,
+      before: cursor?.[0] ?? null,
+    });
+    if (!rows) return null;
+    const last = rows.length === limit ? rows[rows.length - 1] : null;
+    return json(
+      buildSubnetHyperparamsHistory(rows, netuid, {
+        limit,
+        offset,
+        nextCursor: last
+          ? encodeCursor([numberOrNull(last.block_number), netuid])
+          : null,
+      }),
+    );
+  } catch (err) {
+    console.error("data-api subnet state query failed:", err);
+    await captureDataApiError(err, maskRouteParams(url.pathname), env);
+    return json({ error: "data query failed" }, 502);
+  }
+}
 
 function matchHyperparamsIdentityStoreRoute(
   url: URL,
@@ -10588,6 +10652,13 @@ async function dispatchDataApiRequest(
           captureDataApiError(error, "state-snapshot-sync", env),
       });
     }
+    // The producer's market samples at past blocks (src/market-sync.ts).
+    const marketFamily = marketSyncFamily(url.pathname);
+    if (marketFamily !== null) {
+      return handleMarketSync(request, env, marketFamily, {
+        onError: (error) => captureDataApiError(error, "market-sync", env),
+      });
+    }
     const stateSyncPath =
       request.method === "POST" ? stateSyncFamily(url.pathname) : null;
     if (stateSyncPath !== null) {
@@ -10783,6 +10854,8 @@ async function dispatchDataApiRequest(
     // capture + an opaque 502 that never leaks DB detail.
     const nativeSnapshot = await readNativeSubnetSnapshot(url, env);
     if (nativeSnapshot) return nativeSnapshot;
+    const stateHyperparams = await readStateHyperparams(url, env);
+    if (stateHyperparams) return stateHyperparams;
     const nativeHistory = await readNativeDailyHistory(url, env);
     if (nativeHistory) return nativeHistory;
     const nativeSubnetEnrichment = await readNativeSubnetEnrichmentRoutes(

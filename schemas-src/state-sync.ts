@@ -30,6 +30,12 @@
 //   state.pending_child_keys). One chunk.
 // - `takes`: Delegates and ChildkeyTake (state.delegate_takes,
 //   state.childkey_takes). One chunk.
+// - `storage-values`: every entry of one storage item no other family holds
+//   (state.storage_values, migration 0077), a chunk per item or per range of
+//   its keys; a pass reads every such item, and once it has landed the items
+//   it did not read close. Keyed by (item, storage key).
+// - `account-info`: System.Account's nonce, reference counts and flags
+//   (state.account_info). Keyed by account.
 //
 // Keys are the chain's 32-byte public keys as 0x-prefixed lowercase hex.
 // Amounts that can pass 2^53 travel as decimal text.
@@ -57,6 +63,8 @@ export const STATE_SYNC_FAMILIES = [
   "weight-commits",
   "childkey-thresholds",
   "hotkey-owners",
+  "storage-values",
+  "account-info",
 ] as const;
 export type StateSyncFamily = (typeof STATE_SYNC_FAMILIES)[number];
 
@@ -584,6 +592,63 @@ export const HotkeyOwnersSyncSchema = z.strictObject({
   rows: list(z.strictObject({ hotkey: key, coldkey: key })),
 });
 
+/** A storage key past its 32-byte pallet and item prefix, as lowercase hex
+ * (empty for a plain value): its bytes order an item's keyspace. */
+const storageKey = z.string().regex(/^0x(?:[0-9a-f]{2}){0,1024}$/);
+const u32 = z.int().min(0).max(4_294_967_295);
+
+export const StorageValuesSyncSchema = z
+  .strictObject({
+    family: z.literal("storage-values"),
+    ...Read,
+    pallet: z.string().regex(/^[A-Z][A-Za-z0-9]{0,63}$/),
+    item: z.string().regex(/^[A-Z][A-Za-z0-9]{0,95}$/),
+    /** Every entry the item held at the block, across the pass's chunks of
+     * it. */
+    total: z.int().min(0).max(2_147_483_647),
+    /** The keys this chunk answers for, [from, to) by their bytes; null is
+     * the item's start or end. */
+    range: z
+      .strictObject({
+        from: storageKey.nullable(),
+        to: storageKey.nullable(),
+      })
+      .refine(
+        (range) =>
+          range.from === null || range.to === null || range.from < range.to,
+        "from is below to",
+      ),
+    entries: list(
+      z.strictObject({
+        key: storageKey,
+        /** The first key part that is a subnet. */
+        netuid: netuid.nullable(),
+        /** The key parts that are accounts, in key order. */
+        accounts: z.array(key).max(8),
+        key_parts: z.array(z.json()).max(16),
+        value: z.json(),
+      }),
+    ),
+  })
+  .refine((body) => body.entries.length <= body.total, "total counts them");
+
+export const AccountInfoSyncSchema = z.strictObject({
+  family: z.literal("account-info"),
+  ...Read,
+  range: KeyRange,
+  rows: list(
+    z.strictObject({
+      account: key,
+      nonce: u32,
+      consumers: u32,
+      providers: u32,
+      sufficients: u32,
+      /** AccountData's ExtraFlags, a u128. */
+      flags: decimal((1n << 128n) - 1n),
+    }),
+  ),
+});
+
 export const StateSyncSchema = z.discriminatedUnion("family", [
   SubnetsSyncSchema,
   SubnetIdentitiesSyncSchema,
@@ -606,5 +671,7 @@ export const StateSyncSchema = z.discriminatedUnion("family", [
   WeightCommitsSyncSchema,
   ChildkeyThresholdsSyncSchema,
   HotkeyOwnersSyncSchema,
+  StorageValuesSyncSchema,
+  AccountInfoSyncSchema,
 ]);
 export type StateSync = z.infer<typeof StateSyncSchema>;

@@ -285,6 +285,66 @@ export type AccountExtrinsics = {
   ss58: Scalars['String']['output'];
 };
 
+/** One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+export type AccountGamma = {
+  __typename?: 'AccountGamma';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
+  deposited?: Maybe<Scalars['String']['output']>;
+  /** Largest balance first, at most 1,024. */
+  deposits: Array<AccountGammaDeposit>;
+  /** The block GammaDeposits was last read whole at. Null before its first capture. */
+  deposits_observed_block?: Maybe<Scalars['Int']['output']>;
+  /** Every total spent at this account as a service, exact, as a decimal string. Null before the gamma capture has observed the map. */
+  received?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** Largest total first, at most 1,024. */
+  spends: Array<AccountGammaSpend>;
+  /** The block GammaSpent was last read whole at. Null before its first capture. */
+  spends_observed_block?: Maybe<Scalars['Int']['output']>;
+  /** Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
+  spent?: Maybe<Scalars['String']['output']>;
+  ss58: Scalars['String']['output'];
+};
+
+/** One gamma deposit this account owns or is the hotkey of. */
+export type AccountGammaDeposit = {
+  __typename?: 'AccountGammaDeposit';
+  /** The deposit's balance -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string. */
+  balance: Scalars['String']['output'];
+  /** The deposit's owning account (ss58). */
+  coldkey: Scalars['String']['output'];
+  /** The deposit's daily spend cap in the same units. Null when the deposit sets none. */
+  daily_cap?: Maybe<Scalars['String']['output']>;
+  /** The hotkey (ss58) the deposit is keyed by. */
+  hotkey: Scalars['String']['output'];
+  /** This account is the deposit's hotkey. */
+  is_hotkey: Scalars['Boolean']['output'];
+  /** This account owns the deposit. */
+  is_owner: Scalars['Boolean']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The capture block this state was first observed at. */
+  since_block: Scalars['Int']['output'];
+};
+
+/** One spend total this account made as the hotkey or received as the service. */
+export type AccountGammaSpend = {
+  __typename?: 'AccountGammaSpend';
+  /** The total spent by this hotkey at this service -- gamma in u64 atomic units as a decimal string. */
+  amount: Scalars['String']['output'];
+  /** The spending hotkey (ss58). */
+  hotkey: Scalars['String']['output'];
+  /** This account is the service. */
+  is_service: Scalars['Boolean']['output'];
+  /** This account is the spending hotkey. */
+  is_spender: Scalars['Boolean']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The service's hotkey (ss58). */
+  service: Scalars['String']['output'];
+  /** The capture block this total was first observed at. */
+  since_block: Scalars['Int']['output'];
+};
+
 /** One account's durable per-day activity series (hotkey-keyed, newest day first), keyset-paginated. day_count is the page count, not a grand total. Mirrors GET /api/v1/accounts/{ss58}/history' data envelope. Each item is an AccountDay. */
 export type AccountHistory = {
   __typename?: 'AccountHistory';
@@ -3198,6 +3258,35 @@ export type GammaShare = {
   target_netuid: Scalars['Int']['output'];
 };
 
+/** One hotkey's total gamma spent at one service on one subnet. */
+export type GammaSpend = {
+  __typename?: 'GammaSpend';
+  /** The total spent by this hotkey at this service -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string. */
+  amount: Scalars['String']['output'];
+  /** The hotkey (ss58) whose gamma deposit on this subnet the spends came from. */
+  hotkey: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  /** The service the gamma was spent at: its hotkey (ss58). */
+  service: Scalars['String']['output'];
+  /** The capture block this total was first observed at, so its newest spend is at or before it. */
+  since_block: Scalars['Int']['output'];
+};
+
+/** The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet. Empty with null counts until the gamma capture has observed the map. Mirrors GET /api/v1/gamma/spends. */
+export type GammaSpends = {
+  __typename?: 'GammaSpends';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** The block the gamma capture last read GammaSpent whole at. Null before its first capture. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** How many (subnet, service, hotkey) totals the chain holds, all of them, even past the answer's row cap. Null before the first capture; after it, 0 is a measurement. */
+  spend_count?: Maybe<Scalars['Int']['output']>;
+  /** The totals, largest first, at most 1,024. */
+  spends: Array<GammaSpend>;
+  /** Every total summed: all the gamma ever spent, exact, as a decimal string (it may exceed u64). Null before the first capture. */
+  total_amount?: Maybe<Scalars['String']['output']>;
+};
+
 export type Gaps = {
   __typename?: 'Gaps';
   gap_notes: Array<Scalars['String']['output']>;
@@ -3960,6 +4049,8 @@ export type Query = {
   account_events: AccountEvents;
   /** One account's signed-extrinsic feed, newest first -- the extrinsics whose signer is this address (matched by signer only, not the hotkey/coldkey union account_events uses), each carrying its block/index, hash, call_module/call_function, decoded call_args, success flag, fee and tip. block_start/block_end bound the block-height range; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). extrinsic_count is the page count, not a grand total. An address that signed nothing resolves to a schema-stable empty feed, never null. Mirrors GET /api/v1/accounts/{ss58}/extrinsics. */
   account_extrinsics: AccountExtrinsics;
+  /** One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+  account_gamma: AccountGamma;
   /** One account's durable per-day activity series from the hotkey-keyed account_events_daily rollup, newest day first -- each day's netuid, event_count, event_kinds, and first/last block. netuid filters to one subnet; from/to are YYYY-MM-DD bounds; page with limit/offset or cursor (opaque keyset from a prior response's next_cursor). day_count is the page count, not a grand total. Note: the rollup is hotkey-attributed only -- a coldkey-only address returns zero days even when account_events shows activity. An address with no matching days resolves to a schema-stable empty series, never null. Mirrors GET /api/v1/accounts/{ss58}/history. */
   account_history: AccountHistory;
   /** One account's on-chain identity (its latest set_identity values, sanitized at serve time). has_identity is false with every field null for an account that never set one -- the common case, so this is a schema-stable card, never null and never a GraphQL error. Mirrors GET /api/v1/accounts/{ss58}/identity. */
@@ -4136,6 +4227,8 @@ export type Query = {
   freshness?: Maybe<Scalars['JSON']['output']>;
   /** The chain's Gamma deposit state (#13164): each deposit's owning account and hotkey, subnet, balance (u64 atomic units as a decimal string), authorized spender, daily spend cap and closed-at block with its capture stamp, largest balance first and store-capped. Until a GammaDeposits capture is observed, the state holds no rows and this resolves to the schema-stable decline -- an empty deposits array with deposit_count NULL, never 0, because an empty list is not a measured deposit-free chain. Mirrors GET /api/v1/gamma/deposits. */
   gamma_deposits: GammaDeposits;
+  /** The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Mirrors GET /api/v1/gamma/spends. */
+  gamma_spends: GammaSpends;
   /** Registry-wide interface gap report -- every active subnet's missing/unsupported public interface facets, gap_count, coverage_level, and curation_level. Filter by netuid/coverage_level/curation_level, sort with sort/order, and page with limit (1-100)/cursor. An invalid filter/sort/limit/cursor is a GraphQL error, not a silently substituted default. Distinct from subnet_gaps(netuid) (one subnet's contributor enrichment queue). Mirrors GET /api/v1/gaps. */
   gaps: GapsList;
   /** The get_global_incidents-aligned name for the same global downtime-incident ledger (#7643): identical 7d/30d window validation, tier fallback, and cold-tier degradation as incidents — a thin alias so MCP tool names and GraphQL fields line up. Distinct from endpoint_incidents (the active endpoint failure/degradation feed, GET /api/v1/endpoint-incidents): this is the historical incident ledger. Returns the typed GlobalIncidents envelope rather than the issue's literal JSON suggestion, matching incidents. Mirrors GET /api/v1/incidents. */
@@ -4451,6 +4544,11 @@ export type QueryAccount_ExtrinsicsArgs = {
   cursor?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
+  ss58: Scalars['String']['input'];
+};
+
+
+export type QueryAccount_GammaArgs = {
   ss58: Scalars['String']['input'];
 };
 
@@ -9538,6 +9636,9 @@ export type ResolversTypes = ResolversObject<{
   AccountEventKind: ResolverTypeWrapper<AccountEventKind>;
   AccountEvents: ResolverTypeWrapper<AccountEvents>;
   AccountExtrinsics: ResolverTypeWrapper<AccountExtrinsics>;
+  AccountGamma: ResolverTypeWrapper<AccountGamma>;
+  AccountGammaDeposit: ResolverTypeWrapper<AccountGammaDeposit>;
+  AccountGammaSpend: ResolverTypeWrapper<AccountGammaSpend>;
   AccountHistory: ResolverTypeWrapper<AccountHistory>;
   AccountIdentity: ResolverTypeWrapper<AccountIdentity>;
   AccountIdentityHistory: ResolverTypeWrapper<AccountIdentityHistory>;
@@ -9760,6 +9861,8 @@ export type ResolversTypes = ResolversObject<{
   GammaDeposit: ResolverTypeWrapper<GammaDeposit>;
   GammaDeposits: ResolverTypeWrapper<GammaDeposits>;
   GammaShare: ResolverTypeWrapper<GammaShare>;
+  GammaSpend: ResolverTypeWrapper<GammaSpend>;
+  GammaSpends: ResolverTypeWrapper<GammaSpends>;
   Gaps: ResolverTypeWrapper<Gaps>;
   GapsArtifactGaps: ResolverTypeWrapper<GapsArtifactGaps>;
   GapsArtifactGapsSchemaParity: ResolverTypeWrapper<GapsArtifactGapsSchemaParity>;
@@ -10071,6 +10174,9 @@ export type ResolversParentTypes = ResolversObject<{
   AccountEventKind: AccountEventKind;
   AccountEvents: AccountEvents;
   AccountExtrinsics: AccountExtrinsics;
+  AccountGamma: AccountGamma;
+  AccountGammaDeposit: AccountGammaDeposit;
+  AccountGammaSpend: AccountGammaSpend;
   AccountHistory: AccountHistory;
   AccountIdentity: AccountIdentity;
   AccountIdentityHistory: AccountIdentityHistory;
@@ -10292,6 +10398,8 @@ export type ResolversParentTypes = ResolversObject<{
   GammaDeposit: GammaDeposit;
   GammaDeposits: GammaDeposits;
   GammaShare: GammaShare;
+  GammaSpend: GammaSpend;
+  GammaSpends: GammaSpends;
   Gaps: Gaps;
   GapsArtifactGaps: GapsArtifactGaps;
   GapsArtifactGapsSchemaParity: GapsArtifactGapsSchemaParity;
@@ -10796,6 +10904,40 @@ export type AccountExtrinsicsResolvers<ContextType = GqlContext, ParentType exte
   offset?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountGammaResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGamma'] = ResolversParentTypes['AccountGamma']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  deposited?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  deposits?: Resolver<Array<ResolversTypes['AccountGammaDeposit']>, ParentType, ContextType>;
+  deposits_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  received?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  spends?: Resolver<Array<ResolversTypes['AccountGammaSpend']>, ParentType, ContextType>;
+  spends_observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  spent?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountGammaDepositResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGammaDeposit'] = ResolversParentTypes['AccountGammaDeposit']> = ResolversObject<{
+  balance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  daily_cap?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  is_hotkey?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  is_owner?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountGammaSpendResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountGammaSpend'] = ResolversParentTypes['AccountGammaSpend']> = ResolversObject<{
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  is_service?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  is_spender?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  service?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountHistory'] = ResolversParentTypes['AccountHistory']> = ResolversObject<{
@@ -13004,6 +13146,23 @@ export type GammaShareResolvers<ContextType = GqlContext, ParentType extends Res
   target_netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type GammaSpendResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['GammaSpend'] = ResolversParentTypes['GammaSpend']> = ResolversObject<{
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  service?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type GammaSpendsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['GammaSpends'] = ResolversParentTypes['GammaSpends']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  spend_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  spends?: Resolver<Array<ResolversTypes['GammaSpend']>, ParentType, ContextType>;
+  total_amount?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type GapsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Gaps'] = ResolversParentTypes['Gaps']> = ResolversObject<{
   gap_notes?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   missing_kinds?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
@@ -13598,6 +13757,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_entities?: Resolver<ResolversTypes['AccountEntities'], ParentType, ContextType, RequireFields<QueryAccount_EntitiesArgs, 'ss58'>>;
   account_events?: Resolver<ResolversTypes['AccountEvents'], ParentType, ContextType, RequireFields<QueryAccount_EventsArgs, 'ss58'>>;
   account_extrinsics?: Resolver<ResolversTypes['AccountExtrinsics'], ParentType, ContextType, RequireFields<QueryAccount_ExtrinsicsArgs, 'ss58'>>;
+  account_gamma?: Resolver<ResolversTypes['AccountGamma'], ParentType, ContextType, RequireFields<QueryAccount_GammaArgs, 'ss58'>>;
   account_history?: Resolver<ResolversTypes['AccountHistory'], ParentType, ContextType, RequireFields<QueryAccount_HistoryArgs, 'ss58'>>;
   account_identity?: Resolver<ResolversTypes['AccountIdentity'], ParentType, ContextType, RequireFields<QueryAccount_IdentityArgs, 'ss58'>>;
   account_identity_history?: Resolver<ResolversTypes['AccountIdentityHistory'], ParentType, ContextType, RequireFields<QueryAccount_Identity_HistoryArgs, 'ss58'>>;
@@ -13686,6 +13846,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   fixtures?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryFixturesArgs>>;
   freshness?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
   gamma_deposits?: Resolver<ResolversTypes['GammaDeposits'], ParentType, ContextType>;
+  gamma_spends?: Resolver<ResolversTypes['GammaSpends'], ParentType, ContextType>;
   gaps?: Resolver<ResolversTypes['GapsList'], ParentType, ContextType, Partial<QueryGapsArgs>>;
   global_incidents?: Resolver<ResolversTypes['GlobalIncidents'], ParentType, ContextType, Partial<QueryGlobal_IncidentsArgs>>;
   governance_config_changes?: Resolver<ResolversTypes['ExtrinsicList'], ParentType, ContextType, Partial<QueryGovernance_Config_ChangesArgs>>;
@@ -16448,6 +16609,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountEventKind?: AccountEventKindResolvers<ContextType>;
   AccountEvents?: AccountEventsResolvers<ContextType>;
   AccountExtrinsics?: AccountExtrinsicsResolvers<ContextType>;
+  AccountGamma?: AccountGammaResolvers<ContextType>;
+  AccountGammaDeposit?: AccountGammaDepositResolvers<ContextType>;
+  AccountGammaSpend?: AccountGammaSpendResolvers<ContextType>;
   AccountHistory?: AccountHistoryResolvers<ContextType>;
   AccountIdentity?: AccountIdentityResolvers<ContextType>;
   AccountIdentityHistory?: AccountIdentityHistoryResolvers<ContextType>;
@@ -16667,6 +16831,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   GammaDeposit?: GammaDepositResolvers<ContextType>;
   GammaDeposits?: GammaDepositsResolvers<ContextType>;
   GammaShare?: GammaShareResolvers<ContextType>;
+  GammaSpend?: GammaSpendResolvers<ContextType>;
+  GammaSpends?: GammaSpendsResolvers<ContextType>;
   Gaps?: GapsResolvers<ContextType>;
   GapsArtifactGaps?: GapsArtifactGapsResolvers<ContextType>;
   GapsArtifactGapsSchemaParity?: GapsArtifactGapsSchemaParityResolvers<ContextType>;

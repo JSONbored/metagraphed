@@ -270,6 +270,12 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_gamma_deposits: {
     operation: "gamma-deposits",
   },
+  get_gamma_spends: {
+    operation: "gamma-spends",
+  },
+  get_account_gamma: {
+    operation: "account-gamma",
+  },
   get_subnet_services: {
     operation: "subnet-services",
   },

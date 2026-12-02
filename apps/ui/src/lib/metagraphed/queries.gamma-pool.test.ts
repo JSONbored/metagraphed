@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
 import {
+  accountGammaQuery,
   chainGammaQuery,
   gammaDepositsQuery,
+  gammaSpendsQuery,
   subnetAlphaAssetsQuery,
   subnetGammaHistoryQuery,
   subnetGammaQuery,
@@ -321,6 +323,115 @@ describe("subnetAlphaAssetsQuery", () => {
       netuid: 1,
       alpha_assets: null,
       captured_at: null,
+    });
+  });
+});
+
+describe("gammaSpendsQuery", () => {
+  const SPEND = {
+    netuid: 51,
+    service: "5EfNFhH2s9hJoVuK8qkQRx8bkpNncRifhbCHBFKs6qKqknak",
+    hotkey: "5HmYnmUYT6qe3yFMg1Ad8WLLqDvnwtjYakXBpDvoRW1Qqzb8",
+    amount: "470528919670",
+    since_block: 9_602_145,
+  };
+
+  it("keeps the totals, a sum past u64, and drops a total that names nothing", async () => {
+    resolveWith("/api/v1/gamma/spends", {
+      observed_block: 9_602_200,
+      captured_at: "2026-12-01T12:16:24.985Z",
+      spend_count: 2,
+      total_amount: "18446744073709551616",
+      spends: [
+        SPEND,
+        { ...SPEND, service: "" },
+        { ...SPEND, netuid: 70_000 },
+        { ...SPEND, amount: "1.5" },
+        { ...SPEND, since_block: null },
+        "not a row",
+      ],
+    });
+    const result = await run(gammaSpendsQuery());
+    expect(mockedApiFetch.mock.calls[0]?.[0]).toBe("/api/v1/gamma/spends");
+    expect(result.data).toEqual({
+      observed_block: 9_602_200,
+      captured_at: "2026-12-01T12:16:24.985Z",
+      spend_count: 2,
+      total_amount: "18446744073709551616",
+      spends: [SPEND],
+    });
+  });
+
+  it("keeps the decline a decline", async () => {
+    resolveWith("/api/v1/gamma/spends", null);
+    expect((await run(gammaSpendsQuery())).data).toEqual({
+      observed_block: null,
+      captured_at: null,
+      spend_count: null,
+      total_amount: null,
+      spends: [],
+    });
+  });
+});
+
+describe("accountGammaQuery", () => {
+  const ACCOUNT = "5HmYnmUYT6qe3yFMg1Ad8WLLqDvnwtjYakXBpDvoRW1Qqzb8";
+  const DEPOSIT = {
+    netuid: 51,
+    hotkey: ACCOUNT,
+    coldkey: "5EfNFhH2s9hJoVuK8qkQRx8bkpNncRifhbCHBFKs6qKqknak",
+    balance: "26033159877512",
+    daily_cap: null,
+    since_block: 9_602_145,
+    is_owner: false,
+    is_hotkey: true,
+  };
+  const SPEND = {
+    netuid: 51,
+    service: "5EfNFhH2s9hJoVuK8qkQRx8bkpNncRifhbCHBFKs6qKqknak",
+    hotkey: ACCOUNT,
+    amount: "470528919670",
+    since_block: 9_602_145,
+    is_spender: true,
+    is_service: false,
+  };
+
+  it("keeps the account's deposits, spends and sums, and drops what names nothing", async () => {
+    resolveWith(`/api/v1/accounts/${ACCOUNT}/gamma`, {
+      deposits_observed_block: 9_602_200,
+      spends_observed_block: 9_602_200,
+      captured_at: "2026-12-01T12:16:24.985Z",
+      deposited: "0",
+      spent: "470528919670",
+      received: "0",
+      deposits: [
+        DEPOSIT,
+        { ...DEPOSIT, coldkey: "" },
+        { ...DEPOSIT, balance: "x" },
+        { ...DEPOSIT, since_block: -1 },
+        7,
+      ],
+      spends: [SPEND, { ...SPEND, hotkey: "" }],
+    });
+    const result = await run(accountGammaQuery(ACCOUNT));
+    expect(mockedApiFetch.mock.calls[0]?.[0]).toBe(`/api/v1/accounts/${ACCOUNT}/gamma`);
+    expect(result.data.deposits).toEqual([DEPOSIT]);
+    expect(result.data.spends).toEqual([SPEND]);
+    expect(result.data.spent).toBe("470528919670");
+    expect(result.data.deposits_observed_block).toBe(9_602_200);
+  });
+
+  it("keeps the decline a decline", async () => {
+    resolveWith(`/api/v1/accounts/${ACCOUNT}/gamma`, undefined);
+    expect((await run(accountGammaQuery(ACCOUNT))).data).toEqual({
+      deposits_observed_block: null,
+      spends_observed_block: null,
+      captured_at: null,
+      deposited: null,
+      spent: null,
+      received: null,
+      deposits: [],
+      spends: [],
     });
   });
 });

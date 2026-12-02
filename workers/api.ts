@@ -434,6 +434,8 @@ import {
   handleSubnetGammaHistory,
   handleChainGamma,
   handleGammaDeposits,
+  handleGammaSpends,
+  handleAccountGamma,
   handleSubnetServices,
   handleSubnetEmissionSplit,
   handleChainEmissionSplits,
@@ -895,6 +897,8 @@ import {
   SUBNET_GAMMA_PATH_PATTERN,
   CHAIN_GAMMA_PATH,
   GAMMA_DEPOSITS_PATH,
+  GAMMA_SPENDS_PATH,
+  ACCOUNT_GAMMA_PATH_PATTERN,
   SUBNET_SERVICES_PATH_PATTERN,
   SUBNET_EMISSION_SPLIT_PATH_PATTERN,
   CHAIN_EMISSION_SPLITS_PATH,
@@ -6405,6 +6409,17 @@ async function dispatchRequest(
         "The state snapshot writer returned an unreadable response.",
     });
   }
+  // The producer's market samples at past blocks (src/market-sync.ts): a
+  // POST per sample, a GET for the range already sampled, authenticated by
+  // the state-snapshot token.
+  if (url.pathname.startsWith("/api/v1/internal/market-sync/")) {
+    return proxyToDataApi(request, env, {
+      code: "market_sync_unavailable",
+      notBoundMessage: "The market writer is not bound.",
+      unreadableMessage: "The market writer returned an unreadable response.",
+      method: request.method === "GET" ? "GET" : "POST",
+    });
+  }
   // The write path for the producer's state-sync passes
   // (src/state-sync-route.ts): one path per family, every one a POST the
   // data role validates and writes, under the same per-IP speed bump as the
@@ -7463,6 +7478,14 @@ async function dispatchRequest(
       // multisigs store seam.
       return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
     }
+    const accountGammaMatch = ACCOUNT_GAMMA_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountGammaMatch) {
+      // One account's gamma deposits and spend totals, through the native
+      // gamma ledger store seam.
+      return handleAccountGamma(request, env, accountGammaMatch[1]);
+    }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {
       // #13163: every validator's Root basket fund at the newest completed
       // capture -- one bounded read through the capture store seam,
@@ -7504,6 +7527,10 @@ async function dispatchRequest(
       // #13164: the chain's Gamma deposits -- one bounded read through the
       // native deposits store seam.
       return handleGammaDeposits(request, env);
+    }
+    if (resolved.url.pathname === GAMMA_SPENDS_PATH) {
+      // The chain's gamma spend totals, through the same ledger seam.
+      return handleGammaSpends(request, env);
     }
     const emissionSplitMatch = SUBNET_EMISSION_SPLIT_PATH_PATTERN.exec(
       resolved.url.pathname,
@@ -8642,6 +8669,9 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_GAMMA_PATH ||
     pathname === GAMMA_DEPOSITS_PATH ||
     SUBNET_SERVICES_PATH_PATTERN.test(pathname) ||
+    // state.gamma_spent / state.gamma_deposits carry no network dimension.
+    pathname === GAMMA_SPENDS_PATH ||
+    ACCOUNT_GAMMA_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.subnet_emission_splits / state.subnet_lifecycle_states
     // carry no network dimension.
     SUBNET_EMISSION_SPLIT_PATH_PATTERN.test(pathname) ||

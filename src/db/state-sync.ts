@@ -65,6 +65,11 @@ import {
   writeWeights,
 } from "./state-sync-census.ts";
 import {
+  finishStorageValues,
+  writeAccountInfo,
+  writeStorageValues,
+} from "./state-sync-storage.ts";
+import {
   STATE_SYNC_CONFLICT,
   STATE_SYNC_INVALID,
   STATE_SYNC_STALE,
@@ -100,6 +105,8 @@ const FAMILIES: Readonly<
   "weight-commits": { name: "weight_commits", lock: 74_660_709 },
   "childkey-thresholds": { name: "childkey_thresholds", lock: 74_660_710 },
   "hotkey-owners": { name: "hotkey_owners", lock: 74_660_711 },
+  "storage-values": { name: "storage_values", lock: 74_660_712 },
+  "account-info": { name: "account_info", lock: 74_660_713 },
 });
 
 async function writeSubnets(
@@ -692,6 +699,10 @@ function apply(
       return writeChildkeyThresholds(tx, body);
     case "hotkey-owners":
       return writeHotkeyOwners(tx, body);
+    case "storage-values":
+      return writeStorageValues(tx, body);
+    case "account-info":
+      return writeAccountInfo(tx, body);
   }
 }
 
@@ -773,6 +784,12 @@ async function writeChunk(
     [body.chunk.index, family.name],
   );
   const complete = walked?.complete === true;
+  // A storage pass reads every item it holds, so one it did not read has
+  // left the runtime.
+  const finished =
+    complete && body.family === "storage-values"
+      ? await finishStorageValues(tx, body.block_number)
+      : NONE;
   if (complete)
     await tx.query(
       "INSERT INTO observations (family, block_number, observed_at) " +
@@ -781,7 +798,7 @@ async function writeChunk(
         "observed_at = EXCLUDED.observed_at",
       [family.name, body.block_number, body.block_time],
     );
-  return receipt(applied, complete, true);
+  return receipt(add(applied, finished), complete, true);
 }
 
 /** The chain core's hash for a finalized block, when it holds the block. */

@@ -29,6 +29,7 @@ import { ErrorState } from "@/components/metagraphed/states";
 import {
   ChainGammaEvidence,
   GammaDepositsEvidence,
+  GammaSpendsEvidence,
 } from "@/components/metagraphed/chain-hub/gamma";
 import {
   CHAIN_WINDOWS,
@@ -88,6 +89,7 @@ const API_PATHS = [
   "/api/v1/chain/emission-splits",
   "/api/v1/chain/gamma",
   "/api/v1/gamma/deposits",
+  "/api/v1/gamma/spends",
   "/api/v1/runtime",
   "/api/v1/sudo",
   "/api/v1/governance/config-changes",
@@ -738,6 +740,7 @@ export function ExplorerPage() {
             <>
               <ChainGammaEvidence nameOf={nameOf} />
               <GammaDepositsEvidence nameOf={nameOf} />
+              <GammaSpendsEvidence nameOf={nameOf} />
             </>
           }
         />
