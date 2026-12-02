@@ -268,7 +268,6 @@ describe("native RPC usage on PostgreSQL 18", { concurrency: false }, () => {
       control.query("UPDATE app.rpc_requests SET endpoint_id=''"),
     );
     assert.equal((await fresh.load("30d", stamp))?.observed_at, stamp);
-    assert.equal(await fresh.latest(stamp), stamp);
     await fresh.close();
   });
 

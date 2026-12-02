@@ -3,11 +3,8 @@ import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { RpcUsageEvent } from "./rpc-usage-capture.ts";
 import { usageDataPoint } from "./rpc-usage-capture.ts";
 import { createNativeWorkGroup } from "./native-work-group.ts";
-import {
-  createPgRpcUsageLatestReader,
-  createPgRpcUsageReader,
-} from "./pg-rpc-usage-reader.ts";
-import { RPC_USAGE_STALENESS_LOOKBACK_MS } from "./rpc-usage-store.ts";
+import { createPgRpcUsageReader } from "./pg-rpc-usage-reader.ts";
+import type { RpcUsageWriterStats } from "./rpc-usage-store.ts";
 import { isPgExceptionalTextKey } from "./pg-sql.ts";
 
 export interface PgRpcUsageOptions {
@@ -53,7 +50,7 @@ export function createPgRpcUsageStore(
     failures = 0;
   let flushing: Promise<number> | undefined;
   let closing: Promise<void> | undefined;
-  const stats = () => ({
+  const stats = (): RpcUsageWriterStats => ({
     accepted,
     persisted,
     rejected,
@@ -104,10 +101,6 @@ export function createPgRpcUsageStore(
   };
   return {
     load: createPgRpcUsageReader(runtime),
-    latest: createPgRpcUsageLatestReader(
-      runtime,
-      RPC_USAGE_STALENESS_LOOKBACK_MS,
-    ),
     stats,
     record(event: RpcUsageEvent): boolean {
       try {

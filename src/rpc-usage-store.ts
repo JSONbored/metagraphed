@@ -1,18 +1,26 @@
 import type { RpcUsageEvent } from "./rpc-usage-capture.ts";
 
-/** How far back the staleness read looks, shared by both engines' readers
- * (the PG `latest` below and the watchdog's Analytics Engine fallback).
- * Bounded so a lane that has been dead for weeks still runs a cheap query
- * rather than scanning the store's whole retention to confirm what the first
- * hour already showed. A whole number of hours: the AE dialect spells it as
- * an INTERVAL ... HOUR literal. */
-export const RPC_USAGE_STALENESS_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+/** How often the writer watchdog (src/rpc-usage-staleness-watchdog.ts) judges
+ * the writer in the process that serves: the hourly tick it ran on as a
+ * maintenance-cron lane, so the lane's recorded cadence does not move. */
+export const RPC_USAGE_WATCHDOG_INTERVAL_MS = 60 * 60 * 1000;
+
+/** The writer's own counters, cumulative from zero since this process built
+ * the store. `record` is called once per served request and lands in exactly
+ * one of `accepted` or `rejected`, so their sum is the requests served. */
+export interface RpcUsageWriterStats {
+  accepted: number;
+  persisted: number;
+  rejected: number;
+  failures: number;
+  pending: number;
+  pendingBytes: number;
+}
 
 /** Explicit native selection; no operation falls back to Analytics Engine. */
 export interface RpcUsageStore {
   record(event: RpcUsageEvent): boolean;
   load(window: string, now: number): Promise<Record<string, unknown> | null>;
-  /** Newest captured data point inside the staleness lookback, in epoch ms;
-   * null when the lookback holds no rows (#13150 -- the watchdog's read). */
-  latest(now: number): Promise<number | null>;
+  /** This process's writer counters -- the writer watchdog's read. */
+  stats(): RpcUsageWriterStats;
 }

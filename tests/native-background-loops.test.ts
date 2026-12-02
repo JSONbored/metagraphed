@@ -101,6 +101,9 @@ function fixture() {
         calls.push("prune");
         return 0;
       },
+      async watch() {
+        calls.push("watch");
+      },
     },
     auth: {
       async pruneExpiredRates(limit) {
@@ -169,6 +172,7 @@ test("requires complete bounded capabilities without starting work", async () =>
     ["chain", "runDueAlarm"],
     ["rpc", "flush"],
     ["rpc", "prune"],
+    ["rpc", "watch"],
     ["auth", "pruneExpiredRates"],
   ] as const)
     assert.throws(
@@ -252,6 +256,7 @@ test("registers one boundary then dispatches every owner, queue and maintenance 
     "mcp:7",
     "chain",
     "flush",
+    "watch",
     "prune",
     "auth:11",
   ])
@@ -489,7 +494,9 @@ test("the serving role runs only its own loops and registers no cron", async () 
       calls.includes("flush") ||
       calls.length > 0,
   );
-  assert.equal(loops.stats().loops, 4);
+  // MCP alarms, the chain alarm, the RPC flush, its writer watchdog and the
+  // rate prune.
+  assert.equal(loops.stats().loops, 5);
 });
 
 test("the producer role runs the cron/queue/prune side and skips serving loops", async () => {
@@ -508,7 +515,7 @@ test("the producer role runs the cron/queue/prune side and skips serving loops",
   );
   await loops.stop();
   const names = loops.stats().loops;
-  // cron-plan + runners + queue workers + rpc-prune, none of the serving four.
+  // cron-plan + runners + queue workers + rpc-prune, none of the serving five.
   assert.ok(names > 1);
   const serving = createNativeBackgroundLoops({
     ...options,

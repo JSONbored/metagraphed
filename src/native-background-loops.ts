@@ -11,6 +11,7 @@ import {
 import type { createNativeMcpSessions } from "./native-mcp-sessions.ts";
 import type { createNativeChainFirehose } from "./native-chain-firehose.ts";
 import type { createPgRpcUsageStore } from "./pg-rpc-usage.ts";
+import { RPC_USAGE_WATCHDOG_INTERVAL_MS } from "./rpc-usage-store.ts";
 import type { createNativeAuthControls } from "./native-auth-controls.ts";
 
 export interface NativeBackgroundCadence {
@@ -25,10 +26,10 @@ export interface NativeBackgroundCadence {
 }
 /** Which composition these loops belong to (infra#882 part 2). "all" is the
  * trusted single-process shape, unchanged. "serving" runs only the loops the
- * public composition owns (MCP/chain alarms, usage flush, rate prune) and
- * never binds the cron/queue/owner surfaces; "producer" the complement. A
- * role never silently skips a missing dependency it DOES own -- binding still
- * refuses by name. */
+ * public composition owns (MCP/chain alarms, usage flush and its writer
+ * watchdog, rate prune) and never binds the cron/queue/owner surfaces;
+ * "producer" the complement. A role never silently skips a missing dependency
+ * it DOES own -- binding still refuses by name. */
 export type NativeBackgroundRole = "all" | "serving" | "producer";
 export interface NativeBackgroundOptions {
   role?: NativeBackgroundRole;
@@ -47,7 +48,11 @@ export interface NativeBackgroundOptions {
     Awaited<ReturnType<typeof createNativeChainFirehose>>,
     "runDueAlarm"
   >;
-  rpc: Pick<ReturnType<typeof createPgRpcUsageStore>, "flush" | "prune">;
+  /** `watch` judges the writer whose counters this process holds -- the
+   * serving side's, since that is the process the proxy records into. */
+  rpc: Pick<ReturnType<typeof createPgRpcUsageStore>, "flush" | "prune"> & {
+    watch(): Promise<unknown>;
+  };
   auth?: Pick<ReturnType<typeof createNativeAuthControls>, "pruneExpiredRates">;
   cadence: NativeBackgroundCadence;
   cronRunners: number;
@@ -166,6 +171,11 @@ export function createNativeBackgroundLoops(options: NativeBackgroundOptions) {
         name: "rpc-flush",
         interval: cadence.rpcFlush,
         run: method(options.rpc, "flush"),
+      },
+      {
+        name: "rpc-watchdog",
+        interval: RPC_USAGE_WATCHDOG_INTERVAL_MS,
+        run: method(options.rpc, "watch"),
       },
       {
         name: "auth-prune",

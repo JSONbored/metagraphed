@@ -290,6 +290,21 @@ test("constructs a fixed complete environment and keeps internal owners guarded 
   await state.loops!.mcp!.runDueAlarms(3);
   await state.loops!.chain!.runDueAlarm();
   assert.deepEqual(state.background.mock.calls, [["api"], ["api"]]);
+  // The writer watchdog judges this process's own store, on the api owner:
+  // nothing served yet, so a healthy idle tick.
+  assert.deepEqual(await state.loops!.rpc.watch(), {
+    ok: true,
+    alerted: false,
+    stale: false,
+    reason: null,
+    served: 0,
+    persisted: 0,
+    rejected: 0,
+    failures: 0,
+    owed: 0,
+    pending: 0,
+  });
+  assert.deepEqual(state.background.mock.calls.at(-1), ["api"]);
   await state.status!.notify("session", "uri", new AbortController().signal);
   state.mcpStatus = 500;
   await assert.rejects(

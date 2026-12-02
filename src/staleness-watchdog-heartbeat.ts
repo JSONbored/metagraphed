@@ -12,8 +12,9 @@
 // The producers already solved this: #10715 gave them one heartbeat and a
 // registry, and #10709 gave the registry a cadence gate so a lane declares HOW
 // OFTEN rather than WHICH MINUTE. This is that pattern for the watchdog family,
-// and it is not a new idea in this file either -- `rpc-usage-staleness` has
-// ridden the health-prune tick since #9228 rather than taking a minute.
+// and it is not a new idea in this file either -- `rpc-usage-staleness` rode
+// the health-prune tick from #9228, rather than taking a minute, until it
+// moved onto the serving process's loop beside the writer it judges.
 //
 // ## Cadence is preserved exactly, which is the whole point
 //

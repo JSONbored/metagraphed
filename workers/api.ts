@@ -725,7 +725,6 @@ import { runDegenerateOutputWatchdog } from "../src/degenerate-output-watchdog.t
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
 import { resolveEmissionPipelineEconomics } from "../src/emission-pipeline-surface.ts";
-import { runRpcUsageStalenessWatchdog } from "../src/rpc-usage-staleness-watchdog.ts";
 import { runTopHoldersStalenessWatchdog } from "../src/top-holders-staleness-watchdog.ts";
 import {
   ResponseSchemaDriftError,
@@ -3394,11 +3393,6 @@ async function dispatchScheduled(
     // that no longer exists) and, worse, its `!eventsRollup.rolled` gate would
     // have silently skipped THIS cron's unrelated pruneHealthHistory
     // (surface_checks) prune forever — a regression to fix here, not carry.
-    // #9228: run BEFORE the rollup gate below, not inside the prune it
-    // guards. The gate can early-return this whole tick, and an alarm that a
-    // sibling lane's failure can silence is an alarm that reports "healthy"
-    // for exactly the reason it should be shouting.
-    const rpcUsageStaleness = await runRpcUsageStalenessWatchdog(env);
     const uptimeRollup = await rollupDailyUptime(env, { ctx });
     const snapshotPromise = writeSubnetSnapshot(env, {
       ctx,
@@ -3411,7 +3405,6 @@ async function dispatchScheduled(
         rollup_skipped_prune: true,
         uptime_rolled: uptimeRollup.rolled,
         snapshot,
-        rpc_usage_staleness: rpcUsageStaleness,
       };
     }
     const [pruned] = await Promise.all([
@@ -3428,7 +3421,7 @@ async function dispatchScheduled(
       }).catch(() => ({ pruned: false })),
       snapshotPromise,
     ]);
-    return { ...pruned, rpc_usage_staleness: rpcUsageStaleness };
+    return pruned;
   }
   if (cron === EMBEDDING_SYNC_CRON) {
     return runEmbeddingSync(env, { readArtifact });
