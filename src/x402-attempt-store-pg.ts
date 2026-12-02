@@ -1,5 +1,5 @@
 // The x402 payment-attempt journal on PostgreSQL
-// (migrations/postgres/0096_x402_payment_attempts.sql).
+// (migrations/postgres/0094_x402_payment_attempts.sql).
 //
 // Every call is one short transaction on the application's pool, and every
 // failure -- the pool at capacity, a statement timeout, a lost connection --

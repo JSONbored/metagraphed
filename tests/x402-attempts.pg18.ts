@@ -1,4 +1,4 @@
-// Migration 0096 on PostgreSQL 18: the x402 payment-attempt journal's
+// Migration 0094 on PostgreSQL 18: the x402 payment-attempt journal's
 // constraints refuse every row the protocol cannot act on, and the store
 // (src/x402-attempt-store-pg.ts) binds one envelope per signed payment and
 // claims it once, under concurrent requests presenting the same payment.
@@ -50,7 +50,7 @@ describe("the x402 payment-attempt journal on PostgreSQL 18", () => {
     await control.query(
       readFileSync(
         new URL(
-          "../migrations/postgres/0096_x402_payment_attempts.sql",
+          "../migrations/postgres/0094_x402_payment_attempts.sql",
           import.meta.url,
         ),
         "utf8",
