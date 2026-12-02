@@ -26,7 +26,7 @@
 //
 // RECORD AGAINST THE SERVER THE SPEC USES, which is the one
 // playwright.config.ts starts: `node tests/e2e/serve-e2e.ts $PORT` over a
-// built worker bundle (`npm run build:worker` first), NOT `vite dev`.
+// built native bundle (`npm run build:native` first), NOT `vite dev`.
 //
 // That distinction is not pedantry -- it is how this drifted (#10938).
 // Measured 2026-08-12: under `vite dev` the /chain/analytics page issues
@@ -36,7 +36,7 @@
 // lacked. With `notFound: "abort"` those four aborted, the page rendered its
 // error state, and main went red on a backend-only commit.
 //
-//   npm run build:worker --workspace=apps/ui
+//   npm run build:native --workspace=apps/ui
 //   node tests/e2e/serve-e2e.ts 8080 &        # the port playwright.config uses
 //   npm run test:e2e:record-har --workspace=apps/ui
 //
@@ -44,7 +44,7 @@
 // `npm run dev` also listens on 8080, and a recording made against it looks
 // like it worked.
 //
-// AND BUILD WITH `build:worker`, NOT `build:worker:e2e` (#10938). The `:e2e`
+// AND BUILD WITH `build:native`, NOT `build:e2e` (#10938). The `:e2e`
 // build bakes VITE_METAGRAPH_API_BASE at the local stub, so the app requests
 // 127.0.0.1:8081 and this recorder's `urlFilter: "**/api.metagraph.sh/**"`
 // matches nothing -- another silently-empty HAR, the same failure the vite-dev

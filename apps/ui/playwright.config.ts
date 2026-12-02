@@ -7,7 +7,7 @@ const PORT = 8080;
 /**
  * The local API the built bundle talks to (#10938).
  *
- * MUST MATCH `build:worker:e2e`'s VITE_METAGRAPH_API_BASE: that value is baked
+ * MUST MATCH `build:e2e`'s VITE_METAGRAPH_API_BASE: that value is baked
  * into the bundle at build time (`import.meta.env`), which is the only lever
  * that reaches the app's SSR fetches -- `page.routeFromHAR` intercepts the
  * browser and cannot see a request the server makes.
@@ -24,7 +24,7 @@ export default defineConfig({
   // up to 5s for networkidle and then up to 20s for the <thead> (measured --
   // /chain/extrinsics needs ~10s to paint its table), leaving under 5s of
   // slack on a route that was expected to be slow. That left no room for
-  // gotoThroughRestart to wait out a supervised `wrangler dev` restart, so a
+  // gotoThroughRestart to wait out a supervised server restart, so a
   // test landing in the restart window failed on the timeout instead.
   //
   // A cap is not a cost: a passing test finishes when it finishes, and this
@@ -52,26 +52,10 @@ export default defineConfig({
   // The `projects` split below is what makes this number usable.
   //
   // A separate SERVER failure used to be blamed on this number too: the
-  // `wrangler dev` process backing `webServer` exits partway through a run with
-  // a bare `✘ [ERROR]` and an empty message, after which every navigation fails
-  // ERR_EMPTY_RESPONSE -> ERR_CONNECTION_REFUSED. It reads as a different
-  // "overflow" failure each run because the reported test is merely whichever
-  // route was in flight.
-  //
-  // That cause is now KNOWN, from the wrangler log CI uploads on failure (the
-  // "Upload e2e server + report artifacts on failure" step in validate.yml,
-  // which had been capturing it all along):
-  //
-  //   Error in ProxyController: Error inside ProxyWorker
-  //     cause: { message: 'Network connection lost.' }
-  //
-  // wrangler escalates a dropped ProxyWorker connection to a fatal error and
-  // exits. It is upstream, it is not load-dependent, and worker count was never
-  // the lever -- it reproduces on main at 2 workers. Browser automation drops
-  // connections as a matter of course (a navigation supersedes in-flight
-  // requests, a context closes with requests outstanding), so the trigger is
-  // ordinary. tests/e2e/serve-e2e.ts supervises the process and restarts it, so
-  // a crash costs the tests in flight rather than every test after it.
+  // `wrangler dev` process that once backed `webServer` exited partway through
+  // runs when its ProxyWorker lost a connection. The harness now serves the
+  // native node build, and tests/e2e/serve-e2e.ts still restarts any exit, so a
+  // crash costs the tests in flight rather than every test after it.
   //
   // CI stays at 2 for the reason that remains real: the three navigation and
   // hydration tests in the `interaction` project deterministically lose their
@@ -169,32 +153,17 @@ export default defineConfig({
       // pointed here for dev-server parity with the contributor screenshot flow;
       // that note is updated alongside this.)
       //
-      // `wrangler dev` rather than `vite preview`: the cloudflare-module preset
-      // emits a Worker (.output/server/index.mjs + its own generated
-      // wrangler.json with the ASSETS binding), which vite preview cannot serve.
-      // The build must therefore already exist -- in CI the `Build` step is
-      // ordered before this one; locally, run `npm run build:worker` first.
-      //
-      // `dist/`, NOT `.output/`, and that distinction broke this once already:
-      // a plain `npm run build` emits .output/ with no Worker entry, while the
-      // cloudflare-module preset (LOVABLE_SANDBOX + NITRO_PRESET, which is what
-      // CI and production use) emits dist/. Testing against the former locally
-      // passed while CI had only the latter. `build:worker` exists so those two
-      // env vars are never the thing you forgot.
-      // Supervised, not bare `wrangler dev` -- see tests/e2e/serve-e2e.ts. The
-      // dev server exits partway through a run and the port stops answering for
-      // every test after it; the supervisor restarts it so that costs a retry
-      // instead of the suite. The cause is now known and is upstream (the
-      // wrangler log CI uploads on failure says ProxyController got
-      // "Network connection lost" from the ProxyWorker), so the note above
-      // about restoring 4 workers once that log identifies it is settled:
-      // worker count was never the cause, and this is the mitigation.
+      // The native node-server build the image ships (`npm run build:e2e`,
+      // which bakes the stub's address in), served by its own entry under the
+      // supervisor in tests/e2e/serve-e2e.ts. The build must already exist: in
+      // CI the `Build` step is ordered before this one.
       command: `node tests/e2e/serve-e2e.ts ${PORT}`,
       cwd: import.meta.dirname,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: !process.env.CI,
-      // Booting a Worker + assets is slower to first byte than Vite's dev server,
-      // and it is a one-time cost for the whole run rather than per route.
+      // Booting the server and its assets is slower to first byte than Vite's
+      // dev server, and it is a one-time cost for the whole run rather than per
+      // route.
       timeout: 120_000,
     },
   ],
