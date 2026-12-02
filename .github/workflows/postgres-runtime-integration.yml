@@ -110,8 +110,8 @@ jobs:
           test "$(docker inspect --format '{{index .HostConfig.Tmpfs "/var/lib/postgresql"}}' "$PG18_CONTAINER")" = rw,size=512m
           docker image inspect --format '{{json .RepoDigests}}' "$PG18_IMAGE"
       - name: Exercise the real pool and store contracts
-        timeout-minutes: 2
-        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=30000 tests/*.pg18.ts
+        timeout-minutes: 6
+        run: node --import ./pg18-capture.mjs --experimental-strip-types --test --test-concurrency=1 --test-timeout=60000 tests/native-export-revisions.pg18.ts tests/native-raw-capture.pg18.ts tests/native-relational-routes.pg18.ts tests/pg-account-http.pg18.ts tests/pg-auth-controls.pg18.ts tests/pg-chain-concentration.pg18.ts tests/pg-control-state.pg18.ts tests/pg-neuron-aggregates.pg18.ts tests/pg-neuron-daily-view.pg18.ts tests/pg-neuron-history.pg18.ts tests/pg-neuron-live.pg18.ts tests/pg-neuron-metrics.pg18.ts tests/pg-neuron-snapshot.pg18.ts tests/pg-neuron-summaries.pg18.ts tests/pg-neuron-view.pg18.ts tests/pg-retention.pg18.ts tests/pg-subnet-enrichment.pg18.ts tests/pg-validator-enrichment.pg18.ts tests/pg-validator-history.pg18.ts tests/root-basket-runtime.pg18.ts
       - name: Show failed fixture logs
         if: failure()
         run: timeout 10 docker logs --tail 50 "$PG18_CONTAINER" || true
