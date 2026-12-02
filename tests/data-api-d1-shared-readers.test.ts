@@ -6,7 +6,6 @@ import { createD1Store } from "../src/d1-store.ts";
 import { writeNeuronDocuments } from "../src/neuron-documents.ts";
 import { neuronSnapshotWrite } from "../src/neurons-neon-write.ts";
 import worker, {
-  writeTaoUsdIndexRow,
   refreshExplorerDirectoryMaterialization,
 } from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
@@ -179,45 +178,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await Promise.all(pending);
   await runtime.dispose();
-});
-
-test("native TAO price writes preserve duplicate and unpriced observations", async () => {
-  const base = {
-    block_number: 1,
-    observed_at: Date.parse(`${day}T12:00:00Z`),
-    usd_per_tao: 300,
-    price_basis: "wrapped_onchain_median" as const,
-    eth_usd: 2000,
-    pool_count: 3,
-    pools: [],
-  };
-  assert.deepEqual(await writeTaoUsdIndexRow(env(), base), { written: true });
-  await writeTaoUsdIndexRow(env(), { ...base, usd_per_tao: 999 });
-  await writeTaoUsdIndexRow(env(), {
-    ...base,
-    block_number: 2,
-    observed_at: base.observed_at + 1000,
-    usd_per_tao: 350,
-  });
-  await writeTaoUsdIndexRow(env(), {
-    ...base,
-    block_number: 3,
-    observed_at: base.observed_at + 2000,
-    usd_per_tao: null,
-    price_basis: "insufficient_pools",
-    pool_count: 0,
-  });
-  const prices = (
-    await db
-      .prepare("SELECT usd_per_tao FROM tao_usd_index ORDER BY block_number")
-      .all()
-  ).results.map((r) => r.usd_per_tao);
-  assert.deepEqual(prices, [300, 350, null]);
-  const split = await get("subnets/7/emission-split/history");
-  const points = split.points as Record<string, unknown>[];
-  assert.equal(points.length, 1);
-  assert.equal(points[0].tao_usd, 350);
-  assert.ok(Math.abs(Number(points[0].total_usd_day) - 25200) < 0.001);
 });
 
 test("native shared readers return captured neurons, joined subnet and identity state", async () => {

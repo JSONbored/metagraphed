@@ -3,19 +3,10 @@ import type {
   AppScheduledEvent,
 } from "./runtime-context.ts";
 // metagraphed registry-sync Worker — the ONLY write path into the registry
-// database (`metagraphed`, schema in tests/fixtures/sqlite-schema/0001_registry.sql).
+// tables (`providers`, `subnets`, `surfaces`, `surface_history`).
 //
-// MOVED OFF THE SELF-HOSTED POSTGRES. The registry lived on a dedicated
-// Postgres on the indexer box, reached through Hyperdrive. That box is being
-// decommissioned, so the whole tier moved: 9,157 rows across four tables, which
-// is roughly 450x under the store's ceiling. The Hyperdrive binding and the postgres.js
-// driver are gone from this Worker entirely.
-//
-// WHAT CHANGED SEMANTICALLY. Three things, each documented where it happens
-// rather than only here: the jsonb `overlay` columns are TEXT, so anything
-// reading inside them must use json_extract(); `now()` becomes an epoch-ms
-// integer; and D1 had no interactive transactions, which reshapes the write
-// path into a read phase and one atomic batch (see applyRegistrySyncToStore).
+// The native process binds REGISTRY_SYNC_STORE, which commits the registry and
+// its provenance history in one PostgreSQL transaction (src/pg-registry-sync.ts).
 //
 // Kept SEPARATE from the main api.ts Worker for the same reason ADR 0013 split
 // data-api.ts out -- this is a write tier with its own auth gate, and the main
@@ -46,12 +37,7 @@ import {
   applyRegistrySyncToNeon,
   type RegistrySyncNeonDeps,
 } from "../src/registry-sync-neon.ts";
-import { selectedD1Store } from "../src/d1-store.ts";
 import { selectedRegistrySyncStore } from "../src/registry-sync-store.ts";
-import {
-  applyRegistrySyncToD1,
-  REGISTRY_D1_TABLES,
-} from "../src/registry-sync-d1.ts";
 
 const TOKEN_HEADER = "x-registry-sync-token";
 const MAX_BODY_BYTES = 4_194_304; // 4 MiB -- the full registry is ~1.5k surfaces, comfortably under this
@@ -201,11 +187,10 @@ async function dispatchRegistrySyncRequest(
         );
       }
     }
-    // Provisioning D1 does not select it. The full registry family moves
-    // together, and a selected but unavailable store never falls back.
+    // The full registry family moves together, and a selected but unavailable
+    // store never falls back.
     const native = selectedRegistrySyncStore(env);
-    const d1 = native ? null : selectedD1Store(env, REGISTRY_D1_TABLES);
-    if (!native && !d1 && !env.HYPERDRIVE?.connectionString) {
+    if (!native && !env.HYPERDRIVE?.connectionString) {
       return json({ error: "registry database binding unavailable" }, 503);
     }
 
@@ -271,8 +256,7 @@ async function dispatchRegistrySyncRequest(
     }
 
     try {
-      // Both implementations commit the registry and its provenance together.
-      // Native D1 derives history inside its batch, including repeated keys;
+      // Both implementations commit the registry and its provenance together;
       // there is no read-before-write window outside the transaction.
       const payload = {
         providers,
@@ -283,14 +267,12 @@ async function dispatchRegistrySyncRequest(
       };
       const summary = native
         ? await native.apply(payload)
-        : d1
-          ? await applyRegistrySyncToD1(d1, payload, registrySyncDeps)
-          : await applyRegistrySyncToNeon(
-              env.HYPERDRIVE!.connectionString,
-              payload,
-              registrySyncDeps,
-            );
-      return json({ ok: true, store: d1 ? "d1" : "neon", ...summary });
+        : await applyRegistrySyncToNeon(
+            env.HYPERDRIVE!.connectionString,
+            payload,
+            registrySyncDeps,
+          );
+      return json({ ok: true, store: "neon", ...summary });
     } catch (err) {
       console.error("registry-sync-api write failed:", err);
       await captureRegistrySyncError(err, env);

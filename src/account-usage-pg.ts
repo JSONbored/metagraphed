@@ -10,7 +10,7 @@ import { asAccountKind, type AccountKind } from "./account-kind.ts";
 import { shiftIsoDate } from "./iso-date-window.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { PgTransaction } from "./pg-pool.ts";
-import type { UsageRollupBucket } from "./usage-rollup-d1.ts";
+import type { UsageRollupBucket } from "./usage-rollup.ts";
 
 /** How long a batch's receipt is honoured: a replay after it is refused. */
 const RECEIPT_TTL_MS = 600_000;

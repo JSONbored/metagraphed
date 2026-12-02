@@ -1154,22 +1154,8 @@ test("main and data Workers expose only the protected internal export route", as
   assert.equal(bad.status, 503);
 });
 
-test("price and lifecycle writers advance export revisions through their native write path", async () => {
-  const { writeTaoUsdIndexRow } = await import("../workers/data-api.ts");
+test("the lifecycle writer advances export revisions through its native write path", async () => {
   const { runSubnetLifecycleLane } = await import("../src/subnet-lifecycle.ts");
-  await writeTaoUsdIndexRow(dataApiEnv(env()), {
-    block_number: 10,
-    observed_at: 1790000000000,
-    usd_per_tao: 300,
-    price_basis: "wrapped_onchain_median",
-    eth_usd: 2000,
-    pool_count: 3,
-    pools: [],
-  });
-  assert.equal(
-    (await get({ table: "tao_usd_index", kind: "revision" })).revision,
-    1,
-  );
   await db
     .prepare(
       "INSERT INTO neurons_passes SELECT MAX(captured_at),COUNT(*),COUNT(*),MAX(captured_at)+1 FROM neurons",

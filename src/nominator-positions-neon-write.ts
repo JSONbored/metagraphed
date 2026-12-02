@@ -24,9 +24,7 @@
 // worst a failure can do in that order is leave a stale position until the next
 // tick -- never delete a position without having written its replacement first.
 
-import { selectedD1Store } from "./d1-store.ts";
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
-import { writeNominatorPositionsD1 } from "./ledger-d1.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { normalizeShareFractionsInNeon } from "./neon-write.ts";
 import {
@@ -144,40 +142,6 @@ export async function mirrorNominatorPositionsToNeon(
   // SOLE write to the ONLY store, so it runs unconditionally -- a flag whose
   // no-arm means "do not persist" is not a cutover control any more, it is an
   // off switch nothing should be holding.
-  const d1 = native
-    ? null
-    : selectedD1Store(env, [
-        "nominator_positions",
-        "nominator_positions_passes",
-        "nominator_scan_receipts",
-      ]);
-  if (d1) {
-    const outcome = await writeNominatorPositionsD1(d1, input);
-    const laneDb = laneHealthStore(env, deps.laneHealthDb);
-    const now = deps.now ?? Date.now;
-    for (const [key, result] of Object.entries(outcome)) {
-      if (key === "attempted") continue;
-      const name = key === "write" ? lane : `${lane}-${key}`;
-      await recordNeonWriteVerdict(
-        laneDb,
-        name,
-        result as NeonWriteResult,
-        now(),
-        false,
-        key !== "write",
-      );
-    }
-    if (input.pass)
-      await recordNeonWriteVerdict(
-        laneDb,
-        `${NOMINATOR_POSITIONS_NEON_LANE}-normalize`,
-        outcome.pass!,
-        now(),
-        false,
-        true,
-      );
-    return outcome;
-  }
   const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
   // #10659: buffered when the lane is flagged, direct otherwise. Defaults OFF
   // (empty lane list), so this changes nothing until a lane is named.
