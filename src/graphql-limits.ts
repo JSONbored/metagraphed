@@ -180,11 +180,6 @@ export const FIELD_COMPLEXITY = {
   chain_economics: RELATIONSHIP_FIELD_COMPLEXITY,
   // One subnet's current state.mech_weight_delegates rows.
   subnet_weight_delegates: RELATIONSHIP_FIELD_COMPLEXITY,
-  // One bounded live chain read each: three requests, cached about a block.
-  swap_quote: RELATIONSHIP_FIELD_COMPLEXITY,
-  stake_fee: RELATIONSHIP_FIELD_COMPLEXITY,
-  account_baskets: RELATIONSHIP_FIELD_COMPLEXITY,
-  validator_basket_live: RELATIONSHIP_FIELD_COMPLEXITY,
   // Two bounded reads of state.gamma_spent (store-capped).
   gamma_spends: RELATIONSHIP_FIELD_COMPLEXITY,
   // Bounded reads of one account's state.gamma_deposits and gamma_spent rows.
@@ -291,6 +286,12 @@ export const FIELD_COMPLEXITY = {
   randomness_status: LIVE_RPC_FIELD_COMPLEXITY,
   evm_address: LIVE_RPC_FIELD_COMPLEXITY,
   evm_address_mapping: LIVE_RPC_FIELD_COMPLEXITY,
+  // A live runtime-API read each: three chain requests per cache miss, so the
+  // live-RPC weight like every other field that reaches the chain.
+  swap_quote: LIVE_RPC_FIELD_COMPLEXITY,
+  stake_fee: LIVE_RPC_FIELD_COMPLEXITY,
+  account_baskets: LIVE_RPC_FIELD_COMPLEXITY,
+  validator_basket_live: LIVE_RPC_FIELD_COMPLEXITY,
 };
 
 function fieldComplexity(fieldName: string) {

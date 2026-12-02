@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test, vi } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
+import { FIELD_COMPLEXITY } from "../src/graphql-limits.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import * as reads from "../src/runtime-api-reads.ts";
 
@@ -207,6 +208,34 @@ describe("the runtime-API GraphQL fields", () => {
     assert.equal(data?.stake_fee?.fee, "10000");
     assert.equal(data?.account_baskets?.owed_tao, "0");
     assert.equal(data?.validator_basket_live?.block_number, 9_631_906);
+  });
+
+  test("each field weighs what every live chain field does, so one document cannot fan out", async () => {
+    for (const field of [
+      "swap_quote",
+      "stake_fee",
+      "account_baskets",
+      "validator_basket_live",
+    ] as const)
+      assert.equal(
+        FIELD_COMPLEXITY[field],
+        FIELD_COMPLEXITY.account_balance,
+        field,
+      );
+    let asked = 0;
+    globalThis.fetch = (async () => {
+      asked += 1;
+      throw new Error("the chain was asked");
+    }) as unknown as typeof fetch;
+    const aliases = Array.from(
+      { length: 5 },
+      (_, i) =>
+        `q${i}: swap_quote(netuid: ${i}, direction: "tao_for_alpha", amount: "1") { block_number }`,
+    ).join(" ");
+    const { data, errors } = await gql(`{ ${aliases} }`);
+    assert.equal(data, undefined);
+    assert.ok(errors?.length);
+    assert.equal(asked, 0);
   });
 
   test("an argument the runtime cannot be asked about is BAD_USER_INPUT", async () => {
