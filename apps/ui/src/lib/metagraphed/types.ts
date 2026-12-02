@@ -3500,6 +3500,63 @@ export interface GammaDeposits {
   deposits: GammaDeposit[];
 }
 
+/** One hotkey's total gamma spent at one service on one subnet, in gamma
+ * units (10^9 to the US dollar). */
+export interface GammaSpend {
+  netuid: number;
+  service: string;
+  hotkey: string;
+  amount: string;
+  /** The capture block this total was first observed at. */
+  since_block: number;
+}
+
+export interface GammaSpends {
+  /** Null is the decline: the capture has not observed GammaSpent yet. */
+  observed_block: number | null;
+  captured_at: string | null;
+  /** Every total the chain holds, past the row cap; 0 is a measurement. */
+  spend_count: number | null;
+  total_amount: string | null;
+  /** Largest first, as served. */
+  spends: GammaSpend[];
+}
+
+/** A deposit an account owns or is the hotkey of. */
+export interface AccountGammaDeposit {
+  netuid: number;
+  hotkey: string;
+  coldkey: string;
+  balance: string;
+  daily_cap: string | null;
+  since_block: number;
+  is_owner: boolean;
+  is_hotkey: boolean;
+}
+
+/** A spend total an account made as the hotkey or received as the service. */
+export interface AccountGammaSpend {
+  netuid: number;
+  service: string;
+  hotkey: string;
+  amount: string;
+  since_block: number;
+  is_spender: boolean;
+  is_service: boolean;
+}
+
+export interface AccountGamma {
+  deposits_observed_block: number | null;
+  spends_observed_block: number | null;
+  captured_at: string | null;
+  /** Null until the capture has observed the map behind it. */
+  deposited: string | null;
+  spent: string | null;
+  received: string | null;
+  deposits: AccountGammaDeposit[];
+  spends: AccountGammaSpend[];
+}
+
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
 export interface SubnetSwapState {
   tao_reservoir: string | null;

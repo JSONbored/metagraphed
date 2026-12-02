@@ -1028,6 +1028,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/gamma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's gamma deposits and spends
+         * @description Fetch one account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Returns 400 on invalid ss58.
+         */
+        get: operations["accountGamma"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/history": {
         parameters: {
             query?: never;
@@ -3451,6 +3471,26 @@ export interface paths {
          * @description Fetch the chain's Gamma deposit state (#13164): each deposit's owning account and hotkey, subnet, balance (SubtensorModule.GammaDeposits; u64 atomic units as a decimal string), authorized spender, daily spend cap and closed-at block with its capture stamp, largest balance first and store-capped. Served live from the deposits store; until a GammaDeposits capture is observed the state holds no rows and the response is the schema-stable decline — an empty deposits array with deposit_count null, never 0, because an empty list is not a measured deposit-free chain.
          */
         get: operations["gammaDeposits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gamma/spends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the chain's gamma spend totals
+         * @description Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements.
+         */
+        get: operations["gammaSpends"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5948,6 +5988,60 @@ export interface components {
             offset: number | null;
             schema_version: number;
             ss58: string;
+        };
+        /** @description One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+        AccountGammaArtifact: {
+            captured_at: string | null;
+            /** @description The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            deposited: string | null;
+            /** @description Largest balance first, at most 1,024. */
+            deposits: components["schemas"]["AccountGammaDeposit"][];
+            /** @description The block GammaDeposits was last read whole at. Null before its first capture. */
+            deposits_observed_block: number | null;
+            /** @description Every total spent at this account as a service, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            received: string | null;
+            schema_version: number;
+            /** @description Largest total first, at most 1,024. */
+            spends: components["schemas"]["AccountGammaSpend"][];
+            /** @description The block GammaSpent was last read whole at. Null before its first capture. */
+            spends_observed_block: number | null;
+            /** @description Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            spent: string | null;
+            ss58: string;
+        };
+        /** @description One gamma deposit this account owns or is the hotkey of. */
+        AccountGammaDeposit: {
+            /** @description The deposit's balance -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string. */
+            balance: string;
+            /** @description The deposit's owning account (ss58). */
+            coldkey: string;
+            /** @description The deposit's daily spend cap in the same units. Null when the deposit sets none. */
+            daily_cap: string | null;
+            /** @description The hotkey (ss58) the deposit is keyed by. */
+            hotkey: string;
+            /** @description This account is the deposit's hotkey. */
+            is_hotkey: boolean;
+            /** @description This account owns the deposit. */
+            is_owner: boolean;
+            netuid: number;
+            /** @description The capture block this state was first observed at. */
+            since_block: number;
+        };
+        /** @description One spend total this account made as the hotkey or received as the service. */
+        AccountGammaSpend: {
+            /** @description The total spent by this hotkey at this service -- gamma in u64 atomic units as a decimal string. */
+            amount: string;
+            /** @description The spending hotkey (ss58). */
+            hotkey: string;
+            /** @description This account is the service. */
+            is_service: boolean;
+            /** @description This account is the spending hotkey. */
+            is_spender: boolean;
+            netuid: number;
+            /** @description The service's hotkey (ss58). */
+            service: string;
+            /** @description The capture block this total was first observed at. */
+            since_block: number;
         };
         /** @description One account's durable per-day activity series (hotkey-keyed, newest day first), keyset-paginated. day_count is the page count, not a grand total. Mirrors GET /api/v1/accounts/{ss58}/history' data envelope. Each item is an AccountDay. */
         AccountHistoryArtifact: {
@@ -9878,6 +9972,31 @@ export interface components {
             share: number;
             /** @description The subnet whose gamma this share converts into each epoch. */
             target_netuid: number;
+        };
+        /** @description One hotkey's total gamma spent at one service on one subnet. */
+        GammaSpend: {
+            /** @description The total spent by this hotkey at this service -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string. */
+            amount: string;
+            /** @description The hotkey (ss58) whose gamma deposit on this subnet the spends came from. */
+            hotkey: string;
+            netuid: number;
+            /** @description The service the gamma was spent at: its hotkey (ss58). */
+            service: string;
+            /** @description The capture block this total was first observed at, so its newest spend is at or before it. */
+            since_block: number;
+        };
+        /** @description The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet. Empty with null counts until the gamma capture has observed the map. Mirrors GET /api/v1/gamma/spends. */
+        GammaSpendsArtifact: {
+            captured_at: string | null;
+            /** @description The block the gamma capture last read GammaSpent whole at. Null before its first capture. */
+            observed_block: number | null;
+            schema_version: number;
+            /** @description How many (subnet, service, hotkey) totals the chain holds, all of them, even past the answer's row cap. Null before the first capture; after it, 0 is a measurement. */
+            spend_count: number | null;
+            /** @description The totals, largest first, at most 1,024. */
+            spends: components["schemas"]["GammaSpend"][];
+            /** @description Every total summed: all the gamma ever spent, exact, as a decimal string (it may exceed u64). Null before the first capture. */
+            total_amount: string | null;
         };
         Gaps: {
             gap_notes: string[];
@@ -24509,6 +24628,146 @@ export interface operations {
                      *     6702485-2,6702485,2,0xhash_sample,5F_sample,SubtensorModule,add_stake,true,0.000123,0,2026-06-02T00:00:00.000Z
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountGamma: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "deposited": "example",
+                     *         "deposits": [
+                     *           {
+                     *             "balance": "example",
+                     *             "coldkey": "example",
+                     *             "daily_cap": "example",
+                     *             "hotkey": "example",
+                     *             "is_hotkey": false,
+                     *             "is_owner": false,
+                     *             "netuid": 7,
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "deposits_observed_block": 5000000,
+                     *         "received": "example",
+                     *         "schema_version": 1,
+                     *         "spends": [
+                     *           {
+                     *             "amount": "example",
+                     *             "hotkey": "example",
+                     *             "is_service": false,
+                     *             "is_spender": false,
+                     *             "netuid": 7,
+                     *             "service": "example",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "spends_observed_block": 5000000,
+                     *         "spent": "example",
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountGammaArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */
@@ -40455,6 +40714,123 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["GammaDepositsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    gammaSpends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "spend_count": 1,
+                     *         "spends": [
+                     *           {
+                     *             "amount": "example",
+                     *             "hotkey": "example",
+                     *             "netuid": 7,
+                     *             "service": "example",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "total_amount": "example"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["GammaSpendsArtifact"];
                     };
                 };
             };

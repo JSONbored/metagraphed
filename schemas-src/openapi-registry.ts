@@ -397,6 +397,15 @@ import {
   AccountProxiesArtifactSchema,
 } from "./routes/account-proxies.ts";
 import {
+  GammaSpendSchema,
+  GammaSpendsArtifactSchema,
+} from "./routes/gamma-spends.ts";
+import {
+  AccountGammaArtifactSchema,
+  AccountGammaDepositSchema,
+  AccountGammaSpendSchema,
+} from "./routes/account-gamma.ts";
+import {
   AccountMultisigSchema,
   AccountMultisigsArtifactSchema,
 } from "./routes/account-multisigs.ts";
@@ -1005,6 +1014,11 @@ register(AccountKeyLineageSchema, "AccountKeyLineage");
 register(AccountColdkeySwapArtifactSchema, "AccountColdkeySwapArtifact");
 register(AccountProxySchema, "AccountProxy");
 register(AccountProxiesArtifactSchema, "AccountProxiesArtifact");
+register(GammaSpendSchema, "GammaSpend");
+register(GammaSpendsArtifactSchema, "GammaSpendsArtifact");
+register(AccountGammaDepositSchema, "AccountGammaDeposit");
+register(AccountGammaSpendSchema, "AccountGammaSpend");
+register(AccountGammaArtifactSchema, "AccountGammaArtifact");
 register(AccountMultisigSchema, "AccountMultisig");
 register(AccountMultisigsArtifactSchema, "AccountMultisigsArtifact");
 register(BasketCaptureSchema, "BasketCapture");

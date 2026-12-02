@@ -11,6 +11,7 @@ import type {
   Extrinsic,
   GammaDeposit,
   GammaDeposits,
+  GammaSpends,
   RuntimeTransition,
 } from "@/lib/metagraphed/types";
 import {
@@ -409,6 +410,27 @@ export function gammaDepositsTotalUsd(deposits: readonly GammaDeposit[]): number
   // The sum of u64s can pass u64::MAX, which atomicToWhole refuses, so the
   // total is split into dollars and their fraction here.
   return Number(total / UNITS_PER_WHOLE) + Number(total % UNITS_PER_WHOLE) / 1e9;
+}
+
+/** An exact gamma sum, which may pass u64, read as US dollars; null when it
+ * does not parse. */
+export function gammaSumUsd(units: string | null): number | null {
+  const total = parseUnsignedDecimal(units, 128);
+  if (total === null) return null;
+  return Number(total / UNITS_PER_WHOLE) + Number(total % UNITS_PER_WHOLE) / 1e9;
+}
+
+/** What the spend capture says, in a line. */
+export function gammaSpendsNote(data: GammaSpends | null | undefined): string {
+  if (!data || data.observed_block === null)
+    return "No gamma spend capture observed yet · chain-direct";
+  const count = data.spend_count ?? 0;
+  return [
+    `${formatNumber(count)} spend ${count === 1 ? "total" : "totals"}`,
+    `${formatUsd(gammaSumUsd(data.total_amount))} of gamma spent`,
+    `block ${formatNumber(data.observed_block)}`,
+    "chain-direct",
+  ].join(" · ");
 }
 
 /** A deposit's daily spend ceiling: no cap, or a cap in dollars ("$0" is a measured zero). */

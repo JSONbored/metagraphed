@@ -720,6 +720,12 @@ export const SUBNET_GAMMA_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/gamma$/;
 export const CHAIN_GAMMA_PATH = "/api/v1/chain/gamma";
 // The chain's Gamma deposits (#13164), live from the deposits store.
 export const GAMMA_DEPOSITS_PATH = "/api/v1/gamma/deposits";
+// The chain's gamma spend totals, live from the state store.
+export const GAMMA_SPENDS_PATH = "/api/v1/gamma/spends";
+// One account's gamma deposits and spend totals, live from the state store.
+// The handler validates the ss58 itself.
+export const ACCOUNT_GAMMA_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/gamma$/;
 // One subnet's on-chain service-URL registry (#13164), live from the
 // services store.
 export const SUBNET_SERVICES_PATH_PATTERN =
