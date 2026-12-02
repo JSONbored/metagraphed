@@ -242,6 +242,45 @@ describe("the chain-ownership lane over the chain core", () => {
     assert.match(statements[1]!, /e\.kind = 41 ORDER BY/);
   });
 
+  test("through the lane, a genesis core states no events_from, and an unreadable args cell declines", async () => {
+    const store = (args: string) => ({
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string) =>
+            text.includes("chain.coverage")
+              ? [{ floor_block: 0, floor_ms: 1584000000000, kind: 41 }]
+              : [
+                  {
+                    block_number: 5,
+                    pallet: "SubtensorModule",
+                    method: "SubnetOwnerChanged",
+                    args,
+                    observed_at: 1584000012000,
+                  },
+                ],
+        },
+      },
+    });
+    const body = await lane.compute(
+      store('[7, "0x01", "0x02"]') as unknown as Env,
+      "mainnet",
+    );
+    assert.ok(body);
+    assert.equal(body.row_count, 1);
+    assert.deepEqual((body.rows as { args: unknown }[])[0]!.args, [
+      7,
+      "0x01",
+      "0x02",
+    ]);
+    assert.ok(!("events_from" in body), "a genesis stream has no floor");
+
+    assert.equal(
+      await lane.compute(store("[7, not json") as unknown as Env, "mainnet"),
+      null,
+    );
+  });
+
   test("a kind the core never stored is an empty stream, a measured answer", async () => {
     const made = await loaded({ ownerChanges: false });
     made.statements.length = 0;
