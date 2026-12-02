@@ -19,6 +19,11 @@
 // current shares, which is TotalHotkeySharesV2 at the same pass, the
 // normalisation the app ledger's producer applied.
 //
+// The top-holder leaderboard's holdings add state.balances' free balance and
+// price each position's alpha in TAO at its subnet's newest daily price
+// (market.pool_days, the alpha_price the leaderboard read from the daily
+// snapshots), a subnet whose newest day carries no positive price left out.
+//
 // Root (netuid 0) is not in the position ledger this replaces: the producer
 // skipped it, and every holder and position read here does too. The nominator
 // count kept it, and so does its read here.
@@ -152,7 +157,13 @@ export interface StateStakeReads extends StakeStateStore {
   >;
 }
 
-export function createStateStakeReads(state: Query): StateStakeReads {
+/** The top-holder ranks: each sort's largest accounts, then their union. */
+const HOLDING_SORTS = ["free_tao", "delegated_tao", "total_tao"] as const;
+
+export function createStateStakeReads(
+  state: Query,
+  market?: Query,
+): StateStakeReads {
   const chainHolders = memo(() =>
     state.query<Row & { coldkey: string; pool_ms: string }>(
       `WITH RECURSIVE ${NEWEST_EPOCHS}, ${ALL_POOLS}, holder AS (` +
@@ -305,6 +316,53 @@ export function createStateStakeReads(state: Query): StateStakeReads {
           captured_at: shares.ms,
         })),
         capturedAt: shares.ms,
+      };
+    },
+
+    async topHoldings(cap: number) {
+      if (!Number.isInteger(cap) || cap < 1)
+        throw new TypeError("Invalid native top holders cap");
+      const seen = await observed(state, [
+        "stake_shares",
+        "hotkey_alpha",
+        "balances",
+      ]);
+      if (seen.size < 3 || !market) return null;
+      const prices = await market.query<{ netuid: number; price: number }>(
+        "SELECT netuid, alpha_price AS price FROM (SELECT DISTINCT ON (netuid) netuid, alpha_price " +
+          "FROM pool_days WHERE netuid > 0 ORDER BY netuid, day DESC) p WHERE alpha_price > 0",
+      );
+      const picks = HOLDING_SORTS.map(
+        (sort) =>
+          `SELECT account FROM (SELECT account FROM agg ORDER BY ${sort} DESC LIMIT ${cap}) ${sort}`,
+      ).join(" UNION ");
+      const rows = await state.query<{
+        account: string;
+        free_tao: number;
+        delegated_tao: number;
+        total_tao: number;
+      }>(
+        `WITH RECURSIVE ${NEWEST_EPOCHS}, ${ALL_POOLS}, ` +
+          "price AS (SELECT * FROM unnest(?::integer[], ?::float8[]) AS x(netuid, price)), " +
+          `del AS (SELECT s.coldkey AS account, sum((${ALPHA} / 1e9)::float8 * price.price) AS delegated ` +
+          "FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+          "JOIN price ON price.netuid = s.netuid WHERE s.valid_to IS NULL AND s.netuid > 0 " +
+          "GROUP BY s.coldkey), " +
+          "bal AS (SELECT account, (free / 1e9)::float8 AS free FROM balances WHERE free > 0), " +
+          "agg AS (SELECT account, sum(free) AS free_tao, sum(delegated) AS delegated_tao, " +
+          "sum(free) + sum(delegated) AS total_tao FROM (" +
+          "SELECT account, free, 0.0::float8 AS delegated FROM bal UNION ALL " +
+          "SELECT account, 0.0::float8, delegated FROM del) c GROUP BY account) " +
+          "SELECT encode(account, 'hex') AS account, free_tao, delegated_tao, total_tao " +
+          `FROM agg WHERE account IN (${picks})`,
+        [prices.map((row) => row.netuid), prices.map((row) => row.price)],
+      );
+      return {
+        rows: rows.map(({ account, ...held }) => ({
+          ss58: ss58(account),
+          ...held,
+        })),
+        capturedAt: Math.min(...[...seen.values()].map((mark) => mark.ms)),
       };
     },
 
