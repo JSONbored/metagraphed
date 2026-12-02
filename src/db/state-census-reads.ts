@@ -4,11 +4,14 @@
 // /api/v1/subnets/{netuid}/mechanisms. Each answers in its store's row shape
 // from the typed tables once the producer has observed the family, and from
 // the app table it replaces until then, so a deployment ahead of its first
-// pass serves what it served before.
+// pass serves what it served before. The locks' app table (migration 0045,
+// dropped by 0091) was never written, so before the first pass the locks
+// answer no rows, which is what it served.
 
 import type { AccountLocksStore } from "../account-locks-store.ts";
 import type { EmissionChangesStateStore } from "../emission-changes-state-store.ts";
 import { mechanismShares } from "../chain-gamma-capture.ts";
+import { isFinneySs58Address } from "../finney-ss58.ts";
 import { decodeSs58, encodeAccountId32 } from "../ss58.ts";
 import type { SubnetAlphaDividendsStore } from "../subnet-alpha-dividends-store.ts";
 import type { SubnetMechanismsStore } from "../subnet-mechanisms-store.ts";
@@ -42,14 +45,16 @@ const ss58 = (hex: string) =>
 const byText = (left: string, right: string) =>
   Number(left > right) - Number(left < right);
 
-export function createStateAccountLocksStore(
-  state: Query,
-  fallback: AccountLocksStore,
-): AccountLocksStore {
+export function createStateAccountLocksStore(state: Query): AccountLocksStore {
   return {
     async rows(coldkey: string) {
       const at = await observedMs(state, "stake_locks");
-      if (at === null) return fallback.rows(coldkey);
+      if (at === null) {
+        // The identity bound the app store enforced before its read.
+        if (!isFinneySs58Address(coldkey))
+          throw new TypeError("Invalid native account locks identity");
+        return [];
+      }
       const decoded = decodeSs58(coldkey);
       if (!decoded)
         throw new TypeError("Invalid native account locks identity");

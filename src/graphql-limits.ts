@@ -192,7 +192,7 @@ export const FIELD_COMPLEXITY = {
   subnet_alpha_assets: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded read of app.limit_orders (store-capped).
   subnet_limit_orders: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13163: one bounded read of a handful of app.stake_locks rows.
+  // #13163: one bounded read of a handful of state.stake_locks rows.
   account_locks: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13166: one bounded (store-capped) read of app.coldkey_swap_announcements
   // plus the single-row policy capture.
