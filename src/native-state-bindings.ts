@@ -37,6 +37,12 @@ import {
   withStateNominatorCounts,
   withStateOwnerPositions,
 } from "./db/state-stake-reads.ts";
+import {
+  createPgSubnetStateStore,
+  withStateBurnHotkey,
+  withStateOwnerColdkey,
+  withStateTempos,
+} from "./db/subnet-state.ts";
 import { createPgSubnetSwapStore } from "./pg-subnet-swap.ts";
 import { createPgSubnetAlphaAssetsStore } from "./pg-subnet-alpha-assets.ts";
 import { createPgSubnetLimitOrdersStore } from "./pg-subnet-limit-orders.ts";
@@ -89,6 +95,9 @@ export function createNativeStateBindings(
   const chainViews = nativeSource(sources, "chain_views");
   const state = nativeSource(sources, "state");
   const market = nativeSource(sources, "market");
+  // Phase 2's subnet reads answer from the state schema once the producer
+  // has observed each family (src/db/subnet-state.ts).
+  const subnets = createPgSubnetStateStore(state.read, chain.read);
   // Phase 4's store contracts read the typed tables wherever they hold what
   // the app tables do (src/typed-economics-stores.ts).
   const economics = createTypedEconomicsStores(market, {
@@ -108,7 +117,10 @@ export function createNativeStateBindings(
   const stake = createStateStakeReads(state.read);
   const bindings = Object.freeze({
     ACCOUNT_STATE_STORE: createNativeAccountState(app),
-    NEURON_SNAPSHOT_STORE: createPgNeuronSnapshotStore(app, decoder),
+    NEURON_SNAPSHOT_STORE: withStateBurnHotkey(
+      createPgNeuronSnapshotStore(app, decoder),
+      subnets,
+    ),
     NEURON_LIVE_STORE: createPgNeuronLiveStore(app, decoder),
     NEURON_HISTORY_STORE: createPgNeuronHistoryStore(app, decoder),
     NEURON_METRIC_STORE: createPgNeuronMetricStore(app, decoder),
@@ -119,7 +131,10 @@ export function createNativeStateBindings(
     NEURON_AGGREGATE_STORE: createPgNeuronAggregateStore(app, decoder),
     NEURON_VIEW_STORE: createPgNeuronViewStore(app, decoder),
     NEURON_DAILY_VIEW_STORE: createPgNeuronDailyViewStore(app, decoder),
-    VALIDATOR_ENRICHMENT_STORE: createPgValidatorEnrichmentStore(app),
+    VALIDATOR_ENRICHMENT_STORE: withStateTempos(
+      createPgValidatorEnrichmentStore(app),
+      subnets,
+    ),
     VALIDATOR_HISTORY_STORE: createPgValidatorHistoryStore(
       app,
       decoder,
@@ -127,7 +142,10 @@ export function createNativeStateBindings(
     ),
     SUBNET_ENRICHMENT_STORE: withStateOwnerPositions(
       stake,
-      createPgSubnetEnrichmentStore(app, decoder),
+      withStateOwnerColdkey(
+        createPgSubnetEnrichmentStore(app, decoder),
+        subnets,
+      ),
     ),
     SUBNET_MECHANISMS_STORE: createPgSubnetMechanismsStore(app),
     SUBNET_ALPHA_DIVIDENDS_STORE: createPgSubnetAlphaDividendsStore(app),
@@ -145,6 +163,7 @@ export function createNativeStateBindings(
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
     STATE_SYNC_STORE: createPgStateSyncStore(state, chain.read),
     STAKE_STATE_STORE: stake,
+    SUBNET_STATE_STORE: subnets,
     SUBNET_SWAP_STORE: economics.swap,
     SUBNET_ALPHA_ASSETS_STORE: economics.alphaAssets,
     SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore(app),

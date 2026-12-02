@@ -273,6 +273,7 @@ import { loadSubnetBurn } from "../../src/subnet-burn.ts";
 import { loadChainBurn } from "../../src/chain-burn.ts";
 import { readLatestSubnetBurns } from "../../src/subnet-burn-read.ts";
 import { selectedNeuronLiveStore } from "../../src/neuron-live-store.ts";
+import { selectedSubnetStateStore } from "../../src/subnet-state-store.ts";
 import { selectedNeuronMetricStore } from "../../src/neuron-metric-store.ts";
 import {
   BURN_HISTORY_WINDOWS,
@@ -4530,6 +4531,20 @@ function toValidatorNeurons(
   }));
 }
 
+/** Every subnet's MinChildkeyTake: the state schema's hyperparameters once
+ * the producer has observed them (ADR 0029 phase 2), the app table's until
+ * then. */
+async function readMinChildkeyTakes(
+  env: Env,
+  db: ReadStoreDb | undefined,
+): Promise<Array<Record<string, unknown>>> {
+  const held = await selectedSubnetStateStore(env)?.allHyperparams();
+  if (held) return held;
+  return db
+    ? db.query("SELECT netuid, min_childkey_take_ratio FROM subnet_hyperparams")
+    : [];
+}
+
 // GET /api/v1/subnets/{netuid}/validator-economics (#9323, #9327): what a validator
 // permit costs on this subnet, whether holding one earns, and what the field charges.
 //
@@ -4575,12 +4590,17 @@ export async function buildSubnetValidatorEconomicsPayload(
       ? await readNeuronEconomicsRows(db, env, netuid)
       : [];
 
-  const hyperRow = db
-    ? await db.first(
-        "SELECT max_validators, min_childkey_take_ratio FROM subnet_hyperparams WHERE netuid = ? LIMIT 1",
-        [netuid],
-      )
-    : null;
+  // The state schema's hyperparameters once the producer has observed them
+  // (ADR 0029 phase 2); the app table's until then.
+  const stateHyper = await selectedSubnetStateStore(env)?.hyperparams(netuid);
+  const hyperRow = stateHyper
+    ? stateHyper.row
+    : db
+      ? await db.first(
+          "SELECT max_validators, min_childkey_take_ratio FROM subnet_hyperparams WHERE netuid = ? LIMIT 1",
+          [netuid],
+        )
+      : null;
 
   const { row: economics, generatedAt } = await readEconomicsRow(env, netuid);
   const params = await readParams(env);
@@ -4839,13 +4859,28 @@ export async function buildSubnetValidatorEconomicsHistoryPayload(
   // live value: applying today's cap to an old snapshot manufactures a transition that
   // never happened. Rows before the window still matter — the cap in force on day one is
   // whatever the last change before it set — so this is not bounded by the cutoff.
-  const capHistory = db
-    ? await db.query<HistoryCapRow>(
-        "SELECT observed_at, max_validators FROM subnet_hyperparams_history " +
-          "WHERE netuid = ? AND max_validators IS NOT NULL ORDER BY observed_at ASC",
-        [netuid],
-      )
-    : [];
+  // From the state schema once the producer has observed the hyperparameters
+  // (ADR 0029 phase 2): the cap from each block it changed at, timed by that
+  // block. A change whose block the chain core does not hold has no time to
+  // place it at, so it is left out rather than read as the epoch.
+  const stateCaps = await selectedSubnetStateStore(env)?.hyperparamChanges(
+    netuid,
+    "max_validators",
+  );
+  const capHistory: HistoryCapRow[] = stateCaps
+    ? stateCaps
+        .filter((row) => row.observed_at !== null)
+        .map((row) => ({
+          observed_at: row.observed_at,
+          max_validators: row.value,
+        }))
+    : db
+      ? await db.query<HistoryCapRow>(
+          "SELECT observed_at, max_validators FROM subnet_hyperparams_history " +
+            "WHERE netuid = ? AND max_validators IS NOT NULL ORDER BY observed_at ASC",
+          [netuid],
+        )
+      : [];
 
   const { row: economics } = await readEconomicsRow(env, netuid);
 
@@ -4973,11 +5008,7 @@ export async function buildValidatorEconomicsRankingPayload(
   ] = await Promise.all([
     neuronRead,
     db ? readLatestSubnetBurns(db) : [],
-    db
-      ? db.query(
-          "SELECT netuid, min_childkey_take_ratio FROM subnet_hyperparams",
-        )
-      : [],
+    readMinChildkeyTakes(env, db),
     readEconomics(env),
     readParams(env),
   ]);

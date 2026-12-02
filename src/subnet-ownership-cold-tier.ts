@@ -20,6 +20,7 @@ import {
 import { loadOwnershipArtifact } from "./subnet-ownership-artifact.ts";
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 import { readStore } from "./read-store.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import type { SubnetOwnershipHistory } from "../generated/db/types.ts";
 import {
   OWNERSHIP_DEGRADED_EVENTS_FROM_FLOOR,
@@ -209,11 +210,17 @@ const OWNER_OBSERVATIONS_SQL =
 /**
  * Owner changes observed by the poller, ordered by their original capture.
  *
- * The published state archive first, which carries the ledger's whole history;
- * a broken archive declines. Where none is published, the application's own
- * store, where the poller's subnet-ownership lane writes the ledger. A store
- * that is bound but cannot answer declines, and with neither there is nothing
- * to read.
+ * The state schema first, once the producer has observed its subnets (ADR
+ * 0029 phase 2): state.subnets keeps each subnet's owner keys as validity
+ * ranges, so its ledger is one row per owner from the block it was first
+ * seen, closed by the newest pass's sighting of the current one. A state
+ * read that throws declines, like every other leg.
+ *
+ * Until then the published state archive, which carries the app ledger's
+ * whole history; a broken archive declines. Where none is published, the
+ * application's own store, where the poller's subnet-ownership lane writes
+ * the ledger. A store that is bound but cannot answer declines, and with
+ * neither there is nothing to read.
  */
 export async function loadSubnetOwnerObservations(
   env: (HistoryReadEnv & ArtifactStoreEnv) | null | undefined,
@@ -221,6 +228,13 @@ export async function loadSubnetOwnerObservations(
 ): Promise<Record<string, unknown>[] | null> {
   const n = safeBlockNumber(netuid);
   if (n === null) return null;
+  let held: Record<string, unknown>[] | null | undefined;
+  try {
+    held = await selectedSubnetStateStore(env)?.ownerObservations(n);
+  } catch {
+    return null;
+  }
+  if (held) return held;
   const archive = await readStateArchiveRows(env, "subnet_ownership_history");
   if (archive === null) return null;
   if (archive !== undefined)

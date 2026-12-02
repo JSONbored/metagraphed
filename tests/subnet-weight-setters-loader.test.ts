@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 // One store since #10179. The tempo read reaches it through a selector that
 // builds `new Client(...)` itself, and this loader takes only
@@ -251,6 +252,35 @@ describe("loadSubnetWeightSettersColdTier — the overdue verdicts reach product
     assert.ok(data);
     assert.equal((data as Row).tempo, null);
     assert.equal((data!.setters as Array<Row>).length > 0, true);
+  });
+
+  test("the state schema's tempo answers once observed, without the app table", async () => {
+    const engine = fakeEngine();
+    const env = tempoDb(99);
+    const asked: number[] = [];
+    const state = (row: Row | null) => ({
+      ...env,
+      SUBNET_STATE_STORE: subnetStateStub({
+        hyperparams: async (netuid) => {
+          asked.push(netuid);
+          return { row };
+        },
+      }),
+    });
+    const data = await loadSubnetWeightSettersColdTier(
+      state({ tempo: 360 }) as never,
+      7,
+      { windowDays: 7, windowLabel: "7d", query: engine.query as never },
+    );
+    assert.equal((data as Row).tempo, 360);
+    assert.deepEqual(asked, [7]);
+    assert.equal(env.seen.length, 0, "the app table is not read");
+    const absent = await loadSubnetWeightSettersColdTier(
+      state(null) as never,
+      7,
+      { windowDays: 7, windowLabel: "7d", query: engine.query as never },
+    );
+    assert.equal((absent as Row).tempo, null);
   });
 
   test("no store bound at all is survived", async () => {

@@ -18,6 +18,7 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import {
   SUBNET_BURN_COVERAGE_FLOOR_RATIO,
   SUBNET_BURN_COVERAGE_LANE,
@@ -187,6 +188,39 @@ describe("the lane record", () => {
     assert.equal(rec.verdict, "stale");
     assert.match(rec.detail, /3 of 129 netuids/);
     assert.match(rec.detail, /partial/);
+  });
+
+  test("the live set is the state schema's once the producer has observed it", async () => {
+    // ADR 0029 phase 2: 130 subnets hold current values in
+    // state.subnet_hyperparams while the app table's newest pass says 129.
+    const f = fakeEnv({ latest: NOW - 60_000, covered: 129, expected: 129 });
+    const live = Array.from({ length: 130 }, (_, netuid) => ({ netuid }));
+    const out = await runSubnetBurnCoverageWatchdog(
+      {
+        ...f.env,
+        SUBNET_STATE_STORE: subnetStateStub({ allHyperparams: async () => live }),
+      } as unknown as Env,
+      { now: () => NOW, recordVerdict: f.record as never },
+    );
+    assert.equal(out?.expected_netuids, 130);
+    assert.equal(out?.reason, null, "129 of 130 clears the floor");
+  });
+
+  test("an unreadable state schema is not a verdict either", async () => {
+    const f = fakeEnv({ latest: NOW - 60_000, covered: 129, expected: 129 });
+    const out = await runSubnetBurnCoverageWatchdog(
+      {
+        ...f.env,
+        SUBNET_STATE_STORE: subnetStateStub({
+          allHyperparams: async () => {
+            throw new Error("state unavailable");
+          },
+        }),
+      } as unknown as Env,
+      { now: () => NOW, recordVerdict: f.record as never },
+    );
+    assert.equal(out, null);
+    assert.equal(f.recorded.length, 0);
   });
 
   test("both tables are declared -- readStore is all-or-nothing", () => {
