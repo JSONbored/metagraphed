@@ -122,12 +122,45 @@ jobs:
             timeout 20 docker rm --force --volumes "$PG18_CONTAINER"
           fi
 
+  # Every tests/*.tsdb.ts file, read from the checkout, so a new file is
+  # measured without a list to keep.
+  tsdb-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: tests
+      - name: List the TimescaleDB files
+        id: list
+        run: |
+          set -euo pipefail
+          files=$(find tests -maxdepth 1 -name '*.tsdb.ts' -printf '%f\n' | LC_ALL=C sort | jq --raw-input --slurp --compact-output 'split("\n") | map(select(length > 0))')
+          test "$files" != '[]'
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
   # The chain core's columnstore on TimescaleDB itself (ADR 0033): what a
   # lookup costs on compressed chunks is the engine's, so it is measured here
   # rather than assumed from stock PostgreSQL.
+  #
+  # One job a file, each with its own disposable database: every file builds
+  # a chunked window of its own (90 s to 6 min on a hosted runner), so run one
+  # after another they shared one step's limit, and each new file took its
+  # share from the others (the fourth pushed the four past 12 minutes).
   tsdb:
+    needs: tsdb-files
+    name: tsdb (${{ matrix.file }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.tsdb-files.outputs.files) }}
     env:
       # Official timescale/timescaledb:2.32.1-pg18 linux/amd64 manifest (the
       # TimescaleDB release the fleet's database image builds), verified from Docker Hub.
@@ -190,7 +223,9 @@ jobs:
           docker image inspect --format '{{json .RepoDigests}}' "$TSDB_IMAGE"
       - name: Measure the columnstore's lookups
         timeout-minutes: 12
-        run: node --experimental-strip-types --test --test-concurrency=1 --test-timeout=600000 tests/*.tsdb.ts
+        env:
+          TSDB_FILE: ${{ matrix.file }}
+        run: node --experimental-strip-types --test --test-timeout=600000 "tests/$TSDB_FILE"
       - name: Show failed fixture logs
         if: failure()
         run: timeout 10 docker logs --tail 80 "$TSDB_CONTAINER" || true
