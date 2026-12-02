@@ -716,6 +716,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // app.subnet_snapshots becomes the view of its typed tables (ADR 0029
+  // phases 2-4) under the same name, an app_views relation read through the
+  // app store; the state export follows it to the typed tables' triggers.
+  "0087_subnet_snapshots_view.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/native-source-manifest.ts", symbol: "app_views" },
+      { file: "src/native-state-bindings.ts", symbol: "appViews.relations" },
+      { file: "src/pg-state-export.ts", symbol: "SNAPSHOT_DAY_TABLES" },
+    ],
+  },
   // The child-key detail's and the locks' app tables, never written, dropped
   // once their reads moved to the state schema (ADR 0029 phase 3).
   "0089_child_keys_and_locks_dropped.sql": { tables: [], anchors: [] },

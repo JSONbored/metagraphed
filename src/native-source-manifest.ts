@@ -108,7 +108,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_ownership_history",
     "subnet_registry_days",
     "subnet_services",
-    "subnet_snapshots",
     "subnets",
     "surface_checks",
     "surface_failure_daily",
@@ -260,6 +259,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // The market schema's read-only views: the TAO/USD index in the row shape
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
+  // The app schema's read-only views: the daily subnet snapshot in the row
+  // shape its readers query, over its typed tables (migration 0087).
+  app_views: Object.freeze(["subnet_snapshots"]),
   // The runtime's own operational state (ADR 0029 phase 7, migration 0086):
   // lane verdicts, generated artifacts, the export ledger and retention.
   ops: Object.freeze([
@@ -276,12 +278,13 @@ export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  "retained_views" | "chain_views" | "market_views"
+  "retained_views" | "chain_views" | "market_views" | "app_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   retained_views: "retained",
   chain_views: "chain",
   market_views: "market",
+  app_views: "app",
 });
 export type NativeSourceOwners = Readonly<Record<NativeSchemaName, string>>;
 
