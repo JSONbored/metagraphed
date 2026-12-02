@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, afterEach, afterAll, test, vi } from "vitest";
 import {
   createNativeChainFirehose,
   createNativeChainOwner,
+  HEAD_POLL_BOOTSTRAP_MILLIS,
   retiredLine,
   type NativeChainOptions,
   type NativeChainSocket,
@@ -1141,4 +1142,79 @@ test("closing stops a pending replacement, and a failed close can be retried", a
   assert.equal(await idle.close(), undefined);
   assert.equal(idle.state, "closed");
   assert.equal(await leaseToken(), null);
+});
+
+const alarmAt = async () =>
+  (
+    await db.query<{ alarm_at_ms: string | number | null }>(
+      "SELECT alarm_at_ms FROM realtime.chain_firehose_actor",
+    )
+  ).rows[0]!.alarm_at_ms;
+const pollStarts = () => {
+  const hubFetch = vi.spyOn(ChainFirehoseHub.prototype, "fetch");
+  return () =>
+    hubFetch.mock.calls.filter(
+      ([input]) => new URL(input.url).pathname === "/poll-start",
+    ).length;
+};
+
+test("the kept owner arms its own head poll, and the armed poll delivers the head", async () => {
+  const reads: number[] = [];
+  const service = await replaceable({
+    head: {
+      head: async () => 3,
+      block: async (height) => {
+        reads.push(height);
+        return block(height);
+      },
+      write: async () => {},
+    },
+  });
+  const started = pollStarts();
+  assert.equal(await alarmAt(), null, "nothing armed the poll before");
+  assert.equal(await service.runDueAlarm(), "skipped");
+  assert.equal(started(), 1);
+  assert.notEqual(await alarmAt(), null, "the owner armed its head poll");
+  await db.exec("UPDATE realtime.chain_firehose_actor SET alarm_at_ms=0");
+  assert.equal(await service.runDueAlarm(), "rearmed");
+  assert.deepEqual(reads, [3]);
+  assert.equal((await state())["head:last_seen"], 3);
+  assert.equal(started(), 1, "asked once per bootstrap window");
+});
+
+test("the head poll is asked for again after the bootstrap window and by every replacement", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  let clock = 0;
+  const service = await createNativeChainOwner(
+    f.runtime,
+    options,
+    { minMillis: 1, maxMillis: 2 },
+    () => clock,
+  );
+  peers.push(service);
+  const started = pollStarts();
+  await service.runDueAlarm();
+  await service.runDueAlarm();
+  assert.equal(started(), 1);
+  clock = HEAD_POLL_BOOTSTRAP_MILLIS - 1;
+  await service.runDueAlarm();
+  assert.equal(started(), 1);
+  clock = HEAD_POLL_BOOTSTRAP_MILLIS;
+  await service.runDueAlarm();
+  assert.equal(started(), 2);
+
+  failHub();
+  await assert.rejects(service.fetch(request("/latest")), /hub call failed/);
+  await vi.waitFor(() => assert.equal(service.state, "ready"));
+  await service.runDueAlarm();
+  assert.equal(started(), 3, "a replacement owner asks at once");
+});
+
+test("with the head poll off, the owner never arms it", async () => {
+  const service = await replaceable({ headPollEnabled: false });
+  const started = pollStarts();
+  assert.equal(await service.runDueAlarm(), "skipped");
+  assert.equal(started(), 0);
+  assert.equal(await alarmAt(), null);
 });

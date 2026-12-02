@@ -543,6 +543,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The weights lanes' WeightsSet spans (migration 0092) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-weight-sets.ts",
+  // The ownership lane's SubnetOwnerChanged stream, read by its event kind
+  // over the same schema and filtered by network_id.
+  "src/chain-core-ownership.ts",
   // The market build's reads of the same schema (ADR 0029 phase 4, migration
   // 0070): the trades its candles and the events its oracle feeds are built
   // from, and the block times the typed stores render, each filtered by

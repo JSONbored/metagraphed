@@ -38,7 +38,11 @@ import {
 } from "./chain-core-weight-sets.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
-import { fetchOwnershipChangeRows } from "./subnet-ownership-cold-tier.ts";
+import {
+  fetchOwnershipChangeRows,
+  restoreOwnershipArgs,
+} from "./subnet-ownership-cold-tier.ts";
+import { loadChainCoreOwnershipRows } from "./chain-core-ownership.ts";
 
 import {
   artifactWriteBucket,
@@ -1049,10 +1053,11 @@ async function computeChainWeights(
  * or stated as outside what the stream covers. A producer with all history
  * reads the whole stream, and `events_from` is null.
  *
- * Reads through `fetchOwnershipChangeRows`, the SAME function the request path
- * falls back to, so the stored rows are byte-for-byte what a live read would
- * have produced -- including the `args` restoration from Iceberg's JSON string,
- * which `decodeChainEventArgs` requires and would silently drop a row without.
+ * Where the chain core is bound, reads the stream by its event kind
+ * (src/chain-core-ownership.ts) in the derived table's columns; elsewhere
+ * through `fetchOwnershipChangeRows`. Both restore `args` from its JSON string
+ * (`restoreOwnershipArgs`), which `decodeChainEventArgs` requires and would
+ * silently drop a row without.
  *
  * An EMPTY stream is a measured answer and stores as one. A chain on which
  * nothing has been traded is the honest state for 127 of 128 subnets, so
@@ -1063,6 +1068,24 @@ async function computeChainOwnership(
   env: Env,
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
+  // The chain core reads the stream by its event kind
+  // (src/chain-core-ownership.ts): through the derived events table every
+  // event it holds was joined before the kind filtered them, and the read
+  // ran into the statement timeout on every tick.
+  const core = await loadChainCoreOwnershipRows(env, network);
+  if (core !== undefined) {
+    const rows = restoreOwnershipArgs(core?.rows ?? null);
+    if (core === null || rows === null) return null;
+    return {
+      schema_version: 1,
+      generated_at: new Date(projectionNow(env)).toISOString(),
+      row_count: rows.length,
+      rows,
+      ...(core.fromMs === null
+        ? {}
+        : { events_from: new Date(core.fromMs).toISOString() }),
+    };
+  }
   // A windowed producer with no whole span of the events family has nothing
   // honest to publish: declining keeps the previous artifact.
   const from = projectionFloor(env, network, "chain_events");

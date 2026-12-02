@@ -9,6 +9,74 @@ versioning and this changelog are managed by `release-please` from
 [Conventional Commits](https://www.conventionalcommits.org/) touching
 `apps/ui/**`, independent of the backend's release cadence.
 
+## [1.5.0](https://github.com/JSONbored/metagraphed/compare/ui-v1.4.2...ui-v1.5.0) (2026-12-02)
+
+
+### Features
+
+* **account:** add the v2 account balance/activity/positions vertical ([#13167](https://github.com/JSONbored/metagraphed/issues/13167)) ([a09ccf3](https://github.com/JSONbored/metagraphed/commit/a09ccf331c3e6566c1401ee1260431dcab3701bf))
+* **api:** add bounded subnet price-share composition ([#11550](https://github.com/JSONbored/metagraphed/issues/11550)) ([#12797](https://github.com/JSONbored/metagraphed/issues/12797)) ([7ec447d](https://github.com/JSONbored/metagraphed/commit/7ec447d8634e3330593c531272e08c867dd77957))
+* **api:** answer /evm/address from the stored on-chain association, precompile as fallback ([#13190](https://github.com/JSONbored/metagraphed/issues/13190)) ([c5e4ecc](https://github.com/JSONbored/metagraphed/commit/c5e4ecc9f401f2763c7d53fe8f0ffb38a7eaecb0))
+* **api:** carry the v441+ basket-claim era on the root-claim surface ([#13179](https://github.com/JSONbored/metagraphed/issues/13179)) ([90fcde3](https://github.com/JSONbored/metagraphed/commit/90fcde306bbaa4bf44d7b7c2b47dc3d4cf60580f))
+* **api:** serve child-key detail, proxies and multisigs across REST, GraphQL and MCP ([#13194](https://github.com/JSONbored/metagraphed/issues/13194)) ([4f0a77a](https://github.com/JSONbored/metagraphed/commit/4f0a77af2e4f92377eb84a22bdffbe850b7195a7))
+* **api:** serve one subnet's mechanism registry across REST, GraphQL and MCP ([#13169](https://github.com/JSONbored/metagraphed/issues/13169)) ([5b00d0e](https://github.com/JSONbored/metagraphed/commit/5b00d0e367dd767a4e7a49c7cd9c6027c9f37708))
+* **api:** serve stake-v2 alpha dividends and conviction locks across REST, GraphQL and MCP ([#13177](https://github.com/JSONbored/metagraphed/issues/13177)) ([2c2c18c](https://github.com/JSONbored/metagraphed/commit/2c2c18ca2f1fe0a8cc20faa3a511e8db9fec9905))
+* **api:** serve the coldkey-swap v2 announcement plane and key successor lineage ([#13193](https://github.com/JSONbored/metagraphed/issues/13193)) ([568f50f](https://github.com/JSONbored/metagraphed/commit/568f50f509853a3955338fe72135ee3ff4a1e00b))
+* **api:** serve the Gamma subsystem and on-chain service registry across REST, GraphQL and MCP ([#13183](https://github.com/JSONbored/metagraphed/issues/13183)) ([e635a99](https://github.com/JSONbored/metagraphed/commit/e635a993c5c8e2315388ff8e6f4d863f49e8903a))
+* **api:** serve the LimitOrders order book across REST, GraphQL and MCP ([#13188](https://github.com/JSONbored/metagraphed/issues/13188)) ([9a0fe64](https://github.com/JSONbored/metagraphed/commit/9a0fe644dfb2d81aa5c64849fbcb3e0dcbeb761e))
+* **api:** serve the on-chain TAO/USD oracle beside the composed index, labelled by source ([#13184](https://github.com/JSONbored/metagraphed/issues/13184)) ([89debda](https://github.com/JSONbored/metagraphed/commit/89debda06d5d7e9c2c89e69b35fcd877ca5bf706))
+* **api:** serve the stored Root basket captures and refresh the capture contract to the v490 era ([#13178](https://github.com/JSONbored/metagraphed/issues/13178)) ([28a9c27](https://github.com/JSONbored/metagraphed/commit/28a9c2771ae6c28627e30a76f3eb8773a12e5d43))
+* **api:** serve the v490 balancer Swap and AlphaAssets state across REST, GraphQL and MCP ([#13186](https://github.com/JSONbored/metagraphed/issues/13186)) ([0d16b9f](https://github.com/JSONbored/metagraphed/commit/0d16b9f86b940a2a84799b13f1800e54d1b6af66))
+* **auth:** API keys minted, verified and revoked in the application's own PostgreSQL, and a key that does not verify is refused with its reason ([#13377](https://github.com/JSONbored/metagraphed/issues/13377)) ([4abe981](https://github.com/JSONbored/metagraphed/commit/4abe981f90617d2f8f8ba0b28f0fd11676145ff1))
+* **chain:** the burn tick captures each subnet's mechanisms, so /subnets/{netuid}/mechanisms serves the chain's own registry ([#13306](https://github.com/JSONbored/metagraphed/issues/13306)) ([136a8e0](https://github.com/JSONbored/metagraphed/commit/136a8e04f171a0fee5aabed873da81759cf64c92))
+* **db:** each subnet's emission split and lifecycle state, captured from v497 storage into the state schema (ADR 0029 phase 2) ([#13300](https://github.com/JSONbored/metagraphed/issues/13300)) ([13bfd1b](https://github.com/JSONbored/metagraphed/commit/13bfd1b95120e573a564fd982e45aa54d843390b))
+* **db:** every hotkey's on-chain commitment on every subnet, captured hourly from v497 storage into the state schema ([#13303](https://github.com/JSONbored/metagraphed/issues/13303)) ([95953fc](https://github.com/JSONbored/metagraphed/commit/95953fc192e067ca63c2350d1e5408edc6ec9e2e))
+* **gamma:** the chain's spend totals and one account's gamma, on REST, GraphQL, MCP and the explorer ([#13422](https://github.com/JSONbored/metagraphed/issues/13422)) ([a9307b8](https://github.com/JSONbored/metagraphed/commit/a9307b8cf71c584b1d0884ec4a68a4599368b4bb))
+* **market:** a subnet's sampled pool and emission storage, the chain's economics and a subnet's weight delegates, on REST, GraphQL, MCP and the explorer ([#13424](https://github.com/JSONbored/metagraphed/issues/13424)) ([23ba341](https://github.com/JSONbored/metagraphed/commit/23ba34174861b641c75d1bdaef6e0105d8b83711))
+* **market:** what registering a subnet costs, on the chain economics sample ([#13430](https://github.com/JSONbored/metagraphed/issues/13430)) ([58a42e8](https://github.com/JSONbored/metagraphed/commit/58a42e8e42f130225c89a2086e4a5c0594daae3a))
+* **ui:** add discreet company attribution to footer ([#12871](https://github.com/JSONbored/metagraphed/issues/12871)) ([6da9a63](https://github.com/JSONbored/metagraphed/commit/6da9a633c6dedea1ca3b5c382f4796ce90f5bb27)), closes [#12870](https://github.com/JSONbored/metagraphed/issues/12870)
+* **ui:** prepare native Node runtime ([#13071](https://github.com/JSONbored/metagraphed/issues/13071)) ([#13079](https://github.com/JSONbored/metagraphed/issues/13079)) ([5babb23](https://github.com/JSONbored/metagraphed/commit/5babb2344af453f9b5e11c2a2b7cfbc3d13648cd))
+* **ui:** the subnet page and /chain read gamma, gamma deposits, the swap pool and alpha accounting ([#13395](https://github.com/JSONbored/metagraphed/issues/13395)) ([de2c31c](https://github.com/JSONbored/metagraphed/commit/de2c31ca0ebc06d72dfb1765b54343208ab1114c))
+* **ui:** the subnet page reads each subnet's mechanisms and on-chain services ([#13308](https://github.com/JSONbored/metagraphed/issues/13308)) ([d8f779f](https://github.com/JSONbored/metagraphed/commit/d8f779f5a3a8259c61c18658ca9611cff8e1aae8))
+
+
+### Bug Fixes
+
+* **api:** a subnet with no service binding at an observed whole read is a measured 0, not the not-captured decline ([#13307](https://github.com/JSONbored/metagraphed/issues/13307)) ([96dc3e6](https://github.com/JSONbored/metagraphed/commit/96dc3e66e6556218f839e4152c43f6c4f6321de3))
+* **api:** complete checked catalog pagination across consumers ([#12791](https://github.com/JSONbored/metagraphed/issues/12791)) ([66fd71e](https://github.com/JSONbored/metagraphed/commit/66fd71ece20344c5956798bdc0ab8e99c62d20ed))
+* **api:** correct emission-share semantics and provenance ([#12770](https://github.com/JSONbored/metagraphed/issues/12770)) ([3d4bf1c](https://github.com/JSONbored/metagraphed/commit/3d4bf1cac0b1c5ec347a1781cf18ed3d09a01d09))
+* **api:** the owner-cut accrual and revenue's owner take read each subnet's declared owner share, and the owner-cut route serves again ([#13305](https://github.com/JSONbored/metagraphed/issues/13305)) ([cc53b89](https://github.com/JSONbored/metagraphed/commit/cc53b89ee541b7529cbe8c1eda1fccacdcf6fdc2))
+* **catalog:** guard pagination and complete CSV walks ([#12772](https://github.com/JSONbored/metagraphed/issues/12772)) ([76d857e](https://github.com/JSONbored/metagraphed/commit/76d857e3b3b3b759734c6d3b904c51380845db68))
+* **ci:** qualify Vite and editor security updates with UI checks ([#12886](https://github.com/JSONbored/metagraphed/issues/12886)) ([69583af](https://github.com/JSONbored/metagraphed/commit/69583af0fd83492569b6ac59a5766ee50adc40ea))
+* **data:** withhold unproven account and validator capital ([#12775](https://github.com/JSONbored/metagraphed/issues/12775)) ([53cff85](https://github.com/JSONbored/metagraphed/commit/53cff852a5e3dd999fd7926290738859bb8cbcb6))
+* **deps:** align patched Vite 7 and Wrangler runtimes ([#12760](https://github.com/JSONbored/metagraphed/issues/12760)) ([54ac44e](https://github.com/JSONbored/metagraphed/commit/54ac44ecda22306e7384af3c98b645ad9fc1c732))
+* **deps:** bound serialized input and indexed source maps ([#12695](https://github.com/JSONbored/metagraphed/issues/12695)) ([c31193d](https://github.com/JSONbored/metagraphed/commit/c31193d04bfb2b03449cd271f4266b5510789149))
+* **deps:** update seroval to 1.7.7 and widen one HTML ratchet ([#13155](https://github.com/JSONbored/metagraphed/issues/13155)) ([8bc6f88](https://github.com/JSONbored/metagraphed/commit/8bc6f888ef612e8dac8e16c256eaff584c66fb3b))
+* **deps:** update zod to 4.6.7 and adapt to its JSON Schema output ([#13154](https://github.com/JSONbored/metagraphed/issues/13154)) ([cc13234](https://github.com/JSONbored/metagraphed/commit/cc132347424a46df37deee061dd267b06d99c70c))
+* **docs:** generate whitespace-clean API tag indexes ([#12779](https://github.com/JSONbored/metagraphed/issues/12779)) ([14c8082](https://github.com/JSONbored/metagraphed/commit/14c8082be15fbbcf964db6d974994e4a0846cf67))
+* **og:** normalize logo artwork and bind caches to content ([#12781](https://github.com/JSONbored/metagraphed/issues/12781)) ([e16679b](https://github.com/JSONbored/metagraphed/commit/e16679b8913f5103d45af4ef28a467c868f895fb))
+* **recovery:** preserve exact exports and nullable serving contracts ([#12731](https://github.com/JSONbored/metagraphed/issues/12731)) ([9455f54](https://github.com/JSONbored/metagraphed/commit/9455f54d5c4de673d4dd1ada34f5761a30e81704))
+* **recovery:** qualify restored serving and bounded cursors ([f70b867](https://github.com/JSONbored/metagraphed/commit/f70b86735c5c1ae455d96898320a0c0d606a7f3c))
+* **ui:** carry the basket_claims era block in the root-claim query fixture ([#13181](https://github.com/JSONbored/metagraphed/issues/13181)) ([d8fbb80](https://github.com/JSONbored/metagraphed/commit/d8fbb80ad8a50ae34b987d0c088a4aaf8e4539db))
+* **ui:** carry the identity storage-version label in the typed account lib ([#13192](https://github.com/JSONbored/metagraphed/issues/13192)) ([823e2c8](https://github.com/JSONbored/metagraphed/commit/823e2c8257607d25b9d7b006958c2a4abd9ce82d))
+* **ui:** disclose failed position refreshes ([#12808](https://github.com/JSONbored/metagraphed/issues/12808)) ([4d2caeb](https://github.com/JSONbored/metagraphed/commit/4d2caeb09623ce02b0310fd44017d4cb399c2a29)), closes [#12112](https://github.com/JSONbored/metagraphed/issues/12112)
+* **ui:** establish deferred health error prerequisites ([#12801](https://github.com/JSONbored/metagraphed/issues/12801)) ([7f161ac](https://github.com/JSONbored/metagraphed/commit/7f161acb1e39e063eb860e4b77cb6920b24204a9))
+* **ui:** expose canonical payment discovery from the apex ([#12907](https://github.com/JSONbored/metagraphed/issues/12907)) ([dcd3004](https://github.com/JSONbored/metagraphed/commit/dcd300465f5074cc29dc789161045823f371a9a4))
+* **ui:** preserve Markdown negotiation for signed agents ([#12895](https://github.com/JSONbored/metagraphed/issues/12895)) ([#12896](https://github.com/JSONbored/metagraphed/issues/12896)) ([0796fbb](https://github.com/JSONbored/metagraphed/commit/0796fbb801a403a2a126035c13a6a83124382a25))
+* **ui:** preserve native SSR head metadata ([#12991](https://github.com/JSONbored/metagraphed/issues/12991)) ([6f5a8e2](https://github.com/JSONbored/metagraphed/commit/6f5a8e2e0df793ec05f22836a1307bf4f269fc3b))
+* **ui:** preserve restored null block counts ([f05b67d](https://github.com/JSONbored/metagraphed/commit/f05b67d33f83f1c0b8a246ebc1329089eeed34f8))
+* **ui:** preserve Root claim compatibility records ([fd46056](https://github.com/JSONbored/metagraphed/commit/fd4605673fe6c61eb57ffdd5f958287afcac3d9c))
+* **ui:** preserve Root claim compatibility records ([348a91f](https://github.com/JSONbored/metagraphed/commit/348a91fdaa367cfe2f05eff9e5fad6dd0580f554))
+* **ui:** remove operator line from footer ([#13092](https://github.com/JSONbored/metagraphed/issues/13092)) ([f934955](https://github.com/JSONbored/metagraphed/commit/f93495575e051850bb544ee9445bc4cc1f017f1b))
+* **ui:** show independent position observation clocks ([#12810](https://github.com/JSONbored/metagraphed/issues/12810)) ([712f19e](https://github.com/JSONbored/metagraphed/commit/712f19e88bd259f7158bd57e6ba5f8cab80fbb7b)), closes [#12112](https://github.com/JSONbored/metagraphed/issues/12112)
+* **ui:** skip incompatible beacon injection for signed browsers ([#12892](https://github.com/JSONbored/metagraphed/issues/12892)) ([fd75330](https://github.com/JSONbored/metagraphed/commit/fd75330c99d0f2f5855bc24656f7ad2f4958e0fc)), closes [#12890](https://github.com/JSONbored/metagraphed/issues/12890)
+
+
+### Documentation
+
+* **accounts:** reconcile position quantity comments and root coverage ([#12823](https://github.com/JSONbored/metagraphed/issues/12823)) ([ab5d25c](https://github.com/JSONbored/metagraphed/commit/ab5d25cb06c2159be2e782204396dc3a4682ff7c))
+* **ui:** explain required free MCP authentication ([#12593](https://github.com/JSONbored/metagraphed/issues/12593)) ([208bb9b](https://github.com/JSONbored/metagraphed/commit/208bb9bbd4829aec0996970f0af2b929a0debaca))
+
 ## [1.4.2](https://github.com/JSONbored/metagraphed/compare/ui-v1.4.1...ui-v1.4.2) (2026-09-05)
 
 
