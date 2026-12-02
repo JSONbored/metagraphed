@@ -31,8 +31,12 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
     METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
     METAGRAPH_SUBNET_IDENTITY_SOURCE: "retired",
     METAGRAPH_HEALTH_SOURCE: "data-api",
-    // "false" since #13187 -- see RAW_CAPTURE_ENABLED above.
-    CHAIN_HEAD_POLL_ENABLED: "false",
+    // On again: #13187 paused it while every blocks_head write failed against
+    // D1's cap, and said re-enabling after the PostgreSQL cutover resumes
+    // where it stopped. Off, the serving chain owner never polls the head, so
+    // the chain stream (SSE, WebSocket, GraphQL subscriptions, MCP chain
+    // notifications) stays connected and delivers no block at all.
+    CHAIN_HEAD_POLL_ENABLED: "true",
     CHAIN_HEAD_RPC_URL: "https://archive.chain.opentensor.ai",
     CHAIN_HEAD_POLL_INTERVAL_MS: "6000",
     CHAIN_HEAD_EVENT_COUNT_ENABLED: "true",

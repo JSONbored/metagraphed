@@ -176,6 +176,30 @@ describe("the routes, through the router", () => {
     assert.equal(data.actions[0]!.call, "sudo_set_tempo");
   });
 
+  test("both routes spend the caller's data budget, and a spent one reads no store", async () => {
+    const { asked, store } = fakeStore();
+    let limited = 0;
+    const env = {
+      RELATIONS_STORE: store,
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    };
+    const relations = await get(`/api/v1/accounts/${ALICE}/relations`, env);
+    assert.equal(relations.status, 429);
+    const actions = await get("/api/v1/admin-actions", env);
+    assert.equal(actions.status, 429);
+    assert.equal(limited, 2);
+    assert.deepEqual(asked, { account: [], adminActions: [] });
+    // A malformed address is refused before the budget is charged.
+    const mistyped = await get(`/api/v1/accounts/${MISTYPED}/relations`, env);
+    assert.equal(mistyped.status, 400);
+    assert.equal(limited, 2);
+  });
+
   test("a mistyped address is a 400, an unshaped one names no route", async () => {
     assert.equal(isFinneySs58Address(MISTYPED), false);
     const { store } = fakeStore();

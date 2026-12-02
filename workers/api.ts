@@ -3907,30 +3907,15 @@ async function dispatchScheduled(
     return { ok: true, ...summary };
   }
   // A BRANCH, where this used to be the fall-through. Everything inside belongs
-  // to HEALTH_PROBER_CRON and nothing else may reach it: the firehose bootstrap
-  // is "piggybacked on the 15-minute probe tick" by design, and runHealthProber
+  // to HEALTH_PROBER_CRON and nothing else may reach it: runHealthProber
   // writes surface_checks, surface_status, surface_uptime_daily,
   // subnet_snapshots and lane_health. An unrecognised expression reaching
   // either of those was the bug (#10815).
   if (cron === HEALTH_PROBER_CRON) {
-    // #204: self-healing bootstrap for the firehose head poller, piggybacked on
-    // the 15-minute probe tick. Idempotent (an armed alarm is left alone), and
-    // best-effort -- the probe sweep must never fail because the hub was cold.
-    if (env.CHAIN_FIREHOSE_SERVICE !== undefined || env.CHAIN_FIREHOSE_HUB) {
-      try {
-        await chainFirehoseService(env)?.fetch(
-          "https://firehose.internal/poll-start",
-          {
-            method: "POST",
-          },
-        );
-      } catch (error) {
-        console.error(
-          "[head-poller-bootstrap]",
-          String((error as Error)?.message),
-        );
-      }
-    }
+    // The head poll's bootstrap is not here any more: crons run in the
+    // producer, where no chain owner is composed, so the call was refused on
+    // every tick. The serving owner arms its own head poll
+    // (createNativeChainOwner's runDueAlarm, src/native-chain-firehose.ts).
     return runHealthProber(env, ctx);
   }
 
@@ -7537,6 +7522,16 @@ async function dispatchRequest(
           "ss58 address must be a valid finney SS58 account address.",
           400,
         );
+      // Both relation routes page an unbounded history, so each spends the
+      // caller's data budget as the address-shaped account routes below do
+      // (a malformed address above is refused without charging it).
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "account-relations",
+      );
+      if (limited) return limited;
       return handleAccountRelations(
         request,
         env,
@@ -7546,7 +7541,14 @@ async function dispatchRequest(
     }
     if (resolved.url.pathname === ADMIN_ACTIONS_PATH) {
       // ADR 0029 phase 5: every AdminUtils and Sudo call, through the same
-      // seam.
+      // seam, and behind the same data budget.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "admin-actions",
+      );
+      if (limited) return limited;
       return handleAdminActions(request, env, resolved.url);
     }
     const accountGammaMatch = ACCOUNT_GAMMA_PATH_PATTERN.exec(

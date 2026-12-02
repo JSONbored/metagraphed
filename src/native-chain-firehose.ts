@@ -692,6 +692,10 @@ export async function createNativeChainFirehose(
 
 type NativeChainOwner = Awaited<ReturnType<typeof createNativeChainFirehose>>;
 
+/** How often the kept owner re-asks its hub to arm the head poll: the
+ * fifteen-minute self-healing bootstrap the API cron gave the hosted hub. */
+export const HEAD_POLL_BOOTSTRAP_MILLIS = 15 * 60 * 1000;
+
 /**
  * The process's chain owner, kept: an owner that retires (its lease lost, a
  * storage fault, a failed serialized call) is closed, which releases its
@@ -708,6 +712,7 @@ export async function createNativeChainOwner(
   runtime: Pick<PgStoreRuntime, "transaction">,
   options: NativeChainOptions,
   backoff = { minMillis: 1000, maxMillis: 30000 },
+  now: () => number = Date.now,
 ) {
   let stopped = false,
     closing: Promise<void> | undefined,
@@ -749,6 +754,31 @@ export async function createNativeChainOwner(
       replacing = replace();
     });
   let current: NativeChainOwner = await start();
+  // THE HEAD POLL IS ARMED WHERE THE OWNER LIVES. The hub's poll alarm was
+  // armed by the API's health cron (`/poll-start`), but crons run in the
+  // producer, where no chain owner is composed, so every call was refused and
+  // no alarm ever existed for the serving owner to run: the chain stream
+  // stayed connected and delivered nothing. Each owner -- the first and every
+  // replacement -- asks once, and again every fifteen minutes, as the cron
+  // did; `/poll-start` itself leaves an armed alarm alone and re-arms only a
+  // missing or overdue one.
+  let bootstrapped: { owner: NativeChainOwner; at: number } | undefined;
+  const bootstrapHeadPoll = async () => {
+    if (!options.headPollEnabled || current.state !== "ready") return;
+    const at = now();
+    if (
+      bootstrapped?.owner === current &&
+      at - bootstrapped.at < HEAD_POLL_BOOTSTRAP_MILLIS
+    )
+      return;
+    bootstrapped = { owner: current, at };
+    const response = await current.fetch(
+      new Request("https://chain-firehose-hub.internal/poll-start", {
+        method: "POST",
+      }),
+    );
+    await response.body?.cancel();
+  };
   return {
     get state() {
       return stopped || current.state === "ready" ? current.state : "closing";
@@ -760,7 +790,10 @@ export async function createNativeChainOwner(
       return current.maxMessageBytes;
     },
     fetch: (request: Request) => current.fetch(request),
-    runDueAlarm: () => current.runDueAlarm(),
+    async runDueAlarm() {
+      await bootstrapHeadPoll();
+      return current.runDueAlarm();
+    },
     openSocket: (
       request: Request,
       connect: (protocol: string | null) => Promise<NativeChainSocket>,

@@ -211,6 +211,35 @@ test("directory preserves exact scalar sorting, casts, strict permits and null-h
   ).toHaveLength(1);
 });
 
+test("directory decoding yields the event loop between documents", async () => {
+  // Every subnet's document decodes synchronously; one read of all of them
+  // must not hold every other request on the process for its whole duration.
+  let decoded = 0;
+  const codec: typeof decoder = {
+    ...decoder,
+    metricEntries(...args: Parameters<typeof decoder.metricEntries>) {
+      decoded++;
+      return decoder.metricEntries(...args);
+    },
+  };
+  const f = fixture(
+    ["1", "2", "3"].map((netuid) => ({
+      netuid,
+      json: '{"1":{"validator_permit":1,"stake_tao":1}}',
+      members: [["1", `key-${netuid}`]] as [string, string][],
+    })),
+    codec,
+  );
+  const rows = f.store.directoryRows(true);
+  // A task queued before the read runs between its documents, not after.
+  const seen = await new Promise<number>((resolve) =>
+    setImmediate(() => resolve(decoded)),
+  );
+  expect(await rows).toHaveLength(3);
+  expect(decoded).toBe(3);
+  expect(seen).toBeLessThan(3);
+});
+
 test("selected live readers fail closed and absent selection retains legacy readers", async () => {
   const f = fixture([]),
     env = { NEURON_LIVE_STORE: f.store };
