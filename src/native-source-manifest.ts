@@ -179,10 +179,11 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_rows",
   ]),
   // Decoded on-chain state over time (ADR 0029 phases 2 to 4, migrations
-  // 0060, 0061, 0070, 0073 and 0074): validity ranges and per-epoch rows
-  // the producer's state lanes and the gamma capture write and the routes
-  // read.
+  // 0060, 0061, 0070, 0073, 0074 and 0077): validity ranges and per-epoch
+  // rows the producer's state lanes and the gamma capture write and the
+  // routes read.
   state: Object.freeze([
+    "account_info",
     "axons",
     "balance_days",
     "balances",
@@ -212,6 +213,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "prometheus",
     "stake_locks",
     "stake_shares",
+    "storage_items",
+    "storage_values",
     "subnet_account_epochs",
     "subnet_emission_splits",
     "subnet_hyperparams",
