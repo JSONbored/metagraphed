@@ -377,7 +377,7 @@ describe("native producer ownership", () => {
   });
 
   test("the TAO/USD index has no legacy write lane: its app name is the typed series' view", () => {
-    // Migration 0088: app.tao_usd_index is the view of market.tao_usd, which
+    // Migration 0090: app.tao_usd_index is the view of market.tao_usd, which
     // the index tick writes through the market store alone.
     assert.ok(!NATIVE_PRODUCER_LANES.includes("tao-usd-index"));
   });

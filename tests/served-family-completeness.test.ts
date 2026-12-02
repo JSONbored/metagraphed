@@ -748,7 +748,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // app.tao_usd_index becomes the view of market.tao_usd (ADR 0029 phase 4)
   // under the same name, an app_views relation read through the app store;
   // the state export follows it to the typed series' trigger.
-  "0088_tao_usd_index_view.sql": {
+  "0090_tao_usd_index_view.sql": {
     tables: [],
     anchors: [
       { file: "src/native-source-manifest.ts", symbol: "app_views" },

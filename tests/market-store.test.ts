@@ -1315,7 +1315,7 @@ describe("migration 0079: the TAO/USD index read from market.tao_usd", () => {
   });
 });
 
-describe("migration 0088: app.tao_usd_index becomes the view of market.tao_usd", () => {
+describe("migration 0090: app.tao_usd_index becomes the view of market.tao_usd", () => {
   async function swapped(before: string) {
     const fresh = new PGlite();
     await fresh.exec(migration("0040_native_export_revisions.sql"));
@@ -1345,7 +1345,7 @@ describe("migration 0088: app.tao_usd_index becomes the view of market.tao_usd",
         )
       ).rows;
     const shape = await columns();
-    await fresh.exec(migration("0088_tao_usd_index_view.sql"));
+    await fresh.exec(migration("0090_tao_usd_index_view.sql"));
     return { fresh, shape, after: await columns() };
   }
   const revision = async (db: PGlite) =>

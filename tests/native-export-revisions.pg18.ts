@@ -50,7 +50,7 @@ const sql = (name: string) =>
   );
 // The daily subnet snapshot is a view of three typed tables (migration
 // 0087), which carry its revision triggers; the TAO/USD index is a view of
-// market.tao_usd (0088), which carries its own.
+// market.tao_usd (0090), which carries its own.
 const SNAPSHOT_TABLES = [
   "app.subnet_registry_days",
   "state.subnet_days",
@@ -203,7 +203,7 @@ describe(
         "0080_market_pool_days.sql",
         "0085_subnet_days.sql",
         "0087_subnet_snapshots_view.sql",
-        "0088_tao_usd_index_view.sql",
+        "0090_tao_usd_index_view.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));
