@@ -74,8 +74,9 @@ export async function fetchOwnershipChangeRows(
   return restoreOwnershipArgs(rows);
 }
 
-/** Preserve the producer's parsed argument shape for both native readers. */
-function restoreOwnershipArgs(rows: Record<string, unknown>[] | null) {
+/** Preserve the producer's parsed argument shape for every native reader,
+ * the chain core's kind read (src/chain-core-ownership.ts) among them. */
+export function restoreOwnershipArgs(rows: Record<string, unknown>[] | null) {
   if (rows === null) return null;
 
   // postgres.js hands JSONB back parsed; the lakehouse stores `args` as a
