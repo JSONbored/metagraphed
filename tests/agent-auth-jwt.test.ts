@@ -1,10 +1,21 @@
 // The Auth.md assertion signer (src/agent-auth-jwt.ts): what a deployment key
 // must look like to load, the assertions it signs, every assertion it refuses,
-// and the one-entry cache in front of it.
+// the key AUTHMD_SIGNING_SEED derives, and the one-entry cache in front of it.
 import assert from "node:assert/strict";
+import {
+  createPrivateKey,
+  createPublicKey,
+  sign as nodeSign,
+  verify as nodeVerify,
+  type JsonWebKey as NodeJwk,
+} from "node:crypto";
 import { afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 import {
   AGENT_AUTH_ASSERTION_TTL_SECONDS,
+  AGENT_AUTH_SEED_INFO,
+  agentAuthJwkFromSeed,
+  agentAuthSeedCandidate,
+  agentAuthSigningSecret,
   loadAgentAuthSigner,
   loadCachedAgentAuthSigner,
   type AgentAuthSigner,
@@ -488,5 +499,250 @@ describe("loadCachedAgentAuthSigner", () => {
     assert.equal(await stale, null);
     assert.ok(current);
     assert.equal(await cached(primary.secret), current);
+  });
+});
+
+// The seed vector. Its key was computed by an implementation independent of
+// the code under test (RFC 5869 HKDF over HMAC-SHA256 and affine P-256
+// arithmetic), so a change to the derivation, which would silently replace a
+// deployment's published key, fails here.
+const SEED = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+const SEED_JWK = {
+  kty: "EC",
+  crv: "P-256",
+  x: "EczAazsUxipEyn6b2HTjFL0Auiv2i7OWy1kYOcWYcX4",
+  y: "J2qlNYgav7MXKgOjxvuL6ru62fg9auOe1kDj9i2MCIs",
+  d: "HbMUucUzZ8cwib0vbP5Doyg7D7z_FiVXRq_g3ZNfWos",
+};
+const SEED_KID = "7WMvZsWcfKI2vryKTxMEwA-0e9BbaeZmknY6RL29rbY";
+// The P-256 base point G, and the group order n.
+const GX = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY";
+const GY = "T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const NEG_GY = "sBy9HAHlgGVxGBS1g_Bh6dQxzKmUzqExNEm_l8hArgo";
+const ORDER =
+  "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
+
+function hex(value: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(Buffer.from(value, "hex"));
+}
+
+/** The derivation's HKDF candidate, computed by WebCrypto rather than the
+ * node:crypto hkdfSync the code under test calls. */
+async function webCryptoCandidate(
+  seed: string,
+  counter: number,
+): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", hex(seed), "HKDF", false, [
+    "deriveBits",
+  ]);
+  const info = new Uint8Array([
+    ...encoder.encode("metagraphed/authmd/p256-signing/v1"),
+    counter,
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info },
+    key,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+// PrivateKeyInfo { version 0, id-ecPublicKey prime256v1, ECPrivateKey
+// { version 1, privateKey OCTET STRING (32) } }: the scalar follows.
+const PKCS8_P256_SCALAR_ONLY =
+  "3041020100301306072a8648ce3d020106082a8648ce3d030107042730250201010420";
+
+/** The public half OpenSSL computes from the scalar alone: a PKCS #8
+ * P-256 key that carries no public point, so x and y are not ours. */
+function publicHalfOf(d: string): NodeJwk {
+  const der = Buffer.concat([hex(PKCS8_P256_SCALAR_ONLY), fromB64url(d)]);
+  const privateKey = createPrivateKey({
+    key: der,
+    format: "der",
+    type: "pkcs8",
+  });
+  return createPublicKey(privateKey).export({ format: "jwk" });
+}
+
+function parsed(secret: string | null): Jwk {
+  assert.ok(secret, "the seed derives a key");
+  return JSON.parse(secret) as Jwk;
+}
+
+describe("AUTHMD_SIGNING_SEED", () => {
+  test("a known seed derives the pinned key, by two independent paths", async () => {
+    assert.equal(AGENT_AUTH_SEED_INFO, "metagraphed/authmd/p256-signing/v1");
+    const derived = parsed(agentAuthJwkFromSeed(SEED));
+    assert.deepEqual(derived, SEED_JWK);
+    assert.equal(b64url(await webCryptoCandidate(SEED, 0)), SEED_JWK.d);
+    const { x, y } = publicHalfOf(SEED_JWK.d);
+    assert.deepEqual({ x, y }, { x: SEED_JWK.x, y: SEED_JWK.y });
+    // OpenSSL accepts the derived JWK as a key pair, and its signature
+    // verifies against the public half alone.
+    const privateKey = createPrivateKey({ key: SEED_JWK, format: "jwk" });
+    const publicKey = createPublicKey({
+      key: { kty: "EC", crv: "P-256", x: SEED_JWK.x, y: SEED_JWK.y },
+      format: "jwk",
+    });
+    const message = encoder.encode("seed vector");
+    const signature = nodeSign("sha256", message, privateKey);
+    assert.ok(nodeVerify("sha256", message, publicKey, signature));
+  });
+
+  test("the same seed derives the same key and kid every time", async () => {
+    assert.equal(agentAuthJwkFromSeed(SEED), agentAuthJwkFromSeed(SEED));
+    // Hex digits are case-insensitive: one seed's bytes, one key.
+    assert.equal(
+      agentAuthJwkFromSeed(SEED.toUpperCase()),
+      agentAuthJwkFromSeed(SEED),
+    );
+    const first = await loadAgentAuthSigner(
+      agentAuthSigningSecret(undefined, SEED),
+      ISSUER,
+    );
+    const second = await loadAgentAuthSigner(
+      agentAuthSigningSecret(undefined, SEED),
+      ISSUER,
+    );
+    assert.ok(first && second);
+    assert.notEqual(first, second);
+    assert.deepEqual(first.jwks(), second.jwks());
+    assert.equal(first.jwks().keys[0].kid, SEED_KID);
+    assert.equal(await thumbprint(SEED_JWK), SEED_KID);
+    const another = parsed(agentAuthJwkFromSeed("ff".repeat(32)));
+    assert.notEqual(another.x, SEED_JWK.x);
+    assert.notEqual(await thumbprint(another), SEED_KID);
+  });
+
+  test("an assertion from the derived key verifies against the published JWKS", async () => {
+    const seeded = await loadAgentAuthSigner(
+      agentAuthSigningSecret(undefined, SEED),
+      ISSUER,
+    );
+    assert.ok(seeded);
+    const token = await seeded.sign("reg_1", IAT, EXP);
+    const [head, body, signature] = token.split(".");
+    assert.equal((decodeJson(head) as Jwk).kid, SEED_KID);
+    const [published] = seeded.jwks().keys;
+    assert.equal("d" in published, false);
+    const verifier = await crypto.subtle.importKey(
+      "jwk",
+      published,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    assert.ok(
+      await crypto.subtle.verify(
+        SIGN,
+        verifier,
+        fromB64url(signature),
+        encoder.encode(`${head}.${body}`),
+      ),
+    );
+    assert.deepEqual(await seeded.verify(token, NOW), {
+      registrationId: "reg_1",
+      issuedAt: IAT,
+      expiresAt: EXP,
+    });
+    // A key from another seed does not verify it.
+    const other = await loadAgentAuthSigner(
+      agentAuthSigningSecret(undefined, "ff".repeat(32)),
+      ISSUER,
+    );
+    assert.ok(other);
+    assert.equal(await other.verify(token, NOW), null);
+  });
+
+  test("a seed that is not exactly 64 hex characters disables the signer", async () => {
+    const refused = [
+      "",
+      SEED.slice(1),
+      `${SEED}0`,
+      SEED.slice(2),
+      `0x${SEED.slice(2)}`,
+      `${SEED.slice(1)}g`,
+      `${SEED.slice(1)}-`,
+      ` ${SEED.slice(1)}`,
+      `${SEED}\n`,
+      ` ${SEED}`,
+      `${SEED.slice(1)}\u00e9`,
+      Buffer.from(hex(SEED)).toString("base64"),
+      "0".repeat(128),
+    ];
+    for (const seed of refused) {
+      assert.equal(agentAuthJwkFromSeed(seed), null, JSON.stringify(seed));
+      assert.equal(agentAuthSigningSecret(undefined, seed), undefined);
+      assert.equal(
+        await loadCachedAgentAuthSigner(
+          agentAuthSigningSecret(undefined, seed),
+          ISSUER,
+        ),
+        null,
+      );
+    }
+    assert.equal(agentAuthSigningSecret(undefined, undefined), undefined);
+  });
+
+  test("AUTHMD_SIGNING_JWK wins over the seed, valid or not", async () => {
+    assert.equal(agentAuthSigningSecret(primary.secret, SEED), primary.secret);
+    const both = await loadAgentAuthSigner(
+      agentAuthSigningSecret(primary.secret, SEED),
+      ISSUER,
+    );
+    assert.ok(both);
+    assert.equal(both.jwks().keys[0].kid, primary.kid);
+    // A set but invalid JWK does not fall back to the seed's other key.
+    assert.equal(agentAuthSigningSecret("{}", SEED), "{}");
+    assert.equal(
+      await loadAgentAuthSigner(agentAuthSigningSecret("{}", SEED), ISSUER),
+      null,
+    );
+    // An empty JWK is unset.
+    assert.equal(
+      agentAuthSigningSecret("", SEED),
+      agentAuthSigningSecret(undefined, SEED),
+    );
+  });
+
+  test("a candidate outside [1, n-1] is replaced by the next counter's", async () => {
+    const bytes = hex(SEED);
+    const seen: number[] = [];
+    const candidate = (seed: Uint8Array, counter: number): Uint8Array => {
+      assert.deepEqual(seed, bytes);
+      seen.push(counter);
+      if (counter === 0) return new Uint8Array(32);
+      if (counter === 1) return hex(ORDER);
+      return agentAuthSeedCandidate(seed, counter);
+    };
+    const retried = parsed(agentAuthJwkFromSeed(SEED, candidate));
+    assert.deepEqual(seen, [0, 1, 2]);
+    const third = await webCryptoCandidate(SEED, 2);
+    assert.deepEqual(agentAuthSeedCandidate(bytes, 2), third);
+    assert.equal(retried.d, b64url(third));
+    const { x, y } = publicHalfOf(b64url(third));
+    assert.deepEqual({ x: retried.x, y: retried.y }, { x, y });
+  });
+
+  test("the scalar bounds 1 and n-1 are keys: G and -G", () => {
+    const one = new Uint8Array(32);
+    one[31] = 1;
+    const lowest = parsed(agentAuthJwkFromSeed(SEED, () => one));
+    assert.deepEqual({ x: lowest.x, y: lowest.y }, { x: GX, y: GY });
+    const highest = hex(ORDER);
+    highest[31] -= 1;
+    const top = parsed(agentAuthJwkFromSeed(SEED, () => highest));
+    assert.deepEqual({ x: top.x, y: top.y }, { x: GX, y: NEG_GY });
+    assert.equal(top.d, b64url(highest));
+  });
+
+  test("a seed with no usable candidate derives nothing", () => {
+    let calls = 0;
+    const exhausted = agentAuthJwkFromSeed(SEED, () => {
+      calls += 1;
+      return new Uint8Array(32);
+    });
+    assert.equal(exhausted, null);
+    assert.equal(calls, 256);
   });
 });

@@ -28,6 +28,9 @@ import type { Row } from "./row-type.ts";
 const ISSUER = "https://api.metagraph.sh";
 const T = 1_700_000_000;
 const COOKIE = "__Host-mg_agent_claim";
+// tests/agent-auth-jwt.test.ts pins this seed's key; here only its kid.
+const SEED = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+const SEED_KID = "7WMvZsWcfKI2vryKTxMEwA-0e9BbaeZmknY6RL29rbY";
 
 let jwk: string;
 beforeAll(async () => {
@@ -560,6 +563,22 @@ describe("what the flow refuses", () => {
     }
   });
 
+  test("a deployment with only AUTHMD_SIGNING_SEED serves its derived key", async () => {
+    const seeded = env({
+      AUTHMD_SIGNING_JWK: undefined,
+      AUTHMD_SIGNING_SEED: SEED,
+    });
+    assert.equal(await isAgentAuthReady(seeded), true);
+    const url = `${ISSUER}/oauth/jwks`;
+    const keys = await call(new Request(url), T, {}, seeded);
+    assert.equal(keys.status, 200);
+    assert.equal((await body(keys)).keys[0].kid, SEED_KID);
+    // The JWK wins when both are set.
+    const preferred = env({ AUTHMD_SIGNING_SEED: SEED });
+    const both = await call(new Request(url), T, {}, preferred);
+    assert.notEqual((await body(both)).keys[0].kid, SEED_KID);
+  });
+
   test("an unprovisioned or unavailable deployment answers 503, never a credential", async () => {
     const unprovisioned = [
       { AGENT_AUTH_RATE_LIMITER: undefined },
@@ -567,6 +586,8 @@ describe("what the flow refuses", () => {
       { AGENT_AUTH_STORE: undefined },
       { AUTHMD_SIGNING_JWK: undefined },
       { AUTHMD_SIGNING_JWK: "{}" },
+      { AUTHMD_SIGNING_JWK: undefined, AUTHMD_SIGNING_SEED: "ab" },
+      { AUTHMD_SIGNING_JWK: "{}", AUTHMD_SIGNING_SEED: SEED },
     ];
     for (const overrides of unprovisioned) {
       const response = await call(
