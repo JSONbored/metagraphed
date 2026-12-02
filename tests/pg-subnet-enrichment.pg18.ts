@@ -43,7 +43,10 @@ let db: D1Database,
 /** Migration 0079's statements, each by its leading words. */
 const typedTaoUsd = (lead: string) => {
   const statement = readFileSync(
-    new URL("../migrations/postgres/0079_tao_usd_typed_reads.sql", import.meta.url),
+    new URL(
+      "../migrations/postgres/0079_tao_usd_typed_reads.sql",
+      import.meta.url,
+    ),
     "utf8",
   ).match(new RegExp(`^${lead}[\\s\\S]*?;$`, "m"));
   assert.ok(statement, lead);
@@ -167,7 +170,8 @@ async function seed() {
     );
     // The reader reads the typed series (migration 0079), filled from the
     // app table by the migration's own copy.
-    if (prefix) await control.query(typedTaoUsd("INSERT INTO market\\.tao_usd "));
+    if (prefix)
+      await control.query(typedTaoUsd("INSERT INTO market\\.tao_usd "));
     await query(
       `INSERT INTO ${prefix}compute_declarations(netuid,source_url,read_at_sha,observed_at,first_seen,found,spec_version) VALUES(7,'https://example.com/source','revision',${stamp},${stamp},${prefix ? "false" : "0"},'1')`,
     );

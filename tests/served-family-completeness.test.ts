@@ -533,7 +533,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0079_tao_usd_typed_reads.sql": {
     tables: [],
     anchors: [
-      { file: "src/pg-subnet-enrichment.ts", symbol: "FROM market.tao_usd_index" },
+      {
+        file: "src/pg-subnet-enrichment.ts",
+        symbol: "FROM market.tao_usd_index",
+      },
       { file: "src/read-store.ts", symbol: "NATIVE_MARKET_READ_STORE" },
       { file: "src/native-source-manifest.ts", symbol: '"tao_usd_index"' },
       { file: "src/tao-usd-series.ts", symbol: "TAO_USD_TABLE" },
