@@ -193,7 +193,7 @@ describe(
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
       // The daily subnet snapshot's typed tables and the TAO/USD index's
-      // typed series, then their views (0087, 0088).
+      // typed series, then their views (0087, 0090).
       for (const name of [
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",
