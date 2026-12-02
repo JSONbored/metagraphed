@@ -5405,3 +5405,60 @@ export interface SubnetValidatorEconomicsPoint {
   validators_earning: number | null;
   emission_gate_open: boolean | null;
 }
+
+/** A simulated swap on one subnet's pool at the finalized head
+ * (`/subnets/{netuid}/swap-quote`). Amounts are rao or raw alpha as integer
+ * text; a null block is the decline. */
+export interface SwapQuote {
+  block_number: number | null;
+  /** Rao of TAO per alpha. */
+  spot_price: string | null;
+  quote: {
+    tao_amount: string;
+    alpha_amount: string;
+    tao_fee: string;
+    alpha_fee: string;
+    tao_slippage: string;
+    alpha_slippage: string;
+  } | null;
+}
+
+/** One coldkey's Root basket position, with what claiming it would redeem. */
+export interface AccountBasketPosition {
+  hotkey: string;
+  shares: string;
+  total_shares: string;
+  value_tao: string;
+  spot_value_tao: string;
+  /** Null where the runtime previews no claim for this basket. */
+  redeemable_tao: string | null;
+}
+
+/** One coldkey's baskets, live (`/accounts/{ss58}/baskets`); a null block is
+ * the decline. */
+export interface AccountBaskets {
+  block_number: number | null;
+  owed_tao: string | null;
+  positions: AccountBasketPosition[];
+}
+
+/** One validator's basket, live (`/validators/{hotkey}/basket/live`). */
+export interface ValidatorBasketLive {
+  block_number: number | null;
+  nav_tao: string | null;
+  shares: string | null;
+  holdings: { netuid: number; alpha: string; spot_tao: string; realizable_tao: string }[];
+  trading_enabled: boolean | null;
+  trading_frozen: boolean | null;
+  tao_available: string | null;
+  budget_tao: string | null;
+  stake_price: string | null;
+  provisional: boolean | null;
+}
+
+/** The hourly capture's target allocations for one validator's basket
+ * (`/validators/{hotkey}/basket`). */
+export interface ValidatorBasketTargets {
+  accepted_at: string | null;
+  targets: { netuid: number; weight: number }[];
+}

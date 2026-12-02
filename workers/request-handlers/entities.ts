@@ -137,7 +137,6 @@ import {
   loadSwapQuote,
   loadValidatorBasketLive,
   RuntimeApiArgumentError,
-  runtimeApiAccount,
   stakeFeeRequest,
   swapQuoteRequest,
 } from "../../src/runtime-api-reads.ts";
@@ -9027,10 +9026,17 @@ export async function handleAccountBaskets(
   env: Env,
   ss58: string,
 ) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
   const limited = await runtimeApiRateLimited(request, env);
   if (limited) return limited;
   return runtimeApiResponse(request, env, async () =>
-    loadAccountBaskets(env, runtimeApiAccount(ss58, "ss58")),
+    loadAccountBaskets(env, ss58),
   );
 }
 
@@ -9039,9 +9045,16 @@ export async function handleValidatorBasketLive(
   env: Env,
   hotkey: string,
 ) {
+  if (!isFinneySs58Address(hotkey)) {
+    return errorResponse(
+      "invalid_ss58",
+      "hotkey must be a valid finney SS58 account address.",
+      400,
+    );
+  }
   const limited = await runtimeApiRateLimited(request, env);
   if (limited) return limited;
   return runtimeApiResponse(request, env, async () =>
-    loadValidatorBasketLive(env, runtimeApiAccount(hotkey, "hotkey")),
+    loadValidatorBasketLive(env, hotkey),
   );
 }

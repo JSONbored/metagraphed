@@ -1,8 +1,14 @@
 /**
  * The derivations behind /validators/$hotkey (#11617).
  */
-import type { ValidatorDetailSubnet, ValidatorNominatorEntry } from "@/lib/metagraphed/types";
-import { formatAmount, formatDecimal } from "@/lib/metagraphed/format";
+import type {
+  ValidatorBasketLive,
+  ValidatorBasketTargets,
+  ValidatorDetailSubnet,
+  ValidatorNominatorEntry,
+} from "@/lib/metagraphed/types";
+import { formatAmount, formatAtomicAmount, formatDecimal } from "@/lib/metagraphed/format";
+import { atomicToWhole } from "@/lib/metagraphed/units";
 
 export const shortKey = (key: string): string =>
   key.length > 14 ? `${key.slice(0, 6)}…${key.slice(-4)}` : key;
@@ -54,4 +60,61 @@ export function nominatorRail(
     .filter((row) => row.value > 0)
     .sort((a, b) => b.value - a.value)
     .slice(0, limit);
+}
+
+interface BasketFact {
+  label: string;
+  value: string;
+}
+
+/** One validator's basket, live, as four facts: NAV, trading, the budget it
+ * may trade now and the stake price. Null until the runtime answers. */
+export function validatorBasketFacts(
+  live: ValidatorBasketLive | null | undefined,
+): readonly [BasketFact, BasketFact, BasketFact, BasketFact] | null {
+  if (!live || live.block_number === null) return null;
+  const trading =
+    live.trading_enabled === null
+      ? "—"
+      : live.trading_frozen
+        ? "Frozen"
+        : live.trading_enabled
+          ? "Enabled"
+          : "Disabled";
+  return [
+    { label: "Basket NAV", value: formatAtomicAmount(live.nav_tao, "τ") },
+    { label: "Trading", value: trading },
+    {
+      label: "Tradable now",
+      value: `${formatAtomicAmount(live.tao_available, "τ")} of ${formatAtomicAmount(live.budget_tao, "τ")}`,
+    },
+    {
+      label: "Stake price",
+      value:
+        live.stake_price === null
+          ? "—"
+          : `${formatDecimal(Number(live.stake_price), 4)}${live.provisional ? " (provisional)" : ""}`,
+    },
+  ];
+}
+
+/** Each holding of the live basket beside the hourly capture's target weight
+ * for its subnet (out of 65,535), ordered by value. */
+export function validatorBasketRows(
+  live: ValidatorBasketLive | null | undefined,
+  targets: ValidatorBasketTargets | null | undefined,
+): {
+  netuid: number;
+  alpha: string;
+  spot_tao: string;
+  realizable_tao: string;
+  target: number | null;
+}[] {
+  const weight = new Map((targets?.targets ?? []).map((t) => [t.netuid, t.weight]));
+  return (live?.holdings ?? [])
+    .map((holding) => ({
+      ...holding,
+      target: weight.has(holding.netuid) ? weight.get(holding.netuid)! / 65_535 : null,
+    }))
+    .sort((a, b) => (atomicToWhole(b.spot_tao) ?? 0) - (atomicToWhole(a.spot_tao) ?? 0));
 }

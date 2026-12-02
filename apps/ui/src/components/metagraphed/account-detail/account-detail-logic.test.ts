@@ -3,6 +3,7 @@ import type {
   AccountCounterparty,
   AccountDelegationEdge,
   AccountPosition,
+  AccountBaskets,
   AccountStakeFlowSubnet,
 } from "@/lib/metagraphed/types";
 import {
@@ -17,6 +18,7 @@ import {
   relatedKeys,
   accountGammaNote,
   accountGammaRows,
+  accountBasketsNote,
   gammaRowAmount,
 } from "./account-detail-logic";
 
@@ -330,6 +332,24 @@ describe("account gamma", () => {
     );
     expect(accountGammaNote({ ...data, deposited: null, spent: null, received: "x" })).toBe(
       "— received as a service · 10^9 gamma units are one US dollar · chain-direct",
+    );
+  });
+});
+
+describe("accountBasketsNote", () => {
+  const read: AccountBaskets = { block_number: 7_000_000, owed_tao: "0", positions: [] };
+
+  it("says the runtime has not answered for a decline or no read", () => {
+    expect(accountBasketsNote(undefined)).toMatch(/^No answer from the runtime yet/);
+    expect(accountBasketsNote({ ...read, block_number: null })).toMatch(/^No answer/);
+  });
+
+  it("names the block, and what the baskets owe only when they owe something", () => {
+    expect(accountBasketsNote(read)).toBe(
+      "Read from the runtime at block 7,000,000 · chain-direct",
+    );
+    expect(accountBasketsNote({ ...read, owed_tao: "2000000000" })).toMatch(
+      / owed by the baskets · chain-direct$/,
     );
   });
 });

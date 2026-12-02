@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { ValidatorDetailSubnet, ValidatorNominatorEntry } from "@/lib/metagraphed/types";
+import type {
+  ValidatorBasketLive,
+  ValidatorDetailSubnet,
+  ValidatorNominatorEntry,
+} from "@/lib/metagraphed/types";
 import {
   fmtAlpha,
   fmtScore,
@@ -7,6 +11,8 @@ import {
   membershipsBySubnet,
   nominatorRail,
   shortKey,
+  validatorBasketFacts,
+  validatorBasketRows,
 } from "./validator-detail-logic";
 
 describe("membershipsBySubnet", () => {
@@ -92,5 +98,54 @@ describe("nominatorRail", () => {
 
   it("honours the limit", () => {
     expect(nominatorRail(nominators, 1)).toHaveLength(1);
+  });
+});
+
+describe("validator basket, live", () => {
+  const live: ValidatorBasketLive = {
+    block_number: 7_000_000,
+    nav_tao: "369000000000",
+    shares: "386",
+    holdings: [
+      { netuid: 3, alpha: "5", spot_tao: "1000000000", realizable_tao: "900000000" },
+      { netuid: 104, alpha: "80867", spot_tao: "4000000000", realizable_tao: "3900000000" },
+      { netuid: 9, alpha: "1", spot_tao: "2000000000", realizable_tao: "1900000000" },
+    ],
+    trading_enabled: true,
+    trading_frozen: true,
+    tao_available: "0",
+    budget_tao: "1000000000",
+    stake_price: null,
+    provisional: null,
+  };
+
+  it("is nothing until the runtime answers, and a decline is not an answer", () => {
+    expect(validatorBasketFacts(undefined)).toBeNull();
+    expect(validatorBasketFacts({ ...live, block_number: null })).toBeNull();
+  });
+
+  it("reads frozen over enabled and dashes a missing stake price", () => {
+    const facts = validatorBasketFacts(live)!;
+    expect(facts.map((fact) => fact.label)).toEqual([
+      "Basket NAV",
+      "Trading",
+      "Tradable now",
+      "Stake price",
+    ]);
+    expect(facts[1].value).toBe("Frozen");
+    expect(facts[3].value).toBe("—");
+    expect(validatorBasketFacts({ ...live, trading_frozen: false })![1].value).toBe("Enabled");
+    expect(validatorBasketFacts({ ...live, trading_enabled: null })![1].value).toBe("—");
+  });
+
+  it("orders holdings by spot value and sets each beside its target share", () => {
+    const rows = validatorBasketRows(live, {
+      accepted_at: null,
+      targets: [{ netuid: 104, weight: 65_535 }],
+    });
+    expect(rows.map((row) => row.netuid)).toEqual([104, 9, 3]);
+    expect(rows[0].target).toBe(1);
+    expect(rows[1].target).toBeNull();
+    expect(validatorBasketRows(null, null)).toEqual([]);
   });
 });

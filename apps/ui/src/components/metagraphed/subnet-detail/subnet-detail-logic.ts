@@ -22,6 +22,7 @@ import type {
   SubnetSwapState,
   SubnetPoolSample,
   SubnetWeightDelegates,
+  SwapQuote,
   Surface,
   Uptime,
 } from "@/lib/metagraphed/types";
@@ -29,6 +30,7 @@ import {
   formatAmount,
   formatDecimal,
   formatNumber,
+  formatPct,
   formatSignedAmount,
 } from "@/lib/metagraphed/format";
 import { parseUnsignedDecimal, u64f64ToNumber, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
@@ -589,6 +591,47 @@ export function poolFlowFacts(sample: SubnetPoolSample | null | undefined): Fact
       { label: "Owner cut accrued", value: amount("owner_cut_accrued", "α") },
     ],
   ];
+}
+
+/** One TAO, and one alpha, in the runtime's raw units: the size every quote
+ * on the subnet page is asked for. */
+export const ONE_WHOLE_RAW = "1000000000";
+
+/** What staking one TAO into the pool and unstaking one alpha out of it would
+ * fetch at the finalized head, as the runtime simulates them: the amount out,
+ * the fee, and the slippage against spot as a share of the amount out. Empty
+ * until either quote answers. */
+export function swapQuoteFacts(
+  stake: SwapQuote | null | undefined,
+  unstake: SwapQuote | null | undefined,
+): FactCells | null {
+  const buy = stake?.quote ?? null;
+  const sell = unstake?.quote ?? null;
+  if (!buy && !sell) return null;
+  const share = (slip: string | undefined, out: string | undefined) => {
+    const s = wholeUnits(slip);
+    const o = wholeUnits(out);
+    return s === null || o === null || o + s === 0 ? null : s / (o + s);
+  };
+  return [
+    { label: "1 τ stakes to", value: formatAmount(wholeUnits(buy?.alpha_amount), "α") },
+    {
+      label: "Stake slippage",
+      value: formatPct(share(buy?.alpha_slippage, buy?.alpha_amount), 2),
+    },
+    { label: "1 α unstakes to", value: formatAmount(wholeUnits(sell?.tao_amount), "τ") },
+    {
+      label: "Swap fee on 1 τ",
+      value: formatAmount(wholeUnits(buy?.tao_fee), "τ"),
+    },
+  ];
+}
+
+/** Where the quotes were read, in a line. */
+export function swapQuoteNote(quote: SwapQuote | null | undefined): string {
+  return quote?.block_number != null
+    ? `Quoted by the runtime at block ${formatNumber(quote.block_number)}`
+    : "No quote from the runtime";
 }
 
 /** What the flow sample says, in a line. */

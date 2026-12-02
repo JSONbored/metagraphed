@@ -5,6 +5,7 @@ import type {
   SubnetGammaState,
   SubnetMechanisms,
   SubnetServices,
+  SwapQuote,
 } from "@/lib/metagraphed/types";
 import {
   commitmentSummary,
@@ -12,6 +13,8 @@ import {
   gammaPricePoints,
   poolNote,
   swapFeeShare,
+  swapQuoteFacts,
+  swapQuoteNote,
   mechanismShareRows,
   mechanismsNote,
   servicesNote,
@@ -631,5 +634,41 @@ describe("pool flow", () => {
     expect(weightDelegatesNote({ observed_block: 12, delegate_count: null, delegates: [] })).toBe(
       "0 delegations · block 12 · chain-direct",
     );
+  });
+});
+
+describe("swap quotes", () => {
+  const stake: SwapQuote = {
+    block_number: 7_000_000,
+    spot_price: "5291014",
+    quote: {
+      tao_amount: "999496453",
+      alpha_amount: "188895382933",
+      tao_fee: "503547",
+      alpha_fee: "0",
+      tao_slippage: "0",
+      alpha_slippage: "104288290",
+    },
+  };
+
+  it("is nothing when neither direction quoted", () => {
+    expect(swapQuoteFacts(null, { ...stake, block_number: null, quote: null })).toBeNull();
+  });
+
+  it("reads slippage as a share of what the swap would have fetched at spot", () => {
+    const facts = swapQuoteFacts(stake, null)!;
+    expect(facts.map((fact) => fact.label)).toEqual([
+      "1 τ stakes to",
+      "Stake slippage",
+      "1 α unstakes to",
+      "Swap fee on 1 τ",
+    ]);
+    expect(facts[1].value).toBe("0.06%");
+    expect(facts[2].value).toBe("—");
+  });
+
+  it("names the block, or says the runtime gave no quote", () => {
+    expect(swapQuoteNote(stake)).toBe("Quoted by the runtime at block 7,000,000");
+    expect(swapQuoteNote({ ...stake, block_number: null })).toBe("No quote from the runtime");
   });
 });
