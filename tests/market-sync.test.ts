@@ -204,7 +204,10 @@ describe("market sync", () => {
       "basket-samples",
     );
     assert.equal(refused.status, 400);
-    assert.match(String((await refused.json()).error), /SS58 account/);
+    assert.match(
+      String(((await refused.json()) as { error?: unknown }).error),
+      /SS58 account/,
+    );
     assert.equal(env.written.length, 0);
   });
 
