@@ -198,7 +198,7 @@ describe("loadAgentAuthSigner", () => {
     const [key] = published.keys;
     key.key_ops?.push("sign");
     key.x = "changed";
-    published.keys.push({ kty: "oct" });
+    published.keys.push({ kty: "oct", kid: "another" });
     assert.deepEqual(signer.jwks(), expected);
     const token = await signer.sign("reg_1", IAT, EXP);
     assert.notEqual(await signer.verify(token, NOW), null);

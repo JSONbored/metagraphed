@@ -880,16 +880,6 @@ describe("what the flow refuses", () => {
     );
     assert.equal(notStored.status, 403);
 
-    // Registered after the earlier claims expired: an address holds only a
-    // few live pending registrations.
-    const unlisted = await register(T + 700);
-    const noAccountId = await answer(
-      unlisted.browser,
-      { now: () => T + 705, fetch: github() },
-      env({ DATA_API: { fetch: async () => Response.json(null) } }),
-    );
-    assert.equal(noAccountId.status, 503);
-
     const broken = await register();
     const thrown = await answer(broken.browser, {
       now: () => T + 5,
@@ -902,6 +892,16 @@ describe("what the flow refuses", () => {
       },
     });
     assert.equal(thrown.status, 503);
+
+    // Registered after the earlier claims expired: an address holds only a
+    // few live pending registrations.
+    const unlisted = await register(T + 700);
+    const noAccountId = await answer(
+      unlisted.browser,
+      { now: () => T + 705, fetch: github() },
+      env({ DATA_API: { fetch: async () => Response.json(null) } }),
+    );
+    assert.equal(noAccountId.status, 503);
   });
 
   test("an external token is resolved only while its registration is live", async () => {
