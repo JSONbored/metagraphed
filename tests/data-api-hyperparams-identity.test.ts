@@ -715,7 +715,10 @@ test("the hyperparameter routes answer from the state schema once observed", asy
   assert.equal(absent.hyperparameters, null);
 
   const full = (await (
-    await call(req("/api/v1/subnets/8/hyperparameters/history?limit=2&offset=3"), stateEnv)
+    await call(
+      req("/api/v1/subnets/8/hyperparameters/history?limit=2&offset=3"),
+      stateEnv,
+    )
   ).json()) as Row;
   assert.deepEqual(
     (full.entries as Row[]).map((entry) => entry.block_number),

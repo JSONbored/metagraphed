@@ -219,13 +219,7 @@ export function createPgSubnetStateStore(
         "ROW(r.subnet_name, r.github_repo, r.subnet_url, r.discord, r.description, r.logo_url) " +
         "AND (?::bigint IS NULL OR r.valid_from < ?::bigint) " +
         "ORDER BY r.valid_from DESC, r.netuid LIMIT ? OFFSET ?",
-      [
-        ...(netuid === null ? [] : [netuid]),
-        before,
-        before,
-        limit,
-        offset,
-      ],
+      [...(netuid === null ? [] : [netuid]), before, before, limit, offset],
     );
     const at = await times(rows.map((row) => Number(row.block)));
     return Promise.all(
@@ -379,7 +373,9 @@ export function createPgSubnetStateStore(
         [netuid],
       );
       return {
-        owner: row ? { hotkey: ss58(row.hotkey), coldkey: ss58(row.coldkey) } : null,
+        owner: row
+          ? { hotkey: ss58(row.hotkey), coldkey: ss58(row.coldkey) }
+          : null,
       };
     },
 
@@ -482,7 +478,9 @@ export function withStateOwnerColdkey(
     ...store,
     async ownerColdkey(netuid) {
       const held = await subnets.owner(netuid);
-      return held === null ? store.ownerColdkey(netuid) : (held.owner?.coldkey ?? null);
+      return held === null
+        ? store.ownerColdkey(netuid)
+        : (held.owner?.coldkey ?? null);
     },
   };
 }

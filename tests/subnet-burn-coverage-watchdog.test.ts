@@ -198,12 +198,28 @@ describe("the lane record", () => {
     const out = await runSubnetBurnCoverageWatchdog(
       {
         ...f.env,
-        SUBNET_STATE_STORE: subnetStateStub({ allHyperparams: async () => live }),
+        SUBNET_STATE_STORE: subnetStateStub({
+          allHyperparams: async () => live,
+        }),
       } as unknown as Env,
       { now: () => NOW, recordVerdict: f.record as never },
     );
     assert.equal(out?.expected_netuids, 130);
     assert.equal(out?.reason, null, "129 of 130 clears the floor");
+  });
+
+  test("before the state schema's first pass the app table's count stands, even when it holds none", async () => {
+    const f = fakeEnv({ latest: NOW - 60_000, covered: 0 });
+    const out = await runSubnetBurnCoverageWatchdog(
+      {
+        ...f.env,
+        SUBNET_STATE_STORE: subnetStateStub({
+          allHyperparams: async () => null,
+        }),
+      } as unknown as Env,
+      { now: () => NOW, recordVerdict: f.record as never },
+    );
+    assert.equal(out?.expected_netuids, 0);
   });
 
   test("an unreadable state schema is not a verdict either", async () => {

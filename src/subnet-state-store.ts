@@ -28,7 +28,10 @@ export interface SubnetStateStore {
   /** One subnet's hyperparameter history: one row per block a served value
    * changed at, with every value held there, `observed_at` (the block's
    * time) and `hyperparams_hash`, as subnet_hyperparams_history rows. */
-  hyperparamsHistory(netuid: number, page: SubnetStatePage): Promise<Row[] | null>;
+  hyperparamsHistory(
+    netuid: number,
+    page: SubnetStatePage,
+  ): Promise<Row[] | null>;
   /** One API field's value from each block it changed at, oldest first:
    * `{observed_at, value}`. */
   hyperparamChanges(netuid: number, field: string): Promise<Row[] | null>;
@@ -74,7 +77,9 @@ const METHODS = [
 
 /** The bound store, or null where none is bound. A key present with the
  * wrong shape is a configuration error worth throwing on. */
-export function selectedSubnetStateStore(env: unknown): SubnetStateStore | null {
+export function selectedSubnetStateStore(
+  env: unknown,
+): SubnetStateStore | null {
   if (!env || typeof env !== "object" || !("SUBNET_STATE_STORE" in env))
     return null;
   const store = (env as Record<string, unknown>).SUBNET_STATE_STORE;
