@@ -90,13 +90,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // verified on #13145). The postgres tree was previously unguarded, which is
   // exactly how the #12765/#12908-class prefix collision and this gap went
   // unflagged there.
-  // 0079 is reserved for the chain core's weight-set keys, open beside
-  // 0080-0083; a file that fills a declared hole is legal, and the entry goes
-  // once that file is on main.
   const KNOWN_GAPS: Record<string, ReadonlySet<number>> = {
     neon: new Set(),
     d1: new Set(),
-    postgres: new Set([23, 79]),
+    postgres: new Set([23]),
   };
   for (const store of ["neon", "d1", "postgres"]) {
     const migrationsRoot = path.join(repoRoot, "migrations", store);
