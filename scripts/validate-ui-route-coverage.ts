@@ -138,6 +138,15 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // Remove the entries when a real consumer lands, which the stale-entry
   // check enforces.
   "/api/v1/chain/baskets",
+  // The runtime-API reads (src/runtime-api-reads.ts) are calculators and
+  // per-key lookups for a caller that supplies the arguments: a swap quote,
+  // a stake fee, one coldkey's basket positions and one validator's live
+  // basket. No explorer page consumes them yet; remove each entry when one
+  // does, which the stale-entry check enforces.
+  "/api/v1/subnets/{netuid}/swap-quote",
+  "/api/v1/chain/stake-fee",
+  "/api/v1/accounts/{ss58}/baskets",
+  "/api/v1/validators/{hotkey}/basket/live",
   "/api/v1/validators/{hotkey}/basket",
   // #13165 publishes the LimitOrders order book; its table is empty until
   // the engine's order-book capture lands, so no UI consumes it yet. Remove

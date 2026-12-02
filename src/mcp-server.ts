@@ -1516,6 +1516,26 @@ import {
   GetSubnetWeightDelegatesOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-weight-delegates.ts";
 import {
+  GetAccountBasketsInputSchema,
+  GetAccountBasketsOutputSchema,
+  GetStakeFeeInputSchema,
+  GetStakeFeeOutputSchema,
+  GetSwapQuoteInputSchema,
+  GetSwapQuoteOutputSchema,
+  GetValidatorBasketLiveInputSchema,
+  GetValidatorBasketLiveOutputSchema,
+} from "../schemas-src/mcp-tools/runtime-api-reads.ts";
+import {
+  loadAccountBaskets,
+  loadStakeFee,
+  loadSwapQuote,
+  loadValidatorBasketLive,
+  RuntimeApiArgumentError,
+  runtimeApiAccount,
+  stakeFeeRequest,
+  swapQuoteRequest,
+} from "./runtime-api-reads.ts";
+import {
   GetSubnetCommitmentsInputSchema,
   GetSubnetCommitmentsOutputSchema,
   GetSubnetHotkeyCommitmentInputSchema,
@@ -2652,6 +2672,11 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   get_account_children: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_parents: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_root_claim: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  // Live state_call against the deployment's chain endpoint on a cache miss.
+  get_swap_quote: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_stake_fee: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_account_baskets: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_validator_basket_live: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_snapshot: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_evm_address_mapping: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_network_parameters: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
@@ -6462,6 +6487,18 @@ async function subnetSurfaceCall(
   };
 }
 
+/** A runtime-API argument parse; its refusal is the tool's invalid-params
+ * error, as REST's 400. */
+function runtimeApiToolArguments<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof RuntimeApiArgumentError)
+      throw toolError("invalid_params", error.message);
+    throw error;
+  }
+}
+
 const MCP_TOOLS_BASE: McpToolDefinition[] = [
   {
     // The only tool here that answers nothing and exists to be told something.
@@ -9991,6 +10028,85 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       return buildSubnetWeightDelegates(
         await loadSubnetWeightDelegates(ctx.env, netuid),
         netuid,
+      );
+    },
+  },
+  {
+    name: "get_swap_quote",
+    title: "Simulate a swap on a subnet's pool",
+    description:
+      "Simulate staking `amount` rao of TAO into one subnet's pool " +
+      "(direction tao_for_alpha) or unstaking `amount` raw alpha " +
+      "(alpha_for_tao) at the finalized head, from the runtime itself " +
+      "(SwapRuntimeApi.sim_swap_*, with current_alpha_price): the TAO and " +
+      "alpha amounts, the fee on each side and the slippage against spot, " +
+      "as decimal strings. Simulated, never submitted. block_number null is " +
+      "a failed read. Mirrors GET /api/v1/subnets/{netuid}/swap-quote.",
+    inputSchema: inputJsonSchema(GetSwapQuoteInputSchema),
+    async handler(args: z.infer<typeof GetSwapQuoteInputSchema>, ctx: McpCtx) {
+      const netuid = requireNetuid(args);
+      const { direction, amount } = runtimeApiToolArguments(() =>
+        swapQuoteRequest(args),
+      );
+      return loadSwapQuote(ctx.env, netuid, direction, amount);
+    },
+  },
+  {
+    name: "get_stake_fee",
+    title: "Get the runtime's fee for a stake move",
+    description:
+      "The fee in rao the runtime would charge one stake move at the " +
+      "finalized head (StakeInfoRuntimeApi.get_stake_fee): give " +
+      "origin_hotkey+origin_netuid for the position the stake leaves (omit " +
+      "for new stake from free TAO) and destination_hotkey+" +
+      "destination_netuid for where it goes (omit for an unstake). " +
+      "destination_coldkey defaults to origin_coldkey. block_number null is " +
+      "a failed read. Mirrors GET /api/v1/chain/stake-fee.",
+    inputSchema: inputJsonSchema(GetStakeFeeInputSchema),
+    async handler(args: z.infer<typeof GetStakeFeeInputSchema>, ctx: McpCtx) {
+      return loadStakeFee(
+        ctx.env,
+        runtimeApiToolArguments(() => stakeFeeRequest(args)),
+      );
+    },
+  },
+  {
+    name: "get_account_baskets",
+    title: "Get a coldkey's basket positions, live",
+    description:
+      "One coldkey's Root basket and beta positions at the finalized head, " +
+      "live from BetaBasketRuntimeApi: its basket portfolio, beta portfolio, " +
+      "what claiming each basket would do now, and what the baskets owe it, " +
+      "as decimal strings. block_number null is a failed read. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/baskets.",
+    inputSchema: inputJsonSchema(GetAccountBasketsInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountBasketsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return loadAccountBaskets(
+        ctx.env,
+        runtimeApiToolArguments(() => runtimeApiAccount(args.ss58, "ss58")),
+      );
+    },
+  },
+  {
+    name: "get_validator_basket_live",
+    title: "Get a validator's basket, live",
+    description:
+      "One validator's Root basket at the finalized head, live from " +
+      "BetaBasketRuntimeApi: the fund's NAV, shares and holdings, its " +
+      "trading status and its beta pricing (null with the block set is the " +
+      "runtime's None). block_number null is a failed read. Mirrors GET " +
+      "/api/v1/validators/{hotkey}/basket/live.",
+    inputSchema: inputJsonSchema(GetValidatorBasketLiveInputSchema),
+    async handler(
+      args: z.infer<typeof GetValidatorBasketLiveInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return loadValidatorBasketLive(
+        ctx.env,
+        runtimeApiToolArguments(() => runtimeApiAccount(args.hotkey, "hotkey")),
       );
     },
   },
@@ -16497,6 +16613,11 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_chain_emission_splits: () =>
     outputJsonSchema(GetChainEmissionSplitsOutputSchema),
   get_subnet_pool: () => outputJsonSchema(GetSubnetPoolOutputSchema),
+  get_swap_quote: () => outputJsonSchema(GetSwapQuoteOutputSchema),
+  get_stake_fee: () => outputJsonSchema(GetStakeFeeOutputSchema),
+  get_account_baskets: () => outputJsonSchema(GetAccountBasketsOutputSchema),
+  get_validator_basket_live: () =>
+    outputJsonSchema(GetValidatorBasketLiveOutputSchema),
   get_chain_economics: () => outputJsonSchema(GetChainEconomicsOutputSchema),
   get_subnet_weight_delegates: () =>
     outputJsonSchema(GetSubnetWeightDelegatesOutputSchema),

@@ -65,6 +65,16 @@ import {
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
 import {
+  loadAccountBaskets,
+  loadStakeFee,
+  loadSwapQuote,
+  loadValidatorBasketLive,
+  RuntimeApiArgumentError,
+  runtimeApiAccount,
+  stakeFeeRequest,
+  swapQuoteRequest,
+} from "./runtime-api-reads.ts";
+import {
   buildChainEconomics,
   buildSubnetPool,
   buildSubnetWeightDelegates,
@@ -2363,6 +2373,19 @@ function gapAwareBlockDetail<T>(
   return empty();
 }
 
+/** A runtime-API argument parse, its refusal as BAD_USER_INPUT. */
+function runtimeApiArguments<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof RuntimeApiArgumentError)
+      throw new GraphQLError(error.message, {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    throw error;
+  }
+}
+
 const rootValue = {
   subnets(args: QuerySubnetsArgs, context: GqlContext) {
     // #8423: full parity with the list_subnets MCP tool over the same static
@@ -3840,6 +3863,44 @@ const rootValue = {
 
   async chain_economics(_args: unknown, context: GqlContext) {
     return buildChainEconomics(await loadChainEconomics(context.env));
+  },
+
+  // The runtime's own answers at the finalized head: the same loaders, cache
+  // and decline (block_number null) as REST and MCP. An argument the runtime
+  // cannot be asked about is BAD_USER_INPUT, as REST's 400.
+  async swap_quote(
+    args: { netuid: number; direction: string; amount: string },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(args.netuid);
+    const { direction, amount } = runtimeApiArguments(() =>
+      swapQuoteRequest(args),
+    );
+    return loadSwapQuote(context.env, args.netuid, direction, amount);
+  },
+
+  async stake_fee(args: Record<string, unknown>, context: GqlContext) {
+    return loadStakeFee(
+      context.env,
+      runtimeApiArguments(() => stakeFeeRequest(args)),
+    );
+  },
+
+  async account_baskets({ ss58 }: { ss58: string }, context: GqlContext) {
+    return loadAccountBaskets(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(ss58, "ss58")),
+    );
+  },
+
+  async validator_basket_live(
+    { hotkey }: { hotkey: string },
+    context: GqlContext,
+  ) {
+    return loadValidatorBasketLive(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(hotkey, "hotkey")),
+    );
   },
 
   async subnet_weight_delegates(

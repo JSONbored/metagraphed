@@ -180,6 +180,11 @@ export const FIELD_COMPLEXITY = {
   chain_economics: RELATIONSHIP_FIELD_COMPLEXITY,
   // One subnet's current state.mech_weight_delegates rows.
   subnet_weight_delegates: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One bounded live chain read each: three requests, cached about a block.
+  swap_quote: RELATIONSHIP_FIELD_COMPLEXITY,
+  stake_fee: RELATIONSHIP_FIELD_COMPLEXITY,
+  account_baskets: RELATIONSHIP_FIELD_COMPLEXITY,
+  validator_basket_live: RELATIONSHIP_FIELD_COMPLEXITY,
   // Two bounded reads of state.gamma_spent (store-capped).
   gamma_spends: RELATIONSHIP_FIELD_COMPLEXITY,
   // Bounded reads of one account's state.gamma_deposits and gamma_spent rows.
