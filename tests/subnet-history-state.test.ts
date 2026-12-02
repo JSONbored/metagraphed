@@ -1,0 +1,496 @@
+// A subnet's registration cost, its registrations and the deregistration
+// ranking's daily inputs from the state schema (src/db/subnet-history-state.ts)
+// on a real engine (PGlite) holding the chain core and the state migrations,
+// filled through the state-sync writer the producer posts to; and the loaders
+// behind /subnets/{netuid}/burn-history, /subnets/{netuid}/lifecycle,
+// /chain/subnet-lifecycle and /subnets/{netuid}/deregistration-history asking
+// the subnet state seam before the app tables.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+import { StateSyncSchema } from "../schemas-src/state-sync.ts";
+import { createPgStateSyncStore } from "../src/db/state-sync.ts";
+import { createPgSubnetStateStore } from "../src/db/subnet-state.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { loadSubnetBurnHistory } from "../src/subnet-burn-history.ts";
+import { readLatestSubnetBurns } from "../src/subnet-burn-read.ts";
+import { loadDeregistrationHistory } from "../src/subnet-deregistration-history.ts";
+import {
+  loadChainSubnetLifecycle,
+  loadSubnetLifecycle,
+} from "../src/subnet-lifecycle-read.ts";
+import type { SubnetStateStore } from "../src/subnet-state-store.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
+
+const T0 = Date.UTC(2026, 11, 1, 0, 0, 0);
+/** Twelve seconds a block from T0: block 7200 opens the next UTC day. */
+const at = (block: number) => T0 + block * 12_000;
+const hash = (block: number) => `0x${block.toString(16).padStart(64, "0")}`;
+const key = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+const whole = { from: null, to: null };
+
+let db: PGlite;
+let store: SubnetStateStore;
+const run =
+  (runner: PGlite | { query: PGlite["query"] }) =>
+  async <T>(text: string, values: unknown[] = []) =>
+    (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
+
+/** A header in the chain core, so a block has a time. */
+const header = (block: number) =>
+  db.query(
+    "INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, " +
+      "produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at) " +
+      "VALUES ('finney', $1, decode($2, 'hex'), 497, to_timestamp($3::double precision / 1000), " +
+      "0, 0, 0, 0, now()) ON CONFLICT DO NOTHING",
+    [block, hash(block).slice(2), at(block)],
+  );
+
+async function write(body: Record<string, unknown>) {
+  const block = body.block_number as number;
+  await header(block);
+  await createPgStateSyncStore(
+    {
+      read: { query: run(db) },
+      transaction: (callback) =>
+        db.transaction((tx) =>
+          callback({ query: run(tx as unknown as PGlite) }),
+        ),
+    },
+    { query: run(db) },
+  ).write(
+    StateSyncSchema.parse({
+      block_hash: hash(block),
+      block_time: at(block),
+      chunk: { index: 0, count: 1 },
+      ...(body.family === "chain-params" ? {} : { range: whole }),
+      ...body,
+    }),
+  );
+}
+
+/** One subnet's metagraph with one UID: its burn (rao) and moving price. */
+const subnet = (
+  netuid: number,
+  epoch: number,
+  burn: string,
+  price = "0.5",
+) => ({
+  netuid,
+  epoch_block: epoch,
+  burn,
+  moving_price: price,
+  hotkeys: [key(100 + netuid)],
+  coldkeys: [key(200 + netuid)],
+  registered_at_block: [1],
+  active: [true],
+  validator_permit: [true],
+  consensus: [0],
+  incentive: [0],
+  dividends: [0],
+  validator_trust: [0],
+  emission: ["0"],
+  alpha_stake: ["0"],
+  tao_stake: ["0"],
+  total_stake: ["0"],
+  last_update: [1],
+  axons: [],
+});
+const metagraph = (block: number, subnets: unknown[]) =>
+  write({ family: "metagraph", block_number: block, subnets });
+
+const registration = (netuid: number, registered: number) => ({
+  netuid,
+  registered_at_block: registered,
+  owner_hotkey: key(10 + netuid),
+  owner_coldkey: key(20 + netuid),
+  token_name: "alpha",
+  token_symbol: "α",
+});
+const subnets = (block: number, rows: unknown[]) =>
+  write({ family: "subnets", block_number: block, rows });
+
+const migration = (name: string) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  );
+
+beforeEach(async () => {
+  db = new PGlite();
+  for (const name of [
+    "0057_chain_core.sql",
+    "0060_subnet_emission_state.sql",
+    "0061_subnet_commitments.sql",
+    "0070_state_subnets_and_stake.sql",
+    "0073_state_chain_census.sql",
+  ])
+    await db.exec(migration(name));
+  await db.exec("SET search_path TO state, chain");
+  store = createPgSubnetStateStore({ query: run(db) }, { query: run(db) });
+});
+
+describe("before the producer has observed a family", () => {
+  test("each read declines, so the caller keeps the app table's answer", async () => {
+    assert.equal(await store.burnHistory(1, 0, 10), null);
+    assert.equal(await store.latestBurns(), null);
+    assert.equal(await store.lifecycle(null, { limit: 5, offset: 0 }), null);
+    assert.equal(await store.deregistrationDays("2026-12-01"), null);
+    // The deregistration inputs rest on four families, not the metagraph alone.
+    await metagraph(100, [subnet(1, 90, "1")]);
+    await subnets(100, [registration(1, 50)]);
+    assert.equal(await store.deregistrationDays("2026-12-01"), null);
+    assert.notEqual(await store.burnHistory(1, 0, 10), null);
+  });
+});
+
+describe("the registration cost", () => {
+  test("is one point per epoch and the newest pass, newest first", async () => {
+    await metagraph(100, [subnet(1, 90, "2000000000"), subnet(2, 90, "0")]);
+    await metagraph(200, [subnet(1, 190, "3000000000"), subnet(2, 190, "0")]);
+    // Between epochs the burn moves: the newest pass holds it.
+    await metagraph(250, [subnet(1, 190, "3500000000"), subnet(2, 190, "0")]);
+
+    assert.deepEqual(await store.burnHistory(1, 0, 10), [
+      { observed_at: at(250), burn_tao: 3.5 },
+      { observed_at: at(200), burn_tao: 3 },
+      { observed_at: at(100), burn_tao: 2 },
+    ]);
+    assert.deepEqual(await store.burnHistory(1, 0, 1), [
+      { observed_at: at(250), burn_tao: 3.5 },
+    ]);
+    assert.deepEqual(await store.burnHistory(1, at(150), 10), [
+      { observed_at: at(250), burn_tao: 3.5 },
+      { observed_at: at(200), burn_tao: 3 },
+    ]);
+    // A true zero is a price, and the newest pass that matches the newest
+    // epoch is one point, not two.
+    assert.deepEqual(await store.burnHistory(2, 0, 10), [
+      { observed_at: at(200), burn_tao: 0 },
+      { observed_at: at(100), burn_tao: 0 },
+    ]);
+    assert.deepEqual(await store.burnHistory(9, 0, 10), []);
+    assert.deepEqual(await store.latestBurns(), [
+      { netuid: 1, burn_tao: 3.5 },
+      { netuid: 2, burn_tao: 0 },
+    ]);
+  });
+});
+
+describe("registrations", () => {
+  /** Netuid 1 registered at 50 and is gone at 400; netuid 2, registered at
+   * 60 (a block the chain core holds no header for), is pruned by the
+   * registration at 280 that reuses its netuid. */
+  const seed = async () => {
+    await header(50);
+    await header(280);
+    await subnets(100, [registration(1, 50), registration(2, 60)]);
+    await subnets(300, [
+      { ...registration(1, 50), token_symbol: "β" },
+      registration(2, 280),
+    ]);
+    await subnets(400, [registration(2, 280)]);
+  };
+
+  test("are each registration and its end, newest first", async () => {
+    await seed();
+    const event = (
+      netuid: number,
+      name: string,
+      block: number,
+      time = at(block),
+      predates = false,
+    ) => ({
+      netuid,
+      event: name,
+      block_number: block,
+      observed_at: time,
+      predates_capture: predates,
+    });
+    assert.deepEqual(await store.lifecycle(null, { limit: 10, offset: 0 }), [
+      event(1, "deregistered", 400),
+      // At one block the registration follows the deregistration it pruned.
+      event(2, "registered", 280),
+      event(2, "deregistered", 280),
+      // No header for its block: dated by the first pass that held it.
+      event(2, "registered", 60, at(100), true),
+      event(1, "registered", 50),
+    ]);
+    assert.deepEqual(await store.lifecycle(1, { limit: 10, offset: 0 }), [
+      event(1, "deregistered", 400),
+      event(1, "registered", 50),
+    ]);
+    assert.deepEqual(await store.lifecycle(1, { limit: 1, offset: 1 }), [
+      event(1, "registered", 50),
+    ]);
+    assert.deepEqual(
+      await store.lifecycle(null, { limit: 10, offset: 0, sinceMs: at(200) }),
+      [
+        event(1, "deregistered", 400),
+        event(2, "registered", 280),
+        event(2, "deregistered", 280),
+      ],
+    );
+    assert.deepEqual(await store.lifecycle(7, { limit: 10, offset: 0 }), []);
+  });
+
+  test("at one block are in netuid order, and an undated one takes the pass's time", async () => {
+    await header(40);
+    await subnets(100, [registration(3, 40), registration(4, 40)]);
+    // The first pass's header is gone too: the observation dates it.
+    await subnets(150, [
+      registration(3, 40),
+      registration(4, 40),
+      registration(5, 30),
+    ]);
+    await db.query("DELETE FROM chain.blocks WHERE block_number = 150");
+    assert.deepEqual(
+      (await store.lifecycle(null, { limit: 10, offset: 0, sinceMs: 0 }))!.map(
+        (event) => [event.netuid, event.observed_at, event.predates_capture],
+      ),
+      [
+        [5, at(150), true],
+        [3, at(40), false],
+        [4, at(40), false],
+      ],
+    );
+  });
+
+  test("are what the lifecycle loaders publish", async () => {
+    await seed();
+    const env = { SUBNET_STATE_STORE: store };
+    const entries = await loadSubnetLifecycle(env, 1, {
+      limit: 10,
+      offset: 0,
+    });
+    assert.deepEqual(entries, [
+      {
+        netuid: 1,
+        event: "deregistered",
+        block_number: 400,
+        observed_at: new Date(at(400)).toISOString(),
+        predates_capture: false,
+      },
+      {
+        netuid: 1,
+        event: "registered",
+        block_number: 50,
+        observed_at: new Date(at(50)).toISOString(),
+        predates_capture: false,
+      },
+    ]);
+    const chain = await loadChainSubnetLifecycle(env, {
+      limit: 2,
+      offset: 0,
+      sinceMs: null,
+    });
+    assert.deepEqual(
+      chain!.map((entry) => [entry.netuid, entry.event]),
+      [
+        [1, "deregistered"],
+        [2, "registered"],
+      ],
+    );
+  });
+});
+
+describe("the deregistration inputs", () => {
+  const params = (block: number, immunity: string) =>
+    write({
+      family: "chain-params",
+      block_number: block,
+      rows: [{ name: "network_immunity_period", kind: "u64", value: immunity }],
+    });
+  const mechanisms = (block: number, epoch: number) =>
+    write({
+      family: "subnet-values",
+      block_number: block,
+      subnets: [
+        { netuid: 1, epoch_block: epoch, values: { subnet_mechanism: "1" } },
+        { netuid: 2, epoch_block: epoch, values: { subnet_mechanism: "0" } },
+      ],
+    });
+
+  test("are each subnet's last epoch of a day, pinned to the day's newest", async () => {
+    await subnets(100, [registration(1, 50), registration(2, 60)]);
+    await metagraph(100, [subnet(1, 90, "1", "0.25"), subnet(2, 90, "1")]);
+    await metagraph(200, [
+      subnet(1, 190, "1", "0.75"),
+      subnet(2, 190, "1", "1.5"),
+    ]);
+    // The census began after the day's last epoch: its first record answers.
+    await mechanisms(250, 240);
+    await params(250, "1000");
+    // Netuid 2 is gone before the next day's epoch.
+    await subnets(7210, [registration(1, 50)]);
+    await metagraph(7300, [subnet(1, 7290, "1", "2"), subnet(2, 7290, "1")]);
+    await params(7400, "2000");
+
+    const day = (
+      date: string,
+      netuid: number,
+      price: number,
+      registered: number,
+      mechanism: number,
+      pinned: number,
+    ) => ({
+      snapshot_date: date,
+      netuid,
+      moving_price: price,
+      registered_at_block: registered,
+      subnet_mechanism: mechanism,
+      network_immunity_period: 1000,
+      pinned_block: pinned,
+      captured_at: at(pinned),
+    });
+    assert.deepEqual(await store.deregistrationDays("2026-12-01"), [
+      day("2026-12-01", 1, 0.75, 50, 1, 200),
+      day("2026-12-01", 2, 1.5, 60, 0, 200),
+      day("2026-12-02", 1, 2, 50, 1, 7300),
+    ]);
+    assert.deepEqual(await store.deregistrationDays("2026-12-02"), [
+      day("2026-12-02", 1, 2, 50, 1, 7300),
+    ]);
+
+    // The history route replays them.
+    const rows = await loadDeregistrationHistory(
+      null,
+      { window: "7d", nowMs: at(7400) },
+      { SUBNET_STATE_STORE: store },
+    );
+    assert.equal(rows!.length, 3);
+  });
+});
+
+describe("the loaders", () => {
+  const refusing = {
+    query: async () => {
+      throw new Error("the app table was read");
+    },
+  };
+
+  test("answer from the state once it holds the family", async () => {
+    const env = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        burnHistory: async (netuid, sinceMs, limit) => [
+          { observed_at: sinceMs, burn_tao: netuid + limit },
+        ],
+        latestBurns: async () => [{ netuid: 3, burn_tao: 0.5 }],
+        deregistrationDays: async (since) => [{ snapshot_date: since }],
+      }),
+    };
+    assert.deepEqual(
+      await loadSubnetBurnHistory(
+        refusing,
+        4,
+        { windowDays: 1, now: () => 86_400_000 },
+        env,
+      ),
+      [{ observed_at: 0, burn_tao: 2004 }],
+    );
+    assert.deepEqual(await readLatestSubnetBurns(refusing, env), [
+      { netuid: 3, burn_tao: 0.5 },
+    ]);
+    assert.deepEqual(await readLatestSubnetBurns(undefined, env), [
+      { netuid: 3, burn_tao: 0.5 },
+    ]);
+    assert.deepEqual(await readLatestSubnetBurns(undefined, {}), []);
+    assert.deepEqual(
+      await loadDeregistrationHistory(
+        refusing,
+        { window: "7d", nowMs: Date.UTC(2026, 11, 8) },
+        env,
+      ),
+      [{ snapshot_date: "2026-12-01" }],
+    );
+  });
+
+  test("read the app table until then", async () => {
+    const env = { SUBNET_STATE_STORE: subnetStateStub() };
+    const asked: string[] = [];
+    const table = {
+      query: async <T>(text: string) => {
+        asked.push(text);
+        return [{ from: "app" }] as T[];
+      },
+    };
+    assert.deepEqual(
+      await loadSubnetBurnHistory(table, 1, { windowDays: 1 }, env),
+      [{ from: "app" }],
+    );
+    assert.deepEqual(await readLatestSubnetBurns(table, env), [
+      { from: "app" },
+    ]);
+    assert.deepEqual(await readLatestSubnetBurns(null, env), []);
+    assert.deepEqual(
+      await loadDeregistrationHistory(table, { window: "7d" }, env),
+      [{ from: "app" }],
+    );
+    assert.equal(asked.length, 3);
+    // An unbound state store is the same as one that declines.
+    assert.deepEqual(
+      await loadSubnetBurnHistory(table, 1, { windowDays: 1 }, {}),
+      [{ from: "app" }],
+    );
+  });
+
+  test("decline when the state read fails, rather than read the table", async () => {
+    const failing = async () => {
+      throw new Error("state unavailable");
+    };
+    const env = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        burnHistory: failing,
+        lifecycle: failing,
+        deregistrationDays: failing,
+      }),
+    };
+    assert.equal(
+      await loadSubnetBurnHistory(refusing, 1, { windowDays: 1 }, env),
+      null,
+    );
+    assert.equal(
+      await loadDeregistrationHistory(refusing, { window: "7d" }, env),
+      null,
+    );
+    assert.equal(
+      await loadSubnetLifecycle(env, 1, { limit: 1, offset: 0 }),
+      null,
+    );
+    assert.equal(
+      await loadChainSubnetLifecycle(env, { limit: 1, offset: 0 }),
+      null,
+    );
+  });
+
+  test("an injected store answers for the lifecycle, as before", async () => {
+    const env = {
+      SUBNET_STATE_STORE: subnetStateStub({
+        lifecycle: async () => {
+          throw new Error("the state was read");
+        },
+      }),
+    };
+    const injected = {
+      query: async <T>() =>
+        [
+          {
+            netuid: 5,
+            event: "registered",
+            block_number: 9,
+            observed_at: at(9),
+            predates_capture: false,
+          },
+        ] as T[],
+      first: async () => null,
+    };
+    const rows = await loadSubnetLifecycle(
+      env,
+      5,
+      { limit: 1, offset: 0 },
+      injected as never,
+    );
+    assert.equal(rows![0]!.block_number, 9);
+  });
+});
