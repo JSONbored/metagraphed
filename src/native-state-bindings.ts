@@ -33,6 +33,7 @@ import { createPgGammaLedgerStore } from "./pg-gamma-ledger.ts";
 import { createTypedEconomicsStores } from "./typed-economics-stores.ts";
 import { createPgCommitmentsStore } from "./pg-commitments.ts";
 import { createPgStateSyncStore } from "./db/state-sync.ts";
+import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import {
   createStateStakeReads,
   withStateNominatorCounts,
@@ -204,7 +205,11 @@ export function createNativeStateBindings(
       createPgAccountLocksStore(app),
     ),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore(app),
-    CHILD_KEYS_STORE: createPgChildKeysStore(app),
+    CHILD_KEYS_STORE: createStateChildKeysStore(
+      state.read,
+      chain.read,
+      createPgChildKeysStore(app),
+    ),
     ACCOUNT_PROXIES_STORE: createPgAccountProxiesStore(app),
     ACCOUNT_MULTISIGS_STORE: createPgAccountMultisigsStore(app),
     SUBNET_GAMMA_STORE: economics.gamma,
