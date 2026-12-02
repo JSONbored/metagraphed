@@ -315,13 +315,13 @@ test("PostgreSQL packet confirms only exact replies across 50 attempts without r
     query: async (sql: string, values?: unknown[]) => {
       attempts++;
       if (attempts > 26) throw new Error("rejected before commit");
-      const rows = await native.query(sql, values);
+      const rows = await native.query!(sql, values);
       if (attempts === 26) throw new Error("lost committed reply");
       return rows;
     },
     run: async (sql: string, values?: unknown[]) => {
       cleanups++;
-      return native.run(sql, values);
+      return native.run!(sql, values);
     },
   };
   for (let i = 0; i < 50; i++)
