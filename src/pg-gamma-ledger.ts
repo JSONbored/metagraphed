@@ -32,10 +32,10 @@ const SPEND_COLUMNS =
   "netuid, encode(service, 'hex') AS service, encode(hotkey, 'hex') AS hotkey, " +
   "amount::text AS amount, valid_from::text AS since_block";
 
+/** A key the table holds as 32 bytes (its CHECK), read back as hex. */
 function ss58(hex: unknown): string | null {
-  if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) return null;
   return encodeAccountId32(
-    Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16)),
+    Uint8Array.from(String(hex).match(/../g)!, (b) => parseInt(b, 16)),
   );
 }
 

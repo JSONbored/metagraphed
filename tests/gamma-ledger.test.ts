@@ -236,6 +236,7 @@ describe("the gamma ledger builders", () => {
         { ...spend, netuid: 70_000 },
         { ...spend, amount: "-1" },
         { ...spend, since_block: null },
+        { ...spend, since_block: "-5" },
         { ...spend, service: null },
         { ...spend, hotkey: 5 },
       ],
@@ -247,6 +248,11 @@ describe("the gamma ledger builders", () => {
     assert.equal(built.spend_count, 6);
     assert.equal(built.total_amount, null);
     assert.deepEqual(built.spends, [{ ...spend, since_block: 102 }]);
+    assert.equal(
+      buildGammaSpends({ observation, rows: [], count: 0, total: "0" })
+        .total_amount,
+      "0",
+    );
   });
 
   test("an account sums what it owns, spent and received; an unobserved map stays null", () => {
