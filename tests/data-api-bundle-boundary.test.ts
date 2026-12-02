@@ -541,16 +541,23 @@ describe("data-api's bundle boundary", () => {
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
     // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
     // main (measured 5,340,780 there, 5,345,080 here). Same margin.
+    // The runtime's own answers at the finalized head (the swap quote, the
+    // stake fee, an account's baskets and a validator's live basket): four
+    // routes' registry entries in src/contracts.ts, workers/config.ts,
+    // src/artifact-storage.ts and their query schemas in
+    // schemas-src/route-queries.ts, which holds the swap directions itself so
+    // the route's artifact schemas stay out: +9,823 source bytes, no new
+    // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
     // /validators' memberships read once per freshness window: the memo's
     // stale-while-revalidate window in src/coalesced-read-memo.ts, the shared
     // read in workers/data-api.ts and the declared window's constant in
-    // src/contract-constants.ts, about +5,000 source bytes and no new module
-    // (measured 5,350,177 here). Same margin.
+    // src/contract-constants.ts, about +5,100 source bytes over main and no
+    // new module. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_353_180,
+      firstParty < 5_363_950,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -192,7 +192,7 @@ export const FIELD_COMPLEXITY = {
   subnet_alpha_assets: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded read of app.limit_orders (store-capped).
   subnet_limit_orders: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13163: one bounded read of a handful of app.stake_locks rows.
+  // #13163: one bounded read of a handful of state.stake_locks rows.
   account_locks: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13166: one bounded (store-capped) read of app.coldkey_swap_announcements
   // plus the single-row policy capture.
@@ -286,6 +286,12 @@ export const FIELD_COMPLEXITY = {
   randomness_status: LIVE_RPC_FIELD_COMPLEXITY,
   evm_address: LIVE_RPC_FIELD_COMPLEXITY,
   evm_address_mapping: LIVE_RPC_FIELD_COMPLEXITY,
+  // A live runtime-API read each: three chain requests per cache miss, so the
+  // live-RPC weight like every other field that reaches the chain.
+  swap_quote: LIVE_RPC_FIELD_COMPLEXITY,
+  stake_fee: LIVE_RPC_FIELD_COMPLEXITY,
+  account_baskets: LIVE_RPC_FIELD_COMPLEXITY,
+  validator_basket_live: LIVE_RPC_FIELD_COMPLEXITY,
 };
 
 function fieldComplexity(fieldName: string) {

@@ -1,7 +1,5 @@
 // The account-plane PostgreSQL schema (#13166) against the real engine:
-// migration 0054's child-key detail tables read through
-// createPgChildKeysStore, and migration 0055's app.proxies / app.multisigs
-// read through createPgAccountProxiesStore / createPgAccountMultisigsStore,
+// migration 0055's app.proxies / app.multisigs read through createPgAccountProxiesStore / createPgAccountMultisigsStore,
 // proving the column spellings, the CHECK constraints, the GIN membership
 // probe and the bigint-to-text crossings the unit tests fake.
 import assert from "node:assert/strict";
@@ -10,7 +8,6 @@ import { after, before, describe, it } from "node:test";
 import { Client, Pool } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
-import { createPgChildKeysStore } from "../src/pg-child-keys.ts";
 import { createPgAccountProxiesStore } from "../src/pg-proxies.ts";
 import { createPgAccountMultisigsStore } from "../src/pg-multisigs.ts";
 
@@ -59,26 +56,7 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
       "requires disposable fixture",
     );
     await control.query("CREATE SCHEMA app");
-    await control.query(migration("0054_child_keys.sql"));
     await control.query(migration("0055_proxies_multisigs.sql"));
-    await control.query(
-      "INSERT INTO app.childkey_takes(hotkey, netuid, take, captured_at) VALUES " +
-        `('${CHILD}', 7, 11796, 1763000000000), ('${CHILD}', 3, 0, 1763000000000)`,
-    );
-    await control.query(
-      "INSERT INTO app.pending_child_keys(parent, netuid, child, proportion, cool_down_block, captured_at) VALUES " +
-        `('${PARENT}', 7, '${CHILD}', '9223372036854775808', 5036000, 1763000000000), ` +
-        `('${PARENT}', 7, '${OTHER}', '0', NULL, 1763000000000)`,
-    );
-    await control.query(
-      "INSERT INTO app.childkey_thresholds(parent, pending_check, suspended, captured_at) VALUES " +
-        `('${PARENT}', true, false, 1763000000000)`,
-    );
-    await control.query(
-      "INSERT INTO app.child_keys_history(parent, netuid, child, proportion, captured_at) VALUES " +
-        `('${PARENT}', 7, '${CHILD}', '18446744073709551615', 1763000000000), ` +
-        `('${PARENT}', 7, '${CHILD}', '9223372036854775808', 1763000000001)`,
-    );
     await control.query(
       "INSERT INTO app.proxies(delegator, delegate, proxy_type, delay, deposit, captured_at) VALUES " +
         `('${PARENT}', '${CHILD}', 'Staking', 0, '1000000000', 1763000000000), ` +
@@ -95,43 +73,6 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
     await control.query("DROP SCHEMA IF EXISTS app CASCADE");
     await control.end();
     await runtime.close();
-  });
-
-  it("reads takes, pending, threshold and both history views", async () => {
-    const store = createPgChildKeysStore(runtime);
-    assert.deepEqual(await store.takes(CHILD), [
-      { netuid: 3, take: 0, captured_at: "1763000000000" },
-      { netuid: 7, take: 11796, captured_at: "1763000000000" },
-    ]);
-    assert.deepEqual(await store.pending(PARENT), [
-      {
-        netuid: 7,
-        child: OTHER,
-        proportion: "0",
-        cool_down_block: null,
-        captured_at: "1763000000000",
-      },
-      {
-        netuid: 7,
-        child: CHILD,
-        proportion: "9223372036854775808",
-        cool_down_block: "5036000",
-        captured_at: "1763000000000",
-      },
-    ]);
-    assert.deepEqual(await store.threshold(PARENT), [
-      { pending_check: true, suspended: false, captured_at: "1763000000000" },
-    ]);
-    const byParent = await store.historyByParent(PARENT);
-    assert.equal(byParent.length, 2);
-    assert.equal(byParent[0].captured_at, "1763000000001");
-    const byChild = await store.historyByChild(CHILD);
-    assert.equal(byChild.length, 2);
-    assert.deepEqual(await store.historyByChild(OTHER), []);
-    await assert.rejects(
-      store.takes("not-an-address"),
-      /Invalid native childkey take identity/,
-    );
   });
 
   it("reads one delegator's proxies and the GIN-backed multisig membership", async () => {
@@ -180,21 +121,6 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
 
   it("refuses rows no chain state can produce", async () => {
     for (const [sql, pattern] of [
-      // a take past PerU16
-      [
-        "INSERT INTO app.childkey_takes(hotkey, netuid, take, captured_at) VALUES ('5Bad', 7, 65536, 1763000000000)",
-        /check constraint/,
-      ],
-      // non-canonical proportion text
-      [
-        `INSERT INTO app.pending_child_keys(parent, netuid, child, proportion, captured_at) VALUES ('5Bad', 7, '5X', '01', 1763000000000)`,
-        /check constraint/,
-      ],
-      // u64 overflow in history
-      [
-        "INSERT INTO app.child_keys_history(parent, netuid, child, proportion, captured_at) VALUES ('5Bad', 7, '5X', '18446744073709551616', 1763000000000)",
-        /check constraint/,
-      ],
       // a negative proxy delay
       [
         "INSERT INTO app.proxies(delegator, delegate, proxy_type, delay, captured_at) VALUES ('5Bad', '5X', 'Any', -1, 1763000000000)",

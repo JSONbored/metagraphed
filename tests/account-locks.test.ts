@@ -1,13 +1,11 @@
 // The account-locks serving family (#13163): the pure builders, the native
-// store seam, the PostgreSQL store module, and the REST handler. The GraphQL
-// and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgAccountLocksStore is proven by tests/pg-stake-v2.pg18.ts.
+// store seam and the REST handler. The GraphQL and MCP mirrors are exercised
+// in tests/graphql.test.ts and tests/mcp-neuron-hotkey-lookup.test.ts; the
+// state store behind the seam is proven by tests/state-census-reads.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { buildAccountLocks, loadAccountLocks } from "../src/account-locks.ts";
 import { selectedAccountLocksStore } from "../src/account-locks-store.ts";
-import { createPgAccountLocksStore } from "../src/pg-stake-locks.ts";
 import { handleAccountLocks } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
 import type { Row } from "./row-type.ts";
@@ -195,44 +193,6 @@ describe("selectedAccountLocksStore / loadAccountLocks", () => {
   });
 });
 
-describe("createPgAccountLocksStore", () => {
-  function fixture() {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
-    const store = createPgAccountLocksStore({
-      read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
-          calls.push({ sql, params });
-          return [lockRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
-        },
-      },
-    });
-    return { calls, store };
-  }
-
-  test("reads one coldkey's locks, ordered by (netuid, hotkey, kind)", async () => {
-    const { calls, store } = fixture();
-    assert.deepEqual(await store.rows(COLDKEY), [lockRow()]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.stake_locks/);
-    assert.match(calls[0].sql, /ORDER BY netuid, hotkey, kind/);
-    assert.deepEqual(calls[0].params, [COLDKEY]);
-  });
-
-  test("refuses an identity no account can have, before any query", async () => {
-    const { calls, store } = fixture();
-    for (const coldkey of ["", "not-an-address", "5short"]) {
-      await assert.rejects(
-        store.rows(coldkey),
-        /Invalid native account locks identity/,
-      );
-    }
-    assert.equal(calls.length, 0);
-  });
-});
-
 describe("handleAccountLocks", () => {
   test("rejects an invalid ss58 before touching any store", async () => {
     const res = await handleAccountLocks(
@@ -300,7 +260,7 @@ describe("the /accounts/{ss58}/locks route through the router", () => {
     assert.equal((body.data as Row).lock_count, null);
   });
 
-  test("testnet has no variant (app.stake_locks has no network column)", async () => {
+  test("testnet has no variant (state.stake_locks has no network column)", async () => {
     const res = await handleRequest(
       new Request(
         `https://api.metagraph.sh/api/v1/testnet/accounts/${COLDKEY}/locks`,

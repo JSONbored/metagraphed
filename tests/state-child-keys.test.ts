@@ -1,6 +1,6 @@
 // The child-key detail store reads the state tables once the producer has
-// observed each family, and the app tables before (src/db/state-child-keys.ts),
-// on a real engine (PGlite) holding the state migrations.
+// observed each family, and no rows before (src/db/state-child-keys.ts), on a
+// real engine (PGlite) holding the state migrations.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -10,10 +10,11 @@ import {
   buildChildKeyDetail,
   loadChildKeyDetail,
 } from "../src/child-key-detail.ts";
-import type { ChildKeysStore } from "../src/child-keys-store.ts";
-import { createStateChildKeysStore } from "../src/db/state-child-keys.ts";
+import {
+  CHILD_KEYS_HISTORY_ROW_CAP,
+  createStateChildKeysStore,
+} from "../src/db/state-child-keys.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
-import { CHILD_KEYS_HISTORY_ROW_CAP } from "../src/pg-child-keys.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 
@@ -29,15 +30,6 @@ const read = (block: number) => ({
   chunk: { index: 0, count: 1 },
 });
 const U64_HALF = "9223372036854775808";
-
-/** The app store, answering its method's name. */
-const fallback: ChildKeysStore = {
-  takes: async () => [{ from: "takes" }],
-  pending: async () => [{ from: "pending" }],
-  threshold: async () => [{ from: "threshold" }],
-  historyByParent: async () => [{ from: "historyByParent" }],
-  historyByChild: async () => [{ from: "historyByChild" }],
-};
 
 describe("the state-backed child-keys store", () => {
   let db: PGlite;
@@ -68,7 +60,7 @@ describe("the state-backed child-keys store", () => {
       },
       { query: async <T>() => [] as T[] },
     ).write(StateSyncSchema.parse(body));
-  const store = () => createStateChildKeysStore(state(), chain, fallback);
+  const store = () => createStateChildKeysStore(state(), chain);
 
   beforeEach(async () => {
     blocksAsked = [];
@@ -89,22 +81,18 @@ describe("the state-backed child-keys store", () => {
     await db.exec("SET search_path TO state");
   });
 
-  test("every read answers from the app tables before its family's first pass", async () => {
+  test("every read answers no rows before its family's first pass", async () => {
+    // The app tables these replaced were never written, so no rows is what
+    // they served.
     const keys = store();
-    assert.deepEqual(await keys.takes(ss58(1)), [{ from: "takes" }]);
-    assert.deepEqual(await keys.pending(ss58(1)), [{ from: "pending" }]);
-    assert.deepEqual(await keys.threshold(ss58(1)), [{ from: "threshold" }]);
-    assert.deepEqual(await keys.historyByParent(ss58(1)), [
-      { from: "historyByParent" },
-    ]);
-    assert.deepEqual(await keys.historyByChild(ss58(1)), [
-      { from: "historyByChild" },
-    ]);
-    // Each read waits on its own family: takes alone moves only takes.
-    await write({ family: "takes", ...read(10), delegates: [], childkeys: [] });
-    assert.deepEqual(await keys.takes(ss58(1)), []);
-    assert.deepEqual(await keys.pending(ss58(1)), [{ from: "pending" }]);
-    assert.deepEqual(await keys.threshold(ss58(1)), [{ from: "threshold" }]);
+    for (const method of [
+      "takes",
+      "pending",
+      "threshold",
+      "historyByParent",
+      "historyByChild",
+    ] as const)
+      assert.deepEqual(await keys[method](ss58(1)), []);
   });
 
   test("an address that is not one is refused before anything is read", async () => {
@@ -343,7 +331,7 @@ describe("the state-backed child-keys store", () => {
       takes: [{ netuid: 1, take: 5, captured_at: String(at(10)) }],
       pending: null,
       threshold: null,
-      history: [{ from: "historyByChild" }],
+      history: [],
     });
   });
 });

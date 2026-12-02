@@ -1516,6 +1516,26 @@ import {
   GetSubnetWeightDelegatesOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-weight-delegates.ts";
 import {
+  GetAccountBasketsInputSchema,
+  GetAccountBasketsOutputSchema,
+  GetStakeFeeInputSchema,
+  GetStakeFeeOutputSchema,
+  GetSwapQuoteInputSchema,
+  GetSwapQuoteOutputSchema,
+  GetValidatorBasketLiveInputSchema,
+  GetValidatorBasketLiveOutputSchema,
+} from "../schemas-src/mcp-tools/runtime-api-reads.ts";
+import {
+  loadAccountBaskets,
+  loadStakeFee,
+  loadSwapQuote,
+  loadValidatorBasketLive,
+  RuntimeApiArgumentError,
+  runtimeApiAccount,
+  stakeFeeRequest,
+  swapQuoteRequest,
+} from "./runtime-api-reads.ts";
+import {
   GetSubnetCommitmentsInputSchema,
   GetSubnetCommitmentsOutputSchema,
   GetSubnetHotkeyCommitmentInputSchema,
@@ -2581,7 +2601,7 @@ const READ_ONLY_TOOL_ANNOTATIONS = {
 };
 
 /** Read-only in effect, but reaches a host we do not operate — the public
- * Bittensor RPC, Workers AI/Vectorize, a third-party RPC pool, or a
+ * Bittensor RPC, the deployment's model server, a third-party RPC pool, or a
  * catalogued subnet surface. Still safe to call unprompted; an agent that
  * cares about egress, latency, or somebody else's rate limits needs to know. */
 const OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS = {
@@ -2652,6 +2672,11 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   get_account_children: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_parents: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_root_claim: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  // Live state_call against the deployment's chain endpoint on a cache miss.
+  get_swap_quote: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_stake_fee: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_account_baskets: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+  get_validator_basket_live: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_account_snapshot: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_evm_address_mapping: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   get_network_parameters: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
@@ -2677,7 +2702,7 @@ const TOOL_ANNOTATIONS_BY_NAME: Record<
   call_rpc: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   // Issues a real request to the catalogued surface's own host.
   verify_integration: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
-  // Cloudflare Workers AI + Vectorize.
+  // The deployment's model server and semantic index.
   ask: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   semantic_search: OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
   // Escape hatch: resolves the same live-RPC loaders as the get_* tools above.
@@ -4186,8 +4211,8 @@ async function loadEconomicsSubnetRows(ctx: McpCtx) {
     : [];
 }
 
-// AI-dependent tools (semantic_search, ask) need the VECTORIZE + AI bindings and
-// the kill-switch on. In a cold/CI env they degrade to a graceful isError result
+// AI-dependent tools (semantic_search, ask) need the deployment's inference
+// client and semantic index, and the kill-switch on. In a cold/CI env they degrade to a graceful isError result
 // pointing at the keyword fallback, never a transport error.
 function requireAi(ctx: McpCtx) {
   if (!aiEnabled(ctx.env)) {
@@ -4230,7 +4255,7 @@ async function requireAiRateLimit(ctx: McpCtx, scope: string) {
  * names — a rate limit, a mainnet-only refusal — and wrong for exactly one
  * family. An upstream AI failure is BOTH: the agent needs a stable code it can
  * act on (`ai_unavailable` → fall back to keyword discovery, the whole reason
- * that code exists), and we need the stack, because from outside "Workers AI
+ * that code exists), and we need the stack, because from outside "the model server
  * blipped" and "our embedding code is broken" are the same event. Making it a
  * plain toolError buys the first and silently gives up the second — measured,
  * one `semantic_search` call failed as `internal_error: The tool failed to
@@ -6460,6 +6485,34 @@ async function subnetSurfaceCall(
         }
       : {}),
   };
+}
+
+/** The runtime-API tools' share of RPC_RATE_LIMITER, as REST's routes take
+ * theirs: each call is a finalized-head read and a batch of state_calls
+ * against the chain node, so a caller is held to the live-read budget before
+ * the loader asks. Checked after the arguments, so a refused argument spends
+ * nothing. */
+async function runtimeApiToolRateLimit(ctx: McpCtx): Promise<void> {
+  if (!ctx.env.RPC_RATE_LIMITER?.limit) return;
+  const { success } = await ctx.env.RPC_RATE_LIMITER.limit({
+    key: `runtime-api:mcp:${ctx.clientIp}`,
+  });
+  if (!success)
+    throw toolError(
+      "rate_limited",
+      "Too many live runtime-API requests from this client; slow down.",
+    );
+}
+/** A runtime-API argument parse; its refusal is the tool's invalid-params
+ * error, as REST's 400. */
+function runtimeApiToolArguments<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof RuntimeApiArgumentError)
+      throw toolError("invalid_params", error.message);
+    throw error;
+  }
 }
 
 const MCP_TOOLS_BASE: McpToolDefinition[] = [
@@ -9992,6 +10045,87 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         await loadSubnetWeightDelegates(ctx.env, netuid),
         netuid,
       );
+    },
+  },
+  {
+    name: "get_swap_quote",
+    title: "Simulate a swap on a subnet's pool",
+    description:
+      "Simulate staking `amount` rao of TAO into one subnet's pool " +
+      "(direction tao_for_alpha) or unstaking `amount` raw alpha " +
+      "(alpha_for_tao) at the finalized head, from the runtime itself " +
+      "(SwapRuntimeApi.sim_swap_*, with current_alpha_price): the TAO and " +
+      "alpha amounts, the fee on each side and the slippage against spot, " +
+      "as decimal strings. Simulated, never submitted. block_number null is " +
+      "a failed read. Mirrors GET /api/v1/subnets/{netuid}/swap-quote.",
+    inputSchema: inputJsonSchema(GetSwapQuoteInputSchema),
+    async handler(args: z.infer<typeof GetSwapQuoteInputSchema>, ctx: McpCtx) {
+      const netuid = requireNetuid(args);
+      const { direction, amount } = runtimeApiToolArguments(() =>
+        swapQuoteRequest(args),
+      );
+      await runtimeApiToolRateLimit(ctx);
+      return loadSwapQuote(ctx.env, netuid, direction, amount);
+    },
+  },
+  {
+    name: "get_stake_fee",
+    title: "Get the runtime's fee for a stake move",
+    description:
+      "The fee in rao the runtime would charge one stake move at the " +
+      "finalized head (StakeInfoRuntimeApi.get_stake_fee): give " +
+      "origin_hotkey+origin_netuid for the position the stake leaves (omit " +
+      "for new stake from free TAO) and destination_hotkey+" +
+      "destination_netuid for where it goes (omit for an unstake). " +
+      "destination_coldkey defaults to origin_coldkey. block_number null is " +
+      "a failed read. Mirrors GET /api/v1/chain/stake-fee.",
+    inputSchema: inputJsonSchema(GetStakeFeeInputSchema),
+    async handler(args: z.infer<typeof GetStakeFeeInputSchema>, ctx: McpCtx) {
+      const request = runtimeApiToolArguments(() => stakeFeeRequest(args));
+      await runtimeApiToolRateLimit(ctx);
+      return loadStakeFee(ctx.env, request);
+    },
+  },
+  {
+    name: "get_account_baskets",
+    title: "Get an account's basket positions, live",
+    description:
+      "One account's Root basket and beta positions at the finalized head, " +
+      "live from BetaBasketRuntimeApi: its basket portfolio, beta portfolio, " +
+      "what claiming each basket would do now, and what the baskets owe it, " +
+      "as decimal strings. block_number null is a failed read. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/baskets.",
+    inputSchema: inputJsonSchema(GetAccountBasketsInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountBasketsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const ss58 = runtimeApiToolArguments(() =>
+        runtimeApiAccount(args.ss58, "ss58"),
+      );
+      await runtimeApiToolRateLimit(ctx);
+      return loadAccountBaskets(ctx.env, ss58);
+    },
+  },
+  {
+    name: "get_validator_basket_live",
+    title: "Get a validator's basket, live",
+    description:
+      "One validator's Root basket at the finalized head, live from " +
+      "BetaBasketRuntimeApi: the fund's NAV, shares and holdings, its " +
+      "trading status and its beta pricing (null with the block set is the " +
+      "runtime's None). block_number null is a failed read. Mirrors GET " +
+      "/api/v1/validators/{hotkey}/basket/live.",
+    inputSchema: inputJsonSchema(GetValidatorBasketLiveInputSchema),
+    async handler(
+      args: z.infer<typeof GetValidatorBasketLiveInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const hotkey = runtimeApiToolArguments(() =>
+        runtimeApiAccount(args.hotkey, "hotkey"),
+      );
+      await runtimeApiToolRateLimit(ctx);
+      return loadValidatorBasketLive(ctx.env, hotkey);
     },
   },
   {
@@ -16497,6 +16631,11 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_chain_emission_splits: () =>
     outputJsonSchema(GetChainEmissionSplitsOutputSchema),
   get_subnet_pool: () => outputJsonSchema(GetSubnetPoolOutputSchema),
+  get_swap_quote: () => outputJsonSchema(GetSwapQuoteOutputSchema),
+  get_stake_fee: () => outputJsonSchema(GetStakeFeeOutputSchema),
+  get_account_baskets: () => outputJsonSchema(GetAccountBasketsOutputSchema),
+  get_validator_basket_live: () =>
+    outputJsonSchema(GetValidatorBasketLiveOutputSchema),
   get_chain_economics: () => outputJsonSchema(GetChainEconomicsOutputSchema),
   get_subnet_weight_delegates: () =>
     outputJsonSchema(GetSubnetWeightDelegatesOutputSchema),
@@ -18473,7 +18612,7 @@ async function dispatchTool(
         isError: true,
       };
     }
-    // A non-toolError (an AI/D1/Vectorize/readArtifact rejection or a programmer
+    // A non-toolError (an AI/D1/index/readArtifact rejection or a programmer
     // error) is an unexpected internal fault. Per MCP (SEP-1303) tool failures
     // are isError results, not transport errors — and raw internals must never
     // reach the unauthenticated public /mcp client. Log server-side; return a

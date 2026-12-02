@@ -426,7 +426,7 @@ export const MCP_LIST_LIMIT_DEFAULT = 20;
  *
  * `limit` is CLAMPED rather than rejected, unlike the #9916 routes -- a
  * similarity ranking has no meaningful page beyond the top matches, and
- * Vectorize itself caps `topK` at this value.
+ * the semantic index itself caps `topK` at this value.
  */
 export const SEMANTIC_LIMIT_DEFAULT = 10;
 /**

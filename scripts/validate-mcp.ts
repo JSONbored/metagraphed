@@ -1483,6 +1483,48 @@ assert.ok(
   "balance_tao" in accountBalance && accountBalance.ss58 === SS58,
   "get_account_balance must return ss58 + balance_tao (null on cold RPC)",
 );
+// The runtime-API reads: a live answer or the decline (block_number null),
+// both schema-valid, whichever the harness's network allows.
+const swapQuote = await callOk("get_swap_quote", {
+  netuid: 1,
+  direction: "tao_for_alpha",
+  amount: "1000000000",
+});
+assert.ok(
+  swapQuote.netuid === 1 && "quote" in swapQuote && "block_number" in swapQuote,
+  "get_swap_quote must echo the netuid and carry quote + block_number",
+);
+const stakeFee = await callOk("get_stake_fee", {
+  amount: "1000000000",
+  origin_coldkey: SS58,
+  destination_hotkey: SS58,
+  destination_netuid: 1,
+});
+assert.ok(
+  "fee" in stakeFee && stakeFee.origin === null,
+  "get_stake_fee must carry fee and echo an absent origin as null",
+);
+const stakeFeeRefused = await call("get_stake_fee", {
+  amount: "1000000000",
+  origin_coldkey: SS58,
+});
+assert.equal(
+  stakeFeeRefused.isError,
+  true,
+  "get_stake_fee with neither position must be refused, not asked of the chain",
+);
+const accountBaskets = await callOk("get_account_baskets", { ss58: SS58 });
+assert.ok(
+  accountBaskets.ss58 === SS58 && "positions" in accountBaskets,
+  "get_account_baskets must echo the ss58 and carry positions",
+);
+const validatorBasketLive = await callOk("get_validator_basket_live", {
+  hotkey: SS58,
+});
+assert.ok(
+  validatorBasketLive.hotkey === SS58 && "trading" in validatorBasketLive,
+  "get_validator_basket_live must echo the hotkey and carry trading",
+);
 const evmAddressMapping = await callOk("get_evm_address_mapping", {
   h160: "0x0000000000000000000000000000000000000001",
 });
@@ -1506,8 +1548,9 @@ if (schemaService) {
   );
 }
 
-// --- AI tools degrade gracefully without the AI bindings -------------------
-// semantic_search + ask need VECTORIZE + AI, absent in this cold env. They must
+// --- AI tools degrade gracefully without the AI capabilities ---------------
+// semantic_search + ask need an inference client and a semantic index, absent
+// in this cold env. They must
 // return a clean isError result (pointing at the keyword fallback), never throw.
 
 const semanticCold = await call("semantic_search", {
@@ -2552,6 +2595,10 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_subnet_pool", HARNESS_SERVES_NO_ROWS],
   ["get_chain_economics", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_weight_delegates", HARNESS_SERVES_NO_ROWS],
+  // Live runtime-API reads: the hermetic harness reaches no chain, so they
+  // answer with the decline and their collections are null.
+  ["get_account_baskets", HARNESS_SERVES_NO_ROWS],
+  ["get_validator_basket_live", HARNESS_SERVES_NO_ROWS],
   // MET-7365: the commitments live in the same unstood state store.
   ["get_subnet_commitments", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_hotkey_commitment", HARNESS_SERVES_NO_ROWS],

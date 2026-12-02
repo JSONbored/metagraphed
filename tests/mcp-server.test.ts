@@ -117,6 +117,7 @@ import {
   DEGRADED_UNAVAILABLE,
 } from "../src/uncurated-event-streams.ts";
 import type { Row } from "./row-type.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 import { assertValid } from "./helpers/assert-valid.ts";
 
 const MCP_URL = "https://api.metagraph.sh/mcp?catalog=full";
@@ -197,7 +198,11 @@ async function rpc(
     headers: { "content-type": "application/json", ...headers },
     body: method === "POST" ? JSON.stringify(payload) : undefined,
   });
-  const response = await handleMcpRequest(request, env as unknown as Env, deps);
+  const response = await handleMcpRequest(
+    request,
+    withAiCapabilities(env) as unknown as Env,
+    deps,
+  );
   const text = await response.text();
   return {
     status: response.status,
@@ -9090,7 +9095,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
   function aiEnv(): Row {
     return {
       METAGRAPH_ENABLE_AI: "true",
-      AI: {
+      MODEL_STUB: {
         run(model: string, input: Row) {
           if (Array.isArray(input?.text) || typeof input?.text === "string") {
             const n = Array.isArray(input.text) ? input.text.length : 1;
@@ -9101,7 +9106,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
           return Promise.resolve({ response: "Subnet 1 exposes an API [1]." });
         },
       },
-      VECTORIZE: {
+      INDEX_STUB: {
         query() {
           return Promise.resolve({
             matches: [
@@ -9151,10 +9156,10 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     assert.equal(out.results[0].netuid, 1);
   });
 
-  test("semantic_search forwards the type scope to Vectorize", async () => {
+  test("semantic_search forwards the type scope to the index", async () => {
     const env = aiEnv();
     let lastOptions;
-    env.VECTORIZE.query = (_vector: unknown, options: Row) => {
+    env.INDEX_STUB.query = (_vector: unknown, options: Row) => {
       lastOptions = options;
       return Promise.resolve({ matches: [] });
     };
@@ -9179,10 +9184,10 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     assert.match(res.body.result.content[0].text, /Unknown type|Valid types/);
   });
 
-  test("ask forwards the type scope to Vectorize", async () => {
+  test("ask forwards the type scope to the index", async () => {
     const env = aiEnv();
     let lastOptions;
-    env.VECTORIZE.query = (_vector: unknown, options: Row) => {
+    env.INDEX_STUB.query = (_vector: unknown, options: Row) => {
       lastOptions = options;
       return Promise.resolve({ matches: [] });
     };
@@ -9212,7 +9217,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     const env = aiEnv();
     let limiterKey;
     let aiRuns = 0;
-    env.AI.run = () => {
+    env.MODEL_STUB.run = () => {
       aiRuns += 1;
       return Promise.resolve({ data: [new Array(1024).fill(0.02)] });
     };
@@ -9240,7 +9245,7 @@ describe("MCP AI tools (semantic_search + ask)", () => {
     const env = aiEnv();
     let limiterCalls = 0;
     let aiRuns = 0;
-    env.AI.run = () => {
+    env.MODEL_STUB.run = () => {
       aiRuns += 1;
       return Promise.resolve({ response: "should not run" });
     };
@@ -9576,7 +9581,7 @@ describe("MCP goal-shaped tools — branch coverage", () => {
   function aiEnvWithMatches(netuids: number[]) {
     return {
       METAGRAPH_ENABLE_AI: "true",
-      AI: {
+      MODEL_STUB: {
         run(_model: unknown, input: Row) {
           if (input?.text) {
             return Promise.resolve({ data: [new Array(1024).fill(0.02)] });
@@ -9584,7 +9589,7 @@ describe("MCP goal-shaped tools — branch coverage", () => {
           return Promise.resolve({ response: "ok" });
         },
       },
-      VECTORIZE: {
+      INDEX_STUB: {
         query() {
           return Promise.resolve({
             matches: netuids.map((n: number, i: number) => ({
@@ -9649,8 +9654,10 @@ describe("MCP goal-shaped tools — branch coverage", () => {
   test("find_subnet_for_task: falls back to keyword when semantic search throws", async () => {
     const env = {
       METAGRAPH_ENABLE_AI: "true",
-      AI: { run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }) },
-      VECTORIZE: { query: () => Promise.reject(new Error("vectorize down")) },
+      MODEL_STUB: {
+        run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }),
+      },
+      INDEX_STUB: { query: () => Promise.reject(new Error("vectorize down")) },
     };
     const deps = makeDeps({
       "/metagraph/search.json": {
@@ -9758,8 +9765,10 @@ describe("MCP goal-shaped tools — branch coverage", () => {
   test("find_subnet_for_task uses keyword when semantic returns no subnet hits", async () => {
     const env = {
       METAGRAPH_ENABLE_AI: "true",
-      AI: { run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }) },
-      VECTORIZE: { query: () => Promise.resolve({ matches: [] }) },
+      MODEL_STUB: {
+        run: () => Promise.resolve({ data: [new Array(1024).fill(0)] }),
+      },
+      INDEX_STUB: { query: () => Promise.resolve({ matches: [] }) },
     };
     const deps = makeDeps({
       "/metagraph/search.json": {
@@ -15847,6 +15856,150 @@ describe("MCP account tools (get_account + events + subnets)", () => {
       assert.match(res.body.result.content[0].text, /rate_limited/);
       assert.equal(limiterKey, "balance:mcp:anonymous");
       assert.equal(fetchCalled, false);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
+  test("the runtime-API tools apply the RPC rate limiter before any chain read", async () => {
+    const orig = globalThis.fetch;
+    let fetchCalled = false;
+    globalThis.fetch = async () => {
+      fetchCalled = true;
+      throw new Error("should not fetch");
+    };
+    const keys: string[] = [];
+    const env = {
+      MCP_RATE_LIMITER: {
+        async limit() {
+          return { success: true };
+        },
+      },
+      RPC_RATE_LIMITER: {
+        async limit({ key }: { key: string }) {
+          keys.push(key);
+          return { success: false };
+        },
+      },
+    };
+    try {
+      for (const [tool, args] of [
+        [
+          "get_swap_quote",
+          { netuid: 1, direction: "tao_for_alpha", amount: "1" },
+        ],
+        [
+          "get_stake_fee",
+          {
+            amount: "1",
+            origin_coldkey: SS58,
+            destination_hotkey: SS58,
+            destination_netuid: 1,
+          },
+        ],
+        ["get_account_baskets", { ss58: SS58 }],
+        ["get_validator_basket_live", { hotkey: SS58 }],
+      ] as const) {
+        const res = await callTool(tool, args, { env });
+        assert.equal(res.body.result.isError, true, tool);
+        assert.match(res.body.result.content[0].text, /rate_limited/, tool);
+      }
+      assert.deepEqual(keys, Array(4).fill("runtime-api:mcp:anonymous"));
+      assert.equal(fetchCalled, false);
+      // A refused argument spends nothing from the budget.
+      const res = await callTool(
+        "get_swap_quote",
+        { netuid: 1, direction: "tao_for_alpha", amount: "-1" },
+        { env },
+      );
+      assert.equal(res.body.result.isError, true);
+      assert.equal(keys.length, 4);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
+  test("the runtime-API tools answer one block's read from the chain", async () => {
+    const orig = globalThis.fetch;
+    const answers: Record<string, string> = {
+      SwapRuntimeApi_current_alpha_price: "0x06bc500000000000",
+      SwapRuntimeApi_sim_swap_tao_for_alpha:
+        "0x051b933b0000000095cd0afb2b000000fbae070000000000000000000000000000000000000000002250370600000000",
+      StakeInfoRuntimeApi_get_stake_fee: "0x1027000000000000",
+      BetaBasketRuntimeApi_get_root_basket_owed: "0x0000000000000000",
+      BetaBasketRuntimeApi_get_root_basket_portfolio: "0x00",
+      BetaBasketRuntimeApi_get_beta_portfolio: "0x00",
+      BetaBasketRuntimeApi_get_root_basket_claim_previews: "0x00",
+      BetaBasketRuntimeApi_get_validator_basket_summary: `0x${"11".repeat(32)}${"00".repeat(40)}00`,
+      BetaBasketRuntimeApi_get_basket_trading_status:
+        "0x0100201c00000000000000000000000000000000000000000000",
+      BetaBasketRuntimeApi_get_beta_pricing: "0x00",
+    };
+    type Rpc = { id: number; method: string; params: unknown[] };
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Rpc | Rpc[];
+      if (Array.isArray(body))
+        return Response.json(
+          body.map((call) => ({
+            jsonrpc: "2.0",
+            id: call.id,
+            result: answers[call.params[0] as string],
+          })),
+        );
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result:
+          body.method === "chain_getFinalizedHead"
+            ? `0x${"ab".repeat(32)}`
+            : { number: "0x92f8a2" },
+      });
+    }) as unknown as typeof fetch;
+    const env = {
+      RPC_RATE_LIMITER: {
+        async limit() {
+          return { success: true };
+        },
+      },
+    };
+    try {
+      const quote = await callTool(
+        "get_swap_quote",
+        { netuid: 1, direction: "tao_for_alpha", amount: "1000000000" },
+        { env },
+      );
+      assert.equal(quote.body.result.structuredContent.spot_price, "5291014");
+      const fee = await callTool(
+        "get_stake_fee",
+        {
+          amount: "5",
+          origin_coldkey: SS58,
+          destination_hotkey: SS58,
+          destination_netuid: 1,
+        },
+        { env },
+      );
+      assert.equal(fee.body.result.structuredContent.fee, "10000");
+      const baskets = await callTool(
+        "get_account_baskets",
+        { ss58: SS58 },
+        { env },
+      );
+      assert.equal(baskets.body.result.structuredContent.owed_tao, "0");
+      const live = await callTool(
+        "get_validator_basket_live",
+        { hotkey: SS58 },
+        { env },
+      );
+      assert.equal(live.body.result.structuredContent.block_number, 9_631_906);
+      assert.equal(live.body.result.structuredContent.pricing, null);
+      // An account that is not one is refused before the chain is asked.
+      const refused = await callTool(
+        "get_account_baskets",
+        { ss58: "not-an-account" },
+        { env },
+      );
+      assert.equal(refused.body.result.isError, true);
     } finally {
       globalThis.fetch = orig;
     }

@@ -311,6 +311,26 @@ type Query {
   subnet_weight_delegates(netuid: Int!): SubnetWeightDelegates!
 
   """
+  A simulated swap on one subnet's pool at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/swap-quote.
+  """
+  swap_quote(netuid: Int!, direction: String!, amount: String!): SwapQuoteResult!
+
+  """
+  The fee the runtime would charge one stake move at the finalized head, from StakeInfoRuntimeApi.get_stake_fee: an add (no origin position), a remove (no destination position), or a move or transfer, in rao as a decimal string. A failed read is the decline: block_number null and fee null. Mirrors GET /api/v1/chain/stake-fee.
+  """
+  stake_fee(amount: String!, origin_coldkey: String!, origin_hotkey: String, origin_netuid: Int, destination_coldkey: String, destination_hotkey: String, destination_netuid: Int): StakeFee!
+
+  """
+  One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets.
+  """
+  account_baskets(ss58: String!): AccountBaskets!
+
+  """
+  One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: the fund summary and holdings, its trading status and its beta pricing (null with the block set is the runtime's None). GET /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Mirrors GET /api/v1/validators/{hotkey}/basket/live.
+  """
+  validator_basket_live(hotkey: String!): ValidatorBasketLive!
+
+  """
   One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services.
   """
   subnet_services(netuid: Int!): SubnetServices!
@@ -3410,6 +3430,309 @@ type WeightDelegate {
 
   """The capture block this delegation was first observed at."""
   since_block: Int!
+}
+
+"""
+A simulated swap on one subnet's pool at the finalized head, from SwapRuntimeApi (runtime spec 497). Read-only; nothing is submitted. Mainnet only.
+"""
+type SwapQuoteResult {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  tao_for_alpha stakes \`amount\` rao of TAO into the pool (sim_swap_tao_for_alpha); alpha_for_tao unstakes \`amount\` raw alpha (sim_swap_alpha_for_tao).
+  """
+  direction: String!
+
+  """The input amount: rao of TAO, or raw alpha."""
+  amount: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  spot_price: String
+  quote: SwapQuote
+}
+
+"""
+SwapRuntimeApi's SimSwapResult: what the swap would fetch and cost at the block, simulated, never submitted.
+"""
+type SwapQuote {
+  """TAO in rao on the swap's TAO side."""
+  tao_amount: String!
+
+  """Alpha in raw units (10^9 to one alpha) on its alpha side."""
+  alpha_amount: String!
+
+  """The fee taken in TAO, in rao."""
+  tao_fee: String!
+
+  """The fee taken in alpha, in raw units."""
+  alpha_fee: String!
+
+  """TAO slippage against the spot price, in rao."""
+  tao_slippage: String!
+
+  """Alpha slippage against the spot price, in raw units."""
+  alpha_slippage: String!
+}
+
+"""
+The fee the runtime would charge one stake move (add, remove, move or transfer) at the finalized head, from StakeInfoRuntimeApi.get_stake_fee (runtime spec 497). Read-only. Mainnet only.
+"""
+type StakeFee {
+  schema_version: Int!
+
+  """The amount moved, in rao (or raw alpha when it leaves a subnet)."""
+  amount: String!
+
+  """
+  Where the stake comes from; null when it is new stake from the account's free TAO.
+  """
+  origin: StakeEndpoint
+  origin_coldkey: String!
+
+  """
+  Where the stake goes; null when it is unstaked to the account's free TAO.
+  """
+  destination: StakeEndpoint
+  destination_coldkey: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  fee: String
+}
+
+"""A stake position: the hotkey staked to and the subnet."""
+type StakeEndpoint {
+  hotkey: String!
+  netuid: Int!
+}
+
+"""
+One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.
+"""
+type AccountBaskets {
+  schema_version: Int!
+
+  """The account asked about."""
+  ss58: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  owed_tao: String
+
+  """get_root_basket_portfolio: every basket position the account holds."""
+  positions: [BasketPosition!]
+
+  """get_beta_portfolio: every beta position the account holds."""
+  beta_positions: [BetaPosition!]
+
+  """get_root_basket_claim_previews: what claiming each would do now."""
+  claim_previews: [BasketClaimPreview!]
+}
+
+"""One Root basket position (BetaBasketRuntimeApi BasketPosition)."""
+type BasketPosition {
+  """The validator whose basket the position is in."""
+  hotkey: String!
+
+  """The account's basket shares."""
+  beta: String!
+
+  """The basket's total shares."""
+  beta_total: String!
+
+  """The basket's NAV, in rao."""
+  nav_tao: String!
+
+  """The position's value at NAV, in rao."""
+  value_tao: String!
+
+  """The position's value at spot, in rao."""
+  spot_value_tao: String!
+}
+
+"""One beta position (BetaBasketRuntimeApi BetaPosition)."""
+type BetaPosition {
+  hotkey: String!
+
+  """The account's beta shares."""
+  beta: String!
+
+  """The shares at display scale (U64F64), exact."""
+  display_beta: String!
+
+  """The display price per share (U64F64), exact."""
+  display_price: String!
+
+  """The position's value, in rao."""
+  value_tao: String!
+
+  """The position's value at spot, in rao."""
+  spot_value_tao: String!
+
+  """Whether the basket's pricing is still provisional."""
+  provisional: Boolean!
+}
+
+"""
+What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted.
+"""
+type BasketClaimPreview {
+  hotkey: String!
+
+  """Shares owed to the account."""
+  owed_shares: String!
+
+  """TAO accrued, in rao."""
+  accrued_tao: String!
+
+  """TAO a claim would redeem now, in rao."""
+  redeemable_tao: String!
+
+  """TAO estimated forfeited, in rao."""
+  forfeited_tao_est: String!
+  rows: Int!
+  rows_to_sell: Int!
+  dust_rows: Int!
+  swept: Int!
+  flushed_credits: Int!
+}
+
+"""
+One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi (runtime spec 497): the fund, its trading status and its beta pricing. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Read-only. Mainnet only.
+"""
+type ValidatorBasketLive {
+  schema_version: Int!
+
+  """The validator asked about."""
+  hotkey: String!
+
+  """
+  The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null.
+  """
+  block_number: Int
+
+  """That block's hash; null with block_number."""
+  block_hash: String
+
+  """When the chain was asked (ISO 8601)."""
+  queried_at: String!
+  summary: LiveBasketSummary
+  trading: BasketTradingStatus
+
+  """
+  get_beta_pricing: null with the block set is the runtime's None (no pricing yet).
+  """
+  pricing: LiveBetaPricing
+}
+
+"""get_validator_basket_summary: the fund and its holdings."""
+type LiveBasketSummary {
+  """The basket's NAV, in rao."""
+  nav_tao: String!
+
+  """Its NAV at spot, in rao."""
+  spot_nav_tao: String!
+
+  """Shares outstanding."""
+  shares: String!
+
+  """TAO deposited in all, in rao."""
+  deposited_tao: String!
+
+  """TAO redeemed in all, in rao."""
+  redeemed_tao: String!
+  holdings: [LiveBasketHolding!]!
+}
+
+type LiveBasketHolding {
+  netuid: Int!
+
+  """Alpha held, in raw units (TAO in rao on netuid 0)."""
+  alpha: String!
+
+  """Its value at spot, in rao."""
+  spot_tao: String!
+
+  """What selling it would fetch, in rao."""
+  realizable_tao: String!
+}
+
+"""get_basket_trading_status: whether and how much the basket may trade."""
+type BasketTradingStatus {
+  enabled: Boolean!
+  frozen: Boolean!
+
+  """Blocks over which the trading budget refills."""
+  refill_blocks: String!
+
+  """TAO the basket may trade now, in rao."""
+  tao_available: String!
+
+  """The trading budget, in rao."""
+  budget_tao: String!
+}
+
+"""get_beta_pricing: the basket's beta marks."""
+type LiveBetaPricing {
+  """U64F64, exact."""
+  spot_price: String!
+
+  """U64F64, exact."""
+  display_price: String!
+
+  """U64F64, exact."""
+  stake_price: String!
+
+  """U64F64, exact."""
+  staker_yield: String!
+
+  """The stakers' time-weighted return (U64F64), exact."""
+  staker_twr: String!
+
+  """U64F64, exact."""
+  bag_index: String!
+
+  """U64F64, exact."""
+  stake_index: String!
+
+  """The block the pricing baseline starts at."""
+  first_block: String!
+  provisional: Boolean!
+
+  """NAV at spot, in rao."""
+  spot_nav_tao: String!
+
+  """Shares outstanding."""
+  shares: String!
+
+  """U64F64, exact."""
+  display_shares: String!
 }
 
 """
