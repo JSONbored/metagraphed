@@ -172,6 +172,7 @@ beforeEach(async () => {
     "0074_market.sql",
     "0078_market_economics.sql",
     "0080_market_pool_days.sql",
+    "0081_market_registration_cost.sql",
   ])
     await db.exec(migration(file));
 });
@@ -1046,6 +1047,10 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       "0.8458245999952970054533256394346807383044506423175334930419921875",
     stake_index: "1",
     basket_trading_enabled: true,
+    network_registration_cost: "157023008329",
+    network_min_lock_cost: "1000000000",
+    network_last_lock_cost: "131361833096",
+    network_lock_reduction_interval: "28800",
   };
   const key = (byte: number) =>
     encodeAccountId32(new Uint8Array(32).fill(byte))!;

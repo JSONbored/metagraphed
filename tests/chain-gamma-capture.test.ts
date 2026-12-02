@@ -221,6 +221,11 @@ function storageFixture(): Map<string, string> {
     "0x" + "00".repeat(32),
   );
   s.set("state_call:BetaBasketRuntimeApi_get_all_beta_pricing", "0x0000");
+  // What registering a subnet would lock: 157.023008329 TAO.
+  s.set(
+    "state_call:SubnetRegistrationRuntimeApi_get_network_registration_cost",
+    "0x49f64c8f24000000",
+  );
   s.set(
     "state_call:SwapRuntimeApi_current_alpha_price_all",
     "0x08" + "0000" + "00ca9a3b00000000" + "0300" + "3174740000000000",

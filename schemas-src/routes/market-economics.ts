@@ -135,6 +135,18 @@ export const ChainSampleSchema = z
       .boolean()
       .nullable()
       .describe("BasketTradingEnabled."),
+    network_registration_cost: text(
+      "What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao.",
+    ),
+    network_min_lock_cost: text(
+      "NetworkMinLockCost, the floor the registration lock decays to, in rao.",
+    ),
+    network_last_lock_cost: text(
+      "NetworkLastLockCost, the last registration's lock, in rao.",
+    ),
+    network_lock_reduction_interval: text(
+      "NetworkLockReductionInterval, the blocks over which the last lock decays.",
+    ),
   })
   .strict()
   .describe("The chain's economics at one block.");

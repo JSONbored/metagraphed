@@ -290,6 +290,7 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       [key("BlockEmission")]: "0x00ca9a3b00000000",
       [key("SubnetMovingAlpha")]: "0x" + "00000080" + "00".repeat(12),
       [key("BasketTradingEnabled")]: "0x01",
+      [key("NetworkMinLockCost")]: "0x00ca9a3b00000000",
     };
     const miss = { undecoded: 0 };
     const sample = await loadChainSample(
@@ -305,6 +306,11 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
         if (method === "state_getRuntimeVersion") return { specVersion: 497 };
         if (params[0] === "BetaBasketRuntimeApi_get_root_basket_total_nav")
           return "0x080dc4dd78270000";
+        if (
+          params[0] ===
+          "SubnetRegistrationRuntimeApi_get_network_registration_cost"
+        )
+          return "0x49f64c8f24000000";
         return "0x" + "00".repeat(16) + "00000000000000000100000000000000";
       },
       "0x" + "ab".repeat(32),
@@ -322,6 +328,10 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       root_basket_nav: "43400070171912",
       bag_index: "0",
       stake_index: "1",
+      network_registration_cost: "157023008329",
+      network_min_lock_cost: "1000000000",
+      network_last_lock_cost: null,
+      network_lock_reduction_interval: null,
     });
     const empty = await loadChainSample(
       async (method) =>
@@ -334,6 +344,7 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
     assert.equal(empty.basket_trading_enabled, false);
     assert.equal(empty.root_basket_nav, null);
     assert.equal(empty.bag_index, null);
+    assert.equal(empty.network_registration_cost, null);
   });
 
   test("weight delegates: a delegate, a key it cannot parse, and a value gone or malformed", async () => {

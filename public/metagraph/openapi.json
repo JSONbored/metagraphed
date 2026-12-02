@@ -3808,6 +3808,10 @@
                 "block_emission": "example",
                 "block_number": 5000000,
                 "moving_alpha": "example",
+                "network_last_lock_cost": "example",
+                "network_lock_reduction_interval": "example",
+                "network_min_lock_cost": "example",
+                "network_registration_cost": "example",
                 "observed_at": "2026-06-01T00:00:00.000Z",
                 "root_basket_nav": "example",
                 "spec_version": 1,
@@ -3823,6 +3827,10 @@
               "block_emission": "example",
               "block_number": 5000000,
               "moving_alpha": "example",
+              "network_last_lock_cost": "example",
+              "network_lock_reduction_interval": "example",
+              "network_min_lock_cost": "example",
+              "network_registration_cost": "example",
               "observed_at": "2026-06-01T00:00:00.000Z",
               "root_basket_nav": "example",
               "spec_version": 1,
@@ -29391,6 +29399,34 @@
               "null"
             ]
           },
+          "network_last_lock_cost": {
+            "description": "NetworkLastLockCost, the last registration's lock, in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "network_lock_reduction_interval": {
+            "description": "NetworkLockReductionInterval, the blocks over which the last lock decays.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "network_min_lock_cost": {
+            "description": "NetworkMinLockCost, the floor the registration lock decays to, in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "network_registration_cost": {
+            "description": "What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "observed_at": {
             "type": "string"
           },
@@ -29454,7 +29490,11 @@
           "root_basket_nav",
           "bag_index",
           "stake_index",
-          "basket_trading_enabled"
+          "basket_trading_enabled",
+          "network_registration_cost",
+          "network_min_lock_cost",
+          "network_last_lock_cost",
+          "network_lock_reduction_interval"
         ],
         "type": "object"
       },

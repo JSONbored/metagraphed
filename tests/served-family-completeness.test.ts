@@ -552,6 +552,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/native-source-manifest.ts", symbol: '"pool_days"' },
     ],
   },
+  // What registering a subnet costs, on the chain-wide economics sample (ADR
+  // 0029 phase 4): columns of market.chain_samples, served by
+  // /api/v1/chain/economics.
+  "0081_market_registration_cost.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/market-capture.ts", symbol: "NetworkMinLockCost" },
+      { file: "src/pg-market.ts", symbol: "network_registration_cost" },
+      {
+        file: "schemas-src/routes/market-economics.ts",
+        symbol: "network_registration_cost",
+      },
+    ],
+  },
   // The rest of app.subnet_snapshots as typed daily tables (ADR 0029 phases
   // 2-4): the chain-derived half in state, the registry's half in app until
   // phase 7, both copied and then written by the snapshot sync.
