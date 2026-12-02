@@ -299,6 +299,9 @@ export const RAW_CAPTURE_LANES: readonly RawCaptureLane[] = [
 ];
 
 interface RawCaptureEnv extends TelemetryEnv, StoreEnv {
+  // Read only by the endpoint pool's artifact lookup (resolveCaptureEndpoints);
+  // capture itself no longer writes it.
+  METAGRAPH_ARCHIVE?: unknown;
   RAW_CAPTURE_STORAGE?: string;
   RAW_CAPTURE_ENABLED?: string;
   CHAIN_HEAD_RPC_URL?: string;
