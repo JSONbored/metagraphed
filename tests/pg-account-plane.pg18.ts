@@ -1,7 +1,7 @@
 // The account-plane PostgreSQL schema (#13166) against the real engine:
 // migration 0055's app.proxies / app.multisigs, whose CHECK constraints still
 // hold for their writer; and the proxies and multisigs routes' reads of the
-// state schema (ADR 0029 phase 5, migration 0094) -- state.proxies' current
+// state schema (ADR 0029 phase 5, migration 0095) -- state.proxies' current
 // rows and the Multisig relation events -- through
 // createPgAccountProxiesStore / createPgAccountMultisigsStore on a disposable
 // database holding the shared relation state fixture.

@@ -1,7 +1,7 @@
 // The EVM-associations PostgreSQL schema (#13165) against the real engine:
 // migration 0051's app.evm_associations, whose CHECK constraints still hold
 // for its writer, and the route's read of the state schema (ADR 0029 phase
-// 5, migration 0094) -- every validity range of state.evm_associations for a
+// 5, migration 0095) -- every validity range of state.evm_associations for a
 // key, through the evm_association_rows view -- by
 // createPgEvmAssociationsStore on a disposable database holding the shared
 // relation state fixture.

@@ -1,5 +1,5 @@
 // PostgreSQL implementation of the account identity state store (ADR 0029
-// phase 5, migration 0094; the contract and its meaning are in
+// phase 5, migration 0095; the contract and its meaning are in
 // src/account-identity-state.ts). Two sources, each the schema's
 // search_path: the `state` source for state.identities' current rows and the
 // `identities` observation, and the read-only `state_views` source for the

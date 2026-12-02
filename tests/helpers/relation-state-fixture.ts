@@ -1,11 +1,11 @@
 // One fixture of the state schema's relation tables (ADR 0029 phase 5,
-// migration 0094) and the reads the switched account and subnet routes make
+// migration 0095) and the reads the switched account and subnet routes make
 // of it, shared by the PGlite suite (tests/relation-state-stores.test.ts)
 // and the PostgreSQL 18 suites (tests/*.pg18.ts), so the same rows and the
 // same expectations run on both engines.
 //
 // The chain core rows are inserted as the writer inserts them -- extrinsics
-// before their events -- and migration 0094's trigger derives the relation
+// before their events -- and migration 0095's trigger derives the relation
 // events from them; the validity ranges and observations are inserted as the
 // relation ranges writer leaves them.
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ export const RELATION_STATE_MIGRATIONS = [
   "0057_chain_core.sql",
   "0060_subnet_emission_state.sql",
   "0061_subnet_commitments.sql",
-  "0094_state_relations.sql",
+  "0095_state_relations.sql",
 ] as const;
 
 /** Runs one statement with `$n` parameters. */

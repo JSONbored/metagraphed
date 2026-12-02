@@ -1,6 +1,6 @@
 // PostgreSQL implementation of the account-multisigs store (#13166): an
 // account's multisigs from the Multisig events the chain core holds
-// (ADR 0029 phase 5, migration 0094), each with its composition -- the
+// (ADR 0029 phase 5, migration 0095), each with its composition -- the
 // signatories and threshold a Multisig call in the event's extrinsic named,
 // kept only where their hash is the multisig account (src/account-
 // relations.ts verifiedMultisig, the rule the relations route serves).

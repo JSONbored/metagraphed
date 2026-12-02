@@ -1,4 +1,4 @@
-// The account keys of the `state` schema (ADR 0029 phase 5, migration 0094)
+// The account keys of the `state` schema (ADR 0029 phase 5, migration 0095)
 // as the routes spell them: the schema keeps the 32-byte public key (bytea)
 // and crosses it as hex, the routes speak finney SS58.
 //

@@ -2,7 +2,7 @@
 // migration 0052's storage_version columns on app.account_identity and
 // app.account_identity_history, proving the column spelling and the CHECK
 // constraint the unit tests fake -- and the identity routes' reads of the
-// state schema (ADR 0029 phase 5, migration 0094), where the label is
+// state schema (ADR 0029 phase 5, migration 0095), where the label is
 // IdentitiesV2's own: state.identities' current rows under the `identities`
 // observation and the identity events the chain core holds, through
 // createPgAccountIdentityStateStore on a disposable database holding the

@@ -1,5 +1,5 @@
 // The account and subnet routes switched to the state schema's relation
-// tables (ADR 0029 phase 5, migration 0094), on PostgreSQL itself (PGlite):
+// tables (ADR 0029 phase 5, migration 0095), on PostgreSQL itself (PGlite):
 // every switched store's reads of one fixture (tests/helpers/relation-state-
 // fixture.ts, which the PostgreSQL 18 suites run too), and each route's
 // builder over what the store hands it, checked against the route's

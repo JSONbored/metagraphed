@@ -104,7 +104,7 @@ export function multisigAccount(
 }
 
 /** The composition among a multisig event's candidates (its `detail.multisig`,
- * migration 0094's multisig_detail) whose hash is the multisig account, the
+ * migration 0095's multisig_detail) whose hash is the multisig account, the
  * approving account counted among the signatories: the threshold and the
  * signatories' keys as hex, sorted. Null when no candidate hashes to it. */
 export function verifiedMultisig(
