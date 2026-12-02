@@ -31,15 +31,14 @@ const COOKIE = "__Host-mg_agent_claim";
 
 let jwk: string;
 beforeAll(async () => {
-  const pair = await crypto.subtle.generateKey(
+  const generated = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
   );
-  const { kty, crv, x, y, d } = await crypto.subtle.exportKey(
-    "jwk",
-    pair.privateKey,
-  );
+  const pair = generated as CryptoKeyPair;
+  const exported = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const { kty, crv, x, y, d } = exported as JsonWebKey;
   jwk = JSON.stringify({ kty, crv, x, y, d });
 });
 
@@ -781,6 +780,10 @@ describe("what the flow refuses", () => {
         origin: ISSUER,
         cookie: `${COOKIE}=agent_auth_short~a~b`,
       }),
+      form("/agent/verify", fields, {
+        origin: ISSUER,
+        cookie: `${COOKIE}=agent_auth_${"a".repeat(43)}~${"b".repeat(43)}`,
+      }),
     ]) {
       const response = await call(request, T + 3);
       assert.equal(response.status, 403);
@@ -877,6 +880,16 @@ describe("what the flow refuses", () => {
     );
     assert.equal(notStored.status, 403);
 
+    // Registered after the earlier claims expired: an address holds only a
+    // few live pending registrations.
+    const unlisted = await register(T + 700);
+    const noAccountId = await answer(
+      unlisted.browser,
+      { now: () => T + 705, fetch: github() },
+      env({ DATA_API: { fetch: async () => Response.json(null) } }),
+    );
+    assert.equal(noAccountId.status, 503);
+
     const broken = await register();
     const thrown = await answer(broken.browser, {
       now: () => T + 5,
@@ -920,5 +933,96 @@ describe("what the flow refuses", () => {
       ),
       null,
     );
+  });
+
+  test("a race, a malformed input or an unusable owner answers no credential", async () => {
+    const tooLong = await call(
+      post("/agent/register", {
+        type: "service_auth",
+        login_hint: `${"a".repeat(250)}@example.com`,
+      }),
+      T,
+    );
+    assert.equal(await errorOf(tooLong), "invalid_request");
+    const unsigned = await call(
+      post("/agent/register", {
+        type: "service_auth",
+        login_hint: "owner@example.com",
+      }),
+      T,
+      { signer: null },
+    );
+    assert.equal(unsigned.status, 503);
+
+    const registered = await call(
+      post("/agent/register", {
+        type: "service_auth",
+        login_hint: "owner@example.com",
+      }),
+      T,
+    );
+    const view = await body(registered);
+    // The claim was rotated between reading it and replacing it.
+    const raced = await call(
+      post("/agent/rotate", { claim_token: view.claim_token }),
+      T + 1,
+      { store: { ...store, rotateClaim: async () => null } },
+    );
+    assert.equal(await errorOf(raced), "invalid_grant");
+    // The registration changed before its browser ceremony was admitted.
+    const changed = await call(
+      new Request(view.claim.verification_uri),
+      T + 1,
+      { store: { ...store, createCeremony: async () => null } },
+    );
+    assert.equal(await errorOf(changed), "invalid_request");
+    const unnamed = await call(
+      new Request(`${ISSUER}/agent/verify?claim_version=1`),
+      T + 1,
+    );
+    assert.equal(await errorOf(unnamed), "invalid_request");
+
+    // Revocations of what is not an Auth.md token are the provider's.
+    const revoke = (token: unknown) =>
+      handleAgentAuthRequest(
+        new Request(`${ISSUER}/oauth/revoke`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token }),
+        }),
+        env(),
+        undefined,
+        { now: () => T },
+      );
+    const unpadded = (json: string) => btoa(json).replace(/=+$/, "");
+    for (const header of [
+      "",
+      "A".repeat(685),
+      "!!",
+      unpadded("1"),
+      unpadded("null"),
+      unpadded("{}"),
+      unpadded('{"typ":"JWT"}'),
+    ])
+      assert.equal(await revoke(`${header}.x.y`), null, header);
+    assert.equal(await revoke(5), null);
+
+    // A resolved token whose owner is not a positive account id is no one.
+    const token = `mg_agent_${"a".repeat(43)}`;
+    for (const ownerId of ["0", "9007199254740993"])
+      assert.equal(
+        await resolveAgentAuthExternalToken(
+          { token, env: env() },
+          {
+            store: {
+              ...store,
+              resolveToken: async () =>
+                ({ id: "reg-1", ownerKind: "github", ownerId }) as never,
+            },
+          },
+        ),
+        null,
+        ownerId,
+      );
   });
 });

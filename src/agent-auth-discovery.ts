@@ -57,12 +57,11 @@ async function discoveryReady(env: AgentAuthEnv): Promise<boolean> {
     expiresAt: Date.now() + READY_TTL_MS,
     promise: Promise.resolve(false),
   };
-  entry.promise = isAgentAuthReady(env)
-    .catch(() => false)
-    .then((ready) => {
-      entry.expiresAt = Date.now() + (ready ? READY_TTL_MS : UNREADY_TTL_MS);
-      return ready;
-    });
+  // isAgentAuthReady answers false for every failure; it never rejects.
+  entry.promise = isAgentAuthReady(env).then((ready) => {
+    entry.expiresAt = Date.now() + (ready ? READY_TTL_MS : UNREADY_TTL_MS);
+    return ready;
+  });
   readinessCache = entry;
   return entry.promise;
 }

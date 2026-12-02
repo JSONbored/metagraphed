@@ -23,7 +23,7 @@ export interface AgentAuthSigner {
     assertion: string,
     nowSeconds: number,
   ): Promise<AgentAuthAssertion | null>;
-  jwks(): { keys: JsonWebKey[] };
+  jwks(): { keys: PublicJwk[] };
 }
 
 type JsonObject = Record<string, unknown>;
@@ -189,13 +189,15 @@ export async function loadAgentAuthSigner(
     );
     // Importers differ in whether they validate a private JWK's public half.
     // Prove the two halves form a pair before publishing a key or accepting
-    // traffic; a mismatched deployment key must fail closed.
+    // traffic; a mismatched deployment key must fail closed. Node's importer
+    // refuses such a pair above, so this answer is for importers that do not.
     const challenge = encoder.encode("metagraphed Auth.md signing-key check");
     const proof = await crypto.subtle.sign(
       SIGN_ALGORITHM,
       privateKey,
       challenge,
     );
+    /* v8 ignore next 5 -- Node's importer refuses a mismatched pair first */
     if (
       !(await crypto.subtle.verify(SIGN_ALGORITHM, publicKey, proof, challenge))
     ) {
