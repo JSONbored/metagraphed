@@ -542,6 +542,16 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/tao-usd-series.ts", symbol: "TAO_USD_TABLE" },
     ],
   },
+  // The pool and price half of app.subnet_snapshots as a typed daily series
+  // (ADR 0029 phase 4): copied from the app table, then kept by the pool
+  // sample write's rollup.
+  "0080_market_pool_days.sql": {
+    tables: ["market.pool_days"],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: "INSERT INTO pool_days" },
+      { file: "src/native-source-manifest.ts", symbol: '"pool_days"' },
+    ],
+  },
   // What registering a subnet costs, on the chain-wide economics sample (ADR
   // 0029 phase 4): columns of market.chain_samples, served by
   // /api/v1/chain/economics.
