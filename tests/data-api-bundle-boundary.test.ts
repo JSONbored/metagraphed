@@ -541,11 +541,16 @@ describe("data-api's bundle boundary", () => {
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
     // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
     // main (measured 5,340,780 there, 5,345,080 here). Same margin.
+    // /validators' memberships read once per freshness window: the memo's
+    // stale-while-revalidate window in src/coalesced-read-memo.ts, the shared
+    // read in workers/data-api.ts and the declared window's constant in
+    // src/contract-constants.ts, about +5,000 source bytes and no new module
+    // (measured 5,350,177 here). Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_348_080,
+      firstParty < 5_353_180,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
