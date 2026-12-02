@@ -173,7 +173,7 @@ beforeEach(async () => {
     "0078_market_economics.sql",
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
-    "0087_market_chain_params.sql",
+    "0088_market_chain_params.sql",
   ])
     await db.exec(migration(file));
 });

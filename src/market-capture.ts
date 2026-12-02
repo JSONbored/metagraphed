@@ -319,7 +319,7 @@ export interface ChainSample {
   network_min_lock_cost: string | null;
   network_last_lock_cost: string | null;
   network_lock_reduction_interval: string | null;
-  // Migration 0087: flow, emission-gate, basket-trading and lease parameters.
+  // Migration 0088: flow, emission-gate, basket-trading and lease parameters.
   tao_flow_cutoff: string | null;
   flow_norm_exponent: string | null;
   flow_ema_smoothing_factor: string | null;

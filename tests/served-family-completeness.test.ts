@@ -692,7 +692,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The flow, emission-gate, basket-trading and lease parameters, on the
   // chain-wide economics sample: columns of market.chain_samples, served by
   // /api/v1/chain/economics.
-  "0087_market_chain_params.sql": {
+  "0088_market_chain_params.sql": {
     tables: [],
     anchors: [
       { file: "src/market-capture.ts", symbol: "TaoFlowCutoff" },

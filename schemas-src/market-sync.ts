@@ -125,7 +125,7 @@ const ChainSampleSyncSchema = z.strictObject({
     network_min_lock_cost: rao,
     network_last_lock_cost: rao,
     network_lock_reduction_interval: rao,
-    // Migration 0087; a producer that does not read them sends none.
+    // Migration 0088; a producer that does not read them sends none.
     tao_flow_cutoff: decimal,
     flow_norm_exponent: decimal,
     flow_ema_smoothing_factor: unsigned(U64),

@@ -622,7 +622,7 @@ const CHAIN_SAMPLE_COLUMNS = [
   ["network_min_lock_cost", "bigint"],
   ["network_last_lock_cost", "bigint"],
   ["network_lock_reduction_interval", "bigint"],
-  // Migration 0087.
+  // Migration 0088.
   ["tao_flow_cutoff", "numeric"],
   ["flow_norm_exponent", "numeric"],
   ["flow_ema_smoothing_factor", "numeric"],
