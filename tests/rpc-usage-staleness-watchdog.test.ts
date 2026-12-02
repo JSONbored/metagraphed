@@ -67,7 +67,7 @@ describe("evaluateRpcUsageWriter", () => {
     assert.equal(verdict.persisted, 3);
   });
 
-  test("a request still pending at the check is owed by the next window", () => {
+  test("a request pending at the check is owed by the next window", () => {
     // Served a second before the tick, before the next flush: not stale now.
     const verdict = evaluateRpcUsageWriter({
       previous: stats(),
@@ -104,7 +104,7 @@ describe("evaluateRpcUsageWriter", () => {
     assert.equal(verdict.failures, 2);
   });
 
-  test("rows that waited a whole window unwritten are a stalled writer", () => {
+  test("rows left unwritten for a whole window are a stall", () => {
     const stalled = evaluateRpcUsageWriter({
       previous: stats({ accepted: 3, pending: 3 }),
       current: stats({ accepted: 3, persisted: 2, pending: 1 }),
@@ -141,24 +141,24 @@ function writer(initial: Partial<RpcUsageWriterStats> = {}) {
 function sinks() {
   const alerts: Row[] = [];
   const verdicts: LaneHealthRecord[] = [];
+  async function recordException(_env: unknown, event: Row) {
+    alerts.push(event);
+    return true;
+  }
+  async function insert(record: LaneHealthRecord) {
+    verdicts.push(record);
+    return [record];
+  }
   const tick = createRpcUsageStalenessWatchdog({
     now: () => NOW,
-    recordException: (async (_env: unknown, event: Row) => {
-      alerts.push(event);
-      return true;
-    }) as never,
-    laneHealthDb: {
-      async insert(record: LaneHealthRecord) {
-        verdicts.push(record);
-        return [record];
-      },
-    },
+    recordException: recordException as never,
+    laneHealthDb: { insert },
   });
   return { alerts, verdicts, tick };
 }
 
 describe("createRpcUsageStalenessWatchdog", () => {
-  test("an idle writer alerts nothing and records an ok verdict with its counts", async () => {
+  test("an idle writer alerts nothing and records an ok verdict", async () => {
     const { env } = writer();
     const { alerts, verdicts, tick } = sinks();
     const result = await tick(env);
@@ -166,19 +166,19 @@ describe("createRpcUsageStalenessWatchdog", () => {
     assert.equal(result.alerted, false);
     assert.equal(result.served, 0);
     assert.equal(alerts.length, 0, "zero alerts is the correct steady state");
+    const counts = "served=0, persisted=0, rejected=0, failures=0";
     assert.deepEqual(verdicts, [
       {
         lane: "rpc-usage-staleness",
         verdict: "ok",
         age_ms: null,
-        detail:
-          "served=0, persisted=0, rejected=0, failures=0, owed=0, pending=0",
+        detail: `${counts}, owed=0, pending=0`,
         checked_at: NOW,
       },
     ]);
   });
 
-  test("served but unpersisted records exactly one exception and a stale verdict", async () => {
+  test("served but unpersisted alerts once, verdict stale", async () => {
     const { env } = writer({ accepted: 4, persisted: 4, rejected: 2 });
     const { alerts, verdicts, tick } = sinks();
     const result = await tick(env);
@@ -189,10 +189,9 @@ describe("createRpcUsageStalenessWatchdog", () => {
     assert.equal(alerts[0]!.route, "watchdog:rpc-usage-staleness");
     assert.equal(alerts[0]!.fingerprintDetail, "stale-lane");
     assert.equal(alerts[0]!.errorCode, "stale_lane");
-    assert.match(
-      String((alerts[0]!.error as Error).message),
-      /refused 2 served request\(s\) since the last check \(served=6, persisted=4, rejected=2/,
-    );
+    const message = String((alerts[0]!.error as Error).message);
+    assert.match(message, /refused 2 served request\(s\) since the last/);
+    assert.match(message, /\(served=6, persisted=4, rejected=2/);
     assert.equal(verdicts[0]!.verdict, "stale");
     assert.match(String(verdicts[0]!.detail), /^unpersisted \(served=6, /);
   });
@@ -208,30 +207,32 @@ describe("createRpcUsageStalenessWatchdog", () => {
     assert.equal(verdicts[0]!.verdict, "stale");
   });
 
-  test("the original #9228 case still alarms: served while no row is written", async () => {
+  test("the #9228 case still alarms: served, no row written", async () => {
     // The proxy serves; the writer accepts and never writes a row. The first
     // tick owes nothing yet; the next one finds the whole backlog unwritten.
     const proxy = writer();
     const { alerts, verdicts, tick } = sinks();
     proxy.set({ accepted: 5, pending: 5 });
-    assert.equal((await tick(proxy.env)).alerted, false);
+    const first = await tick(proxy.env);
+    assert.equal(first.alerted, false);
     proxy.set({ accepted: 9, pending: 9 });
     const result = await tick(proxy.env);
     assert.equal(result.alerted, true);
     assert.equal(result.reason, "backlog");
     assert.equal(result.served, 4);
     assert.equal(alerts.length, 1);
-    assert.match(
-      String((alerts[0]!.error as Error).message),
-      /left 5 of 5 waiting row\(s\) unwritten/,
-    );
-    assert.deepEqual(verdicts.map((row) => row.verdict), ["ok", "stale"]);
+    const message = String((alerts[0]!.error as Error).message);
+    assert.match(message, /left 5 of 5 waiting row\(s\) unwritten/);
+    const states = verdicts.map((row) => row.verdict);
+    assert.deepEqual(states, ["ok", "stale"]);
   });
 
-  test("each tick judges only the window since the last, so a recovered writer clears", async () => {
+  test("each tick judges only its own window", async () => {
+    // So a recovered writer clears on the next tick.
     const proxy = writer({ accepted: 2, rejected: 1, persisted: 2 });
     const { alerts, tick } = sinks();
-    assert.equal((await tick(proxy.env)).alerted, true);
+    const first = await tick(proxy.env);
+    assert.equal(first.alerted, true);
     // Nothing new refused since: the old refusal is not re-alarmed.
     proxy.set({ accepted: 3, persisted: 3 });
     const result = await tick(proxy.env);
@@ -252,20 +253,20 @@ describe("createRpcUsageStalenessWatchdog", () => {
     assert.equal(result.persisted, 2);
   });
 
-  test("no writer in this process is a missed report, not an alarm", async () => {
+  test("no writer in this process is a missed report", async () => {
     const { alerts, verdicts, tick } = sinks();
+    const missed = { ok: false, reason: "no native writer bound" };
     for (const env of [null, undefined, {} as unknown as Env]) {
-      const result = await tick(env);
-      assert.deepEqual(result, { ok: false, reason: "no native writer bound" });
+      assert.deepEqual(await tick(env), missed);
     }
     assert.equal(alerts.length, 0);
     assert.equal(verdicts.length, 0);
   });
 
-  test("defaults to the real recorder and clock when no seam is injected", async () => {
-    // Unconfigured telemetry makes recordExceptionEvent a no-op returning
-    // false, and no lane-health store makes the verdict write a no-op. The
-    // tick still completes and still reports.
+  test("defaults to the real recorder and clock", async () => {
+    // No seam is injected. Unconfigured telemetry makes recordExceptionEvent
+    // a no-op returning false, and no lane-health store makes the verdict
+    // write a no-op. The tick still completes and still reports.
     const { env } = writer({ accepted: 1, rejected: 1 });
     const result = await createRpcUsageStalenessWatchdog()(env);
     assert.equal(result.ok, true);
