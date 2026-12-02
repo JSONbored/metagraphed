@@ -96,6 +96,70 @@ export const SelfHealthLaneSchema = z
   );
 export type SelfHealthLane = z.infer<typeof SelfHealthLaneSchema>;
 
+// The lane alarm's published feed: what src/lane-alarm.ts finds alarming on
+// its newest tick, and what has recovered. Written by the producer, read here
+// as one stored document, and consumed by the public repository's own issue
+// workflow (.github/workflows/lane-alarm-issues.yml), so alarm delivery needs
+// no credential on any deployment.
+export const LANE_ALARM_KINDS = [
+  "stale",
+  "unknown",
+  "silent",
+  "flapping",
+] as const;
+
+export const LaneAlarmEntrySchema = z
+  .object({
+    key: z
+      .string()
+      .describe(
+        "Stable dedupe key: one issue per key, for as long as it alarms.",
+      ),
+    lane: z.string(),
+    kind: z.enum(LANE_ALARM_KINDS),
+    state: z
+      .string()
+      .describe(
+        "Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane.",
+      ),
+    since: z.string().describe("When the fault started (ISO 8601)."),
+    observed_at: z.string().describe("The lane's newest verdict (ISO 8601)."),
+    title: z.string(),
+    summary: z.string(),
+    body: z.string().describe("The issue body, in Markdown."),
+    acknowledge_on_close: z
+      .boolean()
+      .describe(
+        "A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms.",
+      ),
+  })
+  .strict()
+  .describe("One lane alarming now.");
+export type LaneAlarmEntry = z.infer<typeof LaneAlarmEntrySchema>;
+
+export const LaneAlarmClearedSchema = z
+  .object({
+    key: z.string(),
+    lane: z.string(),
+    comment: z.string().describe("The recovery comment, in Markdown."),
+  })
+  .strict()
+  .describe("One lane whose alarm, if open, has recovered and may close.");
+
+export const LaneAlarmFeedSchema = z
+  .object({
+    generated_at: z
+      .string()
+      .describe("The producer tick that wrote this (ISO 8601)."),
+    alarms: z.array(LaneAlarmEntrySchema),
+    cleared: z.array(LaneAlarmClearedSchema),
+  })
+  .strict()
+  .describe(
+    "The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes.",
+  );
+export type LaneAlarmFeed = z.infer<typeof LaneAlarmFeedSchema>;
+
 export const SelfHealthArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -114,6 +178,9 @@ export const SelfHealthArtifactSchema = z
     // Stale lanes lead, then alphabetical -- the rows an operator acts on first.
     lanes: z.array(SelfHealthLaneSchema),
     stale_lane_count: z.int().min(0),
+    lane_alarms: LaneAlarmFeedSchema.nullable().describe(
+      "The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on.",
+    ),
     observed_at: z.string().nullable(),
   })
   .strict()

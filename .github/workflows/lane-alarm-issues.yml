@@ -1,0 +1,48 @@
+name: Lane Alarm Issues
+
+# Delivers the lane alarm. The producer decides which lanes alarm and which
+# recovered (src/lane-alarm.ts) and publishes that as `lane_alarms` on the
+# public GET /api/v1/self-health; this files it here with the repository's own
+# GITHUB_TOKEN, so no deployment holds a credential that can write issues.
+#
+# One issue per lane (`alarm(lane): <lane>`, labelled lane-alarm, deduped by a
+# marker in its body), a comment only when the finding changes, a close only
+# for a lane the feed names as cleared. An unreachable, null or stale feed is a
+# no-op: an outage never reads as every lane recovering.
+#
+# EVERY 15 MINUTES. The producer's tick is half-hourly, so an alarm reaches the
+# tracker within one tick of being found. No install: Node alone.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lane-alarm-issues
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+
+      - name: Open, update and close lane alarm issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/lane-alarm-issues.ts

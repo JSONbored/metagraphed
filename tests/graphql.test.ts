@@ -17545,6 +17545,64 @@ describe("graphql — account_identity_history (#5709, Postgres-tier + D1-live f
     );
   });
 
+  // ADR 0029 phase 5: the state schema's identity events, where the store is
+  // bound, answer before any tier, paged as REST pages them.
+  test("the state schema's identity store answers first, paged", async () => {
+    let tierAsked = false;
+    let page: unknown;
+    const env = {
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current: async () => null,
+        all: async () => [],
+        history: async (_key: string | null, asked: unknown) => {
+          page = asked;
+          return [
+            {
+              block_number: "5000003",
+              event_index: 2,
+              observed_at: "1796000036000",
+              name: "FromState",
+              url: "",
+              github: "",
+              image: "",
+              discord: "",
+              description: "",
+              additional: "",
+            },
+          ];
+        },
+      },
+      METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async () => {
+          tierAsked = true;
+          return Response.json({});
+        },
+      },
+    };
+    const { status, body } = await gql(
+      historyQuery(`(ss58: "${SS58}", limit: 1, cursor: "5000009.4")`),
+      env as unknown as Env,
+    );
+    assert.equal(status, 200);
+    assert.equal(body.errors, undefined);
+    assert.deepEqual(page, {
+      limit: 1,
+      offset: 0,
+      before: { block: 5000009, index: 4 },
+    });
+    const got = body.data.account_identity_history;
+    assert.equal(got.entry_count, 1);
+    assert.equal(got.next_cursor, "5000003.2");
+    assert.equal(got.entries[0].name, "FromState");
+    assert.equal(
+      got.entries[0].observed_at,
+      new Date(1796000036000).toISOString(),
+    );
+    assert.match(got.entries[0].identity_hash, /^[0-9a-f]{64}$/);
+    assert.equal(tierAsked, false);
+  });
+
   test("a bare Postgres-tier response ({}) still resolves schema-stable defaults", async () => {
     const env = {
       METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
@@ -22054,6 +22112,58 @@ describe("Query.account_identity", () => {
       FIELD_COMPLEXITY.account_identity,
       FIELD_COMPLEXITY.account_identity_history,
     );
+  });
+
+  // ADR 0029 phase 5: the state schema's identity store, where bound, is
+  // read before any tier -- the answer REST serves -- and a cold or failed
+  // read is the same no-identity shape, the data tier never asked.
+  test("the state schema's identity store answers first", async () => {
+    let tierAsked = false;
+    const row = {
+      account: AI_SS58,
+      name: "FromState",
+      url: "",
+      github: "https://github.com/alice/repo",
+      image: "",
+      discord: "",
+      description: "",
+      additional: "",
+      captured_at: "1796000300000",
+    };
+    const env = (current: () => Promise<unknown>) => ({
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current,
+        all: async () => [],
+        history: async () => [],
+      },
+      METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+      DATA_API: {
+        fetch: async () => {
+          tierAsked = true;
+          return Response.json({ has_identity: true, name: "FromTier" });
+        },
+      },
+    });
+    const served = await gql(
+      `{ account_identity(ss58: "${AI_SS58}") { ${AI_FIELDS} } }`,
+      env(async () => ({ row })) as unknown as Env,
+    );
+    assert.equal(served.body.errors, undefined);
+    assert.equal(served.body.data.account_identity.name, "FromState");
+    assert.equal(
+      served.body.data.account_identity.github,
+      "https://github.com/alice/repo",
+    );
+    assert.equal(
+      served.body.data.account_identity.captured_at,
+      new Date(1796000300000).toISOString(),
+    );
+    const cold = await gql(
+      `{ account_identity(ss58: "${AI_SS58}") { ${AI_FIELDS} } }`,
+      env(async () => null) as unknown as Env,
+    );
+    assert.equal(cold.body.data.account_identity.has_identity, false);
+    assert.equal(tierAsked, false);
   });
 });
 
@@ -26879,5 +26989,182 @@ describe("graphql — account_proxies / account_multisigs (#13166)", () => {
       assert.equal(errors[0]?.extensions?.code, "BAD_USER_INPUT", field);
       assert.match(errors[0]?.message ?? "", /ss58/);
     }
+  });
+});
+
+// The relation fields (ADR 0029 phase 5): same loaders and builders as the
+// REST routes and the MCP tools, so the decline and the served rows match
+// exactly, and the filters are the routes' own, parsed at dispatch.
+describe("graphql — account_relations / admin_actions (ADR 0029 phase 5)", () => {
+  const ALICE = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+  const ALICE_KEY =
+    "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d";
+  const RELATIONS = `{ account_relations(ss58: "${ALICE}", family: "proxy", cursor: "9626670.0", limit: 500) {
+      schema_version account family limit next_cursor event_count
+      coverage { complete_from complete_through derived }
+      events { block_number event_index family role account args identity { name } multisig { threshold } }
+    } }`;
+  const ACTIONS = `{ admin_actions(netuid: 19) {
+      netuid limit next_cursor action_count
+      coverage { complete_from derived }
+      actions { block_number extrinsic_index signer via call netuid success args }
+    } }`;
+  const coverage = {
+    complete_from: "9626600",
+    complete_through: "9626700",
+    derived: false,
+  };
+  const asked: unknown[] = [];
+  const env = {
+    RELATIONS_STORE: {
+      coverage: async () => coverage,
+      account: async (publicKey: string, options: unknown) => {
+        asked.push([publicKey, options]);
+        return {
+          coverage,
+          rows: [
+            {
+              block_number: "9626662",
+              event_index: 5,
+              extrinsic_index: 3,
+              pallet: "Proxy",
+              method: "ProxyAdded",
+              family: "proxy",
+              account: ALICE_KEY,
+              counterparty: null,
+              netuid: null,
+              item_hash: null,
+              item_id: null,
+              amount: null,
+              args: { delay: 0 },
+              detail: null,
+              produced_at_ms: "1796124096000",
+            },
+          ],
+        };
+      },
+      adminActions: async (options: unknown) => {
+        asked.push(options);
+        return {
+          coverage,
+          rows: [
+            {
+              block_number: "9626669",
+              extrinsic_index: 21,
+              signer: ALICE,
+              via: "sudo",
+              pallet: "AdminUtils",
+              call: "sudo_set_tempo",
+              netuid: 19,
+              success: true,
+              args: { netuid: 19, tempo: 99 },
+              produced_at_ms: "1796124096000",
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  test("no bound store resolves to the schema-stable decline, never null", async () => {
+    const relations = await gql(RELATIONS);
+    assert.equal(relations.body.errors, undefined);
+    const data = (relations.body.data as Row).account_relations as Row;
+    assert.deepEqual(
+      [data.coverage, data.event_count, data.events, data.limit],
+      [null, null, [], 200],
+    );
+    const actions = await gql(ACTIONS);
+    assert.equal(actions.body.errors, undefined);
+    const card = (actions.body.data as Row).admin_actions as Row;
+    assert.deepEqual(
+      [card.netuid, card.coverage, card.action_count, card.actions],
+      [19, null, null, []],
+    );
+  });
+
+  test("a bound store serves both, the page held to the route's bound", async () => {
+    asked.length = 0;
+    const relations = await gql(RELATIONS, env);
+    assert.equal(relations.body.errors, undefined);
+    const data = (relations.body.data as Row).account_relations as Row;
+    assert.deepEqual(asked, [
+      [
+        ALICE_KEY,
+        { family: "proxy", before: { block: 9626670, index: 0 }, limit: 200 },
+      ],
+    ]);
+    assert.deepEqual(data.coverage, {
+      complete_from: 9626600,
+      complete_through: 9626700,
+      derived: false,
+    });
+    assert.deepEqual(data.events, [
+      {
+        block_number: 9626662,
+        event_index: 5,
+        family: "proxy",
+        role: "account",
+        account: ALICE,
+        args: { delay: 0 },
+        identity: null,
+        multisig: null,
+      },
+    ]);
+    const actions = await gql(ACTIONS, env);
+    assert.equal(actions.body.errors, undefined);
+    const card = (actions.body.data as Row).admin_actions as Row;
+    assert.deepEqual(asked[1], { netuid: 19, before: null, limit: 50 });
+    assert.deepEqual((card.actions as Row[])[0], {
+      block_number: 9626669,
+      extrinsic_index: 21,
+      signer: ALICE,
+      via: "sudo",
+      call: "sudo_set_tempo",
+      netuid: 19,
+      success: true,
+      args: { netuid: 19, tempo: 99 },
+    });
+  });
+
+  test("no family, cursor or subnet asks the store for every family from the head", async () => {
+    asked.length = 0;
+    const relations = await gql(
+      `{ account_relations(ss58: "${ALICE}") { family event_count } }`,
+      env,
+    );
+    assert.equal(relations.body.errors, undefined);
+    assert.deepEqual((relations.body.data as Row).account_relations as Row, {
+      family: null,
+      event_count: 1,
+    });
+    const actions = await gql("{ admin_actions { netuid action_count } }", env);
+    assert.equal(actions.body.errors, undefined);
+    assert.deepEqual((actions.body.data as Row).admin_actions as Row, {
+      netuid: null,
+      action_count: 1,
+    });
+    assert.deepEqual(asked, [
+      [ALICE_KEY, { family: null, before: null, limit: 50 }],
+      { netuid: null, before: null, limit: 50 },
+    ]);
+  });
+
+  test("a mistyped address, family, cursor or subnet is BAD_USER_INPUT", async () => {
+    asked.length = 0;
+    for (const query of [
+      `{ account_relations(ss58: "${ALICE.slice(0, -1)}Z") { account } }`,
+      `{ account_relations(ss58: "${ALICE}", family: "transfer") { account } }`,
+      `{ account_relations(ss58: "${ALICE}", cursor: "9626662") { account } }`,
+      `{ admin_actions(cursor: "1234567890123456.0") { netuid } }`,
+      "{ admin_actions(netuid: 65536) { netuid } }",
+    ]) {
+      const { body } = await gql(query, env);
+      const errors = (body.errors ?? []) as Array<{
+        extensions?: { code?: string };
+      }>;
+      assert.equal(errors[0]?.extensions?.code, "BAD_USER_INPUT", query);
+    }
+    assert.deepEqual(asked, []);
   });
 });

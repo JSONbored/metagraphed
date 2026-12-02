@@ -1264,6 +1264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List one account's relations over time
+         * @description Fetch one account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty (role), with its decoded arguments — the identity the extrinsic set, and a multisig's signatories and threshold where their hash is the multisig account. Newest first; ?family narrows to one family, and ?limit (default 50, max 200) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and event_count are null and there are no rows. Returns 400 on invalid ss58.
+         */
+        get: operations["accountRelations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/root-claim": {
         parameters: {
             query?: never;
@@ -1463,6 +1483,26 @@ export interface paths {
         };
         /** @description Fetch adapter-backed public metrics. */
         get: operations["adapter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the chain's admin actions
+         * @description Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; ?netuid narrows to one subnet, and ?limit (default 50, max 200) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and action_count are null and there are no rows.
+         */
+        get: operations["adminActions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6557,6 +6597,66 @@ export interface components {
             total_registrations: number;
             window: ("7d" | "30d" | "90d") | null;
         };
+        AccountRelationEvent: {
+            account: string | null;
+            /** @description The event's amount in the chain's own units (rao, alpha or gamma units), as decimal text. */
+            amount: string | null;
+            /** @description The event's arguments, decoded; null where the chain core holds none. */
+            args: unknown | null;
+            block_number: number | null;
+            counterparty: string | null;
+            event_index: number;
+            extrinsic_index: number | null;
+            /** @enum {string} */
+            family: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
+            /** @description For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set. */
+            identity: {
+                additional: string | null;
+                description: string | null;
+                discord: string | null;
+                github_repo: string | null;
+                image: string | null;
+                name: string | null;
+                url: string | null;
+            } | null;
+            /** @description What the event is about: an order id, call hash or EVM key as 0x hex, or a lease, crowdloan or liquidity position id as decimal text. */
+            item: string | null;
+            method: string;
+            /** @description For a multisig event, the multisig's signatories (SS58, sorted by public key) and threshold, as the extrinsic named them and only where their Blake2 hash is the multisig account. Null otherwise. */
+            multisig: {
+                signatories: (string | null)[];
+                threshold: number;
+            } | null;
+            netuid: number | null;
+            /** @description The block's own time, as an ISO timestamp. */
+            observed_at: string | null;
+            pallet: string;
+            /**
+             * @description Whether the queried account is the event's account (the delegator, multisig, swapped key, owner or contributor) or its counterparty (the delegate, approving signatory, new key, hotkey or service).
+             * @enum {string}
+             */
+            role: "account" | "counterparty";
+        };
+        /** @description An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans, gamma deposits, hashed accounts, safe-mode deposits and contract deployments, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations. */
+        AccountRelationsArtifact: {
+            account: string;
+            /** @description The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all. */
+            coverage: {
+                complete_from: number;
+                complete_through: number;
+                /** @description True once every event the chain core holds over the range is derived. While false, events below the range's newest blocks may still be missing from the answer. */
+                derived: boolean;
+            } | null;
+            /** @description Events on this page. Null when no store is bound. */
+            event_count: number | null;
+            /** @description Newest first. */
+            events: components["schemas"]["AccountRelationEvent"][];
+            family: ("identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract") | null;
+            limit: number;
+            /** @description Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
+            next_cursor: string | null;
+            schema_version: number;
+        };
         /** @description Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
         AccountRootClaimArtifact: {
             basket_claims: components["schemas"]["RootClaimBasketClaims"] | null;
@@ -6847,6 +6947,40 @@ export interface components {
                 status?: string | null;
             } | null;
             subnet: string;
+        };
+        AdminAction: {
+            /** @description The call's arguments, decoded; null where the chain core holds none. */
+            args: unknown | null;
+            block_number: number | null;
+            call: string;
+            extrinsic_index: number;
+            netuid: number | null;
+            observed_at: string | null;
+            pallet: string;
+            /** @description The key that signed: the sudo key, or a subnet's owner. */
+            signer: string | null;
+            /** @description Whether the call took effect: for a call made through Sudo, the dispatched call's own result. */
+            success: boolean | null;
+            /** @description The Sudo call that dispatched this call, or null for a call made directly. */
+            via: string | null;
+        };
+        /** @description Every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, optionally for one subnet. Mirrors GET /api/v1/admin-actions. */
+        AdminActionsArtifact: {
+            action_count: number | null;
+            /** @description Newest first. */
+            actions: components["schemas"]["AdminAction"][];
+            /** @description The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all. */
+            coverage: {
+                complete_from: number;
+                complete_through: number;
+                /** @description True once every event the chain core holds over the range is derived. While false, events below the range's newest blocks may still be missing from the answer. */
+                derived: boolean;
+            } | null;
+            limit: number;
+            netuid: number | null;
+            /** @description Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
+            next_cursor: string | null;
+            schema_version: number;
         };
         AgentCatalogArtifact: {
             blocked_subnet_count?: number;
@@ -10791,6 +10925,40 @@ export interface components {
         JsonObject: {
             [key: string]: unknown;
         };
+        /** @description One lane whose alarm, if open, has recovered and may close. */
+        LaneAlarmCleared: {
+            /** @description The recovery comment, in Markdown. */
+            comment: string;
+            key: string;
+            lane: string;
+        };
+        /** @description One lane alarming now. */
+        LaneAlarmEntry: {
+            /** @description A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms. */
+            acknowledge_on_close: boolean;
+            /** @description The issue body, in Markdown. */
+            body: string;
+            /** @description Stable dedupe key: one issue per key, for as long as it alarms. */
+            key: string;
+            /** @enum {string} */
+            kind: "stale" | "unknown" | "silent" | "flapping";
+            lane: string;
+            /** @description The lane's newest verdict (ISO 8601). */
+            observed_at: string;
+            /** @description When the fault started (ISO 8601). */
+            since: string;
+            /** @description Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane. */
+            state: string;
+            summary: string;
+            title: string;
+        };
+        /** @description The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes. */
+        LaneAlarmFeed: {
+            alarms: components["schemas"]["LaneAlarmEntry"][];
+            cleared: components["schemas"]["LaneAlarmCleared"][];
+            /** @description The producer tick that wrote this (ISO 8601). */
+            generated_at: string;
+        };
         LineageArtifact: {
             broken_link_count?: number;
             broken_links?: {
@@ -12407,6 +12575,8 @@ export interface components {
         /** @description metagraphed's own uptime verdict (#8422). Mirrors GET /api/v1/self-health. */
         SelfHealthArtifact: {
             components: components["schemas"]["SelfHealthComponent"][];
+            /** @description The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on. */
+            lane_alarms: components["schemas"]["LaneAlarmFeed"] | null;
             lanes: components["schemas"]["SelfHealthLane"][];
             /** @description Components with data. Zero means the poller hasn't written anything yet. */
             measured_component_count: number;
@@ -27415,6 +27585,166 @@ export interface operations {
             };
         };
     };
+    accountRelations: {
+        parameters: {
+            query?: {
+                /** @description Restrict the relations to one family. Omit for every family. */
+                family?: "identity" | "proxy" | "multisig" | "key_swap" | "evm" | "liquidity" | "limit_order" | "lease" | "crowdloan" | "gamma" | "hashed_account" | "safe_mode" | "contract";
+                /** @description Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset. */
+                cursor?: string;
+                /** @description Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "account": "example",
+                     *         "coverage": {
+                     *           "complete_from": 1,
+                     *           "complete_through": 1,
+                     *           "derived": false
+                     *         },
+                     *         "event_count": 1,
+                     *         "events": [
+                     *           {
+                     *             "account": "example",
+                     *             "amount": "example",
+                     *             "args": null,
+                     *             "block_number": 5000000,
+                     *             "counterparty": "5D7FVSM1fJM56zHJuMBuQ5LH32mkLni52JonoeppFrezvyHy",
+                     *             "event_index": 1,
+                     *             "extrinsic_index": 1,
+                     *             "family": "identity",
+                     *             "identity": {
+                     *               "additional": "example",
+                     *               "description": "Example description.",
+                     *               "discord": "example",
+                     *               "github_repo": "example",
+                     *               "image": "example",
+                     *               "name": "Example Subnet",
+                     *               "url": "https://api.metagraph.sh/example"
+                     *             },
+                     *             "item": "example",
+                     *             "method": "GET",
+                     *             "multisig": {
+                     *               "signatories": [
+                     *                 "example"
+                     *               ],
+                     *               "threshold": 1
+                     *             },
+                     *             "netuid": 7,
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "pallet": "example",
+                     *             "role": "account"
+                     *           }
+                     *         ],
+                     *         "family": "identity",
+                     *         "limit": 1,
+                     *         "next_cursor": "example",
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountRelationsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     accountRootClaim: {
         parameters: {
             query?: never;
@@ -29010,6 +29340,140 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["AdapterArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    adminActions: {
+        parameters: {
+            query?: {
+                /** @description Subnet id (netuid). `0` is the root subnet -- a stake-allocation construct rather than a running subnet. It IS present in the registry collections, but it is excluded from application-subnet counts, and stake on it is denominated in TAO rather than in a subnet alpha token, so its economics are not directly comparable to a running subnet's. */
+                netuid?: number;
+                /** @description Pagination cursor as `<block>.<index>` -- pass back the `next_cursor` from the previous response verbatim for the next, older page. Stable across inserts, unlike a row offset. */
+                cursor?: string;
+                /** @description Maximum number of rows to return in one page (at most 200). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 50. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "action_count": 1,
+                     *         "actions": [
+                     *           {
+                     *             "args": null,
+                     *             "block_number": 5000000,
+                     *             "call": "example",
+                     *             "extrinsic_index": 1,
+                     *             "netuid": 7,
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "pallet": "example",
+                     *             "signer": "example",
+                     *             "success": false,
+                     *             "via": "example"
+                     *           }
+                     *         ],
+                     *         "coverage": {
+                     *           "complete_from": 1,
+                     *           "complete_through": 1,
+                     *           "derived": false
+                     *         },
+                     *         "limit": 1,
+                     *         "netuid": 7,
+                     *         "next_cursor": "example",
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AdminActionsArtifact"];
                     };
                 };
             };
@@ -48200,6 +48664,30 @@ export interface operations {
                      *             "uptime_90d": 0.5
                      *           }
                      *         ],
+                     *         "lane_alarms": {
+                     *           "alarms": [
+                     *             {
+                     *               "acknowledge_on_close": false,
+                     *               "body": "example",
+                     *               "key": "example",
+                     *               "kind": "stale",
+                     *               "lane": "example",
+                     *               "observed_at": "2026-06-01T00:00:00.000Z",
+                     *               "since": "example",
+                     *               "state": "example",
+                     *               "summary": "Example description.",
+                     *               "title": "Example Subnet"
+                     *             }
+                     *           ],
+                     *           "cleared": [
+                     *             {
+                     *               "comment": "example",
+                     *               "key": "example",
+                     *               "lane": "example"
+                     *             }
+                     *           ],
+                     *           "generated_at": "2026-06-01T00:00:00.000Z"
+                     *         },
                      *         "lanes": [
                      *           {
                      *             "age_ms": 1,

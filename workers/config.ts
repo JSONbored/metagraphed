@@ -702,6 +702,15 @@ export const ACCOUNT_PROXIES_PATH_PATTERN =
 // store, no static file. The handler validates the ss58 itself.
 export const ACCOUNT_MULTISIGS_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/multisigs$/;
+// An account's relations over time (ADR 0029 phase 5), live from the state
+// store's relation events, no static file. Only an SS58-SHAPED segment
+// matches; its checksum is refused at dispatch as a 400, the way the
+// commitment route's hotkey is.
+export const ACCOUNT_RELATIONS_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([1-9A-HJ-NP-Za-km-z]{47,48})\/relations$/;
+// Every AdminUtils and Sudo call (ADR 0029 phase 5), live from the same
+// store, no static file.
+export const ADMIN_ACTIONS_PATH = "/api/v1/admin-actions";
 // Every validator's Root basket fund at the newest completed capture
 // (#13163), live from the Root basket capture store, no static file.
 export const CHAIN_BASKETS_PATH = "/api/v1/chain/baskets";

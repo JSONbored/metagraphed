@@ -109,6 +109,7 @@ describe("data-api's bundle boundary", () => {
     "src/pg-daily-quota.ts",
     "src/account-block-pg.ts",
     "src/account-users-pg.ts",
+    "src/pg-account-identity.ts",
     "src/account-usage-pg.ts",
     "src/account-usage-read-pg.ts",
     "src/native-account-state.ts",
@@ -549,6 +550,24 @@ describe("data-api's bundle boundary", () => {
     // schemas-src/route-queries.ts, which holds the swap directions itself so
     // the route's artifact schemas stay out: +9,823 source bytes, no new
     // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
+    // The relations (ADR 0029 phase 5, migration 0095): about +10,300 source
+    // bytes over main -- the relation, identity, EVM and
+    // storage snapshot schemas in schemas-src/state-snapshot.ts, and the two
+    // routes' declarations (route and artifact entries, mainnet-only listing
+    // and summaries in src/contracts.ts, query schemas in
+    // schemas-src/route-queries.ts, the cursor builder in
+    // schemas-src/query-params.ts, path patterns in workers/config.ts, page
+    // bounds in src/route-limits.ts, the family vocabulary in
+    // schemas-src/query-enums.ts, computed-tier patterns in
+    // src/artifact-storage.ts). The artifact schemas, the store, its reads and
+    // the builders stay out of the graph. Same margin.
+    // The identity routes read the state schema first (ADR 0029 phase 5):
+    // about +13,000 source bytes over the relations -- the identity state
+    // store's contract and loaders in src/account-identity-state.ts, the key
+    // codec in src/state-account-keys.ts, the read before the relational tier
+    // in workers/data-api.ts and the join's note in src/account-identity.ts.
+    // The PostgreSQL store (src/pg-account-identity.ts) stays out, and is
+    // named above. Same margin.
     // /validators' memberships read once per freshness window: the memo's
     // stale-while-revalidate window in src/coalesced-read-memo.ts, the shared
     // read in workers/data-api.ts and the declared window's constant in
@@ -566,7 +585,7 @@ describe("data-api's bundle boundary", () => {
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_383_402,
+      firstParty < 5_406_702,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

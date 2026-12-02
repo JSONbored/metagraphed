@@ -3986,6 +3986,142 @@ describe("handleAccountIdentity", () => {
   });
 });
 
+// ADR 0029 phase 5: where the state schema's identity store is bound it is
+// the answer, read before any tier, and the retired tables' frozen copies
+// behind the cold tier are never consulted -- not even when the state store
+// has nothing read yet.
+describe("handleAccountIdentity / handleAccountIdentityHistory from the state schema", () => {
+  const coldTierProbe = () => {
+    const touched: string[] = [];
+    return {
+      touched,
+      env: {
+        D1_STATE_TABLES: "account_identity,account_identity_history",
+        D1_STATE: {
+          prepare(sql: string) {
+            touched.push(sql);
+            throw new Error("the retired copy must not be read");
+          },
+          batch: async () => [],
+        },
+        METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
+        DATA_API: {
+          fetch: async () => {
+            touched.push("data tier");
+            return Response.json({}, { status: 503 });
+          },
+        },
+      },
+    };
+  };
+  const stateRow = {
+    account: SS58,
+    name: "From State",
+    url: "",
+    github: "",
+    image: "",
+    discord: "",
+    description: "",
+    additional: "",
+    captured_at: String(OBSERVED_AT),
+  };
+
+  test("the current IdentitiesV2 row answers, labelled", async () => {
+    const probe = coldTierProbe();
+    const env = {
+      ...probe.env,
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current: async () => ({ row: stateRow }),
+        all: async () => [],
+        history: async () => [],
+      },
+    };
+    const body = await json(
+      await handleAccountIdentity(
+        req(`/api/v1/accounts/${SS58}/identity`),
+        env as unknown as Env,
+        SS58,
+      ),
+    );
+    assert.equal(body.data.name, "From State");
+    assert.equal(body.data.storage_version, 2);
+    assert.deepEqual(probe.touched, []);
+  });
+
+  test("nothing read yet is no identity, never the retired copy", async () => {
+    const probe = coldTierProbe();
+    const env = {
+      ...probe.env,
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current: async () => null,
+        all: async () => [],
+        history: async () => null,
+      },
+    };
+    const identity = await json(
+      await handleAccountIdentity(
+        req(`/api/v1/accounts/${SS58}/identity`),
+        env as unknown as Env,
+        SS58,
+      ),
+    );
+    assert.equal(identity.data.has_identity, false);
+    const path = `/api/v1/accounts/${SS58}/identity-history`;
+    const history = await json(
+      await handleAccountIdentityHistory(
+        req(path),
+        env as unknown as Env,
+        SS58,
+        url(`${path}?limit=20`),
+      ),
+    );
+    assert.equal(history.data.entry_count, 0);
+    assert.equal(history.data.limit, 20);
+    assert.deepEqual(probe.touched, []);
+  });
+
+  test("the identity events answer the history, paged", async () => {
+    const probe = coldTierProbe();
+    const env = {
+      ...probe.env,
+      ACCOUNT_IDENTITY_STATE_STORE: {
+        current: async () => null,
+        all: async () => [],
+        history: async () => [
+          {
+            block_number: "5000003",
+            event_index: 2,
+            observed_at: String(OBSERVED_AT),
+            name: "From State",
+            url: "",
+            github: "",
+            image: "",
+            discord: "",
+            description: "",
+            additional: "",
+          },
+        ],
+      },
+    };
+    const path = `/api/v1/accounts/${SS58}/identity-history`;
+    const body = await json(
+      await handleAccountIdentityHistory(
+        req(path),
+        env as unknown as Env,
+        SS58,
+        url(`${path}?limit=1`),
+      ),
+    );
+    assert.equal(body.data.entry_count, 1);
+    assert.equal(body.data.next_cursor, "5000003.2");
+    assert.equal(
+      body.data.entries[0].observed_at,
+      new Date(OBSERVED_AT).toISOString(),
+    );
+    assert.deepEqual(probe.touched, []);
+  });
+});
+
 describe("handleAccountIdentityHistory", () => {
   test("returns schema-stable empty entries on a cold store", async () => {
     const body = await assertColdSchema(
@@ -6340,6 +6476,35 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
       ["chain-detail", "neon:neurons"],
     );
     assert.equal(body.data.stale_lane_count, 1);
+  });
+
+  test("handleSelfHealth: carries the published lane-alarm feed, and null when there is none", async () => {
+    const { env } = dbWith({ neurons: [] });
+    const feed = {
+      generated_at: new Date().toISOString(),
+      alarms: [],
+      cleared: [{ key: "a", lane: "a", comment: "`a` reported **ok**." }],
+    };
+    const keys: string[] = [];
+    const store = {
+      get: async (key: string) => {
+        keys.push(key);
+        return feed;
+      },
+      put: async () => {},
+    };
+    const body = await json(
+      await handleSelfHealth(req("/api/v1/self-health"), {
+        ...env,
+        GENERATED_ARTIFACT_STORE: store,
+      } as unknown as Env),
+    );
+    assert.deepEqual(body.data.lane_alarms, feed);
+    assert.deepEqual(keys, ["ops/lane-alarms/v1"]);
+    const none = await json(
+      await handleSelfHealth(req("/api/v1/self-health"), env as unknown as Env),
+    );
+    assert.equal(none.data.lane_alarms, null);
   });
 
   test("handleSelfHealth: no lane table yields an empty list, never a stale claim", async () => {

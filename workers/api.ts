@@ -434,6 +434,8 @@ import {
   handleAccountColdkeySwap,
   handleAccountProxies,
   handleAccountMultisigs,
+  handleAccountRelations,
+  handleAdminActions,
   handleChainBaskets,
   handleValidatorBasket,
   handleSubnetGamma,
@@ -909,6 +911,8 @@ import {
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
   ACCOUNT_MULTISIGS_PATH_PATTERN,
+  ACCOUNT_RELATIONS_PATH_PATTERN,
+  ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
   VALIDATOR_BASKET_PATH_PATTERN,
   SUBNET_GAMMA_HISTORY_PATH_PATTERN,
@@ -7506,7 +7510,15 @@ async function dispatchRequest(
       // #13166: every in-flight v2 coldkey-swap announcement -- one bounded
       // read through the native coldkey-swaps store seam. An exact path,
       // checked BEFORE ACCOUNT_PATH_PATTERN below so the literal segment is
-      // never read as an ss58.
+      // never read as an ss58. Its read joins every announcement's newest
+      // event, so it spends the caller's data budget first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "pending-coldkey-swaps",
+      );
+      if (limited) return limited;
       return handlePendingColdkeySwaps(request, env);
     }
     const accountColdkeySwapMatch = ACCOUNT_COLDKEY_SWAP_PATH_PATTERN.exec(
@@ -7514,7 +7526,17 @@ async function dispatchRequest(
     );
     if (accountColdkeySwapMatch) {
       // #13166: one account's v2 swap state and key successor lineage,
-      // through the same seam.
+      // through the same seam, behind the caller's data budget once the
+      // address is known to be one.
+      if (isFinneySs58Address(accountColdkeySwapMatch[1])) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "account-coldkey-swap",
+        );
+        if (limited) return limited;
+      }
       return handleAccountColdkeySwap(request, env, accountColdkeySwapMatch[1]);
     }
     const accountProxiesMatch = ACCOUNT_PROXIES_PATH_PATTERN.exec(
@@ -7522,7 +7544,17 @@ async function dispatchRequest(
     );
     if (accountProxiesMatch) {
       // #13166: one account's Proxy-pallet delegation state -- a handful of
-      // rows per account through the native proxies store seam.
+      // rows per account through the native proxies store seam, behind the
+      // caller's data budget once the address is known to be one.
+      if (isFinneySs58Address(accountProxiesMatch[1])) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "account-proxies",
+        );
+        if (limited) return limited;
+      }
       return handleAccountProxies(request, env, accountProxiesMatch[1]);
     }
     const accountMultisigsMatch = ACCOUNT_MULTISIGS_PATH_PATTERN.exec(
@@ -7530,8 +7562,64 @@ async function dispatchRequest(
     );
     if (accountMultisigsMatch) {
       // #13166: every multisig the account belongs to, through the native
-      // multisigs store seam.
+      // multisigs store seam. Its read groups the account's Multisig events,
+      // so it spends the caller's data budget as the relation routes below
+      // do, once the address is known to be one (a malformed address is
+      // refused without charging it).
+      if (isFinneySs58Address(accountMultisigsMatch[1])) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "account-multisigs",
+        );
+        if (limited) return limited;
+      }
       return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
+    }
+    const accountRelationsMatch = ACCOUNT_RELATIONS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountRelationsMatch) {
+      // ADR 0029 phase 5: an account's relations over time, through the
+      // native relations store seam. Dispatched here, beside its store-seam
+      // siblings, so it never reaches the account guard below: a shaped
+      // address with a bad checksum is a malformed parameter, not an account
+      // with no relations (#10036), and is refused here instead.
+      if (!isFinneySs58Address(accountRelationsMatch[1]))
+        return errorResponse(
+          "invalid_ss58",
+          "ss58 address must be a valid finney SS58 account address.",
+          400,
+        );
+      // Both relation routes page an unbounded history, so each spends the
+      // caller's data budget as the address-shaped account routes below do
+      // (a malformed address above is refused without charging it).
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "account-relations",
+      );
+      if (limited) return limited;
+      return handleAccountRelations(
+        request,
+        env,
+        accountRelationsMatch[1],
+        resolved.url,
+      );
+    }
+    if (resolved.url.pathname === ADMIN_ACTIONS_PATH) {
+      // ADR 0029 phase 5: every AdminUtils and Sudo call, through the same
+      // seam, and behind the same data budget.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "admin-actions",
+      );
+      if (limited) return limited;
+      return handleAdminActions(request, env, resolved.url);
     }
     const accountGammaMatch = ACCOUNT_GAMMA_PATH_PATTERN.exec(
       resolved.url.pathname,
@@ -7715,7 +7803,15 @@ async function dispatchRequest(
     );
     if (limitOrdersMatch) {
       // #13165: one subnet's LimitOrders order book, through the native
-      // limit-orders store seam.
+      // limit-orders store seam. Its read walks the subnet's executions, so
+      // it spends the caller's data budget first, as the account routes do.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-limit-orders",
+      );
+      if (limited) return limited;
       return handleSubnetLimitOrders(request, env, Number(limitOrdersMatch[1]));
     }
     const servingMatch = SUBNET_SERVING_PATH_PATTERN.exec(
@@ -8767,6 +8863,10 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13166: app.proxies / app.multisigs carry no network dimension.
     ACCOUNT_PROXIES_PATH_PATTERN.test(pathname) ||
     ACCOUNT_MULTISIGS_PATH_PATTERN.test(pathname) ||
+    // ADR 0029 phase 5: the relation reads pin network 'finney' by
+    // construction (src/pg-relations.ts).
+    ACCOUNT_RELATIONS_PATH_PATTERN.test(pathname) ||
+    pathname === ADMIN_ACTIONS_PATH ||
     // #13163: the basket loaders pin network='finney' by construction.
     pathname === CHAIN_BASKETS_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
@@ -9149,6 +9249,16 @@ async function dispatchLiveChainRoute(
   const evmAddressMappingMatch =
     EVM_ADDRESS_MAPPING_PATH_PATTERN.exec(pathname);
   if (evmAddressMappingMatch) {
+    // The mapping reads the state schema's EVM associations, so it spends
+    // the caller's data budget before the store read, as the account routes
+    // that read the relation tables do.
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "evm-address-mapping",
+    );
+    if (limited) return limited;
     return handleEvmAddressMapping(
       request,
       env,

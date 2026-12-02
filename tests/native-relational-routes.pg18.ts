@@ -7,6 +7,13 @@ import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { openRelationStateDatabase } from "./helpers/pg18-relation-state.ts";
+import {
+  ALICE,
+  BASE,
+  IDENTITY_SECOND,
+} from "./helpers/relation-state-fixture.ts";
+import { createPgAccountIdentityStateStore } from "../src/pg-account-identity.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const schema = "native_relational_fixture";
@@ -206,6 +213,57 @@ describe("native relational data API parity", { concurrency: false }, () => {
       `INSERT INTO ${schema}.subnet_hyperparams(netuid,captured_at,tempo) VALUES(1111111111111111168,1793491200000,99)`,
     );
     for (const path of paths) await compare(path);
+  });
+  it("answers identity from the state schema first where its store is bound", async () => {
+    const fixture = await openRelationStateDatabase();
+    try {
+      // The retired table's copy disagrees; the state schema answers.
+      await insert("account_identity", {
+        account: ALICE,
+        name: "Retired copy",
+        captured_at: 1793491200000,
+      });
+      const env = {
+        ...dataApiEnv(),
+        NATIVE_READ_STORE: { tables, store: runtime.read },
+        ACCOUNT_IDENTITY_STATE_STORE: createPgAccountIdentityStateStore({
+          state: fixture.state,
+          views: fixture.views,
+        }),
+      };
+      const current = await worker.fetch(
+        new Request(`https://example.com/api/v1/accounts/${ALICE}/identity`),
+        env,
+        ctx,
+      );
+      assert.equal(current.status, 200);
+      const identity = (await current.json()) as Record<string, unknown>;
+      assert.equal(identity.name, IDENTITY_SECOND.name);
+      assert.equal(identity.storage_version, 2);
+      const history = await worker.fetch(
+        new Request(
+          `https://example.com/api/v1/accounts/${ALICE}/identity-history?limit=1`,
+        ),
+        env,
+        ctx,
+      );
+      assert.equal(history.status, 200);
+      const page = (await history.json()) as Record<string, unknown>;
+      assert.equal(page.next_cursor, `${BASE + 3}.2`);
+      // With nothing read the state schema declines cold, never falling
+      // back to the retired table.
+      await fixture.control.query(
+        "DELETE FROM state.observations WHERE family = 'identities'",
+      );
+      const cold = await worker.fetch(
+        new Request(`https://example.com/api/v1/accounts/${ALICE}/identity`),
+        env,
+        ctx,
+      );
+      assert.equal(cold.status, 503);
+    } finally {
+      await fixture.close();
+    }
   });
   it("retains descending keyset ties and opaque cursors for both history families", async () => {
     for (const [id, time] of [

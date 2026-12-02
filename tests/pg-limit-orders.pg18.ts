@@ -1,13 +1,23 @@
 // The LimitOrders PostgreSQL schema (#13165) against the real engine:
-// migration 0050's app.limit_orders / app.limit_order_events, read through
-// createPgSubnetLimitOrdersStore, proving the column spellings, the CHECK
-// constraints and the bigint-to-text crossings the unit tests fake.
+// migration 0050's app.limit_orders / app.limit_order_events, whose CHECK
+// constraints still hold, and the route's read of the state schema (ADR 0029
+// phase 5, migration 0095) -- the LimitOrders relation events the chain
+// core's trigger derives, a subnet's executed orders each as its newest event
+// says -- by createPgSubnetLimitOrdersStore on a disposable database holding
+// the shared relation state fixture.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { Client, Pool } from "pg";
+import { Client } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
-import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
+import {
+  openRelationStateDatabase,
+  type RelationStateDatabase,
+} from "./helpers/pg18-relation-state.ts";
+import {
+  assertLimitOrderReads,
+  ORDER,
+} from "./helpers/relation-state-fixture.ts";
 import { createPgSubnetLimitOrdersStore } from "../src/pg-subnet-limit-orders.ts";
 
 const OWNER = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
@@ -21,24 +31,13 @@ const control = new Client({
   connectionTimeoutMillis: 2000,
   statement_timeout: 5000,
 });
-const runtime = createPgStoreRuntime(
-  {
-    connectionString: url.toString(),
-    maxConnections: 1,
-    connectionTimeoutMillis: 2000,
-    idleTimeoutMillis: 1000,
-    statementTimeoutMillis: 5000,
-    onIdleError() {},
-  },
-  (config) => new Pool(config),
-);
 const migration = (name: string) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
 
-describe("pg limit-orders schema and store", { concurrency: false }, () => {
+describe("pg limit-orders app schema", { concurrency: false }, () => {
   before(async () => {
     await control.connect();
     assert.equal(
@@ -72,40 +71,6 @@ describe("pg limit-orders schema and store", { concurrency: false }, () => {
   after(async () => {
     await control.query("DROP SCHEMA IF EXISTS app CASCADE");
     await control.end();
-    await runtime.close();
-  });
-
-  it("reads one subnet's orders newest-first, bigints as text", async () => {
-    const store = createPgSubnetLimitOrdersStore(runtime);
-    assert.deepEqual(await store.rows(64), [
-      {
-        order_id: ORDER_B,
-        owner: OWNER,
-        kind: "Sell",
-        amount: null,
-        price: null,
-        status: null,
-        captured_at: "1763000000001",
-      },
-      {
-        order_id: ORDER_A,
-        owner: OWNER,
-        kind: "Buy",
-        amount: "65802619318",
-        price: "12500",
-        status: "PartiallyFilled",
-        captured_at: "1763000000000",
-      },
-    ]);
-    assert.deepEqual(await store.rows(66), []);
-    await assert.rejects(
-      store.rows(-1),
-      /Invalid native subnet limit orders identity/,
-    );
-    await assert.rejects(
-      store.rows(65536),
-      /Invalid native subnet limit orders identity/,
-    );
   });
 
   it("refuses an order with a malformed key, identity or quantity", async () => {
@@ -163,3 +128,37 @@ describe("pg limit-orders schema and store", { concurrency: false }, () => {
     }
   });
 });
+
+describe(
+  "pg limit orders from the chain core's relation events",
+  { concurrency: false },
+  () => {
+    let fixture: RelationStateDatabase;
+    before(async () => {
+      fixture = await openRelationStateDatabase();
+    });
+    after(async () => {
+      await fixture.close();
+    });
+
+    it("reads a subnet's executed orders newest first, status only where an event states it", async () => {
+      await assertLimitOrderReads(
+        createPgSubnetLimitOrdersStore(fixture.views),
+      );
+    });
+
+    it("derives each order event once, keyed by its order id", async () => {
+      const { rows } = await fixture.control.query(
+        "SELECT '0x' || encode(item_hash, 'hex') AS order_id, count(*)::int AS events " +
+          "FROM state.relation_events WHERE family = 'limit_order' GROUP BY 1 ORDER BY 1",
+      );
+      assert.deepEqual(rows, [
+        { order_id: ORDER.executed, events: 1 },
+        { order_id: ORDER.cancelled, events: 2 },
+        { order_id: ORDER.elsewhere, events: 1 },
+        { order_id: ORDER.unplaced, events: 1 },
+        { order_id: ORDER.skipped, events: 2 },
+      ]);
+    });
+  },
+);

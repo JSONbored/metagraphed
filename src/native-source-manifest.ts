@@ -191,12 +191,13 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "chain_event_rows",
     "extrinsic_rows",
   ]),
-  // Decoded on-chain state over time (ADR 0029 phases 2 to 4, migrations
-  // 0060, 0061, 0070, 0073, 0074, 0077 and 0078): validity ranges and
-  // per-epoch rows the producer's state lanes and the gamma capture write and
-  // the routes read.
+  // Decoded on-chain state over time (ADR 0029 phases 2 to 5, migrations
+  // 0060, 0061, 0070, 0073, 0074, 0077, 0078 and 0095): validity ranges and
+  // per-epoch rows the producer's state lanes and the gamma capture write, the
+  // relations derived from the chain core, and the routes' reads of them.
   state: Object.freeze([
     "account_info",
+    "admin_actions",
     "axons",
     "balance_days",
     "balances",
@@ -207,17 +208,23 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "child_keys",
     "childkey_takes",
     "childkey_thresholds",
+    "coldkey_successors",
+    "coldkey_swap_announcements",
+    "coldkey_swap_policy",
     "commitments",
     "decaying_locks",
     "delegate_takes",
     "epoch_weight_commits",
+    "evm_associations",
     "gamma_deposits",
     "gamma_network",
     "gamma_spent",
     "hotkey_alpha_epochs",
     "hotkey_locks",
     "hotkey_owners",
+    "hotkey_successors",
     "hyperparams",
+    "identities",
     "mech_weight_delegates",
     "metagraph_current",
     "metagraph_epochs",
@@ -226,9 +233,16 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "observations",
     "pending_child_keys",
     "prometheus",
+    "proxies",
+    "relation_event_kinds",
+    "relation_events",
+    "relation_fill",
+    "relation_misses",
     "stake_locks",
     "stake_shares",
+    "storage_entries",
     "storage_items",
+    "storage_observations",
     "storage_values",
     "subnet_account_epochs",
     "subnet_days",
@@ -259,6 +273,14 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "tao_usd",
     "tao_usd_feeds",
   ]),
+  // The relations in the shapes the routes read (migration 0095): each joined
+  // to the chain core's blocks, kinds and accounts as the views' owner.
+  state_views: Object.freeze([
+    "admin_action_rows",
+    "evm_association_rows",
+    "relation_coverage",
+    "relation_event_rows",
+  ]),
   // The market schema's read-only views: the TAO/USD index in the row shape
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
@@ -282,11 +304,16 @@ export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  "retained_views" | "chain_views" | "market_views" | "app_views"
+  | "retained_views"
+  | "chain_views"
+  | "state_views"
+  | "market_views"
+  | "app_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   retained_views: "retained",
   chain_views: "chain",
+  state_views: "state",
   market_views: "market",
   app_views: "app",
 });

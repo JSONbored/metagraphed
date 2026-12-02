@@ -113,6 +113,14 @@ import {
   loadAccountMultisigs,
 } from "../../src/account-multisigs.ts";
 import {
+  buildAccountRelations,
+  buildAdminActions,
+  isRelationFamily,
+  loadAccountRelations,
+  loadAdminActions,
+  parseRelationsCursor,
+} from "../../src/account-relations.ts";
+import {
   basketAccountHex,
   buildValidatorBasket,
   buildValidatorBaskets,
@@ -415,10 +423,15 @@ import { loadAccountPositionsColdTier } from "../../src/nominator-positions-cold
 import { loadAccountPositionsFromStore } from "../../src/nominator-positions-hot-tier.ts";
 import { loadSubnetHyperparamsHistoryColdTier } from "../../src/subnet-hyperparams-cold-tier.ts";
 import { loadAccountIdentityHistoryColdTier } from "../../src/account-identity-cold-tier.ts";
+import {
+  accountIdentityFromState,
+  accountIdentityHistoryFromState,
+} from "../../src/account-identity-state.ts";
 import { answerAccountEntities } from "../../src/account-entities-answer.ts";
 import { loadLatestLaneHealth } from "../../src/lane-health.ts";
 import { withLaneHealth } from "../../src/self-health.ts";
 import {
+  loadLaneAlarmFeed,
   loadLaneMaxGap,
   LANE_ALARM_CADENCE_WINDOW_MS,
 } from "../../src/lane-alarm.ts";
@@ -2310,7 +2323,14 @@ export async function handleSelfHealth(
     laneHealthStore(env) as Parameters<typeof loadLaneMaxGap>[0],
     Date.now() - LANE_ALARM_CADENCE_WINDOW_MS,
   );
-  const withLanes = withLaneHealth(data, lanes, { cadences });
+  // The lane alarm's published findings (src/lane-alarm.ts): one bounded
+  // document the producer writes each tick, read whole rather than recomputed
+  // from lane_health here, so this route adds one keyed read and no scan. Null
+  // whenever it is absent, unreadable or too old to act on.
+  const withLanes = {
+    ...withLaneHealth(data, lanes, { cadences }),
+    lane_alarms: await loadLaneAlarmFeed(env, Date.now()),
+  };
   return envelopeResponse(
     request,
     {
@@ -3386,6 +3406,77 @@ export async function handleAccountMultisigs(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+/**
+ * The relation routes' page (ADR 0029 phase 5): the cursor, parsed, and the
+ * page size. The router has already rejected a value the route's schema
+ * refuses, and the schema's cursor pattern is the parser's own
+ * (tests/account-relations-routes.test.ts holds the two to the same
+ * verdicts), so the parse cannot throw here.
+ */
+function relationsPage(url: URL) {
+  const { limit, cursor } = resolvePage(url);
+  return { before: parseRelationsCursor(cursor), limit };
+}
+
+// GET /api/v1/accounts/{ss58}/relations (ADR 0029 phase 5): one page of an
+// account's relations over time -- every relation event naming it as the
+// account or the counterparty, newest first -- read through the native
+// relations store seam. No store bound or a failed read is the same
+// schema-stable decline: `coverage: null`, `event_count: null` and no rows,
+// never an empty history that would say the account has no relations, marked
+// as a tier fallback. Dispatch has already refused an address that does not
+// decode.
+export async function handleAccountRelations(
+  request: Request,
+  env: Env,
+  ss58: string,
+  url: URL,
+) {
+  const page = relationsPage(url);
+  const asked = routeText(url, "family");
+  const family = isRelationFamily(asked) ? asked : null;
+  const loaded = await loadAccountRelations(env, ss58, { family, ...page });
+  const data = buildAccountRelations(
+    loaded?.page ?? null,
+    ss58,
+    loaded?.publicKey ?? "",
+    { family, limit: page.limit },
+  );
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/relations.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/admin-actions (ADR 0029 phase 5): one page of the chain's admin
+// actions -- every AdminUtils call and every Sudo call, the call a Sudo call
+// dispatched unwrapped -- newest first, optionally for one subnet, through the
+// same seam and the same decline.
+export async function handleAdminActions(request: Request, env: Env, url: URL) {
+  const page = relationsPage(url);
+  const netuid = routeInt(url, "netuid");
+  const loaded = await loadAdminActions(env, { netuid, ...page });
+  const data = buildAdminActions(loaded, { netuid, limit: page.limit });
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(env, "/metagraph/admin-actions.json", null),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/chain/baskets (#13163): every validator's Root basket fund at
@@ -6512,12 +6603,18 @@ export async function handleAccountPositionHistory(
 // pipeline). D1 fully eliminated (2026-07-16): a Postgres miss/outage now
 // degrades to the schema-stable "no identity" shape, never a live store read of
 // the frozen copy D1 left.
+//
+// ADR 0029 phase 5: where the state schema's identity store is bound it is
+// the answer (src/account-identity-state.ts), read before any tier, and the
+// cold tiers below are never consulted: they hold the retired tables' frozen
+// copy, which would contradict the chain's current identities.
 export async function handleAccountIdentity(
   request: Request,
   env: Env,
   ss58: string,
 ) {
   const data =
+    (await accountIdentityFromState(env, ss58)) ??
     ((await tryDataApiTier(
       env,
       request,
@@ -6554,6 +6651,13 @@ export async function handleAccountIdentityHistory(
   const page = resolvePage(url);
   const { limit, offset } = page;
   const data =
+    // The state schema's identity events first, and only them where the
+    // store is bound -- see handleAccountIdentity.
+    (await accountIdentityHistoryFromState(env, ss58, {
+      limit,
+      offset,
+      cursor: page.cursor,
+    })) ??
     ((await tryDataApiTier(
       env,
       request,

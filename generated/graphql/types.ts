@@ -712,6 +712,67 @@ export type AccountRegistrations = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
+export type AccountRelationEvent = {
+  __typename?: 'AccountRelationEvent';
+  account?: Maybe<Scalars['String']['output']>;
+  /** The event's amount in the chain's own units (rao, alpha or gamma units), as decimal text. */
+  amount?: Maybe<Scalars['String']['output']>;
+  /** The event's arguments, decoded; null where the chain core holds none. */
+  args?: Maybe<Scalars['JSON']['output']>;
+  block_number?: Maybe<Scalars['Int']['output']>;
+  counterparty?: Maybe<Scalars['String']['output']>;
+  event_index: Scalars['Int']['output'];
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  family: Scalars['String']['output'];
+  /** For an identity event, the identity the extrinsic set: each field as UTF-8 text, null where the chain's bytes are not UTF-8. Null when the extrinsic does not show which identity it set. */
+  identity?: Maybe<AccountRelationIdentity>;
+  /** What the event is about: an order id, call hash or EVM key as 0x hex, or a lease, crowdloan or liquidity position id as decimal text. */
+  item?: Maybe<Scalars['String']['output']>;
+  method: Scalars['String']['output'];
+  /** For a multisig event, the multisig's signatories (SS58, sorted by public key) and threshold, as the extrinsic named them and only where their Blake2 hash is the multisig account. Null otherwise. */
+  multisig?: Maybe<AccountRelationMultisig>;
+  netuid?: Maybe<Scalars['Int']['output']>;
+  /** The block's own time, as an ISO timestamp. */
+  observed_at?: Maybe<Scalars['String']['output']>;
+  pallet: Scalars['String']['output'];
+  /** Whether the queried account is the event's account (the delegator, multisig, swapped key, owner or contributor) or its counterparty (the delegate, approving signatory, new key, hotkey or service). */
+  role: Scalars['String']['output'];
+};
+
+export type AccountRelationIdentity = {
+  __typename?: 'AccountRelationIdentity';
+  additional?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  discord?: Maybe<Scalars['String']['output']>;
+  github_repo?: Maybe<Scalars['String']['output']>;
+  image?: Maybe<Scalars['String']['output']>;
+  name?: Maybe<Scalars['String']['output']>;
+  url?: Maybe<Scalars['String']['output']>;
+};
+
+export type AccountRelationMultisig = {
+  __typename?: 'AccountRelationMultisig';
+  signatories: Array<Maybe<Scalars['String']['output']>>;
+  threshold: Scalars['Int']['output'];
+};
+
+/** An account's relations over time: identities set, proxies added and removed, multisig operations, key swaps, EVM keys, liquidity positions, limit orders, subnet leases, crowdloans, gamma deposits, hashed accounts, safe-mode deposits and contract deployments, each the chain event that made it. Mirrors GET /api/v1/accounts/{ss58}/relations. */
+export type AccountRelations = {
+  __typename?: 'AccountRelations';
+  account: Scalars['String']['output'];
+  /** The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all. */
+  coverage?: Maybe<RelationCoverage>;
+  /** Events on this page. Null when no store is bound. */
+  event_count?: Maybe<Scalars['Int']['output']>;
+  /** Newest first. */
+  events: Array<AccountRelationEvent>;
+  family?: Maybe<Scalars['String']['output']>;
+  limit: Scalars['Int']['output'];
+  /** Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
+};
+
 /** Per-account Root-claim currency: the deprecated per-subnet compatibility read at one finalized block (only the audited node-subtensor v440 adapter returns legacy values; v441+ reports unsupported, other runtimes or failed reads unavailable; claim_type/hotkeys null unless supported) PLUS the ≥v441 basket-claim era block, assembled from the ingested Basket* event stream (#13163) -- claims now flow through BasketClaimed events, and basket state lives on /chain/baskets. Read-only; never submits claim_root. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
 export type AccountRootClaim = {
   __typename?: 'AccountRootClaim';
@@ -928,6 +989,39 @@ export type AdapterArtifactSnapshot = {
   slug?: Maybe<Scalars['String']['output']>;
   source?: Maybe<Scalars['String']['output']>;
   status?: Maybe<Scalars['String']['output']>;
+};
+
+export type AdminAction = {
+  __typename?: 'AdminAction';
+  /** The call's arguments, decoded; null where the chain core holds none. */
+  args?: Maybe<Scalars['JSON']['output']>;
+  block_number?: Maybe<Scalars['Int']['output']>;
+  call: Scalars['String']['output'];
+  extrinsic_index: Scalars['Int']['output'];
+  netuid?: Maybe<Scalars['Int']['output']>;
+  observed_at?: Maybe<Scalars['String']['output']>;
+  pallet: Scalars['String']['output'];
+  /** The key that signed: the sudo key, or a subnet's owner. */
+  signer?: Maybe<Scalars['String']['output']>;
+  /** Whether the call took effect: for a call made through Sudo, the dispatched call's own result. */
+  success?: Maybe<Scalars['Boolean']['output']>;
+  /** The Sudo call that dispatched this call, or null for a call made directly. */
+  via?: Maybe<Scalars['String']['output']>;
+};
+
+/** Every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, optionally for one subnet. Mirrors GET /api/v1/admin-actions. */
+export type AdminActions = {
+  __typename?: 'AdminActions';
+  action_count?: Maybe<Scalars['Int']['output']>;
+  /** Newest first. */
+  actions: Array<AdminAction>;
+  /** The block range the chain core holds every event of. The answer is complete over it once `derived` is true, and holds nothing from outside it. Null when no store is bound: the response then carries no rows at all. */
+  coverage?: Maybe<RelationCoverage>;
+  limit: Scalars['Int']['output'];
+  netuid?: Maybe<Scalars['Int']['output']>;
+  /** Pass as `cursor` for the next, older page (`<block>.<index>`). Null on the last page. */
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
 };
 
 export type AlphaUsdFieldSource = {
@@ -3819,6 +3913,45 @@ export type IntensityDistribution = {
   p90: Scalars['Float']['output'];
 };
 
+/** One lane whose alarm, if open, has recovered and may close. */
+export type LaneAlarmCleared = {
+  __typename?: 'LaneAlarmCleared';
+  /** The recovery comment, in Markdown. */
+  comment: Scalars['String']['output'];
+  key: Scalars['String']['output'];
+  lane: Scalars['String']['output'];
+};
+
+/** One lane alarming now. */
+export type LaneAlarmEntry = {
+  __typename?: 'LaneAlarmEntry';
+  /** A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms. */
+  acknowledge_on_close: Scalars['Boolean']['output'];
+  /** The issue body, in Markdown. */
+  body: Scalars['String']['output'];
+  /** Stable dedupe key: one issue per key, for as long as it alarms. */
+  key: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  lane: Scalars['String']['output'];
+  /** The lane's newest verdict (ISO 8601). */
+  observed_at: Scalars['String']['output'];
+  /** When the fault started (ISO 8601). */
+  since: Scalars['String']['output'];
+  /** Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane. */
+  state: Scalars['String']['output'];
+  summary: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+};
+
+/** The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes. */
+export type LaneAlarmFeed = {
+  __typename?: 'LaneAlarmFeed';
+  alarms: Array<LaneAlarmEntry>;
+  cleared: Array<LaneAlarmCleared>;
+  /** The producer tick that wrote this (ISO 8601). */
+  generated_at: Scalars['String']['output'];
+};
+
 export type LiveBasketHolding = {
   __typename?: 'LiveBasketHolding';
   /** Alpha held, in raw units (TAO in rao on netuid 0). */
@@ -4373,6 +4506,8 @@ export type Query = {
   account_proxies: AccountProxies;
   /** One account's per-subnet registration footprint over a 7d/30d/90d window (default 30d): NeuronRegistered count and first/last timestamps per subnet, an HHI concentration of where its registration activity is focused, and the dominant subnet; an address with no registrations in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/accounts/{ss58}/registrations. */
   account_registrations: AccountRegistrations;
+  /** One account's relations over time: each chain event that set an identity, added or removed a proxy, ran a multisig operation, swapped a key, associated an EVM key, moved a liquidity position or limit order, leased a subnet, contributed to a crowdloan or deposited gamma, naming the account as its account or its counterparty, with its decoded arguments. Newest first; family narrows to one family, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and event_count are null and there are no rows. Mirrors GET /api/v1/accounts/{ss58}/relations. */
+  account_relations: AccountRelations;
   /** One account's Root-claim currency across both eras. The legacy block: deprecated per-subnet state with explicit runtime compatibility -- only audited node-subtensor v440 is supported; v441+ reports unsupported, other runtimes or failed reads unavailable, with claim_type/hotkeys null; runtime and legacy storage are pinned to a finalized block, checked before the 120s KV cache. The current era (#13163): basket_claims carries the newest BasketClaimed / BasketClaimDustSkipped events from the ingested event stream with the store's coverage floor -- claims flow through Basket* events since Root Reborn (v441), and basket state lives on validator_baskets. Read-only; never submits a claim. Mirrors GET /api/v1/accounts/{ss58}/root-claim. */
   account_root_claim?: Maybe<AccountRootClaim>;
   /** One account's per-subnet axon-serving footprint over a 7d/30d/90d window (default 30d): AxonServed announcement count and first/last timestamps per subnet, an HHI concentration of where its serving activity is focused, and the dominant subnet; an address with no announcements in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/accounts/{ss58}/serving. */
@@ -4391,6 +4526,8 @@ export type Query = {
   accounts: AccountList;
   /** One adapter-backed public metrics snapshot by slug (e.g. 'gittensor', 'allways', 'sn-64'): the captured adapter snapshot, extension metadata, and netuid linkage. An invalid slug is a BAD_USER_INPUT error; a missing slug resolves to null (schema-stable, never a GraphQL error). Mirrors GET /api/v1/adapters/{slug}. */
   adapter?: Maybe<Adapter>;
+  /** The chain's admin actions: every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, with its signer, the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; netuid narrows to one subnet, and limit with cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over. With no store bound, coverage and action_count are null and there are no rows. Mirrors GET /api/v1/admin-actions. */
+  admin_actions: AdminActions;
   /** The agent-callable service catalog: without a netuid, the global index of subnets exposing callable services; with one, that subnet's full per-service catalog. Both are overlaid with live health exactly as REST composes them. Null when the catalog has not been baked. Opaque JSON, matching the get_agent_catalog MCP/REST shape. Mirrors GET /api/v1/agent-catalog. */
   agent_catalog?: Maybe<Scalars['JSON']['output']>;
   /** The machine-readable AI-resources index: the copyable agent prompt (/agent.md), MCP server install metadata and tool listing, the Bittensor skill, llms.txt, OpenAPI, and links to the agent-facing APIs. Use it to bootstrap an agent integration before calling the catalog/search fields. Null when the index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_agent_resources MCP/REST shape. Mirrors GET /api/v1/agent-resources. */
@@ -4942,6 +5079,14 @@ export type QueryAccount_RegistrationsArgs = {
 };
 
 
+export type QueryAccount_RelationsArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  family?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  ss58: Scalars['String']['input'];
+};
+
+
 export type QueryAccount_Root_ClaimArgs = {
   network?: InputMaybe<Network>;
   ss58: Scalars['String']['input'];
@@ -4997,6 +5142,13 @@ export type QueryAccountsArgs = {
 
 export type QueryAdapterArgs = {
   slug: Scalars['String']['input'];
+};
+
+
+export type QueryAdmin_ActionsArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  netuid?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -6435,6 +6587,14 @@ export type RegistryLeaderboards = {
   source: Scalars['String']['output'];
 };
 
+export type RelationCoverage = {
+  __typename?: 'RelationCoverage';
+  complete_from: Scalars['Int']['output'];
+  complete_through: Scalars['Int']['output'];
+  /** True once every event the chain core holds over the range is derived. While false, events below the range's newest blocks may still be missing from the answer. */
+  derived: Scalars['Boolean']['output'];
+};
+
 export type RevenueCoverageBasis = {
   __typename?: 'RevenueCoverageBasis';
   tao: Scalars['Float']['output'];
@@ -7092,6 +7252,8 @@ export type SearchIndexList = {
 export type SelfHealth = {
   __typename?: 'SelfHealth';
   components: Array<SelfHealthComponentView>;
+  /** The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on. */
+  lane_alarms?: Maybe<LaneAlarmFeed>;
   lanes: Array<SelfHealthLane>;
   /** Components with data. Zero means the poller hasn't written anything yet. */
   measured_component_count: Scalars['Int']['output'];
@@ -10136,6 +10298,10 @@ export type ResolversTypes = ResolversObject<{
   AccountRegistration: ResolverTypeWrapper<AccountRegistration>;
   AccountRegistrationSubnet: ResolverTypeWrapper<AccountRegistrationSubnet>;
   AccountRegistrations: ResolverTypeWrapper<AccountRegistrations>;
+  AccountRelationEvent: ResolverTypeWrapper<AccountRelationEvent>;
+  AccountRelationIdentity: ResolverTypeWrapper<AccountRelationIdentity>;
+  AccountRelationMultisig: ResolverTypeWrapper<AccountRelationMultisig>;
+  AccountRelations: ResolverTypeWrapper<AccountRelations>;
   AccountRootClaim: ResolverTypeWrapper<AccountRootClaim>;
   AccountServing: ResolverTypeWrapper<AccountServing>;
   AccountServingSubnet: ResolverTypeWrapper<AccountServingSubnet>;
@@ -10152,6 +10318,8 @@ export type ResolversTypes = ResolversObject<{
   AccountWeightSettersSubnet: ResolverTypeWrapper<AccountWeightSettersSubnet>;
   Adapter: ResolverTypeWrapper<Adapter>;
   AdapterArtifactSnapshot: ResolverTypeWrapper<AdapterArtifactSnapshot>;
+  AdminAction: ResolverTypeWrapper<AdminAction>;
+  AdminActions: ResolverTypeWrapper<AdminActions>;
   AlphaUsdFieldSource: ResolverTypeWrapper<AlphaUsdFieldSource>;
   AttributionEvidence: ResolverTypeWrapper<AttributionEvidence>;
   BasketCapture: ResolverTypeWrapper<BasketCapture>;
@@ -10369,6 +10537,9 @@ export type ResolversTypes = ResolversObject<{
   IntegrationReadinessComponents: ResolverTypeWrapper<IntegrationReadinessComponents>;
   IntensityDistribution: ResolverTypeWrapper<IntensityDistribution>;
   JSON: ResolverTypeWrapper<Scalars['JSON']['output']>;
+  LaneAlarmCleared: ResolverTypeWrapper<LaneAlarmCleared>;
+  LaneAlarmEntry: ResolverTypeWrapper<LaneAlarmEntry>;
+  LaneAlarmFeed: ResolverTypeWrapper<LaneAlarmFeed>;
   LiveBasketHolding: ResolverTypeWrapper<LiveBasketHolding>;
   LiveBasketSummary: ResolverTypeWrapper<LiveBasketSummary>;
   LiveBetaPricing: ResolverTypeWrapper<LiveBetaPricing>;
@@ -10395,6 +10566,7 @@ export type ResolversTypes = ResolversObject<{
   ProviderList: ResolverTypeWrapper<ProviderList>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   RegistryLeaderboards: ResolverTypeWrapper<RegistryLeaderboards>;
+  RelationCoverage: ResolverTypeWrapper<RelationCoverage>;
   RevenueCoverageBasis: ResolverTypeWrapper<RevenueCoverageBasis>;
   RevenueEmission: ResolverTypeWrapper<RevenueEmission>;
   RevenueEmissionAlternates: ResolverTypeWrapper<RevenueEmissionAlternates>;
@@ -10693,6 +10865,10 @@ export type ResolversParentTypes = ResolversObject<{
   AccountRegistration: AccountRegistration;
   AccountRegistrationSubnet: AccountRegistrationSubnet;
   AccountRegistrations: AccountRegistrations;
+  AccountRelationEvent: AccountRelationEvent;
+  AccountRelationIdentity: AccountRelationIdentity;
+  AccountRelationMultisig: AccountRelationMultisig;
+  AccountRelations: AccountRelations;
   AccountRootClaim: AccountRootClaim;
   AccountServing: AccountServing;
   AccountServingSubnet: AccountServingSubnet;
@@ -10709,6 +10885,8 @@ export type ResolversParentTypes = ResolversObject<{
   AccountWeightSettersSubnet: AccountWeightSettersSubnet;
   Adapter: Adapter;
   AdapterArtifactSnapshot: AdapterArtifactSnapshot;
+  AdminAction: AdminAction;
+  AdminActions: AdminActions;
   AlphaUsdFieldSource: AlphaUsdFieldSource;
   AttributionEvidence: AttributionEvidence;
   BasketCapture: BasketCapture;
@@ -10925,6 +11103,9 @@ export type ResolversParentTypes = ResolversObject<{
   IntegrationReadinessComponents: IntegrationReadinessComponents;
   IntensityDistribution: IntensityDistribution;
   JSON: Scalars['JSON']['output'];
+  LaneAlarmCleared: LaneAlarmCleared;
+  LaneAlarmEntry: LaneAlarmEntry;
+  LaneAlarmFeed: LaneAlarmFeed;
   LiveBasketHolding: LiveBasketHolding;
   LiveBasketSummary: LiveBasketSummary;
   LiveBetaPricing: LiveBetaPricing;
@@ -10950,6 +11131,7 @@ export type ResolversParentTypes = ResolversObject<{
   ProviderList: ProviderList;
   Query: Record<PropertyKey, never>;
   RegistryLeaderboards: RegistryLeaderboards;
+  RelationCoverage: RelationCoverage;
   RevenueCoverageBasis: RevenueCoverageBasis;
   RevenueEmission: RevenueEmission;
   RevenueEmissionAlternates: RevenueEmissionAlternates;
@@ -11716,6 +11898,51 @@ export type AccountRegistrationsResolvers<ContextType = GqlContext, ParentType e
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type AccountRelationEventResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountRelationEvent'] = ResolversParentTypes['AccountRelationEvent']> = ResolversObject<{
+  account?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  amount?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  args?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  counterparty?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  family?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  identity?: Resolver<Maybe<ResolversTypes['AccountRelationIdentity']>, ParentType, ContextType>;
+  item?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  multisig?: Resolver<Maybe<ResolversTypes['AccountRelationMultisig']>, ParentType, ContextType>;
+  netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  pallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  role?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type AccountRelationIdentityResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountRelationIdentity'] = ResolversParentTypes['AccountRelationIdentity']> = ResolversObject<{
+  additional?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  discord?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  github_repo?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  image?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type AccountRelationMultisigResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountRelationMultisig'] = ResolversParentTypes['AccountRelationMultisig']> = ResolversObject<{
+  signatories?: Resolver<Array<Maybe<ResolversTypes['String']>>, ParentType, ContextType>;
+  threshold?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountRelationsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountRelations'] = ResolversParentTypes['AccountRelations']> = ResolversObject<{
+  account?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['RelationCoverage']>, ParentType, ContextType>;
+  event_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  events?: Resolver<Array<ResolversTypes['AccountRelationEvent']>, ParentType, ContextType>;
+  family?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  limit?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type AccountRootClaimResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountRootClaim'] = ResolversParentTypes['AccountRootClaim']> = ResolversObject<{
   basket_claims?: Resolver<Maybe<ResolversTypes['RootClaimBasketClaims']>, ParentType, ContextType>;
   claim_type?: Resolver<Maybe<ResolversTypes['RootClaimType']>, ParentType, ContextType>;
@@ -11888,6 +12115,29 @@ export type AdapterArtifactSnapshotResolvers<ContextType = GqlContext, ParentTyp
   slug?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type AdminActionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AdminAction'] = ResolversParentTypes['AdminAction']> = ResolversObject<{
+  args?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  call?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  extrinsic_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  pallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  signer?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  success?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  via?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type AdminActionsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AdminActions'] = ResolversParentTypes['AdminActions']> = ResolversObject<{
+  action_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  actions?: Resolver<Array<ResolversTypes['AdminAction']>, ParentType, ContextType>;
+  coverage?: Resolver<Maybe<ResolversTypes['RelationCoverage']>, ParentType, ContextType>;
+  limit?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AlphaUsdFieldSourceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaUsdFieldSource'] = ResolversParentTypes['AlphaUsdFieldSource']> = ResolversObject<{
@@ -14075,6 +14325,31 @@ export interface JsonScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes
   name: 'JSON';
 }
 
+export type LaneAlarmClearedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LaneAlarmCleared'] = ResolversParentTypes['LaneAlarmCleared']> = ResolversObject<{
+  comment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lane?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type LaneAlarmEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LaneAlarmEntry'] = ResolversParentTypes['LaneAlarmEntry']> = ResolversObject<{
+  acknowledge_on_close?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  body?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lane?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  since?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  summary?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type LaneAlarmFeedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LaneAlarmFeed'] = ResolversParentTypes['LaneAlarmFeed']> = ResolversObject<{
+  alarms?: Resolver<Array<ResolversTypes['LaneAlarmEntry']>, ParentType, ContextType>;
+  cleared?: Resolver<Array<ResolversTypes['LaneAlarmCleared']>, ParentType, ContextType>;
+  generated_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type LiveBasketHoldingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LiveBasketHolding'] = ResolversParentTypes['LiveBasketHolding']> = ResolversObject<{
   alpha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -14441,6 +14716,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_prometheus?: Resolver<ResolversTypes['AccountPrometheus'], ParentType, ContextType, RequireFields<QueryAccount_PrometheusArgs, 'ss58'>>;
   account_proxies?: Resolver<ResolversTypes['AccountProxies'], ParentType, ContextType, RequireFields<QueryAccount_ProxiesArgs, 'ss58'>>;
   account_registrations?: Resolver<ResolversTypes['AccountRegistrations'], ParentType, ContextType, RequireFields<QueryAccount_RegistrationsArgs, 'ss58'>>;
+  account_relations?: Resolver<ResolversTypes['AccountRelations'], ParentType, ContextType, RequireFields<QueryAccount_RelationsArgs, 'ss58'>>;
   account_root_claim?: Resolver<Maybe<ResolversTypes['AccountRootClaim']>, ParentType, ContextType, RequireFields<QueryAccount_Root_ClaimArgs, 'ss58'>>;
   account_serving?: Resolver<ResolversTypes['AccountServing'], ParentType, ContextType, RequireFields<QueryAccount_ServingArgs, 'ss58'>>;
   account_stake_flow?: Resolver<ResolversTypes['AccountStakeFlow'], ParentType, ContextType, RequireFields<QueryAccount_Stake_FlowArgs, 'ss58'>>;
@@ -14450,6 +14726,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   account_weight_setters?: Resolver<ResolversTypes['AccountWeightSetters'], ParentType, ContextType, RequireFields<QueryAccount_Weight_SettersArgs, 'ss58'>>;
   accounts?: Resolver<ResolversTypes['AccountList'], ParentType, ContextType, Partial<QueryAccountsArgs>>;
   adapter?: Resolver<Maybe<ResolversTypes['Adapter']>, ParentType, ContextType, RequireFields<QueryAdapterArgs, 'slug'>>;
+  admin_actions?: Resolver<ResolversTypes['AdminActions'], ParentType, ContextType, Partial<QueryAdmin_ActionsArgs>>;
   agent_catalog?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryAgent_CatalogArgs>>;
   agent_resources?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
   block?: Resolver<Maybe<ResolversTypes['BlockDetail']>, ParentType, ContextType, RequireFields<QueryBlockArgs, 'ref'>>;
@@ -14656,6 +14933,12 @@ export type RegistryLeaderboardsResolvers<ContextType = GqlContext, ParentType e
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type RelationCoverageResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RelationCoverage'] = ResolversParentTypes['RelationCoverage']> = ResolversObject<{
+  complete_from?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  complete_through?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  derived?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
 export type RevenueCoverageBasisResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['RevenueCoverageBasis'] = ResolversParentTypes['RevenueCoverageBasis']> = ResolversObject<{
@@ -15210,6 +15493,7 @@ export type SearchIndexListResolvers<ContextType = GqlContext, ParentType extend
 
 export type SelfHealthResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SelfHealth'] = ResolversParentTypes['SelfHealth']> = ResolversObject<{
   components?: Resolver<Array<ResolversTypes['SelfHealthComponentView']>, ParentType, ContextType>;
+  lane_alarms?: Resolver<Maybe<ResolversTypes['LaneAlarmFeed']>, ParentType, ContextType>;
   lanes?: Resolver<Array<ResolversTypes['SelfHealthLane']>, ParentType, ContextType>;
   measured_component_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -17391,6 +17675,10 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountRegistration?: AccountRegistrationResolvers<ContextType>;
   AccountRegistrationSubnet?: AccountRegistrationSubnetResolvers<ContextType>;
   AccountRegistrations?: AccountRegistrationsResolvers<ContextType>;
+  AccountRelationEvent?: AccountRelationEventResolvers<ContextType>;
+  AccountRelationIdentity?: AccountRelationIdentityResolvers<ContextType>;
+  AccountRelationMultisig?: AccountRelationMultisigResolvers<ContextType>;
+  AccountRelations?: AccountRelationsResolvers<ContextType>;
   AccountRootClaim?: AccountRootClaimResolvers<ContextType>;
   AccountServing?: AccountServingResolvers<ContextType>;
   AccountServingSubnet?: AccountServingSubnetResolvers<ContextType>;
@@ -17407,6 +17695,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountWeightSettersSubnet?: AccountWeightSettersSubnetResolvers<ContextType>;
   Adapter?: AdapterResolvers<ContextType>;
   AdapterArtifactSnapshot?: AdapterArtifactSnapshotResolvers<ContextType>;
+  AdminAction?: AdminActionResolvers<ContextType>;
+  AdminActions?: AdminActionsResolvers<ContextType>;
   AlphaUsdFieldSource?: AlphaUsdFieldSourceResolvers<ContextType>;
   AttributionEvidence?: AttributionEvidenceResolvers<ContextType>;
   BasketCapture?: BasketCaptureResolvers<ContextType>;
@@ -17620,6 +17910,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   IntegrationReadinessComponents?: IntegrationReadinessComponentsResolvers<ContextType>;
   IntensityDistribution?: IntensityDistributionResolvers<ContextType>;
   JSON?: GraphQLScalarType;
+  LaneAlarmCleared?: LaneAlarmClearedResolvers<ContextType>;
+  LaneAlarmEntry?: LaneAlarmEntryResolvers<ContextType>;
+  LaneAlarmFeed?: LaneAlarmFeedResolvers<ContextType>;
   LiveBasketHolding?: LiveBasketHoldingResolvers<ContextType>;
   LiveBasketSummary?: LiveBasketSummaryResolvers<ContextType>;
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;
@@ -17645,6 +17938,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ProviderList?: ProviderListResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   RegistryLeaderboards?: RegistryLeaderboardsResolvers<ContextType>;
+  RelationCoverage?: RelationCoverageResolvers<ContextType>;
   RevenueCoverageBasis?: RevenueCoverageBasisResolvers<ContextType>;
   RevenueEmission?: RevenueEmissionResolvers<ContextType>;
   RevenueEmissionAlternates?: RevenueEmissionAlternatesResolvers<ContextType>;
