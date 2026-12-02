@@ -745,6 +745,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-state-export.ts", symbol: "SNAPSHOT_DAY_TABLES" },
     ],
   },
+  // app.tao_usd_index becomes the view of market.tao_usd (ADR 0029 phase 4)
+  // under the same name, an app_views relation read through the app store;
+  // the state export follows it to the typed series' trigger.
+  "0090_tao_usd_index_view.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/native-source-manifest.ts", symbol: "app_views" },
+      { file: "src/native-state-bindings.ts", symbol: "appViews.relations" },
+      { file: "src/pg-state-export.ts", symbol: "TYPED_VIEW_TABLES" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

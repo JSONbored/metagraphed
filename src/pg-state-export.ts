@@ -158,12 +158,18 @@ export function createPgStateExport(
     ledger: Pick<NativeSource, "schema" | "relations">;
   },
 ): NativeStateExport {
+  // The daily subnet snapshot (migration 0087) and the TAO/USD index (0090)
+  // are app views of their typed tables: the app source owns no table of the
+  // index and only the registry day of the snapshot, and each export checks
+  // the typed tables' own revision triggers.
   const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((table) =>
     VIEWS.has(table)
       ? [`${table}_members`, `${table}_documents`]
-      : table === "subnet_snapshots"
-        ? ["subnet_registry_days"]
-        : [table],
+      : table === "tao_usd_index"
+        ? []
+        : table === "subnet_snapshots"
+          ? ["subnet_registry_days"]
+          : [table],
   );
   if (
     source.schema !== "app" ||
