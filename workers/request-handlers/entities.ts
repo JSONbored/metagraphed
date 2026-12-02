@@ -132,6 +132,14 @@ import {
   loadGammaDeposits,
 } from "../../src/gamma-deposits.ts";
 import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "../../src/market-economics.ts";
+import {
   buildSubnetServices,
   loadSubnetServices,
 } from "../../src/subnet-services.ts";
@@ -3536,6 +3544,78 @@ export async function handleGammaDeposits(request: Request, env: Env) {
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/pool: one subnet's sampled pool and emission
+// storage, the newest sample and one an hour for a week, read through the
+// native market economics seam. No store bound or a failed read is the
+// schema-stable decline (no latest, an empty history), marked as a tier
+// fallback.
+export async function handleSubnetPool(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const rows = await loadSubnetPool(env, netuid);
+  const data = buildSubnetPool(rows, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/pool.json`,
+        (data.latest?.observed_at as string | undefined) ?? null,
+      ),
+    },
+    "short",
+  );
+  return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/chain/economics: the chain's sampled economics, through the same
+// seam and with the same decline.
+export async function handleChainEconomics(request: Request, env: Env) {
+  const rows = await loadChainEconomics(env);
+  const data = buildChainEconomics(rows);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/chain/economics.json",
+        (data.latest?.observed_at as string | undefined) ?? null,
+      ),
+    },
+    "short",
+  );
+  return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weight-delegates: one subnet's mechanism weight
+// delegates, through the same seam. Before the map is observed, the count is
+// null over an empty list.
+export async function handleSubnetWeightDelegates(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetWeightDelegates(env, netuid);
+  const data = buildSubnetWeightDelegates(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weight-delegates.json`,
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/subnets/{netuid}/services (#13164): one subnet's on-chain

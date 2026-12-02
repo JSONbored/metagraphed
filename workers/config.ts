@@ -731,6 +731,13 @@ export const SUBNET_EMISSION_SPLIT_PATH_PATTERN =
 // Every subnet's emission split and lifecycle state (MET-7365), live from the
 // state store.
 export const CHAIN_EMISSION_SPLITS_PATH = "/api/v1/chain/emission-splits";
+// One subnet's sampled pool and emission storage, live from the market store.
+export const SUBNET_POOL_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/pool$/;
+// The chain's sampled economics, live from the market store.
+export const CHAIN_ECONOMICS_PATH = "/api/v1/chain/economics";
+// One subnet's mechanism weight delegates, live from the state store.
+export const SUBNET_WEIGHT_DELEGATES_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/weight-delegates$/;
 // A subnet's current on-chain commitments (MET-7365), live from the state
 // store.
 export const SUBNET_COMMITMENTS_PATH_PATTERN =

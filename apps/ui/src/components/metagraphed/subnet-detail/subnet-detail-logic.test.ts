@@ -34,6 +34,9 @@ import {
   volumeOver,
   windowDays,
   withoutSubnetPrefix,
+  poolFlowFacts,
+  poolFlowNote,
+  weightDelegatesNote,
 } from "./subnet-detail-logic";
 
 const econ = (netuid: number, emission_share: number | undefined): SubnetEconomics => ({
@@ -580,6 +583,49 @@ describe("pool evidence", () => {
     );
     expect(poolNote(swap, assets)).toBe(
       "Pool reservoirs at their last capture · alpha accounting at its last capture · chain-direct",
+    );
+  });
+});
+
+describe("pool flow", () => {
+  const sample = {
+    block_number: 9_000_300,
+    observed_at: "2026-12-01T00:00:00.000Z",
+    values: {
+      tao_in_emission: "500000000",
+      tao_flow: "-7000000000",
+      ema_tao_flow: "2500000000.5",
+      volume: "340282366920938463463374607431768211455",
+      alpha_in_emission: "x",
+    },
+    fee_rate: 33,
+  };
+
+  it("reads per-block emissions, signed flows and a volume past u64", () => {
+    expect(poolFlowFacts(null)).toEqual([]);
+    const facts = Object.fromEntries(poolFlowFacts(sample).map((f) => [f.label, f.value]));
+    expect(facts["TAO in / block"]).toMatch(/^0\.50*τ$/);
+    expect(facts["Net TAO flow"]).toMatch(/^−7\.00*τ$/);
+    expect(facts["TAO flow EMA"]).toMatch(/^\+2\.50*τ$/);
+    expect(facts["Alpha in / block"]).toBe("—");
+    expect(facts["Volume"]).not.toBe("—");
+    expect(facts["Owner cut accrued"]).toBe("—");
+  });
+
+  it("says where the sample stands", () => {
+    expect(poolFlowNote(undefined)).toBe("No pool sample held yet · chain-direct");
+    expect(poolFlowNote(sample)).toBe("Sampled at block 9,000,300 · chain-direct");
+  });
+
+  it("says what the delegate capture holds", () => {
+    expect(weightDelegatesNote(null)).toBe(
+      "No weight-delegate capture observed yet · chain-direct",
+    );
+    expect(weightDelegatesNote({ observed_block: 12, delegate_count: 1, delegates: [] })).toBe(
+      "1 delegation · block 12 · chain-direct",
+    );
+    expect(weightDelegatesNote({ observed_block: 12, delegate_count: null, delegates: [] })).toBe(
+      "0 delegations · block 12 · chain-direct",
     );
   });
 });

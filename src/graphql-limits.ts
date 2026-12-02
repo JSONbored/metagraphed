@@ -174,6 +174,12 @@ export const FIELD_COMPLEXITY = {
   subnet_gamma: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13164: one bounded read of app.gamma_deposits (store-capped).
   gamma_deposits: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One bounded (168-point) read of market.pool_samples.
+  subnet_pool: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One bounded (168-point) read of market.chain_samples.
+  chain_economics: RELATIONSHIP_FIELD_COMPLEXITY,
+  // One subnet's current state.mech_weight_delegates rows.
+  subnet_weight_delegates: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13164: one bounded read of a handful of app.subnet_services rows.
   subnet_services: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded newest-capture read of app.swap_balancer.

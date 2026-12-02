@@ -1497,6 +1497,18 @@ import {
   GetChainEmissionSplitsOutputSchema,
 } from "../schemas-src/mcp-tools/get-chain-emission-splits.ts";
 import {
+  GetSubnetPoolInputSchema,
+  GetSubnetPoolOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-pool.ts";
+import {
+  GetChainEconomicsInputSchema,
+  GetChainEconomicsOutputSchema,
+} from "../schemas-src/mcp-tools/get-chain-economics.ts";
+import {
+  GetSubnetWeightDelegatesInputSchema,
+  GetSubnetWeightDelegatesOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-delegates.ts";
+import {
   GetSubnetCommitmentsInputSchema,
   GetSubnetCommitmentsOutputSchema,
   GetSubnetHotkeyCommitmentInputSchema,
@@ -1530,6 +1542,14 @@ import {
 } from "./validator-baskets.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "./market-economics.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -9876,6 +9896,68 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_pool",
+    title: "Get a subnet's sampled pool and emission storage",
+    description:
+      "Fetch one subnet's pool, emission, flow and gamma storage as sampled " +
+      "at chain blocks: SubnetTAO, SubnetAlphaIn/Out, the spot and moving " +
+      "prices, SubnetVolume, the per-block emissions, flows and their EMAs, " +
+      "the pending epoch emissions and owner cut, MinerBurned, RootProp, " +
+      "SubnetLocked, Swap's fee rate, balancer reservoirs and quote weight, " +
+      "AlphaAssets' issuance, burn and recycle, and gamma's price and " +
+      "pending emission. Amounts are the runtime's integers as decimal " +
+      "strings and fixed-point values exact decimals; a value the block did " +
+      "not hold is null. The newest sample and one an hour for a week. " +
+      "Mirrors GET /api/v1/subnets/{netuid}/pool.",
+    inputSchema: inputJsonSchema(GetSubnetPoolInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetPoolInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetPool(await loadSubnetPool(ctx.env, netuid), netuid);
+    },
+  },
+  {
+    name: "get_chain_economics",
+    title: "Get the chain's sampled economics",
+    description:
+      "Fetch the chain's TotalIssuance, TotalStake, BlockEmission, " +
+      "TaoWeight, SubnetMovingAlpha, BasketTradingEnabled and the beta " +
+      "baskets' root NAV and index levels, as sampled at chain blocks: the " +
+      "newest sample and one an hour for a week, each value exact as a " +
+      "decimal string. Mirrors GET /api/v1/chain/economics.",
+    inputSchema: inputJsonSchema(GetChainEconomicsInputSchema),
+    async handler(
+      _args: z.infer<typeof GetChainEconomicsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return buildChainEconomics(await loadChainEconomics(ctx.env));
+    },
+  },
+  {
+    name: "get_subnet_weight_delegates",
+    title: "Get a subnet's mechanism weight delegates",
+    description:
+      "Fetch every validator on one subnet that has delegated its weights, " +
+      "per mechanism (SubtensorModule.MechWeightDelegate, runtime spec " +
+      "497): the validator, the hotkey that sets its weights there and the " +
+      "block the delegation was first observed at. Until the gamma capture " +
+      "has read the map, observed_block and delegate_count are null. " +
+      "Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.",
+    inputSchema: inputJsonSchema(GetSubnetWeightDelegatesInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightDelegatesInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetWeightDelegates(
+        await loadSubnetWeightDelegates(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_subnet_commitments",
     title: "Get a subnet's on-chain commitments",
     description:
@@ -16375,6 +16457,10 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetEmissionSplitOutputSchema),
   get_chain_emission_splits: () =>
     outputJsonSchema(GetChainEmissionSplitsOutputSchema),
+  get_subnet_pool: () => outputJsonSchema(GetSubnetPoolOutputSchema),
+  get_chain_economics: () => outputJsonSchema(GetChainEconomicsOutputSchema),
+  get_subnet_weight_delegates: () =>
+    outputJsonSchema(GetSubnetWeightDelegatesOutputSchema),
   get_subnet_commitments: () =>
     outputJsonSchema(GetSubnetCommitmentsOutputSchema),
   get_subnet_hotkey_commitment: () =>

@@ -311,6 +311,14 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: every subnet's current split -- one row per subnet the chain
   // holds, a set the chain itself bounds.
   "/api/v1/chain/emission-splits",
+  // A subnet's and the chain's sampled economics: the newest sample and one
+  // an hour for a week, bounded in the store (MARKET_HISTORY_POINTS), not by a
+  // query parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/pool",
+  "/api/v1/chain/economics",
+  // A subnet's weight delegations: one row per delegating validator and
+  // mechanism, a set the chain itself bounds.
+  "/api/v1/subnets/{netuid}/weight-delegates",
   // MET-7365: one hotkey's commitment on one subnet -- its current state and
   // its validity ranges, bounded in the store (COMMITMENT_HISTORY_LIMIT).
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",

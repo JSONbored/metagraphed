@@ -64,6 +64,14 @@ import {
 } from "./account-multisigs.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "./market-economics.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -3815,6 +3823,28 @@ const rootValue = {
 
   async chain_emission_splits(_args: unknown, context: GqlContext) {
     return buildChainEmissionSplits(await loadChainEmissionSplits(context.env));
+  },
+
+  async subnet_pool({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    // Same loadSubnetPool -> buildSubnetPool decline contract the REST
+    // handler and the MCP tool share.
+    return buildSubnetPool(await loadSubnetPool(context.env, netuid), netuid);
+  },
+
+  async chain_economics(_args: unknown, context: GqlContext) {
+    return buildChainEconomics(await loadChainEconomics(context.env));
+  },
+
+  async subnet_weight_delegates(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return buildSubnetWeightDelegates(
+      await loadSubnetWeightDelegates(context.env, netuid),
+      netuid,
+    );
   },
 
   async subnet_commitments(

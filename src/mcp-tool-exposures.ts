@@ -279,6 +279,15 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_chain_emission_splits: {
     operation: "chain-emission-splits",
   },
+  get_subnet_pool: {
+    operation: "subnet-pool",
+  },
+  get_chain_economics: {
+    operation: "chain-economics",
+  },
+  get_subnet_weight_delegates: {
+    operation: "subnet-weight-delegates",
+  },
   get_subnet_commitments: {
     operation: "subnet-commitments",
   },

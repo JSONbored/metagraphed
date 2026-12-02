@@ -30,6 +30,7 @@ import {
   ChainGammaEvidence,
   GammaDepositsEvidence,
 } from "@/components/metagraphed/chain-hub/gamma";
+import { ChainEconomicsEvidence } from "@/components/metagraphed/chain-hub/economics";
 import {
   CHAIN_WINDOWS,
   callSegments,
@@ -86,6 +87,7 @@ const API_PATHS = [
   "/api/v1/chain/concentration",
   "/api/v1/chain/emission-pipeline",
   "/api/v1/chain/emission-splits",
+  "/api/v1/chain/economics",
   "/api/v1/chain/gamma",
   "/api/v1/gamma/deposits",
   "/api/v1/runtime",
@@ -736,6 +738,7 @@ export function ExplorerPage() {
           }
           after={
             <>
+              <ChainEconomicsEvidence />
               <ChainGammaEvidence nameOf={nameOf} />
               <GammaDepositsEvidence nameOf={nameOf} />
             </>

@@ -3500,6 +3500,49 @@ export interface GammaDeposits {
   deposits: GammaDeposit[];
 }
 
+/** One subnet's pool and emission storage at one block. Every amount is the
+ * runtime's integer (rao or raw alpha) or exact decimal as served; null where
+ * the block held none. */
+export interface SubnetPoolSample {
+  block_number: number;
+  observed_at: string;
+  values: Readonly<Record<string, string | null>>;
+  fee_rate: number | null;
+}
+
+export interface SubnetPool {
+  latest: SubnetPoolSample | null;
+  /** One an hour for a week, newest first. */
+  history: SubnetPoolSample[];
+}
+
+/** The chain's economics at one block, as served. */
+export interface ChainEconomicsSample {
+  block_number: number;
+  observed_at: string;
+  values: Readonly<Record<string, string | null>>;
+  basket_trading_enabled: boolean | null;
+}
+
+export interface ChainEconomics {
+  latest: ChainEconomicsSample | null;
+  history: ChainEconomicsSample[];
+}
+
+export interface WeightDelegate {
+  mechanism: number;
+  hotkey: string;
+  delegate: string;
+  since_block: number;
+}
+
+export interface SubnetWeightDelegates {
+  /** Null is the decline: the capture has not read the map yet. */
+  observed_block: number | null;
+  delegate_count: number | null;
+  delegates: WeightDelegate[];
+}
+
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
 export interface SubnetSwapState {
   tao_reservoir: string | null;

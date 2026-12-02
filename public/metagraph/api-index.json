@@ -950,6 +950,33 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-pool",
+      "path": "/metagraph/subnets/{netuid}/pool.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetPoolArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "chain-economics",
+      "path": "/metagraph/chain/economics.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainEconomicsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "subnet-weight-delegates",
+      "path": "/metagraph/subnets/{netuid}/weight-delegates.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightDelegatesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "chain-gamma",
       "path": "/metagraph/chain/gamma.json",
       "retirement": null,
@@ -2795,7 +2822,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 195,
+    "mainnet_only_route_count": 198,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -9128,6 +9155,54 @@
         "mainnet"
       ],
       "path": "/api/v1/subnets/{netuid}/commitments/{hotkey}",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/pool.json",
+      "cache": "short",
+      "description": "Fetch one subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.",
+      "id": "subnet-pool",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/pool",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/chain/economics.json",
+      "cache": "short",
+      "description": "Fetch the chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.",
+      "id": "chain-economics",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/chain/economics",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/weight-delegates.json",
+      "cache": "short",
+      "description": "Fetch every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement.",
+      "id": "subnet-weight-delegates",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/weight-delegates",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],
