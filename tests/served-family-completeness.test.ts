@@ -654,6 +654,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-gamma-state.ts", symbol: "basket_holdings" },
       { file: "src/pg-gamma-state.ts", symbol: "mech_weight_delegates" },
       { file: "schemas-src/market-sync.ts", symbol: "ChainSampleSyncSchema" },
+      { file: "schemas-src/market-sync.ts", symbol: "BasketSamplesSyncSchema" },
       {
         file: "schemas-src/routes/validator-baskets.ts",
         symbol: "ValidatorBasketsArtifactSchema",

@@ -682,9 +682,10 @@ export interface MarketStore {
     observedAtMs: number,
     funds: readonly BasketFund[],
   ): Promise<number>;
-  /** The pool samples' oldest and newest blocks, null while none is held:
-   * where the producer's archive walk continues from. */
-  sampledRange(): Promise<{
+  /** The pool samples' (or the basket samples') oldest and newest blocks,
+   * null while none is held: where the producer's archive walk continues
+   * from. */
+  sampledRange(of?: "pool_samples" | "basket_samples"): Promise<{
     oldest_block: number | null;
     newest_block: number | null;
   }>;
@@ -874,13 +875,15 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         return n;
       });
     },
-    async sampledRange() {
+    async sampledRange(of: "pool_samples" | "basket_samples" = "pool_samples") {
       const [range] = await database.read.query<{
         oldest: string | null;
         newest: string | null;
       }>(
         "SELECT min(block_number)::text AS oldest, max(block_number)::text AS newest " +
-          "FROM pool_samples",
+          (of === "basket_samples"
+            ? "FROM basket_samples"
+            : "FROM pool_samples"),
       );
       return {
         oldest_block: range.oldest === null ? null : Number(range.oldest),
