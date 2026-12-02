@@ -44,6 +44,9 @@ type Options = {
   document?: Uint8Array | null;
   columns?: (columns: Column[]) => Column[];
   triggers?: (triggers: Trigger[]) => Trigger[];
+  /** pg_class.relkind of app.tao_usd_index: a view once its typed series
+   * replaces it. */
+  relkind?: string;
 };
 const projection: Readonly<
   Record<string, readonly (readonly [string, string, number, number])[]>
