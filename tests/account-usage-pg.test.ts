@@ -6,7 +6,7 @@ import {
   isCalendarDay,
 } from "../src/account-usage-pg.ts";
 import type { PgStoreRuntime } from "../src/pg-store-runtime.ts";
-import type { UsageRollupBucket } from "../src/usage-rollup-d1.ts";
+import type { UsageRollupBucket } from "../src/usage-rollup.ts";
 
 const bucket = {
   day: "2026-11-04",

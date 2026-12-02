@@ -61,10 +61,7 @@ import {
   ACCOUNT_REGISTRATION_COLUMNS,
   type NeuronViewQuery,
 } from "../src/neuron-view-store.ts";
-import {
-  writeUsageRollupD1,
-  type UsageRollupBucket,
-} from "../src/usage-rollup-d1.ts";
+import type { UsageRollupBucket } from "../src/usage-rollup.ts";
 import {
   readNeuronDailyValidators,
   readNeuronDailyTotals,
@@ -126,10 +123,7 @@ import {
   type TaoUsdIndexRow,
 } from "../src/tao-usd-ingest.ts";
 import { TAO_USD_INDEX_NEON_LANE } from "../src/tao-usd-index.ts";
-import {
-  taoUsdIndexStatement,
-  writeTaoUsdIndexD1,
-} from "../src/tao-usd-write-d1.ts";
+import { taoUsdIndexStatement } from "../src/tao-usd-write.ts";
 import { TABLE_FRESHNESS_CRON, TAO_USD_INDEX_CRON } from "./config.ts";
 import {
   buildConcentration,
@@ -6226,9 +6220,10 @@ async function handleApiQuotaSpend(
 // N upserts contending on one row. The caller now buffers observations in the
 // isolate (USAGE_ROLLUP_FLUSH_COUNT / _AGE_MS) and folds the whole batch, so a
 // burst arrives here as one POST carrying one bucket per (day, family, shape).
-// D1 applies every valid bucket in one receipt-guarded transaction, so a lost
-// reply can replay the batch without adding the observations twice. The
-// compatibility Postgres path retains its per-bucket writes on one client.
+// The native store applies every valid bucket in one receipt-guarded
+// transaction, so a lost reply can replay the batch without adding the
+// observations twice. The compatibility Postgres path retains its per-bucket
+// writes on one client.
 // Fire-and-forget from the caller's side, so this always returns 200 even on a
 // swallowed write error -- a usage-rollup miss must never affect the request
 // that triggered it, and there is nothing for the caller to react to either
@@ -6259,7 +6254,6 @@ async function handleUsageRollupIncrement(
     await withAccountState(env, ctx, async (target) => {
       const native = "store" in target ? target.store : null;
       const sql = "sql" in target ? target.sql : null;
-      const d1 = native ? null : selectedD1Store(env, ["api_usage_rollup"]);
       const nativeBuckets: UsageRollupBucket[] = [];
       for (const bucket of buckets as Row[]) {
         const day = typeof bucket?.day === "string" ? bucket.day : null;
@@ -6283,7 +6277,7 @@ async function handleUsageRollupIncrement(
         ) {
           continue;
         }
-        if (!sql || d1) {
+        if (!sql) {
           nativeBuckets.push({
             day,
             family,
@@ -6303,7 +6297,6 @@ async function handleUsageRollupIncrement(
             keyed_count = api_usage_rollup.keyed_count + EXCLUDED.keyed_count`;
       }
       if (native) await native.usage.writeRollup(nativeBuckets);
-      else if (d1) await writeUsageRollupD1(d1, nativeBuckets);
     });
   } catch {
     // Best-effort counter -- see header.
@@ -11139,17 +11132,12 @@ export async function writeTaoUsdIndexRow(
   row: TaoUsdIndexRow,
   ctx?: AppExecutionContext,
 ): Promise<{ written: boolean; skipped?: boolean; reason?: string }> {
-  // Both stores use the same observation, JSON provenance and conflict key.
-  // D1 first acknowledges any existing commit after a lost reply; Neon retains
-  // its deferred write-behind path and requires ctx to return its connection.
-  // No RETURNING (#10677): `written` reports the issued write, including a
-  // duplicate. The unchanged watchdog measures actual durable freshness.
+  // The native writer and Neon use the same observation, JSON provenance and
+  // conflict key; Neon retains its deferred write-behind path and requires ctx
+  // to return its connection. No RETURNING (#10677): `written` reports the
+  // issued write, including a duplicate. The unchanged watchdog measures
+  // actual durable freshness.
   const native = selectedNativeWriteRunner(env, TAO_USD_INDEX_NEON_LANE);
-  const d1 = native ? null : selectedD1Store(env, ["tao_usd_index"]);
-  if (d1) {
-    await writeTaoUsdIndexD1(d1, row);
-    return { written: true };
-  }
   const sql =
     native ??
     neonWriteRunner(env, ctx ?? null, TAO_USD_INDEX_NEON_LANE, env.HYPERDRIVE);

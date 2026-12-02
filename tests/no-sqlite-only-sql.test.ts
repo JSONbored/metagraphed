@@ -262,13 +262,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     why: "The document branch requires explicit neuron_daily D1 ownership; native parity tests also execute the portable rollup branch.",
   },
   { file: "src/observations-d1.ts", why: "D1-dialect observations SQL." },
-  { file: "src/capture-family-d1.ts", why: "D1-dialect capture-family SQL." },
-  { file: "src/ledger-d1.ts", why: "D1-dialect ledger SQL." },
-  { file: "src/registry-sync-d1.ts", why: "D1-dialect registry-sync SQL." },
-  {
-    file: "src/usage-rollup-d1.ts",
-    why: "The caller requires explicit api_usage_rollup D1 ownership; native receipt tests cover rollback and committed-reply replay.",
-  },
   { file: "src/root-basket-capture-d1.ts", why: "D1-dialect root-basket SQL." },
   { file: "src/d1-state-export.ts", why: "D1-dialect export reads." },
   { file: "src/d1-store.ts", why: "The D1 store itself." },

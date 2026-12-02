@@ -8,8 +8,6 @@ import { createPgRegistrySyncStore } from "../src/pg-registry-sync.ts";
 import { createPgGeneratedArtifactStore } from "../src/pg-generated-artifacts.ts";
 import { createPgSelfHealthStore } from "../src/pg-self-health.ts";
 import { generatedArtifactStore } from "../src/generated-artifact-store.ts";
-import { createD1Store } from "../src/d1-store.ts";
-import { applyRegistrySyncToD1 } from "../src/registry-sync-d1.ts";
 import { runSelfHealthProbe } from "../src/self-health-prober.ts";
 import { selfHealthSql } from "../src/self-health-store.ts";
 import { loadSelfHealthNeon } from "../src/self-health-neon.ts";
@@ -177,24 +175,29 @@ describe(
           { ...surface, source_commit: "three" },
         ],
       };
-      const original = createD1Store(db);
+      // Three deliveries of one logical surface: an insert, then two overlay
+      // changes, each keeping the first ID and recording its own provenance.
+      assert.deepEqual(await registry.apply(payload), {
+        providers_written: 1,
+        subnets_written: 1,
+        surfaces_written: 3,
+        surfaces_deleted: 0,
+        subnets_deleted: 0,
+      });
       assert.deepEqual(
-        await registry.apply(payload),
-        await applyRegistrySyncToD1(original, payload, {
-          newId: () => "fixture-surface",
-          now: () => stamp,
-        }),
-      );
-      const pg = (
-        await control.query(
-          "SELECT id,overlay,probe_eligible::int,public_safe::int FROM app.surfaces ORDER BY id",
-        )
-      ).rows;
-      assert.deepEqual(
-        pg,
-        await original.query(
-          "SELECT id,overlay,probe_eligible,public_safe FROM surfaces ORDER BY id",
-        ),
+        (
+          await control.query(
+            "SELECT id,overlay,probe_eligible::int,public_safe::int FROM app.surfaces ORDER BY id",
+          )
+        ).rows,
+        [
+          {
+            id: "fixture-surface",
+            overlay: '{"version":1}',
+            probe_eligible: 0,
+            public_safe: 1,
+          },
+        ],
       );
       assert.deepEqual(
         (
@@ -202,9 +205,16 @@ describe(
             "SELECT surface_id,action,overlay,source_commit FROM app.surface_history ORDER BY id",
           )
         ).rows,
-        await original.query(
-          "SELECT surface_id,action,overlay,source_commit FROM surface_history ORDER BY id",
-        ),
+        [
+          ["insert", '{"version":1}', "one"],
+          ["update", '{"version":2}', "two"],
+          ["update", '{"version":1}', "three"],
+        ].map(([action, overlay, source_commit]) => ({
+          surface_id: "fixture-surface",
+          action,
+          overlay,
+          source_commit,
+        })),
       );
       const prune = {
         ...empty,
@@ -212,10 +222,13 @@ describe(
           { subnet_netuid: 7, current_surfaces: [], source_commit: "prune" },
         ],
       };
-      assert.deepEqual(
-        await registry.apply(prune),
-        await applyRegistrySyncToD1(original, prune),
-      );
+      assert.deepEqual(await registry.apply(prune), {
+        providers_written: 0,
+        subnets_written: 0,
+        surfaces_written: 0,
+        surfaces_deleted: 1,
+        subnets_deleted: 0,
+      });
       assert.equal(
         (await control.query("SELECT COUNT(*)::int n FROM app.surfaces"))
           .rows[0].n,

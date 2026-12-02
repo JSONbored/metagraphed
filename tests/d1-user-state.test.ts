@@ -62,14 +62,6 @@ beforeAll(async () => {
     "utf8",
   ).split("-- statement-breakpoint"))
     if (statement.trim()) await db.prepare(statement).run();
-  for (const statement of readFileSync(
-    new URL(
-      "../migrations/d1/0036_usage_rollup_batch_receipts.sql",
-      import.meta.url,
-    ),
-    "utf8",
-  ).split("-- statement-breakpoint"))
-    if (statement.trim()) await db.prepare(statement).run();
   await db
     .prepare(
       "INSERT INTO rpc_accounts(id,ss58,created_at) VALUES (42,'test-public-account',?)",
@@ -224,7 +216,7 @@ test("atomic quota spends reject without a debit and isolate overlapping account
   );
 });
 
-test("usage counters accumulate with account-kind isolation and preserve rollup totals", async () => {
+test("usage counters accumulate with account-kind isolation", async () => {
   for (const [account_kind, rejected] of [
     ["rpc", false],
     ["rpc", true],
@@ -253,46 +245,6 @@ test("usage counters accumulate with account-kind isolation and preserve rollup 
       { account_kind: "github", request_count: 1, rejected_count: 0 },
       { account_kind: "rpc", request_count: 1, rejected_count: 1 },
     ],
-  );
-  for (const request_count of [7, 9])
-    assert.equal(
-      (
-        await call("/api/v1/internal/usage-rollup", {
-          buckets: [
-            {
-              day: "2026-09-22",
-              family: "malformed",
-              cost_shape: "lookup",
-              request_count: 100,
-              keyed_count: "Infinity",
-            },
-            {
-              day: "2026-09-22",
-              family: "/api/v1/blocks",
-              cost_shape: "lookup",
-              request_count,
-              keyed_count: 2,
-            },
-          ],
-        })
-      ).status,
-      200,
-    );
-  assert.deepEqual(
-    await db
-      .prepare("SELECT request_count,keyed_count FROM api_usage_rollup")
-      .first(),
-    { request_count: 16, keyed_count: 4 },
-  );
-  assert.equal(
-    (
-      await db
-        .prepare(
-          "SELECT count(*) n FROM api_usage_rollup_batches WHERE applied=1",
-        )
-        .first()
-    )?.n,
-    2,
   );
 });
 
