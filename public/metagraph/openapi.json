@@ -28656,7 +28656,7 @@
             ]
           },
           "emission": {
-            "description": "The subnet's Gamma emission (SubtensorModule.SubnetGammaEmission) -- u64 atomic units as a decimal string. Null when not captured, never fabricated as 0.",
+            "description": "Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0.",
             "type": [
               "string",
               "null"
@@ -55317,7 +55317,7 @@
             ]
           },
           "emission": {
-            "description": "The subnet's Gamma emission (SubtensorModule.SubnetGammaEmission) -- u64 atomic units as a decimal string. Null when not captured, never fabricated as 0.",
+            "description": "Always null on the current runtime. SubtensorModule.SubnetGammaEmission is no longer one u64 counter but a list of (target subnet, share) pairs, which this u64 decimal-string field cannot hold, so the Gamma capture writes NULL here on every app.subnet_gamma row rather than serve a different quantity under this name. The shares are served as gamma_shares on GET /api/v1/subnets/{netuid}/emission-split. Never fabricated as 0.",
             "type": [
               "string",
               "null"
