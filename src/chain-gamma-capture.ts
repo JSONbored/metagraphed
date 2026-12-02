@@ -263,7 +263,7 @@ export interface ChainGammaSnapshot {
   /** Every listed subnet's pool, balancer and alpha ledger
    * (src/market-capture.ts), read at the same block. */
   pools: PoolSample[];
-  /** The chain-wide economics at the same block (migration 0077). */
+  /** The chain-wide economics at the same block (migration 0078). */
   chain?: ChainSample | null;
   /** Every validator's beta basket, or null when they did not read whole. */
   baskets?: BasketSnapshot | null;

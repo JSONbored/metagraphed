@@ -321,7 +321,7 @@ export async function loadValidatorBaskets(
   env: unknown,
 ): Promise<{ capture: Row; funds: Row[] } | null> {
   // The capture of v497's beta baskets in market.basket_samples (migration
-  // 0077) wherever the market store is bound.
+  // 0078) wherever the market store is bound.
   const market = marketStore(env);
   if (market !== undefined) return market && readMarket(() => market.baskets());
   const store = selectedRootBasketStore(env);

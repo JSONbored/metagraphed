@@ -40,10 +40,10 @@ export interface GammaStateObservation {
     | { netuid: number; service: string; hotkey: string; amount: string }[]
     | null;
   services: { netuid: number; hotkey: string; url: string }[] | null;
-  /** Every validator basket's holdings (migration 0077); null when the
+  /** Every validator basket's holdings (migration 0078); null when the
    * baskets did not read whole. */
   basketHoldings?: { hotkey: string; netuid: number; alpha: string }[] | null;
-  /** MechWeightDelegate whole (migration 0077); null when not listed whole. */
+  /** MechWeightDelegate whole (migration 0078); null when not listed whole. */
   weightDelegates?:
     { mechanismIndex: number; hotkey: string; delegate: string }[] | null;
 }

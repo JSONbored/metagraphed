@@ -516,7 +516,7 @@ describe("data-api's bundle boundary", () => {
     // whose PostgreSQL stores stay outside the graph, and the index tick's
     // typed write beside its app row in workers/data-api.ts (+550). Same
     // margin.
-    // The producer's archive samples (migration 0077): +8,266 source bytes
+    // The producer's archive samples (migration 0078): +8,266 source bytes
     // -- the market-sync route in src/market-sync.ts (+4,035), its contract
     // in schemas-src/market-sync.ts (+3,711), the store seam's new methods in
     // src/market-store.ts (+128) and its dispatch in workers/data-api.ts

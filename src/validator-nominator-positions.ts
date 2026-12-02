@@ -36,6 +36,7 @@ import {
   latestCompleteHotkeyAlphaPass,
   mayPriceHotkeyAlpha,
 } from "./hotkey-alpha-completeness.ts";
+import { selectedStakeStateStore } from "./stake-state-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -84,10 +85,22 @@ export function nominatorPositionsSql(alphaCapturedAt: number): string {
 export async function loadNominatorPositions(
   db: NominatorPositionsDb | null | undefined,
   hotkey: string,
+  env?: unknown,
 ): Promise<NominatorPositionsRead> {
   const declined = (
     decline: NominatorPositionsDecline,
   ): NominatorPositionsRead => ({ rows: [], capturedAt: null, decline });
+  // The state tables answer once the producer has observed stake (ADR 0029
+  // phase 3); their failure is this route's, not a reason to read the ledger.
+  const state = selectedStakeStateStore(env);
+  if (state) {
+    try {
+      const held = await state.validatorNominators(hotkey);
+      if (held) return { ...held, decline: null };
+    } catch {
+      return declined("unavailable");
+    }
+  }
   if (!db?.query) return declined("unavailable");
 
   const alpha = await latestCompleteHotkeyAlphaPass(db);

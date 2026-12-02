@@ -486,11 +486,26 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The lakehouse's Iceberg catalog tables, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0075_iceberg_catalog_dropped.sql": { tables: [], anchors: [] },
+  // Every storage item no other family holds, and System.Account's nonce,
+  // reference counts and flags (ADR 0029 phases 2 and 3): the producer's
+  // storage pass writes them through the state-sync route.
+  "0077_state_storage_values.sql": {
+    tables: [
+      "state.storage_items",
+      "state.storage_values",
+      "state.account_info",
+    ],
+    anchors: [
+      { file: "src/db/state-sync-storage.ts", symbol: "writeStorageValues" },
+      { file: "src/db/state-sync-storage.ts", symbol: "writeAccountInfo" },
+      { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+    ],
+  },
   // The rest of each subnet's economics, chain-wide economics, v497's beta
   // baskets and mechanism weight delegates (ADR 0029 phase 4): the gamma
   // capture fills them, the producer's archive walk posts past samples, and
   // the basket routes read the baskets.
-  "0077_market_economics.sql": {
+  "0078_market_economics.sql": {
     tables: [
       "market.chain_samples",
       "market.basket_samples",

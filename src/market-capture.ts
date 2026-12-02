@@ -57,7 +57,7 @@ export interface PoolSample {
   alpha_issuance: string | null;
   alpha_burned: string | null;
   alpha_recycled: string | null;
-  // Migration 0077's columns.
+  // Migration 0078's columns.
   volume: string | null;
   tao_in_emission: string | null;
   alpha_in_emission: string | null;
@@ -299,7 +299,7 @@ export async function loadPoolSamples(
   });
 }
 
-/** The chain's economics at one block (market.chain_samples, 0077), with
+/** The chain's economics at one block (market.chain_samples, 0078), with
  * the block's hash and runtime spec. */
 export interface ChainSample {
   block_hash: string;
@@ -410,7 +410,7 @@ export async function loadChainSample(
   };
 }
 
-/** One validator's beta basket at a block (market.basket_samples, 0077). */
+/** One validator's beta basket at a block (market.basket_samples, 0078). */
 export interface BasketFund {
   hotkey: string;
   nav_tao: string;

@@ -239,7 +239,7 @@ const POOL = {
   movingPrice: "0x" + "0100008000000000" + "0000000000000000",
 };
 
-/** Migration 0077's pool items as the runtime defaults them where the
+/** Migration 0078's pool items as the runtime defaults them where the
  * block holds no key; an OptionQuery's absence is no value. */
 const ECONOMIC_DEFAULTS = {
   volume: "0",
@@ -1026,7 +1026,7 @@ describe("the spends listing and the typed writes' edges", () => {
   });
 });
 
-describe("migration 0077's writes beside the capture", () => {
+describe("migration 0078's writes beside the capture", () => {
   const ok = {
     run: async () => ({ changes: 0 }),
     transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),

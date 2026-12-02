@@ -1715,6 +1715,7 @@ export async function handleValidatorNominators(
     const read = await loadNominatorPositions(
       readStore(env, ALPHA_PRICING_TABLES),
       hotkey,
+      env,
     );
     const positionsData = buildNominatorPositions(read, hotkey, {
       limit: positionsLimit,
@@ -6914,6 +6915,7 @@ export async function handleSubnetHolders(
     readStore(env, ALPHA_PRICING_TABLES),
     netuid,
     { limit: limit },
+    env,
   );
   const data = buildSubnetHolders(read, netuid, { limit: limit });
   return envelopeResponse(
@@ -7070,7 +7072,10 @@ export async function handleChainHolders(request: Request, env: Env, url: URL) {
   }
   const limit = pageLimit(url);
 
-  const read = await loadChainHolders(readStore(env, ALPHA_PRICING_TABLES));
+  const read = await loadChainHolders(
+    readStore(env, ALPHA_PRICING_TABLES),
+    env,
+  );
   const data = buildChainHolders(read, { sort, limit: limit });
   return envelopeResponse(
     request,

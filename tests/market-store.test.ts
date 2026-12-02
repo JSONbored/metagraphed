@@ -59,7 +59,7 @@ const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 10, 30);
 const FIRST = 9_600_000;
 
-/** Migration 0077's pool columns, unread: every one NULL. */
+/** Migration 0078's pool columns, unread: every one NULL. */
 const ECONOMICS_COLUMNS = [
   "volume",
   "tao_in_emission",
@@ -159,7 +159,7 @@ beforeEach(async () => {
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0074_market.sql",
-    "0077_market_economics.sql",
+    "0078_market_economics.sql",
   ])
     await db.exec(migration(file));
 });
@@ -976,7 +976,49 @@ describe("the typed stores' own edges", () => {
   });
 });
 
-describe("migration 0077: chain samples, baskets and the new ranges", () => {
+describe("migration 0078 after 0077", () => {
+  test("each adds its families to the watermark's check, and drops none of the other's", async () => {
+    const fresh = new PGlite();
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+      "0074_market.sql",
+      "0077_state_storage_values.sql",
+      "0078_market_economics.sql",
+    ])
+      await fresh.exec(migration(file));
+    for (const family of [
+      "gamma_spent",
+      "storage_values",
+      "account_info",
+      "basket_holdings",
+      "mech_weight_delegates",
+    ])
+      await fresh.query(
+        "INSERT INTO state.observations (family, block_number, observed_at) VALUES ($1, 1, now())",
+        [family],
+      );
+    await assert.rejects(
+      fresh.query(
+        "INSERT INTO state.observations (family, block_number, observed_at) VALUES ('nothing', 1, now())",
+      ),
+    );
+    // Written back as literals, which a later migration reading either form
+    // still finds whole.
+    const [{ definition }] = (
+      await fresh.query<{ definition: string }>(
+        "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint " +
+          "WHERE conname = 'observations_family_check'",
+      )
+    ).rows;
+    assert.match(definition, /'storage_values'::text/);
+    assert.match(definition, /'mech_weight_delegates'::text/);
+  });
+});
+
+describe("migration 0078: chain samples, baskets and the new ranges", () => {
   const T = 1_796_000_000_000;
   const HASH = "0x" + "ab".repeat(32);
   const chainSample = {

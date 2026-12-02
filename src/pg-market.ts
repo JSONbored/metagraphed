@@ -555,7 +555,7 @@ const SAMPLE_COLUMNS = [
   ["gamma_pending", "bigint"],
   ["gamma_unconverted", "bigint"],
   ["gamma_whitelisted", "boolean"],
-  // Migration 0077's columns.
+  // Migration 0078's columns.
   ["volume", "numeric"],
   ["tao_in_emission", "bigint"],
   ["alpha_in_emission", "bigint"],
