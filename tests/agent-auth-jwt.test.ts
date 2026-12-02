@@ -7,6 +7,7 @@ import {
   createPublicKey,
   sign as nodeSign,
   verify as nodeVerify,
+  type JsonWebKey as NodeJwk,
 } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, describe, test, vi } from "vitest";
 import {
@@ -553,7 +554,7 @@ const PKCS8_P256_SCALAR_ONLY =
 
 /** The public half OpenSSL computes from the scalar alone: a PKCS #8
  * P-256 key that carries no public point, so x and y are not ours. */
-function publicHalfOf(d: string): JsonWebKey {
+function publicHalfOf(d: string): NodeJwk {
   const der = Buffer.concat([hex(PKCS8_P256_SCALAR_ONLY), fromB64url(d)]);
   const privateKey = createPrivateKey({
     key: der,
