@@ -166,6 +166,7 @@ export function createNativeStateBindings(
       state.read,
       app.read,
       createPgValidatorHistoryStore(app, decoder, limits.validatorHistory),
+      limits.validatorHistory,
     ),
     SUBNET_ENRICHMENT_STORE: withStateOwnerPositions(
       stake,
