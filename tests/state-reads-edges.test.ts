@@ -134,6 +134,18 @@ describe("createPgAccountIdentityStateStore", () => {
     assert.equal(asked.length, 0);
   });
 
+  test("a history read the database answers with no row is an empty page", async () => {
+    const empty = { query: async <T>() => [] as T[] };
+    const store = createPgAccountIdentityStateStore({
+      state: { read: empty },
+      views: { read: empty },
+    });
+    assert.deepEqual(
+      await store.history(keyHex(1), { limit: 5, offset: 0, before: null }),
+      [],
+    );
+  });
+
   test("a current row whose key renders no address is served without one", async () => {
     const [row] = await identity.all();
     assert.equal(row!.account, "");

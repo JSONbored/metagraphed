@@ -441,6 +441,12 @@ describe("createPgColdkeySwapsStore", () => {
     ]);
   });
 
+  test("a coldkey with no announcement event is served without its block", async () => {
+    const { store } = fixture([stateRow()], []);
+    const [row] = await store.pending();
+    assert.equal(row!.announced_at, null);
+  });
+
   test("an empty page asks the views nothing", async () => {
     const { calls, store } = fixture([]);
     assert.deepEqual(await store.pending(), []);

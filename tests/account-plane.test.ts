@@ -453,6 +453,11 @@ describe("the PostgreSQL store modules", () => {
       ),
     );
     assert.deepEqual(calls[0].params, [hex(SS58)]);
+    // A delegate key no address renders is served without one.
+    const odd = createPgAccountProxiesStore(
+      fixture([proxyRow({ delegate: "zz" })]),
+    );
+    assert.equal((await odd.rows(SS58))[0]!.delegate, "");
     await assert.rejects(
       store.rows("nope"),
       /Invalid native account proxies identity/,
@@ -559,6 +564,16 @@ describe("the PostgreSQL store modules", () => {
       groupCap: 6,
     }).byMember(SS58);
     assert.equal(whole.length, 3);
+    // Served in key order whatever order the groups arrive in, and a
+    // multisig with no capture time is served without one.
+    const reversed = await createPgAccountMultisigsStore(
+      fixture(groups.map((group) => ({ ...group, newest_ms: null })).reverse()),
+      { groupCap: 6 },
+    ).byMember(SS58);
+    assert.deepEqual(
+      reversed.map((row) => [row.multisig, row.captured_at]),
+      whole.map((row) => [row.multisig, null]),
+    );
     assert.throws(
       () => createPgAccountMultisigsStore({ read }, { groupCap: 0 }),
       /Invalid native account multisigs group cap/,

@@ -134,7 +134,8 @@ export function createPgAccountMultisigsStore(
           .sort(([a], [b]) => (a < b ? -1 : 1))
           .slice(0, ACCOUNT_MULTISIGS_ROW_CAP)
           .map(([multisig, { composition, newest }]) => ({
-            multisig: ss58FromKeyHex(multisig) ?? "",
+            // Its hash was proven above, so it is a 32-byte key's hex.
+            multisig: ss58FromKeyHex(multisig)!,
             threshold: String(composition!.threshold),
             signatories: composition!.signatories.map((s) => ss58FromKeyHex(s)),
             captured_at: newest === null ? null : String(newest),
