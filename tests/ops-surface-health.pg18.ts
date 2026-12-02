@@ -261,10 +261,10 @@ describe(
       ])
         assert.equal(
           (
-            await rows(
-              "SELECT has_table_privilege($1, $2, 'SELECT') AS held",
-              [writerRole, relation],
-            )
+            await rows("SELECT has_table_privilege($1, $2, 'SELECT') AS held", [
+              writerRole,
+              relation,
+            ])
           )[0]!.held,
           false,
         );
