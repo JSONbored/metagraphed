@@ -12,17 +12,18 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
-import { chainGammaQuery, gammaDepositsQuery } from "@/lib/metagraphed/queries";
+import { chainGammaQuery, gammaDepositsQuery, gammaSpendsQuery } from "@/lib/metagraphed/queries";
 import { formatAtomicAmount, formatGammaUsd, formatTaoPerAlpha } from "@/lib/metagraphed/format";
 import { atomicToWhole, u64f64ToNumber } from "@/lib/metagraphed/units";
 import { shortHash } from "@/lib/metagraphed/blocks";
-import type { ChainGammaSubnet, GammaDeposit } from "@/lib/metagraphed/types";
+import type { ChainGammaSubnet, GammaDeposit, GammaSpend } from "@/lib/metagraphed/types";
 import {
   chainGammaNote,
   chainGammaRows,
   depositCapLabel,
   depositClosedLabel,
   gammaDepositsNote,
+  gammaSpendsNote,
   gammaFlag,
   type GammaScope,
 } from "./chain-hub-logic";
@@ -268,6 +269,102 @@ export function GammaDepositsEvidence({ nameOf }: { nameOf: NameOf }) {
             : isError
               ? "chain-direct · retry the affected record above"
               : gammaDepositsNote(data?.data)}
+      </p>
+    </section>
+  );
+}
+
+/**
+ * The chain's gamma spend totals (`SubtensorModule.GammaSpent`): what each
+ * hotkey has spent at each service on a subnet, read as US dollars. Each
+ * hotkey and service links to its own page, where its gamma is itemised.
+ */
+export function GammaSpendsEvidence({ nameOf }: { nameOf: NameOf }) {
+  const { ref, nearViewport } = useNearViewport<HTMLElement>();
+  useRegisterApiSource(nearViewport ? ["/api/v1/gamma/spends"] : []);
+  const { data, isPending, isError, error, refetch } = useQuery({
+    ...gammaSpendsQuery(),
+    enabled: nearViewport,
+    retry: 0,
+  });
+  const hydrated = useHydrated();
+  const loading = nearViewport && (!hydrated || isPending);
+  const rows = loading ? [] : (data?.data.spends ?? []);
+
+  const columns: DataTableColumn<GammaSpend>[] = [
+    {
+      key: "hotkey",
+      label: "Spender",
+      kind: "link",
+      value: (row) => row.hotkey,
+      format: (_, row) => shortHash(row.hotkey) ?? row.hotkey,
+      href: (row) => `/accounts/${row.hotkey}`,
+    },
+    {
+      key: "service",
+      label: "Service",
+      kind: "link",
+      value: (row) => row.service,
+      format: (_, row) => shortHash(row.service) ?? row.service,
+      href: (row) => `/accounts/${row.service}`,
+    },
+    {
+      key: "netuid",
+      label: "Subnet",
+      kind: "link",
+      value: (row) => nameOf(row.netuid),
+      href: (row) => `/subnets/${row.netuid}`,
+    },
+    {
+      key: "amount",
+      label: "Spent",
+      kind: "number",
+      sortable: true,
+      value: (row) => atomicToWhole(row.amount),
+      format: (_, row) => formatGammaUsd(row.amount),
+    },
+  ];
+
+  return (
+    <section
+      id="gamma-spends"
+      className="mg-section-evidence"
+      aria-labelledby="gamma-spends-heading"
+      ref={ref}
+    >
+      <SectionHead
+        id="gamma-spends-heading"
+        name="Gamma spends"
+        question="Which hotkeys have spent gamma at which services, and how much in all."
+      />
+      {nearViewport && isError ? (
+        <div className="mg-section-visual">
+          <ErrorState error={error} onRetry={() => void refetch()} context="gamma spends" />
+        </div>
+      ) : rows.length > 0 ? (
+        <div className="mg-section-visual">
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(row) => `${row.netuid}:${row.service}:${row.hotkey}`}
+            caption="Gamma spend totals, largest first"
+            link={RouterLink}
+            source="gamma-spends"
+            pageSize={10}
+            mobile="scroll"
+            dense
+            storageKey="gamma-spends-columns"
+          />
+        </div>
+      ) : null}
+      <p className="mg-section-note">
+        {!nearViewport
+          ? "gamma spends · chain-direct"
+          : loading
+            ? "Loading gamma spends · chain-direct"
+            : isError
+              ? "chain-direct · retry the affected record above"
+              : gammaSpendsNote(data?.data)}
       </p>
     </section>
   );

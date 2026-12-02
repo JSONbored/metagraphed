@@ -1149,6 +1149,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "The chain's Gamma deposit state (#13164): each deposit's owning account and hotkey, subnet, balance (u64 atomic units as a decimal string), authorized spender, daily spend cap and closed-at block with its capture stamp, largest balance first and store-capped. Until a GammaDeposits capture is observed, the state holds no rows and this resolves to the schema-stable decline -- an empty deposits array with deposit_count NULL, never 0, because an empty list is not a measured deposit-free chain. Mirrors GET /api/v1/gamma/deposits.",
   },
   {
+    field: "gamma_spends",
+    operation: "gamma-spends",
+    returns: "GammaSpends!",
+    description:
+      "The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Mirrors GET /api/v1/gamma/spends.",
+  },
+  {
     field: "accounts",
     operation: "accounts-list",
     returns: "AccountList!",
@@ -1624,6 +1631,13 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
     returns: "AccountProxies!",
     description:
       "One account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (spelled as the chain's enum spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve. Until the engine's Proxy.Proxies capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty proxies array with proxy_count NULL, never 0, because an empty list is not a measured delegation-free account. Mirrors GET /api/v1/accounts/{ss58}/proxies.",
+  },
+  {
+    field: "account_gamma",
+    operation: "account-gamma",
+    returns: "AccountGamma!",
+    description:
+      "One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Mirrors GET /api/v1/accounts/{ss58}/gamma.",
   },
   {
     field: "account_multisigs",

@@ -174,6 +174,10 @@ export const FIELD_COMPLEXITY = {
   subnet_gamma: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13164: one bounded read of app.gamma_deposits (store-capped).
   gamma_deposits: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Two bounded reads of state.gamma_spent (store-capped).
+  gamma_spends: RELATIONSHIP_FIELD_COMPLEXITY,
+  // Bounded reads of one account's state.gamma_deposits and gamma_spent rows.
+  account_gamma: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13164: one bounded read of a handful of app.subnet_services rows.
   subnet_services: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded newest-capture read of app.swap_balancer.

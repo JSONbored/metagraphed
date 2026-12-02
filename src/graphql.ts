@@ -64,6 +64,12 @@ import {
 } from "./account-multisigs.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "./gamma-ledger.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -9796,6 +9802,21 @@ const rootValue = {
       await loadAccountProxies(context.env, ss58),
       ss58,
     );
+  },
+
+  async account_gamma({ ss58 }: { ss58: string }, context: GqlContext) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // Same loadAccountGamma -> buildAccountGamma decline contract the REST
+    // handler and the MCP tool share.
+    return buildAccountGamma(await loadAccountGamma(context.env, ss58), ss58);
+  },
+
+  async gamma_spends(_args: unknown, context: GqlContext) {
+    return buildGammaSpends(await loadGammaSpends(context.env));
   },
 
   async account_multisigs({ ss58 }: { ss58: string }, context: GqlContext) {
