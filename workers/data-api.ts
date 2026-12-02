@@ -9951,7 +9951,9 @@ async function readNativeNeuronView(
   env: DataApiEnv,
 ): Promise<Response | null> {
   let query: NeuronViewQuery | undefined;
-  let build: ((rows: Record<string, unknown>[]) => unknown) | undefined;
+  let build:
+    | ((rows: Record<string, unknown>[]) => unknown | Promise<unknown>)
+    | undefined;
   const point = url.pathname.match(
     /^\/api\/v1\/subnets\/(\d+)\/neurons\/(\d+)$/,
   );
@@ -10044,6 +10046,41 @@ async function readNativeNeuronView(
       ],
     };
     build = (rows) => buildChainConcentration(rows);
+  } else if (url.pathname === "/api/v1/chain/concentration/subnets") {
+    // The ranking was served only by the legacy neurons store, which no
+    // native deployment binds, so it answered 503 and the api served the
+    // empty ranking with captured_at null while /chain/concentration, one
+    // route over, read the same neurons. Same rows here, grouped by netuid,
+    // and every burning subnet's burn hotkey from the state store (#11098).
+    const ranking = parseConcentrationRankingQuery(url.searchParams, {
+      limitDefault: CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT,
+      limitMax: CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
+    });
+    if ("error" in ranking) return json({ error: ranking.error }, 400);
+    query = {
+      columns: [
+        "stake_tao",
+        "emission_tao",
+        "coldkey",
+        "hotkey",
+        "validator_permit",
+        "netuid",
+        "captured_at",
+      ],
+    };
+    build = async (rows) => {
+      const burning = await selectedSubnetStateStore(env)?.burnHotkeys();
+      return buildSubnetConcentrationRanking(rows, {
+        ...ranking,
+        ...(burning
+          ? {
+              burnHotkeyByNetuid: new Map(
+                burning.map((row) => [row.netuid, row.hotkey]),
+              ),
+            }
+          : {}),
+      });
+    };
   } else if (url.pathname === "/api/v1/chain/idle-stake") {
     query = { columns: ["stake_tao", "dividends", "netuid", "captured_at"] };
     build = (rows) => buildChainIdleStake(rows);
@@ -10072,7 +10109,7 @@ async function readNativeNeuronView(
     const native = selectedNeuronViewStore(env);
     if (!native) return null;
     if (account) query = { ...query, hotkey: decodeURIComponent(account[1]) };
-    return json(build(await native.rows(query)));
+    return json(await build(await native.rows(query)));
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
