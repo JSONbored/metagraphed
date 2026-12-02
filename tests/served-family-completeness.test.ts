@@ -663,7 +663,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // the relation state kept as validity ranges: read by the account
   // relations and admin actions routes, and written through the relation
   // ranges store.
-  "0094_state_relations.sql": {
+  "0095_state_relations.sql": {
     tables: [
       "state.relation_event_kinds",
       "state.relation_events",

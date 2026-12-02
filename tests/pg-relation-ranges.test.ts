@@ -1,5 +1,5 @@
 // The relation families' complete storage reads kept as validity ranges in
-// the state schema (migration 0094), on PostgreSQL itself (PGlite).
+// the state schema (migration 0095), on PostgreSQL itself (PGlite).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -67,7 +67,7 @@ describe("relation validity ranges", () => {
       "0057_chain_core.sql",
       "0060_subnet_emission_state.sql",
       "0061_subnet_commitments.sql",
-      "0094_state_relations.sql",
+      "0095_state_relations.sql",
     ])
       await db.exec(migration(name));
     await db.exec("SET search_path TO state");

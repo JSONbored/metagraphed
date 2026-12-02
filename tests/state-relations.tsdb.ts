@@ -1,15 +1,15 @@
-// Migration 0094 on TimescaleDB itself (ADR 0033): the relations derived from
+// Migration 0095 on TimescaleDB itself (ADR 0033): the relations derived from
 // the chain core's events and extrinsics, with the chain core's fact tables
 // as the fleet runs them -- hypertables whose older chunks are compressed.
 //
 // A synthetic chain core (20 events and 4 extrinsics a block, one block in
 // ten holding a proxy and a multisig event, one in fifty an admin call
-// through Sudo) fills 6 chunks, the oldest 4 compressed, BEFORE 0094 exists:
+// through Sudo) fills 6 chunks, the oldest 4 compressed, BEFORE 0095 exists:
 // the rows the writer's fill must derive. Then:
 //
 // - the follower's inserts, a block each, derive their own rows through the
 //   trigger and a fill slice each, timed against the same inserts without
-//   0094;
+//   0095;
 // - two writers insert at once while the fill runs, and the backfill inserts
 //   below the window;
 // - once the fill is done, the derived tables hold exactly what a derivation
@@ -158,10 +158,10 @@ describe("the relations derived from the chain core on TimescaleDB", () => {
     let single = 0;
     for (let at = 0; at < 20; at += 1)
       single += await time(batch(BASE + BLOCKS + at, 1));
-    measured.migration_ms = await time(migration("0094_state_relations.sql"));
+    measured.migration_ms = await time(migration("0095_state_relations.sql"));
     measured.writer = {
-      ms_per_block_bulk_without_0094: bare / BLOCKS,
-      ms_per_block_without_0094: single / 20,
+      ms_per_block_bulk_without_0095: bare / BLOCKS,
+      ms_per_block_without_0095: single / 20,
     };
   });
 

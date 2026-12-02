@@ -191,7 +191,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_rows",
   ]),
   // Decoded on-chain state over time (ADR 0029 phases 2 to 5, migrations
-  // 0060, 0061, 0070, 0073, 0074, 0077, 0078 and 0094): validity ranges and
+  // 0060, 0061, 0070, 0073, 0074, 0077, 0078 and 0095): validity ranges and
   // per-epoch rows the producer's state lanes and the gamma capture write, the
   // relations derived from the chain core, and the routes' reads of them.
   state: Object.freeze([
@@ -272,7 +272,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "tao_usd",
     "tao_usd_feeds",
   ]),
-  // The relations in the shapes the routes read (migration 0094): each joined
+  // The relations in the shapes the routes read (migration 0095): each joined
   // to the chain core's blocks, kinds and accounts as the views' owner.
   state_views: Object.freeze([
     "admin_action_rows",

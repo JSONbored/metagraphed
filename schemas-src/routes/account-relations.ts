@@ -1,7 +1,7 @@
 // GET /api/v1/accounts/{ss58}/relations and GET /api/v1/admin-actions (ADR
 // 0029 phase 5): an account's relations over time and the chain's admin
 // actions, derived from the chain core's events and extrinsics (migration
-// 0094) and served by src/account-relations.ts's builders.
+// 0095) and served by src/account-relations.ts's builders.
 import { z } from "zod";
 import { QUERY_ENUMS } from "../query-enums.ts";
 
