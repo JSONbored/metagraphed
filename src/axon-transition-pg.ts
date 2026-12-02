@@ -56,14 +56,24 @@ const STATE_AXON =
   "THEN host('0.0.0.0'::inet + (a.ip - '::'::inet)) ELSE host(a.ip) END || " +
   "CASE WHEN a.port > 0 THEN ':' || a.port ELSE '' END END";
 
-const STATE_READINGS = `(SELECT d.netuid, r.uid, d.snapshot_date,
+// Bounded by index probes, not a scan of the epoch history: every day from a
+// subnet's first epoch on is a row of a series, the caller's day cutoff (and
+// any netuid narrowing) is pushed onto that series by the planner, and only
+// the surviving days probe the (netuid, block_time) index for their last
+// epoch.
+const STATE_READINGS = `(SELECT n.netuid, r.uid, to_char(g.day, 'YYYY-MM-DD') AS snapshot_date,
  encode(r.hotkey, 'hex') AS hotkey, ${STATE_AXON} AS axon
- FROM (SELECT DISTINCT ON (netuid, to_char(block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD'))
-   netuid, to_char(block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS snapshot_date,
-   block_number, uids FROM state.metagraph_epochs
-   ORDER BY netuid, to_char(block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD'), block_number DESC) d
- JOIN state.neuron_registrations r ON r.netuid = d.netuid AND r.uid < d.uids AND ${validAt("r")}
- LEFT JOIN state.axons a ON a.netuid = d.netuid AND a.hotkey = r.hotkey AND ${validAt("a")}) readings`;
+ FROM (SELECT netuid FROM state.subnets UNION SELECT netuid FROM state.metagraph_current) n
+ CROSS JOIN LATERAL generate_series(
+   (SELECT (min(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_epochs WHERE netuid = n.netuid)::timestamp,
+   (SELECT (max(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_current)::timestamp,
+   interval '1 day') g(day)
+ CROSS JOIN LATERAL (SELECT block_number, uids FROM state.metagraph_epochs m
+   WHERE m.netuid = n.netuid AND m.block_time >= g.day AT TIME ZONE 'UTC'
+     AND m.block_time < (g.day + interval '1 day') AT TIME ZONE 'UTC'
+   ORDER BY m.block_time DESC LIMIT 1) d
+ JOIN state.neuron_registrations r ON r.netuid = n.netuid AND r.uid < d.uids AND ${validAt("r")}
+ LEFT JOIN state.axons a ON a.netuid = n.netuid AND a.hotkey = r.hotkey AND ${validAt("a")}) readings`;
 
 /** Which readings a native read runs over: the indexed members (true), the
  * decoder's projections (false), or the state schema's metagraph. */
