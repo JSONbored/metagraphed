@@ -56,6 +56,12 @@ const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((family) =>
       }))
     : [{ family, table: family }],
 );
+// The revision ledger the native export reads (0086): ops follows the app
+// ledger the source tables' triggers advance, row for row.
+const ledger = {
+  schema: "ops",
+  relations: ["export_day_revisions", "export_revisions"],
+};
 const native = createPgStateExport(
   {
     schema: "app",
@@ -67,7 +73,7 @@ const native = createPgStateExport(
     transaction: runtime.transaction,
   },
   decoder,
-  { identity: "urn:metagraphed:export:fixture" },
+  { identity: "urn:metagraphed:export:fixture", ledger },
 );
 type Reply = {
   columns: { name: string; type: string }[];
@@ -137,6 +143,8 @@ describe(
       await admin.query(`CREATE DATABASE ${database}`);
       await db.connect();
       for (const name of [
+        "0004_lane_health.sql",
+        "0006_generated_artifacts.sql",
         "0007_registry_health.sql",
         "0012_economic_history.sql",
         "0014_account_observations.sql",
@@ -168,6 +176,9 @@ describe(
       );
       await db.query("BEGIN");
       await db.query(sql("0041_native_export_revisions_activate.sql"));
+      await db.query("COMMIT");
+      await db.query("BEGIN");
+      await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
       d1 = await fixture.getD1Database("DB");
       const objects = JSON.parse(
@@ -563,6 +574,50 @@ describe(
           "ALTER TABLE app.account_balances ENABLE TRIGGER native_export_revision",
         );
       }
+      // The ops ledger advances only through the app ledger's forwarding
+      // trigger; without it every revision there is frozen, so no page is
+      // acknowledged.
+      await db.query(
+        "ALTER TABLE app.native_export_revisions DISABLE TRIGGER native_export_revisions_forward",
+      );
+      try {
+        assert.equal((await native.export(input)).status, 503);
+      } finally {
+        await db.query(
+          "ALTER TABLE app.native_export_revisions ENABLE TRIGGER native_export_revisions_forward",
+        );
+      }
+      assert.equal((await native.export(input)).status, 200);
+    });
+
+    it("reads its revisions from the ops ledger, which follows the app one row for row", async () => {
+      await db.query("INSERT INTO app.account_balances VALUES('ledger',1,0,1)");
+      const ledgerRows = async (text: string) =>
+        (await db.query(text)).rows.map((row) => JSON.stringify(row)).sort();
+      assert.deepEqual(
+        await ledgerRows(
+          `SELECT family, revision::text FROM ops.export_revisions
+           UNION ALL SELECT family || '/' || to_char(day, 'YYYY-MM-DD'), revision::text
+           FROM ops.export_day_revisions`,
+        ),
+        await ledgerRows(
+          "SELECT family, revision::text FROM app.native_export_revisions",
+        ),
+      );
+      const reply = await native.export({
+        table: "account_balances",
+        kind: "revision",
+      });
+      assert.equal((await reply.json<Reply>()).revision, 1);
+      // A day the calendar does not have holds no closed-day row, as before.
+      const impossible = await native.export({
+        table: "subnet_snapshots",
+        kind: "revision",
+        revision_scope: "day",
+        day: "2020-02-30",
+      });
+      assert.equal(impossible.status, 200);
+      assert.equal((await impossible.json<Reply>()).revision, 0);
     });
 
     it("preserves populated rows in every relational export family", async () => {
@@ -704,7 +759,7 @@ describe(
             }, options),
         },
         decoder,
-        { identity: "urn:metagraphed:export:truncate-fixture" },
+        { identity: "urn:metagraphed:export:truncate-fixture", ledger },
       );
       try {
         const response = await checked.export({

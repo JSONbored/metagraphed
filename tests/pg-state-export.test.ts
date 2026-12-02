@@ -35,6 +35,7 @@ type Options = {
   payload?: string;
   revision?: string;
   missingRevision?: boolean;
+  forwarding?: boolean | null;
   count?: string | null;
   extract?: ReturnType<typeof createSqliteDocumentDecoder>["extract"];
   numericAffinity?: ReturnType<
@@ -157,7 +158,13 @@ function fixture(options: Options = {}) {
       calls.push({ text, values });
       if (text.includes("to_regclass('app.subnet_snapshots')"))
         return { kind: options.relkind ?? "r" } as Row;
-      if (text.includes("native_export_revisions"))
+      if (text.includes("native_export_revisions_forward"))
+        return (
+          options.forwarding === null
+            ? null
+            : { ready: options.forwarding ?? true }
+        ) as Row;
+      if (text.includes("FROM ops.export_revisions"))
         return options.missingRevision
           ? null
           : ({ revision: options.revision ?? "1", day_revision: null } as Row);
@@ -193,7 +200,13 @@ function fixture(options: Options = {}) {
       extract: options.extract ?? decoder.extract,
       numericAffinity: options.numericAffinity ?? decoder.numericAffinity,
     },
-    { identity: "urn:metagraphed:export:unit" },
+    {
+      identity: "urn:metagraphed:export:unit",
+      ledger: {
+        schema: "ops",
+        relations: ["export_day_revisions", "export_revisions"],
+      },
+    },
   );
   return {
     row,
@@ -303,6 +316,34 @@ describe("native export protocol boundaries", () => {
     for (const revision of ["-1", "NaN", "9007199254740992"])
       expect((await fixture({ revision }).request()).status).toBe(503);
     expect((await fixture().request({ revision: 2 })).status).toBe(409);
+  });
+
+  it("never acknowledges a ledger whose forwarding is absent or disabled", async () => {
+    for (const forwarding of [false, null])
+      expect((await fixture({ forwarding }).request()).status).toBe(503);
+    expect((await fixture().request()).status).toBe(200);
+  });
+
+  it("asks the ledger only for a day the calendar has", async () => {
+    const f = fixture({ table: "subnet_snapshots" });
+    const asked = async (day?: string) => {
+      await f.request({ kind: "revision", day, revision_scope: "day" });
+      return f.calls.findLast((call) =>
+        call.text.includes("FROM ops.export_revisions"),
+      )!.values;
+    };
+    expect(await asked("2020-01-31")).toEqual([
+      "subnet_snapshots",
+      "2020-01-31",
+    ]);
+    for (const day of ["2020-02-30", "0000-01-01"])
+      expect(await asked(day)).toEqual(["subnet_snapshots", null]);
+    await f.request({ kind: "revision" });
+    expect(
+      f.calls.findLast((call) =>
+        call.text.includes("FROM ops.export_revisions"),
+      )!.values,
+    ).toEqual(["subnet_snapshots", null]);
   });
 
   it("requires current source and closed-day trigger contracts", async () => {

@@ -2,40 +2,49 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createPgLaneHealth } from "../src/lane-health-pg.ts";
 import { laneHealthStore } from "../src/lane-health-store.ts";
-import { recordLaneVerdict } from "../src/lane-health.ts";
-import type { PgTransaction } from "../src/pg-pool.ts";
+import {
+  loadLatestLaneHealth,
+  recordLaneVerdict,
+  type LaneHealthRecord,
+} from "../src/lane-health.ts";
+import {
+  loadLaneFaultRates,
+  loadLaneMaxGap,
+  loadLaneStaleRuns,
+  loadLaneUnknownRuns,
+  LANE_ALARM_MIN_CADENCE_SAMPLES,
+} from "../src/lane-alarm.ts";
 
-function fixture(ready: boolean | null = true) {
-  const calls: { text: string; values: unknown[] }[] = [];
-  let transactions = 0;
+/** The ops source's two handles, recording what each is asked. */
+function fixture() {
+  const calls: { handle: string; text: string; values: unknown[] }[] = [];
   let rows: Record<string, unknown>[] = [];
   let failure: Error | undefined;
-  const tx: PgTransaction = {
-    async first<Row>(text: string, values: unknown[] = []) {
-      calls.push({ text, values });
-      return (ready === null ? null : { ready }) as Row | null;
-    },
+  const handle = (name: string) => ({
     async query<Row>(text: string, values: unknown[] = []) {
-      calls.push({ text, values });
+      calls.push({ handle: name, text, values });
       if (failure) throw failure;
       return rows as Row[];
     },
-    async run(text: string, values: unknown[] = []) {
-      calls.push({ text, values });
-      if (failure) throw failure;
-      return { changes: 2 };
+    async first<Row>(): Promise<Row | null> {
+      throw new Error("the lane store reads rows, never one");
     },
-  };
+  });
   const store = createPgLaneHealth({
-    async transaction<T>(callback: (transaction: PgTransaction) => Promise<T>) {
-      transactions += 1;
-      return callback(tx);
+    read: handle("read"),
+    producer: {
+      ...handle("producer"),
+      async run() {
+        throw new Error("the lane store takes no untyped statement");
+      },
+      async transaction() {
+        throw new Error("the lane store opens no transaction");
+      },
     },
   });
   return {
     store,
     calls,
-    transactions: () => transactions,
     rows(value: typeof rows) {
       rows = value;
     },
@@ -44,6 +53,14 @@ function fixture(ready: boolean | null = true) {
     },
   };
 }
+
+const record: LaneHealthRecord = {
+  lane: "blocks",
+  verdict: "stale",
+  age_ms: 1_500,
+  detail: "behind",
+  checked_at: 1_700_000_000_123,
+};
 
 test("explicit native lane capability keeps one owner and preserves explicit test injection", () => {
   const native = fixture().store;
@@ -58,91 +75,112 @@ test("explicit native lane capability keeps one owner and preserves explicit tes
   assert.equal(laneHealthStore(42), undefined);
 });
 
-test("native statements select app only within their checked transaction", async () => {
-  const f = fixture();
-  f.rows([{ lane: "blocks", checked_at: 12 }]);
-  assert.deepEqual(
-    await f.store.query(
-      "SELECT lane,checked_at FROM lane_health WHERE checked_at=?",
-      [12],
-    ),
-    [{ lane: "blocks", checked_at: 12 }],
-  );
-  assert.equal(f.transactions(), 1);
-  assert.equal(
-    f.calls[0].text,
-    "SET LOCAL search_path = app, pg_catalog, pg_temp",
-  );
-  assert.match(f.calls[1].text, /COUNT\(\*\) = 4/);
-  assert.deepEqual(f.calls.at(-1)?.values, [12]);
-  assert.deepEqual(await f.store.run("DELETE FROM lane_health"), {
-    changes: 2,
-  });
-  assert.equal(f.store.historyRowId, "source_row_id");
-  assert.equal("close" in f.store, false);
+test("the ops store takes no SQL: every operation is its own typed statement", () => {
+  const { store } = fixture();
+  assert.equal(store.query, undefined);
+  assert.equal(store.run, undefined);
+  assert.equal(store.retentionReady, undefined);
+  assert.equal(store.historyRowId, undefined);
+  assert.equal("close" in store, false);
 });
 
-test("unactivated or absent projections refuse reads and writes", async () => {
-  for (const readiness of [false, null]) {
-    const f = fixture(readiness);
-    assert.equal(await f.store.retentionReady!(), false);
-    await assert.rejects(
-      f.store.query("SELECT * FROM lane_health"),
-      /not activated/,
-    );
-    await assert.rejects(
-      f.store.run("INSERT INTO lane_health VALUES (?)", [1]),
-      /not activated/,
-    );
-    assert.equal(
-      f.calls.some(
-        (call) =>
-          call.text.startsWith("SELECT *") || call.text.startsWith("INSERT"),
-      ),
-      false,
-    );
-  }
-  assert.equal(await fixture().store.retentionReady!(), true);
-});
-
-test("native projections retain bounded samples, parameters and numeric public gaps", async () => {
+test("a verdict is written with its lane, in published units, and pruned by the retention lane", async () => {
   const f = fixture();
-  f.rows([{ lane: "blocks", max_gap: 100, n: 3 }]);
-  assert.deepEqual(await f.store.latest!(), [
-    { lane: "blocks", max_gap: 100, n: 3 },
+  f.rows([
+    {
+      lane: "blocks",
+      verdict: "stale",
+      age_ms: "1500",
+      detail: "behind",
+      checked_at: "1700000000123",
+    },
   ]);
-  assert.match(f.calls.at(-1)!.text, /FROM lane_health_current/);
-  await f.store.maxGaps!(10, 4);
-  assert.match(f.calls.at(-1)!.text, /max_gap::double precision/);
-  assert.deepEqual(f.calls.at(-1)!.values, [10, 4, 10]);
-  await f.store.verdictRuns!("stale");
-  assert.match(f.calls.at(-1)!.text, /WHERE c.verdict = \?/);
-  assert.deepEqual(f.calls.at(-1)!.values, ["stale"]);
-});
-
-test("ordinary verdict confirmations and retention use the native physical identity", async () => {
-  const f = fixture();
-  const record = {
-    lane: "blocks",
-    verdict: "ok" as const,
-    age_ms: null,
-    detail: "ready",
-    checked_at: 100,
-  };
-  f.rows([record]);
+  assert.equal(await recordLaneVerdict(f.store, record), true);
   assert.equal(
     await recordLaneVerdict(f.store, record, { confirm: true }),
     true,
   );
-  assert.match(
-    f.calls.find((call) => call.text.startsWith("INSERT"))!.text,
-    /RETURNING lane, verdict/,
+  assert.equal(f.calls.length, 2, "no retention statement rides the write");
+  for (const call of f.calls) {
+    assert.equal(call.handle, "producer");
+    assert.match(call.text, /INSERT INTO ops\.lanes \(lane\) VALUES \(\$1\)/);
+    assert.match(call.text, /INSERT INTO ops\.lane_verdicts/);
+    assert.match(call.text, /ops\.ms_instant\(\$5::bigint\)/);
+    assert.match(call.text, /ops\.ms_span\(\$3::bigint\)/);
+    assert.deepEqual(call.values, [
+      "blocks",
+      "stale",
+      1_500,
+      "behind",
+      1_700_000_000_123,
+    ]);
+  }
+});
+
+test("a confirmed write checks the row the store returned", async () => {
+  const f = fixture();
+  const failures: string[] = [];
+  const onFailure = (reason: string) => failures.push(reason);
+  f.rows([]);
+  assert.equal(
+    await recordLaneVerdict(f.store, record, { confirm: true, onFailure }),
+    false,
   );
-  assert.match(
-    f.calls.at(-1)!.text,
-    /DELETE FROM lane_health WHERE source_row_id IN/,
+  f.rows([{ ...record, verdict: "ok" }]);
+  assert.equal(
+    await recordLaneVerdict(f.store, record, { confirm: true, onFailure }),
+    false,
   );
-  assert.equal(f.transactions(), 3);
+  assert.deepEqual(failures, ["returned_count", "returned_identity"]);
+});
+
+test("the readers ask the ops tables by name, with their bounds as parameters", async () => {
+  const f = fixture();
+  f.rows([
+    {
+      lane: "blocks",
+      verdict: "stale",
+      age_ms: "2000",
+      detail: null,
+      checked_at: "1700000000000",
+      n: "3",
+      max_gap: "900000",
+      since: "1699999000000",
+      ticks: "4",
+      sampled: "10",
+      faulty: "4",
+    },
+  ]);
+  assert.deepEqual(await loadLatestLaneHealth(f.store), {
+    blocks: {
+      lane: "blocks",
+      verdict: "stale",
+      age_ms: 2000,
+      detail: null,
+      checked_at: 1_700_000_000_000,
+    },
+  });
+  assert.match(f.calls.at(-1)!.text, /FROM ops\.lanes l CROSS JOIN LATERAL/);
+  assert.match(f.calls.at(-1)!.text, /WHEN 'stale' THEN 2/);
+  assert.deepEqual(await loadLaneMaxGap(f.store, 10), { blocks: 900_000 });
+  assert.match(f.calls.at(-1)!.text, /lag\(checked_at\)/);
+  assert.deepEqual(f.calls.at(-1)!.values, [
+    10,
+    LANE_ALARM_MIN_CADENCE_SAMPLES,
+  ]);
+  assert.deepEqual(await loadLaneStaleRuns(f.store), {
+    blocks: { since: 1_699_999_000_000, ticks: 4 },
+  });
+  assert.deepEqual(f.calls.at(-1)!.values, ["stale"]);
+  await loadLaneUnknownRuns(f.store);
+  assert.deepEqual(f.calls.at(-1)!.values, ["unknown"]);
+  assert.deepEqual(await loadLaneFaultRates(f.store, 20), {
+    blocks: { sampled: 10, faulty: 4, since: 1_699_999_000_000 },
+  });
+  assert.match(f.calls.at(-1)!.text, /verdict IN \('stale', 'unknown'\)/);
+  assert.deepEqual(f.calls.at(-1)!.values, [20]);
+  assert.ok(f.calls.every((call) => call.handle === "read"));
+  assert.ok(f.calls.every((call) => !/\blane_health\b/.test(call.text)));
 });
 
 test("native failures retain the original error and never select another destination", async () => {
@@ -154,14 +192,9 @@ test("native failures retain the original error and never select another destina
     HYPERDRIVE: { connectionString: "unused" },
   });
   await assert.rejects(selected!.latest!(), (error) => error === failure);
-  assert.equal(
-    await recordLaneVerdict(selected, {
-      lane: "blocks",
-      verdict: "ok",
-      age_ms: null,
-      detail: null,
-      checked_at: 100,
-    }),
-    false,
-  );
+  assert.equal(await recordLaneVerdict(selected, record), false);
+  assert.deepEqual(await loadLatestLaneHealth(selected), {});
+  assert.deepEqual(await loadLaneFaultRates(selected, 0), {});
+  assert.deepEqual(await loadLaneMaxGap(selected, 0), {});
+  assert.deepEqual(await loadLaneStaleRuns(selected), {});
 });
