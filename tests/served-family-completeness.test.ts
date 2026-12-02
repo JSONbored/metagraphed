@@ -913,6 +913,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/native-state-bindings.ts", symbol: "NATIVE_OPS_READ_STORE" },
     ],
   },
+  // The chain core's insert-path functions and its compress job, replaced in
+  // place so neither waits on the other: no table and nothing served.
+  "0099_chain_core_compress_locks.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
