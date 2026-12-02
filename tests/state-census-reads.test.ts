@@ -58,7 +58,7 @@ describe("the census-backed stores", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
-      "0090_state_param_scopes.sql",
+      "0089_state_param_scopes.sql",
     ])
       await db.exec(
         readFileSync(
@@ -253,7 +253,7 @@ describe("emission changes from the state schema", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
-      "0090_state_param_scopes.sql",
+      "0089_state_param_scopes.sql",
     ])
       await db.exec(
         readFileSync(

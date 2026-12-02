@@ -136,7 +136,7 @@ describe("the census writer lands passes in the state schema", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
-      "0090_state_param_scopes.sql",
+      "0089_state_param_scopes.sql",
     ])
       await db.exec(migration(name));
     await db.exec("SET search_path TO state");

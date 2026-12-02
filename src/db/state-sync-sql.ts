@@ -142,7 +142,7 @@ export const add = (left: Applied, right: Partial<Applied>): Applied => ({
  * answers with, or SubtensorModule storage item names. The two spell some
  * names alike for different parameters (the API's `min_childkey_take` is a
  * subnet's effective U16 take, the storage item the chain-wide PerU16), so a
- * name is one parameter only within its scope (0090). */
+ * name is one parameter only within its scope (0089). */
 export type ParamScope = "hyperparameter" | "storage";
 
 /** The dimension ids of a chunk's parameter names in one scope, adding the

@@ -1,7 +1,7 @@
 // The neuron and validator stores read the state schema's metagraph once the
 // producer has observed it whole, and their D1-era documents before
 // (src/db/state-neuron-stores.ts over src/db/state-neurons.ts), on a real
-// engine (PGlite) holding migrations 0060, 0061, 0070, 0073 and 0090, with every fixture
+// engine (PGlite) holding migrations 0060, 0061, 0070, 0073 and 0089, with every fixture
 // written through the state-sync writer.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -159,7 +159,7 @@ async function engine() {
     "0061_subnet_commitments.sql",
     "0070_state_subnets_and_stake.sql",
     "0073_state_chain_census.sql",
-    "0090_state_param_scopes.sql",
+    "0089_state_param_scopes.sql",
   ])
     await db.exec(migration(name));
   // The two app tables the validator history and concentration stores read

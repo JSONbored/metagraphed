@@ -1,5 +1,5 @@
 // The state-sync writer (src/db/state-sync.ts) against a real PostgreSQL
-// engine (PGlite) holding migrations 0060, 0061, 0070, 0073 and 0090: passes, chunks,
+// engine (PGlite) holding migrations 0060, 0061, 0070, 0073 and 0089: passes, chunks,
 // validity ranges, per-epoch rows and balance days, plus the route
 // (src/state-sync-route.ts) and the contract (schemas-src/state-sync.ts).
 import assert from "node:assert/strict";
@@ -219,7 +219,7 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0061_subnet_commitments.sql"));
     await db.exec(migration("0070_state_subnets_and_stake.sql"));
     await db.exec(migration("0073_state_chain_census.sql"));
-    await db.exec(migration("0090_state_param_scopes.sql"));
+    await db.exec(migration("0089_state_param_scopes.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     store = createPgStateSyncStore(
@@ -1020,7 +1020,7 @@ describe("the writer lands passes in the state schema", () => {
   });
 });
 
-describe("0090 gives each parameter name its scope", () => {
+describe("0089 gives each parameter name its scope", () => {
   const migration = (name: string) =>
     readFileSync(
       new URL(`../migrations/postgres/${name}`, import.meta.url),
@@ -1035,7 +1035,7 @@ describe("0090 gives each parameter name its scope", () => {
       "0073_state_chain_census.sql",
     ])
       await db.exec(migration(name));
-    // The rows the pre-0090 writers left: a hyperparameter, a chain
+    // The rows the pre-0089 writers left: a hyperparameter, a chain
     // parameter, a (subnet, account) item, and a name nothing logs.
     await db.exec(
       "INSERT INTO state.hyperparams (id, name, kind) VALUES " +
@@ -1052,7 +1052,7 @@ describe("0090 gives each parameter name its scope", () => {
 
   test("held rows are classified by the log that names them, and nothing else moves", async () => {
     const db = await before();
-    await db.exec(migration("0090_state_param_scopes.sql"));
+    await db.exec(migration("0089_state_param_scopes.sql"));
     assert.deepEqual(
       (
         await db.query(
@@ -1090,7 +1090,7 @@ describe("0090 gives each parameter name its scope", () => {
       "INSERT INTO state.chain_params (param, valid_from, value) VALUES (1, 10, 360)",
     );
     await assert.rejects(
-      db.exec(migration("0090_state_param_scopes.sql")),
+      db.exec(migration("0089_state_param_scopes.sql")),
       /parameter tempo is named by both the subnet hyperparameter log and a storage log/,
     );
   });
