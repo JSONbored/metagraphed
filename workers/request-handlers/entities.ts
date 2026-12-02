@@ -132,6 +132,15 @@ import {
   loadGammaDeposits,
 } from "../../src/gamma-deposits.ts";
 import {
+  loadAccountBaskets,
+  loadStakeFee,
+  loadSwapQuote,
+  loadValidatorBasketLive,
+  RuntimeApiArgumentError,
+  stakeFeeRequest,
+  swapQuoteRequest,
+} from "../../src/runtime-api-reads.ts";
+import {
   buildChainEconomics,
   buildSubnetPool,
   buildSubnetWeightDelegates,
@@ -8928,4 +8937,118 @@ async function subnetSurfacesFor(
  */
 async function usdPerTaoOrNull(env: Env): Promise<number | null> {
   return sharedUsdPerTaoOrNull(readStore(env, TAO_USD_TABLES));
+}
+
+// The runtime's own answers at the finalized head (src/runtime-api-reads.ts):
+// GET /api/v1/subnets/{netuid}/swap-quote, /api/v1/chain/stake-fee,
+// /api/v1/accounts/{ss58}/baskets and /api/v1/validators/{hotkey}/basket/live.
+// Live chain reads with the same per-client limit and short KV cache as the
+// balance and root-claim reads; a failed read is the schema-stable decline
+// (block_number null), marked as a tier fallback.
+async function runtimeApiRateLimited(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  if (!env.RPC_RATE_LIMITER?.limit) return null;
+  const { success } = await env.RPC_RATE_LIMITER.limit({
+    key: `runtime-api:${resolveClientIp(request)}`,
+  });
+  if (success) return null;
+  return errorResponse(
+    "runtime_api_rate_limited",
+    "Too many live runtime-API requests from this client; slow down.",
+    429,
+    {},
+    {
+      "retry-after": String(BALANCE_RATE_LIMIT.windowSeconds),
+      "x-ratelimit-limit": String(BALANCE_RATE_LIMIT.limit),
+      "x-ratelimit-policy": `${BALANCE_RATE_LIMIT.limit};w=${BALANCE_RATE_LIMIT.windowSeconds}`,
+      "x-ratelimit-remaining": "0",
+    },
+  );
+}
+
+async function runtimeApiResponse(
+  request: Request,
+  env: Env,
+  load: () => Promise<{ block_number: number | null }>,
+) {
+  let data: { block_number: number | null };
+  try {
+    data = await load();
+  } catch (error) {
+    if (error instanceof RuntimeApiArgumentError)
+      return errorResponse("invalid_runtime_api_argument", error.message, 400);
+    throw error;
+  }
+  const response = await envelopeResponse(
+    request,
+    { data, meta: { contract_version: contractVersion(env) } },
+    "short",
+  );
+  return data.block_number === null
+    ? markDataApiTierFallbackResponse(response)
+    : response;
+}
+
+export async function handleSwapQuote(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+) {
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () => {
+    if (netuid > 65_535)
+      throw new RuntimeApiArgumentError("netuid must be 0-65535.");
+    const { direction, amount } = swapQuoteRequest(routeQuery(url));
+    return loadSwapQuote(env, netuid, direction, amount);
+  });
+}
+
+export async function handleStakeFee(request: Request, env: Env, url: URL) {
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadStakeFee(env, stakeFeeRequest(routeQuery(url))),
+  );
+}
+
+export async function handleAccountBaskets(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadAccountBaskets(env, ss58),
+  );
+}
+
+export async function handleValidatorBasketLive(
+  request: Request,
+  env: Env,
+  hotkey: string,
+) {
+  if (!isFinneySs58Address(hotkey)) {
+    return errorResponse(
+      "invalid_ss58",
+      "hotkey must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadValidatorBasketLive(env, hotkey),
+  );
 }

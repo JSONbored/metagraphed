@@ -15852,6 +15852,150 @@ describe("MCP account tools (get_account + events + subnets)", () => {
     }
   });
 
+  test("the runtime-API tools apply the RPC rate limiter before any chain read", async () => {
+    const orig = globalThis.fetch;
+    let fetchCalled = false;
+    globalThis.fetch = async () => {
+      fetchCalled = true;
+      throw new Error("should not fetch");
+    };
+    const keys: string[] = [];
+    const env = {
+      MCP_RATE_LIMITER: {
+        async limit() {
+          return { success: true };
+        },
+      },
+      RPC_RATE_LIMITER: {
+        async limit({ key }: { key: string }) {
+          keys.push(key);
+          return { success: false };
+        },
+      },
+    };
+    try {
+      for (const [tool, args] of [
+        [
+          "get_swap_quote",
+          { netuid: 1, direction: "tao_for_alpha", amount: "1" },
+        ],
+        [
+          "get_stake_fee",
+          {
+            amount: "1",
+            origin_coldkey: SS58,
+            destination_hotkey: SS58,
+            destination_netuid: 1,
+          },
+        ],
+        ["get_account_baskets", { ss58: SS58 }],
+        ["get_validator_basket_live", { hotkey: SS58 }],
+      ] as const) {
+        const res = await callTool(tool, args, { env });
+        assert.equal(res.body.result.isError, true, tool);
+        assert.match(res.body.result.content[0].text, /rate_limited/, tool);
+      }
+      assert.deepEqual(keys, Array(4).fill("runtime-api:mcp:anonymous"));
+      assert.equal(fetchCalled, false);
+      // A refused argument spends nothing from the budget.
+      const res = await callTool(
+        "get_swap_quote",
+        { netuid: 1, direction: "tao_for_alpha", amount: "-1" },
+        { env },
+      );
+      assert.equal(res.body.result.isError, true);
+      assert.equal(keys.length, 4);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
+  test("the runtime-API tools answer one block's read from the chain", async () => {
+    const orig = globalThis.fetch;
+    const answers: Record<string, string> = {
+      SwapRuntimeApi_current_alpha_price: "0x06bc500000000000",
+      SwapRuntimeApi_sim_swap_tao_for_alpha:
+        "0x051b933b0000000095cd0afb2b000000fbae070000000000000000000000000000000000000000002250370600000000",
+      StakeInfoRuntimeApi_get_stake_fee: "0x1027000000000000",
+      BetaBasketRuntimeApi_get_root_basket_owed: "0x0000000000000000",
+      BetaBasketRuntimeApi_get_root_basket_portfolio: "0x00",
+      BetaBasketRuntimeApi_get_beta_portfolio: "0x00",
+      BetaBasketRuntimeApi_get_root_basket_claim_previews: "0x00",
+      BetaBasketRuntimeApi_get_validator_basket_summary: `0x${"11".repeat(32)}${"00".repeat(40)}00`,
+      BetaBasketRuntimeApi_get_basket_trading_status:
+        "0x0100201c00000000000000000000000000000000000000000000",
+      BetaBasketRuntimeApi_get_beta_pricing: "0x00",
+    };
+    type Rpc = { id: number; method: string; params: unknown[] };
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Rpc | Rpc[];
+      if (Array.isArray(body))
+        return Response.json(
+          body.map((call) => ({
+            jsonrpc: "2.0",
+            id: call.id,
+            result: answers[call.params[0] as string],
+          })),
+        );
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result:
+          body.method === "chain_getFinalizedHead"
+            ? `0x${"ab".repeat(32)}`
+            : { number: "0x92f8a2" },
+      });
+    }) as unknown as typeof fetch;
+    const env = {
+      RPC_RATE_LIMITER: {
+        async limit() {
+          return { success: true };
+        },
+      },
+    };
+    try {
+      const quote = await callTool(
+        "get_swap_quote",
+        { netuid: 1, direction: "tao_for_alpha", amount: "1000000000" },
+        { env },
+      );
+      assert.equal(quote.body.result.structuredContent.spot_price, "5291014");
+      const fee = await callTool(
+        "get_stake_fee",
+        {
+          amount: "5",
+          origin_coldkey: SS58,
+          destination_hotkey: SS58,
+          destination_netuid: 1,
+        },
+        { env },
+      );
+      assert.equal(fee.body.result.structuredContent.fee, "10000");
+      const baskets = await callTool(
+        "get_account_baskets",
+        { ss58: SS58 },
+        { env },
+      );
+      assert.equal(baskets.body.result.structuredContent.owed_tao, "0");
+      const live = await callTool(
+        "get_validator_basket_live",
+        { hotkey: SS58 },
+        { env },
+      );
+      assert.equal(live.body.result.structuredContent.block_number, 9_631_906);
+      assert.equal(live.body.result.structuredContent.pricing, null);
+      // An account that is not one is refused before the chain is asked.
+      const refused = await callTool(
+        "get_account_baskets",
+        { ss58: "not-an-account" },
+        { env },
+      );
+      assert.equal(refused.body.result.isError, true);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
   test("get_account_root_claim returns null fields on RPC failure", async () => {
     const orig = globalThis.fetch;
     globalThis.fetch = async () => {

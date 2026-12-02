@@ -134,11 +134,15 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // check enforces.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
-  // #13163 serves the stored Root basket captures; no UI consumes them yet.
-  // Remove the entries when a real consumer lands, which the stale-entry
-  // check enforces.
+  // #13163 serves the stored Root basket captures; no UI consumes the
+  // chain-wide list yet (the validator page reads one fund's targets). Remove
+  // the entry when a real consumer lands, which the stale-entry check
+  // enforces.
   "/api/v1/chain/baskets",
-  "/api/v1/validators/{hotkey}/basket",
+  // The runtime's stake fee is a calculator over a caller's own account,
+  // hotkeys and subnets: no explorer page holds those arguments. Remove the
+  // entry when one does, which the stale-entry check enforces.
+  "/api/v1/chain/stake-fee",
   // #13165 publishes the LimitOrders order book; its table is empty until
   // the engine's order-book capture lands, so no UI consumes it yet. Remove
   // the entry when a real consumer lands, which the stale-entry check

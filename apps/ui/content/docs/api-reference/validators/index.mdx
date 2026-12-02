@@ -3,7 +3,7 @@ title: Validators
 description: Every Validators endpoint in the metagraphed API, with its method and path.
 ---
 
-8 endpoints.
+9 endpoints.
 
 - [Compare Validators](/docs/api-reference/validators/compare-validators) — `GET /api/v1/compare/validators`\
   Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust.
@@ -11,6 +11,8 @@ description: Every Validators endpoint in the metagraphed API, with its method a
   Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows.
 - [Validator Basket](/docs/api-reference/validators/validator-basket) — `GET /api/v1/validators/{hotkey}/basket`\
   Fetch one validator's Root basket fund with its holdings (per-netuid quantities and rao valuations) and target allocations at the newest completed capture (#13163).
+- [Validator Basket Live](/docs/api-reference/validators/validator-basket-live) — `GET /api/v1/validators/{hotkey}/basket/live`\
+  Fetch one validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: get_validator_basket_summary (NAV, shares, deposits, redemptions and every holding), get_basket_trading_status and get_beta_pricing, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal; pricing null with the block set is the runtime's None.
 - [Validator Detail](/docs/api-reference/validators/validator-detail) — `GET /api/v1/validators/{hotkey}`\
   Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics.
 - [Validator Economics Ranking](/docs/api-reference/validators/validator-economics-ranking) — `GET /api/v1/validators/economics`\
