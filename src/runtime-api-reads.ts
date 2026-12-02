@@ -51,6 +51,7 @@ import { fixedPointText } from "./market-capture.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { SWAP_DIRECTIONS } from "../schemas-src/route-queries.ts";
+import type { StakeEndpoint } from "../generated/graphql/types.ts";
 
 export const RUNTIME_API_TIMEOUT_MS = 8_000;
 /** About one block: a quote is a function of the pool, which moves per block. */
@@ -491,10 +492,8 @@ export async function loadSwapQuote(
 
 // ── Stake fee ──────────────────────────────────────────────────────────────
 
-export interface StakeEndpoint {
-  hotkey: string;
-  netuid: number;
-}
+/** A stake position, in the published shape. */
+export type { StakeEndpoint };
 
 export interface StakeFeeRequest {
   amount: bigint;

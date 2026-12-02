@@ -658,10 +658,10 @@ describe("swap quotes", () => {
   it("reads slippage as a share of what the swap would have fetched at spot", () => {
     const facts = swapQuoteFacts(stake, null)!;
     expect(facts.map((fact) => fact.label)).toEqual([
-      "1 τ stakes to",
+      "1τ stakes to",
       "Stake slippage",
-      "1 α unstakes to",
-      "Swap fee on 1 τ",
+      "1α unstakes to",
+      "Swap fee on 1τ",
     ]);
     expect(facts[1].value).toBe("0.06%");
     expect(facts[2]?.value).toBe("—");

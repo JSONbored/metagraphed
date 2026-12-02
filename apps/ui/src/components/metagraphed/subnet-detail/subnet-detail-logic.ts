@@ -614,14 +614,14 @@ export function swapQuoteFacts(
     return s === null || o === null || o + s === 0 ? null : s / (o + s);
   };
   return [
-    { label: "1 τ stakes to", value: formatAmount(wholeUnits(buy?.alpha_amount), "α") },
+    { label: "1τ stakes to", value: formatAmount(wholeUnits(buy?.alpha_amount), "α") },
     {
       label: "Stake slippage",
       value: formatPct(share(buy?.alpha_slippage, buy?.alpha_amount), 2),
     },
-    { label: "1 α unstakes to", value: formatAmount(wholeUnits(sell?.tao_amount), "τ") },
+    { label: "1α unstakes to", value: formatAmount(wholeUnits(sell?.tao_amount), "τ") },
     {
-      label: "Swap fee on 1 τ",
+      label: "Swap fee on 1τ",
       value: formatAmount(wholeUnits(buy?.tao_fee), "τ"),
     },
   ];
