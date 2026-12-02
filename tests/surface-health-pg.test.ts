@@ -173,6 +173,11 @@ test("a keyless probe upserts on its display id, with absent fields as nulls", a
   ]);
   await writeTypedProbes(sql, [], 9);
   assert.equal(calls.length, 2, "an empty sweep writes nothing");
+  // A probe with no status is not ok, and writes its status as null.
+  await writeTypedProbes(sql, [{ surface_id: "bare", checked_at_ms: 6 }], 9);
+  assert.equal(calls[2]!.values?.[4], null);
+  assert.equal(calls[2]!.values?.[8], false);
+  assert.equal(calls[3]!.values?.[6], null);
 });
 
 test("a day's rollup replaces only a day with probes, from the typed tables", async () => {

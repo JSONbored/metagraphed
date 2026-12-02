@@ -310,9 +310,7 @@ describe(
           "DELETE FROM app.surface_checks WHERE surface_id = 'e'",
         );
         assert.deepEqual(
-          await rows(
-            "SELECT * FROM ops.surface_probes WHERE surface_id = 'e'",
-          ),
+          await rows("SELECT * FROM ops.surface_probes WHERE surface_id = 'e'"),
           [],
         );
 
