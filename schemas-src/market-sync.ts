@@ -1,8 +1,8 @@
 // The producer's market samples at a past block (ADR 0029 phase 4): the
 // private poller reads each sampled block's storage from an archive node and
 // posts it here, so market.pool_samples, market.chain_samples and
-// market.basket_samples reach back beyond the first live capture. The live capture writes the same tables at
-// the head; a re-sent block changes nothing.
+// market.basket_samples reach back beyond the first live capture. The live
+// capture writes the same tables at the head; a re-sent block changes nothing.
 import { z } from "zod";
 import { SS58_PATTERN } from "./query-params.ts";
 
