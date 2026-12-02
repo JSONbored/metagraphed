@@ -194,7 +194,7 @@ describe("open-world annotation guard", () => {
   );
 
   // Helpers whose implementations perform outbound I/O to hosts we do not
-  // operate (public Bittensor RPC, Workers AI/Vectorize, third-party surface
+  // operate (public Bittensor RPC, the deployment's model server, third-party surface
   // hosts, third-party RPC pools).
   const OUTBOUND_HELPERS = [
     "loadAccountBalance",

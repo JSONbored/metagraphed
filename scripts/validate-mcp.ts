@@ -1548,8 +1548,9 @@ if (schemaService) {
   );
 }
 
-// --- AI tools degrade gracefully without the AI bindings -------------------
-// semantic_search + ask need VECTORIZE + AI, absent in this cold env. They must
+// --- AI tools degrade gracefully without the AI capabilities ---------------
+// semantic_search + ask need an inference client and a semantic index, absent
+// in this cold env. They must
 // return a clean isError result (pointing at the keyword fallback), never throw.
 
 const semanticCold = await call("semantic_search", {

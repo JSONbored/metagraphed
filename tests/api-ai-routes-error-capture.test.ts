@@ -11,6 +11,7 @@ import { ErrorEnvelopeSchema } from "../schemas-src/envelope.ts";
 import { afterEach, test } from "vitest";
 import { POSTHOG_PROJECT_TOKEN_ENV } from "../src/usage-telemetry.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 
 const { handleRequest } = await import("../workers/api.ts");
 const { createLocalArtifactEnv } = await import("../scripts/lib.ts");
@@ -28,23 +29,24 @@ function stubAi(run: () => Promise<unknown>) {
   return { run };
 }
 
+// The deployment's inference client and semantic index over the stubs.
 function aiWorkerEnv(overrides: Record<string, unknown> = {}) {
-  return {
+  return withAiCapabilities({
     ...createLocalArtifactEnv(),
     METAGRAPH_ENABLE_AI: "true",
-    AI: stubAi(() => Promise.resolve({ response: "ok" })),
-    VECTORIZE: {
+    MODEL_STUB: stubAi(() => Promise.resolve({ response: "ok" })),
+    INDEX_STUB: {
       query: () => Promise.resolve({ matches: [] }),
       upsert: () => Promise.resolve({ count: 0 }),
       deleteByIds: () => Promise.resolve({ count: 0 }),
     },
     ...overrides,
-  };
+  });
 }
 
 test("a semantic-search backend failure returns a clean 502 with error code ai_error", async () => {
   const env = aiWorkerEnv({
-    AI: stubAi(() => Promise.reject(new Error("model down"))),
+    MODEL_STUB: stubAi(() => Promise.reject(new Error("model down"))),
   });
   const res = await handleRequest(
     new Request(`${SEMANTIC_URL}?q=x`),
@@ -64,7 +66,7 @@ test("a semantic-search backend failure reaches PostHog as $exception, tagged by
   }) as typeof fetch;
   const env = aiWorkerEnv({
     [POSTHOG_PROJECT_TOKEN_ENV]: "phc_test_token",
-    AI: stubAi(() => Promise.reject(new Error("model down"))),
+    MODEL_STUB: stubAi(() => Promise.reject(new Error("model down"))),
   });
   const res = await handleRequest(
     new Request(`${SEMANTIC_URL}?q=x`),
@@ -98,7 +100,7 @@ test("an ask backend failure also reaches PostHog as $exception, tagged by the s
   }) as typeof fetch;
   const env = aiWorkerEnv({
     [POSTHOG_PROJECT_TOKEN_ENV]: "phc_test_token",
-    AI: stubAi(() => Promise.reject(new Error("model down"))),
+    MODEL_STUB: stubAi(() => Promise.reject(new Error("model down"))),
   });
   const res = await handleRequest(
     new Request(ASK_URL, {
