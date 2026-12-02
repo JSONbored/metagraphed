@@ -311,6 +311,29 @@ describe("createPgRelationsStore", () => {
     assert.equal(calls.length, 0);
   });
 
+  test("an admin action page past a cursor on one subnet binds both", async () => {
+    const asked: [string, unknown[]][] = [];
+    const s = createPgRelationsStore({
+      read: {
+        async query<T>(text: string, values?: unknown[]) {
+          asked.push([text, values ?? []]);
+          return [] as T[];
+        },
+      },
+    });
+    await s.adminActions({
+      netuid: 1,
+      before: { block: 5, index: 1 },
+      limit: 10,
+    });
+    const [text, values] = asked[0]!;
+    assert.match(
+      text,
+      /AND netuid = \? AND \(block_number, extrinsic_index\) < \(\?, \?\) ORDER BY/,
+    );
+    assert.deepEqual(values.slice(1), [1, 5, 1, 10]);
+  });
+
   test("no coverage row is no coverage", async () => {
     const { store: s } = store([]);
     assert.equal(await s.coverage(), null);
@@ -371,6 +394,37 @@ describe("the snapshot stores pass on the families they do not keep", () => {
       } as unknown as StateSnapshot),
       /storage Proxy\.Announcements range is empty/,
     );
+  });
+
+  test("a storage entry with no value opens with a null value", async () => {
+    const asked: [string, unknown[]][] = [];
+    const database = {
+      transaction: <T>(
+        callback: (tx: {
+          query<R>(text: string, values?: unknown[]): Promise<R[]>;
+        }) => Promise<T>,
+      ) =>
+        callback({
+          query: async <R>(text: string, values?: unknown[]) => {
+            asked.push([text, values ?? []]);
+            return [] as R[];
+          },
+        }),
+    };
+    const outcome = await createPgRelationRanges(database as never).observe({
+      family: "storage",
+      ...read,
+      pallet: "Proxy",
+      item: "Announcements",
+      entries: [{ key_suffix: "0xaa", key: ["k"], digest: "0xdd" }],
+    } as unknown as StateSnapshot);
+    assert.deepEqual(outcome, { "state.storage_entries": 1 });
+    const insert = asked.find(([text]) =>
+      text.startsWith("INSERT INTO storage_entries"),
+    )!;
+    assert.deepEqual(JSON.parse(insert[1][3] as string), [
+      { key_suffix: "aa", key: ["k"], value: null, digest: "dd" },
+    ]);
   });
 
   test("a range row keeps a null as null, and an address it cannot decode is refused", () => {
