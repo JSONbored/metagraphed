@@ -79,7 +79,7 @@ interface RuntimeSecretEnv {
   X402_NETWORK_SOLANA?: string;
   /** Facilitator base URL. Defaults to the public x402.org one (testnets). */
   X402_FACILITATOR_URL?: string;
-  /** The x402 payment-attempt journal (migration 0094), bound by the native
+  /** The x402 payment-attempt journal (migration 0095), bound by the native
    * composition. Without it no payment is verified, settled or quoted. */
   X402_ATTEMPT_STORE?: import("../src/x402-attempt-store.ts").X402AttemptStore;
   /** #11565: proves a `x-metagraph-probe` marker came from one of our own

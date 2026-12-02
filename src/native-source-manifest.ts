@@ -365,7 +365,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // 0084); their delivery outcomes are the producer's consumer's, and a
     // deleted subscription's go with it through the table owner's cascade.
     "webhook_subscriptions",
-    // The x402 payment-attempt journal (migration 0094): a paid REST request
+    // The x402 payment-attempt journal (migration 0095): a paid REST request
     // binds its verified payment before settlement and claims it once after.
     "x402_payment_attempts",
   ]),

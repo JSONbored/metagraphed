@@ -1,7 +1,7 @@
 // The x402 payment-attempt journal for protocol and router tests: the real
 // PostgreSQL store module (src/x402-attempt-store-pg.ts) over an in-memory
 // transaction that answers its three statements the way the table does
-// (migrations/postgres/0094_x402_payment_attempts.sql). The real engine, its
+// (migrations/postgres/0095_x402_payment_attempts.sql). The real engine, its
 // CHECKs and concurrent claims are held in tests/x402-attempts.pg18.ts.
 import type { PgTransaction } from "../src/pg-pool.ts";
 import { createPgX402AttemptStore } from "../src/x402-attempt-store-pg.ts";

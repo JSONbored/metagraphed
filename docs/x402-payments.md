@@ -112,7 +112,7 @@ another charge or repeated paid work on a replay.
 
 ## Storage and rollout
 
-`migrations/postgres/0094_x402_payment_attempts.sql` creates
+`migrations/postgres/0095_x402_payment_attempts.sql` creates
 `app.x402_payment_attempts`, the private attempt journal. It is applied in the
 native-bootstrap phase; the serving process writes it, and refuses to start
 until its login holds the relation (`src/native-source-manifest.ts`). It is

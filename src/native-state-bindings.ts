@@ -257,7 +257,7 @@ export function createNativeStateBindings(
     ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(ops),
     RPC_USAGE_STORE: rpcUsage,
     WEBHOOK_STORE: createPgWebhookStore(app),
-    // The x402 payment-attempt journal (migration 0094): no payment is
+    // The x402 payment-attempt journal (migration 0095): no payment is
     // verified, settled or quoted without it.
     X402_ATTEMPT_STORE: createPgX402AttemptStore(app),
     // The app schema's views are read through the app store, by the same

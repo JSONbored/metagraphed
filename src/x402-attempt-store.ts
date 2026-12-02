@@ -1,5 +1,5 @@
 // The x402 payment-attempt journal's contract (migrations/postgres/
-// 0094_x402_payment_attempts.sql). The native application binds the
+// 0095_x402_payment_attempts.sql). The native application binds the
 // PostgreSQL implementation as X402_ATTEMPT_STORE (src/x402-attempt-store-pg.ts);
 // without one bound, no payment is verified, settled or quoted.
 import { registerModuleStateReset } from "./module-state-registry.ts";
