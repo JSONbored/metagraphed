@@ -5497,8 +5497,11 @@ async function handleEmissionGateSync(
       401,
     );
   }
+  // The native application binds its producer store and no Hyperdrive; this
+  // guard once asked only for D1 or Hyperdrive, so the native sampler's every
+  // post was refused here although `producerStore` below would have found it.
   if (
-    !selectedD1Store(env, EMISSION_GATE_TABLES) &&
+    !selectedNativeProducerStore(env, EMISSION_GATE_TABLES) &&
     !env.HYPERDRIVE?.connectionString
   ) {
     return errorResponse(
@@ -11182,10 +11185,7 @@ async function handleHealthRequest(request: Request, env: Env) {
       Boolean(env.METAGRAPH_ARCHIVE?.get),
     kv: Boolean(env.METAGRAPH_CONTROL?.get),
     data_api: Boolean(env.DATA_API?.fetch),
-    health_db: Boolean(
-      selectedD1Store(env, ["chain_detail_blocks"]) ||
-      env.HYPERDRIVE?.connectionString,
-    ),
+    health_db: Boolean(env.HYPERDRIVE?.connectionString),
   };
 
   // Data freshness — the event-driven data publish (ADR 0007) advances the KV

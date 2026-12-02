@@ -5,7 +5,6 @@ import { Miniflare } from "miniflare";
 import { apiEnv } from "./helpers/worker-env.ts";
 import { handleRequest } from "../workers/api.ts";
 import { neonWatermark, runRawCaptureSync } from "../src/raw-capture-sync.ts";
-import { runSubnetDeregistrationDailyLane } from "../src/subnet-deregistration-daily.ts";
 import { loadEmissionChanges } from "../src/emission-gate-changes.ts";
 import { createD1Store } from "../src/d1-store.ts";
 const runtime = new Miniflare({
@@ -17,7 +16,7 @@ const runtime = new Miniflare({
 let db: D1Database;
 const stamp = 1790090000000;
 const tables =
-  "raw_capture_state,emission_gate_param_history,subnet_emission_enabled_history,emission_flow_watch,subnet_deregistration_daily";
+  "raw_capture_state,emission_gate_param_history,subnet_emission_enabled_history,emission_flow_watch";
 function env() {
   return apiEnv({
     D1_STATE: db,
@@ -71,59 +70,7 @@ test("capture cursor reads its own monotonic writes without Hyperdrive or an exe
   assert.notEqual(result.reason, "watermark_unavailable");
   assert.ok(rpcCalls > 0);
 });
-function economics(count: number, block = 9000000) {
-  return {
-    chain_state: { block, network_immunity_period: 50000 },
-    subnets: Array.from({ length: count }, (_, i) => ({
-      netuid: i + 1,
-      moving_price_pinned: 0.5 + i / 1000,
-      registered_at_block: 1000000 + i,
-      subnet_mechanism: 1,
-    })),
-  };
-}
-test("a full daily observation commits atomically across D1 chunks and rejects stale blocks", async () => {
-  const deps = { readEconomics: async () => economics(129), now: () => stamp };
-  assert.equal((await runSubnetDeregistrationDailyLane(env(), deps)).ok, true);
-  assert.equal(
-    await db
-      .prepare("SELECT COUNT(*) AS n FROM subnet_deregistration_daily")
-      .first("n"),
-    129,
-  );
-  await runSubnetDeregistrationDailyLane(env(), {
-    ...deps,
-    readEconomics: async () => economics(129, 8999999),
-  });
-  assert.equal(
-    await db
-      .prepare("SELECT MIN(pinned_block) AS n FROM subnet_deregistration_daily")
-      .first("n"),
-    9000000,
-  );
-  await db
-    .prepare(
-      "CREATE TRIGGER reject_daily BEFORE UPDATE ON subnet_deregistration_daily WHEN NEW.netuid=129 BEGIN SELECT RAISE(ABORT,'injected last-chunk failure'); END",
-    )
-    .run();
-  assert.equal(
-    (
-      await runSubnetDeregistrationDailyLane(env(), {
-        ...deps,
-        readEconomics: async () => economics(129, 9000001),
-      })
-    ).ok,
-    false,
-  );
-  assert.equal(
-    await db
-      .prepare("SELECT MAX(pinned_block) AS n FROM subnet_deregistration_daily")
-      .first("n"),
-    9000000,
-  );
-  await db.prepare("DROP TRIGGER reject_daily").run();
-});
-test("governance diff and append runs on native D1 and a repeated observation writes nothing", async () => {
+test("governance diff and append runs on the native producer store and a repeated observation writes nothing", async () => {
   const body = {
     block_number: 8500000,
     observed_at: stamp,
@@ -158,7 +105,20 @@ test("governance diff and append runs on native D1 and a repeated observation wr
         },
         body: JSON.stringify(body),
       }),
-      apiEnv({ ...env(), EMISSION_GATE_SYNC_SECRET: "fixture" }),
+      apiEnv({
+        // The native application's binding: its producer store owns the three
+        // history tables and no Hyperdrive or D1 is bound beside it.
+        NATIVE_PRODUCER_STORE: {
+          tables: [
+            "emission_gate_param_history",
+            "subnet_emission_enabled_history",
+            "emission_flow_watch",
+          ],
+          store: createD1Store(db),
+        },
+        HYPERDRIVE: undefined,
+        EMISSION_GATE_SYNC_SECRET: "fixture",
+      }),
       {},
     );
   const first = await post();
@@ -177,33 +137,4 @@ test("governance diff and append runs on native D1 and a repeated observation wr
   );
   const changes = await loadEmissionChanges(createD1Store(db), {});
   assert.ok(changes);
-});
-
-test("an unselected D1 binding leaves the daily lane with its existing owner", async () => {
-  const result = await runSubnetDeregistrationDailyLane(
-    {
-      ...env(),
-      D1_STATE_TABLES: "",
-      HYPERDRIVE: { connectionString: "postgresql://unused.invalid/database" },
-    },
-    {
-      readEconomics: async () => null,
-      now: () => stamp,
-      laneHealthDb: {
-        async query() {
-          return [];
-        },
-        async run() {
-          return { changes: 0 };
-        },
-      },
-    },
-  );
-  assert.equal(result.reason, "economics_unavailable");
-  assert.equal(
-    await db
-      .prepare("SELECT COUNT(*) AS n FROM subnet_deregistration_daily")
-      .first("n"),
-    129,
-  );
 });
