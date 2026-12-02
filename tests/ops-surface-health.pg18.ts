@@ -496,6 +496,5 @@ describe(
         [{ surface_id: "n" }],
       );
     });
-    });
   },
 );
