@@ -532,13 +532,13 @@ describe("data-api's bundle boundary", () => {
     // margin.
     // The axon watchdog and removals over the metagraph state: the state
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
-    // conversion in src/axon-removals-loader.ts, +3,635 source bytes over
-    // main (measured 5,335,476 there, 5,339,111 here). Same margin.
+    // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
+    // main (measured 5,337,502 there, 5,341,802 here). Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_342_111,
+      firstParty < 5_344_802,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
