@@ -540,6 +540,8 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/read-store.ts", symbol: "NATIVE_MARKET_READ_STORE" },
       { file: "src/native-source-manifest.ts", symbol: "market_views" },
       { file: "src/tao-usd-series.ts", symbol: "TAO_USD_TABLE" },
+    ],
+  },
   // What registering a subnet costs, on the chain-wide economics sample (ADR
   // 0029 phase 4): columns of market.chain_samples, served by
   // /api/v1/chain/economics.
