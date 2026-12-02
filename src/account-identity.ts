@@ -163,6 +163,11 @@ export async function loadAccountIdentity(
  * Never throws: the join is an enhancement, and a failed read degrades every
  * row to the same schema-stable has_identity:false shape the leaderboard
  * served while the join was missing — not a dead route.
+ *
+ * Where the native validator enrichment store is bound, the runner is its
+ * identities() and ignores the statement: every current IdentitiesV2 row of
+ * the state schema (ADR 0029 phase 5), keyed by the coldkey's address in this
+ * same row shape (src/pg-validator-enrichment.ts).
  */
 export async function loadIdentityByColdkeyMap(
   runner: (

@@ -7480,7 +7480,15 @@ async function dispatchRequest(
       // #13166: every in-flight v2 coldkey-swap announcement -- one bounded
       // read through the native coldkey-swaps store seam. An exact path,
       // checked BEFORE ACCOUNT_PATH_PATTERN below so the literal segment is
-      // never read as an ss58.
+      // never read as an ss58. Its read joins every announcement's newest
+      // event, so it spends the caller's data budget first.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "pending-coldkey-swaps",
+      );
+      if (limited) return limited;
       return handlePendingColdkeySwaps(request, env);
     }
     const accountColdkeySwapMatch = ACCOUNT_COLDKEY_SWAP_PATH_PATTERN.exec(
@@ -7488,7 +7496,17 @@ async function dispatchRequest(
     );
     if (accountColdkeySwapMatch) {
       // #13166: one account's v2 swap state and key successor lineage,
-      // through the same seam.
+      // through the same seam, behind the caller's data budget once the
+      // address is known to be one.
+      if (isFinneySs58Address(accountColdkeySwapMatch[1])) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "account-coldkey-swap",
+        );
+        if (limited) return limited;
+      }
       return handleAccountColdkeySwap(request, env, accountColdkeySwapMatch[1]);
     }
     const accountProxiesMatch = ACCOUNT_PROXIES_PATH_PATTERN.exec(
@@ -7496,7 +7514,17 @@ async function dispatchRequest(
     );
     if (accountProxiesMatch) {
       // #13166: one account's Proxy-pallet delegation state -- a handful of
-      // rows per account through the native proxies store seam.
+      // rows per account through the native proxies store seam, behind the
+      // caller's data budget once the address is known to be one.
+      if (isFinneySs58Address(accountProxiesMatch[1])) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "account-proxies",
+        );
+        if (limited) return limited;
+      }
       return handleAccountProxies(request, env, accountProxiesMatch[1]);
     }
     const accountMultisigsMatch = ACCOUNT_MULTISIGS_PATH_PATTERN.exec(
@@ -7504,7 +7532,19 @@ async function dispatchRequest(
     );
     if (accountMultisigsMatch) {
       // #13166: every multisig the account belongs to, through the native
-      // multisigs store seam.
+      // multisigs store seam. Its read groups the account's Multisig events,
+      // so it spends the caller's data budget as the relation routes below
+      // do, once the address is known to be one (a malformed address is
+      // refused without charging it).
+      if (isFinneySs58Address(accountMultisigsMatch[1])) {
+        const limited = await dataRouteRateLimit(
+          request,
+          env,
+          ctx,
+          "account-multisigs",
+        );
+        if (limited) return limited;
+      }
       return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
     }
     const accountRelationsMatch = ACCOUNT_RELATIONS_PATH_PATTERN.exec(
@@ -7733,7 +7773,15 @@ async function dispatchRequest(
     );
     if (limitOrdersMatch) {
       // #13165: one subnet's LimitOrders order book, through the native
-      // limit-orders store seam.
+      // limit-orders store seam. Its read walks the subnet's executions, so
+      // it spends the caller's data budget first, as the account routes do.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-limit-orders",
+      );
+      if (limited) return limited;
       return handleSubnetLimitOrders(request, env, Number(limitOrdersMatch[1]));
     }
     const servingMatch = SUBNET_SERVING_PATH_PATTERN.exec(
@@ -9171,6 +9219,16 @@ async function dispatchLiveChainRoute(
   const evmAddressMappingMatch =
     EVM_ADDRESS_MAPPING_PATH_PATTERN.exec(pathname);
   if (evmAddressMappingMatch) {
+    // The mapping reads the state schema's EVM associations, so it spends
+    // the caller's data budget before the store read, as the account routes
+    // that read the relation tables do.
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "evm-address-mapping",
+    );
+    if (limited) return limited;
     return handleEvmAddressMapping(
       request,
       env,

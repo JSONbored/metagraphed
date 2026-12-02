@@ -683,6 +683,10 @@ import {
 import { buildAccountIdentity } from "./account-identity.ts";
 import { buildAccountIdentityHistory } from "./account-identity-history.ts";
 import {
+  accountIdentityFromState,
+  accountIdentityHistoryFromState,
+} from "./account-identity-state.ts";
+import {
   buildCounterparties,
   buildCounterpartyRelationship,
 } from "./counterparties.ts";
@@ -7347,7 +7351,10 @@ const rootValue = {
     // row-less account is already the common case: has_identity:false with
     // every field null, never a GraphQL error -- a Postgres miss/outage
     // degrades to that exact same schema-stable shape, never a live store read.
+    // The state schema's identity store answers first where it is bound,
+    // exactly as REST reads it (src/account-identity-state.ts).
     const data =
+      ((await accountIdentityFromState(context.env, ss58)) as Row | null) ??
       ((await tryDataApiTier(
         context.env,
         postgresTierRequest(
@@ -7355,7 +7362,8 @@ const rootValue = {
           `/api/v1/accounts/${encodeURIComponent(ss58)}/identity`,
         ),
         "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
-      )) as Row | null) ?? buildAccountIdentity(null, ss58);
+      )) as Row | null) ??
+      buildAccountIdentity(null, ss58);
     return {
       schema_version: data.schema_version ?? 1,
       account: data.account ?? ss58,
@@ -7392,6 +7400,11 @@ const rootValue = {
     if (offset != null) params.set("offset", String(offset));
     if (cursor != null) params.set("cursor", cursor);
     const data =
+      ((await accountIdentityHistoryFromState(context.env, ss58, {
+        limit,
+        offset,
+        cursor,
+      })) as Row | null) ??
       ((await tryDataApiTier(
         context.env,
         postgresTierRequest(

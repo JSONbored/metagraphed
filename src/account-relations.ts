@@ -103,12 +103,16 @@ export function multisigAccount(
   return blake2b(Uint8Array.from(parts), { dkLen: 32 });
 }
 
-/** The composition among an event's candidates whose hash is its multisig
- * account, the approving account counted among the signatories. */
-function multisigOf(row: RelationEventRow): Row | null {
-  const candidates = (row.detail as Row | null)?.multisig;
-  if (!Array.isArray(candidates) || row.account === null) return null;
-  const target = row.account;
+/** The composition among a multisig event's candidates (its `detail.multisig`,
+ * migration 0095's multisig_detail) whose hash is the multisig account, the
+ * approving account counted among the signatories: the threshold and the
+ * signatories' keys as hex, sorted. Null when no candidate hashes to it. */
+export function verifiedMultisig(
+  candidates: unknown,
+  multisig: string | null,
+  approving: string | null,
+): { threshold: number; signatories: string[] } | null {
+  if (!Array.isArray(candidates) || multisig === null) return null;
   for (const candidate of candidates) {
     if (!candidate || typeof candidate !== "object") continue;
     const { threshold, other_signatories } = candidate as Row;
@@ -123,16 +127,27 @@ function multisigOf(row: RelationEventRow): Row | null {
     )
       continue;
     const keys = new Set(other_signatories as string[]);
-    if (row.counterparty !== null) keys.add(row.counterparty);
+    if (approving !== null) keys.add(approving);
     const signatories = [...keys].sort();
     const hash = multisigAccount(signatories.map(bytesOf), threshold as number);
-    if (Buffer.from(hash).toString("hex") === target)
-      return {
-        threshold,
-        signatories: signatories.map((key) => ss58(key)),
-      };
+    if (Buffer.from(hash).toString("hex") === multisig)
+      return { threshold: threshold as number, signatories };
   }
   return null;
+}
+
+function multisigOf(row: RelationEventRow): Row | null {
+  const found = verifiedMultisig(
+    (row.detail as Row | null)?.multisig,
+    row.account,
+    row.counterparty,
+  );
+  return found === null
+    ? null
+    : {
+        threshold: found.threshold,
+        signatories: found.signatories.map((key) => ss58(key)),
+      };
 }
 
 function identityOf(row: RelationEventRow): Row | null {

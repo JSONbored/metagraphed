@@ -423,6 +423,10 @@ import { loadAccountPositionsColdTier } from "../../src/nominator-positions-cold
 import { loadAccountPositionsFromStore } from "../../src/nominator-positions-hot-tier.ts";
 import { loadSubnetHyperparamsHistoryColdTier } from "../../src/subnet-hyperparams-cold-tier.ts";
 import { loadAccountIdentityHistoryColdTier } from "../../src/account-identity-cold-tier.ts";
+import {
+  accountIdentityFromState,
+  accountIdentityHistoryFromState,
+} from "../../src/account-identity-state.ts";
 import { answerAccountEntities } from "../../src/account-entities-answer.ts";
 import { loadLatestLaneHealth } from "../../src/lane-health.ts";
 import { withLaneHealth } from "../../src/self-health.ts";
@@ -6599,12 +6603,18 @@ export async function handleAccountPositionHistory(
 // pipeline). D1 fully eliminated (2026-07-16): a Postgres miss/outage now
 // degrades to the schema-stable "no identity" shape, never a live store read of
 // the frozen copy D1 left.
+//
+// ADR 0029 phase 5: where the state schema's identity store is bound it is
+// the answer (src/account-identity-state.ts), read before any tier, and the
+// cold tiers below are never consulted: they hold the retired tables' frozen
+// copy, which would contradict the chain's current identities.
 export async function handleAccountIdentity(
   request: Request,
   env: Env,
   ss58: string,
 ) {
   const data =
+    (await accountIdentityFromState(env, ss58)) ??
     ((await tryDataApiTier(
       env,
       request,
@@ -6641,6 +6651,13 @@ export async function handleAccountIdentityHistory(
   const page = resolvePage(url);
   const { limit, offset } = page;
   const data =
+    // The state schema's identity events first, and only them where the
+    // store is bound -- see handleAccountIdentity.
+    (await accountIdentityHistoryFromState(env, ss58, {
+      limit,
+      offset,
+      cursor: page.cursor,
+    })) ??
     ((await tryDataApiTier(
       env,
       request,

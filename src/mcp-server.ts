@@ -1964,6 +1964,10 @@ import { computeStakeQuote, type StakeQuote } from "./stake-quote.ts";
 import { buildAccountPositionHistory } from "./account-position-history.ts";
 import { buildAccountIdentity } from "./account-identity.ts";
 import { buildAccountIdentityHistory } from "./account-identity-history.ts";
+import {
+  accountIdentityFromState,
+  accountIdentityHistoryFromState,
+} from "./account-identity-state.ts";
 import { isU16Netuid, loadSubnetRecycled } from "./subnet-recycled.ts";
 import {
   ALL_SURFACES_ARTIFACT,
@@ -12983,12 +12987,15 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       ctx: McpCtx,
     ) {
       const ss58 = requireSs58(args);
+      // The state schema's identity store first, as REST reads it.
       return (
+        (await accountIdentityFromState(ctx.env, ss58)) ??
         (await tryDataApiTier(
           ctx.env,
           mcpAccountIdentityRequest(ss58),
           "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
-        )) ?? buildAccountIdentity(null, ss58)
+        )) ??
+        buildAccountIdentity(null, ss58)
       );
     },
   },
@@ -13009,6 +13016,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const offset = optionalNonNegativeInt(args, "offset") ?? 0;
       const cursor = optionalString(args, "cursor");
       return (
+        (await accountIdentityHistoryFromState(ctx.env, ss58, {
+          limit,
+          offset,
+          cursor,
+        })) ??
         (await tryDataApiTier(
           ctx.env,
           mcpAccountIdentityHistoryRequest(ss58, { limit, offset, cursor }),

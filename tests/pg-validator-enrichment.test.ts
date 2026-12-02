@@ -25,8 +25,32 @@ function fixture() {
       throw new Error("unused");
     },
   };
+  const identities = [
+    {
+      account: "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      name: "Example",
+      url: "",
+      github: "",
+      image: "",
+      discord: "",
+      description: "",
+      additional: "",
+      captured_at: "1793491200000",
+    },
+  ];
   return {
-    store: createPgValidatorEnrichmentStore({ read }),
+    // The coldkey identities are the state schema's current rows, read
+    // through the identity state store (src/pg-account-identity.ts).
+    store: createPgValidatorEnrichmentStore(
+      { read },
+      {
+        all: async () => {
+          calls.push("identities.all");
+          return identities;
+        },
+      },
+    ),
+    identities,
     calls,
     setCapture(value: unknown) {
       capture = value;
@@ -38,7 +62,7 @@ test("typed enrichment reads only its four relational sources", async () => {
   const f = fixture();
   expect(await f.store.prices()).toEqual([]);
   expect(await f.store.tempos()).toEqual([]);
-  expect(await f.store.identities()).toEqual([]);
+  expect(await f.store.identities()).toEqual(f.identities);
   expect(await f.store.latestCompletedCapture()).toBe(1793491200000);
   for (const value of [undefined, null, 0, -1, "invalid", 1.5, 1e30]) {
     f.setCapture(value);
@@ -46,7 +70,7 @@ test("typed enrichment reads only its four relational sources", async () => {
   }
   expect(f.calls[0]).toContain("MAX(snapshot_date)");
   expect(f.calls[1]).toContain("app.subnet_hyperparams");
-  expect(f.calls[2]).toContain("app.account_identity");
+  expect(f.calls[2]).toBe("identities.all");
   expect(
     selectedValidatorEnrichmentStore({ VALIDATOR_ENRICHMENT_STORE: f.store }),
   ).toBe(f.store);
