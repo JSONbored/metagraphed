@@ -525,100 +525,15 @@ export async function upsertSubnetSnapshotsToNeon(
   if (!rows.length) return { ok: false, reason: "no_rows" };
   if (sql.nativeD1) return upsertSnapshotsD1(sql.nativeD1, rows);
   const toBool = (v: unknown) => (v == null ? null : Boolean(v));
-  // The typed tables first (migration 0085, and 0080's pool half as the day's
-  // unsampled row), in their own transaction: they are what the readers move
-  // to, and the app table's write below stops being possible once a later
-  // migration replaces it with a view.
-  const typed = await attempt(
+  // The typed tables (migrations 0080 and 0085) are the whole write:
+  // app.subnet_snapshots is the view of them its readers query (0087), and
+  // the day's pool half is its unsampled row, which a sample replaces.
+  return attempt(
     sql,
     async (active) => {
       for (const row of rows) await writeTypedSnapshot(active, row, toBool);
     },
     "upsertSubnetDaysToNeon",
-  );
-  if (!typed.ok) return typed;
-  return attempt(
-    sql,
-    async (active) => {
-      // Once that migration has replaced the table with the view, the typed
-      // write above is the whole write.
-      const view = await active.unsafe(
-        `SELECT 1 AS view FROM pg_catalog.pg_class
-          WHERE oid = to_regclass('subnet_snapshots') AND relkind = 'v'`,
-      );
-      if (Array.isArray(view) && view.length > 0) return;
-      for (const row of rows) {
-        await active.unsafe(
-          `INSERT INTO subnet_snapshots
-             (netuid, snapshot_date, completeness_score, surface_count,
-              endpoint_count, monitored_count, candidate_count, captured_at,
-              validator_count, miner_count, total_stake_tao, alpha_price_tao,
-              emission_share, tao_in_pool_tao, alpha_in_pool, alpha_out_pool,
-              subnet_volume_tao, tao_in_emission_tao, excess_tao,
-              alpha_in_emission, alpha_out_emission, miner_burned_fraction,
-              emission_enabled, subtoken_enabled, first_emission_block,
-              pipeline_block, pipeline_block_hash)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
-                   $18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
-           ON CONFLICT (netuid, snapshot_date) DO UPDATE SET
-             completeness_score=excluded.completeness_score,
-             surface_count=excluded.surface_count,
-             endpoint_count=excluded.endpoint_count,
-             monitored_count=excluded.monitored_count,
-             candidate_count=excluded.candidate_count,
-             captured_at=excluded.captured_at,
-             validator_count=excluded.validator_count,
-             miner_count=excluded.miner_count,
-             total_stake_tao=excluded.total_stake_tao,
-             alpha_price_tao=excluded.alpha_price_tao,
-             emission_share=excluded.emission_share,
-             tao_in_pool_tao=excluded.tao_in_pool_tao,
-             alpha_in_pool=excluded.alpha_in_pool,
-             alpha_out_pool=excluded.alpha_out_pool,
-             subnet_volume_tao=excluded.subnet_volume_tao,
-             tao_in_emission_tao=excluded.tao_in_emission_tao,
-             excess_tao=excluded.excess_tao,
-             alpha_in_emission=excluded.alpha_in_emission,
-             alpha_out_emission=excluded.alpha_out_emission,
-             miner_burned_fraction=excluded.miner_burned_fraction,
-             emission_enabled=excluded.emission_enabled,
-             subtoken_enabled=excluded.subtoken_enabled,
-             first_emission_block=excluded.first_emission_block,
-             pipeline_block=excluded.pipeline_block,
-             pipeline_block_hash=excluded.pipeline_block_hash`,
-          [
-            row.netuid,
-            row.snapshot_date,
-            row.completeness_score ?? null,
-            row.surface_count ?? null,
-            row.endpoint_count ?? null,
-            row.monitored_count ?? null,
-            row.candidate_count ?? null,
-            row.captured_at ?? null,
-            row.validator_count ?? null,
-            row.miner_count ?? null,
-            row.total_stake_tao ?? null,
-            row.alpha_price_tao ?? null,
-            row.emission_share ?? null,
-            row.tao_in_pool_tao ?? null,
-            row.alpha_in_pool ?? null,
-            row.alpha_out_pool ?? null,
-            row.subnet_volume_tao ?? null,
-            row.tao_in_emission_tao ?? null,
-            row.excess_tao ?? null,
-            row.alpha_in_emission ?? null,
-            row.alpha_out_emission ?? null,
-            row.miner_burned_fraction ?? null,
-            toBool(row.emission_enabled),
-            toBool(row.subtoken_enabled),
-            row.first_emission_block ?? null,
-            row.pipeline_block ?? null,
-            row.pipeline_block_hash ?? null,
-          ],
-        );
-      }
-    },
-    "upsertSubnetSnapshotsToNeon",
   );
 }
 

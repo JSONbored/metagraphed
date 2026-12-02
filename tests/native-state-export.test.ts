@@ -84,7 +84,10 @@ describe("native export selection and policy", () => {
       ...Object.keys(D1_EXPORT_TABLES).flatMap((name) =>
         ["neurons", "neuron_daily", "account_position_daily"].includes(name)
           ? [name + "_members", name + "_documents"]
-          : [name],
+          : // The daily subnet snapshot's app half (migration 0087's view).
+            name === "subnet_snapshots"
+            ? ["subnet_registry_days"]
+            : [name],
       ),
     ];
     const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 524288 });

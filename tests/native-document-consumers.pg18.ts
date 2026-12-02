@@ -172,8 +172,14 @@ describe(
           "INSERT INTO app.subnet_hyperparams_history(netuid,observed_at,max_validators,hyperparams_hash) VALUES($1,$2,64,'fixture')",
           [netuid, stamp - 2 * 86400000],
         );
+        // app.subnet_snapshots is the view of its typed tables (0087): one
+        // registry day, its pool half carrying 1τ of emission in rao.
         await control.query(
-          "INSERT INTO app.subnet_snapshots(netuid,snapshot_date,tao_in_emission_tao) VALUES($1,$2,1)",
+          "INSERT INTO app.subnet_registry_days(netuid,day) VALUES($1,$2)",
+          [netuid, day],
+        );
+        await control.query(
+          "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,tao_in_emission) VALUES($1,$2,false,$2::date,1000000000)",
           [netuid, day],
         );
         await control.query(

@@ -1597,60 +1597,219 @@ describe("migration 0085: the rest of the daily snapshots, typed", () => {
         tao_in: "5",
       },
     ]);
-    // The app table is still written beside them.
-    const [{ n }] = (
-      await fresh.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM app.subnet_snapshots WHERE snapshot_date = '2026-11-30'",
+  });
+});
+
+describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () => {
+  const EXPORT_FAMILY = "subnet_snapshots";
+  // Every legacy column, filled with values a rao holds exactly.
+  const LEGACY = `
+    INSERT INTO app.subnet_snapshots VALUES
+      (7, '2026-11-28', 80, 3, 2, 1, 4, 1795900000123, 64, 192, 1234.5, 0.02,
+       0.125, 1.5, 2.25, 3, 4.5, 0.75, 0.5, 0.25, 0.125, 0.25, true, false,
+       100, 900, '0x${"ab".repeat(32)}'),
+      (7, '2026-11-29', NULL, NULL, NULL, NULL, NULL, 1795990000000, NULL,
+       NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+       NULL, NULL, NULL, NULL, NULL, NULL),
+      (8, '2026-11-29', 1, 0, 0, 0, 0, 1795990000000, 1, 2, 0, 1, 1, 0, 0, 0,
+       0, 0, 0, 0, 0, 0, false, true, 0, 0, '0x${"cd".repeat(32)}');`;
+  const columns = async (db: PGlite) =>
+    (
+      await db.query<{ name: string; type: string }>(
+        "SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute " +
+          "WHERE attrelid = 'app.subnet_snapshots'::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
       )
     ).rows;
-    assert.equal(n, 2);
+  const rows = async (db: PGlite) =>
+    (
+      await db.query(
+        "SELECT * FROM app.subnet_snapshots ORDER BY snapshot_date, netuid",
+      )
+    ).rows;
+  const revisions = async (db: PGlite) =>
+    Object.fromEntries(
+      (
+        await db.query<{ family: string; revision: string }>(
+          "SELECT family, revision::text FROM app.native_export_revisions ORDER BY family",
+        )
+      ).rows.map((row) => [row.family, Number(row.revision)]),
+    );
+
+  async function typed(legacy = LEGACY, beforeView = "") {
+    const fresh = new PGlite();
+    await appSnapshots(fresh);
+    await fresh.exec(legacy);
+    // The export's revision owner as migrations 0040 and 0041 leave it.
+    await fresh.exec(migration("0040_native_export_revisions.sql"));
+    await fresh.exec(`
+      INSERT INTO app.native_export_revisions (family, revision)
+      VALUES ('${EXPORT_FAMILY}', 5), ('${EXPORT_FAMILY}/2026-11-28', 0);`);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+      "0078_market_economics.sql",
+      "0080_market_pool_days.sql",
+      "0085_subnet_days.sql",
+    ])
+      await fresh.exec(migration(file));
+    if (beforeView) await fresh.exec(beforeView);
+    return fresh;
+  }
+
+  test("answers every column, type and row the app table held", async () => {
+    const fresh = await typed();
+    const before = { columns: await columns(fresh), rows: await rows(fresh) };
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
+    assert.equal(
+      (
+        await fresh.query<{ kind: string }>(
+          "SELECT relkind::text AS kind FROM pg_class WHERE oid = 'app.subnet_snapshots'::regclass",
+        )
+      ).rows[0]!.kind,
+      "v",
+    );
+    assert.deepEqual(await columns(fresh), before.columns);
+    assert.deepEqual(await rows(fresh), before.rows);
   });
 
-  test("once the app table is a view, the typed write is the whole write", async () => {
-    const fresh = await withSnapshots();
+  test("catches up a day only the app table was written for, and never replaces a pool sample", async () => {
+    // After 0080 and 0085 copied the table, an older image kept writing it
+    // alone: a newer reading of subnet 7's day, and a day of its own.
+    const fresh = await typed(
+      LEGACY,
+      `UPDATE app.subnet_snapshots SET captured_at = 1795999999000,
+         validator_count = 65, completeness_score = 81, tao_in_pool_tao = 9
+       WHERE netuid = 7 AND snapshot_date = '2026-11-28';
+       INSERT INTO app.subnet_snapshots (netuid, snapshot_date, captured_at,
+         miner_count, alpha_price_tao)
+       VALUES (9, '2026-11-30', 1796000000000, 5, 0.5);
+       UPDATE market.pool_days SET sampled = true, block_number = 1000,
+         observed_at = '2026-11-29 01:00Z', alpha_price = 0.75
+       WHERE netuid = 8;
+       UPDATE app.subnet_snapshots SET captured_at = 1796000000000,
+         alpha_price_tao = 0.9
+       WHERE netuid = 8;`,
+    );
+    const legacy = await rows(fresh);
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
+    const view = await rows(fresh);
+    // Subnet 7 and subnet 9 answer the table's newest reading.
+    assert.deepEqual(
+      view.filter((row) => (row as { netuid: number }).netuid !== 8),
+      legacy.filter((row) => (row as { netuid: number }).netuid !== 8),
+    );
+    // Subnet 8's day holds a pool sample, which the table's reading never
+    // replaces; the table's other halves are taken.
+    const eight = view.find(
+      (row) => (row as { netuid: number }).netuid === 8,
+    ) as Record<string, unknown>;
+    assert.equal(eight.alpha_price_tao, 0.75);
+    assert.equal(eight.captured_at, 1796000000000);
+  });
+
+  test("moves the export's revision owner to the typed tables and republishes every closed day", async () => {
+    const fresh = await typed();
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
+    // The family moves on, and every closed day it publishes moves with it.
+    assert.deepEqual(await revisions(fresh), {
+      [EXPORT_FAMILY]: 6,
+      [`${EXPORT_FAMILY}/2026-11-28`]: 6,
+      [`${EXPORT_FAMILY}/2026-11-29`]: 6,
+    });
+    const triggers = (
+      await fresh.query<{ relation: string; name: string; args: string }>(
+        "SELECT n.nspname || '.' || c.relname AS relation, t.tgname AS name, " +
+          "encode(t.tgargs, 'escape') AS args FROM pg_trigger t " +
+          "JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace " +
+          "WHERE NOT t.tgisinternal AND t.tgname LIKE 'native_export%' ORDER BY 1, 2",
+      )
+    ).rows;
+    assert.deepEqual(
+      triggers,
+      [
+        "app.subnet_registry_days",
+        "market.pool_days",
+        "state.subnet_days",
+      ].flatMap((relation) => [
+        {
+          relation,
+          name: "native_export_closed_day",
+          args: `${EXPORT_FAMILY}\\000day\\000`,
+        },
+        {
+          relation,
+          name: "native_export_revision",
+          args: `${EXPORT_FAMILY}\\000`,
+        },
+      ]),
+    );
+    // A write to any one of them moves the family and the closed day.
+    await fresh.exec(
+      "UPDATE market.pool_days SET alpha_price = 0.5 WHERE netuid = 7 AND day = '2026-11-28'",
+    );
+    const moved = await revisions(fresh);
+    assert.equal(moved[EXPORT_FAMILY], 7);
+    assert.equal(moved[`${EXPORT_FAMILY}/2026-11-28`], 7);
+    assert.equal(moved[`${EXPORT_FAMILY}/2026-11-29`], 6);
+  });
+
+  test("the snapshot sync's typed write is what the view answers", async () => {
+    const fresh = await typed();
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
     const { createPgObservations } = await import("../src/observations-pg.ts");
     const { upsertSubnetSnapshotsToNeon } =
       await import("../src/observations-neon.ts");
-    await fresh.exec(`
-      DROP TABLE app.subnet_snapshots;
-      CREATE VIEW app.subnet_snapshots AS
-        SELECT netuid::bigint AS netuid, to_char(day, 'YYYY-MM-DD') AS snapshot_date
-        FROM app.subnet_registry_days;`);
-    const statements: string[] = [];
     const native = createPgObservations({
       transaction: (callback: (scope: never) => Promise<unknown>) =>
         fresh.transaction(async (tx) =>
           callback({
             run: async (text: string, values?: unknown[]) => {
-              statements.push(text);
               await tx.query(text, values);
               return { changes: 0 };
             },
             first: async () => null,
-            query: async <Row>(text: string, values?: unknown[]) => {
-              statements.push(text);
-              return (await tx.query<Row>(text, values)).rows;
-            },
+            query: async <Row>(text: string, values?: unknown[]) =>
+              (await tx.query<Row>(text, values)).rows,
           } as never),
         ),
     } as never);
+    const reading = {
+      netuid: 9,
+      snapshot_date: "2026-11-30",
+      completeness_score: 70,
+      surface_count: 2,
+      endpoint_count: 1,
+      monitored_count: 1,
+      candidate_count: 0,
+      captured_at: 1796000000000,
+      validator_count: 3,
+      miner_count: 4,
+      total_stake_tao: 2.5,
+      alpha_price_tao: 0.03,
+      emission_share: 0.5,
+      tao_in_pool_tao: 1.5,
+      alpha_in_pool: 50,
+      alpha_out_pool: 60,
+      subnet_volume_tao: 7,
+      tao_in_emission_tao: 0.25,
+      excess_tao: 0,
+      alpha_in_emission: 0.5,
+      alpha_out_emission: 0.75,
+      miner_burned_fraction: 0.5,
+      emission_enabled: 1,
+      subtoken_enabled: 0,
+      first_emission_block: 10,
+      pipeline_block: 960,
+      pipeline_block_hash: "0x" + "ef".repeat(32),
+    };
+    assert.deepEqual(await upsertSubnetSnapshotsToNeon(native, [reading]), {
+      ok: true,
+    });
     assert.deepEqual(
-      await upsertSubnetSnapshotsToNeon(native, [
-        { netuid: 9, snapshot_date: "2026-12-01", completeness_score: 70 },
-      ]),
-      { ok: true },
-    );
-    assert.equal(
-      statements.some((text) => text.includes("INSERT INTO subnet_snapshots")),
-      false,
-    );
-    assert.deepEqual(
-      (
-        await fresh.query(
-          "SELECT netuid, snapshot_date FROM app.subnet_snapshots WHERE netuid = 9",
-        )
-      ).rows,
-      [{ netuid: 9, snapshot_date: "2026-12-01" }],
+      (await fresh.query("SELECT * FROM app.subnet_snapshots WHERE netuid = 9"))
+        .rows,
+      [{ ...reading, emission_enabled: true, subtoken_enabled: false }],
     );
   });
 });
