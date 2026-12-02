@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 import { persistComputeDeclaration } from "../src/compute-declarations-lane.ts";
 import {
@@ -3928,6 +3929,76 @@ test("emission-split serves the USD legs from the day's priced observation (#110
   assert.ok(Math.abs((point.total_usd_day as number) - 25200) < 1e-3);
 });
 
+test("emission-split reads the USD legs through the index's own store, not the neuron tables' handle", async () => {
+  // The index's readers read the typed series in the market schema
+  // (migration 0079). A price only the route's own handle holds must not be
+  // the one served once the market store owns the index.
+  await insertDaily({
+    uid: 5,
+    hotkey: "5HotUsd",
+    coldkey: "5ColdUsd",
+    validator_permit: 0,
+    emission_tao: 2,
+    snapshot_date: dayAgo(1),
+  });
+  await seed(
+    `INSERT INTO subnet_snapshots (netuid, snapshot_date, alpha_out_emission, alpha_price_tao)
+     VALUES (?, ?, ?, ?)`,
+    [7, dayAgo(1), 1, 0.01],
+  );
+  await seed(
+    `INSERT INTO tao_usd_index (block_number, observed_at, usd_per_tao, price_basis, pool_count)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      8_800_000,
+      Date.parse(`${dayAgo(1)}T12:00:00Z`),
+      350,
+      "wrapped_onchain_median",
+      3,
+    ],
+  );
+  const asked: string[] = [];
+  const market = (rows: Row[] | Error) => ({
+    tables: ["tao_usd_index"],
+    store: {
+      query: async (text: string) => {
+        asked.push(text);
+        if (rows instanceof Error) throw rows;
+        return rows;
+      },
+      first: async () => null,
+    },
+  });
+  const point = async (store: unknown) => {
+    const res = await call(
+      req("/api/v1/subnets/7/emission-split/history"),
+      env({ NATIVE_MARKET_READ_STORE: store }),
+    );
+    assert.equal(res.status, 200);
+    return (((await res.json()) as Row).points as Row[]).find(
+      (p) => p.snapshot_date === dayAgo(1),
+    ) as Row;
+  };
+  const priced = await point(
+    market([
+      {
+        observed_at: String(Date.parse(`${dayAgo(1)}T13:00:00Z`)),
+        usd_per_tao: 400,
+      },
+    ]),
+  );
+  assert.equal(priced.tao_usd, 400);
+  assert.match(asked[0]!, /FROM tao_usd_index/);
+  // An index that cannot be read leaves the USD legs null, the rest served.
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const unpriced = await point(market(new Error("market schema missing")));
+    assert.equal(unpriced.tao_usd ?? null, null);
+  } finally {
+    error.mockRestore();
+  }
+});
+
 test("the bulk ranking excludes each subnet's burn sink and counts its miners (#11098)", async () => {
   await seed(
     `INSERT INTO subnet_ownership (netuid, owner_coldkey, owner_hotkey, captured_at)
@@ -4015,6 +4086,45 @@ test("the bulk ranking excludes each subnet's burn sink and counts its miners (#
   // With the 70-emission sink excluded, the emission lens sees the validator's
   // 20 and the miner's 10 -- two holders, not a 70% single-holder illusion.
   assert.equal(row.holders, 2);
+});
+
+test("the bulk ranking takes its burn sinks from the state schema once observed", async () => {
+  // No app ownership row at all: the sink comes from state.subnets and
+  // MinerBurned (ADR 0029 phase 2).
+  await insertNeuron({
+    uid: 162,
+    hotkey: "5OwnerHot",
+    coldkey: "5OwnerCold",
+    validator_permit: 0,
+    emission_tao: 70,
+  });
+  await insertNeuron({
+    uid: 1,
+    hotkey: "5HotM1",
+    coldkey: "5ColdM1",
+    validator_permit: 0,
+    emission_tao: 10,
+  });
+  pg.control.queries.length = 0;
+  const res = await call(
+    req("/api/v1/chain/concentration/subnets?lens=emission&limit=200"),
+    env({
+      SUBNET_STATE_STORE: subnetStateStub({
+        burnHotkeys: async () => [{ netuid: 7, hotkey: "5OwnerHot" }],
+      }),
+    }),
+  );
+  assert.equal(res.status, 200);
+  const row = (((await res.json()) as Row).subnets as Row[]).find(
+    (r) => r.netuid === 7,
+  ) as Row;
+  assert.equal(row.miner_uid_count, 1, "the sink is not a miner");
+  assert.ok(pg.control.queries.some((q) => /FROM neurons/.test(q.text)));
+  assert.ok(
+    !pg.control.queries.some((q) =>
+      /subnet_ownership|subnet_snapshots/.test(q.text),
+    ),
+  );
 });
 
 test("internal comparison batch uses five PostgreSQL reads and preserves single-detail order", async () => {

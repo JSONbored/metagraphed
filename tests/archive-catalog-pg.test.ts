@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { randomBytes, createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, afterEach, test } from "vitest";
@@ -7,19 +6,12 @@ import { createPgArchiveCatalog } from "../src/archive-catalog-pg.ts";
 import { archiveObjectStore } from "../src/archive-object-store.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import type { PgStoreRuntime } from "../src/pg-store-runtime.ts";
+import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 let db: PGlite;
 beforeEach(async () => {
   db = new PGlite();
-  await db.exec(
-    readFileSync(
-      new URL(
-        "../migrations/postgres/0006_generated_artifacts.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
+  await applyOpsSchema(db);
 });
 afterEach(async () => db.close());
 function catalog() {
@@ -164,4 +156,50 @@ test("malformed explicit native capabilities are rejected instead of selecting l
         }),
       /content store/,
     );
+});
+
+test("the catalog is the ops table: exact text, a stamp it can read, mirrored to app", async () => {
+  const raw = catalog();
+  const payload = '{ "spaced" : 1.50, "nul": "\\u0000" }';
+  assert.deepEqual(await raw.insert("exact", payload), [{ key: "exact" }]);
+  assert.deepEqual(await raw.insert("exact", "{}"), []);
+  assert.deepEqual(await raw.read(["exact", "absent"]), [
+    { key: "exact", payload },
+  ]);
+  assert.deepEqual(
+    await raw.replace("exact", "{}", "{}", "2026-01-01T00:00:00.000Z"),
+    [],
+  );
+  assert.deepEqual(
+    await raw.replace(
+      "exact",
+      payload,
+      '{"next":2}',
+      "2026-01-02T03:04:05.678Z",
+    ),
+    [{ key: "exact" }],
+  );
+  const stored = await db.query<{ payload: string; updated_at: Date }>(
+    "SELECT payload::text AS payload, updated_at FROM ops.generated_artifacts WHERE key = 'exact'",
+  );
+  assert.equal(stored.rows[0]!.payload, '{"next":2}');
+  assert.equal(
+    stored.rows[0]!.updated_at.toISOString(),
+    "2026-01-02T03:04:05.678Z",
+  );
+  // Mirrored for a restored previous image, in the stamp form it carries.
+  assert.deepEqual(
+    (
+      await db.query(
+        "SELECT key, payload, updated_at FROM app.generated_artifacts",
+      )
+    ).rows,
+    [
+      {
+        key: "exact",
+        payload: '{"next":2}',
+        updated_at: "2026-01-02T03:04:05.678Z",
+      },
+    ],
+  );
 });

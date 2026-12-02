@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 // The store is Postgres now, reached through `new Client(...)` inside
 // createPgSql -- which writeTaoUsdIndexRow builds itself from the Hyperdrive
@@ -33,6 +34,7 @@ pg.control.onQuery = (q) => sqlCalls.push(q);
 const {
   decodeBlockHeader,
   ingestTaoUsdIndex,
+  readTaoUsdDays,
   writeTaoUsdIndexRow,
   default: worker,
 } = await import("../workers/data-api.ts");
@@ -333,26 +335,17 @@ describe("the ingestion tick", () => {
     });
   });
 
-  it("writes the typed series beside the app row, and a failed typed write costs only its own minute", async () => {
-    // Migration 0070's market.tao_usd: the same reading, written after the
-    // app row. Best-effort like the KV copy, so the tick still reports its
-    // durable write when the typed store refuses.
-    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+  it("writes only the typed series where a market store is bound, and fails on it", async () => {
+    // Migration 0090: app.tao_usd_index is the view of market.tao_usd, which
+    // takes no insert, so the typed write is the whole write and its failure
+    // is the tick's.
     const written: Array<Record<string, unknown>> = [];
     const store = (writeTaoUsd: (row: Record<string, unknown>) => unknown) =>
       ({
         ...(env as unknown as Record<string, unknown>),
-        MARKET_STORE: {
-          writePoolSamples: async () => 0,
-          anchorTaoUsdFeed: async () => ({ disagreed: false }),
-          writeTaoUsd,
-          buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
-          buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
-          coverage: async () => null,
-          candles: async () => [],
-          flow: async () => null,
-        },
+        MARKET_STORE: marketStoreDouble({ writeTaoUsd }),
       }) as unknown as typeof env;
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
     const result = await ingestTaoUsdIndex(
       store(async (row) => {
         written.push(row);
@@ -360,20 +353,21 @@ describe("the ingestion tick", () => {
       }),
       ctx,
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, written: true });
     expect(written).toHaveLength(1);
     expect(written[0].block_number).toBe(result.block_number);
     expect(written[0].usd_per_tao).toBe(result.usd_per_tao);
+    expect(sqlCalls.some((c) => c.text.includes("tao_usd_index"))).toBe(false);
 
     stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
     await expect(
       ingestTaoUsdIndex(
         store(async () => {
-          throw new Error("market schema missing");
+          throw new Error("market.tao_usd refused");
         }),
         ctx,
       ),
-    ).resolves.toMatchObject({ ok: true, written: true });
+    ).resolves.toEqual({ ok: false, reason: "tick_failed" });
   });
 
   it("is a recorded no-op with no endpoint configured", async () => {
@@ -499,6 +493,14 @@ describe("the ingestion tick", () => {
       ok: false,
       reason: "tick_failed",
     });
+  });
+});
+
+describe("readTaoUsdDays", () => {
+  it("is no days, never a throw, when no store answers for the index", async () => {
+    await expect(
+      readTaoUsdDays({} as typeof env, 0, 86_400_000),
+    ).resolves.toEqual([]);
   });
 });
 

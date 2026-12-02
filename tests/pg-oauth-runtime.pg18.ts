@@ -28,6 +28,12 @@ let native: Awaited<ReturnType<typeof nativeOAuthFixture>>;
 let runtime: PgStoreRuntime;
 let provider: ReturnType<typeof createPgOAuthProvider<object>>;
 let ownsSchema = false;
+let ownsApp = false;
+const OAUTH_TABLES = [
+  "app.oauth_provider_clients",
+  "app.oauth_provider_grants",
+  "app.oauth_provider_tokens",
+];
 
 interface Tokens {
   access_token: string;
@@ -115,12 +121,21 @@ function bearer(token: string, url = "https://server.example/mcp") {
   );
 }
 
+/** Every row the provider holds: its typed clients, grants and tokens
+ * (migration 0084) and the generic namespace's other keys. */
 async function snapshot() {
-  return (
-    await control.query(
-      "SELECT encode(key,'hex') AS key,encode(value,'hex') AS value,metadata,expires_at FROM auth.kv_entries ORDER BY namespace,key",
-    )
-  ).rows;
+  const rows = [
+    (
+      await control.query(
+        "SELECT encode(key,'hex') AS key,encode(value,'hex') AS value,metadata,expires_at FROM auth.kv_entries ORDER BY namespace,key",
+      )
+    ).rows,
+  ];
+  for (const table of OAUTH_TABLES)
+    rows.push(
+      (await control.query(`SELECT * FROM ${table} ORDER BY 1, 2, 3`)).rows,
+    );
+  return rows;
 }
 
 describe(
@@ -141,6 +156,18 @@ describe(
         ),
       );
       ownsSchema = true;
+      // The provider's typed tables (migration 0084) live in `app`.
+      await control.query("CREATE SCHEMA app");
+      ownsApp = true;
+      await control.query(
+        readFileSync(
+          new URL(
+            "../migrations/postgres/0084_webhook_and_oauth_provider_tables.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      );
       native = await nativeOAuthFixture();
       const connection = new URL(connectionString);
       // Prove the namespace adapter does not inherit a stale transaction snapshot.
@@ -161,12 +188,15 @@ describe(
       provider = createPgOAuthProvider(runtime, native.module, oauthOptions);
     });
     beforeEach(async () => {
-      await control.query("TRUNCATE auth.kv_entries");
+      await control.query(
+        `TRUNCATE auth.kv_entries, ${OAUTH_TABLES.join(", ")}`,
+      );
     });
     after(async () => {
       try {
         await runtime?.close();
         await native?.close();
+        if (ownsApp) await control.query("DROP SCHEMA app CASCADE");
         if (ownsSchema) await control.query("DROP SCHEMA auth CASCADE");
       } finally {
         await control.end();
@@ -350,16 +380,15 @@ describe(
         code = await authorize(clientId);
       const original = await snapshot();
       await control.query(`CREATE FUNCTION auth.reject_token() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-      IF convert_from(NEW.key,'UTF8') LIKE 'token:%' THEN RAISE EXCEPTION 'fixture token failure'; END IF;
-      RETURN NEW; END $$;
-      CREATE TRIGGER reject_token BEFORE INSERT OR UPDATE ON auth.kv_entries FOR EACH ROW EXECUTE FUNCTION auth.reject_token()`);
+      RAISE EXCEPTION 'fixture token failure'; END $$;
+      CREATE TRIGGER reject_token BEFORE INSERT OR UPDATE ON app.oauth_provider_tokens FOR EACH ROW EXECUTE FUNCTION auth.reject_token()`);
       try {
         const response = await exchange(clientId, code).catch(() => null);
         if (response) assert.ok(response.status >= 500);
         assert.deepEqual(await snapshot(), original);
       } finally {
         await control.query(
-          "DROP TRIGGER reject_token ON auth.kv_entries; DROP FUNCTION auth.reject_token()",
+          "DROP TRIGGER reject_token ON app.oauth_provider_tokens; DROP FUNCTION auth.reject_token()",
         );
       }
       assert.equal((await exchange(clientId, code)).status, 200);
@@ -371,13 +400,13 @@ describe(
       const original = await snapshot();
       await control.query(`CREATE FUNCTION auth.reject_revoke() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       RAISE EXCEPTION 'fixture revoke failure'; END $$;
-      CREATE TRIGGER reject_revoke BEFORE DELETE ON auth.kv_entries FOR EACH ROW EXECUTE FUNCTION auth.reject_revoke()`);
+      CREATE TRIGGER reject_revoke BEFORE DELETE ON app.oauth_provider_grants FOR EACH ROW EXECUTE FUNCTION auth.reject_revoke()`);
       try {
         await assert.rejects(authorize(clientId), /fixture revoke failure/);
         assert.deepEqual(await snapshot(), original);
       } finally {
         await control.query(
-          "DROP TRIGGER reject_revoke ON auth.kv_entries; DROP FUNCTION auth.reject_revoke()",
+          "DROP TRIGGER reject_revoke ON app.oauth_provider_grants; DROP FUNCTION auth.reject_revoke()",
         );
       }
     });
@@ -480,11 +509,12 @@ describe(
         assert.equal((await first).status, 401);
         assert.equal(fetches, 1);
         assert.equal((await control.query(lock)).rows[0].held, true);
-        assert.equal(
-          (await control.query("SELECT count(*) AS n FROM auth.kv_entries"))
-            .rows[0].n,
-          0,
-        );
+        for (const table of ["auth.kv_entries", ...OAUTH_TABLES])
+          assert.equal(
+            (await control.query(`SELECT count(*)::int AS n FROM ${table}`))
+              .rows[0].n,
+            0,
+          );
       } finally {
         await single.close();
       }

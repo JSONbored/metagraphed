@@ -360,6 +360,17 @@ import type {
   ChainGammaSubnet,
   GammaDeposit,
   GammaDeposits,
+  ChainEconomics,
+  ChainEconomicsSample,
+  SubnetPool,
+  SubnetPoolSample,
+  SubnetWeightDelegates,
+  WeightDelegate,
+  GammaSpend,
+  GammaSpends,
+  AccountGamma,
+  AccountGammaDeposit,
+  AccountGammaSpend,
   SubnetAlphaAssets,
   SubnetGamma,
   SubnetGammaHistory,
@@ -10009,6 +10020,125 @@ export const chainGammaQuery = () =>
 
 /** The chain's gamma deposits, largest balance first. A deposit missing a key
  * part or its balance names nothing the chain defines and is dropped. */
+/** Every string-valued field of a sample: the amounts and exact decimals,
+ * kept as served; a field that is not a decimal string reads as null. */
+function sampleValues(raw: Record<string, unknown>): Record<string, string | null> {
+  const values: Record<string, string | null> = {};
+  for (const [field, value] of Object.entries(raw)) {
+    if (field === "observed_at") continue;
+    if (typeof value === "string")
+      values[field] = /^-?[0-9]+(\.[0-9]+)?$/.test(value) ? value : null;
+  }
+  return values;
+}
+
+/** A sample's block and time, or null for a row that has neither. */
+function sampleHead(
+  raw: unknown,
+): { raw: Record<string, unknown>; block_number: number; observed_at: string } | null {
+  if (!isRecord(raw)) return null;
+  const block = nonNegativeInteger(raw.block_number);
+  const observedAt = coerceString(raw.observed_at);
+  if (block === null || !observedAt) return null;
+  return { raw, block_number: block, observed_at: observedAt };
+}
+
+/** One subnet's sampled pool and emission storage, newest first. */
+export const subnetPoolQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-pool", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/pool`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const history = (Array.isArray(d.history) ? d.history : [])
+        .map((raw): SubnetPoolSample | null => {
+          const head = sampleHead(raw);
+          if (!head) return null;
+          const fee = nonNegativeInteger(head.raw.fee_rate);
+          return {
+            block_number: head.block_number,
+            observed_at: head.observed_at,
+            values: sampleValues(head.raw),
+            fee_rate: fee !== null && fee <= 65_535 ? fee : null,
+          };
+        })
+        .filter((row): row is SubnetPoolSample => row !== null);
+      return {
+        data: { latest: history[0] ?? null, history },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetPool>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** The chain's sampled economics, newest first. */
+export const chainEconomicsQuery = () =>
+  queryOptions({
+    queryKey: k("chain-economics"),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>("/api/v1/chain/economics", { signal });
+      const d = isRecord(res.data) ? res.data : {};
+      const history = (Array.isArray(d.history) ? d.history : [])
+        .map((raw): ChainEconomicsSample | null => {
+          const head = sampleHead(raw);
+          if (!head) return null;
+          return {
+            block_number: head.block_number,
+            observed_at: head.observed_at,
+            values: sampleValues(head.raw),
+            basket_trading_enabled:
+              typeof head.raw.basket_trading_enabled === "boolean"
+                ? head.raw.basket_trading_enabled
+                : null,
+          };
+        })
+        .filter((row): row is ChainEconomicsSample => row !== null);
+      return {
+        data: { latest: history[0] ?? null, history },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ChainEconomics>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One subnet's mechanism weight delegates. */
+export const subnetWeightDelegatesQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-weight-delegates", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/weight-delegates`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const delegates = (Array.isArray(d.delegates) ? d.delegates : [])
+        .map((raw): WeightDelegate | null => {
+          if (!isRecord(raw)) return null;
+          const mechanism = nonNegativeInteger(raw.mechanism);
+          const hotkey = coerceString(raw.hotkey);
+          const delegate = coerceString(raw.delegate);
+          const since = nonNegativeInteger(raw.since_block);
+          if (mechanism === null || !hotkey || !delegate || since === null) return null;
+          return { mechanism, hotkey, delegate, since_block: since };
+        })
+        .filter((row): row is WeightDelegate => row !== null);
+      return {
+        data: {
+          observed_block: nonNegativeInteger(d.observed_block),
+          delegate_count: nonNegativeInteger(d.delegate_count),
+          delegates,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetWeightDelegates>;
+    },
+    staleTime: STALE_MED,
+  });
+
 export const gammaDepositsQuery = () =>
   queryOptions({
     queryKey: k("gamma-deposits"),
@@ -10045,6 +10175,105 @@ export const gammaDepositsQuery = () =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<GammaDeposits>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A spend total as served, or null for one missing a key part or amount. */
+function gammaSpend(raw: unknown): GammaSpend | null {
+  if (!isRecord(raw)) return null;
+  const netuid = nonNegativeInteger(raw.netuid);
+  const service = coerceString(raw.service);
+  const hotkey = coerceString(raw.hotkey);
+  const amount = unsignedText(raw.amount);
+  const sinceBlock = nonNegativeInteger(raw.since_block);
+  if (netuid === null || netuid > 65_535 || !service || !hotkey || amount === null) return null;
+  if (sinceBlock === null) return null;
+  return { netuid, service, hotkey, amount, since_block: sinceBlock };
+}
+
+/** The chain's gamma spend totals, largest first. */
+export const gammaSpendsQuery = () =>
+  queryOptions({
+    queryKey: k("gamma-spends"),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>("/api/v1/gamma/spends", { signal });
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          observed_block: nonNegativeInteger(d.observed_block),
+          captured_at: coerceString(d.captured_at) ?? null,
+          spend_count: nonNegativeInteger(d.spend_count),
+          total_amount: unsignedText(d.total_amount, 128),
+          spends: (Array.isArray(d.spends) ? d.spends : [])
+            .map(gammaSpend)
+            .filter((row): row is GammaSpend => row !== null),
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<GammaSpends>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One account's gamma deposits and spend totals. */
+export const accountGammaQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-gamma", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${encodeURIComponent(ss58)}/gamma`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const deposits = (Array.isArray(d.deposits) ? d.deposits : [])
+        .map((raw): AccountGammaDeposit | null => {
+          if (!isRecord(raw)) return null;
+          const netuid = nonNegativeInteger(raw.netuid);
+          const hotkey = coerceString(raw.hotkey);
+          const coldkey = coerceString(raw.coldkey);
+          const balance = unsignedText(raw.balance);
+          const sinceBlock = nonNegativeInteger(raw.since_block);
+          if (netuid === null || netuid > 65_535 || !hotkey || !coldkey || balance === null)
+            return null;
+          if (sinceBlock === null) return null;
+          return {
+            netuid,
+            hotkey,
+            coldkey,
+            balance,
+            daily_cap: unsignedText(raw.daily_cap),
+            since_block: sinceBlock,
+            is_owner: raw.is_owner === true,
+            is_hotkey: raw.is_hotkey === true,
+          };
+        })
+        .filter((row): row is AccountGammaDeposit => row !== null);
+      const spends = (Array.isArray(d.spends) ? d.spends : [])
+        .map((raw): AccountGammaSpend | null => {
+          const spend = gammaSpend(raw);
+          if (!spend || !isRecord(raw)) return null;
+          return {
+            ...spend,
+            is_spender: raw.is_spender === true,
+            is_service: raw.is_service === true,
+          };
+        })
+        .filter((row): row is AccountGammaSpend => row !== null);
+      return {
+        data: {
+          deposits_observed_block: nonNegativeInteger(d.deposits_observed_block),
+          spends_observed_block: nonNegativeInteger(d.spends_observed_block),
+          captured_at: coerceString(d.captured_at) ?? null,
+          deposited: unsignedText(d.deposited, 128),
+          spent: unsignedText(d.spent, 128),
+          received: unsignedText(d.received, 128),
+          deposits,
+          spends,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AccountGamma>;
     },
     staleTime: STALE_MED,
   });

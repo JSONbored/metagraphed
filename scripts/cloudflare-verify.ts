@@ -10,11 +10,11 @@ import {
 
 type Row = Record<string, unknown>;
 
-// The Workers this repository still deploys. The API, data and registry
-// Workers retired with their configs: the application serves natively, and
-// its settings, crons and rate policies are declared in src/ (the
-// native-environment contract tests hold them).
-const WORKER_CONFIGS = ["wrangler.wss-lb.jsonc", "apps/ui/wrangler.jsonc"];
+// The one Worker this repository still deploys. The API, data, registry and
+// UI Workers retired with their configs: the application and the UI serve
+// natively, and the application's settings, crons and rate policies are
+// declared in src/ (the native-environment contract tests hold them).
+const WORKER_CONFIGS = ["wrangler.wss-lb.jsonc"];
 
 const manifest: Row = await readJson(
   path.join(repoRoot, "public/metagraph/r2-manifest.json"),

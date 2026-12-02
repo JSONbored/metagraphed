@@ -296,6 +296,21 @@ type Query {
   subnet_hotkey_commitment(netuid: Int!, hotkey: String!): HotkeyCommitment!
 
   """
+  One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
+  """
+  subnet_pool(netuid: Int!): SubnetPool!
+
+  """
+  The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics.
+  """
+  chain_economics: ChainEconomics!
+
+  """
+  Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.
+  """
+  subnet_weight_delegates(netuid: Int!): SubnetWeightDelegates!
+
+  """
   One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services.
   """
   subnet_services(netuid: Int!): SubnetServices!
@@ -761,6 +776,11 @@ type Query {
   gamma_deposits: GammaDeposits!
 
   """
+  The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Mirrors GET /api/v1/gamma/spends.
+  """
+  gamma_spends: GammaSpends!
+
+  """
   Site-wide accounts leaderboard -- every currently-registered hotkey, aggregated cross-subnet from the current neurons snapshot. Mirrors GET /api/v1/accounts.
   """
   accounts(sort: String, limit: Int): AccountList!
@@ -1099,6 +1119,11 @@ type Query {
   One account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (spelled as the chain's enum spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve. Until the engine's Proxy.Proxies capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty proxies array with proxy_count NULL, never 0, because an empty list is not a measured delegation-free account. Mirrors GET /api/v1/accounts/{ss58}/proxies.
   """
   account_proxies(ss58: String!): AccountProxies!
+
+  """
+  One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Mirrors GET /api/v1/accounts/{ss58}/gamma.
+  """
+  account_gamma(ss58: String!): AccountGamma!
 
   """
   Every multisig an account belongs to (#13166) -- as the multisig account itself or as a signatory -- each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Until the engine's Multisig call/event capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty multisigs array with multisig_count NULL, never 0, because an empty list is not a measured multisig-free account. Mirrors GET /api/v1/accounts/{ss58}/multisigs.
@@ -3068,6 +3093,323 @@ type CommitmentState {
   The hotkey's revealed timelock commitments on this subnet, in the chain's order. Empty when it has none.
   """
   reveals: [CommitmentReveal!]!
+}
+
+"""
+One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool.
+"""
+type SubnetPool {
+  schema_version: Int!
+  netuid: Int!
+
+  """The newest sample. Null until one is held."""
+  latest: PoolSample
+
+  """
+  One sample an hour, the newest of each hour, newest first, at most 168 (a week).
+  """
+  history: [PoolSample!]!
+}
+
+"""One subnet's pool and emission storage at one block."""
+type PoolSample {
+  block_number: Int!
+  observed_at: String!
+
+  """SubnetTAO: the pool's TAO reserve, in rao."""
+  tao_in: String
+
+  """
+  SubnetAlphaIn: the pool's alpha reserve, in raw alpha (10^9 to one alpha).
+  """
+  alpha_in: String
+
+  """SubnetAlphaOut: the alpha outstanding outside the pool, in raw alpha."""
+  alpha_out: String
+
+  """The swap's spot price at the block (SwapRuntimeApi), in rao per alpha."""
+  price: String
+
+  """SubnetMovingPrice (I96F32), exact, in TAO per alpha."""
+  moving_price: String
+
+  """
+  SubnetFastMovingPrice (U64F64), exact. Null where the runtime holds none.
+  """
+  fast_moving_price: String
+
+  """SubnetVolume: the TAO traded through the pool in all, in rao (u128)."""
+  volume: String
+
+  """Swap.BalancerTaoReservoir, in rao."""
+  balancer_tao: String
+
+  """Swap.BalancerAlphaReservoir, in raw alpha."""
+  balancer_alpha: String
+
+  """
+  Swap.SwapBalancer's quote weight, in Perquintill parts of 10^18 (one half by default).
+  """
+  balancer_quote: String
+
+  """Swap.ScrapReservoirAlpha, in raw alpha."""
+  scrap_alpha: String
+
+  """AlphaAssets.TotalAlphaIssuance, in raw alpha."""
+  alpha_issuance: String
+
+  """AlphaAssets.AlphaBurned, in raw alpha."""
+  alpha_burned: String
+
+  """AlphaAssets.AlphaRecycled, in raw alpha."""
+  alpha_recycled: String
+
+  """SubnetTaoInEmission: the TAO injected into the pool per block, in rao."""
+  tao_in_emission: String
+
+  """
+  SubnetAlphaInEmission: the alpha injected into the pool per block, in raw alpha.
+  """
+  alpha_in_emission: String
+
+  """
+  SubnetAlphaOutEmission: the alpha emitted to participants per block, in raw alpha.
+  """
+  alpha_out_emission: String
+
+  """SubnetExcessTao, in rao."""
+  excess_tao: String
+
+  """SubnetRootSellTao, in rao."""
+  root_sell_tao: String
+
+  """SubnetProtocolAlpha, in raw alpha."""
+  protocol_alpha: String
+
+  """
+  SubnetTaoFlow: the net TAO staked into the subnet since the last epoch, in rao (signed).
+  """
+  tao_flow: String
+
+  """SubnetProtocolFlow, in rao (signed)."""
+  protocol_flow: String
+
+  """SubnetEmaTaoFlow's average (I64F64), exact, in rao."""
+  ema_tao_flow: String
+
+  """The block SubnetEmaTaoFlow's average was last updated at."""
+  ema_tao_flow_block: String
+
+  """SubnetEmaProtocolFlow's average (I64F64), exact, in rao."""
+  ema_protocol_flow: String
+
+  """The block SubnetEmaProtocolFlow's average was last updated at."""
+  ema_protocol_flow_block: String
+
+  """
+  PendingServerEmission: the miners' emission accrued toward the next epoch, in raw alpha.
+  """
+  pending_server_emission: String
+
+  """PendingValidatorEmission, in raw alpha."""
+  pending_validator_emission: String
+
+  """PendingRootAlphaDivs, in raw alpha."""
+  pending_root_alpha_divs: String
+
+  """PendingOwnerCut, in raw alpha."""
+  pending_owner_cut: String
+
+  """SubnetOwnerCutAccrued, in raw alpha."""
+  owner_cut_accrued: String
+
+  """MinerBurned (U96F32), exact."""
+  miner_burned: String
+
+  """
+  RootProp (U96F32), exact: the root proportion of the subnet's validator emission.
+  """
+  root_prop: String
+
+  """SubnetLocked: the TAO locked at registration, in rao."""
+  locked: String
+
+  """RAORecycledForRegistration, in rao."""
+  recycled_for_registration: String
+
+  """SubnetGammaPrice's raw U64F64 bits, as a decimal string."""
+  gamma_price: String
+
+  """PendingGammaEmission, in raw alpha."""
+  gamma_pending: String
+
+  """
+  The subnet's UnconvertedGammaEmission across its targets, in raw alpha.
+  """
+  gamma_unconverted: String
+
+  """Swap.FeeRate, in parts of 65,535."""
+  fee_rate: Int
+
+  """SubnetGammaEnabled."""
+  gamma_enabled: Boolean
+
+  """SubnetGammaEmissionWhitelisted."""
+  gamma_whitelisted: Boolean
+}
+
+"""
+The chain's issuance, stake, block emission, TAO weight, moving alpha and beta basket index as sampled at chain blocks. Mirrors GET /api/v1/chain/economics.
+"""
+type ChainEconomics {
+  schema_version: Int!
+
+  """The newest sample. Null until one is held."""
+  latest: ChainSample
+
+  """
+  One sample an hour, the newest of each hour, newest first, at most 168 (a week).
+  """
+  history: [ChainSample!]!
+}
+
+"""The chain's economics at one block."""
+type ChainSample {
+  block_number: Int!
+  observed_at: String!
+  spec_version: Int
+
+  """TotalIssuance, in rao."""
+  total_issuance: String
+
+  """TotalStake, in rao."""
+  total_stake: String
+
+  """BlockEmission, in rao."""
+  block_emission: String
+
+  """TaoWeight, in parts of u64::MAX."""
+  tao_weight: String
+
+  """SubnetMovingAlpha (I96F32), exact."""
+  moving_alpha: String
+
+  """
+  The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao.
+  """
+  root_basket_nav: String
+
+  """The beta index's bag level (get_beta_index), exact."""
+  bag_index: String
+
+  """The beta index's stake level (get_beta_index), exact."""
+  stake_index: String
+
+  """BasketTradingEnabled."""
+  basket_trading_enabled: Boolean
+
+  """
+  What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao.
+  """
+  network_registration_cost: String
+
+  """NetworkMinLockCost, the floor the registration lock decays to, in rao."""
+  network_min_lock_cost: String
+
+  """NetworkLastLockCost, the last registration's lock, in rao."""
+  network_last_lock_cost: String
+
+  """
+  NetworkLockReductionInterval, the blocks over which the last lock decays.
+  """
+  network_lock_reduction_interval: String
+
+  """
+  TaoFlowCutoff (I64F64), exact: the net TAO flow below which a subnet's flow share is cut to zero.
+  """
+  tao_flow_cutoff: String
+
+  """
+  FlowNormExponent (U64F64), exact: the exponent the subnets' flow shares are normalised with.
+  """
+  flow_norm_exponent: String
+
+  """
+  FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64).
+  """
+  flow_ema_smoothing_factor: String
+
+  """
+  EmissionBarRank: the flow rank a subnet must reach to receive emission.
+  """
+  emission_bar_rank: String
+
+  """
+  SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes.
+  """
+  subnet_emission_weights_rate_limit: String
+
+  """
+  TaoInRefundDeploymentBlock: the block the TAO-in refund was deployed at.
+  """
+  tao_in_refund_deployment_block: String
+
+  """
+  BasketTradeMaxSlippageBps: the most a basket trade may slip, in basis points.
+  """
+  basket_trade_max_slippage_bps: String
+
+  """
+  BasketTradeRefillBlocks: the blocks over which a basket's trading budget refills.
+  """
+  basket_trade_refill_blocks: String
+
+  """
+  BasketTradePriceReferenceMode: the price a basket trade is checked against.
+  """
+  basket_trade_price_reference_mode: String
+
+  """
+  NextSubnetLeaseId: the id the next subnet lease takes, so the leases ever opened.
+  """
+  next_subnet_lease_id: String
+}
+
+"""
+Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate). Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.
+"""
+type SubnetWeightDelegates {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The block MechWeightDelegate was last read whole at. Null before its first capture.
+  """
+  observed_block: Int
+  captured_at: String
+
+  """
+  How many delegations the subnet holds. Null before the first capture; after it, 0 is a measurement.
+  """
+  delegate_count: Int
+
+  """Ordered by mechanism, then validator."""
+  delegates: [WeightDelegate!]!
+}
+
+"""One validator's weight delegate on one mechanism (MechWeightDelegate)."""
+type WeightDelegate {
+  """The subnet's mechanism, 0 for its first."""
+  mechanism: Int!
+
+  """The validator (ss58) whose weights are delegated."""
+  hotkey: String!
+
+  """The hotkey (ss58) that sets the validator's weights on this mechanism."""
+  delegate: String!
+
+  """The capture block this delegation was first observed at."""
+  since_block: Int!
 }
 
 """
@@ -7280,6 +7622,55 @@ type GammaDeposit {
   captured_at: String
 }
 
+"""
+The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet. Empty with null counts until the gamma capture has observed the map. Mirrors GET /api/v1/gamma/spends.
+"""
+type GammaSpends {
+  schema_version: Int!
+
+  """
+  The block the gamma capture last read GammaSpent whole at. Null before its first capture.
+  """
+  observed_block: Int
+  captured_at: String
+
+  """
+  How many (subnet, service, hotkey) totals the chain holds, all of them, even past the answer's row cap. Null before the first capture; after it, 0 is a measurement.
+  """
+  spend_count: Int
+
+  """
+  Every total summed: all the gamma ever spent, exact, as a decimal string (it may exceed u64). Null before the first capture.
+  """
+  total_amount: String
+
+  """The totals, largest first, at most 1,024."""
+  spends: [GammaSpend!]!
+}
+
+"""One hotkey's total gamma spent at one service on one subnet."""
+type GammaSpend {
+  netuid: Int!
+
+  """The service the gamma was spent at: its hotkey (ss58)."""
+  service: String!
+
+  """
+  The hotkey (ss58) whose gamma deposit on this subnet the spends came from.
+  """
+  hotkey: String!
+
+  """
+  The total spent by this hotkey at this service -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string.
+  """
+  amount: String!
+
+  """
+  The capture block this total was first observed at, so its newest spend is at or before it.
+  """
+  since_block: Int!
+}
+
 type AccountList {
   """
   Legacy total_stake and stake_dominance sorts remain accepted and use stable hotkey order while capital is unavailable. Other sorts retain their independent metrics.
@@ -10295,6 +10686,103 @@ type AccountProxy {
   """
   delay: Int!
   captured_at: String
+}
+
+"""
+One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.
+"""
+type AccountGamma {
+  schema_version: Int!
+  ss58: String!
+
+  """
+  The block GammaDeposits was last read whole at. Null before its first capture.
+  """
+  deposits_observed_block: Int
+
+  """
+  The block GammaSpent was last read whole at. Null before its first capture.
+  """
+  spends_observed_block: Int
+  captured_at: String
+
+  """
+  The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  deposited: String
+
+  """
+  Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  spent: String
+
+  """
+  Every total spent at this account as a service, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  received: String
+
+  """Largest balance first, at most 1,024."""
+  deposits: [AccountGammaDeposit!]!
+
+  """Largest total first, at most 1,024."""
+  spends: [AccountGammaSpend!]!
+}
+
+"""One gamma deposit this account owns or is the hotkey of."""
+type AccountGammaDeposit {
+  netuid: Int!
+
+  """The hotkey (ss58) the deposit is keyed by."""
+  hotkey: String!
+
+  """The deposit's owning account (ss58)."""
+  coldkey: String!
+
+  """
+  The deposit's balance -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string.
+  """
+  balance: String!
+
+  """
+  The deposit's daily spend cap in the same units. Null when the deposit sets none.
+  """
+  daily_cap: String
+
+  """The capture block this state was first observed at."""
+  since_block: Int!
+
+  """This account owns the deposit."""
+  is_owner: Boolean!
+
+  """This account is the deposit's hotkey."""
+  is_hotkey: Boolean!
+}
+
+"""
+One spend total this account made as the hotkey or received as the service.
+"""
+type AccountGammaSpend {
+  netuid: Int!
+
+  """The service's hotkey (ss58)."""
+  service: String!
+
+  """The spending hotkey (ss58)."""
+  hotkey: String!
+
+  """
+  The total spent by this hotkey at this service -- gamma in u64 atomic units as a decimal string.
+  """
+  amount: String!
+
+  """The capture block this total was first observed at."""
+  since_block: Int!
+
+  """This account is the spending hotkey."""
+  is_spender: Boolean!
+
+  """This account is the service."""
+  is_service: Boolean!
 }
 
 """

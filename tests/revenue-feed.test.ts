@@ -11,7 +11,8 @@
 // -- an unpriced endpoint, a recovered surface, a dust-sized prior figure --
 // because a number-shaped event over a gap is a claim nobody made.
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
+import { REVENUE_FEED_TABLES } from "../src/read-store-tables.ts";
 import {
   RATIO_MOVE_THRESHOLD,
   loadRevenueFeedItems,
@@ -379,6 +380,65 @@ describe("the store read", () => {
     assert.match(move.title, /rose to 100\.0%/);
   });
 
+  test("prices the denominator from its own TAO/USD handle, never the app store's", async () => {
+    // The index's readers read the typed series in the market schema, which
+    // the app store's handle does not reach: a price only the app store
+    // holds must not be read once a price handle is given.
+    const app = {
+      revenue_probe_failures: [],
+      revenue_observations: [
+        { ...OBS[0], period: "2026-08-09", amount: 2000 },
+        {
+          ...OBS[0],
+          period: "2026-08-08",
+          amount: 1000,
+          observed_at: NOW - 2 * 86_400_000,
+        },
+      ],
+      subnet_snapshots: [
+        {
+          netuid: 64,
+          snapshot_date: "2026-08-09",
+          tao_in_emission_tao: 8,
+          excess_tao: 2,
+        },
+        {
+          netuid: 64,
+          snapshot_date: "2026-08-08",
+          tao_in_emission_tao: 8,
+          excess_tao: 2,
+        },
+      ],
+      tao_usd_index: [
+        { observed_at: Date.parse("2026-08-09T23:00:00Z"), usd_per_tao: 200 },
+        { observed_at: Date.parse("2026-08-08T23:00:00Z"), usd_per_tao: 200 },
+      ],
+    };
+    const moves = (out: Awaited<ReturnType<typeof loadRevenueFeedItems>>) =>
+      out.filter((i) => i.tags.includes("coverage-move")).length;
+    const priced = await loadRevenueFeedItems(
+      storeDouble({ ...app, tao_usd_index: [] }),
+      { now: NOW, priceDb: storeDouble({ tao_usd_index: app.tao_usd_index }) },
+    );
+    assert.equal(moves(priced), 1);
+    assert.equal(
+      moves(
+        await loadRevenueFeedItems(storeDouble(app), {
+          now: NOW,
+          priceDb: storeDouble({ tao_usd_index: [] }),
+        }),
+      ),
+      0,
+    );
+    // No handle: the priced items are suppressed, the rest still served.
+    const unpriced = await loadRevenueFeedItems(storeDouble(app), {
+      now: NOW,
+      priceDb: null,
+    });
+    assert.equal(moves(unpriced), 0);
+    assert.ok(unpriced.length > 0);
+  });
+
   test("a snapshot missing its excess leg is skipped, not summed as zero", async () => {
     // An unread excess is not a zero excess; treating it as one understates
     // the denominator and overstates every ratio built on it.
@@ -518,6 +578,70 @@ describe("GET /api/v1/feeds/revenue", () => {
 describe("resolveRevenueFeedItems", () => {
   test("no Hyperdrive binding is no items, never a throw", async () => {
     assert.deepEqual(await resolveRevenueFeedItems(mockEnv() as never), []);
+  });
+
+  test("reads the price leg from the market store, beside the app store's tables", async () => {
+    // A native deployment: the app store owns the observation and snapshot
+    // tables, the market store the TAO/USD index (migration 0079). The price
+    // the app store would answer must never be the one used.
+    const tables = (rows: Record<string, unknown[]>) => {
+      const db = storeDouble(rows);
+      return {
+        query: db!.query!,
+        first: async () => null,
+        run: async () => ({}),
+        transaction: async () => [],
+      };
+    };
+    const observations = {
+      revenue_probe_failures: [],
+      revenue_observations: [
+        { ...STORE_OBS, period: "2026-08-09", amount: 2000 },
+        {
+          ...STORE_OBS,
+          period: "2026-08-08",
+          amount: 1000,
+          observed_at: NOW - 2 * 86_400_000,
+        },
+      ],
+      subnet_snapshots: ["2026-08-09", "2026-08-08"].map((date) => ({
+        netuid: 64,
+        snapshot_date: date,
+        tao_in_emission_tao: 8,
+        excess_tao: 2,
+      })),
+    };
+    const prices = [
+      { observed_at: Date.parse("2026-08-09T23:00:00Z"), usd_per_tao: 200 },
+      { observed_at: Date.parse("2026-08-08T23:00:00Z"), usd_per_tao: 200 },
+    ];
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    try {
+      const env = (market: unknown) =>
+        mockEnv({
+          NATIVE_PRODUCER_STORE: {
+            tables: [...REVENUE_FEED_TABLES],
+            store: tables({ ...observations, tao_usd_index: [] }),
+          },
+          NATIVE_MARKET_READ_STORE: market,
+        });
+      const moves = (
+        out: Awaited<ReturnType<typeof resolveRevenueFeedItems>>,
+      ) => out.filter((i) => i.tags.includes("coverage-move")).length;
+      const priced = await resolveRevenueFeedItems(
+        env({
+          tables: ["tao_usd_index"],
+          store: tables({ tao_usd_index: prices }),
+        }) as never,
+      );
+      assert.equal(moves(priced), 1);
+      // An invalid market handle costs the priced items only.
+      const unpriced = await resolveRevenueFeedItems(env({}) as never);
+      assert.equal(moves(unpriced), 0);
+      assert.ok(unpriced.length > 0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("closes the connection after the read", async () => {

@@ -68,3 +68,35 @@ test("native ownership is all-or-none and an invalid selection cannot fall back"
   assert.equal(readStore({ NATIVE_READ_STORE: null }, ["owned"], store), store);
   assert.equal(readStore({}, ["owned"]), undefined);
 });
+
+test("the market store answers for the tables it owns whole, before the app store", () => {
+  const app: ReadStoreDb = { query: async () => [], first: async () => null };
+  const market: ReadStoreDb = {
+    query: async () => [],
+    first: async () => null,
+  };
+  const env = {
+    NATIVE_READ_STORE: { tables: ["tao_usd_index", "subnets"], store: app },
+    NATIVE_MARKET_READ_STORE: {
+      tables: ["tao_usd_index", "tao_usd"],
+      store: market,
+    },
+  };
+  // Both own the index: the typed series answers (migration 0079).
+  assert.equal(readStore(env, ["tao_usd_index"]), market);
+  // A set the market store does not own whole is the app store's rule.
+  assert.equal(readStore(env, ["subnets"]), app);
+  assert.equal(readStore(env, ["tao_usd_index", "subnets"]), app);
+  assert.throws(() => readStore(env, ["tao_usd", "subnets"]), /does not own/);
+  assert.equal(readStore(env, []), undefined);
+  for (const value of [
+    null,
+    {},
+    { tables: [1], store: market },
+    { tables: [], store: {} },
+  ])
+    assert.throws(
+      () => readStore({ ...env, NATIVE_MARKET_READ_STORE: value }, ["subnets"]),
+      /market read store is invalid/,
+    );
+});

@@ -142,7 +142,7 @@ export async function writeSubnetAccounts(
     (i) => `subnet ${body.subnets[i].netuid}`,
   );
   const items = body.subnets.flatMap((subnet) => subnet.items);
-  const ids = await paramIds(tx, items);
+  const ids = await paramIds(tx, "storage", items);
   const rows = body.subnets.flatMap((subnet) => {
     distinct(
       `${body.family} subnet ${subnet.netuid}`,
