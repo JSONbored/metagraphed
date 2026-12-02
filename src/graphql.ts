@@ -3146,6 +3146,7 @@ const rootValue = {
     }
     const read = await loadChainHolders(
       readStore(context.env, ALPHA_PRICING_TABLES),
+      context.env,
     );
     return buildChainHolders(read, {
       sort: sort ?? DEFAULT_CHAIN_HOLDERS_SORT,
@@ -3267,6 +3268,7 @@ const rootValue = {
       readStore(context.env, ALPHA_PRICING_TABLES),
       netuid,
       { limit: safeLimit },
+      context.env,
     );
     // buildSubnetHolders already returns the decline shape (empty holders, a
     // degraded block, null counts), so there is nothing to translate here -- and
@@ -6339,6 +6341,7 @@ const rootValue = {
       const positions = await loadNominatorPositions(
         readStore(context.env, ALPHA_PRICING_TABLES),
         hotkey,
+        context.env,
       );
       return buildNominatorPositions(positions, hotkey, {
         limit: limit ?? GLOBAL_VALIDATOR_LIMIT_DEFAULT,

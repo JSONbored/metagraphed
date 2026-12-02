@@ -10401,6 +10401,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           await loadNominatorPositions(
             readStore(ctx.env, ALPHA_PRICING_TABLES),
             hotkey,
+            ctx.env,
           ),
           hotkey,
           // Its own page expressions rather than ones shared with the flow
@@ -11538,6 +11539,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       );
       const read = await loadChainHolders(
         readStore(ctx.env, ALPHA_PRICING_TABLES),
+        ctx.env,
       );
       return buildChainHolders(read, { sort, limit });
     },
@@ -11870,6 +11872,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         readStore(ctx.env, ALPHA_PRICING_TABLES),
         netuid,
         { limit },
+        ctx.env,
       );
       return buildSubnetHolders(read, netuid, { limit });
     },
