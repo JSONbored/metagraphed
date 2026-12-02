@@ -999,6 +999,7 @@ import {
   EMISSION_CHANGES_TABLES,
   REVENUE_FEED_TABLES,
   REVENUE_OBSERVATION_TABLES,
+  TAO_USD_TABLES,
 } from "../src/read-store-tables.ts";
 import {
   SWEEP_FETCH_TIMEOUT_MS,
@@ -1042,7 +1043,7 @@ import {
 import type { WalletFlowRow } from "../src/wallet-activity.ts";
 import { ENTITY_LABELS_ARTIFACT } from "../src/entity-labels.ts";
 import { LIVE_CRON_PROBER } from "../src/field-provenance.ts";
-import { recordOrNull } from "../src/read-store.ts";
+import { readStore, recordOrNull } from "../src/read-store.ts";
 
 // #8386: anonymous stays the existing, regression-tested DATA_RATE_LIMITER
 // policy (60/60s, unchanged); a caller with a valid mg_... key gets 5x via a
@@ -2553,8 +2554,17 @@ export async function resolveRevenueFeedItems(
 ): Promise<FeedItem[]> {
   const store = producerStore(env, ctx, [...REVENUE_FEED_TABLES]);
   if (!store.db) return [];
+  // The price leg reads the TAO/USD index through its own handle: the typed
+  // series in the market schema, which the app store does not reach. A
+  // missing handle suppresses only the priced ratio items.
+  let priceDb: RevenueFeedDb | undefined;
   try {
-    return await loadRevenueFeedItems(store.db as RevenueFeedDb, {});
+    priceDb = readStore(env, TAO_USD_TABLES) as RevenueFeedDb | undefined;
+  } catch {
+    priceDb = undefined;
+  }
+  try {
+    return await loadRevenueFeedItems(store.db as RevenueFeedDb, { priceDb });
   } finally {
     store.close();
   }

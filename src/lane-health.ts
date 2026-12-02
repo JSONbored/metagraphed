@@ -190,19 +190,30 @@ export function isRetiredLane(lane: string): boolean {
 /** The minimal store surface these helpers use, so callers can inject a fake. */
 /** The verdict store's surface, with OUR verbs (#10909) -- rows and change
  * counts, no D1 envelope. Structural so every watchdog test keeps handing in
- * a plain object. */
+ * a plain object.
+ *
+ * TWO SHAPES. A store that takes SQL (`query`/`run`) is handed the statements
+ * below and in src/lane-alarm.ts, written against `lane_health`. A typed store
+ * (the native one over ops.lane_verdicts, src/lane-health-pg.ts) owns its own
+ * SQL and answers each operation by name instead; it takes no SQL at all, so
+ * every reader and the writer prefer the named operation when it is there. */
 export interface LaneHealthDb {
   /** Native identity used only inside one bounded retention statement. */
   historyRowId?: "rowid" | "ctid" | "source_row_id";
   /** D1 requires the repaired physical triggers before housekeeping can run. */
   retentionReady?(): Promise<boolean>;
+  /** Write one verdict, returning the stored row in the generic insert's
+   * RETURNING shape. A store that has this prunes in its own retention lane,
+   * never on the write. */
+  insert?(record: LaneHealthRecord): Promise<unknown[]>;
   /** A materialized latest-per-lane read, maintained atomically by the store. */
   latest?(): Promise<unknown[]>;
   /** Indexed equivalents of the history queries, when the store maintains them. */
   maxGaps?(sinceMs: number, minimumSamples: number): Promise<unknown[]>;
   verdictRuns?(verdict: string): Promise<unknown[]>;
-  query(text: string, values?: unknown[]): Promise<unknown[]>;
-  run(text: string, values?: unknown[]): Promise<{ changes: number }>;
+  faultRates?(windowStartMs: number): Promise<unknown[]>;
+  query?(text: string, values?: unknown[]): Promise<unknown[]>;
+  run?(text: string, values?: unknown[]): Promise<{ changes: number }>;
 }
 
 /** A tick's outcome. `unknown` is for a watchdog that could not evaluate at all —
@@ -244,7 +255,7 @@ export async function recordLaneVerdict(
     }
     return false;
   };
-  if (!db?.run) return failed("missing_store");
+  if (!db?.insert && !db?.run) return failed("missing_store");
   try {
     const text =
       "INSERT INTO lane_health (lane, verdict, age_ms, detail, checked_at) " +
@@ -256,14 +267,17 @@ export async function recordLaneVerdict(
       record.detail,
       record.checked_at,
     ];
-    if (options.confirm) {
+    if (db.insert && !options.confirm) await db.insert(record);
+    else if (options.confirm) {
       // The HTTP acknowledgement needs the inserted identity, not a resolved
       // run() with an assumed change count. Both D1 and PostgreSQL support this
       // existing RETURNING shape; pg may represent BIGINT values as strings.
-      const rows = await db.query(
-        text + " RETURNING lane, verdict, age_ms, detail, checked_at",
-        values,
-      );
+      const rows = db.insert
+        ? await db.insert(record)
+        : await db.query!(
+            text + " RETURNING lane, verdict, age_ms, detail, checked_at",
+            values,
+          );
       const inserted = rows[0] as Record<string, unknown> | undefined;
       if (rows.length !== 1) return failed("returned_count");
       if (
@@ -280,7 +294,7 @@ export async function recordLaneVerdict(
         })
       )
         return failed("returned_identity");
-    } else await db.run(text, values);
+    } else await db.run!(text, values);
   } catch (error) {
     // A failed insert/confirmation is not an acknowledgement. An error can
     // follow commit, so this false result never authorizes replaying the row.
@@ -289,7 +303,8 @@ export async function recordLaneVerdict(
     try {
       // Main publishes Workers and DDL independently. Never clean up against
       // the old expensive triggers, or let this guard override the insert result.
-      if (!db.retentionReady || (await db.retentionReady())) {
+      // A typed store (no `run`) is pruned by its retention lane instead.
+      if (db.run && (!db.retentionReady || (await db.retentionReady()))) {
         // Independent housekeeping also runs after a refused/ambiguous insert.
         // Never replay the insert. Keep every latest-timestamp tie, so failure
         // cannot erase the last signal or change its severity. The native row
@@ -323,14 +338,14 @@ export async function recordLaneVerdict(
 export async function loadLatestLaneHealth(
   db: LaneHealthDb | null | undefined,
 ): Promise<Record<string, LaneHealthRecord>> {
-  if (!db?.query) return {};
+  if (!db?.latest && !db?.query) return {};
   try {
     // One row per lane via a correlated MAX, rather than pulling the whole table and
     // reducing in the Worker: the table grows by one row per lane per tick forever, so
     // a full scan here would get slower every day this runs.
     const rows = (await (db.latest
       ? db.latest()
-      : db.query(
+      : db.query!(
           "SELECT lane, verdict, age_ms, detail, checked_at FROM lane_health " +
             "WHERE (lane, checked_at) IN " +
             "(SELECT lane, MAX(checked_at) FROM lane_health GROUP BY lane)",

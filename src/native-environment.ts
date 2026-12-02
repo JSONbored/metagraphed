@@ -297,6 +297,7 @@ export async function createNativeEnvironment(
           : undefined;
         const exported = createPgStateExport(app, decoder, {
           identity: exportIdentity,
+          ledger: nativeSource(providers.sources, "ops"),
         });
         const content = await createFilesystemArchiveContent(contentOptions);
         const assets = await createNativeStaticAssets(staticOptions);

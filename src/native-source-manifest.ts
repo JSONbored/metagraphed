@@ -260,6 +260,17 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // The market schema's read-only views: the TAO/USD index in the row shape
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
+  // The runtime's own operational state (ADR 0029 phase 7, migration 0086):
+  // lane verdicts, generated artifacts, the export ledger and retention.
+  ops: Object.freeze([
+    "export_day_revisions",
+    "export_revisions",
+    "generated_artifacts",
+    "lane_verdicts",
+    "lanes",
+    "retention_state",
+    "retention_windows",
+  ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
@@ -371,6 +382,9 @@ export const NATIVE_SERVING_WRITES: Readonly<
   chain: Object.freeze([]),
   state: Object.freeze([]),
   market: Object.freeze([]),
+  // The serving composition records lane verdicts: the chain-firehose owner's
+  // head writer reports its own lane.
+  ops: Object.freeze(["lane_verdicts", "lanes"]),
 });
 
 /** Relations with exactly ONE writing composition (infra#882 condition 1):
@@ -404,6 +418,7 @@ export function nativeSourceDefinitions(
     "search",
     "state",
     "market",
+    "ops",
   ];
   if (
     !owners ||

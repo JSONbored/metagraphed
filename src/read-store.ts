@@ -404,6 +404,21 @@ export function nativeReadTables(env: unknown): readonly string[] | null {
   return owned;
 }
 
+/** The relations the native market read store owns whole (migration 0079's
+ * TAO/USD index), or null when none is selected. A request naming only these
+ * is answered by the market store, ahead of the app store. */
+export function nativeMarketReadTables(env: unknown): readonly string[] | null {
+  const market = recordOrNull(env)?.NATIVE_MARKET_READ_STORE;
+  if (market === undefined) return null;
+  const owned = recordOrNull(market)?.tables;
+  if (
+    !Array.isArray(owned) ||
+    !owned.every((table) => typeof table === "string")
+  )
+    throw new TypeError("Selected native market read store is invalid");
+  return owned;
+}
+
 export function readStore(
   // Deliberately loose: callers hand in an `Env`, a bag, or `unknown`, and a
   // narrower type would push a cast to every one of them.

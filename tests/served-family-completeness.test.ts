@@ -417,6 +417,33 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_tokens" },
     ],
   },
+  // The runtime's own operational state in ops (ADR 0029 phase 7): lane
+  // verdicts behind self-health and the lane alarm, generated artifacts, the
+  // state export's revision ledger and the retention windows the prune lane
+  // reads and records.
+  "0086_ops_schema.sql": {
+    tables: [
+      "ops.lanes",
+      "ops.lane_verdicts",
+      "ops.generated_artifacts",
+      "ops.export_revisions",
+      "ops.export_day_revisions",
+      "ops.retention_windows",
+      "ops.retention_state",
+    ],
+    anchors: [
+      {
+        file: "src/lane-health-pg.ts",
+        symbol: "INSERT INTO ops.lane_verdicts",
+      },
+      {
+        file: "src/pg-generated-artifacts.ts",
+        symbol: "FROM ops.generated_artifacts",
+      },
+      { file: "src/pg-state-export.ts", symbol: "FROM ops.export_revisions" },
+      { file: "src/pg-retention.ts", symbol: "FROM ops.retention_windows" },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.
