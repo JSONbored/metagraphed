@@ -22,35 +22,36 @@ import type { Row } from "./row-type.ts";
 
 const NOW = 1_785_600_000_000;
 
-function stats(values: Partial<RpcUsageWriterStats> = {}): RpcUsageWriterStats {
-  return {
+function stats(values: Partial<RpcUsageWriterStats> = {}) {
+  const zero: RpcUsageWriterStats = {
     accepted: 0,
     persisted: 0,
     rejected: 0,
     failures: 0,
     pending: 0,
     pendingBytes: 0,
-    ...values,
   };
+  return { ...zero, ...values };
 }
 
 describe("evaluateRpcUsageWriter", () => {
   test("an idle window is healthy, not a stall", () => {
     // The 2026-12-02 shape: hours with no proxied request at all. Nothing
     // served, nothing waiting, nothing failed is a quiet writer.
-    assert.deepEqual(
-      evaluateRpcUsageWriter({ previous: stats(), current: stats() }),
-      {
-        stale: false,
-        reason: null,
-        served: 0,
-        persisted: 0,
-        rejected: 0,
-        failures: 0,
-        owed: 0,
-        pending: 0,
-      },
-    );
+    const empty = evaluateRpcUsageWriter({
+      previous: stats(),
+      current: stats(),
+    });
+    assert.deepEqual(empty, {
+      stale: false,
+      reason: null,
+      served: 0,
+      persisted: 0,
+      rejected: 0,
+      failures: 0,
+      owed: 0,
+      pending: 0,
+    });
     const quiet = stats({ accepted: 21, persisted: 21 });
     const idle = evaluateRpcUsageWriter({ previous: quiet, current: quiet });
     assert.equal(idle.stale, false);
@@ -75,13 +76,11 @@ describe("evaluateRpcUsageWriter", () => {
     assert.equal(verdict.stale, false);
     assert.equal(verdict.pending, 1);
     // The next window writes it and stays healthy.
-    assert.equal(
-      evaluateRpcUsageWriter({
-        previous: stats({ accepted: 1, pending: 1 }),
-        current: stats({ accepted: 1, persisted: 1 }),
-      }).stale,
-      false,
-    );
+    const next = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 1, pending: 1 }),
+      current: stats({ accepted: 1, persisted: 1 }),
+    });
+    assert.equal(next.stale, false);
   });
 
   test("served but refused capture is stale", () => {
@@ -115,13 +114,11 @@ describe("evaluateRpcUsageWriter", () => {
     assert.equal(stalled.owed, 3);
     assert.equal(stalled.persisted, 2);
     // Exactly the inherited rows written is enough.
-    assert.equal(
-      evaluateRpcUsageWriter({
-        previous: stats({ accepted: 3, pending: 3 }),
-        current: stats({ accepted: 3, persisted: 3 }),
-      }).stale,
-      false,
-    );
+    const drained = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 3, pending: 3 }),
+      current: stats({ accepted: 3, persisted: 3 }),
+    });
+    assert.equal(drained.stale, false);
   });
 });
 
@@ -206,7 +203,8 @@ describe("createRpcUsageStalenessWatchdog", () => {
     const result = await tick(env);
     assert.equal(result.reason, "flush_failed");
     assert.equal(alerts.length, 1);
-    assert.match(String((alerts[0]!.error as Error).message), /failed 2 flush/);
+    const message = String((alerts[0]!.error as Error).message);
+    assert.match(message, /failed 2 flush/);
     assert.equal(verdicts[0]!.verdict, "stale");
   });
 
@@ -256,11 +254,10 @@ describe("createRpcUsageStalenessWatchdog", () => {
 
   test("no writer in this process is a missed report, not an alarm", async () => {
     const { alerts, verdicts, tick } = sinks();
-    for (const env of [null, undefined, {} as unknown as Env])
-      assert.deepEqual(await tick(env), {
-        ok: false,
-        reason: "no native writer bound",
-      });
+    for (const env of [null, undefined, {} as unknown as Env]) {
+      const result = await tick(env);
+      assert.deepEqual(result, { ok: false, reason: "no native writer bound" });
+    }
     assert.equal(alerts.length, 0);
     assert.equal(verdicts.length, 0);
   });
