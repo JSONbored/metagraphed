@@ -26,6 +26,10 @@ function store(overrides: Record<string, unknown> = {}) {
         written.push(["chain", ...args]);
         return true;
       },
+      writeBasketSamples: async (...args: unknown[]) => {
+        written.push(["basket", ...args]);
+        return 1;
+      },
       sampledRange: async () => ({
         oldest_block: 9_000_000,
         newest_block: 9_627_000,
@@ -63,6 +67,25 @@ const POOL = {
       moving_price: "0.5",
     },
   ],
+};
+
+const HOTKEY = "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3";
+const FUND = {
+  hotkey: HOTKEY,
+  nav_tao: "369",
+  spot_nav_tao: "369",
+  shares: "386",
+  deposited_tao: "0",
+  redeemed_tao: "0",
+  holdings_count: 1,
+  trading_frozen: false,
+};
+const BASKETS = {
+  family: "basket-samples",
+  block_number: 9_000_000,
+  block_hash: HASH,
+  observed_at: 1_790_000_000_000,
+  rows: [FUND],
 };
 
 describe("market sync", () => {
@@ -113,6 +136,76 @@ describe("market sync", () => {
     ];
     assert.equal(sample.block_hash, HASH);
     assert.equal(sample.total_stake, null);
+  });
+
+  test("a basket sample is written; a fund with no pricing yet has NULL marks", async () => {
+    const env = { STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() };
+    const response = await handleMarketSync(
+      post("basket-samples", {
+        ...BASKETS,
+        rows: [
+          FUND,
+          {
+            ...FUND,
+            stake_price: "1.5",
+            first_block: "100",
+            provisional: true,
+          },
+        ],
+      }),
+      env,
+      "basket-samples",
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, written: 1 });
+    const [kind, block, at, rows] = env.written[0] as [
+      string,
+      number,
+      number,
+      Record<string, unknown>[],
+    ];
+    assert.equal(kind, "basket");
+    assert.equal(block, 9_000_000);
+    assert.equal(at, 1_790_000_000_000);
+    assert.equal(rows[0].hotkey, HOTKEY);
+    assert.equal(rows[0].stake_price, null);
+    assert.equal(rows[0].provisional, null);
+    assert.equal(rows[1].stake_price, "1.5");
+  });
+
+  test("a basket sample missing what every fund holds, or naming no account, is refused", async () => {
+    const env = { STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() };
+    const status = async (body: unknown) =>
+      (
+        await handleMarketSync(
+          post("basket-samples", body),
+          env,
+          "basket-samples",
+        )
+      ).status;
+    const { nav_tao: _, ...noNav } = FUND;
+    assert.equal(await status({ ...BASKETS, rows: [noNav] }), 400);
+    assert.equal(
+      await status({ ...BASKETS, rows: [{ ...FUND, trading_frozen: null }] }),
+      400,
+    );
+    assert.equal(
+      await status({ ...BASKETS, rows: [{ ...FUND, shares: "-1" }] }),
+      400,
+    );
+    // Base58 of the right length that is no account: its checksum fails.
+    const forged = `${HOTKEY.slice(0, -1)}${HOTKEY.endsWith("3") ? "4" : "3"}`;
+    const refused = await handleMarketSync(
+      post("basket-samples", {
+        ...BASKETS,
+        rows: [{ ...FUND, hotkey: forged }],
+      }),
+      env,
+      "basket-samples",
+    );
+    assert.equal(refused.status, 400);
+    assert.match(String((await refused.json()).error), /SS58 account/);
+    assert.equal(env.written.length, 0);
   });
 
   test("GET names the sampled range", async () => {

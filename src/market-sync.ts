@@ -1,5 +1,6 @@
 // POST /api/v1/internal/market-sync/{family}: the write path for a producer's
-// market samples at a past block (schemas-src/market-sync.ts), and
+// market samples at a past block (schemas-src/market-sync.ts): each subnet's
+// pool, the chain-wide sample and every validator's basket fund; and
 // GET /api/v1/internal/market-sync/pool-samples: the sampled range, so the
 // producer knows where to continue. The private poller walks an archive node
 // backward from the oldest sample; the gamma capture writes the head. The
@@ -10,6 +11,7 @@ import {
   type MarketSyncFamily,
 } from "../schemas-src/market-sync.ts";
 import { selectedMarketStore } from "./market-store.ts";
+import { decodeSs58 } from "./ss58.ts";
 import { timingSafeEqual } from "./webhooks.ts";
 
 /** A whole sample of about 130 subnets is about 250 KB; room to spare. */
@@ -87,6 +89,13 @@ export async function handleMarketSync(
   if (!parsed.success || parsed.data.family !== family)
     return fail(400, `body must be one ${family} sample`);
   const sample = parsed.data;
+  // The pattern admits base58 of the right length; the store keys a fund by
+  // its decoded account, so one that does not decode is the request's fault.
+  if (
+    sample.family === "basket-samples" &&
+    sample.rows.some((row) => !decodeSs58(row.hotkey))
+  )
+    return fail(400, "every basket-samples hotkey must be an SS58 account");
   try {
     const written =
       sample.family === "pool-samples"
@@ -95,13 +104,19 @@ export async function handleMarketSync(
             sample.observed_at,
             sample.rows,
           )
-        : Number(
-            await store.writeChainSample(
+        : sample.family === "basket-samples"
+          ? await store.writeBasketSamples(
               sample.block_number,
               sample.observed_at,
-              { ...sample.sample, block_hash: sample.block_hash },
-            ),
-          );
+              sample.rows,
+            )
+          : Number(
+              await store.writeChainSample(
+                sample.block_number,
+                sample.observed_at,
+                { ...sample.sample, block_hash: sample.block_hash },
+              ),
+            );
     return Response.json({ ok: true, written });
   } catch (error) {
     await deps.onError?.(error).catch(() => {});
