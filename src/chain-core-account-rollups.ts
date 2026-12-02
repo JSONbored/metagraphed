@@ -1,5 +1,5 @@
 // An account's (kind, subnet) totals from the chain core's day rollup
-// (migration 0076).
+// (migration 0093).
 //
 // The account summary and the windowed account aggregates (stake flow, stake
 // moves, registrations, serving, prometheus) group an account's events by
@@ -9,7 +9,7 @@
 // chain.account_event_rollups keeps each account's (side, UTC day, kind,
 // subnet) totals as rows arrive, so a range's groups are two statements:
 //
-// 1. Its plan: whether the writer's fill (0076) has folded every block of the
+// 1. Its plan: whether the writer's fill (0093) has folded every block of the
 //    range, the account's and kinds' ids, the range's first block (a start
 //    time's, from the blocks' time index, less a margin the exact time
 //    predicate below covers), the day it starts on, the head's day, and the
@@ -40,7 +40,7 @@ export const CHAIN_CORE_ACCOUNT_GROUPS = 4096;
  * predicate applies to every row. */
 const TIME_MARGIN_BLOCKS = 100;
 
-/** The rollup's sides (migration 0076): 1 an event's coldkey only, 2 its
+/** The rollup's sides (migration 0093): 1 an event's coldkey only, 2 its
  * hotkey only, 3 both. */
 const SIDE_CODES = { coldkey: [1, 3], hotkey: [2, 3] } as const;
 

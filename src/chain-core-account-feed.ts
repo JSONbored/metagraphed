@@ -24,7 +24,7 @@
 //   so it is answered only for a request wholly inside the window, by block or
 //   by time, and only when the rows fit the aggregate's bound. An account's
 //   (kind, subnet) groups -- its summary and its windowed footprints -- sum
-//   the day rollup instead (migration 0076), so no bound on its rows applies,
+//   the day rollup instead (migration 0093), so no bound on its rows applies,
 //   and still only for a request wholly inside the window.
 //
 // A read that declines returns undefined, which the caller turns into
@@ -74,7 +74,7 @@ import {
 
 /** The most rows an aggregate reads whole from the core. One more is the
  * sentinel that says the fold would not have been whole. An aggregate the
- * day rollup answers (migration 0076) reads no such rows, and has no bound
+ * day rollup answers (migration 0093) reads no such rows, and has no bound
  * but the fold's groups. */
 export const CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS = 50_000;
 
@@ -414,7 +414,7 @@ async function rollupGroups(
  * The core's (kind, subnet) totals above `above`, through its head: the
  * account summary's fold (src/history-account-feed-groups.ts).
  *
- * From the day rollup (migration 0076) once its fill has folded every block
+ * From the day rollup (migration 0093) once its fill has folded every block
  * above `above`, whatever the account's rows
  * (src/chain-core-account-rollups.ts).
  * Until then, or for selectors naming more than one account, as one grouped
@@ -533,7 +533,7 @@ function rollupRequest(
  * An account's (kind, subnet) groups over a request wholly inside the core's
  * window -- a windowed footprint's (stake flow, stake moves, registrations,
  * serving, prometheus) or a summary's above its fold -- from the day rollup
- * (migration 0076), whatever the account's rows. Undefined wherever the rows'
+ * (migration 0093), whatever the account's rows. Undefined wherever the rows'
  * fold (loadChainCoreAccountFeed with `aggregate`) would not answer whole, for
  * selections the rollup does not hold, while its fill has blocks of the
  * window still to fold, and on a failed read: the caller then folds the rows

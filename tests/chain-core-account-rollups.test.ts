@@ -1,4 +1,4 @@
-// Migration 0076: each account's (side, UTC day, kind, subnet) totals beside
+// Migration 0093: each account's (side, UTC day, kind, subnet) totals beside
 // the columnstore, kept by a statement trigger on chain.account_events and
 // filled for the rows held before it by the writer itself, a slice per
 // insert; and the readers over it (src/chain-core-account-rollups.ts), each
@@ -44,7 +44,7 @@ const BEFORE = [
   "0067_chain_core_block_headers.sql",
   "0068_chain_core_account_keys.sql",
 ];
-const ROLLUPS = "0076_chain_core_account_rollups.sql";
+const ROLLUPS = "0093_chain_core_account_rollups.sql";
 
 const BASE = 9_700_000;
 /** An hour a block, from half past midnight: a day is 24 blocks, block i on

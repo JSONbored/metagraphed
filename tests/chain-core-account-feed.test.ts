@@ -134,7 +134,7 @@ beforeAll(async () => {
     "0065_chain_core_extrinsic_keys_fill.sql",
     "0067_chain_core_block_headers.sql",
     "0068_chain_core_account_keys.sql",
-    "0076_chain_core_account_rollups.sql",
+    "0093_chain_core_account_rollups.sql",
   ])
     await db.exec(sql(file));
   const core = createPgChainCore({

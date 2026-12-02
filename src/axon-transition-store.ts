@@ -16,7 +16,12 @@ import type { PgAxonTransitionStore } from "./axon-transition-pg.ts";
 
 export type AxonTransitionStore = PgAxonTransitionStore;
 
-const REQUIRED = ["query", "projectionReady", "assertReadable"] as const;
+const REQUIRED = [
+  "query",
+  "projectionReady",
+  "readings",
+  "assertReadable",
+] as const;
 
 /**
  * The bound composed-tree axon store, or null when the serving environment has

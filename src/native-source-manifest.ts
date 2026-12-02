@@ -14,6 +14,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "account_identity_history",
     "account_position_daily_documents",
     "account_position_daily_members",
+    "alert_deliveries",
+    "alert_triggers",
     "alpha_assets",
     "api_key_blocks",
     "api_key_usage_daily",
@@ -62,10 +64,15 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "nominator_positions",
     "nominator_positions_passes",
     "nominator_scan_receipts",
+    "oauth_provider_clients",
+    "oauth_provider_grants",
+    "oauth_provider_tokens",
     "origin_reachability",
     "pending_child_keys",
     "providers",
     "proxies",
+    "push_subscriptions",
+    "quota_daily",
     "raw_capture_archives",
     "raw_capture_batches",
     "raw_capture_budget",
@@ -81,7 +88,10 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "root_basket_fund_snapshots",
     "root_basket_holdings",
     "root_basket_targets",
+    "route_usage_daily",
+    "route_usage_receipts",
     "rpc_accounts",
+    "rpc_requests",
     "rpc_usage_archive_days",
     "rpc_usage_events",
     "rpc_usage_prune_state",
@@ -101,8 +111,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_mechanisms",
     "subnet_ownership",
     "subnet_ownership_history",
+    "subnet_registry_days",
     "subnet_services",
-    "subnet_snapshots",
     "subnets",
     "surface_checks",
     "surface_failure_daily",
@@ -111,12 +121,16 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "surface_uptime_daily",
     "surfaces",
     "swap_balancer",
-    "tao_usd_index",
     "tao_usd_oracle",
     "treasury_readings",
+    "usage_daily",
+    "user_blocks",
+    "users",
     "validator_nominator_counts",
     "validator_nominator_counts_passes",
     "watch_push_subscriptions",
+    "webhook_deliveries",
+    "webhook_subscriptions",
   ]),
   auth: Object.freeze([
     "kv_entries",
@@ -181,13 +195,15 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_rows",
   ]),
   // Decoded on-chain state over time (ADR 0029 phases 2 to 4, migrations
-  // 0060, 0061, 0070, 0073 and 0074): validity ranges and per-epoch rows
-  // the producer's state lanes and the gamma capture write and the routes
-  // read.
+  // 0060, 0061, 0070, 0073, 0074, 0077 and 0078): validity ranges and
+  // per-epoch rows the producer's state lanes and the gamma capture write and
+  // the routes read.
   state: Object.freeze([
+    "account_info",
     "axons",
     "balance_days",
     "balances",
+    "basket_holdings",
     "bond_epochs",
     "chain_params",
     "chain_values",
@@ -205,6 +221,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "hotkey_locks",
     "hotkey_owners",
     "hyperparams",
+    "mech_weight_delegates",
     "metagraph_current",
     "metagraph_epochs",
     "neuron_certificates",
@@ -214,7 +231,10 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "prometheus",
     "stake_locks",
     "stake_shares",
+    "storage_items",
+    "storage_values",
     "subnet_account_epochs",
+    "subnet_days",
     "subnet_emission_splits",
     "subnet_hyperparams",
     "subnet_identities",
@@ -227,26 +247,51 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "weight_commits",
     "weights",
   ]),
-  // Markets and economics (ADR 0029 phase 4, migration 0074): pool samples,
-  // candles, the TAO/USD index and the chain's own oracle, filled from the
-  // chain by the gamma capture, the index tick and the market build.
+  // Markets and economics (ADR 0029 phase 4, migrations 0074 and 0078):
+  // pool and chain samples, candles, the TAO/USD index and the chain's own
+  // oracle, and the beta baskets, filled from the chain by the gamma capture,
+  // the index tick, the market build and the producer's archive walk.
   market: Object.freeze([
+    "basket_holdings_latest",
+    "basket_samples",
     "candles",
+    "chain_samples",
     "coverage",
+    "pool_days",
     "pool_samples",
     "tao_usd",
     "tao_usd_feeds",
+  ]),
+  // The market schema's read-only views: the TAO/USD index in the row shape
+  // its readers query (migration 0079).
+  market_views: Object.freeze(["tao_usd_index"]),
+  // The app schema's read-only views, each over its typed tables: the daily
+  // subnet snapshot in the row shape its readers query (migration 0087) and
+  // the TAO/USD index under its app name, over market.tao_usd (0090).
+  app_views: Object.freeze(["subnet_snapshots", "tao_usd_index"]),
+  // The runtime's own operational state (ADR 0029 phase 7, migration 0086):
+  // lane verdicts, generated artifacts, the export ledger and retention.
+  ops: Object.freeze([
+    "export_day_revisions",
+    "export_revisions",
+    "generated_artifacts",
+    "lane_verdicts",
+    "lanes",
+    "retention_state",
+    "retention_windows",
   ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  "retained_views" | "chain_views"
+  "retained_views" | "chain_views" | "market_views" | "app_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   retained_views: "retained",
   chain_views: "chain",
+  market_views: "market",
+  app_views: "app",
 });
 export type NativeSourceOwners = Readonly<Record<NativeSchemaName, string>>;
 
@@ -273,6 +318,20 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // An account's API keys: minted, revoked and stamped with their last use
     // by requests (migration 0066).
     "account_api_keys",
+    // Alert triggers, their delivery log, push subscriptions and RPC usage on
+    // their typed tables (migration 0082). The chain_alert_*,
+    // watch_push_subscriptions and rpc_usage_events tables below are no longer
+    // written by this application; they stay declared, and granted, so the
+    // previous image can still run, until the change that drops them.
+    "alert_deliveries",
+    "alert_triggers",
+    // The D1-shaped account tables (0010): api_key_* and api_usage_rollup*
+    // here, and github_accounts and rpc_accounts below. This release reads
+    // and writes the typed tables of migration 0083 instead (quota_daily,
+    // route_usage_*, usage_daily, user_blocks, users), whose triggers keep
+    // both shapes equal for a previous release that still writes these, and
+    // the users and blocks it creates take their ids from these tables' own
+    // sequences. They leave this list with the change that drops them.
     "api_key_blocks",
     "api_key_usage_daily",
     "api_quota_daily",
@@ -285,13 +344,30 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "blocks_head",
     "chain_alert_deliveries",
     "chain_alert_triggers",
-    // Login upserts run on the serving path. app.api_keys is absent
-    // deliberately: that name is the producer plane's table (0056), and this
-    // application's keys are account_api_keys above.
+    // Sign-ins run on the serving path. app.api_keys is absent deliberately:
+    // that name is the producer plane's table (0056), and this application's
+    // keys are account_api_keys above.
     "github_accounts",
+    // The OAuth provider's clients, grants and tokens (migration 0084): the
+    // token, registration and consent endpoints answer on the serving path.
+    "oauth_provider_clients",
+    "oauth_provider_grants",
+    "oauth_provider_tokens",
+    "push_subscriptions",
+    "quota_daily",
+    "route_usage_daily",
+    "route_usage_receipts",
     "rpc_accounts",
+    "rpc_requests",
     "rpc_usage_events",
+    "usage_daily",
+    "user_blocks",
+    "users",
     "watch_push_subscriptions",
+    // Webhook subscriptions are created and deleted by requests (migration
+    // 0084); their delivery outcomes are the producer's consumer's, and a
+    // deleted subscription's go with it through the table owner's cascade.
+    "webhook_subscriptions",
   ]),
   auth: Object.freeze([
     "kv_entries",
@@ -316,6 +392,9 @@ export const NATIVE_SERVING_WRITES: Readonly<
   chain: Object.freeze([]),
   state: Object.freeze([]),
   market: Object.freeze([]),
+  // The serving composition records lane verdicts: the chain-firehose owner's
+  // head writer reports its own lane.
+  ops: Object.freeze(["lane_verdicts", "lanes"]),
 });
 
 /** Relations with exactly ONE writing composition (infra#882 condition 1):
@@ -349,6 +428,7 @@ export function nativeSourceDefinitions(
     "search",
     "state",
     "market",
+    "ops",
   ];
   if (
     !owners ||

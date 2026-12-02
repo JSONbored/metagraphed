@@ -17,6 +17,7 @@ import { MAX_CANDLES } from "../src/subnet-ohlc.ts";
 import { DEGRADED_UNAVAILABLE } from "../src/uncurated-event-streams.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import type { Row } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 /** A configured lakehouse: the deployment where the rows exist. */
 const CONFIGURED = {
@@ -141,12 +142,7 @@ describe("a bound market store answers from market.candles (migration 0074)", ()
   };
   const marketEnv = (overrides: Record<string, unknown> = {}) =>
     ({
-      MARKET_STORE: {
-        writePoolSamples: async () => 0,
-        anchorTaoUsdFeed: async () => ({ disagreed: false }),
-        writeTaoUsd: async () => true,
-        buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
-        buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
+      MARKET_STORE: marketStoreDouble({
         coverage: async () => coverage,
         candles: async () => [
           {
@@ -160,9 +156,8 @@ describe("a bound market store answers from market.candles (migration 0074)", ()
             event_count: 4,
           },
         ],
-        flow: async () => null,
         ...overrides,
-      },
+      }),
     }) as unknown as Env;
 
   test("candles, not the cold tier", async () => {

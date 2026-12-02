@@ -8,9 +8,9 @@ PostgreSQL (`app.account_api_keys`, migration 0066), with no third party in the 
 - **Form.** `mg_<prefix>_<secret>`: an 8-byte public prefix and a 32-byte secret, both lowercase hex. The prefix is
   the key's id everywhere a key is named, including `DELETE /api/v1/keys/{key_id}`. The secret is returned once, at
   creation, and only its SHA-256 is stored; a verifier compares the digests in constant time.
-- **Row.** The prefix, the secret's digest, the owning wallet account (`app.rpc_accounts`), its scopes
-  (`api:read`), `created_at`, `last_used_at` (to the minute) and `revoked_at`. A revoked key keeps its row, so its
-  prefix is never issued again. An account holds at most ten live keys, enforced under a lock on its account row.
+- **Row.** The prefix, the secret's digest, the owning wallet user (`app.users`, kind `rpc`, migration 0083), its
+  scopes (`api:read`), `created_at`, `last_used_at` (to the minute) and `revoked_at`. A revoked key keeps its row,
+  so its prefix is never issued again. An account holds at most ten live keys, enforced under a lock on its user row.
 - **Verification.** Every request that presents a key is verified against its row: one primary-key read, never
   cached as a positive. The key draws on its account's tier (read live, so a promotion moves every key at once),
   usage, quota and block, exactly as the account's other calls do, and opens an MCP session as that account.

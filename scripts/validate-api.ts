@@ -1881,6 +1881,32 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/pool",
+    (body) => {
+      // No market store is bound in this harness: no sample, no history.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.latest, null);
+      assert.deepEqual(body.data.history, []);
+    },
+  ],
+  [
+    "/api/v1/chain/economics",
+    (body) => {
+      assert.equal(body.data.latest, null);
+      assert.deepEqual(body.data.history, []);
+    },
+  ],
+  [
+    "/api/v1/subnets/64/weight-delegates",
+    (body) => {
+      // Nothing observed, so no count: never a zero.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.observed_block, null);
+      assert.equal(body.data.delegate_count, null);
+      assert.deepEqual(body.data.delegates, []);
+    },
+  ],
+  [
     "/api/v1/subnets/64/swap",
     (body) => {
       // #13165: no swap store is bound in this harness, so the one honest
@@ -1983,6 +2009,31 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
         body.data.ss58,
         "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
       );
+    },
+  ],
+  [
+    "/api/v1/gamma/spends",
+    (body) => {
+      // No state store is bound in this harness, so the one honest body is
+      // the decline: nothing observed, so no count and no total.
+      assert.equal(body.data.observed_block, null);
+      assert.equal(body.data.spend_count, null);
+      assert.equal(body.data.total_amount, null);
+      assert.deepEqual(body.data.spends, []);
+    },
+  ],
+  [
+    "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/gamma",
+    (body) => {
+      // The same decline for one account: neither map observed.
+      assert.equal(
+        body.data.ss58,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+      assert.equal(body.data.deposits_observed_block, null);
+      assert.equal(body.data.spent, null);
+      assert.deepEqual(body.data.deposits, []);
+      assert.deepEqual(body.data.spends, []);
     },
   ],
   [

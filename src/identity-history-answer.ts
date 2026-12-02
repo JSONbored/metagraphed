@@ -34,7 +34,17 @@ import {
   buildSubnetIdentityHistory,
   loadSubnetIdentityHistory,
 } from "./subnet-identity-history.ts";
-import { loadChainIdentityHistory } from "./chain-identity-history.ts";
+import {
+  buildChainIdentityHistory,
+  loadChainIdentityHistory,
+} from "./chain-identity-history.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
+import { decodeCursor, encodeCursor } from "./cursor.ts";
+import {
+  clampLimit,
+  clampOffset,
+  FEED_PAGINATION,
+} from "../workers/request-params.ts";
 import { SUBNET_IDENTITY_HISTORY_TABLES } from "./read-store-tables.ts";
 import { readStore } from "./read-store.ts";
 import { storeAll } from "./analytics-live.ts";
@@ -151,6 +161,55 @@ function chainTimeline(value: unknown): ChainIdentityHistoryRead | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The STATE leg (ADR 0029 phase 2): the identity revisions the producer's
+ * subnet-state pass keeps in state.subnet_identities, once it has observed
+ * the family -- null until then, so the legs below keep answering.
+ *
+ * Unlike the live leg, an empty page here IS the answer: the state schema is
+ * one model of the whole timeline from its first pass, and a route reads one
+ * model at a time rather than splicing the frozen export under it. Its keyset
+ * is the revision's block, so its cursor is [block, netuid] at the arity the
+ * store's (observed_at, id) had.
+ */
+async function stateSubnetIdentityHistory(
+  env: unknown,
+  netuid: number,
+  query: { limit: number; offset?: number | null; cursor?: unknown },
+): Promise<Row | null> {
+  const store = selectedSubnetStateStore(env);
+  if (!store) return null;
+  const limit = clampLimit(query.limit, FEED_PAGINATION);
+  const offset = clampOffset(query.offset);
+  const cursor = decodeCursor(query.cursor, 2);
+  const rows = await store.identityHistory(netuid, {
+    limit,
+    offset: cursor ? 0 : offset,
+    before: cursor?.[0] ?? null,
+  });
+  if (!rows) return null;
+  const last = rows.length === limit ? rows[rows.length - 1] : null;
+  return buildSubnetIdentityHistory(rows, netuid, {
+    limit,
+    offset,
+    nextCursor: last
+      ? encodeCursor([numberOrNull(last.block_number), netuid])
+      : null,
+  });
+}
+
+/** The network-wide twin of {@link stateSubnetIdentityHistory}. */
+async function stateChainIdentityHistory(
+  env: unknown,
+  limit: unknown,
+): Promise<unknown> {
+  const store = selectedSubnetStateStore(env);
+  if (!store) return null;
+  const lim = clampLimit(numberOrNull(limit), FEED_PAGINATION);
+  const rows = await store.identityChanges(lim);
+  return rows && buildChainIdentityHistory(rows, { limit: lim });
+}
+
 export interface AnswerSubnetIdentityHistoryOptions {
   coldTier?: typeof loadSubnetIdentityHistoryColdTier;
   /** Injectable so a test can drive the live leg without a store. */
@@ -173,7 +232,10 @@ export async function answerSubnetIdentityHistory(
     live = liveStore,
   }: AnswerSubnetIdentityHistoryOptions = {},
 ): Promise<SubnetIdentityHistoryRead> {
-  const db = tierResult ? null : await tryLive(() => live(env));
+  const state = tierResult
+    ? null
+    : await tryLive(() => stateSubnetIdentityHistory(env, netuid, query));
+  const db = tierResult || state ? null : await tryLive(() => live(env));
   const fresh = db
     ? nonEmpty(
         await tryLive(async () =>
@@ -188,6 +250,7 @@ export async function answerSubnetIdentityHistory(
     : null;
   return (
     subnetTimeline(tierResult) ??
+    subnetTimeline(state) ??
     subnetTimeline(fresh) ??
     // INSIDE the chain. `??` short-circuits, so the cold tier -- an R2 SQL
     // scan -- is only paid for once both faster legs have declined.
@@ -216,7 +279,10 @@ export async function answerChainIdentityHistory(
     live = liveStore,
   }: AnswerChainIdentityHistoryOptions = {},
 ): Promise<ChainIdentityHistoryRead> {
-  const db = tierResult ? null : await tryLive(() => live(env));
+  const state = tierResult
+    ? null
+    : await tryLive(() => stateChainIdentityHistory(env, query.limit));
+  const db = tierResult || state ? null : await tryLive(() => live(env));
   const fresh = db
     ? nonEmpty(
         await tryLive(async () =>
@@ -227,6 +293,7 @@ export async function answerChainIdentityHistory(
     : null;
   return (
     chainTimeline(tierResult) ??
+    chainTimeline(state) ??
     chainTimeline(fresh) ??
     // Lazy, for the same reason as the subnet leg.
     chainTimeline(await coldTier(env, { limit: query.limit })) ??

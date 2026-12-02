@@ -1,6 +1,6 @@
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { AccountStateStore } from "./account-state-store.ts";
-import { createPgAccountIdentitySql } from "./account-identity-pg.ts";
+import { createPgAccountUsers } from "./account-users-pg.ts";
 import { createPgAccountUsage } from "./account-usage-pg.ts";
 import { createPgAccountUsageReaders } from "./account-usage-read-pg.ts";
 import { createPgAccountBlocks } from "./account-block-pg.ts";
@@ -13,7 +13,7 @@ export function createNativeAccountState(
   runtime: Pick<PgStoreRuntime, "transaction">,
 ): AccountStateStore {
   return {
-    sql: createPgAccountIdentitySql(runtime),
+    users: createPgAccountUsers(runtime),
     usage: {
       ...createPgAccountUsage(runtime),
       ...createPgAccountUsageReaders(runtime),

@@ -18,6 +18,7 @@ import {
   answerChainIdentityHistory,
   answerSubnetIdentityHistory,
 } from "../src/identity-history-answer.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 /** One live row, as the store hands it back. */
 const LIVE_ROW = {
@@ -436,5 +437,109 @@ describe("a tier that answers something malformed (#11339)", () => {
     assert.deepEqual(out.changes, []);
     assert.equal(out.count, 0);
     assert.equal(out.subnet_count, 0);
+  });
+});
+
+// ADR 0029 phase 2: the state schema's revisions answer ahead of every other
+// leg once the producer has observed the family, an empty page included,
+// because they are the one model of the timeline from its first pass.
+describe("the state leg answers first once observed", () => {
+  const refuse = (async () => {
+    throw new Error("no other leg is read");
+  }) as never;
+  // The composer's env type names its other stores; the state store is
+  // read from the same object.
+  const stateEnv = (answers: Parameters<typeof subnetStateStub>[0]) =>
+    ({
+      SUBNET_STATE_STORE: subnetStateStub(answers),
+    }) as unknown as Parameters<typeof answerSubnetIdentityHistory>[0];
+
+  test("a subnet's revisions, keyset on the block", async () => {
+    const pages: unknown[] = [];
+    const page = (rows: Record<string, unknown>[]) =>
+      stateEnv({
+        identityHistory: async (_netuid, asked) => {
+          pages.push(asked);
+          return rows;
+        },
+      });
+    const full = (await answerSubnetIdentityHistory(
+      page([LIVE_ROW, { ...LIVE_ROW, block_number: 8_820_000 }]),
+      64,
+      null,
+      { limit: 2, offset: 4 },
+      { live: refuse, coldTier: refuse },
+    )) as Record<string, unknown>;
+    assert.equal(full.entry_count, 2);
+    assert.equal(full.next_cursor, "8820000.64");
+    assert.equal(full.offset, 4);
+    const empty = (await answerSubnetIdentityHistory(
+      page([]),
+      64,
+      null,
+      { limit: 2, cursor: "8820000.64" },
+      { live: refuse, coldTier: refuse },
+    )) as Record<string, unknown>;
+    assert.equal(empty.entry_count, 0, "an empty state page is the answer");
+    assert.equal(empty.next_cursor, null);
+    assert.deepEqual(pages, [
+      { limit: 2, offset: 4, before: null },
+      { limit: 2, offset: 0, before: 8_820_000 },
+    ]);
+  });
+
+  test("the network feed", async () => {
+    const asked: number[] = [];
+    const out = (await answerChainIdentityHistory(
+      stateEnv({
+        identityChanges: async (limit) => {
+          asked.push(limit);
+          return [LIVE_ROW];
+        },
+      }),
+      null,
+      { limit: 5 },
+      { live: refuse, coldTier: refuse },
+    )) as Record<string, unknown>;
+    assert.equal(out.count, 1);
+    assert.equal(
+      (out.changes as Record<string, unknown>[])[0].subnet_name,
+      "Live Name",
+    );
+    assert.deepEqual(asked, [5]);
+  });
+
+  test("before its first pass, or when it throws, the other legs answer", async () => {
+    const { live } = liveRunner([LIVE_ROW]);
+    for (const env of [
+      stateEnv({}),
+      stateEnv({
+        identityHistory: async () => {
+          throw new Error("state unavailable");
+        },
+        identityChanges: async () => {
+          throw new Error("state unavailable");
+        },
+      }),
+    ]) {
+      const subnet = (await answerSubnetIdentityHistory(
+        env,
+        64,
+        null,
+        { limit: 5 },
+        { live, coldTier: refuse },
+      )) as Record<string, unknown>;
+      assert.equal(
+        (subnet.entries as Record<string, unknown>[])[0].subnet_name,
+        "Live Name",
+      );
+      const chain = (await answerChainIdentityHistory(
+        env,
+        null,
+        { limit: 5 },
+        { live, coldTier: refuse },
+      )) as Record<string, unknown>;
+      assert.equal(chain.count, 1);
+    }
   });
 });

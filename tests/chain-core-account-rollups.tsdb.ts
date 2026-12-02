@@ -1,8 +1,8 @@
-// Migration 0076 on TimescaleDB itself (ADR 0033): each account's day totals
+// Migration 0093 on TimescaleDB itself (ADR 0033): each account's day totals
 // beside the compressed account index, measured in the engine the fleet runs.
 //
 // A synthetic account index fills 8 chunks, the oldest 6 compressed as
-// chain.compress_covered_chunks would, BEFORE 0076 exists: the rows the
+// chain.compress_covered_chunks would, BEFORE 0093 exists: the rows the
 // writer's fill must fold. A block every 36 s, so the run spans 16.8 days and
 // a chunk about two. Each block holds 6 account events: a busy validator's
 // stake and unstake from 2,000 nominators across 32 subnets (and, every
@@ -11,7 +11,7 @@
 // one of 300 other validators on 128 subnets. The busy validator holds
 // about 81,000 events, past the 50,000 any fold of rows may read. Then:
 //
-// - 0076's own cost on that table, and the writer's cost per inserted event
+// - 0093's own cost on that table, and the writer's cost per inserted event
 //   with no trigger, with the trigger and a fill slice, and with the trigger;
 // - the fill's rate, a slice at a time, with two writers inserting at once
 //   while it runs, after which the rollup must equal what the rows derive;
@@ -274,7 +274,7 @@ describe("the chain core's account rollup on TimescaleDB", () => {
       INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
       SELECT 'finney', f, ${BASE}, ${BASE + BLOCKS - 1}
       FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
-    // The window as it stood before 0076: written, then compressed but the
+    // The window as it stood before 0093: written, then compressed but the
     // newest two chunks.
     for (let at = 0; at < BLOCKS; at += 504)
       await client.query(batch(BASE + at, 504));
@@ -283,7 +283,7 @@ describe("the chain core's account rollup on TimescaleDB", () => {
         SELECT c FROM show_chunks('chain.account_events') c ORDER BY 1 LIMIT ${CHUNKS - 2}) s`);
     // 0068's keys exist on the fleet, and the account reads name their fill.
     // Their own trigger is dropped and their fill left pending, so this run
-    // measures 0076's trigger alone and the rows' fold walks the window.
+    // measures 0093's trigger alone and the rows' fold walks the window.
     await client.query(migration("0068_chain_core_account_keys.sql"));
     await client.query(
       "DROP TRIGGER index_account_events ON chain.account_events",
@@ -293,7 +293,7 @@ describe("the chain core's account rollup on TimescaleDB", () => {
     let single = 0;
     for (let at = 200; at < 220; at += 1)
       single += await time(batch(BASE + BLOCKS + at, 1));
-    const ms = await time(migration("0076_chain_core_account_rollups.sql"));
+    const ms = await time(migration("0093_chain_core_account_rollups.sql"));
     measured.migration = { ms };
     measured.writer = {
       us_per_event_without_trigger: (single * 1000) / (20 * PER_BLOCK),

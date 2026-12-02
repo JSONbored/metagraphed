@@ -13,6 +13,7 @@
     "account-entities",
     "account-events",
     "account-extrinsics",
+    "account-gamma",
     "account-history",
     "account-holder-directory",
     "account-identity",

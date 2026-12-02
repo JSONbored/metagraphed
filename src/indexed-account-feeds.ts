@@ -76,7 +76,7 @@ export async function loadIndexedAccountFeedGroups(
 ): Promise<AccountFeedGroup[] | null | undefined> {
   // An account's lifetime groups come from the archive's postings totals
   // (ADR 0032) when they reach genesis; a fold wholly inside the chain core's
-  // window from its day rollup (migration 0076); every other fold reads rows.
+  // window from its day rollup (migration 0093); every other fold reads rows.
   const totals = await loadArchiveAccountGroups(env, selectors, network);
   if (totals) return totals.groups;
   const rolled = await loadChainCoreAccountGroups(env, selectors, network);
