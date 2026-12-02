@@ -602,6 +602,7 @@ import {
 } from "../src/webhook-queue.ts";
 import {
   selectedWebhookStore,
+  WebhookCapacityError,
   type WebhookStore,
 } from "../src/webhook-store.ts";
 import { buildSearchResolve } from "../src/identifier-resolver.ts";
@@ -1965,6 +1966,9 @@ export default {
  * stated rule ("a bad subscriber must not block the data pipeline") and is now
  * structural rather than maintained by care.
  */
+/** Queue sends one publish keeps in flight at once. */
+export const WEBHOOK_SEND_CONCURRENCY = 32;
+
 /**
  * List every subscription, select the ones this event matches, and enqueue one
  * delivery each.
@@ -2006,9 +2010,13 @@ async function fanOutChangeEvent(
       ),
   });
 
-  await Promise.all(
-    messages.map((message) => env.WEBHOOK_DELIVERIES!.send(message)),
-  );
+  // A bounded number of sends in flight, however many subscriptions match.
+  for (let at = 0; at < messages.length; at += WEBHOOK_SEND_CONCURRENCY)
+    await Promise.all(
+      messages
+        .slice(at, at + WEBHOOK_SEND_CONCURRENCY)
+        .map((message) => env.WEBHOOK_DELIVERIES!.send(message)),
+    );
   return {
     eventId,
     subscriptions: subscriptions.length,
@@ -11135,7 +11143,13 @@ async function createWebhookSubscription(
   };
   try {
     await store.create!(record, WEBHOOK_TTL_SECONDS);
-  } catch {
+  } catch (error) {
+    if (error instanceof WebhookCapacityError)
+      return errorResponse(
+        "webhooks_at_capacity",
+        "No further webhook subscriptions can be created until existing ones lapse or are deleted.",
+        409,
+      );
     return errorResponse(
       "webhooks_unavailable",
       "Failed to persist the subscription.",

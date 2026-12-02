@@ -8,6 +8,8 @@ import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import {
   kvWebhookStore,
   selectedWebhookStore,
+  WEBHOOK_MAX_LIVE_SUBSCRIPTIONS,
+  WebhookCapacityError,
   type WebhookStore,
 } from "../src/webhook-store.ts";
 import { createPgWebhookStore } from "../src/webhook-store-pg.ts";
@@ -16,7 +18,10 @@ import {
   deliveryRecordFor,
   summarizeDeliveryRecords,
 } from "../src/webhooks.ts";
-import { handleWebhookQueue } from "../workers/api.ts";
+import {
+  handleWebhookQueue,
+  WEBHOOK_SEND_CONCURRENCY,
+} from "../workers/api.ts";
 import { webhookOAuthDb } from "./helpers/webhook-oauth-db.ts";
 
 type Row = Record<string, unknown>;
@@ -239,22 +244,44 @@ describe("the typed store on PostgreSQL", () => {
     assert.deepEqual((await store.get(ID))?.filters, {});
   });
 
-  test("lists every live subscription in id order across keyset pages", async () => {
+  test("lists at most the cap, and refuses a create past it until one lapses or goes", async () => {
+    const at = "2026-11-30T12:00:00.000Z";
     const ids = Array.from(
-      { length: 1003 },
+      { length: WEBHOOK_MAX_LIVE_SUBSCRIPTIONS + 3 },
       (_, n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     );
+    // Written around the store, past the cap: one bounded read still.
     await fixture.db.query(
       "INSERT INTO app.webhook_subscriptions (id, url, signing_secret, created_at, expires_at) " +
         "SELECT id::uuid, 'https://hooks.example.com/x', 'secret-value-0123', $2::timestamptz, $2::timestamptz + interval '1 day' FROM unnest($1::text[]) AS id",
-      [ids, "2026-11-30T12:00:00.000Z"],
+      [ids, at],
     );
     const listed = await store.list!();
     assert.deepEqual(
       listed.map((row) => row.id),
-      ids,
+      ids.slice(0, WEBHOOK_MAX_LIVE_SUBSCRIPTIONS),
     );
     assert.deepEqual(listed[0]!.filters, {});
+    await assert.rejects(
+      store.create!(subscription(), 180 * DAY),
+      WebhookCapacityError,
+    );
+    assert.equal(await store.get(ID), null);
+    // Four gone leaves one place under the cap; a lapsed row holds none.
+    for (const id of ids.slice(-4)) await store.delete!(id);
+    await fixture.db.query(
+      "UPDATE app.webhook_subscriptions SET expires_at = $2::timestamptz WHERE id = $1::uuid",
+      [ids[0], at],
+    );
+    await store.create!(subscription(), 180 * DAY);
+    await store.create!(subscription(OTHER), 180 * DAY);
+    await assert.rejects(
+      store.create!(
+        subscription("11111111-1111-4111-8111-111111111111"),
+        180 * DAY,
+      ),
+      WebhookCapacityError,
+    );
   });
 
   test("delivery outcomes: the newest first, bounded, stamped, and gone with their subscription", async () => {
@@ -657,6 +684,48 @@ describe("the routes, the MCP tool, the consumer and the cron over either store"
         async () => event,
       ),
       { ok: true, reason: "unchanged" },
+    );
+  });
+
+  test("a publish keeps a bounded number of queue sends in flight, and a create past the cap is a 409", async () => {
+    const { dispatchWebhooksFromChangelog } = await api();
+    let inFlight = 0,
+      peak = 0,
+      sent = 0;
+    const queue = {
+      send: async () => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight -= 1;
+        sent += 1;
+      },
+    };
+    const env = pgEnv({ WEBHOOK_DELIVERIES: queue });
+    const ids = Array.from(
+      { length: WEBHOOK_MAX_LIVE_SUBSCRIPTIONS },
+      (_, n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    );
+    await fixture.db.query(
+      "INSERT INTO app.webhook_subscriptions (id, url, signing_secret, created_at, expires_at) " +
+        "SELECT id::uuid, 'https://hooks.example.com/x', 'secret-value-0123', now(), now() + interval '1 day' FROM unnest($1::text[]) AS id",
+      [ids],
+    );
+    const result = await dispatchWebhooksFromChangelog(
+      env as unknown as Env,
+      async () => ({ type: "metagraph.publish", changes: { subnets: [7] } }),
+    );
+    assert.deepEqual(result, {
+      ok: true,
+      enqueued: WEBHOOK_MAX_LIVE_SUBSCRIPTIONS,
+    });
+    assert.equal(sent, WEBHOOK_MAX_LIVE_SUBSCRIPTIONS);
+    assert.ok(peak <= WEBHOOK_SEND_CONCURRENCY, `peak ${peak}`);
+    const refused = await create(env, { url: "https://hooks.example.com/mg" });
+    assert.equal(refused.status, 409);
+    assert.equal(
+      ((await refused.json()) as { error: { code: string } }).error.code,
+      "webhooks_at_capacity",
     );
   });
 

@@ -13,7 +13,11 @@
 // Every call is one short transaction on the application's pool; a failure is
 // thrown to the caller, whose existing handling answers it.
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
-import type { WebhookStore } from "./webhook-store.ts";
+import {
+  WEBHOOK_MAX_LIVE_SUBSCRIPTIONS,
+  WebhookCapacityError,
+  type WebhookStore,
+} from "./webhook-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -23,7 +27,6 @@ export interface PgWebhookStoreOptions {
 }
 
 /** Keyset page size for enumerating every live subscription. */
-const LIST_PAGE = 1000;
 const ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EVENT_ID_PATTERN = /^[0-9a-f]{32}$/;
@@ -119,11 +122,17 @@ export function createPgWebhookStore(
       if (typeof id !== "string" || !ID_PATTERN.test(id))
         throw new TypeError("Webhook subscription id must be a lowercase UUID");
       const createdAt = isoTime(subscription.created_at, "created_at");
-      await runtime.transaction((tx) =>
-        tx.run(
+      // One creator at a time, so the live count and the insert agree: past
+      // the cap a create is refused, never stored beyond what a publish reads.
+      const { changes } = await runtime.transaction(async (tx) => {
+        await tx.run(
+          "SELECT pg_advisory_xact_lock(hashtextextended('app.webhook_subscriptions', 0))",
+        );
+        return tx.run(
           "INSERT INTO app.webhook_subscriptions " +
             "(id, url, filter_netuids, filter_kinds, signing_secret, created_at, expires_at) " +
-            "VALUES (?::uuid, ?, ?::integer[], ?::text[], ?, ?::timestamptz, ?::timestamptz)",
+            "SELECT ?::uuid, ?, ?::integer[], ?::text[], ?, ?::timestamptz, ?::timestamptz " +
+            "WHERE (SELECT count(*) FROM app.webhook_subscriptions WHERE expires_at > ?::timestamptz) < ?",
           [
             id,
             subscription.url,
@@ -132,9 +141,12 @@ export function createPgWebhookStore(
             subscription.secret,
             createdAt,
             new Date(Date.parse(createdAt) + ttl(ttlSeconds)).toISOString(),
+            now(),
+            WEBHOOK_MAX_LIVE_SUBSCRIPTIONS,
           ],
-        ),
-      );
+        );
+      });
+      if (changes !== 1) throw new WebhookCapacityError();
     },
 
     async delete(id) {
@@ -147,23 +159,18 @@ export function createPgWebhookStore(
       );
     },
 
+    // One bounded read: a create past the cap is refused, so the cap is every
+    // live subscription, and the bound holds even over rows written around
+    // this store.
     async list() {
-      const records: Row[] = [];
-      const at = now();
-      let after: string | null = null;
-      for (;;) {
-        const rows: SubscriptionRow[] = await runtime.transaction((tx) =>
-          tx.query<SubscriptionRow>(
-            `SELECT ${SUBSCRIPTION_COLUMNS} FROM app.webhook_subscriptions ` +
-              "WHERE expires_at > ?::timestamptz AND (?::uuid IS NULL OR id > ?::uuid) " +
-              "ORDER BY id LIMIT ?",
-            [at, after, after, LIST_PAGE],
-          ),
-        );
-        records.push(...rows.map(subscriptionRecord));
-        if (rows.length < LIST_PAGE) return records;
-        after = rows.at(-1)!.id;
-      }
+      const rows: SubscriptionRow[] = await runtime.transaction((tx) =>
+        tx.query<SubscriptionRow>(
+          `SELECT ${SUBSCRIPTION_COLUMNS} FROM app.webhook_subscriptions ` +
+            "WHERE expires_at > ?::timestamptz ORDER BY id LIMIT ?",
+          [now(), WEBHOOK_MAX_LIVE_SUBSCRIPTIONS],
+        ),
+      );
+      return rows.map(subscriptionRecord);
     },
 
     async recordDelivery(record, ttlSeconds) {

@@ -20,6 +20,20 @@ import {
 
 type Row = Record<string, unknown>;
 
+/** The most live subscriptions a store holds, and so the most one publish
+ * fans out to: the one page of keys a KV list returned, which was the bound
+ * before the table. A create past it is refused rather than left unlisted. */
+export const WEBHOOK_MAX_LIVE_SUBSCRIPTIONS = 1000;
+
+/** A create refused because the store already holds the most live
+ * subscriptions it may. */
+export class WebhookCapacityError extends Error {
+  constructor() {
+    super("Webhook subscriptions are at capacity");
+    this.name = "WebhookCapacityError";
+  }
+}
+
 export interface WebhookStore {
   /** A live subscription by its id, or null. */
   get(id: string): Promise<Row | null>;
