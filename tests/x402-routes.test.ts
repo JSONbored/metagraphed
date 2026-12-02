@@ -26,6 +26,7 @@ import {
   x402PriceFor,
 } from "../src/x402.ts";
 import { createX402Fixture } from "./x402-fixtures.ts";
+import { indexFrom, inferenceFrom } from "./helpers/ai-capabilities.ts";
 import { MAX_ASK_BODY_BYTES } from "../workers/config.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { jsonBody, mockEnv, type Row } from "./row-type.ts";
@@ -44,12 +45,12 @@ const envWithDb = (values: Record<string, unknown>) => {
 const paid = (overrides: Record<string, unknown> = {}) =>
   envWithDb({
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
+    AI_INFERENCE: inferenceFrom({
       run: async () => {
         throw new Error("fixture model unavailable");
       },
-    },
-    VECTORIZE: { query: async () => ({ matches: [] }) },
+    }),
+    SEMANTIC_INDEX: indexFrom({ query: async () => ({ matches: [] }) }),
     X402_PAY_TO: PAY_TO,
     X402_NETWORK: "eip155:8453",
     X402_MAINNET_ENABLED: "true",
@@ -425,10 +426,7 @@ describe("payment route and input preflight", () => {
         assert.equal(response.headers.get("payment-required"), null);
         assert.equal(response.headers.get(X402_RESPONSE_HEADER), null);
         assert.deepEqual(calls, []);
-        assert.equal(
-          fixture.rows.size,
-          0,
-        );
+        assert.equal(fixture.rows.size, 0);
       }
     },
   );
@@ -491,10 +489,7 @@ describe("payment route and input preflight", () => {
       assert.equal(response.headers.get("payment-required"), null);
       assert.equal(response.headers.get(X402_RESPONSE_HEADER), null);
       assert.deepEqual(calls, []);
-      assert.equal(
-        fixture.rows.size,
-        0,
-      );
+      assert.equal(fixture.rows.size, 0);
       const corrected = await withFetch(
         facilitator({ isValid: true }, { success: true }),
         () => handleRequest(ask({ [X402_SIGNATURE_HEADER]: payment }), env),
@@ -542,10 +537,7 @@ describe("payment route and input preflight", () => {
       assert.equal(response.headers.get("payment-required"), null);
       assert.equal(response.headers.get(X402_RESPONSE_HEADER), null);
       assert.deepEqual(calls, []);
-      assert.equal(
-        fixture.rows.size,
-        0,
-      );
+      assert.equal(fixture.rows.size, 0);
     },
   );
 
@@ -606,8 +598,8 @@ describe("payment route and input preflight", () => {
 
   test.each([
     { METAGRAPH_ENABLE_AI: "false" },
-    { AI: undefined },
-    { VECTORIZE: undefined },
+    { AI_INFERENCE: undefined },
+    { SEMANTIC_INDEX: undefined },
   ])(
     "refuses unavailable AI bindings before payment: %j",
     async (overrides) => {
@@ -781,7 +773,11 @@ describe("GET /.well-known/x402", () => {
     // The thing the array exists for: an agent holding only SOL and one
     // holding only Base USDC must both be able to read a way to pay us.
     const res = await manifest(
-      envWithDb({ X402_PAY_TO: PAY_TO, X402_PAY_TO_SOLANA: PAY_TO_SOL }),
+      envWithDb({
+        X402_PAY_TO: PAY_TO,
+        X402_PAY_TO_SOLANA: PAY_TO_SOL,
+        X402_SOLANA_ENABLED: "true",
+      }),
     );
     const networks = ((await jsonBody(res)).accepts as Row[]).map((a) =>
       String(a.network),
@@ -794,7 +790,12 @@ describe("GET /.well-known/x402", () => {
   test("a Solana-only deployment still takes payments", async () => {
     // Legs resolve independently. A misconfigured EVM leg must not silently
     // take the working Solana one down with it.
-    const res = await manifest(envWithDb({ X402_PAY_TO_SOLANA: PAY_TO_SOL }));
+    const res = await manifest(
+      envWithDb({
+        X402_PAY_TO_SOLANA: PAY_TO_SOL,
+        X402_SOLANA_ENABLED: "true",
+      }),
+    );
     assert.equal(res.status, 200);
     const accepts = (await jsonBody(res)).accepts as Row[];
     assert.equal(accepts.length, 1);
@@ -901,9 +902,28 @@ test("a failed capability lookup cannot produce a quote or discovery advertiseme
   }
 });
 
+test("anonymous discovery and unpaid quotes reuse one journal probe, not a transaction per call", async () => {
+  const fixture = createX402Fixture();
+  fixtures.push(fixture);
+  const env = paid({ X402_ATTEMPT_STORE: fixture.store });
+  for (let i = 0; i < 3; i++)
+    for (const path of ["/.well-known/x402", "/api/v1/export/chain-events"]) {
+      const response = await withFetch(facilitator({}, {}), () =>
+        handleRequest(new Request(`https://api.metagraph.sh${path}`), env),
+      );
+      assert.equal(response.status, path.endsWith("x402") ? 200 : 402);
+    }
+  assert.equal(
+    fixture.statements.filter((s) => s.text.startsWith("SELECT")).length,
+    1,
+  );
+});
+
 test("an unmigrated or unreachable journal never advertises mainnet payment", async () => {
   const fixture = createX402Fixture();
-  fixture.fail(new Error('relation "app.x402_payment_attempts" does not exist'));
+  fixture.fail(
+    new Error('relation "app.x402_payment_attempts" does not exist'),
+  );
   const env = mockEnv({
     X402_PAY_TO: PAY_TO,
     X402_ATTEMPT_STORE: fixture.store,

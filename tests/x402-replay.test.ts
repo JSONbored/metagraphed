@@ -337,7 +337,9 @@ test("changing the body cannot reuse a signed transfer", async () => {
 
 test("a successful settlement cannot authorize work while the durable claim is unavailable", async () => {
   const db = store();
-  vi.mocked(db.consume).mockRejectedValue(new Error("database write unavailable"));
+  vi.mocked(db.consume).mockRejectedValue(
+    new Error("database write unavailable"),
+  );
   expect((await run(db)).outcome).toBe("pending");
   expect([...db.attempts.values()][0].state).toBe("pending");
 });

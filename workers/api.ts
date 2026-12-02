@@ -37,7 +37,10 @@ import {
   x402RequiresPayment,
 } from "../src/x402.ts";
 import { resolveX402SupportedConfig } from "../src/x402-supported.ts";
-import { selectedX402AttemptStore } from "../src/x402-attempt-store.ts";
+import {
+  selectedX402AttemptStore,
+  x402AttemptStoreReady,
+} from "../src/x402-attempt-store.ts";
 import { DEFAULT_ACCOUNT_KIND, type AccountKind } from "../src/account-kind.ts";
 import { economicsFieldSources } from "../src/economics-field-sources.ts";
 import {
@@ -6750,13 +6753,8 @@ async function dispatchRequest(
         404,
       );
     }
-    const store = selectedX402AttemptStore(env);
-    try {
-      if (!store) return x402UnavailableResponse();
-      await store.get("0".repeat(64));
-    } catch {
+    if (!(await x402AttemptStoreReady(selectedX402AttemptStore(env))))
       return x402UnavailableResponse();
-    }
     const supported = await resolveX402SupportedConfig(configured);
     if (!supported) return x402UnavailableResponse();
     const manifest = x402Manifest(supported, url.origin);
@@ -9508,13 +9506,9 @@ async function enforceX402(
       markPaidCall(request, verdict.payer, "paid");
       return { settlementHeader: verdict.responseHeader };
     case "unpaid":
-      try {
-        if (!store) return { reject: x402UnavailableResponse() };
-        // Do not quote until the durable owner and migration are available.
-        await store.get("0".repeat(64));
-      } catch {
+      // Do not quote until the durable owner and migration are available.
+      if (!(await x402AttemptStoreReady(store)))
         return { reject: x402UnavailableResponse() };
-      }
       return { reject: await quote() };
     case "malformed":
       return {

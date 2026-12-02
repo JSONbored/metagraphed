@@ -3,10 +3,17 @@
 // what the table answers, and the binding the router selects. The real engine
 // is held in tests/x402-attempts.pg18.ts.
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { beforeEach, describe, test } from "vitest";
 import type { PgTransaction } from "../src/pg-pool.ts";
 import { createPgX402AttemptStore } from "../src/x402-attempt-store-pg.ts";
-import { selectedX402AttemptStore } from "../src/x402-attempt-store.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
+import {
+  X402_STORE_READY_TTL_MS,
+  X402_STORE_UNREADY_TTL_MS,
+  selectedX402AttemptStore,
+  x402AttemptStoreReady,
+  type X402AttemptStore,
+} from "../src/x402-attempt-store.ts";
 import { createX402Fixture } from "./x402-fixtures.ts";
 
 const KEY = "a".repeat(64);
@@ -51,8 +58,14 @@ describe("the PostgreSQL payment-attempt journal", () => {
     const fixture = createX402Fixture();
     const bound = await fixture.store.bind(input);
     assert.deepEqual(bound, { ...input, state: "pending", receipt: null });
-    assert.match(fixture.statements[0]!.text, /^INSERT INTO app\.x402_payment_attempts /);
-    assert.match(fixture.statements[0]!.text, /ON CONFLICT \(identity_key\) DO NOTHING/);
+    assert.match(
+      fixture.statements[0]!.text,
+      /^INSERT INTO app\.x402_payment_attempts /,
+    );
+    assert.match(
+      fixture.statements[0]!.text,
+      /ON CONFLICT \(identity_key\) DO NOTHING/,
+    );
     assert.deepEqual(fixture.statements[0]!.values, [
       KEY,
       PRINT,
@@ -140,7 +153,10 @@ describe("the PostgreSQL payment-attempt journal", () => {
 describe("the bound journal", () => {
   test("is the X402_ATTEMPT_STORE binding, or null when absent or incomplete", () => {
     const { store } = createX402Fixture();
-    assert.equal(selectedX402AttemptStore({ X402_ATTEMPT_STORE: store }), store);
+    assert.equal(
+      selectedX402AttemptStore({ X402_ATTEMPT_STORE: store }),
+      store,
+    );
     for (const env of [
       undefined,
       null,
@@ -151,5 +167,81 @@ describe("the bound journal", () => {
       { X402_ATTEMPT_STORE: { ...store, consume: undefined } },
     ])
       assert.equal(selectedX402AttemptStore(env), null, JSON.stringify(env));
+  });
+});
+
+describe("the journal readiness probe", () => {
+  beforeEach(() => resetModuleState());
+
+  /** A store whose reads are counted and answer by `result`. */
+  function probed(result: () => Promise<null>) {
+    let reads = 0;
+    const store = {
+      get: () => {
+        reads++;
+        return result();
+      },
+    } as unknown as X402AttemptStore;
+    return { store, reads: () => reads };
+  }
+
+  test("no bound journal is never ready and reads nothing", async () => {
+    assert.equal(await x402AttemptStoreReady(null), false);
+  });
+
+  test("concurrent and repeated callers share one read until the ready TTL lapses", async () => {
+    let clock = 1_000;
+    const now = () => clock;
+    const { store, reads } = probed(async () => null);
+    const first = await Promise.all(
+      Array.from({ length: 5 }, () => x402AttemptStoreReady(store, now)),
+    );
+    assert.deepEqual(first, [true, true, true, true, true]);
+    clock += X402_STORE_READY_TTL_MS - 1;
+    assert.equal(await x402AttemptStoreReady(store, now), true);
+    assert.equal(reads(), 1);
+    clock += 1;
+    assert.equal(await x402AttemptStoreReady(store, now), true);
+    assert.equal(reads(), 2);
+  });
+
+  test("a failed read is unready for the shorter TTL, then probed again", async () => {
+    let clock = 0;
+    const now = () => clock;
+    let healthy = false;
+    const { store, reads } = probed(async () => {
+      if (!healthy)
+        throw new Error('relation "app.x402_payment_attempts" does not exist');
+      return null;
+    });
+    assert.equal(await x402AttemptStoreReady(store, now), false);
+    clock += X402_STORE_UNREADY_TTL_MS - 1;
+    healthy = true;
+    assert.equal(await x402AttemptStoreReady(store, now), false);
+    assert.equal(reads(), 1);
+    clock += 1;
+    assert.equal(await x402AttemptStoreReady(store, now), true);
+    assert.equal(reads(), 2);
+  });
+
+  test("a read that throws synchronously is unready, not an exception", async () => {
+    const store = {
+      get: () => {
+        throw new Error("pool closed");
+      },
+    } as unknown as X402AttemptStore;
+    assert.equal(await x402AttemptStoreReady(store), false);
+  });
+
+  test("each journal is probed on its own, and a module reset forgets them", async () => {
+    const a = probed(async () => null);
+    const b = probed(async () => null);
+    assert.equal(await x402AttemptStoreReady(a.store), true);
+    assert.equal(await x402AttemptStoreReady(b.store), true);
+    assert.equal(await x402AttemptStoreReady(a.store), true);
+    assert.deepEqual([a.reads(), b.reads()], [1, 1]);
+    resetModuleState();
+    assert.equal(await x402AttemptStoreReady(a.store), true);
+    assert.equal(a.reads(), 2);
   });
 });

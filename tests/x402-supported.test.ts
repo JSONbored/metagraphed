@@ -14,6 +14,8 @@ const config = resolveX402Config(
     X402_PAY_TO_SOLANA: "EQvVxQ9WShSUjSUj8rod2PFRcQfZ4Ymejx6hJLFMsx87",
     X402_NETWORK_SOLANA: svm,
     X402_FACILITATOR_URL: "https://facilitator.payai.network/",
+    X402_MAINNET_ENABLED: "true",
+    X402_SOLANA_ENABLED: "true",
   }),
 )!;
 const kind = (network = svm, extra: unknown = { feePayer }) => ({

@@ -89,8 +89,14 @@ describe("the x402 payment-attempt journal on PostgreSQL 18", () => {
     const base = "identity_key, request_fingerprint, facilitator_url, payer";
     for (const [columns, values] of [
       // A key or fingerprint that is not 64 lowercase hex.
-      [`${base}, envelope`, [hex("A"), hex("b"), "https://f.example", "p", "{}"]],
-      [`${base}, envelope`, [hex("a"), "b".repeat(63), "https://f.example", "p", "{}"]],
+      [
+        `${base}, envelope`,
+        [hex("A"), hex("b"), "https://f.example", "p", "{}"],
+      ],
+      [
+        `${base}, envelope`,
+        [hex("a"), "b".repeat(63), "https://f.example", "p", "{}"],
+      ],
       // A facilitator that is not an http(s) URL.
       [`${base}, envelope`, [hex("a"), hex("b"), "ftp://f.example", "p", "{}"]],
       // Pending without its envelope; consumed without a receipt or with one.
@@ -114,8 +120,11 @@ describe("the x402 payment-attempt journal on PostgreSQL 18", () => {
     ] as const)
       await assert.rejects(insert(columns, [...values]), /check constraint/);
     assert.equal(
-      (await control.query("SELECT count(*)::int AS n FROM app.x402_payment_attempts"))
-        .rows[0].n,
+      (
+        await control.query(
+          "SELECT count(*)::int AS n FROM app.x402_payment_attempts",
+        )
+      ).rows[0].n,
       0,
     );
   });
@@ -140,11 +149,18 @@ describe("the x402 payment-attempt journal on PostgreSQL 18", () => {
     assert.equal(claims.filter(Boolean).length, 1);
     const consumed = await store.get(key);
     assert.deepEqual(
-      { state: consumed?.state, envelope: consumed?.envelope, receipt: consumed?.receipt },
+      {
+        state: consumed?.state,
+        envelope: consumed?.envelope,
+        receipt: consumed?.receipt,
+      },
       { state: "consumed", envelope: null, receipt: "receipt" },
     );
     // A consumed payment is never claimed again or re-bound.
-    assert.equal(await store.consume(key, winner.requestFingerprint, "x"), false);
+    assert.equal(
+      await store.consume(key, winner.requestFingerprint, "x"),
+      false,
+    );
     assert.equal((await store.bind(input(key))).state, "consumed");
     const { rows } = await control.query(
       "SELECT updated_at >= created_at AS ordered FROM app.x402_payment_attempts WHERE identity_key = $1",

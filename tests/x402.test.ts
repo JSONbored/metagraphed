@@ -560,7 +560,11 @@ describe("a mainnet leg is asked for twice", () => {
       { X402_FACILITATOR_URL: undefined },
       { X402_FACILITATOR_URL: "" },
     ])
-      assert.equal(resolveX402Config(mainnet(over)), null, JSON.stringify(over));
+      assert.equal(
+        resolveX402Config(mainnet(over)),
+        null,
+        JSON.stringify(over),
+      );
   });
 
   test("the Solana mainnet leg needs both switches", () => {
@@ -601,10 +605,7 @@ describe("a mainnet leg is asked for twice", () => {
         null,
         url,
       );
-    assert.equal(
-      resolveX402Config(env({ X402_FACILITATOR_URL: 42 })),
-      null,
-    );
+    assert.equal(resolveX402Config(env({ X402_FACILITATOR_URL: 42 })), null);
   });
 });
 
