@@ -69,7 +69,11 @@ import { selfHealthSql } from "./self-health-store.ts";
 import { loadLatestLaneHealth } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { withLaneHealth, type SelfHealth } from "./self-health.ts";
-import { loadLaneMaxGap, LANE_ALARM_CADENCE_WINDOW_MS } from "./lane-alarm.ts";
+import {
+  loadLaneAlarmFeed,
+  loadLaneMaxGap,
+  LANE_ALARM_CADENCE_WINDOW_MS,
+} from "./lane-alarm.ts";
 import {
   GetSelfHealthInputSchema,
   GetSelfHealthOutputSchema,
@@ -203,7 +207,11 @@ export async function loadSelfHealth(
     laneHealthStore(ctx.env),
     Date.now() - LANE_ALARM_CADENCE_WINDOW_MS,
   );
-  return withLaneHealth(card as SelfHealth, lanes, { cadences });
+  // And the same published lane-alarm feed the REST card carries.
+  return {
+    ...withLaneHealth(card as SelfHealth, lanes, { cadences }),
+    lane_alarms: await loadLaneAlarmFeed(ctx.env, Date.now()),
+  };
 }
 
 export const GET_SELF_HEALTH_INSTRUCTIONS =

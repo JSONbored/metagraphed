@@ -10426,6 +10426,30 @@
                 "uptime_90d": 0.5
               }
             ],
+            "lane_alarms": {
+              "alarms": [
+                {
+                  "acknowledge_on_close": false,
+                  "body": "example",
+                  "key": "example",
+                  "kind": "stale",
+                  "lane": "example",
+                  "observed_at": "2026-06-01T00:00:00.000Z",
+                  "since": "example",
+                  "state": "example",
+                  "summary": "Example description.",
+                  "title": "Example Subnet"
+                }
+              ],
+              "cleared": [
+                {
+                  "comment": "example",
+                  "key": "example",
+                  "lane": "example"
+                }
+              ],
+              "generated_at": "2026-06-01T00:00:00.000Z"
+            },
             "lanes": [
               {
                 "age_ms": 1,
@@ -42869,6 +42893,117 @@
         },
         "type": "object"
       },
+      "LaneAlarmCleared": {
+        "additionalProperties": false,
+        "description": "One lane whose alarm, if open, has recovered and may close.",
+        "properties": {
+          "comment": {
+            "description": "The recovery comment, in Markdown.",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "lane": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "lane",
+          "comment"
+        ],
+        "type": "object"
+      },
+      "LaneAlarmEntry": {
+        "additionalProperties": false,
+        "description": "One lane alarming now.",
+        "properties": {
+          "acknowledge_on_close": {
+            "description": "A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms.",
+            "type": "boolean"
+          },
+          "body": {
+            "description": "The issue body, in Markdown.",
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable dedupe key: one issue per key, for as long as it alarms.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "stale",
+              "unknown",
+              "silent",
+              "flapping"
+            ],
+            "type": "string"
+          },
+          "lane": {
+            "type": "string"
+          },
+          "observed_at": {
+            "description": "The lane's newest verdict (ISO 8601).",
+            "type": "string"
+          },
+          "since": {
+            "description": "When the fault started (ISO 8601).",
+            "type": "string"
+          },
+          "state": {
+            "description": "Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane.",
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "lane",
+          "kind",
+          "state",
+          "since",
+          "observed_at",
+          "title",
+          "summary",
+          "body",
+          "acknowledge_on_close"
+        ],
+        "type": "object"
+      },
+      "LaneAlarmFeed": {
+        "additionalProperties": false,
+        "description": "The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes.",
+        "properties": {
+          "alarms": {
+            "items": {
+              "$ref": "#/components/schemas/LaneAlarmEntry"
+            },
+            "type": "array"
+          },
+          "cleared": {
+            "items": {
+              "$ref": "#/components/schemas/LaneAlarmCleared"
+            },
+            "type": "array"
+          },
+          "generated_at": {
+            "description": "The producer tick that wrote this (ISO 8601).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated_at",
+          "alarms",
+          "cleared"
+        ],
+        "type": "object"
+      },
       "LineageArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -50453,6 +50588,17 @@
             },
             "type": "array"
           },
+          "lane_alarms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LaneAlarmFeed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on."
+          },
           "lanes": {
             "items": {
               "$ref": "#/components/schemas/SelfHealthLane"
@@ -50498,6 +50644,7 @@
           "measured_component_count",
           "lanes",
           "stale_lane_count",
+          "lane_alarms",
           "observed_at"
         ],
         "type": "object"

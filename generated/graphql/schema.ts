@@ -6965,6 +6965,11 @@ type SelfHealth {
   measured_component_count: Int!
   lanes: [SelfHealthLane!]!
   stale_lane_count: Int!
+
+  """
+  The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on.
+  """
+  lane_alarms: LaneAlarmFeed
   observed_at: String
 }
 
@@ -7029,6 +7034,54 @@ type SelfHealthLane {
   age_ms: Float
   detail: String
   checked_at: String
+}
+
+"""
+The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes.
+"""
+type LaneAlarmFeed {
+  """The producer tick that wrote this (ISO 8601)."""
+  generated_at: String!
+  alarms: [LaneAlarmEntry!]!
+  cleared: [LaneAlarmCleared!]!
+}
+
+"""One lane alarming now."""
+type LaneAlarmEntry {
+  """Stable dedupe key: one issue per key, for as long as it alarms."""
+  key: String!
+  lane: String!
+  kind: String!
+
+  """
+  Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane.
+  """
+  state: String!
+
+  """When the fault started (ISO 8601)."""
+  since: String!
+
+  """The lane's newest verdict (ISO 8601)."""
+  observed_at: String!
+  title: String!
+  summary: String!
+
+  """The issue body, in Markdown."""
+  body: String!
+
+  """
+  A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms.
+  """
+  acknowledge_on_close: Boolean!
+}
+
+"""One lane whose alarm, if open, has recovered and may close."""
+type LaneAlarmCleared {
+  key: String!
+  lane: String!
+
+  """The recovery comment, in Markdown."""
+  comment: String!
 }
 
 type HealthHistory {

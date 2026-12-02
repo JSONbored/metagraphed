@@ -3913,6 +3913,45 @@ export type IntensityDistribution = {
   p90: Scalars['Float']['output'];
 };
 
+/** One lane whose alarm, if open, has recovered and may close. */
+export type LaneAlarmCleared = {
+  __typename?: 'LaneAlarmCleared';
+  /** The recovery comment, in Markdown. */
+  comment: Scalars['String']['output'];
+  key: Scalars['String']['output'];
+  lane: Scalars['String']['output'];
+};
+
+/** One lane alarming now. */
+export type LaneAlarmEntry = {
+  __typename?: 'LaneAlarmEntry';
+  /** A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms. */
+  acknowledge_on_close: Scalars['Boolean']['output'];
+  /** The issue body, in Markdown. */
+  body: Scalars['String']['output'];
+  /** Stable dedupe key: one issue per key, for as long as it alarms. */
+  key: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  lane: Scalars['String']['output'];
+  /** The lane's newest verdict (ISO 8601). */
+  observed_at: Scalars['String']['output'];
+  /** When the fault started (ISO 8601). */
+  since: Scalars['String']['output'];
+  /** Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane. */
+  state: Scalars['String']['output'];
+  summary: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+};
+
+/** The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes. */
+export type LaneAlarmFeed = {
+  __typename?: 'LaneAlarmFeed';
+  alarms: Array<LaneAlarmEntry>;
+  cleared: Array<LaneAlarmCleared>;
+  /** The producer tick that wrote this (ISO 8601). */
+  generated_at: Scalars['String']['output'];
+};
+
 export type LiveBasketHolding = {
   __typename?: 'LiveBasketHolding';
   /** Alpha held, in raw units (TAO in rao on netuid 0). */
@@ -7213,6 +7252,8 @@ export type SearchIndexList = {
 export type SelfHealth = {
   __typename?: 'SelfHealth';
   components: Array<SelfHealthComponentView>;
+  /** The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on. */
+  lane_alarms?: Maybe<LaneAlarmFeed>;
   lanes: Array<SelfHealthLane>;
   /** Components with data. Zero means the poller hasn't written anything yet. */
   measured_component_count: Scalars['Int']['output'];
@@ -10496,6 +10537,9 @@ export type ResolversTypes = ResolversObject<{
   IntegrationReadinessComponents: ResolverTypeWrapper<IntegrationReadinessComponents>;
   IntensityDistribution: ResolverTypeWrapper<IntensityDistribution>;
   JSON: ResolverTypeWrapper<Scalars['JSON']['output']>;
+  LaneAlarmCleared: ResolverTypeWrapper<LaneAlarmCleared>;
+  LaneAlarmEntry: ResolverTypeWrapper<LaneAlarmEntry>;
+  LaneAlarmFeed: ResolverTypeWrapper<LaneAlarmFeed>;
   LiveBasketHolding: ResolverTypeWrapper<LiveBasketHolding>;
   LiveBasketSummary: ResolverTypeWrapper<LiveBasketSummary>;
   LiveBetaPricing: ResolverTypeWrapper<LiveBetaPricing>;
@@ -11059,6 +11103,9 @@ export type ResolversParentTypes = ResolversObject<{
   IntegrationReadinessComponents: IntegrationReadinessComponents;
   IntensityDistribution: IntensityDistribution;
   JSON: Scalars['JSON']['output'];
+  LaneAlarmCleared: LaneAlarmCleared;
+  LaneAlarmEntry: LaneAlarmEntry;
+  LaneAlarmFeed: LaneAlarmFeed;
   LiveBasketHolding: LiveBasketHolding;
   LiveBasketSummary: LiveBasketSummary;
   LiveBetaPricing: LiveBetaPricing;
@@ -14278,6 +14325,31 @@ export interface JsonScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes
   name: 'JSON';
 }
 
+export type LaneAlarmClearedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LaneAlarmCleared'] = ResolversParentTypes['LaneAlarmCleared']> = ResolversObject<{
+  comment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lane?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type LaneAlarmEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LaneAlarmEntry'] = ResolversParentTypes['LaneAlarmEntry']> = ResolversObject<{
+  acknowledge_on_close?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  body?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  lane?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  since?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  summary?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type LaneAlarmFeedResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LaneAlarmFeed'] = ResolversParentTypes['LaneAlarmFeed']> = ResolversObject<{
+  alarms?: Resolver<Array<ResolversTypes['LaneAlarmEntry']>, ParentType, ContextType>;
+  cleared?: Resolver<Array<ResolversTypes['LaneAlarmCleared']>, ParentType, ContextType>;
+  generated_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type LiveBasketHoldingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['LiveBasketHolding'] = ResolversParentTypes['LiveBasketHolding']> = ResolversObject<{
   alpha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -15421,6 +15493,7 @@ export type SearchIndexListResolvers<ContextType = GqlContext, ParentType extend
 
 export type SelfHealthResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SelfHealth'] = ResolversParentTypes['SelfHealth']> = ResolversObject<{
   components?: Resolver<Array<ResolversTypes['SelfHealthComponentView']>, ParentType, ContextType>;
+  lane_alarms?: Resolver<Maybe<ResolversTypes['LaneAlarmFeed']>, ParentType, ContextType>;
   lanes?: Resolver<Array<ResolversTypes['SelfHealthLane']>, ParentType, ContextType>;
   measured_component_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -17837,6 +17910,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   IntegrationReadinessComponents?: IntegrationReadinessComponentsResolvers<ContextType>;
   IntensityDistribution?: IntensityDistributionResolvers<ContextType>;
   JSON?: GraphQLScalarType;
+  LaneAlarmCleared?: LaneAlarmClearedResolvers<ContextType>;
+  LaneAlarmEntry?: LaneAlarmEntryResolvers<ContextType>;
+  LaneAlarmFeed?: LaneAlarmFeedResolvers<ContextType>;
   LiveBasketHolding?: LiveBasketHoldingResolvers<ContextType>;
   LiveBasketSummary?: LiveBasketSummaryResolvers<ContextType>;
   LiveBetaPricing?: LiveBetaPricingResolvers<ContextType>;

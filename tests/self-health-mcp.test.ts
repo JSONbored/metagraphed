@@ -66,6 +66,7 @@ const SAMPLE_SELF_HEALTH = {
     },
   ],
   stale_lane_count: 1,
+  lane_alarms: null,
   observed_at: "2026-07-01T00:00:00.000Z",
 };
 

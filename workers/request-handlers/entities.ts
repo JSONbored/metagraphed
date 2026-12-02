@@ -427,6 +427,7 @@ import { answerAccountEntities } from "../../src/account-entities-answer.ts";
 import { loadLatestLaneHealth } from "../../src/lane-health.ts";
 import { withLaneHealth } from "../../src/self-health.ts";
 import {
+  loadLaneAlarmFeed,
   loadLaneMaxGap,
   LANE_ALARM_CADENCE_WINDOW_MS,
 } from "../../src/lane-alarm.ts";
@@ -2318,7 +2319,14 @@ export async function handleSelfHealth(
     laneHealthStore(env) as Parameters<typeof loadLaneMaxGap>[0],
     Date.now() - LANE_ALARM_CADENCE_WINDOW_MS,
   );
-  const withLanes = withLaneHealth(data, lanes, { cadences });
+  // The lane alarm's published findings (src/lane-alarm.ts): one bounded
+  // document the producer writes each tick, read whole rather than recomputed
+  // from lane_health here, so this route adds one keyed read and no scan. Null
+  // whenever it is absent, unreadable or too old to act on.
+  const withLanes = {
+    ...withLaneHealth(data, lanes, { cadences }),
+    lane_alarms: await loadLaneAlarmFeed(env, Date.now()),
+  };
   return envelopeResponse(
     request,
     {
