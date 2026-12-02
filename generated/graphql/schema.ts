@@ -3307,6 +3307,22 @@ type ChainSample {
 
   """BasketTradingEnabled."""
   basket_trading_enabled: Boolean
+
+  """
+  What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao.
+  """
+  network_registration_cost: String
+
+  """NetworkMinLockCost, the floor the registration lock decays to, in rao."""
+  network_min_lock_cost: String
+
+  """NetworkLastLockCost, the last registration's lock, in rao."""
+  network_last_lock_cost: String
+
+  """
+  NetworkLockReductionInterval, the blocks over which the last lock decays.
+  """
+  network_lock_reduction_interval: String
 }
 
 """

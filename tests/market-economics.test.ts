@@ -55,6 +55,7 @@ beforeEach(async () => {
     "0061_subnet_commitments.sql",
     "0074_market.sql",
     "0078_market_economics.sql",
+    "0081_market_registration_cost.sql",
   ])
     await db.exec(migration(file));
 });
@@ -208,6 +209,7 @@ describe("the market economics builders", () => {
         observed_at_ms: String(T),
         spec_version: "x",
         total_issuance: "11701121716981694",
+        network_registration_cost: "157023008329",
         basket_trading_enabled: false,
       },
       { block_number: "1", observed_at_ms: "nope" },
@@ -225,6 +227,10 @@ describe("the market economics builders", () => {
       root_basket_nav: null,
       bag_index: null,
       stake_index: null,
+      network_registration_cost: "157023008329",
+      network_min_lock_cost: null,
+      network_last_lock_cost: null,
+      network_lock_reduction_interval: null,
       basket_trading_enabled: false,
     });
   });
