@@ -1,10 +1,11 @@
 // POST /api/v1/internal/market-sync/{family}: the write path for a producer's
 // market samples at a past block (schemas-src/market-sync.ts): each subnet's
 // pool, the chain-wide sample and every validator's basket fund; and
-// GET /api/v1/internal/market-sync/pool-samples: the sampled range, so the
-// producer knows where to continue. The private poller walks an archive node
-// backward from the oldest sample; the gamma capture writes the head. The
-// route authenticates with the producer's state-snapshot token.
+// GET /api/v1/internal/market-sync/{pool-samples,basket-samples}: the sampled
+// range, so the producer knows where each of its walks continues. The
+// private poller walks an archive node backward from the oldest sample; the
+// gamma capture writes the head. The route authenticates with the producer's
+// state-snapshot token.
 import {
   MARKET_SYNC_FAMILIES,
   MarketSyncSchema,
@@ -60,9 +61,15 @@ export async function handleMarketSync(
   }
   if (!store) return fail(503, "market store is unavailable");
   if (request.method === "GET") {
-    if (family !== "pool-samples") return fail(405, "GET names pool-samples");
+    if (family === "chain-samples")
+      return fail(405, "GET names pool-samples or basket-samples");
     try {
-      return Response.json({ ok: true, ...(await store.sampledRange()) });
+      return Response.json({
+        ok: true,
+        ...(await store.sampledRange(
+          family === "basket-samples" ? "basket_samples" : "pool_samples",
+        )),
+      });
     } catch (error) {
       await deps.onError?.(error).catch(() => {});
       return fail(503, "the sampled range could not be read");

@@ -13,7 +13,10 @@ import { marketStoreDouble } from "./helpers/market-store-double.ts";
 const TOKEN = "producer-token";
 const HASH = "0x" + "ab".repeat(32);
 
+const asked: string[] = [];
+
 function store(overrides: Record<string, unknown> = {}) {
+  asked.length = 0;
   const written: unknown[][] = [];
   return {
     written,
@@ -30,10 +33,13 @@ function store(overrides: Record<string, unknown> = {}) {
         written.push(["basket", ...args]);
         return 1;
       },
-      sampledRange: async () => ({
-        oldest_block: 9_000_000,
-        newest_block: 9_627_000,
-      }),
+      sampledRange: async (of = "pool_samples") => {
+        asked.push(of);
+        return {
+          oldest_block: of === "basket_samples" ? 9_600_000 : 9_000_000,
+          newest_block: 9_627_000,
+        };
+      },
       ...overrides,
     }),
   };
@@ -226,6 +232,12 @@ describe("market sync", () => {
       oldest_block: 9_000_000,
       newest_block: 9_627_000,
     });
+    assert.deepEqual(await (await get("basket-samples")).json(), {
+      ok: true,
+      oldest_block: 9_600_000,
+      newest_block: 9_627_000,
+    });
+    assert.deepEqual(asked, ["pool_samples", "basket_samples"]);
     assert.equal((await get("chain-samples")).status, 405);
     const failing = {
       STATE_SNAPSHOT_SYNC_SECRET: TOKEN,

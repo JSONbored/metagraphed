@@ -1113,6 +1113,12 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       0,
     );
     assert.equal(await market.writeBasketSamples(9_626_000, T, []), 0);
+    // The producer's basket walk continues from the basket samples' own
+    // range, which the pool samples' does not stand for.
+    assert.deepEqual(await market.sampledRange("basket_samples"), {
+      oldest_block: 9_626_000,
+      newest_block: 9_626_000,
+    });
     assert.equal(
       await market.replaceBasketHoldings(9_626_000, [
         {
