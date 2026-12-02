@@ -55,6 +55,7 @@ import type {
   OAuthProviderOptions,
 } from "@cloudflare/workers-oauth-provider";
 import { API_KEY_LOOKUP_TOKEN_HEADER } from "./api-key-validation.ts";
+import { isAgentAccessToken } from "./agent-auth-token.ts";
 import {
   consumeKvText,
   oauthPendingKv,
@@ -65,6 +66,7 @@ import {
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const GITHUB_USER_API_URL = "https://api.github.com/user";
+const GITHUB_USER_EMAILS_API_URL = "https://api.github.com/user/emails";
 
 // Single source of truth for the OAuth-gated API route, shared by
 // buildOAuthProviderOptions' apiRoute and isAnonymousMcpRequest below so the
@@ -182,7 +184,17 @@ export function buildOAuthProviderOptions(
     // which still resolve to null and are refused exactly as before. Imported
     // lazily: this module sits on the entry's per-request path, and only an
     // unrecognised Bearer ever reaches here.
+    //
+    // An owner-approved Auth.md agent's access token (src/agent-auth.ts) is
+    // the other kind it is handed: it carries its own prefix, so it goes to its
+    // own resolver, which checks the registration's live approval, owner and
+    // revocation on every request.
     resolveExternalToken: async ({ token, env }) => {
+      if (isAgentAccessToken(token)) {
+        const { resolveAgentAuthExternalToken } =
+          await import("./agent-auth.ts");
+        return resolveAgentAuthExternalToken({ token, env });
+      }
       const { resolveClientCredentialsToken } =
         await import("./oauth-client-credentials.ts");
       return resolveClientCredentialsToken(token, env as Env);
@@ -298,7 +310,10 @@ export function isNonOAuthMcpRequest(request: Request): boolean {
   if (!matchesMcpApiRoute(new URL(request.url).pathname)) return false;
   const header = request.headers.get("Authorization");
   if (!header?.startsWith("Bearer ")) return true;
-  return header.slice("Bearer ".length).startsWith(MG_API_KEY_TAG);
+  const token = header.slice("Bearer ".length);
+  // An Auth.md agent's access token starts `mg_` too, but it is the provider's
+  // to resolve (its external-token resolver, above), not an API key.
+  return token.startsWith(MG_API_KEY_TAG) && !isAgentAccessToken(token);
 }
 
 /**
@@ -333,6 +348,186 @@ interface GithubOAuthDeps {
   getHelpers?: (env: Env) => Promise<OAuthHelpers>;
   // Injectable fetch, for the GitHub API calls + DATA_API hop (tests).
   fetch?: typeof fetch;
+}
+
+export interface GithubIdentityEnv {
+  GITHUB_OAUTH_CLIENT_ID?: string;
+  GITHUB_OAUTH_CLIENT_SECRET?: string;
+  DATA_API?: Pick<Fetcher, "fetch">;
+  API_KEY_LOOKUP_INTERNAL_TOKEN?: string;
+}
+
+/**
+ * The account behind a person's own OAuth bearer, where it grants `profile`.
+ * A registration id alone authorizes nothing: only the GitHub owner who
+ * approved an Auth.md registration may revoke it by id (src/agent-auth.ts).
+ * Never an API key or an agent's own token, which carry `mg_`.
+ */
+export async function resolveGithubOAuthOwner(
+  request: Request,
+  env: GithubIdentityEnv,
+  getHelpers?: () => Promise<Pick<OAuthHelpers, "unwrapToken">>,
+): Promise<{ accountId: string } | null> {
+  const authorization = request.headers.get("authorization") ?? "";
+  if (!authorization.startsWith("Bearer ")) return null;
+  const token = authorization.slice("Bearer ".length);
+  if (!token || token.startsWith(MG_API_KEY_TAG)) return null;
+  try {
+    const helpers = getHelpers
+      ? await getHelpers()
+      : await defaultGetOAuthHelpers(env as Env);
+    const decoded = await helpers.unwrapToken<unknown>(token);
+    if (!decoded || !decoded.scope.includes("profile")) return null;
+    const props = asJsonObject(decoded.grant.props);
+    if (
+      typeof props?.accountId !== "number" &&
+      typeof props?.accountId !== "string"
+    )
+      return null;
+    const accountId = Number(props.accountId);
+    if (
+      !Number.isSafeInteger(accountId) ||
+      accountId <= 0 ||
+      decoded.userId !== String(accountId)
+    )
+      return null;
+    return { accountId: String(accountId) };
+  } catch {
+    return null;
+  }
+}
+
+export interface GithubIdentity {
+  githubUserId: number;
+  githubLogin: string;
+  /** Lowercased; read only when asked for, since only /user/emails proves an
+   * address is the person's. */
+  verifiedEmails: string[];
+}
+
+/** Exchange GitHub's callback code for the person it authenticated. */
+export async function exchangeGithubIdentity(
+  request: Request,
+  env: GithubIdentityEnv,
+  code: string,
+  doFetch: typeof fetch = globalThis.fetch,
+  requireVerifiedEmail = false,
+): Promise<{ identity: GithubIdentity } | { error: Response }> {
+  const redirectUri = new URL("/oauth/callback/github", request.url).toString();
+  const tokenResponse = await doFetch(GITHUB_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify({
+      client_id: env.GITHUB_OAUTH_CLIENT_ID,
+      client_secret: env.GITHUB_OAUTH_CLIENT_SECRET,
+      code,
+      redirect_uri: redirectUri,
+    }),
+  });
+  if (!tokenResponse.ok) {
+    return {
+      error: new Response("github token exchange failed", { status: 502 }),
+    };
+  }
+  const tokenBody = asJsonObject(await tokenResponse.json()) ?? {};
+  const githubAccessToken = tokenBody.access_token;
+  if (typeof githubAccessToken !== "string" || !githubAccessToken) {
+    return {
+      error: new Response("github token exchange returned no access_token", {
+        status: 502,
+      }),
+    };
+  }
+  const headers = {
+    authorization: `Bearer ${githubAccessToken}`,
+    "user-agent": "metagraphed-oauth",
+    accept: "application/vnd.github+json",
+  };
+  const userResponse = await doFetch(GITHUB_USER_API_URL, { headers });
+  if (!userResponse.ok) {
+    return {
+      error: new Response("failed to fetch github user profile", {
+        status: 502,
+      }),
+    };
+  }
+  const githubUser = asJsonObject(await userResponse.json()) ?? {};
+  const githubUserId = githubUser.id;
+  const githubLogin = githubUser.login;
+  if (
+    typeof githubUserId !== "number" ||
+    typeof githubLogin !== "string" ||
+    !githubLogin
+  ) {
+    return {
+      error: new Response("github user profile missing id/login", {
+        status: 502,
+      }),
+    };
+  }
+  const verifiedEmails: string[] = [];
+  if (requireVerifiedEmail) {
+    const emailsResponse = await doFetch(GITHUB_USER_EMAILS_API_URL, {
+      headers,
+    });
+    if (!emailsResponse.ok) {
+      return {
+        error: new Response("failed to verify github email", { status: 502 }),
+      };
+    }
+    const emails: unknown = await emailsResponse.json();
+    if (!Array.isArray(emails)) {
+      return {
+        error: new Response("invalid github email response", { status: 502 }),
+      };
+    }
+    for (const value of emails) {
+      const entry = asJsonObject(value);
+      if (entry?.verified === true && typeof entry.email === "string")
+        verifiedEmails.push(entry.email.trim().toLowerCase());
+    }
+  }
+  return { identity: { githubUserId, githubLogin, verifiedEmails } };
+}
+
+/** Upsert the person's account through DATA_API's internal route; its id. */
+export async function upsertGithubIdentityAccount(
+  env: GithubIdentityEnv,
+  identity: Pick<GithubIdentity, "githubUserId" | "githubLogin">,
+): Promise<{ accountId: unknown } | { error: Response }> {
+  // #8820: the upsert route is gated with the internal-token pair. Without the
+  // secret the request would 401; surface that as the same "not provisioned"
+  // 503 the missing-binding case returns, so an unprovisioned deploy is
+  // diagnosable rather than a generic 502 below.
+  if (!env.DATA_API || !env.API_KEY_LOOKUP_INTERNAL_TOKEN) {
+    return {
+      error: new Response(
+        "account storage is not provisioned on this deployment",
+        { status: 503 },
+      ),
+    };
+  }
+  const upsertResponse = await env.DATA_API.fetch(
+    new Request("https://internal/api/v1/auth/github/upsert-account", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [API_KEY_LOOKUP_TOKEN_HEADER]: env.API_KEY_LOOKUP_INTERNAL_TOKEN,
+      },
+      body: JSON.stringify({
+        github_user_id: identity.githubUserId,
+        github_login: identity.githubLogin,
+      }),
+    }),
+  );
+  if (!upsertResponse.ok) {
+    return { error: new Response("account storage failed", { status: 502 }) };
+  }
+  const account = asJsonObject(await upsertResponse.json()) ?? {};
+  return { accountId: account.id };
 }
 
 /** GET /authorize -- parse the incoming OAuth request, stash it, hand off to GitHub. */
@@ -534,6 +729,14 @@ export async function handleGithubOAuthCallback(
   env: Env & OAuthPendingEnv,
   deps: GithubOAuthDeps = {},
 ): Promise<Response> {
+  // An Auth.md owner verification (src/agent-auth.ts) returns through the same
+  // registered callback, under its own state prefix.
+  if (
+    new URL(request.url).searchParams.get("state")?.startsWith("agent_auth_")
+  ) {
+    const { handleAgentAuthGithubCallback } = await import("./agent-auth.ts");
+    return handleAgentAuthGithubCallback(request, env, { fetch: deps.fetch });
+  }
   const pendingStore = oauthPendingKv(env);
   if (
     !pendingStore ||
@@ -569,99 +772,20 @@ export async function handleGithubOAuthCallback(
     });
   }
 
-  const doFetch = deps.fetch ?? globalThis.fetch;
-  const redirectUri = new URL("/oauth/callback/github", request.url).toString();
-  const tokenResponse = await doFetch(GITHUB_TOKEN_URL, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify({
-      client_id: env.GITHUB_OAUTH_CLIENT_ID,
-      client_secret: env.GITHUB_OAUTH_CLIENT_SECRET,
-      code,
-      redirect_uri: redirectUri,
-    }),
-  });
-  if (!tokenResponse.ok) {
-    return new Response("github token exchange failed", { status: 502 });
-  }
-  const tokenBody = asJsonObject(await tokenResponse.json()) ?? {};
-  const githubAccessToken = tokenBody?.access_token;
-  if (typeof githubAccessToken !== "string" || !githubAccessToken) {
-    return new Response("github token exchange returned no access_token", {
-      status: 502,
-    });
-  }
-
-  const userResponse = await doFetch(GITHUB_USER_API_URL, {
-    headers: {
-      authorization: `Bearer ${githubAccessToken}`,
-      "user-agent": "metagraphed-oauth",
-      accept: "application/vnd.github+json",
-    },
-  });
-  if (!userResponse.ok) {
-    return new Response("failed to fetch github user profile", {
-      status: 502,
-    });
-  }
-  const githubUser = asJsonObject(await userResponse.json()) ?? {};
-  const githubUserId = githubUser?.id;
-  const githubLogin = githubUser?.login;
-  if (
-    typeof githubUserId !== "number" ||
-    typeof githubLogin !== "string" ||
-    !githubLogin
-  ) {
-    return new Response("github user profile missing id/login", {
-      status: 502,
-    });
-  }
-
-  if (!env.DATA_API) {
-    return new Response(
-      "account storage is not provisioned on this deployment",
-      { status: 503 },
-    );
-  }
-  // #8820: the upsert route is now gated with the internal-token pair. Without
-  // the secret the request would 401; surface that as the same "not
-  // provisioned" 503 the missing-binding case above returns, so an
-  // unprovisioned deploy is diagnosable rather than a generic 502 below.
-  if (!env.API_KEY_LOOKUP_INTERNAL_TOKEN) {
-    return new Response(
-      "account storage is not provisioned on this deployment",
-      { status: 503 },
-    );
-  }
-  const upsertResponse = await env.DATA_API.fetch(
-    new Request("https://internal/api/v1/auth/github/upsert-account", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        [API_KEY_LOOKUP_TOKEN_HEADER]: env.API_KEY_LOOKUP_INTERNAL_TOKEN,
-      },
-      body: JSON.stringify({
-        github_user_id: githubUserId,
-        github_login: githubLogin,
-      }),
-    }),
-  );
-  if (!upsertResponse.ok) {
-    return new Response("account storage failed", { status: 502 });
-  }
-  const account = asJsonObject(await upsertResponse.json()) ?? {};
+  const resolved = await exchangeGithubIdentity(request, env, code, deps.fetch);
+  if ("error" in resolved) return resolved.error;
+  const { githubUserId, githubLogin } = resolved.identity;
+  const stored = await upsertGithubIdentityAccount(env, resolved.identity);
+  if ("error" in stored) return stored.error;
 
   const getHelpers = deps.getHelpers ?? defaultGetOAuthHelpers;
   const helpers = await getHelpers(env);
   const { redirectTo } = await helpers.completeAuthorization({
     request: authRequest,
-    userId: String(account.id),
+    userId: String(stored.accountId),
     scope: authRequest.scope,
     metadata: { githubLogin },
-    props: { githubUserId, githubLogin, accountId: account.id },
+    props: { githubUserId, githubLogin, accountId: stored.accountId },
     // The provider's default revokes every grant this account holds for this
     // client on each new sign-in. One client registration is often shared by
     // several token holders (sessions or installs of one app), so a sign-in in

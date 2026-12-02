@@ -740,6 +740,7 @@ import {
   isMcpEndpointPath,
 } from "../src/github-oauth.ts";
 import { handleWalletAuthorize } from "../src/wallet-oauth.ts";
+import { pruneAgentAuthState } from "../src/agent-auth-prune.ts";
 import {
   handleSavedQueryRequest,
   SAVED_QUERIES_PATH_PREFIX,
@@ -3399,6 +3400,12 @@ async function dispatchScheduled(
     // sibling lane's failure can silence is an alarm that reports "healthy"
     // for exactly the reason it should be shouting.
     const rpcUsageStaleness = await runRpcUsageStalenessWatchdog(env);
+    // Expired Auth.md registration state, independent of the rollup gate:
+    // admission caps bound it, and this keeps the caps rarely met.
+    const agentAuth = await pruneAgentAuthState(
+      env,
+      Math.floor(Date.now() / 1000),
+    );
     const uptimeRollup = await rollupDailyUptime(env, { ctx });
     const snapshotPromise = writeSubnetSnapshot(env, {
       ctx,
@@ -3412,6 +3419,7 @@ async function dispatchScheduled(
         uptime_rolled: uptimeRollup.rolled,
         snapshot,
         rpc_usage_staleness: rpcUsageStaleness,
+        agent_auth: agentAuth,
       };
     }
     const [pruned] = await Promise.all([
@@ -3428,7 +3436,11 @@ async function dispatchScheduled(
       }).catch(() => ({ pruned: false })),
       snapshotPromise,
     ]);
-    return { ...pruned, rpc_usage_staleness: rpcUsageStaleness };
+    return {
+      ...pruned,
+      rpc_usage_staleness: rpcUsageStaleness,
+      agent_auth: agentAuth,
+    };
   }
   if (cron === EMBEDDING_SYNC_CRON) {
     return runEmbeddingSync(env, { readArtifact });

@@ -869,6 +869,29 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The Gamma events' app table, never written, dropped once the chain
   // core held the events it was meant to decode (ADR 0029 phase 4).
   "0094_gamma_events_dropped.sql": { tables: [], anchors: [] },
+  // Owner-approved Auth.md registration: an agent's registration, the owner's
+  // browser approval and the access tokens it leads to, written by the
+  // registration flow and read back by the OAuth provider's token resolver.
+  "0097_agent_auth.sql": {
+    tables: [
+      "app.agent_auth_ceremonies",
+      "app.agent_auth_registrations",
+      "app.agent_auth_tokens",
+    ],
+    anchors: [
+      {
+        file: "src/agent-auth-store-pg.ts",
+        symbol: '"app.agent_auth_registrations"',
+      },
+      {
+        file: "src/agent-auth-store-pg.ts",
+        symbol: '"app.agent_auth_ceremonies"',
+      },
+      { file: "src/agent-auth-store-pg.ts", symbol: '"app.agent_auth_tokens"' },
+      { file: "src/agent-auth.ts", symbol: "ctx.store.createRegistration" },
+      { file: "src/agent-auth.ts", symbol: "ctx.store.resolveToken" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -22,14 +22,18 @@ async function loadOAuth(handler: ApiFetchHandler<Env, ExecutionContext>) {
     { OAuthProvider },
     { buildOAuthProviderOptions, isNonOAuthMcpRequest },
     { withClientCredentialsGrant },
+    { withAgentAuth },
   ] = await Promise.all([
     import("@cloudflare/workers-oauth-provider"),
     import("../src/github-oauth.ts"),
     import("../src/oauth-client-credentials.ts"),
+    import("../src/agent-auth-entry.ts"),
   ]);
   return {
-    provider: withClientCredentialsGrant(
-      new OAuthProvider(buildOAuthProviderOptions(handler)),
+    provider: withAgentAuth(
+      withClientCredentialsGrant(
+        new OAuthProvider(buildOAuthProviderOptions(handler)),
+      ),
     ),
     isNonOAuthMcpRequest,
   };
