@@ -2074,6 +2074,22 @@ describe("runLaneAlarm", () => {
           `${name}: the alarming lane is still recorded`,
         );
       }
+      // A capture path that rejects throws nothing out of the tick: the
+      // refusal and every lane are best-effort, and the verdict still lands.
+      const failing = await runLaneAlarm(
+        {
+          LANE_ALARM_GITHUB_TOKEN_FILE: join(dir, "missing"),
+          ...db.env,
+        },
+        {
+          now: () => NOW,
+          recordException: async () => {
+            throw new Error("capture down");
+          },
+        },
+      );
+      assert.equal(failing.ok, true);
+      assert.equal(failing.reason, "token_file_unreadable");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

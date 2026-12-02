@@ -837,12 +837,10 @@ export function sweepSource(
   return moved ?? { from: table, column: expectation.column };
 }
 
-/** The relations `actualStampSql` reads for one table. */
+/** The relations `actualStampSql` reads for one redirected table. */
 export function actualStampRelations(table: string, native = false): string[] {
   if (native && Object.hasOwn(NATIVE_DOCUMENT_FAMILIES, table))
     return [`${table}_documents`, `${table}_members`];
-  if (native && Object.hasOwn(NATIVE_STAMP_SOURCES, table))
-    return [NATIVE_STAMP_SOURCES[table]!.from];
   return [table];
 }
 
@@ -910,8 +908,6 @@ export function actualStampSql(
       `EXISTS (SELECT 1 FROM ${table}_members m WHERE ${match})`
     );
   }
-  const moved = native ? NATIVE_STAMP_SOURCES[table] : undefined;
-  if (moved) return `SELECT MAX(${moved.column}) FROM ${moved.from}`;
   return `SELECT MAX(${expectation.column}) FROM ${table}`;
 }
 
@@ -1254,8 +1250,8 @@ export async function runTableFreshnessWatchdog(
   const sourceOf = (table: string) => sweepSource(table, spec[table]!, native);
   const inMarket = (table: string) =>
     marketOwned?.includes(sourceOf(table).from) ?? false;
-  const owned = (table: string) =>
-    nativeOwned?.includes(sourceOf(table).from) ?? false;
+  const ownedSet = new Set(nativeOwned ?? []);
+  const owned = (table: string) => ownedSet.has(sourceOf(table).from);
   const partitions =
     nativeOwned === null
       ? [tables]

@@ -1360,7 +1360,7 @@ describe("a native store's own relations", () => {
     return { db, store, env };
   }
 
-  test("each moved entry's own stamp is read from the relation that holds it", async () => {
+  test("each document family's own stamp is its greatest non-empty document's", async () => {
     const { db, store } = await nativeStore();
     try {
       for (const table of [
@@ -1377,10 +1377,6 @@ describe("a native store's own relations", () => {
           `${table}: the pruned or dated document's newer stamp is not the family's`,
         );
       }
-      const [key] = await store.query(
-        `SELECT (${actualStampSql("api_keys", spec.api_keys!, true)}) AS mx`,
-      );
-      assert.equal(Number(key!.mx), NOW - 2 * HOUR);
       // Off a native store, every entry still reads its own name.
       assert.equal(
         actualStampSql("neurons", spec.neurons!),
