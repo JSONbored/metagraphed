@@ -1,5 +1,5 @@
 // The reads of the relations derived from the chain core (ADR 0029 phase 5,
-// migration 0076): an account's relation events and the admin actions, each
+// migration 0094): an account's relation events and the admin actions, each
 // newest first and keyset-paginated on (block, index). Handed the `state`
 // source, whose search_path is the schema, so the views are named
 // unqualified; they join the chain core's blocks, event kinds and accounts as

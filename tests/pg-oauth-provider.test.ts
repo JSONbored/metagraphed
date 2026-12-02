@@ -287,7 +287,7 @@ test("the real generated provider registers a client through the scoped native K
       .token_endpoint_auth_method,
     "none",
   );
-  assert.match(h.statements[2], /INSERT INTO auth.kv_entries/);
+  assert.match(h.statements[2], /INSERT INTO app.oauth_provider_clients/);
 });
 
 test("GitHub authorization uses an explicitly supplied provider helper", async () => {

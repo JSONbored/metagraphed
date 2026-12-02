@@ -9,7 +9,6 @@ import {
 } from "../src/pg-store-runtime.ts";
 import { createPgRateLimits } from "../src/pg-rate-limits.ts";
 import { createPgDailyQuota } from "../src/pg-daily-quota.ts";
-import { sqliteNumberDecimal } from "../src/sqlite-number.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import dataWorker, { ACCOUNT_STATE_TABLES } from "../workers/data-api.ts";
 import { handleRequest, DATA_TIERED_RATE_LIMIT } from "../workers/api.ts";
@@ -45,10 +44,6 @@ const source = new Miniflare({
 let sourceDb: D1Database;
 const originalNow = Date.now;
 const day = new Date(stamp).toISOString().slice(0, 10);
-const realStorageText = (value: number) => {
-  const decimal = sqliteNumberDecimal(value);
-  return decimal.includes(".") ? decimal : `${decimal}.0`;
-};
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 const internalToken = "fixture-internal";
 const quotaRoute = (env: object, body: object) =>
@@ -211,6 +206,9 @@ describe(
         "ALTER TABLE app.api_quota_daily ALTER COLUMN account_id TYPE bigint, ALTER COLUMN units_spent TYPE bigint",
       );
       await control.query(migration("0028_auth_rate_limits.sql"));
+      // The quota's typed table (0083), over the keys table it repoints.
+      await control.query(migration("0066_account_api_keys.sql"));
+      await control.query(migration("0083_users_and_usage.sql"));
       const connection = new URL(connectionString);
       connection.searchParams.set(
         "options",
@@ -234,7 +232,18 @@ describe(
     beforeEach(async () => {
       Date.now = () => stamp;
       await control.query(
-        "TRUNCATE auth.kv_entries,auth.rate_limit_buckets,auth.rate_limit_policies,app.api_quota_daily",
+        "TRUNCATE auth.kv_entries,auth.rate_limit_buckets,auth.rate_limit_policies,app.users," +
+          "app.rpc_accounts,app.github_accounts,app.api_quota_daily CASCADE",
+      );
+      // A quota row references its user: one of each kind for every id the
+      // cases spend against.
+      await control.query(
+        "INSERT INTO app.users(kind, id, ss58, created_at) " +
+          "SELECT 'rpc', g, 'fixture-' || g, now() FROM generate_series(1, 50) g",
+      );
+      await control.query(
+        "INSERT INTO app.users(kind, id, github_user_id, github_login, created_at) " +
+          "SELECT 'github', g, g, 'fixture-' || g, now() FROM generate_series(1, 50) g",
       );
       await sourceDb.exec("DELETE FROM api_quota_daily");
       errors.length = 0;
@@ -514,60 +523,39 @@ describe(
       }
     });
 
-    it("preserves fractional quotas, wide keys, kind separation and UTC day isolation", async () => {
+    it("spends whole units, keeps kinds apart, isolates UTC days and debits only a user", async () => {
       const quota = createPgDailyQuota(runtime);
-      assert.equal(
+      assert.equal((await quota.spend({ ...quotaInput, cost: 6 })).used, 6);
+      const refused = await quota.spend({ ...quotaInput, cost: 5 });
+      assert.equal(refused.allowed, false);
+      assert.equal(refused.used, 6);
+      assert.deepEqual(
         (
-          await quota.spend({
-            ...quotaInput,
-            accountId: 1e30,
-            cost: 0.1,
-            limit: 0.3,
-          })
-        ).used,
-        0.1,
+          await control.query(
+            "SELECT user_kind, user_id::text AS id, day::text, units_spent::text AS used FROM app.quota_daily",
+          )
+        ).rows,
+        [{ user_kind: "rpc", id: "1", day, used: "6" }],
       );
+      assert.equal(await quota.spent("rpc", 1, day), 6);
       assert.equal(
-        (
-          await quota.spend({
-            ...quotaInput,
-            accountId: 1e30,
-            cost: 0.2,
-            limit: 0.3,
-          })
-        ).allowed,
-        false,
-      );
-      const row = (
-        await control.query(
-          "SELECT account_id::text AS id,units_spent::text AS used FROM app.api_quota_daily",
-        )
-      ).rows[0];
-      assert.equal(row.id, sqliteNumberDecimal(1e30));
-      assert.equal(row.used, sqliteNumberDecimal(0.1));
-      assert.equal(
-        (
-          await quota.spend({
-            ...quotaInput,
-            accountId: 1e30,
-            accountKind: "github",
-            cost: 0.2,
-            limit: 0.3,
-          })
-        ).allowed,
+        (await quota.spend({ ...quotaInput, accountKind: "github", cost: 5 }))
+          .allowed,
         true,
       );
       assert.equal(
         (
           await quota.spend({
             ...quotaInput,
-            accountId: 1e30,
-            cost: 0.2,
-            limit: 0.3,
+            cost: 5,
             nowMs: stamp + 86400000,
           })
         ).allowed,
         true,
+      );
+      await assert.rejects(
+        quota.spend({ ...quotaInput, accountId: 999 }),
+        /foreign key/,
       );
     });
 
@@ -581,76 +569,54 @@ describe(
       assert.equal(
         (
           await control.query(
-            "SELECT units_spent::text AS used FROM app.api_quota_daily",
+            "SELECT units_spent::text AS used FROM app.quota_daily",
           )
         ).rows[0].used,
         "6",
       );
       await control.query(
-        "CREATE FUNCTION app.reject_quota() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture quota failure'; END $$; CREATE TRIGGER reject_quota BEFORE UPDATE ON app.api_quota_daily FOR EACH ROW EXECUTE FUNCTION app.reject_quota()",
+        "CREATE FUNCTION app.reject_quota() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture quota failure'; END $$; CREATE TRIGGER reject_quota BEFORE UPDATE ON app.quota_daily FOR EACH ROW EXECUTE FUNCTION app.reject_quota()",
       );
       try {
         await assert.rejects(quota.spend(quotaInput), /fixture quota failure/);
       } finally {
         await control.query(
-          "DROP TRIGGER reject_quota ON app.api_quota_daily; DROP FUNCTION app.reject_quota()",
+          "DROP TRIGGER reject_quota ON app.quota_daily; DROP FUNCTION app.reject_quota()",
         );
       }
       assert.equal(
         (
           await control.query(
-            "SELECT units_spent::text AS used FROM app.api_quota_daily",
+            "SELECT units_spent::text AS used FROM app.quota_daily",
           )
         ).rows[0].used,
         "6",
       );
     });
 
-    it("matches the actual D1 quota HTTP handler for fractional and wide-number arithmetic", async () => {
+    it("the quota route answers the D1 bytes for every whole-unit spend, and refuses a fraction on the typed counter", async () => {
       const sourceEnv = {
         D1_STATE: sourceDb,
         D1_STATE_TABLES: ACCOUNT_STATE_TABLES.join(","),
       };
       const nativeEnv = { DAILY_QUOTA_STORE: createPgDailyQuota(runtime) };
-      const cases: {
-        initial: string | null;
-        cost: number;
-        limit: number;
-        real?: boolean;
-      }[] = [
-        { initial: null, cost: 0.1, limit: 0.3 },
-        { initial: "0.1", cost: 0.2, limit: 0.3 },
-        { initial: "9007199254740992", cost: 1, limit: 9007199254740992 },
-        { initial: "9007199254740993", cost: 1, limit: 9007199254740994 },
-        { initial: "9223372036854775807", cost: 1, limit: 1e20 },
-        { initial: "-9223372036854775808", cost: 1, limit: 10 },
-        { initial: "-9223372036854775808", real: true, cost: 1, limit: 10 },
-        { initial: null, cost: Number.MAX_VALUE, limit: Number.MAX_VALUE },
+      const cases: { initial: number | null; cost: number; limit: number }[] = [
+        { initial: null, cost: 1, limit: 3 },
+        { initial: 2, cost: 1, limit: 3 },
+        { initial: 3, cost: 1, limit: 3 },
+        { initial: null, cost: 4, limit: 3 },
+        { initial: 9007199254740990, cost: 1, limit: 9007199254740991 },
       ];
       for (const [index, entry] of cases.entries()) {
-        const accountId = index === 0 ? 1e30 : index + 1;
+        const accountId = index + 1;
         if (entry.initial !== null) {
           await sourceDb
             .prepare("INSERT INTO api_quota_daily VALUES ('rpc',?,?,?,0)")
-            .bind(
-              accountId,
-              day,
-              entry.real ? Number(entry.initial) : entry.initial,
-            )
+            .bind(accountId, day, entry.initial)
             .run();
-          const sourceValue = await sourceDb
-            .prepare(
-              "SELECT typeof(units_spent) AS kind,quote(units_spent) AS quoted,units_spent AS used FROM api_quota_daily WHERE account_id=?",
-            )
-            .bind(accountId)
-            .first<{ kind: string; quoted: string; used: number }>();
-          const exact =
-            sourceValue!.kind === "integer"
-              ? sourceValue!.quoted
-              : realStorageText(sourceValue!.used);
           await control.query(
-            "INSERT INTO app.api_quota_daily(account_kind,account_id,day,units_spent,updated_at) VALUES ('rpc',$1::numeric,$2,$3::numeric,0)",
-            [sqliteNumberDecimal(accountId), day, exact],
+            "INSERT INTO app.quota_daily(user_kind,user_id,day,units_spent,updated_at) VALUES ('rpc',$1,$2::date,$3,now())",
+            [accountId, day, entry.initial],
           );
         }
         const body = {
@@ -669,22 +635,29 @@ describe(
         );
         const sourceValue = await sourceDb
           .prepare(
-            "SELECT typeof(units_spent) AS kind,quote(units_spent) AS quoted,units_spent AS used FROM api_quota_daily WHERE account_id=?",
+            "SELECT quote(units_spent) AS quoted FROM api_quota_daily WHERE account_id=?",
           )
           .bind(accountId)
-          .first<{ kind: string; quoted: string; used: number }>();
-        const exact =
-          sourceValue!.kind === "integer"
-            ? sourceValue!.quoted
-            : realStorageText(sourceValue!.used);
+          .first<{ quoted: string }>();
         const actualValue = (
           await control.query(
-            "SELECT units_spent::text AS used FROM app.api_quota_daily WHERE account_id=$1::numeric",
-            [sqliteNumberDecimal(accountId)],
+            "SELECT units_spent::text AS used FROM app.quota_daily WHERE user_kind='rpc' AND user_id=$1",
+            [accountId],
           )
-        ).rows[0].used;
-        assert.equal(actualValue, exact, `case ${index} stored value`);
+        ).rows[0]?.used;
+        assert.equal(
+          actualValue ?? null,
+          sourceValue?.quoted ?? null,
+          `case ${index} stored value`,
+        );
       }
+      const fractional = await quotaRoute(nativeEnv, {
+        account_id: 1,
+        account_kind: "rpc",
+        cost: 0.5,
+        limit: 3,
+      });
+      assert.equal(fractional.status, 400);
     });
 
     it("normal REST and MCP gates use native counters before data or body processing", async () => {
@@ -758,7 +731,7 @@ describe(
       assert.equal(
         (
           await control.query(
-            "SELECT units_spent::text AS used FROM app.api_quota_daily",
+            "SELECT units_spent::text AS used FROM app.quota_daily",
           )
         ).rows[0].used,
         String(ceiling),

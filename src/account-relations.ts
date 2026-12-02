@@ -4,7 +4,7 @@
 // seam in relations-store.ts) and hand the rows in.
 //
 // A RELATION IS THE CHAIN'S EVENT. Each row is one event the chain core holds
-// (migration 0076 derives it as the event lands), served with the keys it
+// (migration 0094 derives it as the event lands), served with the keys it
 // names, its arguments decoded as the chain-event routes decode them, and
 // what its extrinsic adds: the identity a ChainIdentitySet set, and the
 // signatories and threshold of a multisig, kept only where their Blake2 hash

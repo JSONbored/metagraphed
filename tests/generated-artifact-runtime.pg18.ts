@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client } from "pg";
 import { createPgGeneratedArtifactStore } from "../src/generated-artifact-pg.ts";
@@ -14,6 +13,7 @@ import {
 } from "../src/pg-store-runtime.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { readGeneratedStoreJson } from "../scripts/r2-rest.ts";
+import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 const url = pg18FixtureUrl().toString();
 const control = new Client({
@@ -23,8 +23,7 @@ const control = new Client({
 });
 let runtime: PgStoreRuntime;
 let store: GeneratedArtifactStore;
-let ownsSchema = false;
-let ownsTable = false;
+let cleanup: (() => Promise<void>) | undefined;
 
 describe(
   "generated artifacts on PostgreSQL 18.6",
@@ -37,22 +36,9 @@ describe(
           .server_version_num,
         "180006",
       );
-      ownsSchema =
-        (
-          await control.query(
-            "SELECT oid FROM pg_namespace WHERE nspname='app'",
-          )
-        ).rowCount === 0;
-      await control.query(
-        readFileSync(
-          new URL(
-            "../migrations/postgres/0006_generated_artifacts.sql",
-            import.meta.url,
-          ),
-          "utf8",
-        ),
-      );
-      ownsTable = true;
+      cleanup = await applyOpsSchema({
+        query: (text, values) => control.query(text, values),
+      });
       runtime = createPgStoreRuntime({
         connectionString: url,
         maxConnections: 2,
@@ -68,14 +54,14 @@ describe(
       })!;
     });
     beforeEach(async () => {
-      await control.query("TRUNCATE app.generated_artifacts");
+      await control.query(
+        "TRUNCATE app.generated_artifacts, ops.generated_artifacts",
+      );
     });
     after(async () => {
       try {
         await runtime?.close();
-        if (ownsTable)
-          await control.query("DROP TABLE IF EXISTS app.generated_artifacts");
-        if (ownsSchema) await control.query("DROP SCHEMA app");
+        await cleanup?.();
       } finally {
         await control.end();
       }
@@ -89,7 +75,7 @@ describe(
       assert.equal(
         (
           await control.query(
-            "SELECT payload FROM app.generated_artifacts WHERE key='key'",
+            "SELECT payload::text AS payload FROM ops.generated_artifacts WHERE key='key'",
           )
         ).rows[0].payload,
         payload,
@@ -114,7 +100,7 @@ describe(
       assert.equal(
         (
           await control.query(
-            "SELECT count(*)::integer AS n FROM app.generated_artifacts",
+            "SELECT count(*)::integer AS n FROM ops.generated_artifacts",
           )
         ).rows[0].n,
         1,

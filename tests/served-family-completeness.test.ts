@@ -61,14 +61,26 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   },
   "0041_native_export_revisions_activate.sql": { tables: [], anchors: [] },
   "0042_rpc_usage_archive.sql": {
-    // Closed-day archive rollups behind /api/v1/rpc/usage's cold windows.
+    // Archive receipts for the public pool's days. Retired from the serving
+    // path by 0082 (nothing exports a day); declared, and granted, until the
+    // change that drops the old RPC usage tables.
     tables: ["app.rpc_usage_archive_days"],
-    anchors: [{ file: "src/pg-rpc-usage-reader.ts", symbol: "rpc_usage" }],
+    anchors: [
+      {
+        file: "src/native-source-manifest.ts",
+        symbol: '"rpc_usage_archive_days"',
+      },
+    ],
   },
   "0043_rpc_usage_archive_prune.sql": {
-    // Prune bookkeeping for the archive -- internal, owned by the store.
+    // The archive-gated prune's cursor, retired with 0042's receipts.
     tables: ["app.rpc_usage_prune_state"],
-    anchors: [{ file: "src/pg-rpc-usage.ts", symbol: "prune" }],
+    anchors: [
+      {
+        file: "src/native-source-manifest.ts",
+        symbol: '"rpc_usage_prune_state"',
+      },
+    ],
   },
   "0044_mechanisms.sql": {
     tables: ["app.subnet_mechanisms"],
@@ -313,6 +325,44 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/api-key-validation.ts", symbol: "keys.authenticate" },
     ],
   },
+  // Users, their usage, quotas and blocks on typed tables (ADR 0029 phase 6):
+  // sign-in, the tier lookups, the gate's usage, quota and block, the
+  // dashboard and the usage rollup read and write them through the account
+  // store.
+  "0083_users_and_usage.sql": {
+    tables: [
+      "app.users",
+      "app.user_blocks",
+      "app.usage_daily",
+      "app.quota_daily",
+      "app.route_usage_daily",
+      "app.route_usage_receipts",
+    ],
+    anchors: [
+      { file: "src/account-users-pg.ts", symbol: "INSERT INTO app.users" },
+      {
+        file: "src/account-block-pg.ts",
+        symbol: "INSERT INTO app.user_blocks",
+      },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.usage_daily",
+      },
+      { file: "src/pg-daily-quota.ts", symbol: "INSERT INTO app.quota_daily" },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.route_usage_daily",
+      },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.route_usage_receipts",
+      },
+      {
+        file: "workers/data-api.ts",
+        symbol: "target.store.users.signInWallet",
+      },
+    ],
+  },
   // An account's event spans and each hotkey's day rollup beside the
   // columnstore, kept by 0068's trigger, and the record of the writer's fill
   // of the rows held before it: the account feeds and the history route read
@@ -338,6 +388,62 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Change-feed webhooks and the OAuth provider's state on typed tables (ADR
+  // 0029 phase 6): the webhook routes, MCP tool, consumer and cron go through
+  // the webhook store, and the OAuth provider through its typed KV.
+  "0084_webhook_and_oauth_provider_tables.sql": {
+    tables: [
+      "app.webhook_subscriptions",
+      "app.webhook_deliveries",
+      "app.oauth_provider_clients",
+      "app.oauth_provider_grants",
+      "app.oauth_provider_tokens",
+    ],
+    anchors: [
+      {
+        file: "src/webhook-store-pg.ts",
+        symbol: "INSERT INTO app.webhook_subscriptions",
+      },
+      {
+        file: "src/webhook-store-pg.ts",
+        symbol: "INSERT INTO app.webhook_deliveries",
+      },
+      {
+        file: "schemas-src/routes/webhooks.ts",
+        symbol: "WebhookSubscriptionArtifactSchema",
+      },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_clients" },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_grants" },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_tokens" },
+    ],
+  },
+  // The runtime's own operational state in ops (ADR 0029 phase 7): lane
+  // verdicts behind self-health and the lane alarm, generated artifacts, the
+  // state export's revision ledger and the retention windows the prune lane
+  // reads and records.
+  "0086_ops_schema.sql": {
+    tables: [
+      "ops.lanes",
+      "ops.lane_verdicts",
+      "ops.generated_artifacts",
+      "ops.export_revisions",
+      "ops.export_day_revisions",
+      "ops.retention_windows",
+      "ops.retention_state",
+    ],
+    anchors: [
+      {
+        file: "src/lane-health-pg.ts",
+        symbol: "INSERT INTO ops.lane_verdicts",
+      },
+      {
+        file: "src/pg-generated-artifacts.ts",
+        symbol: "FROM ops.generated_artifacts",
+      },
+      { file: "src/pg-state-export.ts", symbol: "FROM ops.export_revisions" },
+      { file: "src/pg-retention.ts", symbol: "FROM ops.retention_windows" },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.
@@ -349,6 +455,34 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         symbol: "parent_hash, extrinsic_count",
       },
       { file: "src/chain-core-headers.ts", symbol: "answerHeadersRepair" },
+    ],
+  },
+  // Alert triggers, their delivery log, push subscriptions and RPC usage on
+  // typed tables (ADR 0029 phase 6): the alert, watch and push routes run
+  // every statement through src/alert-state-pg.ts, and /api/v1/rpc/usage
+  // reads the requests its proxies record.
+  "0082_alerts_push_rpc_usage.sql": {
+    tables: [
+      "app.alert_triggers",
+      "app.alert_deliveries",
+      "app.push_subscriptions",
+      "app.rpc_requests",
+    ],
+    anchors: [
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "INSERT INTO app.alert_triggers",
+      },
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "FROM app.alert_deliveries",
+      },
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "INSERT INTO app.push_subscriptions",
+      },
+      { file: "src/pg-rpc-usage.ts", symbol: "INSERT INTO app.rpc_requests" },
+      { file: "src/pg-rpc-usage-reader.ts", symbol: "FROM app.rpc_requests" },
     ],
   },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
@@ -378,6 +512,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         symbol: "/api/v1/search/semantic",
       },
     ],
+  },
+  // Data only: marks the embedding sync's schedule pending once, so an empty
+  // semantic index fills at the next cron tick. No table of its own.
+  "0076_search_first_fill.sql": {
+    tables: [],
+    anchors: [{ file: "workers/config.ts", symbol: "EMBEDDING_SYNC_CRON" }],
   },
   // Subnets, the metagraph, stake and balances as decoded state over time
   // (ADR 0029 phases 2 and 3): the producer's state lanes write them through
@@ -412,6 +552,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0072_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
+  // ALTER-only: state.hyperparams' names become unique per scope, so a
+  // hyperparameter and a storage item spelled alike are two parameters.
+  "0089_state_param_scopes.sql": { tables: [], anchors: [] },
   // The rest of SubtensorModule's storage as decoded state (ADR 0029 phases
   // 2 and 3): the producer's state lanes write it through the state-sync
   // route; the locks, alpha-dividends, mechanisms and emission-changes
@@ -485,7 +628,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // the relation state kept as validity ranges: read by the account
   // relations and admin actions routes, and written through the relation
   // ranges store.
-  "0076_state_relations.sql": {
+  "0094_state_relations.sql": {
     tables: [
       "state.relation_event_kinds",
       "state.relation_events",
@@ -515,6 +658,139 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-relations.ts", symbol: "FROM admin_action_rows" },
       { file: "src/pg-relation-ranges.ts", symbol: "writeValidityRanges" },
       { file: "src/pg-relation-ranges.ts", symbol: "FROM storage_entries" },
+    ],
+  },
+  // Every storage item no other family holds, and System.Account's nonce,
+  // reference counts and flags (ADR 0029 phases 2 and 3): the producer's
+  // storage pass writes them through the state-sync route.
+  "0077_state_storage_values.sql": {
+    tables: [
+      "state.storage_items",
+      "state.storage_values",
+      "state.account_info",
+    ],
+    anchors: [
+      { file: "src/db/state-sync-storage.ts", symbol: "writeStorageValues" },
+      { file: "src/db/state-sync-storage.ts", symbol: "writeAccountInfo" },
+      { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+    ],
+  },
+  // The rest of each subnet's economics, chain-wide economics, v497's beta
+  // baskets and mechanism weight delegates (ADR 0029 phase 4): the gamma
+  // capture fills them, the producer's archive walk posts past samples, and
+  // the basket routes read the baskets.
+  "0078_market_economics.sql": {
+    tables: [
+      "market.chain_samples",
+      "market.basket_samples",
+      "state.basket_holdings",
+      "market.basket_holdings_latest",
+      "state.mech_weight_delegates",
+    ],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: "FROM basket_samples" },
+      { file: "src/pg-market.ts", symbol: "FROM basket_holdings_latest" },
+      { file: "src/pg-market.ts", symbol: "FROM chain_samples" },
+      { file: "src/pg-gamma-state.ts", symbol: "basket_holdings" },
+      { file: "src/pg-gamma-state.ts", symbol: "mech_weight_delegates" },
+      { file: "schemas-src/market-sync.ts", symbol: "ChainSampleSyncSchema" },
+      { file: "schemas-src/market-sync.ts", symbol: "BasketSamplesSyncSchema" },
+      {
+        file: "schemas-src/routes/validator-baskets.ts",
+        symbol: "ValidatorBasketsArtifactSchema",
+      },
+    ],
+  },
+  // The TAO/USD index's readers move to market.tao_usd (ADR 0029 phase 4):
+  // the app table's readings copied in, and a view in the row shape the
+  // series, current-price and USD-day readers query, routed to the market
+  // store by name.
+  "0079_tao_usd_typed_reads.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-subnet-enrichment.ts",
+        symbol: "FROM market.tao_usd_index",
+      },
+      { file: "src/read-store.ts", symbol: "NATIVE_MARKET_READ_STORE" },
+      { file: "src/native-source-manifest.ts", symbol: "market_views" },
+      { file: "src/tao-usd-series.ts", symbol: "TAO_USD_TABLE" },
+    ],
+  },
+  // The pool and price half of app.subnet_snapshots as a typed daily series
+  // (ADR 0029 phase 4): copied from the app table, then kept by the pool
+  // sample write's rollup.
+  "0080_market_pool_days.sql": {
+    tables: ["market.pool_days"],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: "INSERT INTO pool_days" },
+      { file: "src/native-source-manifest.ts", symbol: '"pool_days"' },
+    ],
+  },
+  // What registering a subnet costs, on the chain-wide economics sample (ADR
+  // 0029 phase 4): columns of market.chain_samples, served by
+  // /api/v1/chain/economics.
+  // The flow, emission-gate, basket-trading and lease parameters, on the
+  // chain-wide economics sample: columns of market.chain_samples, served by
+  // /api/v1/chain/economics.
+  "0088_market_chain_params.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/market-capture.ts", symbol: "TaoFlowCutoff" },
+      { file: "src/pg-market.ts", symbol: "basket_trade_price_reference_mode" },
+      {
+        file: "schemas-src/routes/market-economics.ts",
+        symbol: "basket_trade_price_reference_mode",
+      },
+    ],
+  },
+  "0081_market_registration_cost.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/market-capture.ts", symbol: "NetworkMinLockCost" },
+      { file: "src/pg-market.ts", symbol: "network_registration_cost" },
+      {
+        file: "schemas-src/routes/market-economics.ts",
+        symbol: "network_registration_cost",
+      },
+    ],
+  },
+  // The rest of app.subnet_snapshots as typed daily tables (ADR 0029 phases
+  // 2-4): the chain-derived half in state, the registry's half in app until
+  // phase 7, both copied and then written by the snapshot sync.
+  "0085_subnet_days.sql": {
+    tables: ["state.subnet_days", "app.subnet_registry_days"],
+    anchors: [
+      {
+        file: "src/observations-neon.ts",
+        symbol: "INSERT INTO state.subnet_days",
+      },
+      {
+        file: "src/observations-neon.ts",
+        symbol: "INSERT INTO app.subnet_registry_days",
+      },
+    ],
+  },
+  // app.subnet_snapshots becomes the view of its typed tables (ADR 0029
+  // phases 2-4) under the same name, an app_views relation read through the
+  // app store; the state export follows it to the typed tables' triggers.
+  "0087_subnet_snapshots_view.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/native-source-manifest.ts", symbol: "app_views" },
+      { file: "src/native-state-bindings.ts", symbol: "appViews.relations" },
+      { file: "src/pg-state-export.ts", symbol: "SNAPSHOT_DAY_TABLES" },
+    ],
+  },
+  // app.tao_usd_index becomes the view of market.tao_usd (ADR 0029 phase 4)
+  // under the same name, an app_views relation read through the app store;
+  // the state export follows it to the typed series' trigger.
+  "0090_tao_usd_index_view.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/native-source-manifest.ts", symbol: "app_views" },
+      { file: "src/native-state-bindings.ts", symbol: "appViews.relations" },
+      { file: "src/pg-state-export.ts", symbol: "TYPED_VIEW_TABLES" },
     ],
   },
 };

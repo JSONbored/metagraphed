@@ -5,6 +5,7 @@
  * sections stay declarative and the arithmetic that decides what a reader
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
+import type { FactCells } from "@jsonbored/ui-kit";
 import type {
   CommitmentField,
   CommitmentReveal,
@@ -19,11 +20,18 @@ import type {
   SubnetMechanisms,
   SubnetServices,
   SubnetSwapState,
+  SubnetPoolSample,
+  SubnetWeightDelegates,
   Surface,
   Uptime,
 } from "@/lib/metagraphed/types";
-import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
-import { u64f64ToNumber } from "@/lib/metagraphed/units";
+import {
+  formatAmount,
+  formatDecimal,
+  formatNumber,
+  formatSignedAmount,
+} from "@/lib/metagraphed/format";
+import { parseUnsignedDecimal, u64f64ToNumber, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
 
 export type Window = "7d" | "30d" | "90d";
 
@@ -544,4 +552,57 @@ export function poolNote(
     ? "alpha accounting at its last capture"
     : "alpha accounting not captured yet";
   return `${pool} · ${accounting} · chain-direct`;
+}
+
+/** An unsigned amount of up to 128 bits in atomic units (10^9 to one whole),
+ * as whole units. */
+function wholeUnits(text: string | null | undefined): number | null {
+  const parsed = parseUnsignedDecimal(text, 128);
+  if (parsed === null) return null;
+  return Number(parsed / UNITS_PER_WHOLE) + Number(parsed % UNITS_PER_WHOLE) / 1e9;
+}
+
+/** A signed integer or exact decimal in rao, as signed TAO. */
+function signedTao(text: string | null | undefined): string {
+  if (text == null || !/^-?[0-9]+(\.[0-9]+)?$/.test(text)) return "—";
+  return formatSignedAmount(Number(text) / 1e9, "τ");
+}
+
+/** What the subnet's pool emits and takes in per block, and where its flow
+ * stands, from its newest sample, as two strips of four. Empty before a sample
+ * is held. */
+export function poolFlowFacts(sample: SubnetPoolSample | null | undefined): FactCells[] {
+  if (!sample) return [];
+  const v = sample.values;
+  const amount = (field: string, unit: string) => formatAmount(wholeUnits(v[field]), unit);
+  return [
+    [
+      { label: "TAO in / block", value: amount("tao_in_emission", "τ") },
+      { label: "Alpha in / block", value: amount("alpha_in_emission", "α") },
+      { label: "Alpha out / block", value: amount("alpha_out_emission", "α") },
+      { label: "Volume", value: amount("volume", "τ") },
+    ],
+    [
+      { label: "Net TAO flow", value: signedTao(v.tao_flow) },
+      { label: "TAO flow EMA", value: signedTao(v.ema_tao_flow) },
+      { label: "Pending to validators", value: amount("pending_validator_emission", "α") },
+      { label: "Owner cut accrued", value: amount("owner_cut_accrued", "α") },
+    ],
+  ];
+}
+
+/** What the flow sample says, in a line. */
+export function poolFlowNote(sample: SubnetPoolSample | null | undefined): string {
+  if (!sample) return "No pool sample held yet · chain-direct";
+  return `Sampled at block ${formatNumber(sample.block_number)} · chain-direct`;
+}
+
+/** What the weight-delegate capture says, in a line. */
+export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefined): string {
+  if (!data || data.observed_block === null)
+    return "No weight-delegate capture observed yet · chain-direct";
+  const count = data.delegate_count ?? data.delegates.length;
+  return `${formatNumber(count)} ${count === 1 ? "delegation" : "delegations"} · block ${formatNumber(
+    data.observed_block,
+  )} · chain-direct`;
 }

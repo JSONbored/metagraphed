@@ -28,11 +28,44 @@ import { createPgGammaDepositsStore } from "./pg-gamma-deposits.ts";
 import { createPgSubnetServicesStore } from "./pg-subnet-services.ts";
 import { createPgSubnetEmissionStore } from "./pg-subnet-emission.ts";
 import { createPgMarketStore } from "./pg-market.ts";
+import { createPgMarketEconomicsStore } from "./pg-market-economics.ts";
 import { createPgGammaStateStore } from "./pg-gamma-state.ts";
+import { createPgGammaLedgerStore } from "./pg-gamma-ledger.ts";
 import { createTypedEconomicsStores } from "./typed-economics-stores.ts";
 import { createPgCommitmentsStore } from "./pg-commitments.ts";
 import { createPgStateSyncStore } from "./db/state-sync.ts";
 import { createPgRelationsStore } from "./pg-relations.ts";
+import { createStateChildKeysStore } from "./db/state-child-keys.ts";
+import {
+  createStateStakeReads,
+  withStateNominatorCounts,
+  withStateOwnerPositions,
+} from "./db/state-stake-reads.ts";
+import {
+  createStateChainConcentrationStore,
+  createStateNeuronAggregateStore,
+  createStateNeuronDailyViewStore,
+  createStateNeuronHistoryStore,
+  createStateNeuronLiveStore,
+  createStateNeuronMetricStore,
+  createStateNeuronSnapshotStore,
+  createStateNeuronSummaryStore,
+  createStateNeuronViewStore,
+  createStateValidatorEnrichmentStore,
+  createStateValidatorHistoryStore,
+} from "./db/state-neuron-stores.ts";
+import {
+  createStateAccountLocksStore,
+  createStateEmissionChangesStore,
+  createStateSubnetAlphaDividendsStore,
+  createStateSubnetMechanismsStore,
+} from "./db/state-census-reads.ts";
+import {
+  createPgSubnetStateStore,
+  withStateBurnHotkey,
+  withStateOwnerColdkey,
+  withStateTempos,
+} from "./db/subnet-state.ts";
 import { createPgSubnetSwapStore } from "./pg-subnet-swap.ts";
 import { createPgSubnetAlphaAssetsStore } from "./pg-subnet-alpha-assets.ts";
 import { createPgSubnetLimitOrdersStore } from "./pg-subnet-limit-orders.ts";
@@ -60,6 +93,7 @@ import { createPgChainCore } from "./chain-core-pg.ts";
 import { createPgRawCapture } from "./pg-raw-capture.ts";
 import { createPgRetentionStore } from "./pg-retention.ts";
 import { createPgArchiveCatalog } from "./archive-catalog-pg.ts";
+import { createPgWebhookStore } from "./webhook-store-pg.ts";
 import {
   createPgRpcUsageStore,
   type PgRpcUsageOptions,
@@ -89,6 +123,11 @@ export function createNativeStateBindings(
   const chainViews = nativeSource(sources, "chain_views");
   const state = nativeSource(sources, "state");
   const market = nativeSource(sources, "market");
+  const marketViews = nativeSource(sources, "market_views");
+  const appViews = nativeSource(sources, "app_views");
+  // Phase 2's subnet reads answer from the state schema once the producer
+  // has observed each family (src/db/subnet-state.ts).
+  const subnets = createPgSubnetStateStore(state.read, chain.read);
   // Phase 4's store contracts read the typed tables wherever they hold what
   // the app tables do (src/typed-economics-stores.ts).
   const economics = createTypedEconomicsStores(market, {
@@ -100,32 +139,89 @@ export function createNativeStateBindings(
     oracle: createPgTaoUsdOracleStore(app),
   });
   const stateViews = nativeSource(sources, "state_views");
+  const ops = nativeSource(sources, "ops");
   const capture = createPgNeuronCaptureStore(app, decoder, limits.capture);
   onStartupCleanup(() => capture.close());
   const rpcUsage = createPgRpcUsageStore(app, limits.rpcUsage);
   onStartupCleanup(() => rpcUsage.close());
+  // Phase 3's stake reads answer from the state tables once the producer has
+  // observed stake, the top holders pricing it at the market schema's daily
+  // price (src/db/state-stake-reads.ts).
+  const stake = createStateStakeReads(state.read, market.read);
   const bindings = Object.freeze({
     ACCOUNT_STATE_STORE: createNativeAccountState(app),
-    NEURON_SNAPSHOT_STORE: createPgNeuronSnapshotStore(app, decoder),
-    NEURON_LIVE_STORE: createPgNeuronLiveStore(app, decoder),
-    NEURON_HISTORY_STORE: createPgNeuronHistoryStore(app, decoder),
-    NEURON_METRIC_STORE: createPgNeuronMetricStore(app, decoder),
-    NEURON_SUMMARY_STORE: createPgNeuronSummaryStore(app, decoder),
-    NEURON_AGGREGATE_STORE: createPgNeuronAggregateStore(app, decoder),
-    NEURON_VIEW_STORE: createPgNeuronViewStore(app, decoder),
-    NEURON_DAILY_VIEW_STORE: createPgNeuronDailyViewStore(app, decoder),
-    VALIDATOR_ENRICHMENT_STORE: createPgValidatorEnrichmentStore(app),
-    VALIDATOR_HISTORY_STORE: createPgValidatorHistoryStore(
-      app,
-      decoder,
+    // The metagraph's neurons read the state schema once the producer has
+    // observed it whole, and the documents until then.
+    NEURON_SNAPSHOT_STORE: createStateNeuronSnapshotStore(
+      state.read,
+      withStateBurnHotkey(createPgNeuronSnapshotStore(app, decoder), subnets),
+    ),
+    NEURON_LIVE_STORE: createStateNeuronLiveStore(
+      state.read,
+      createPgNeuronLiveStore(app, decoder),
+    ),
+    NEURON_HISTORY_STORE: createStateNeuronHistoryStore(
+      state.read,
+      createPgNeuronHistoryStore(app, decoder),
+    ),
+    NEURON_METRIC_STORE: createStateNeuronMetricStore(
+      state.read,
+      createPgNeuronMetricStore(app, decoder),
+    ),
+    NEURON_SUMMARY_STORE: withStateNominatorCounts(
+      stake,
+      createStateNeuronSummaryStore(
+        state.read,
+        createPgNeuronSummaryStore(app, decoder),
+      ),
+    ),
+    NEURON_AGGREGATE_STORE: createStateNeuronAggregateStore(
+      state.read,
+      createPgNeuronAggregateStore(app, decoder),
+    ),
+    NEURON_VIEW_STORE: createStateNeuronViewStore(
+      state.read,
+      createPgNeuronViewStore(app, decoder),
+    ),
+    NEURON_DAILY_VIEW_STORE: createStateNeuronDailyViewStore(
+      state.read,
+      createPgNeuronDailyViewStore(app, decoder),
+    ),
+    VALIDATOR_ENRICHMENT_STORE: createStateValidatorEnrichmentStore(
+      state.read,
+      withStateTempos(createPgValidatorEnrichmentStore(app), subnets),
+    ),
+    VALIDATOR_HISTORY_STORE: createStateValidatorHistoryStore(
+      state.read,
+      app.read,
+      createPgValidatorHistoryStore(app, decoder, limits.validatorHistory),
       limits.validatorHistory,
     ),
-    SUBNET_ENRICHMENT_STORE: createPgSubnetEnrichmentStore(app, decoder),
-    SUBNET_MECHANISMS_STORE: createPgSubnetMechanismsStore(app),
-    SUBNET_ALPHA_DIVIDENDS_STORE: createPgSubnetAlphaDividendsStore(app),
-    ACCOUNT_LOCKS_STORE: createPgAccountLocksStore(app),
+    SUBNET_ENRICHMENT_STORE: withStateOwnerPositions(
+      stake,
+      withStateOwnerColdkey(
+        createPgSubnetEnrichmentStore(app, decoder),
+        subnets,
+      ),
+    ),
+    SUBNET_MECHANISMS_STORE: createStateSubnetMechanismsStore(
+      state.read,
+      createPgSubnetMechanismsStore(app),
+    ),
+    SUBNET_ALPHA_DIVIDENDS_STORE: createStateSubnetAlphaDividendsStore(
+      state.read,
+      createPgSubnetAlphaDividendsStore(app),
+    ),
+    ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(
+      state.read,
+      createPgAccountLocksStore(app),
+    ),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore(app),
-    CHILD_KEYS_STORE: createPgChildKeysStore(app),
+    CHILD_KEYS_STORE: createStateChildKeysStore(
+      state.read,
+      chain.read,
+      createPgChildKeysStore(app),
+    ),
     ACCOUNT_PROXIES_STORE: createPgAccountProxiesStore(app),
     ACCOUNT_MULTISIGS_STORE: createPgAccountMultisigsStore(app),
     SUBNET_GAMMA_STORE: economics.gamma,
@@ -133,9 +229,17 @@ export function createNativeStateBindings(
     SUBNET_SERVICES_STORE: economics.services,
     SUBNET_EMISSION_STORE: createPgSubnetEmissionStore(state),
     GAMMA_STATE_STORE: createPgGammaStateStore(state),
+    GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state),
     MARKET_STORE: createPgMarketStore(market),
+    MARKET_ECONOMICS_STORE: createPgMarketEconomicsStore(market, state),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
+    EMISSION_CHANGES_STATE_STORE: createStateEmissionChangesStore(
+      state.read,
+      chain.read,
+    ),
     STATE_SYNC_STORE: createPgStateSyncStore(state, chain.read),
+    STAKE_STATE_STORE: stake,
+    SUBNET_STATE_STORE: subnets,
     SUBNET_SWAP_STORE: economics.swap,
     SUBNET_ALPHA_ASSETS_STORE: economics.alphaAssets,
     RELATIONS_STORE: createPgRelationsStore(stateViews),
@@ -149,11 +253,15 @@ export function createNativeStateBindings(
       createPgRelationRanges(state),
     ),
     OBSERVATIONS_STORE: createPgObservations(app),
-    LANE_HEALTH_STORE: createPgLaneHealth(app),
+    LANE_HEALTH_STORE: createPgLaneHealth(ops),
     REGISTRY_SYNC_STORE: createPgRegistrySyncStore(app),
-    GENERATED_ARTIFACT_STORE: createPgGeneratedArtifactStore(app),
+    GENERATED_ARTIFACT_STORE: createPgGeneratedArtifactStore(ops),
     SELF_HEALTH_STORE: createPgSelfHealthStore(app),
-    CHAIN_CONCENTRATION_STORE: createPgChainConcentrationStore(app, decoder),
+    CHAIN_CONCENTRATION_STORE: createStateChainConcentrationStore(
+      state.read,
+      app.read,
+      createPgChainConcentrationStore(app, decoder),
+    ),
     AXON_TRANSITION_STORE: createPgAxonTransition(app),
     RETAINED_BLOCKS_STORE: createPgRetainedBlocks(retained),
     CHAIN_CORE_STORE: createPgChainCore(chain),
@@ -163,12 +271,23 @@ export function createNativeStateBindings(
     }),
     NATIVE_RAW_CAPTURE: createPgRawCapture(app),
     RAW_CAPTURE_STORAGE: "postgresql",
-    NATIVE_RETENTION_STORE: createPgRetentionStore(app),
-    ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(app),
+    NATIVE_RETENTION_STORE: createPgRetentionStore(app, ops),
+    ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(ops),
     RPC_USAGE_STORE: rpcUsage,
+    WEBHOOK_STORE: createPgWebhookStore(app),
+    // The app schema's views are read through the app store, by the same
+    // search path (migration 0087's daily subnet snapshot and 0090's TAO/USD
+    // index).
     NATIVE_READ_STORE: Object.freeze({
-      tables: app.relations,
+      tables: Object.freeze([...app.relations, ...appViews.relations]),
       store: app.read,
+    }),
+    // The market schema's read-only views, asked for by name like the app's
+    // tables: a read of relations it owns goes here first (migration 0079's
+    // TAO/USD index).
+    NATIVE_MARKET_READ_STORE: Object.freeze({
+      tables: marketViews.relations,
+      store: marketViews.read,
     }),
     ...createPgProducerBindings(app, NATIVE_PRODUCER_LANES),
   });

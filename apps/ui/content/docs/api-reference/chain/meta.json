@@ -18,6 +18,7 @@
     "chain-concentration-subnets",
     "chain-deregistrations",
     "chain-deregistrations-by-network",
+    "chain-economics",
     "chain-emission-splits",
     "chain-events-feed",
     "chain-events-feed-by-network",
@@ -65,6 +66,7 @@
     "export-chain-events",
     "export-chain-events-by-network",
     "gamma-deposits",
+    "gamma-spends",
     "indexer-lag",
     "subnet-price-share-composition"
   ]

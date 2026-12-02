@@ -48,26 +48,44 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
+// The daily subnet snapshot is a view of three typed tables (migration
+// 0087), which carry its revision triggers; the TAO/USD index is a view of
+// market.tao_usd (0090), which carries its own.
+const SNAPSHOT_TABLES = [
+  "app.subnet_registry_days",
+  "state.subnet_days",
+  "market.pool_days",
+];
 const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((family) =>
   ["neurons", "neuron_daily", "account_position_daily"].includes(family)
     ? [`${family}_documents`, `${family}_members`].map((table) => ({
         family,
-        table,
+        table: `app.${table}`,
       }))
-    : [{ family, table: family }],
+    : family === "tao_usd_index"
+      ? [{ family, table: "market.tao_usd" }]
+      : family === "subnet_snapshots"
+        ? SNAPSHOT_TABLES.map((table) => ({ family, table }))
+        : [{ family, table: `app.${family}` }],
 );
+const appRelations = dependencies.flatMap(({ table }) =>
+  table.startsWith("app.") ? [table.slice("app.".length)] : [],
+);
+// The revision ledger the native export reads (0086): ops follows the app
+// ledger the source tables' triggers advance, row for row.
+const ledger = {
+  schema: "ops",
+  relations: ["export_day_revisions", "export_revisions"],
+};
 const native = createPgStateExport(
   {
     schema: "app",
     access: "read-write",
-    relations: [
-      "native_export_revisions",
-      ...dependencies.map(({ table }) => table),
-    ],
+    relations: ["native_export_revisions", ...appRelations],
     transaction: runtime.transaction,
   },
   decoder,
-  { identity: "urn:metagraphed:export:fixture" },
+  { identity: "urn:metagraphed:export:fixture", ledger },
 );
 type Reply = {
   columns: { name: string; type: string }[];
@@ -137,6 +155,8 @@ describe(
       await admin.query(`CREATE DATABASE ${database}`);
       await db.connect();
       for (const name of [
+        "0004_lane_health.sql",
+        "0006_generated_artifacts.sql",
         "0007_registry_health.sql",
         "0012_economic_history.sql",
         "0014_account_observations.sql",
@@ -169,6 +189,26 @@ describe(
       await db.query("BEGIN");
       await db.query(sql("0041_native_export_revisions_activate.sql"));
       await db.query("COMMIT");
+      await db.query("BEGIN");
+      await db.query(sql("0086_ops_schema.sql"));
+      await db.query("COMMIT");
+      // The daily subnet snapshot's typed tables and the TAO/USD index's
+      // typed series, then their views (0087, 0090).
+      for (const name of [
+        "0060_subnet_emission_state.sql",
+        "0061_subnet_commitments.sql",
+        "0074_market.sql",
+        "0078_market_economics.sql",
+        "0079_tao_usd_typed_reads.sql",
+        "0080_market_pool_days.sql",
+        "0085_subnet_days.sql",
+        "0087_subnet_snapshots_view.sql",
+        "0090_tao_usd_index_view.sql",
+      ]) {
+        await db.query("BEGIN");
+        await db.query(sql(name));
+        await db.query("COMMIT");
+      }
       d1 = await fixture.getD1Database("DB");
       const objects = JSON.parse(
         readFileSync(
@@ -221,7 +261,7 @@ describe(
       for (const { family, table } of dependencies) {
         const trigger = (
           await db.query(
-            "SELECT t.tgtype,encode(t.tgargs,'escape') AS args FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relname=$1 AND t.tgname='native_export_revision'",
+            "SELECT t.tgtype,encode(t.tgargs,'escape') AS args FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname||'.'||c.relname=$1 AND t.tgname='native_export_revision'",
             [table],
           )
         ).rows[0];
@@ -229,7 +269,7 @@ describe(
         assert.equal(trigger.args, `${family}\\000`);
         assert.equal(trigger.tgtype, 62); // statement-level BEFORE all four mutation kinds
         const before = await revision(family);
-        await db.query(`DELETE FROM app.${table} WHERE false`);
+        await db.query(`DELETE FROM ${table} WHERE false`);
         assert.equal(await revision(family), before + 1, table);
       }
     });
@@ -337,24 +377,25 @@ describe(
 
     it("tracks closed days independently and invalidates imported days on TRUNCATE", async () => {
       assert.equal(await revision("subnet_snapshots/2020-01-01"), 0);
+      // Each of the view's tables moves the family and the day it writes.
       await db.query(
-        "INSERT INTO app.subnet_snapshots(netuid,snapshot_date) VALUES(998,'2020-01-02')",
+        "INSERT INTO app.subnet_registry_days(netuid,day) VALUES(998,'2020-01-02')",
       );
       assert.equal(await revision("subnet_snapshots/2020-01-01"), 0);
       assert.equal(await revision("subnet_snapshots/2020-01-02"), 1);
       await db.query(
-        "UPDATE app.subnet_snapshots SET total_stake_tao=1 WHERE netuid=999",
+        "UPDATE state.subnet_days SET total_stake=1000000000 WHERE netuid=999",
       );
       assert.equal(await revision("subnet_snapshots/2020-01-01"), 2);
       assert.equal(await revision("subnet_snapshots/2020-01-02"), 1);
-      await db.query("TRUNCATE app.subnet_snapshots");
+      await db.query("TRUNCATE market.pool_days");
       assert.equal(await revision("subnet_snapshots/2020-01-01"), 3);
       assert.equal(await revision("subnet_snapshots/2020-01-02"), 3);
     });
 
     it("preserves every approved schema and empty-table response", async () => {
       for (const { table } of dependencies)
-        await db.query(`TRUNCATE app.${table} CASCADE`);
+        await db.query(`TRUNCATE ${table} CASCADE`);
       for (const table of Object.keys(D1_EXPORT_TABLES)) {
         const expected = await exported({ table, kind: "schema" }, false);
         const actual = await exported({ table, kind: "schema" }, true);
@@ -563,6 +604,50 @@ describe(
           "ALTER TABLE app.account_balances ENABLE TRIGGER native_export_revision",
         );
       }
+      // The ops ledger advances only through the app ledger's forwarding
+      // trigger; without it every revision there is frozen, so no page is
+      // acknowledged.
+      await db.query(
+        "ALTER TABLE app.native_export_revisions DISABLE TRIGGER native_export_revisions_forward",
+      );
+      try {
+        assert.equal((await native.export(input)).status, 503);
+      } finally {
+        await db.query(
+          "ALTER TABLE app.native_export_revisions ENABLE TRIGGER native_export_revisions_forward",
+        );
+      }
+      assert.equal((await native.export(input)).status, 200);
+    });
+
+    it("reads its revisions from the ops ledger, which follows the app one row for row", async () => {
+      await db.query("INSERT INTO app.account_balances VALUES('ledger',1,0,1)");
+      const ledgerRows = async (text: string) =>
+        (await db.query(text)).rows.map((row) => JSON.stringify(row)).sort();
+      assert.deepEqual(
+        await ledgerRows(
+          `SELECT family, revision::text FROM ops.export_revisions
+           UNION ALL SELECT family || '/' || to_char(day, 'YYYY-MM-DD'), revision::text
+           FROM ops.export_day_revisions`,
+        ),
+        await ledgerRows(
+          "SELECT family, revision::text FROM app.native_export_revisions",
+        ),
+      );
+      const reply = await native.export({
+        table: "account_balances",
+        kind: "revision",
+      });
+      assert.equal((await reply.json<Reply>()).revision, 1);
+      // A day the calendar does not have holds no closed-day row, as before.
+      const impossible = await native.export({
+        table: "subnet_snapshots",
+        kind: "revision",
+        revision_scope: "day",
+        day: "2020-02-30",
+      });
+      assert.equal(impossible.status, 200);
+      assert.equal((await impossible.json<Reply>()).revision, 0);
     });
 
     it("preserves populated rows in every relational export family", async () => {
@@ -597,7 +682,12 @@ describe(
       ];
       for (const table of order) {
         await d1.prepare(`DELETE FROM ${table}`).run();
-        await db.query(`DELETE FROM app.${table}`);
+        const index = table === "tao_usd_index";
+        const snapshot = table === "subnet_snapshots";
+        for (const name of snapshot
+          ? SNAPSHOT_TABLES
+          : [index ? "market.tao_usd" : `app.${table}`])
+          await db.query(`DELETE FROM ${name}`);
         const schema = (
           await d1.prepare(`PRAGMA table_info(${table})`).all<{
             name: string;
@@ -659,10 +749,32 @@ describe(
               ? Boolean(row[name])
               : row[name],
         );
-        await db.query(
-          `INSERT INTO app.${table}(${names.join(",")}) VALUES(${names.map((_, index) => `$${index + 1}`).join(",")})`,
-          encoded,
-        );
+        // The index's row is the typed series' reading under the view.
+        if (index)
+          await db.query(
+            "INSERT INTO market.tao_usd(eth_block,observed_at,usd_per_tao,price_basis,eth_usd,pool_count,pools) VALUES($1,to_timestamp($2::double precision/1000),$3,$4,$5,$6,$7::jsonb)",
+            [
+              "block_number",
+              "observed_at",
+              "usd_per_tao",
+              "price_basis",
+              "eth_usd",
+              "pool_count",
+              "pools",
+            ].map((name) => encoded[names.indexOf(name)]),
+          );
+        // The snapshot view's row is its registry day's; every other column
+        // is null, as the D1 row's are.
+        else if (snapshot)
+          await db.query(
+            "INSERT INTO app.subnet_registry_days(netuid,day) VALUES($1,$2)",
+            [row.netuid, row.snapshot_date],
+          );
+        else
+          await db.query(
+            `INSERT INTO app.${table}(${names.join(",")}) VALUES(${names.map((_, index) => `$${index + 1}`).join(",")})`,
+            encoded,
+          );
         const approved = (
           await exported({ table, kind: "schema" }, false)
         ).columns.map((column) => column.name);
@@ -689,10 +801,7 @@ describe(
         {
           schema: "app",
           access: "read-write",
-          relations: [
-            "native_export_revisions",
-            ...dependencies.map(({ table }) => table),
-          ],
+          relations: ["native_export_revisions", ...appRelations],
           transaction: (callback, options) =>
             runtime.transaction(async (scope) => {
               const result = await callback(scope);
@@ -704,7 +813,7 @@ describe(
             }, options),
         },
         decoder,
-        { identity: "urn:metagraphed:export:truncate-fixture" },
+        { identity: "urn:metagraphed:export:truncate-fixture", ledger },
       );
       try {
         const response = await checked.export({
@@ -831,16 +940,27 @@ describe(
           `ALTER TABLE app.neurons_documents ADD CONSTRAINT ${name} ${constraint.definition}`,
         );
       }
-      await db.query("TRUNCATE app.subnet_snapshots");
+      // 100,000 days of the view's inventory outgrow its byte budget. The day
+      // trigger is held for the load alone: the export refuses without it.
+      await db.query("TRUNCATE app.subnet_registry_days");
       await db.query(
-        "INSERT INTO app.subnet_snapshots(netuid,snapshot_date) SELECT 1,lpad(i::text,5,'0')||repeat('x',2000) FROM generate_series(1,1100) n(i)",
+        "ALTER TABLE app.subnet_registry_days DISABLE TRIGGER native_export_closed_day",
       );
+      try {
+        await db.query(
+          "INSERT INTO app.subnet_registry_days(netuid,day) SELECT 1,date '1000-01-01'+i FROM generate_series(0,99999) n(i)",
+        );
+      } finally {
+        await db.query(
+          "ALTER TABLE app.subnet_registry_days ENABLE TRIGGER native_export_closed_day",
+        );
+      }
       assert.equal(
         (await native.export({ table: "subnet_snapshots", kind: "days" }))
           .status,
         413,
       );
-      await db.query("TRUNCATE app.subnet_snapshots");
+      await db.query("TRUNCATE app.subnet_registry_days");
     });
 
     it("preserves wide lossless cursors and rejects unbounded rows", async () => {

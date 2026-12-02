@@ -11,7 +11,7 @@ function mainConfig() {
 }
 
 describe("Cloudflare telemetry ingestion stays disabled", () => {
-  for (const file of ["wrangler.wss-lb.jsonc", "apps/ui/wrangler.jsonc"]) {
+  for (const file of ["wrangler.wss-lb.jsonc"]) {
     test(file, () => {
       const config = JSON.parse(stripJsonComments(readFileSync(file, "utf8")));
       assert.deepEqual(cloudflareObservabilityErrors(config), []);

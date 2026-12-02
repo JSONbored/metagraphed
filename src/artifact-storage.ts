@@ -68,9 +68,13 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // The chain's admin actions (ADR 0029 phase 5), computed live from the
   // state store -- a baked copy would freeze a list every block extends.
   /^admin-actions\.json$/,
+  // The chain's gamma spend totals, computed live from the state store.
+  /^gamma\/spends\.json$/,
   // MET-7365: every subnet's emission split, computed live from the state
   // store -- a baked copy would freeze a split the chain moves.
   /^chain\/emission-splits\.json$/,
+  // The chain's sampled economics, computed live from the market store.
+  /^chain\/economics\.json$/,
   /^endpoints\.json$/,
   /^endpoints\/(?:\d+|\{netuid\})\.json$/,
   /^evidence\/(?:\d+|\{netuid\})\.json$/,
@@ -200,6 +204,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // MET-7365: one subnet's emission split and lifecycle state, computed live
   // from the state store, same reasoning.
   /^subnets\/(?:\d+|\{netuid\})\/emission-split\.json$/,
+  // One subnet's sampled pool storage and weight delegations, computed live
+  // from the market and state stores.
+  /^subnets\/(?:\d+|\{netuid\})\/pool\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/weight-delegates\.json$/,
   // MET-7365: a subnet's on-chain commitments and one hotkey's, computed live
   // from the state store -- a baked copy would freeze what miners re-commit.
   /^subnets\/(?:\d+|\{netuid\})\/commitments\.json$/,
@@ -315,6 +323,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // One account's relations over time (ADR 0029 phase 5), computed live from
   // the state store, same reasoning.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/relations\.json$/,
+  // One account's gamma deposits and spend totals, computed live from the
+  // state store -- a baked copy would freeze balances the chain moves.
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/gamma\.json$/,
   // Live child-hotkey delegation graph (#6723): computed from RPC at request
   // time, never a static file.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/children\.json$/,

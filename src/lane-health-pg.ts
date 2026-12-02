@@ -1,67 +1,89 @@
-import type { LaneHealthDb } from "./lane-health.ts";
-import type { PgStoreRuntime } from "./pg-store-runtime.ts";
-import type { PgTransaction } from "./pg-pool.ts";
+import type { LaneHealthDb, LaneHealthRecord } from "./lane-health.ts";
+import type { NativeSource } from "./native-api-process.ts";
 
-const readiness = `SELECT COUNT(*) = 4 AND bool_and(tgenabled IN ('O', 'A')) AS ready
-  FROM pg_catalog.pg_trigger
-  WHERE NOT tgisinternal AND (
-    (tgrelid = to_regclass('app.lane_health') AND tgname IN ('lane_health_lock', 'lane_health_identity', 'lane_health_maintain')) OR
-    (tgrelid = to_regclass('app.lane_health_clocks') AND tgname = 'lane_health_clock_gap')
-  )`;
+/**
+ * The lane verdicts' own SQL over the ops schema (ADR 0029 phase 7, migration
+ * 0086). Each operation the shared readers and writer use is one typed
+ * statement here; nothing hands this store SQL written for another model.
+ *
+ * Instants and spans cross as epoch milliseconds, the published unit, and are
+ * converted in SQL exactly (ops.ms_instant, ops.epoch_ms). A lane's current
+ * verdict, runs and silence bound are read from its rows through their
+ * indexes, so no projection is maintained beside the history.
+ */
 
-/** The native lane family shares its process pool and retains the existing SQL
- * entry points. Schema selection belongs to this lease, never the next caller. */
+/** One verdict in the published shape: millisecond stamps, as the app table
+ * stored them. The driver returns BIGINT as text, which every reader takes. */
+const VERDICT =
+  "lane, verdict, ops.span_ms(age) AS age_ms, detail, ops.epoch_ms(checked_at) AS checked_at";
+
+/** The lane's row is written with its first verdict, in the same statement. */
+const INSERT = `WITH named AS (
+    INSERT INTO ops.lanes (lane) VALUES ($1) ON CONFLICT DO NOTHING
+  )
+  INSERT INTO ops.lane_verdicts (lane, verdict, age, detail, checked_at)
+  VALUES ($1, $2, ops.ms_span($3::bigint), $4, ops.ms_instant($5::bigint))
+  RETURNING ${VERDICT}`;
+
+/** Newest per lane; a tie goes to the worse verdict, then the first written. */
+const LATEST = `SELECT v.lane, v.verdict, ops.span_ms(v.age) AS age_ms, v.detail,
+    ops.epoch_ms(v.checked_at) AS checked_at
+  FROM ops.lanes l CROSS JOIN LATERAL (
+    SELECT * FROM ops.lane_verdicts v WHERE v.lane = l.lane
+    ORDER BY v.checked_at DESC,
+      CASE v.verdict WHEN 'stale' THEN 2 WHEN 'unknown' THEN 1 ELSE 0 END DESC, v.id
+    LIMIT 1
+  ) v`;
+
+/** Rows after the bound, capped at the sample floor, and the longest gap
+ * between consecutive ones, per lane that has two. */
+const MAX_GAPS = `SELECT lane, LEAST(count(*), $2::bigint) - 1 AS n,
+    ops.span_ms(max(gap)) AS max_gap
+  FROM (
+    SELECT lane, checked_at - lag(checked_at) OVER (PARTITION BY lane ORDER BY checked_at) AS gap
+    FROM ops.lane_verdicts WHERE checked_at > ops.ms_instant($1::bigint)
+  ) samples
+  GROUP BY lane HAVING count(*) > 1`;
+
+/** Each lane's unbroken run of one verdict: every row of it newer than the
+ * lane's newest row of any other. */
+const RUNS = `SELECT l.lane, ops.epoch_ms(r.since) AS since, r.ticks
+  FROM ops.lanes l CROSS JOIN LATERAL (
+    SELECT min(v.checked_at) AS since, count(*) AS ticks
+    FROM ops.lane_verdicts v
+    WHERE v.lane = l.lane AND v.verdict = $1 AND v.checked_at > COALESCE((
+      SELECT o.checked_at FROM ops.lane_verdicts o
+      WHERE o.lane = l.lane AND o.verdict <> $1
+      ORDER BY o.checked_at DESC LIMIT 1
+    ), timestamptz 'epoch')
+  ) r
+  WHERE r.ticks > 0`;
+
+const FAULT_RATES = `SELECT lane, count(*) AS sampled,
+    count(*) FILTER (WHERE verdict IN ('stale', 'unknown')) AS faulty,
+    ops.epoch_ms(min(checked_at)) AS since
+  FROM ops.lane_verdicts WHERE checked_at >= ops.ms_instant($1::bigint)
+  GROUP BY lane`;
+
+/** The lane family over its ops source. Retention is the retention lane's
+ * (src/pg-retention.ts), at the window ops.retention_windows declares. */
 export function createPgLaneHealth(
-  runtime: Pick<PgStoreRuntime, "transaction">,
+  source: Pick<NativeSource, "read" | "producer">,
 ): LaneHealthDb {
-  const withStore = <T>(operation: (tx: PgTransaction) => Promise<T>) =>
-    runtime.transaction(async (tx) => {
-      await tx.run("SET LOCAL search_path = app, pg_catalog, pg_temp");
-      if (!(await tx.first<{ ready: boolean }>(readiness))?.ready) {
-        throw new Error("Lane-health PostgreSQL projection is not activated");
-      }
-      return operation(tx);
-    });
   return {
-    historyRowId: "source_row_id",
-    retentionReady: () =>
-      runtime.transaction(async (tx) =>
-        Boolean((await tx.first<{ ready: boolean }>(readiness))?.ready),
-      ),
-    query: (text, values = []) => withStore((tx) => tx.query(text, values)),
-    run: (text, values = []) => withStore((tx) => tx.run(text, values)),
-    latest: () =>
-      withStore((tx) =>
-        tx.query(
-          "SELECT lane, verdict, age_ms, detail, checked_at FROM lane_health_current",
-        ),
-      ),
+    insert: (record: LaneHealthRecord) =>
+      source.producer.query(INSERT, [
+        record.lane,
+        record.verdict,
+        record.age_ms,
+        record.detail,
+        record.checked_at,
+      ]),
+    latest: () => source.read.query(LATEST),
     maxGaps: (sinceMs, minimumSamples) =>
-      withStore((tx) =>
-        tx.query(
-          `SELECT lane, sampled - 1 AS n, max_gap::double precision AS max_gap FROM (
-        SELECT c.lane,
-          (SELECT COUNT(*) FROM (SELECT 1 FROM lane_health h
-            WHERE h.lane = c.lane AND h.checked_at > ? LIMIT ?) AS samples) AS sampled,
-          (SELECT gap FROM lane_health_clocks g WHERE g.lane = c.lane
-            AND g.previous_at > ? ORDER BY gap DESC NULLS LAST, checked_at DESC LIMIT 1) AS max_gap
-        FROM lane_health_current c
-      ) AS cadence WHERE sampled > 1`,
-          [sinceMs, minimumSamples, sinceMs],
-        ),
-      ),
-    verdictRuns: (verdict) =>
-      withStore((tx) =>
-        tx.query(
-          `SELECT h.lane, MIN(h.checked_at) AS since, COUNT(*) AS ticks
-        FROM lane_health_verdict_latest c JOIN lane_health h
-          ON h.lane = c.lane AND h.verdict = c.verdict
-          AND h.checked_at > COALESCE((SELECT MAX(x.checked_at)
-            FROM lane_health_verdict_latest x
-            WHERE x.lane = c.lane AND x.verdict <> c.verdict), 0)
-        WHERE c.verdict = ? GROUP BY h.lane`,
-          [verdict],
-        ),
-      ),
+      source.read.query(MAX_GAPS, [sinceMs, minimumSamples]),
+    verdictRuns: (verdict) => source.read.query(RUNS, [verdict]),
+    faultRates: (windowStartMs) =>
+      source.read.query(FAULT_RATES, [windowStartMs]),
   };
 }

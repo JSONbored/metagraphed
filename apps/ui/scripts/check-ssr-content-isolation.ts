@@ -10,7 +10,9 @@ interface ModuleImport {
 }
 
 const uiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const serverRoot = resolve(uiRoot, "dist/server");
+// The native node-server build (`build:native`, and the stubbed rebuild the
+// e2e job serves): the same bundle the application image ships.
+const serverRoot = resolve(uiRoot, "dist/native/server");
 const ssrEntry = resolve(serverRoot, "_ssr/index.mjs");
 
 function fail(message: string): never {

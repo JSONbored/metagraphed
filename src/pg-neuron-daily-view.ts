@@ -4,7 +4,7 @@ import type {
   SqliteDocumentValue,
 } from "./sqlite-document-decoder.ts";
 import type { NeuronDailyViewStore } from "./neuron-daily-view-store.ts";
-import { NEURON_DAILY_COLUMNS } from "../generated/lakehouse/types.ts";
+import { invalidDailyViewQuery } from "./neuron-view-query.ts";
 import { shiftIsoDate } from "./iso-date-window.ts";
 import { sqliteMetricWireValue } from "./sqlite-metric-value.ts";
 
@@ -25,7 +25,6 @@ const identities = new Set([
   "hotkey",
   "coldkey",
 ]);
-const columns = new Set<string>(NEURON_DAILY_COLUMNS);
 function network(value: number | undefined): string | null | undefined {
   if (value === undefined) return undefined;
   if (!Number.isFinite(value) || !Number.isInteger(value))
@@ -51,26 +50,7 @@ export function createPgNeuronDailyViewStore(
 ): NeuronDailyViewStore {
   return {
     async rows(query) {
-      if (
-        !Number.isSafeInteger(query.limit) ||
-        query.limit < 1 ||
-        query.limit > 1000000 ||
-        !query.columns.length ||
-        new Set(query.columns).size !== query.columns.length ||
-        query.columns.some((name) => !columns.has(name)) ||
-        (query.oldestFirst !== undefined &&
-          typeof query.oldestFirst !== "boolean") ||
-        (query.sameDayOrder !== undefined &&
-          query.sameDayOrder !== "uid" &&
-          query.sameDayOrder !== "shard") ||
-        [query.fromDay, query.beforeDay].some(
-          (day) => day != null && typeof day !== "string",
-        ) ||
-        (query.days !== undefined &&
-          (!Array.isArray(query.days) ||
-            query.days.length > 16 ||
-            query.days.some((day) => typeof day !== "string")))
-      )
+      if (invalidDailyViewQuery(query))
         throw new TypeError("Invalid bounded native daily view query");
       const netuid = network(query.netuid);
       if (netuid === null || query.days?.length === 0) return [];

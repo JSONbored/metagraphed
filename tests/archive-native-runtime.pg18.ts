@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mkdtemp, rm, chmod, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +16,7 @@ import {
   withArchiveObjects,
 } from "../src/archive-object-store.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -25,8 +25,7 @@ const control = new Client({
   statement_timeout: 5000,
 });
 let runtime: PgStoreRuntime;
-let ownsSchema = false;
-let ownsTable = false;
+let cleanup: (() => Promise<void>) | undefined;
 let directory: string;
 const hash = (bytes: Uint8Array, algorithm = "sha256") =>
   createHash(algorithm).update(bytes).digest("hex");
@@ -51,19 +50,9 @@ describe(
           .server_version_num,
         "180006",
       );
-      ownsSchema =
-        (await control.query("SELECT to_regnamespace('app') AS existing"))
-          .rows[0].existing === null;
-      await control.query(
-        readFileSync(
-          new URL(
-            "../migrations/postgres/0006_generated_artifacts.sql",
-            import.meta.url,
-          ),
-          "utf8",
-        ),
-      );
-      ownsTable = true;
+      cleanup = await applyOpsSchema({
+        query: (text, values) => control.query(text, values),
+      });
       runtime = createPgStoreRuntime({
         connectionString,
         maxConnections: 4,
@@ -77,14 +66,14 @@ describe(
       directory = await mkdtemp(join(tmpdir(), "metagraphed-archive-pg18-"));
     });
     beforeEach(async () => {
-      await control.query("TRUNCATE app.generated_artifacts");
+      await control.query(
+        "TRUNCATE app.generated_artifacts, ops.generated_artifacts",
+      );
     });
     after(async () => {
       try {
         await runtime?.close();
-        if (ownsTable)
-          await control.query("DROP TABLE app.generated_artifacts");
-        if (ownsSchema) await control.query("DROP SCHEMA app");
+        await cleanup?.();
         if (directory) await rm(directory, { recursive: true, force: true });
       } finally {
         await control.end();
@@ -150,7 +139,7 @@ describe(
       );
       assert.equal(await store.get("gone"), null);
       await control.query(
-        "UPDATE app.generated_artifacts SET payload=$1 WHERE key LIKE 'archive-payload/%'",
+        "UPDATE ops.generated_artifacts SET payload=$1 WHERE key LIKE 'archive-payload/%'",
         [JSON.stringify({ data: "bad" })],
       );
       await assert.rejects(

@@ -22,13 +22,13 @@
 //   series.
 //
 // - `identities`: SubtensorModule.IdentitiesV2, coldkey -> the seven identity
-//   fields, the whole map (state.identities, migration 0076), validity ranges.
+//   fields, the whole map (state.identities, migration 0094), validity ranges.
 // - `evm-associations`: SubtensorModule.AssociatedEvmAddress, (netuid, uid) ->
 //   (H160, association block), with the hotkey Keys gives each UID in the same
-//   read (state.evm_associations, migration 0076), validity ranges.
+//   read (state.evm_associations, migration 0094), validity ranges.
 //
 // `proxies` and `coldkey-swaps` are also kept as validity ranges in the state
-// schema (migration 0076), beside the app tables their routes read until they
+// schema (migration 0094), beside the app tables their routes read until they
 // switch.
 //
 // Item names and value shapes verified against live Finney spec 497 metadata.
@@ -205,7 +205,7 @@ export const EvmAssociationsSnapshotSchema = z.strictObject({
 
 /** One storage item read whole: every entry's key past the item's 32-byte
  * prefix, its decoded key parts and value, and SHA-256 of the value's SCALE
- * bytes (state.storage_entries, migration 0076). */
+ * bytes (state.storage_entries, migration 0094). */
 export const StorageSnapshotSchema = z.strictObject({
   family: z.literal("storage"),
   ...Read,

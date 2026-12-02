@@ -810,16 +810,32 @@ CREATE TABLE state.storage_observations (
   PRIMARY KEY (pallet, item)
 );
 
-ALTER TABLE state.observations DROP CONSTRAINT observations_family_check;
-ALTER TABLE state.observations ADD CONSTRAINT observations_family_check CHECK (
-  family IN (
-    'subnet_emission_splits', 'subnet_lifecycle_states', 'commitments',
-    'subnets', 'subnet_identities', 'subnet_hyperparams', 'chain_params',
-    'metagraph', 'stake_shares', 'hotkey_alpha', 'balances', 'child_keys',
-    'takes', 'subnet_values', 'chain_values', 'subnet_accounts',
-    'account_subnets', 'stake_locks', 'weights', 'bonds', 'axon_extras',
-    'weight_commits', 'childkey_thresholds', 'hotkey_owners',
-    'gamma_network', 'gamma_deposits', 'gamma_spent', 'subnet_services',
-    'identities', 'proxies', 'coldkey_swaps', 'evm_associations'
-  )
-);
+-- The observation families this file's validity ranges are watermarked under,
+-- added to whatever the check admits when it runs, so the order migrations
+-- land in cannot drop another's (as 0077 and 0078 do). The check may read
+-- back as a list of literals or as one array literal, so both are read.
+DO $$
+DECLARE
+    definition text;
+    families text;
+BEGIN
+    SELECT pg_get_constraintdef(c.oid) INTO definition
+    FROM pg_constraint c
+    WHERE c.conname = 'observations_family_check'
+      AND c.conrelid = 'state.observations'::regclass;
+    SELECT string_agg(quote_literal(f), ', ' ORDER BY f) INTO families
+    FROM (
+        SELECT m[1] AS f FROM regexp_matches(definition, '''([a-z_]+)''', 'g') AS m
+        UNION
+        SELECT unnest(string_to_array(m[1], ','))
+        FROM regexp_matches(definition, '''\{([a-z_,]+)\}''', 'g') AS m
+        UNION
+        SELECT unnest(ARRAY['identities', 'proxies', 'coldkey_swaps', 'evm_associations'])
+    ) AS admitted;
+    ALTER TABLE state.observations DROP CONSTRAINT observations_family_check;
+    EXECUTE format(
+        'ALTER TABLE state.observations ADD CONSTRAINT observations_family_check '
+        'CHECK (family IN (%s))',
+        families
+    );
+END $$;

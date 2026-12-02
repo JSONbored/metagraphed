@@ -7,6 +7,7 @@ import {
 } from "../workers/api.ts";
 import { SUBNET_BURN_CAPTURE_CRON } from "../workers/config.ts";
 import { CHAIN_GAMMA_CAPTURE_TABLES } from "../src/chain-gamma-capture.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -66,9 +67,10 @@ function producer(tables: readonly string[]) {
 test("a captured block is the lane's ok verdict", async () => {
   // An empty chain: a finalized head, and no value under any key it reads.
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-    const { id, method } = JSON.parse(String(init.body)) as {
+    const { id, method, params } = JSON.parse(String(init.body)) as {
       id: number;
       method: string;
+      params: unknown[];
     };
     const result =
       method === "chain_getFinalizedHead"
@@ -77,10 +79,20 @@ test("a captured block is the lane's ok verdict", async () => {
           ? { number: "0x928300" }
           : method === "state_queryStorageAt"
             ? [{ changes: [] }]
-            : method === "state_call"
-              ? // The runtime's spot prices: an empty Vec.
-                "0x00"
-              : [];
+            : method === "state_getRuntimeVersion"
+              ? { specVersion: 497 }
+              : method === "state_call"
+                ? // Each runtime API's empty answer: no prices, no baskets,
+                  // a zero NAV and index, and a pricing page with no cursor.
+                  ({
+                    BetaBasketRuntimeApi_get_root_basket_total_nav:
+                      "0x0000000000000000",
+                    BetaBasketRuntimeApi_get_beta_index: "0x" + "00".repeat(32),
+                    BetaBasketRuntimeApi_get_all_beta_pricing: "0x0000",
+                    SubnetRegistrationRuntimeApi_get_network_registration_cost:
+                      "0x0000000000000000",
+                  }[String(params[0])] ?? "0x00")
+                : [];
     return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), {
       headers: { "content-type": "application/json" },
     });
@@ -134,17 +146,8 @@ test("the market build records a verdict for each family it builds", async () =>
       detail,
     ]);
   };
-  const store = (overrides: Record<string, unknown>) => ({
-    writePoolSamples: async () => 0,
-    anchorTaoUsdFeed: async () => ({ disagreed: false }),
-    writeTaoUsd: async () => true,
-    buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
-    buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
-    coverage: async () => null,
-    candles: async () => [],
-    flow: async () => null,
-    ...overrides,
-  });
+  const store = (overrides: Record<string, unknown>) =>
+    marketStoreDouble(overrides);
   assert.deepEqual(await run({}), [
     ["market-candles", "stale", "no_store_binding"],
     ["tao-usd-feeds", "stale", "no_store_binding"],
