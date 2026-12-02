@@ -27127,6 +27127,32 @@ describe("graphql — account_relations / admin_actions (ADR 0029 phase 5)", () 
     });
   });
 
+  test("no family, cursor or subnet asks the store for every family from the head", async () => {
+    asked.length = 0;
+    const relations = await gql(
+      `{ account_relations(ss58: "${ALICE}") { family event_count } }`,
+      env,
+    );
+    assert.equal(relations.body.errors, undefined);
+    assert.deepEqual((relations.body.data as Row).account_relations as Row, {
+      family: null,
+      event_count: 1,
+    });
+    const actions = await gql(
+      "{ admin_actions { netuid action_count } }",
+      env,
+    );
+    assert.equal(actions.body.errors, undefined);
+    assert.deepEqual((actions.body.data as Row).admin_actions as Row, {
+      netuid: null,
+      action_count: 1,
+    });
+    assert.deepEqual(asked, [
+      [ALICE_KEY, { family: null, before: null, limit: 50 }],
+      { netuid: null, before: null, limit: 50 },
+    ]);
+  });
+
   test("a mistyped address, family, cursor or subnet is BAD_USER_INPUT", async () => {
     asked.length = 0;
     for (const query of [
