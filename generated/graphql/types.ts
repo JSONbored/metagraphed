@@ -1823,11 +1823,23 @@ export type ChainSample = {
   __typename?: 'ChainSample';
   /** The beta index's bag level (get_beta_index), exact. */
   bag_index?: Maybe<Scalars['String']['output']>;
+  /** BasketTradeMaxSlippageBps: the most a basket trade may slip, in basis points. */
+  basket_trade_max_slippage_bps?: Maybe<Scalars['String']['output']>;
+  /** BasketTradePriceReferenceMode: the price a basket trade is checked against. */
+  basket_trade_price_reference_mode?: Maybe<Scalars['String']['output']>;
+  /** BasketTradeRefillBlocks: the blocks over which a basket's trading budget refills. */
+  basket_trade_refill_blocks?: Maybe<Scalars['String']['output']>;
   /** BasketTradingEnabled. */
   basket_trading_enabled?: Maybe<Scalars['Boolean']['output']>;
   /** BlockEmission, in rao. */
   block_emission?: Maybe<Scalars['String']['output']>;
   block_number: Scalars['Int']['output'];
+  /** EmissionBarRank: the flow rank a subnet must reach to receive emission. */
+  emission_bar_rank?: Maybe<Scalars['String']['output']>;
+  /** FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64). */
+  flow_ema_smoothing_factor?: Maybe<Scalars['String']['output']>;
+  /** FlowNormExponent (U64F64), exact: the exponent the subnets' flow shares are normalised with. */
+  flow_norm_exponent?: Maybe<Scalars['String']['output']>;
   /** SubnetMovingAlpha (I96F32), exact. */
   moving_alpha?: Maybe<Scalars['String']['output']>;
   /** NetworkLastLockCost, the last registration's lock, in rao. */
@@ -1838,12 +1850,20 @@ export type ChainSample = {
   network_min_lock_cost?: Maybe<Scalars['String']['output']>;
   /** What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao. */
   network_registration_cost?: Maybe<Scalars['String']['output']>;
+  /** NextSubnetLeaseId: the id the next subnet lease takes, so the leases ever opened. */
+  next_subnet_lease_id?: Maybe<Scalars['String']['output']>;
   observed_at: Scalars['String']['output'];
   /** The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
   root_basket_nav?: Maybe<Scalars['String']['output']>;
   spec_version?: Maybe<Scalars['Int']['output']>;
   /** The beta index's stake level (get_beta_index), exact. */
   stake_index?: Maybe<Scalars['String']['output']>;
+  /** SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes. */
+  subnet_emission_weights_rate_limit?: Maybe<Scalars['String']['output']>;
+  /** TaoFlowCutoff (I64F64), exact: the net TAO flow below which a subnet's flow share is cut to zero. */
+  tao_flow_cutoff?: Maybe<Scalars['String']['output']>;
+  /** TaoInRefundDeploymentBlock: the block the TAO-in refund was deployed at. */
+  tao_in_refund_deployment_block?: Maybe<Scalars['String']['output']>;
   /** TaoWeight, in parts of u64::MAX. */
   tao_weight?: Maybe<Scalars['String']['output']>;
   /** TotalIssuance, in rao. */
@@ -12253,18 +12273,28 @@ export type ChainRevenueCoverageResolvers<ContextType = GqlContext, ParentType e
 
 export type ChainSampleResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ChainSample'] = ResolversParentTypes['ChainSample']> = ResolversObject<{
   bag_index?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  basket_trade_max_slippage_bps?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  basket_trade_price_reference_mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  basket_trade_refill_blocks?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   basket_trading_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   block_emission?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  emission_bar_rank?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  flow_ema_smoothing_factor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  flow_norm_exponent?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   moving_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   network_last_lock_cost?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   network_lock_reduction_interval?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   network_min_lock_cost?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   network_registration_cost?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  next_subnet_lease_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   root_basket_nav?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   stake_index?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  subnet_emission_weights_rate_limit?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tao_flow_cutoff?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tao_in_refund_deployment_block?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   tao_weight?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total_issuance?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total_stake?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;

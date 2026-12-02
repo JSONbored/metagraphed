@@ -622,6 +622,17 @@ const CHAIN_SAMPLE_COLUMNS = [
   ["network_min_lock_cost", "bigint"],
   ["network_last_lock_cost", "bigint"],
   ["network_lock_reduction_interval", "bigint"],
+  // Migration 0088.
+  ["tao_flow_cutoff", "numeric"],
+  ["flow_norm_exponent", "numeric"],
+  ["flow_ema_smoothing_factor", "numeric"],
+  ["emission_bar_rank", "bigint"],
+  ["subnet_emission_weights_rate_limit", "bigint"],
+  ["tao_in_refund_deployment_block", "bigint"],
+  ["basket_trade_max_slippage_bps", "bigint"],
+  ["basket_trade_refill_blocks", "bigint"],
+  ["basket_trade_price_reference_mode", "text"],
+  ["next_subnet_lease_id", "bigint"],
 ] as const;
 const BASKET_COLUMNS = [
   ["nav_tao", "bigint"],

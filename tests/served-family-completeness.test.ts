@@ -692,6 +692,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // What registering a subnet costs, on the chain-wide economics sample (ADR
   // 0029 phase 4): columns of market.chain_samples, served by
   // /api/v1/chain/economics.
+  // The flow, emission-gate, basket-trading and lease parameters, on the
+  // chain-wide economics sample: columns of market.chain_samples, served by
+  // /api/v1/chain/economics.
+  "0088_market_chain_params.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/market-capture.ts", symbol: "TaoFlowCutoff" },
+      { file: "src/pg-market.ts", symbol: "basket_trade_price_reference_mode" },
+      {
+        file: "schemas-src/routes/market-economics.ts",
+        symbol: "basket_trade_price_reference_mode",
+      },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [
