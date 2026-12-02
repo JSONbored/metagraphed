@@ -18039,7 +18039,7 @@
             "type": "boolean"
           },
           "is_owner": {
-            "description": "This account is the deposit's coldkey.",
+            "description": "This account owns the deposit.",
             "type": "boolean"
           },
           "netuid": {

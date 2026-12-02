@@ -320,7 +320,7 @@ export type AccountGammaDeposit = {
   hotkey: Scalars['String']['output'];
   /** This account is the deposit's hotkey. */
   is_hotkey: Scalars['Boolean']['output'];
-  /** This account is the deposit's coldkey. */
+  /** This account owns the deposit. */
   is_owner: Scalars['Boolean']['output'];
   netuid: Scalars['Int']['output'];
   /** The capture block this state was first observed at. */

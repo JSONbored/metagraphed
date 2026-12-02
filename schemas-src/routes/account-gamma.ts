@@ -27,7 +27,7 @@ export const AccountGammaDepositSchema = z
       .int()
       .min(0)
       .describe("The capture block this state was first observed at."),
-    is_owner: z.boolean().describe("This account is the deposit's coldkey."),
+    is_owner: z.boolean().describe("This account owns the deposit."),
     is_hotkey: z.boolean().describe("This account is the deposit's hotkey."),
   })
   .strict()

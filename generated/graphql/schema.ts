@@ -10419,7 +10419,7 @@ type AccountGammaDeposit {
   """The capture block this state was first observed at."""
   since_block: Int!
 
-  """This account is the deposit's coldkey."""
+  """This account owns the deposit."""
   is_owner: Boolean!
 
   """This account is the deposit's hotkey."""

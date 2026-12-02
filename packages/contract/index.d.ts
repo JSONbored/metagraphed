@@ -6021,7 +6021,7 @@ export interface components {
             hotkey: string;
             /** @description This account is the deposit's hotkey. */
             is_hotkey: boolean;
-            /** @description This account is the deposit's coldkey. */
+            /** @description This account owns the deposit. */
             is_owner: boolean;
             netuid: number;
             /** @description The capture block this state was first observed at. */
