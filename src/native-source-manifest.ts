@@ -243,6 +243,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "pool_samples",
     "tao_usd",
     "tao_usd_feeds",
+    // The index in the row shape its readers query (migration 0079); a view.
+    "tao_usd_index",
   ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;

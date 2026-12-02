@@ -256,6 +256,12 @@ export function createNativeStateBindings(
       tables: app.relations,
       store: app.read,
     }),
+    // The market schema's relations, asked for by name like the app's: a read
+    // of tables it owns goes here first (migration 0079's TAO/USD index).
+    NATIVE_MARKET_READ_STORE: Object.freeze({
+      tables: market.relations,
+      store: market.read,
+    }),
     ...createPgProducerBindings(app, NATIVE_PRODUCER_LANES),
   });
   return { bindings, rpcUsage, capture };

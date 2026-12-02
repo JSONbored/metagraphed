@@ -38,7 +38,17 @@ const source = new Miniflare({
   d1Databases: ["DB"],
 });
 let db: D1Database,
-  ownApp = false;
+  ownApp = false,
+  ownMarket = false;
+/** Migration 0079's statements, each by its leading words. */
+const typedTaoUsd = (lead: string) => {
+  const statement = readFileSync(
+    new URL("../migrations/postgres/0079_tao_usd_typed_reads.sql", import.meta.url),
+    "utf8",
+  ).match(new RegExp(`^${lead}[\\s\\S]*?;$`, "m"));
+  assert.ok(statement, lead);
+  return statement[0];
+};
 const stamp = 1793491200000;
 const relationMigrations = [
   ["subnet_snapshots", "0022_closed_day_revisions.sql"],
@@ -155,6 +165,9 @@ async function seed() {
     await query(
       `INSERT INTO ${prefix}tao_usd_index(block_number,observed_at,usd_per_tao,price_basis,pool_count,pools) VALUES(99,${stamp - 60000},300,'wrapped_onchain_median',1,'[]'),(100,${stamp - 60000},320,'wrapped_onchain_median',1,'[]'),(101,${stamp},340,'wrapped_onchain_median',1,'[]')`,
     );
+    // The reader reads the typed series (migration 0079), filled from the
+    // app table by the migration's own copy.
+    if (prefix) await control.query(typedTaoUsd("INSERT INTO market\\.tao_usd "));
     await query(
       `INSERT INTO ${prefix}compute_declarations(netuid,source_url,read_at_sha,observed_at,first_seen,found,spec_version) VALUES(7,'https://example.com/source','revision',${stamp},${stamp},${prefix ? "false" : "0"},'1')`,
     );
@@ -195,6 +208,20 @@ describe(
         assert.ok(definition, name);
         await control.query(definition[0]);
       }
+      ownMarket =
+        (
+          await control.query(
+            "SELECT oid FROM pg_namespace WHERE nspname='market'",
+          )
+        ).rowCount === 0;
+      await control.query("CREATE SCHEMA IF NOT EXISTS market");
+      const typed = migration("0074_market.sql").match(
+        /CREATE TABLE market\.tao_usd \([\s\S]*?\n\);/,
+      );
+      assert.ok(typed, "market.tao_usd");
+      await control.query(typed[0]);
+      await control.query(typedTaoUsd("CREATE INDEX tao_usd_observed_ms"));
+      await control.query(typedTaoUsd("CREATE VIEW market\\.tao_usd_index"));
       db = await source.getD1Database("DB");
       const root = new URL("../migrations/d1/", import.meta.url);
       for (const file of readdirSync(root).filter(pg18Applies).sort())
@@ -214,6 +241,7 @@ describe(
         await control.query(`DELETE FROM app.${name}`);
         await db.prepare(`DELETE FROM ${name}`).run();
       }
+      await control.query("DELETE FROM market.tao_usd");
     });
     after(async () => {
       mock.timers.reset();
@@ -221,6 +249,11 @@ describe(
       decoder.close();
       binary.close();
       await runtime.close();
+      if (ownMarket) await control.query("DROP SCHEMA market CASCADE");
+      else {
+        await control.query("DROP VIEW IF EXISTS market.tao_usd_index");
+        await control.query("DROP TABLE IF EXISTS market.tao_usd CASCADE");
+      }
       if (ownApp) await control.query("DROP SCHEMA app CASCADE");
       else
         for (const name of [
