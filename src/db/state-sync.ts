@@ -194,7 +194,7 @@ async function writeSubnetHyperparams(
     body.rows.map((row) => `${row.netuid}:${row.name}`),
     (index) => netuidIn(body.range)(body.rows[index].netuid),
   );
-  const ids = await paramIds(tx, body.rows);
+  const ids = await paramIds(tx, "hyperparameter", body.rows);
   return add(
     NONE,
     await applyRanges(
@@ -230,7 +230,7 @@ async function writeChainParams(
     body.rows.map((row) => row.name),
     () => true,
   );
-  const ids = await paramIds(tx, body.rows);
+  const ids = await paramIds(tx, "storage", body.rows);
   return add(
     NONE,
     await applyRanges(
