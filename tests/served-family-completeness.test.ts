@@ -118,7 +118,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         symbol: "SubnetServices",
       },
       // app.gamma_events never had a reader, and this entry used to claim
-      // one. It was never written either, and 0096 drops it: the Gamma
+      // one. It was never written either, and 0097 drops it: the Gamma
       // events land in the chain core's events, and src/account-events.ts
       // names their kinds so `?kind=` accepts them. So the anchor is one of
       // those kind constants -- real code, and an honest description of the
@@ -796,7 +796,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0091_child_keys_and_locks_dropped.sql": { tables: [], anchors: [] },
   // The Gamma events' app table, never written, dropped once the chain
   // core held the events it was meant to decode (ADR 0029 phase 4).
-  "0096_gamma_events_dropped.sql": { tables: [], anchors: [] },
+  "0097_gamma_events_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

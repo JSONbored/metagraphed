@@ -1,7 +1,7 @@
 // The Gamma PostgreSQL schema (#13164) against the real engine: migration
 // 0047's app.chain_gamma / app.subnet_gamma / app.gamma_deposits /
 // app.subnet_services (its app.gamma_events, never written, is dropped by
-// 0096), read through
+// 0097), read through
 // createPgSubnetGammaStore, createPgGammaDepositsStore and
 // createPgSubnetServicesStore, proving the column spellings, the CHECK
 // constraints and the bigint-to-text crossings the unit tests fake.
