@@ -328,6 +328,7 @@ describe("the chain core's account rollup on TimescaleDB", () => {
       connectionTimeoutMillis: 5000,
     });
     await second.connect();
+    const writersStarted = process.hrtime.bigint();
     try {
       await Promise.all([
         (async () => {
@@ -342,6 +343,7 @@ describe("the chain core's account rollup on TimescaleDB", () => {
     } finally {
       await second.end();
     }
+    const writersMs = Number(process.hrtime.bigint() - writersStarted) / 1e6;
     // The rest of the fill a slice a call, timed as the writer's share.
     let slices = 0;
     let sliceMs = 0;
@@ -367,12 +369,17 @@ describe("the chain core's account rollup on TimescaleDB", () => {
       slices,
       ms_per_slice: sliceMs / slices,
       events_per_second: (BLOCKS * PER_BLOCK) / ((sliceMs + withSlice) / 1000),
+      two_writers_ms: writersMs,
     };
+    const matchStarted = process.hrtime.bigint();
     const matched = await rollupMatchesRows();
     assert.equal(matched.missing, 0);
     assert.equal(matched.extra, 0);
     assert.ok(matched.both_sides > 0);
-    measured.rollup_match = matched;
+    measured.rollup_match = {
+      ...matched,
+      ms: Number(process.hrtime.bigint() - matchStarted) / 1e6,
+    };
     // The writer moves coverage with the rows it writes; so does this run,
     // through the newest block it wrote (the last single-block timing).
     await client.query(
