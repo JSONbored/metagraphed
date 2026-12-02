@@ -718,7 +718,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   },
   // The child-key detail's and the locks' app tables, never written, dropped
   // once their reads moved to the state schema (ADR 0029 phase 3).
-  "0087_child_keys_and_locks_dropped.sql": { tables: [], anchors: [] },
+  "0089_child_keys_and_locks_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

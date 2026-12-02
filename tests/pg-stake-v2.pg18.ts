@@ -2,7 +2,7 @@
 // 0045's nominator_positions v2 columns and app.subnet_alpha_dividends read
 // through createPgSubnetAlphaDividendsStore, proving the column spellings,
 // the CHECK constraints and the bigint-to-text crossings the unit tests fake.
-// (0045's app.stake_locks is dropped by 0087.)
+// (0045's app.stake_locks is dropped by 0089.)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";

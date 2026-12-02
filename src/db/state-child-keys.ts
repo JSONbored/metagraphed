@@ -3,7 +3,7 @@
 // it through (src/child-keys-store.ts): each childkey's take, the pending
 // relation queue, the threshold bookkeeping and the relation history. Each
 // read answers in the row shape the app tables (migration 0054, dropped by
-// 0087) served once the producer has observed its family, and no rows until
+// 0089) served once the producer has observed its family, and no rows until
 // then: nothing ever wrote those tables, so no rows is what they served.
 //
 // A current row's captured_at is its family's newest whole pass, the stamp

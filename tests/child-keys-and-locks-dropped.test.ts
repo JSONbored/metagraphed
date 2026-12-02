@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, test } from "vitest";
 
-// Migration 0087 drops the child-key detail's four app tables and the
+// Migration 0089 drops the child-key detail's four app tables and the
 // conviction locks' app table, and only while all five are empty: the
 // emptiness is checked by the database at apply, so a row in any refuses the
 // whole file with nothing dropped.
@@ -12,7 +12,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0087_child_keys_and_locks_dropped.sql");
+const drop = sql("0089_child_keys_and_locks_dropped.sql");
 const DROPPED = [
   "child_keys_history",
   "childkey_takes",
