@@ -460,7 +460,11 @@ describe("native export protocol boundaries", () => {
       'LOCK TABLE "market"."tao_usd" IN SHARE MODE',
     );
     expect(
-      f.calls.find((call) => call.text.includes("FROM pg_trigger"))!.values,
+      f.calls.find(
+        (call) =>
+          call.text.includes("FROM pg_trigger") &&
+          !call.text.includes("native_export_revisions_forward"),
+      )!.values,
     ).toEqual([["market.tao_usd"]]);
     // The typed series must carry the revision trigger itself.
     expect(
