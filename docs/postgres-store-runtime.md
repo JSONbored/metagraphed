@@ -116,10 +116,14 @@ the source bytes against the reviewed SHA-256. The builder rejects expanded impo
 generated module with `loadNativeOAuthProvider(bundleUrl)`, then pass that module,
 `runtime` and provider options to `createPgOAuthProvider()`.
 
-The adapter uses the `oauth-provider` namespace in `auth.kv_entries`. Token and
-registration endpoints, authorization completion, client mutations, grant
-revocation, token exchange and purge each acquire one transaction-scoped
-namespace lock before reading. They explicitly select READ COMMITTED so a
+The adapter keeps the provider's clients, grants and tokens in
+`app.oauth_provider_clients`, `app.oauth_provider_grants` and
+`app.oauth_provider_tokens` (migration 0084, `src/pg-oauth-kv.ts`): the key's
+parts are the columns and the provider's JSON value is stored whole as `jsonb`.
+Its other keys, such as replay markers, stay in the `oauth-provider` namespace
+of `auth.kv_entries`. Token and registration endpoints, authorization
+completion, client mutations, grant revocation, token exchange and purge each
+acquire one transaction-scoped provider lock before reading. They explicitly select READ COMMITTED so a
 waiter sees the previous lock holder's committed grant even if the connection
 defaults differ. Nested helper calls share that lease. Each operation creates
 fresh helpers and environment objects; no closed transaction is cached.

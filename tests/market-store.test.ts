@@ -1430,7 +1430,7 @@ describe("migration 0080: the pool half of the daily snapshots", () => {
   });
 });
 
-describe("migration 0082: the rest of the daily snapshots, typed", () => {
+describe("migration 0085: the rest of the daily snapshots, typed", () => {
   async function withSnapshots() {
     const fresh = new PGlite();
     await appSnapshots(fresh);
@@ -1451,7 +1451,7 @@ describe("migration 0082: the rest of the daily snapshots, typed", () => {
       "0074_market.sql",
       "0078_market_economics.sql",
       "0080_market_pool_days.sql",
-      "0082_subnet_days.sql",
+      "0085_subnet_days.sql",
     ])
       await fresh.exec(migration(file));
     return fresh;

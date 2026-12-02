@@ -5,8 +5,8 @@
 //
 // Own per-test queue over the shared `pg` double (tests/user-state-store-queue.ts),
 // scoped to this file, mirroring tests/wallet-auth-keys-route.test.ts's shape --
-// watch_push_subscriptions is one of ALERT_TRIGGER_TABLES, and Neon is the only
-// store behind them.
+// push_subscriptions is one of ALERT_TRIGGER_TABLES, and every statement is
+// src/alert-state-pg.ts's.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { createTriggerToken } from "../src/wallet-auth.ts";
@@ -213,7 +213,7 @@ test("POST push-subscriptions: 400 when key material is missing or malformed", a
 test("POST push-subscriptions: 201 stores a new device and truncates the UA", async () => {
   mockQueue.current = [
     [], // existing lookup by endpoint -> none
-    [{ n: 0 }], // count for this address
+    [{ count: 0 }], // count for this address
     [
       {
         id: 1,
@@ -235,8 +235,16 @@ test("POST push-subscriptions: 201 stores a new device and truncates the UA", as
     }),
   });
   assert.equal(res.status, 201);
+  assert.match(
+    sqlCalls[0].text,
+    /FROM app\.push_subscriptions WHERE endpoint = \$1/,
+  );
+  assert.match(
+    sqlCalls[1].text,
+    /count\(\*\)::int AS count FROM app\.push_subscriptions WHERE address = \$1/,
+  );
   const insert = sqlCalls.find((c) =>
-    /INSERT INTO watch_push_subscriptions/.test(c.text),
+    /INSERT INTO app\.push_subscriptions/.test(c.text),
   );
   assert.ok(insert);
   // UA bounded at write time rather than trusted.
@@ -244,12 +252,20 @@ test("POST push-subscriptions: 201 stores a new device and truncates the UA", as
     (v) => typeof v === "string" && v.startsWith("y"),
   );
   assert.equal((ua as string).length, 120);
+  // The keys travel as the strings the browser gave and are stored as the
+  // bytes they encode: the statement decodes them.
+  assert.deepEqual(insert!.values.slice(0, 4), [SS58, ENDPOINT, P256DH, AUTH]);
+  assert.match(
+    insert!.text,
+    /decode\(rpad\(translate\(\$3, '-_', '\+\/'\), \(length\(\$3\) \+ 3\) \/ 4 \* 4, '='\), 'base64'\)/,
+  );
+  assert.match(insert!.text, /translate\(\$4, '-_', '\+\/'\)/);
 });
 
 test("POST push-subscriptions: 409 at the device cap", async () => {
   mockQueue.current = [
     [], // no existing row for this endpoint
-    [{ n: 3 }], // already at the cap
+    [{ count: 3 }], // already at the cap
   ];
   const res = await call("/api/v1/watch/push-subscriptions", {
     method: "POST",
@@ -280,7 +296,7 @@ test("POST push-subscriptions: the SAME owner re-subscribing upserts without spe
     body: JSON.stringify({ endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH }),
   });
   assert.equal(res.status, 201);
-  assert.ok(!sqlCalls.some((c) => /COUNT\(\*\)/.test(c.text)));
+  assert.ok(!sqlCalls.some((c) => /count\(\*\)/.test(c.text)));
 });
 
 test("POST push-subscriptions: 409 when the endpoint belongs to ANOTHER address", async () => {
@@ -299,9 +315,9 @@ test("POST push-subscriptions: 409 when the endpoint belongs to ANOTHER address"
   assert.equal(res.status, 409);
   // Nothing was written, and the cap was not consulted on a rejected takeover.
   assert.ok(
-    !sqlCalls.some((c) => /INSERT INTO watch_push_subscriptions/.test(c.text)),
+    !sqlCalls.some((c) => /INSERT INTO app\.push_subscriptions/.test(c.text)),
   );
-  assert.ok(!sqlCalls.some((c) => /COUNT\(\*\)/.test(c.text)));
+  assert.ok(!sqlCalls.some((c) => /count\(\*\)/.test(c.text)));
 });
 
 test("POST push-subscriptions: the upsert can never reassign `address`", async () => {
@@ -323,14 +339,14 @@ test("POST push-subscriptions: the upsert can never reassign `address`", async (
     body: JSON.stringify({ endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH }),
   });
   const insert = sqlCalls.find((c) =>
-    /INSERT INTO watch_push_subscriptions/.test(c.text),
+    /INSERT INTO app\.push_subscriptions/.test(c.text),
   )!;
   // Inspect ONLY the SET list (up to WHERE): the WHERE clause legitimately
   // mentions address, so a greedy match over the whole statement proves
   // nothing.
   const setClause = insert.text.slice(
     insert.text.indexOf("DO UPDATE SET"),
-    insert.text.indexOf("WHERE watch_push_subscriptions"),
+    insert.text.indexOf("WHERE push_subscriptions"),
   );
   assert.ok(setClause.length > 0, "expected a guarded DO UPDATE SET ... WHERE");
   assert.ok(
@@ -339,7 +355,7 @@ test("POST push-subscriptions: the upsert can never reassign `address`", async (
   );
   assert.match(
     insert.text,
-    /WHERE watch_push_subscriptions\.address = EXCLUDED\.address/,
+    /WHERE push_subscriptions\.address = EXCLUDED\.address/,
   );
 });
 
@@ -376,10 +392,12 @@ test("DELETE push-subscriptions/{id}: 404 for another address' device (anti-orac
   });
   assert.equal(res.status, 404);
   const del = sqlCalls.find((c) =>
-    /DELETE FROM watch_push_subscriptions/.test(c.text),
+    /DELETE FROM app\.push_subscriptions WHERE id = \$1 AND address = \$2/.test(
+      c.text,
+    ),
   );
   // Always scoped by address, so a foreign id is indistinguishable from absent.
-  assert.ok(del!.values.includes(SS58));
+  assert.deepEqual(del!.values, ["9", SS58]);
 });
 
 test("DELETE push-subscriptions/{id}: 200 removes the caller's own device", async () => {
@@ -389,6 +407,15 @@ test("DELETE push-subscriptions/{id}: 200 removes the caller's own device", asyn
     headers: await watchHeaders(),
   });
   assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { deleted: true, id: "9" });
+});
+
+test("DELETE push-subscriptions/{id}: answers the stored id, not the path's spelling of it", async () => {
+  mockQueue.current = [[{ id: 9 }]];
+  const res = await call("/api/v1/watch/push-subscriptions/009", {
+    method: "DELETE",
+    headers: await watchHeaders(),
+  });
   assert.deepEqual(await res.json(), { deleted: true, id: "9" });
 });
 
@@ -425,11 +452,8 @@ test("internal push-subscription GET: 400 without an endpoint", async () => {
   assert.equal(res.status, 400);
 });
 
-test("internal push-subscription GET: returns key material and stamps last_used_at", async () => {
-  mockQueue.current = [
-    [{ endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH }],
-    [],
-  ];
+test("internal push-subscription GET: returns key material and stamps last_used_at in one statement", async () => {
+  mockQueue.current = [[{ endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH }]];
   const res = await call(
     `/api/v1/internal/push-subscription?endpoint=${encodeURIComponent(ENDPOINT)}`,
     { headers: { "x-alert-triggers-internal-token": INTERNAL_TOKEN } },
@@ -441,21 +465,28 @@ test("internal push-subscription GET: returns key material and stamps last_used_
     p256dh: P256DH,
     auth: AUTH,
   });
-  assert.ok(
-    sqlCalls.some((c) =>
-      /UPDATE watch_push_subscriptions SET last_used_at/.test(c.text),
-    ),
+  assert.equal(sqlCalls.length, 1);
+  assert.match(
+    sqlCalls[0].text,
+    /UPDATE app\.push_subscriptions SET last_used_at = to_timestamp\(\$2::bigint \/ 1000\.0\)/,
   );
+  // The stored bytes, re-encoded as unpadded base64url: PostgreSQL's base64
+  // wraps at 76 characters, and the newline and padding are translated away.
+  assert.match(
+    sqlCalls[0].text,
+    /translate\(encode\(p256dh, 'base64'\), E'\+\/=\\n', '-_'\) AS p256dh/,
+  );
+  assert.equal(sqlCalls[0].values[0], ENDPOINT);
 });
 
-test("internal push-subscription GET: null for a pruned device, without stamping", async () => {
+test("internal push-subscription GET: null for a pruned device, whose stamp matched nothing", async () => {
   mockQueue.current = [[]];
   const res = await call(
     `/api/v1/internal/push-subscription?endpoint=${encodeURIComponent(ENDPOINT)}`,
     { headers: { "x-alert-triggers-internal-token": INTERNAL_TOKEN } },
   );
   assert.deepEqual(await res.json(), { subscription: null });
-  assert.ok(!sqlCalls.some((c) => /SET last_used_at/.test(c.text)));
+  assert.equal(sqlCalls.length, 1);
 });
 
 test("internal push-subscription DELETE: prunes, and is idempotent", async () => {
@@ -472,6 +503,11 @@ test("internal push-subscription DELETE: prunes, and is idempotent", async () =>
   // Pruning an already-pruned device is a success: the caller is
   // fire-and-forget and must never see a spurious error.
   assert.deepEqual(await res.json(), { pruned: true });
+  assert.match(
+    sqlCalls[0].text,
+    /DELETE FROM app\.push_subscriptions WHERE endpoint = \$1/,
+  );
+  assert.deepEqual(sqlCalls[0].values, [ENDPOINT]);
 });
 
 test("internal push-subscription DELETE: 400 on a bad body or missing endpoint", async () => {

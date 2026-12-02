@@ -525,7 +525,7 @@ export async function upsertSubnetSnapshotsToNeon(
   if (!rows.length) return { ok: false, reason: "no_rows" };
   if (sql.nativeD1) return upsertSnapshotsD1(sql.nativeD1, rows);
   const toBool = (v: unknown) => (v == null ? null : Boolean(v));
-  // The typed tables first (migration 0082, and 0080's pool half as the day's
+  // The typed tables first (migration 0085, and 0080's pool half as the day's
   // unsampled row), in their own transaction: they are what the readers move
   // to, and the app table's write below stops being possible once a later
   // migration replaces it with a view.
