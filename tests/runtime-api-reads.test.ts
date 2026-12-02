@@ -235,6 +235,19 @@ describe("runtime-API arguments", () => {
     const base = { amount: "1", origin_coldkey: COLDKEY };
     assert.throws(() => stakeFeeRequest(base), RuntimeApiArgumentError);
     assert.throws(
+      () => stakeFeeRequest({ amount: "1" }),
+      /origin_coldkey is required/,
+    );
+    assert.throws(
+      () =>
+        stakeFeeRequest({
+          ...base,
+          destination_hotkey: HOTKEY,
+          destination_netuid: "one",
+        }),
+      /destination_netuid must be a netuid/,
+    );
+    assert.throws(
       () => stakeFeeRequest({ ...base, origin_hotkey: HOTKEY }),
       /origin_hotkey and origin_netuid go together/,
     );
