@@ -327,14 +327,11 @@ describe(
         const ids =
           "surface_id IN ('e', 'history:ke') OR surface_key IN ('ke', 'ke2')";
         await mirrored("surface_status", ids, "surface_id");
-        assert.deepEqual(
-          (
-            await rows(
-              `SELECT surface_id FROM ops.surface_status WHERE ${ids} ORDER BY surface_id`,
-            )
-          ).map((row) => row.surface_id),
-          ["e", "history:ke"],
+        const held = await rows(
+          `SELECT surface_id FROM ops.surface_status WHERE ${ids} ORDER BY surface_id`,
         );
+        const names = held.map((row) => row.surface_id);
+        assert.deepEqual(names, ["e", "history:ke"]);
 
         await previous.query(
           `INSERT INTO app.surface_uptime_daily (surface_id, surface_key,
@@ -361,11 +358,7 @@ describe(
 
     it("writes the new image's probes, rollups and prunes back to the app tables", async () => {
       const day = Date.UTC(2026, 10, 15);
-      const probe = (
-        checked: number,
-        status: string,
-        latency: number | null,
-      ) => ({
+      const probe = (at: number, status: string, latency: number | null) => ({
         surface_id: "n",
         surface_key: "kn",
         netuid: 9,
@@ -376,8 +369,8 @@ describe(
         classification: status === "ok" ? "live" : "down",
         latency_ms: latency,
         status_code: status === "ok" ? 200 : 503,
-        checked_at_ms: checked,
-        last_ok_ms: status === "ok" ? checked : null,
+        checked_at_ms: at,
+        last_ok_ms: status === "ok" ? at : null,
         consecutive_failures: status === "ok" ? 0 : 1,
       });
       await inTransaction(async () => {
@@ -399,13 +392,13 @@ describe(
         [{ last_ok: String(day + 2000), consecutive_failures: 1 }],
       );
 
-      await inTransaction(() =>
-        rollupTypedUptime(
+      await inTransaction(async () => {
+        await rollupTypedUptime(
           runner,
           [{ date: "2026-11-15", start: day, end: day + DAY }],
           day + DAY,
-        ),
-      );
+        );
+      });
       await mirrored("surface_uptime_daily", "surface_id = 'n'", "day");
       assert.deepEqual(
         await rows(
@@ -426,15 +419,13 @@ describe(
         ],
       );
 
-      await inTransaction(() => pruneTypedProbes(runner, day + 2500));
-      assert.deepEqual(
-        (
-          await rows(
-            "SELECT checked_at FROM app.surface_checks WHERE surface_id = 'n'",
-          )
-        ).length,
-        1,
+      await inTransaction(async () => {
+        await pruneTypedProbes(runner, day + 2500);
+      });
+      const left = await rows(
+        "SELECT checked_at FROM app.surface_checks WHERE surface_id = 'n'",
       );
+      assert.equal(left.length, 1);
       await mirrored("surface_checks", "surface_id = 'n'", "checked_at");
     });
 
@@ -443,14 +434,13 @@ describe(
         await db.query("BEGIN");
         try {
           await db.query("SET LOCAL enable_seqscan = off");
-          return (await rows(`EXPLAIN ${text}`))
-            .map((row) => row["QUERY PLAN"])
-            .join("\n");
+          const explained = await rows(`EXPLAIN ${text}`);
+          return explained.map((row) => row["QUERY PLAN"]).join("\n");
         } finally {
           await db.query("ROLLBACK");
         }
       };
-      for (const [text, index] of [
+      const cases: [string, RegExp][] = [
         [
           "SELECT * FROM ops.surface_checks WHERE netuid = 1 AND checked_at >= 0",
           /surface_probes_netuid_ms/,
@@ -467,7 +457,8 @@ describe(
           "SELECT * FROM ops.surface_uptime_daily WHERE day >= '2026-11-01'",
           /surface_days_iso/,
         ],
-      ] as const)
+      ];
+      for (const [text, index] of cases)
         assert.match(await plan(text), index, text);
     });
 
