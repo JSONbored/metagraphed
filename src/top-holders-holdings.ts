@@ -60,6 +60,7 @@
 // the producers declare their pass sizes instead.
 
 import { readStore } from "./read-store.ts";
+import { selectedStakeStateStore } from "./stake-state-store.ts";
 import { TOP_HOLDERS_HOLDINGS_TABLES } from "./read-store-tables.ts";
 import {
   latestCompleteAccountBalancesPass,
@@ -256,6 +257,20 @@ export async function topHoldersHoldings(
   env: Env | null | undefined,
   cap: number = TOP_HOLDERS_HOLDINGS_ROW_CAP,
 ): Promise<HoldingsLeg | null> {
+  // The state tables answer once the producer has observed stake and
+  // balances (ADR 0029 phase 3), both legs proven by their whole passes; their
+  // failure is this leg's, not a reason to read the ledgers.
+  const state = selectedStakeStateStore(env);
+  if (state) {
+    let held: Awaited<ReturnType<typeof state.topHoldings>>;
+    try {
+      held = await state.topHoldings(cap);
+    } catch {
+      return null;
+    }
+    if (held)
+      return holdingsLeg(held.rows, true, true, held.capturedAt as number);
+  }
   // readStore, NOT observationsReadDb (#10179), for the same pair of reasons
   // src/subnet-weight-setters-loader.ts gives: that selector needs an
   // ExecutionContext to reach Neon, and this lane has none to give -- its
@@ -296,6 +311,24 @@ export async function topHoldersHoldings(
     // holdings leg ran, so the artifact must not claim any of these sorts.
     return null;
   }
+  // Only the passes that actually backed a column count. `mayRankAccountBalances`
+  // / `mayPriceHotkeyAlpha` are the same predicates that decided whether the leg
+  // ran at all, so an unproven leg contributes no stamp rather than a null one
+  // that Math.min would read as 0 and report as 1970.
+  const stamps = [
+    ...(free ? [balances.capturedAt as number] : []),
+    ...(delegated ? [alpha.capturedAt as number] : []),
+  ];
+  return holdingsLeg(results, free, delegated, Math.min(...stamps));
+}
+
+/** The proven cells of a holdings read's rows, and the sorts they carry. */
+function holdingsLeg(
+  results: unknown[],
+  free: boolean,
+  delegated: boolean,
+  capturedAt: number,
+): HoldingsLeg | null {
   if (results.length === 0) return null;
 
   const cells = new Map<string, HoldingsCells>();
@@ -335,14 +368,5 @@ export async function topHoldersHoldings(
   // `cells` only when at least one of its three keys is a number, so a non-empty
   // map always declares at least one sort and the `cells.size === 0` return
   // above IS that check. A second one would be a branch nothing can reach.
-  //
-  // Only the passes that actually backed a column count. `mayRankAccountBalances`
-  // / `mayPriceHotkeyAlpha` are the same predicates that decided whether the leg
-  // ran at all, so an unproven leg contributes no stamp rather than a null one
-  // that Math.min would read as 0 and report as 1970.
-  const stamps = [
-    ...(free ? [balances.capturedAt as number] : []),
-    ...(delegated ? [alpha.capturedAt as number] : []),
-  ];
-  return { cells, sorts, capturedAt: Math.min(...stamps) };
+  return { cells, sorts, capturedAt };
 }

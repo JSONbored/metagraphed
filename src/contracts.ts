@@ -1602,6 +1602,27 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-pool",
+    "/metagraph/subnets/{netuid}/pool.json",
+    "One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. Served live from the market store at /api/v1/subnets/{netuid}/pool (no static file).",
+    "SubnetPoolArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "chain-economics",
+    "/metagraph/chain/economics.json",
+    "The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. Served live from the market store at /api/v1/chain/economics (no static file).",
+    "ChainEconomicsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "subnet-weight-delegates",
+    "/metagraph/subnets/{netuid}/weight-delegates.json",
+    "Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Served live from the state store at /api/v1/subnets/{netuid}/weight-delegates (no static file).",
+    "SubnetWeightDelegatesArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-gamma",
     "/metagraph/chain/gamma.json",
     "The chain-wide Gamma state (#13164) — the global GammaEnabled switch beside every subnet's newest captured Gamma state, ordered by netuid and store-capped — served live from the Gamma store at /api/v1/chain/gamma (no static file). enabled: null with an empty subnet list and a null subnet_count until a Gamma capture is observed: an unfilled store is never served as a measured Gamma-less chain.",
@@ -1620,6 +1641,13 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/admin-actions.json",
     "The chain's admin actions — every AdminUtils call and every Sudo call, the call a Sudo call dispatched unwrapped, each with its signer, the Sudo call it came through, its subnet, whether it took effect and its decoded arguments — newest first and keyset-paged, optionally for one subnet, served live from the state store at /api/v1/admin-actions (no static file). With no store bound, coverage and action_count are null and there are no rows: an empty list is never served as a chain with no admin actions.",
     "AdminActionsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "gamma-spends",
+    "/metagraph/gamma/spends.json",
+    "The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Served live from the state store at /api/v1/gamma/spends (no static file).",
+    "GammaSpendsArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -1942,6 +1970,13 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/accounts/{ss58}/coldkey-swap.json",
     "One account's v2 coldkey-swap state and key successor lineage (#13166) — its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage with capture stamps — served live from the coldkey-swaps store at /api/v1/accounts/{ss58}/coldkey-swap (no static file). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land.",
     "AccountColdkeySwapArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "account-gamma",
+    "/metagraph/accounts/{ss58}/gamma.json",
+    "One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Served live from the state store at /api/v1/accounts/{ss58}/gamma (no static file).",
+    "AccountGammaArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -3742,6 +3777,39 @@ export const API_ROUTES = [
     ],
   ),
   route(
+    "subnet-pool",
+    "GET",
+    "/api/v1/subnets/{netuid}/pool",
+    "/metagraph/subnets/{netuid}/pool.json",
+    "Fetch one subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "chain-economics",
+    "GET",
+    "/api/v1/chain/economics",
+    "/metagraph/chain/economics.json",
+    "Fetch the chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
+    "subnet-weight-delegates",
+    "GET",
+    "/api/v1/subnets/{netuid}/weight-delegates",
+    "/metagraph/subnets/{netuid}/weight-delegates.json",
+    "Fetch every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement.",
+    "short",
+    ["subnets"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
     "chain-gamma",
     "GET",
     "/api/v1/chain/gamma",
@@ -3769,6 +3837,17 @@ export const API_ROUTES = [
     "/api/v1/admin-actions",
     "/metagraph/admin-actions.json",
     `Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments. Newest first; ?netuid narrows to one subnet, and ?limit (default ${RELATIONS_PAGE_DEFAULT}, max ${RELATIONS_PAGE_MAX}) with ?cursor (the previous page's next_cursor) pages. coverage is the block range the answer is complete over: it holds nothing from outside it, and while coverage.derived is false the newest blocks may not be derived yet. With no store bound, coverage and action_count are null and there are no rows.`,
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
+    "gamma-spends",
+    "GET",
+    "/api/v1/gamma/spends",
+    "/metagraph/gamma/spends.json",
+    "Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements.",
     "short",
     ["chain", "analytics"],
     [],
@@ -4310,6 +4389,17 @@ export const API_ROUTES = [
     "/api/v1/accounts/{ss58}/coldkey-swap",
     "/metagraph/accounts/{ss58}/coldkey-swap.json",
     "Fetch one account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement (SubtensorModule.ColdkeySwapAnnouncements and its dispute/reservation/policy companions), the global coldkey-swap successor/root lineage (ColdkeySuccessor / ColdkeyRoot) and the per-subnet hotkey-swap successor/root lineage (HotkeySuccessor / HotkeyRoot), with capture stamps. Served live from the coldkey-swaps store; until the engine's swap and lineage captures land every block declines to null and hotkey_count stays null over an empty list — never 0, because an empty capture is not a measured never-swapped account. Returns 400 on invalid ss58.",
+    "short",
+    ["accounts"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
+    "account-gamma",
+    "GET",
+    "/api/v1/accounts/{ss58}/gamma",
+    "/metagraph/accounts/{ss58}/gamma.json",
+    "Fetch one account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Returns 400 on invalid ss58.",
     "short",
     ["accounts"],
     [],
@@ -5918,7 +6008,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // #13162: app.subnet_mechanisms has no network column -- a testnet-addressed
   // request would be served MAINNET mechanisms the day the registry fills.
   "/api/v1/subnets/{netuid}/mechanisms",
-  // #13163: app.subnet_alpha_dividends and app.stake_locks have no network
+  // #13163: app.subnet_alpha_dividends and state.stake_locks have no network
   // column -- a testnet-addressed request would be served MAINNET accruals
   // and locks the day the captures fill.
   "/api/v1/subnets/{netuid}/alpha-dividends",
@@ -5938,6 +6028,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // relations.
   "/api/v1/accounts/{ss58}/relations",
   "/api/v1/admin-actions",
+  // state.gamma_spent and state.gamma_deposits carry no network dimension.
+  "/api/v1/accounts/{ss58}/gamma",
+  "/api/v1/gamma/spends",
   // #13163: the basket routes serve the newest completed FINNEY capture by
   // construction (the loader pins network='finney'); a testnet twin would
   // advertise captures the lane does not take for it.
@@ -5955,6 +6048,11 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // carry no network dimension.
   "/api/v1/subnets/{netuid}/emission-split",
   "/api/v1/chain/emission-splits",
+  // market.pool_samples, market.chain_samples and
+  // state.mech_weight_delegates carry no network dimension.
+  "/api/v1/subnets/{netuid}/pool",
+  "/api/v1/chain/economics",
+  "/api/v1/subnets/{netuid}/weight-delegates",
   // MET-7365: state.commitments carries no network dimension either.
   "/api/v1/subnets/{netuid}/commitments",
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
@@ -6877,7 +6975,12 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-commitments": "Fetch one subnet's on-chain commitments",
   "subnet-hotkey-commitment": "Fetch one hotkey's commitment on a subnet",
   "chain-gamma": "Fetch the chain-wide Gamma state",
+  "subnet-pool": "Fetch one subnet's sampled pool and emission storage",
+  "chain-economics": "Fetch the chain's sampled economics",
+  "subnet-weight-delegates": "Fetch one subnet's mechanism weight delegates",
   "gamma-deposits": "Fetch the chain's Gamma deposits",
+  "gamma-spends": "Fetch the chain's gamma spend totals",
+  "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-locks": "Fetch one account's conviction-lock state",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",

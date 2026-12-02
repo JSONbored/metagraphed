@@ -4,7 +4,7 @@
 // seam in relations-store.ts) and hand the rows in.
 //
 // A RELATION IS THE CHAIN'S EVENT. Each row is one event the chain core holds
-// (migration 0076 derives it as the event lands), served with the keys it
+// (migration 0094 derives it as the event lands), served with the keys it
 // names, its arguments decoded as the chain-event routes decode them, and
 // what its extrinsic adds: the identity a ChainIdentitySet set, and the
 // signatories and threshold of a multisig, kept only where their Blake2 hash
@@ -104,7 +104,7 @@ export function multisigAccount(
 }
 
 /** The composition among a multisig event's candidates (its `detail.multisig`,
- * migration 0076's multisig_detail) whose hash is the multisig account, the
+ * migration 0094's multisig_detail) whose hash is the multisig account, the
  * approving account counted among the signatories: the threshold and the
  * signatories' keys as hex, sorted. Null when no candidate hashes to it. */
 export function verifiedMultisig(

@@ -1,6 +1,6 @@
 // PostgreSQL implementation of the evm-associations store (#13165): one
 // bounded read of an EVM key's validity ranges in state.evm_associations
-// (ADR 0029 phase 5, migration 0076), the producer's complete reads of
+// (ADR 0029 phase 5, migration 0094), the producer's complete reads of
 // SubtensorModule.AssociatedEvmAddress, through the evm_association_rows view
 // that carries the time of the read each range was first observed at. Handed
 // the read-only `state_views` source, whose search_path is the schema.

@@ -27,7 +27,6 @@ import {
   loadChildKeyDetail,
 } from "../src/child-key-detail.ts";
 import { selectedChildKeysStore } from "../src/child-keys-store.ts";
-import { createPgChildKeysStore } from "../src/pg-child-keys.ts";
 import {
   handleAccountProxies,
   handleAccountMultisigs,
@@ -498,35 +497,6 @@ describe("the PostgreSQL store modules", () => {
       store.byMember(""),
       /Invalid native account multisigs identity/,
     );
-  });
-
-  test("child keys: five bounded reads, each identity-guarded", async () => {
-    const { calls, read } = fixture([]);
-    const store = createPgChildKeysStore({ read });
-    await store.takes(SS58);
-    await store.pending(SS58);
-    await store.threshold(SS58);
-    await store.historyByParent(SS58);
-    await store.historyByChild(SS58);
-    assert.match(calls[0].sql, /FROM app\.childkey_takes WHERE hotkey=\$1/);
-    assert.match(calls[1].sql, /FROM app\.pending_child_keys WHERE parent=\$1/);
-    assert.match(
-      calls[2].sql,
-      /FROM app\.childkey_thresholds WHERE parent=\$1/,
-    );
-    assert.match(calls[3].sql, /WHERE parent=\$1 ORDER BY captured_at DESC/);
-    assert.match(calls[4].sql, /WHERE child=\$1 ORDER BY captured_at DESC/);
-    assert.match(calls[3].sql, /LIMIT 512/);
-    for (const method of [
-      "takes",
-      "pending",
-      "threshold",
-      "historyByParent",
-      "historyByChild",
-    ] as const) {
-      await assert.rejects(store[method]("not-an-address"), /Invalid native/);
-    }
-    assert.equal(calls.length, 5);
   });
 });
 

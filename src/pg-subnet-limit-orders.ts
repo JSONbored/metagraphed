@@ -1,6 +1,6 @@
 // PostgreSQL implementation of the subnet-limit-orders store (#13165): a
 // subnet's limit orders from the LimitOrders events the chain core holds
-// (ADR 0029 phase 5, migration 0076), read through relation_event_rows.
+// (ADR 0029 phase 5, migration 0094), read through relation_event_rows.
 // Handed the read-only `state_views` source, whose search_path is the schema.
 //
 // AN ORDER IS ON A SUBNET THROUGH ITS EXECUTION. OrderExecuted is the one

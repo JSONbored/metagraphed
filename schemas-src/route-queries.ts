@@ -305,6 +305,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // #13164: the chain-wide deposit card -- largest-first and store-capped
   // (GAMMA_DEPOSITS_ROW_CAP), not a query parameter a caller could widen.
   "/api/v1/gamma/deposits",
+  // The chain-wide spend totals -- largest first and store-capped
+  // (GAMMA_LEDGER_ROW_CAP), not a query parameter a caller could widen.
+  "/api/v1/gamma/spends",
   // #13164: per-netuid service registry -- a subnet carries a handful of
   // service bindings, not a series.
   "/api/v1/subnets/{netuid}/services",
@@ -315,6 +318,14 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: every subnet's current split -- one row per subnet the chain
   // holds, a set the chain itself bounds.
   "/api/v1/chain/emission-splits",
+  // A subnet's and the chain's sampled economics: the newest sample and one
+  // an hour for a week, bounded in the store (MARKET_HISTORY_POINTS), not by a
+  // query parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/pool",
+  "/api/v1/chain/economics",
+  // A subnet's weight delegations: one row per delegating validator and
+  // mechanism, a set the chain itself bounds.
+  "/api/v1/subnets/{netuid}/weight-delegates",
   // MET-7365: one hotkey's commitment on one subnet -- its current state and
   // its validity ranges, bounded in the store (COMMITMENT_HISTORY_LIMIT).
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
@@ -340,6 +351,8 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // store-capped, not a query parameter a caller could widen).
   "/api/v1/accounts/{ss58}/proxies",
   "/api/v1/accounts/{ss58}/multisigs",
+  // One account's gamma deposits and spend totals, each store-capped.
+  "/api/v1/accounts/{ss58}/gamma",
   // #13163: the newest completed basket capture is one capture -- the row
   // bound lives in the capture receiver's own fund ceiling, not in a query
   // parameter a caller could widen; the per-validator card takes none either.

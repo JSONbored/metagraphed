@@ -1,5 +1,5 @@
 // An account's on-chain identity from the state schema (ADR 0029 phase 5,
-// migration 0076): the store contract the identity routes read first, and
+// migration 0094): the store contract the identity routes read first, and
 // the loaders that build each route's artifact from it with the builders
 // the routes always used (buildAccountIdentity, buildAccountIdentityHistory),
 // so REST, GraphQL, MCP and the data tier answer alike.

@@ -3237,6 +3237,64 @@ async function walletLogin(env: DataApiWorkerEnv, seedByte: number) {
   );
 }
 
+test("verify on the native store signs the wallet's user in, and opens a session for its id", async () => {
+  const wallet = makeTestWallet(11);
+  const statements: { text: string; values: unknown[] }[] = [];
+  const state = createNativeAccountState({
+    async transaction(callback) {
+      return callback({
+        async query<Row>() {
+          return [] as Row[];
+        },
+        async first<Row>(text: string, values: unknown[] = []) {
+          statements.push({ text, values });
+          return (
+            text.startsWith("INSERT")
+              ? { id: "77", ss58: wallet.ss58, tier: "community" }
+              : null
+          ) as Row | null;
+        },
+        async run() {
+          return { changes: 0 };
+        },
+      });
+    },
+  });
+  const env = baseEnv({ ACCOUNT_STATE_STORE: state });
+  const challengeRes = await fetchRoute(
+    req("/api/v1/auth/wallet/challenge", {
+      method: "POST",
+      body: { ss58: wallet.ss58 },
+    }),
+    env,
+  );
+  const { message } = (await challengeRes.json()) as Row;
+  const signature = bytesToHex(
+    sr25519Sign(wallet.secretKey, new TextEncoder().encode(String(message))),
+  );
+  const res = await fetchRoute(
+    req("/api/v1/auth/wallet/verify", {
+      method: "POST",
+      body: { ss58: wallet.ss58, signature },
+    }),
+    env,
+  );
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as Row;
+  assert.deepEqual(body.account, { ss58: wallet.ss58, tier: "community" });
+  // The users table, never the old sign-in table and never a SQL runner.
+  assert.match(statements[0]!.text, /^INSERT INTO app\.users /);
+  assert.equal(sqlCalls.length, 0);
+  const session = await fetchRoute(
+    req("/api/v1/keys/status", {
+      headers: { authorization: `Bearer ${String(body.session_token)}` },
+    }),
+    env,
+  );
+  assert.deepEqual(await session.json(), { blocked: false });
+  assert.deepEqual(statements.at(-1)!.values, ["rpc", 77]);
+});
+
 test("verify on the plane: the session token opens the plane session the key routes then accept", async () => {
   noProviderFetch();
   const fake = fakePlane();

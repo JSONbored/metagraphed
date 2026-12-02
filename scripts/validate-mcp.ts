@@ -2538,11 +2538,20 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // see the decline.
   ["get_subnet_gamma", HARNESS_SERVES_NO_ROWS],
   ["get_gamma_deposits", HARNESS_SERVES_NO_ROWS],
+  // The state store is not stood up in this harness, so the gamma ledger
+  // tools can only show their decline.
+  ["get_gamma_spends", HARNESS_SERVES_NO_ROWS],
+  ["get_account_gamma", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_services", HARNESS_SERVES_NO_ROWS],
   // MET-7365: the state store is not stood up in this harness, so the
   // emission split tools can only show their decline.
   ["get_subnet_emission_split", HARNESS_SERVES_NO_ROWS],
   ["get_chain_emission_splits", HARNESS_SERVES_NO_ROWS],
+  // The market and state stores are not stood up in this harness, so the
+  // sampled economics tools can only show their decline.
+  ["get_subnet_pool", HARNESS_SERVES_NO_ROWS],
+  ["get_chain_economics", HARNESS_SERVES_NO_ROWS],
+  ["get_subnet_weight_delegates", HARNESS_SERVES_NO_ROWS],
   // MET-7365: the commitments live in the same unstood state store.
   ["get_subnet_commitments", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_hotkey_commitment", HARNESS_SERVES_NO_ROWS],

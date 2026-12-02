@@ -729,6 +729,12 @@ export const SUBNET_GAMMA_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/gamma$/;
 export const CHAIN_GAMMA_PATH = "/api/v1/chain/gamma";
 // The chain's Gamma deposits (#13164), live from the deposits store.
 export const GAMMA_DEPOSITS_PATH = "/api/v1/gamma/deposits";
+// The chain's gamma spend totals, live from the state store.
+export const GAMMA_SPENDS_PATH = "/api/v1/gamma/spends";
+// One account's gamma deposits and spend totals, live from the state store.
+// The handler validates the ss58 itself.
+export const ACCOUNT_GAMMA_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/gamma$/;
 // One subnet's on-chain service-URL registry (#13164), live from the
 // services store.
 export const SUBNET_SERVICES_PATH_PATTERN =
@@ -740,6 +746,13 @@ export const SUBNET_EMISSION_SPLIT_PATH_PATTERN =
 // Every subnet's emission split and lifecycle state (MET-7365), live from the
 // state store.
 export const CHAIN_EMISSION_SPLITS_PATH = "/api/v1/chain/emission-splits";
+// One subnet's sampled pool and emission storage, live from the market store.
+export const SUBNET_POOL_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/pool$/;
+// The chain's sampled economics, live from the market store.
+export const CHAIN_ECONOMICS_PATH = "/api/v1/chain/economics";
+// One subnet's mechanism weight delegates, live from the state store.
+export const SUBNET_WEIGHT_DELEGATES_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/weight-delegates$/;
 // A subnet's current on-chain commitments (MET-7365), live from the state
 // store.
 export const SUBNET_COMMITMENTS_PATH_PATTERN =

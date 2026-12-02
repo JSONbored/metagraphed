@@ -1,7 +1,7 @@
 // PostgreSQL implementation of the coldkey-swaps store (#13166): bounded
 // reads of the current rows of state.coldkey_swap_announcements,
 // state.coldkey_swap_policy, state.coldkey_successors and
-// state.hotkey_successors (ADR 0029 phase 5, migration 0076), the validity
+// state.hotkey_successors (ADR 0029 phase 5, migration 0094), the validity
 // ranges the producer's complete reads of ColdkeySwapAnnouncements /
 // ColdkeySwapReservedDestination / ColdkeySwapDisputes /
 // ColdkeySwapV2PolicySnapshots, the two delays and the successor lineage

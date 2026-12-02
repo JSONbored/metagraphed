@@ -1,7 +1,7 @@
 // The fixture-coverage ratchet for the overflow sweep (#10938).
 //
 // Runs in vitest, not Playwright, and that is the point: `npm test
-// --workspace=apps/ui` runs BEFORE `build:worker` and `test:e2e` in the `ui`
+// --workspace=apps/ui` runs BEFORE `build:e2e` and `test:e2e` in the `ui`
 // job, so an uncovered path is named in seconds instead of surfacing as a
 // mid-sweep "rendered an error state" whose real cause is production.
 //
@@ -120,7 +120,7 @@ describe("no route grows a NEW live-production dependency", () => {
         : `${route} declares ${added.length} API path(s) its HAR fixture does not ` +
             `record:\n  ${added.join("\n  ")}\n\n` +
             `If the page fetches these in the BROWSER, re-record just this route:\n` +
-            `  npm run build:worker --workspace=apps/ui\n` +
+            `  npm run build:native --workspace=apps/ui\n` +
             `  node apps/ui/tests/e2e/serve-e2e.ts 8080 &\n` +
             `  RECORD_ROUTES=${route} npm run test:e2e:record-har --workspace=apps/ui\n` +
             `(NOT \`vite dev\` -- it listens on the same port and records nothing.)\n\n` +

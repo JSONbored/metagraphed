@@ -2,7 +2,7 @@
 // migration 0053's app.coldkey_swap_announcements / app.coldkey_swap_policy /
 // app.key_successors, whose CHECK constraints still hold for their writer,
 // and the routes' reads of the state schema (ADR 0029 phase 5, migration
-// 0076) -- the current rows of state.coldkey_swap_announcements,
+// 0094) -- the current rows of state.coldkey_swap_announcements,
 // coldkey_swap_policy, coldkey_successors and hotkey_successors under the
 // `coldkey_swaps` observation, and the ColdkeySwapAnnounced relation events
 // -- through createPgColdkeySwapsStore on a disposable database holding the

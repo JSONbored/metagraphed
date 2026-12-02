@@ -1,7 +1,7 @@
 // The LimitOrders PostgreSQL schema (#13165) against the real engine:
 // migration 0050's app.limit_orders / app.limit_order_events, whose CHECK
 // constraints still hold, and the route's read of the state schema (ADR 0029
-// phase 5, migration 0076) -- the LimitOrders relation events the chain
+// phase 5, migration 0094) -- the LimitOrders relation events the chain
 // core's trigger derives, a subnet's executed orders each as its newest event
 // says -- by createPgSubnetLimitOrdersStore on a disposable database holding
 // the shared relation state fixture.

@@ -25,6 +25,7 @@ const owners = {
   search: "owner",
   state: "owner",
   market: "owner",
+  ops: "owner",
 };
 
 test("every declared serving write is a declared relation of its schema", () => {
@@ -60,6 +61,8 @@ test("the serving profile reads everywhere and writes only the pinned user state
   for (const readOnly of [
     "chain",
     "chain_views",
+    "market_views",
+    "app_views",
     "retained",
     "retained_views",
     "search",

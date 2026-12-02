@@ -48,9 +48,7 @@ function fixture(overrides: Partial<PgRpcUsageOptions> = {}) {
           return { changes: 1 };
         },
         async query<Row>(sql: string) {
-          return (
-            sql.includes("rpc_usage_prune") ? [{ removed: 0 }] : []
-          ) as Row[];
+          return (sql.includes("AS removed") ? [{ removed: 0 }] : []) as Row[];
         },
         async first() {
           return null;
@@ -80,7 +78,7 @@ test("capture snapshots normalized events without awaiting a database and retain
   const f = fixture();
   const input = {
     ...event,
-    network: "a\0b\ud800",
+    network: "finney",
     latencyMs: -1,
     attempts: NaN,
   };
@@ -98,12 +96,13 @@ test("capture snapshots normalized events without awaiting a database and retain
   f.fail(false);
   expect(await f.store.flush()).toBe(1);
   expect(f.batches[0]).toEqual(f.batches[1]);
+  // Identities are bound as the text they are, no longer JSON-quoted.
   expect(f.batches[0].slice(1)).toEqual([
     String(stamp),
     "public",
-    '"a\\u0000b\\ud800"',
-    '"node"',
-    '"provider"',
+    "finney",
+    "node",
+    "provider",
     "miss",
     true,
     0,
@@ -117,6 +116,66 @@ test("capture snapshots normalized events without awaiting a database and retain
     pendingBytes: 0,
   });
   expect(await f.store.flush()).toBe(0);
+  await f.store.close();
+});
+
+test("capture writes the typed table: epoch ms to timestamptz, no endpoint or provider as NULL, whole-number measurements", async () => {
+  const f = fixture();
+  let text = "";
+  const transaction = f.runtime.transaction;
+  f.runtime.transaction = (fn, config) =>
+    transaction(
+      (scope) =>
+        fn({
+          ...scope,
+          run(sql, values) {
+            text = sql;
+            return scope.run(sql, values);
+          },
+        }),
+      config,
+    );
+  expect(f.store.record({ ...event, latencyMs: 12.5, endpointId: null })).toBe(
+    true,
+  );
+  await f.store.flush();
+  expect(text).toContain("INSERT INTO app.rpc_requests");
+  expect(text).toContain("to_timestamp(occurred_at::bigint / 1000.0)");
+  expect(text).toContain("nullif(endpoint_id,''),nullif(provider,'')");
+  expect(text).toContain(
+    "attempts::integer,latency_ms::integer,status::smallint",
+  );
+  // A reading is kept to the millisecond: 12.5 rounds to 13.
+  expect(f.batches[0].slice(4, 6)).toEqual(["", "provider"]);
+  expect(f.batches[0].slice(8, 11)).toEqual([1, 13, 200]);
+  await f.store.close();
+});
+
+test("capture refuses what the typed table cannot hold, one event at a time", async () => {
+  const f = fixture({ maxPending: 10 });
+  // Text with a NUL or a lone surrogate, in any identity.
+  expect(f.store.record({ ...event, network: "a\0b" })).toBe(false);
+  expect(f.store.record({ ...event, endpointId: "a\ud800" })).toBe(false);
+  expect(f.store.record({ ...event, provider: "\udc00" })).toBe(false);
+  // Attempts and status that are not whole numbers in range.
+  expect(f.store.record({ ...event, attempts: 1.5 })).toBe(false);
+  expect(f.store.record({ ...event, attempts: -1 })).toBe(false);
+  expect(f.store.record({ ...event, attempts: 2 ** 31 })).toBe(false);
+  expect(f.store.record({ ...event, status: 200.5 })).toBe(false);
+  expect(f.store.record({ ...event, status: 1000 })).toBe(false);
+  // A latency past what an integer column holds.
+  expect(f.store.record({ ...event, latencyMs: 2 ** 31 })).toBe(false);
+  // A surrogate PAIR is ordinary text, and the limits themselves are allowed.
+  expect(
+    f.store.record({
+      ...event,
+      provider: "\ud83d\ude00",
+      attempts: 2147483647,
+      status: 999,
+      latencyMs: 2147483647,
+    }),
+  ).toBe(true);
+  expect(f.store.stats()).toMatchObject({ accepted: 1, rejected: 9 });
   await f.store.close();
 });
 
@@ -226,9 +285,13 @@ test("prune is bounded and uses the configured retention cutoff", async () => {
           return null;
         },
         async query<Row>(sql: string, values: unknown[]) {
-          expect(sql).toBe(
-            "SELECT app.rpc_usage_prune($1::bigint,10000) AS removed",
+          // Every pool by age, at most 10,000 rows a call, oldest first.
+          expect(sql).toContain("DELETE FROM app.rpc_requests");
+          expect(sql).toContain(
+            "WHERE occurred_at < to_timestamp($1::bigint / 1000.0)",
           );
+          expect(sql).toContain("ORDER BY occurred_at LIMIT 10000");
+          expect(sql).not.toContain("pool");
           calls.push(values);
           return [{ removed: 1 }] as Row[];
         },
@@ -257,7 +320,7 @@ function readerFixture() {
     { latency: 10, weight: "2" },
     { latency: 30, weight: "2" },
   ];
-  let endpoint = '"a\\u0000b\\ud800"';
+  let endpoint: unknown = "node-a";
   const runtime: Pick<PgStoreRuntime, "transaction"> = {
     async transaction(fn, config) {
       expect(config?.isolation).toBe("repeatable read");
@@ -288,9 +351,9 @@ function readerFixture() {
                     requests: "4",
                     ok_count: "3",
                     avg_latency_ms: 20,
-                    network_key: '"finney"',
-                    endpoint_key: endpoint,
-                    provider_key: '""',
+                    network: "finney",
+                    endpoint_id: endpoint,
+                    provider: null,
                   },
                 ];
           return rows as Row[];
@@ -307,7 +370,7 @@ function readerFixture() {
     latencies(value: typeof latencies) {
       latencies = value;
     },
-    endpoint(value: string) {
+    endpoint(value: unknown) {
       endpoint = value;
     },
   };
@@ -331,13 +394,27 @@ test("reader keeps the common payload, weighted measurements, exact identities a
       cache_hits: 1,
       latency_ms: { p50: 20, p95: 30, avg: 20 },
     },
-    endpoints: [{ endpoint_id: "a\0b\ud800", provider: null, requests: 4 }],
+    endpoints: [{ endpoint_id: "node-a", provider: null, requests: 4 }],
     networks: [{ network: "finney", requests: 4 }],
     buckets: [{ requests: 4, errors: 1 }],
   });
   expect(f.calls).toHaveLength(5);
   expect(f.calls.every(({ sql }) => sql.includes("pool='public'"))).toBe(true);
+  expect(
+    f.calls.every(({ sql }) => sql.includes("FROM app.rpc_requests")),
+  ).toBe(true);
+  // The bounds are epoch ms, compared as the timestamptz they name, and every
+  // time the reader answers is epoch ms again.
+  expect(f.calls[0].sql).toContain(
+    "occurred_at > to_timestamp($1::bigint / 1000.0)",
+  );
+  expect(f.calls[0].sql).toContain(
+    "floor(extract(epoch FROM max(occurred_at)) * 1000)::bigint::text AS last",
+  );
   expect(f.calls[0].values).toEqual([stamp - 7 * 86400000, stamp]);
+  expect(f.calls[1].sql).toContain(
+    'endpoint_id COLLATE "C" NULLS FIRST,provider COLLATE "C" NULLS FIRST',
+  );
   expect(await f.load("7d", 0)).toBe(null);
 });
 
@@ -359,11 +436,11 @@ test("reader declines empty windows and refuses corrupt or incomplete measuremen
   );
   await expect(valid.load("7d", stamp)).rejects.toThrow("budget");
   const invalidIdentity = readerFixture();
-  invalidIdentity.endpoint("7");
+  invalidIdentity.endpoint(7);
   await expect(invalidIdentity.load("7d", stamp)).rejects.toThrow();
-  const emptyIdentity = readerFixture();
-  emptyIdentity.endpoint('""');
-  expect((await emptyIdentity.load("7d", stamp))?.endpoints).toMatchObject([
+  const noEndpoint = readerFixture();
+  noEndpoint.endpoint(null);
+  expect((await noEndpoint.load("7d", stamp))?.endpoints).toMatchObject([
     { endpoint_id: null },
   ]);
 });

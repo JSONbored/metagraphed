@@ -1,6 +1,6 @@
 // PostgreSQL implementation of the account-proxies store (#13166): one
 // bounded read of the current rows of state.proxies (ADR 0029 phase 5,
-// migration 0076), the validity ranges the producer's complete reads of
+// migration 0094), the validity ranges the producer's complete reads of
 // Proxy.Proxies keep. Handed the `state` source, whose search_path is the
 // schema, so the tables are named unqualified.
 //

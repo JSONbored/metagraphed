@@ -16,6 +16,8 @@ import {
   depositCapLabel,
   depositClosedLabel,
   gammaDepositsNote,
+  gammaSpendsNote,
+  gammaSumUsd,
   gammaDepositsTotalUsd,
   gammaFlag,
   gammaTouches,
@@ -30,6 +32,8 @@ import {
   governanceKinds,
   governanceRows,
   lastCompleteDay,
+  chainEconomicsFacts,
+  chainEconomicsNote,
 } from "./chain-hub-logic";
 
 const nameOf = (netuid: number) => `SN${netuid}`;
@@ -497,5 +501,83 @@ describe("gamma deposits", () => {
     ).toBe(
       "2 deposits · $26,038.16 of gamma on deposit · 1 open · 10^9 gamma units are one US dollar · chain-direct",
     );
+  });
+});
+
+describe("gamma spends", () => {
+  it("reads an exact sum past u64 as dollars, and refuses what does not parse", () => {
+    expect(gammaSumUsd("18446744073709551616")).toBeCloseTo(18_446_744_073.709_55, 3);
+    expect(gammaSumUsd(null)).toBeNull();
+    expect(gammaSumUsd("1.5")).toBeNull();
+  });
+
+  it("says the capture has not run, or what it observed", () => {
+    expect(gammaSpendsNote(undefined)).toBe("No gamma spend capture observed yet · chain-direct");
+    expect(
+      gammaSpendsNote({
+        observed_block: 9_602_200,
+        captured_at: null,
+        spend_count: 1,
+        total_amount: "470528919670",
+        spends: [],
+      }),
+    ).toBe("1 spend total · $470.53 of gamma spent · block 9,602,200 · chain-direct");
+    expect(
+      gammaSpendsNote({
+        observed_block: 9_602_200,
+        captured_at: null,
+        spend_count: null,
+        total_amount: "0",
+        spends: [],
+      }),
+    ).toBe("0 spend totals · $0 of gamma spent · block 9,602,200 · chain-direct");
+  });
+});
+
+describe("chain economics", () => {
+  const sample = {
+    block_number: 9_000_300,
+    observed_at: "2026-12-01T00:00:00.000Z",
+    values: {
+      total_issuance: "11701121716981694",
+      tao_weight: "18446744073709551615",
+      moving_alpha: "0.5",
+      total_stake: "-1",
+      network_registration_cost: "157023008329",
+    },
+    basket_trading_enabled: true,
+  };
+
+  it("reads amounts as TAO and the weights as shares", () => {
+    expect(chainEconomicsFacts(undefined)).toEqual([]);
+    const facts = Object.fromEntries(
+      chainEconomicsFacts(sample)
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(facts["Issued"]).toBe("11.70Mτ");
+    expect(facts["Staked"]).toBe("—");
+    expect(facts["TAO weight"]).toBe("100.00%");
+    expect(facts["Moving alpha"]).toBe("50.00%");
+    expect(facts["Root basket NAV"]).toBe("—");
+    expect(facts["Registration cost"]).toBe("157.02τ");
+    expect(facts["Basket trading"]).toBe("Enabled");
+    const off = Object.fromEntries(
+      chainEconomicsFacts({ ...sample, basket_trading_enabled: false })
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(off["Basket trading"]).toBe("Disabled");
+    const unknown = Object.fromEntries(
+      chainEconomicsFacts({ ...sample, basket_trading_enabled: null })
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(unknown["Basket trading"]).toBe("—");
+  });
+
+  it("says where the sample stands", () => {
+    expect(chainEconomicsNote(null)).toBe("No economics sample held yet · chain-direct");
+    expect(chainEconomicsNote(sample)).toBe("Sampled at block 9,000,300 · chain-direct");
   });
 });

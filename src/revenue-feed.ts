@@ -385,19 +385,27 @@ function utcDate(value: unknown): string | null {
 /**
  * Read the feed's inputs and build its items.
  *
- * ONE STORE HANDLE, AND THE TABLE SET IS DECLARED. readStore is all-or-nothing
- * over the set it is given, so the four tables this reads --
- * revenue_observations, revenue_probe_failures, subnet_snapshots and
- * tao_usd_index -- are declared together in REVENUE_FEED_TABLES and checked
- * against the SQL below by tests/read-store-tables-match-the-sql.test.ts. All
- * four are Neon sole-store, so splitting them across handles would buy no
- * availability and would cost that check: an under-declared set does not read
- * less, it routes the loader to Neon on the tables it DID name and resolves the
+ * THE TABLE SETS ARE DECLARED. readStore is all-or-nothing over the set it is
+ * given, so the three app tables this reads -- revenue_observations,
+ * revenue_probe_failures and subnet_snapshots -- are declared together in
+ * REVENUE_FEED_TABLES and checked against the SQL below by
+ * tests/read-store-tables-match-the-sql.test.ts. An under-declared set does not
+ * read less, it routes the loader on the tables it DID name and resolves the
  * rest against a store that does not have them.
+ *
+ * The TAO/USD index is its own handle, `priceDb` (TAO_USD_TABLES): its
+ * readers read the typed series in the market schema (migration 0079), which
+ * the app store's handle does not reach. Not given at all, it is `db`, the
+ * one store a deployment without the market schema keeps every table in; given
+ * as no handle, the priced items are suppressed.
  */
 export async function loadRevenueFeedItems(
   db: RevenueFeedDb | null | undefined,
-  options: { windowDays?: number; now?: number } = {},
+  options: {
+    windowDays?: number;
+    now?: number;
+    priceDb?: RevenueFeedDb | null | undefined;
+  } = {},
 ): Promise<FeedItem[]> {
   const now = options.now ?? Date.now();
   const windowDays = options.windowDays ?? 30;
@@ -442,7 +450,12 @@ export async function loadRevenueFeedItems(
   return revenueFeedItems({
     observations,
     failures,
-    denominators: await loadDenominators(db, observations, now),
+    denominators: await loadDenominators(
+      db,
+      "priceDb" in options ? options.priceDb : db,
+      observations,
+      now,
+    ),
     windowDays,
     now,
   });
@@ -464,6 +477,7 @@ export async function loadRevenueFeedItems(
  */
 async function loadDenominators(
   db: RevenueFeedDb | null | undefined,
+  priceDb: RevenueFeedDb | null | undefined,
   observations: RevenueObservationRow[],
   nowMs: number,
 ): Promise<Map<string, RevenueDenominatorPoint> | undefined> {
@@ -486,7 +500,7 @@ async function loadDenominators(
         }),
       })),
     ),
-    loadTaoUsdSeries(db, { windowHours: DENOMINATOR_WINDOW_HOURS }),
+    loadTaoUsdSeries(priceDb, { windowHours: DENOMINATOR_WINDOW_HOURS }),
   ]);
   // A null from either loader is a FAILED read, not an empty one. Building a
   // map from it would price some endpoints and silently drop others.

@@ -74,6 +74,20 @@ import {
 } from "./account-relations.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "./market-economics.ts";
+import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "./gamma-ledger.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -3138,6 +3152,7 @@ const rootValue = {
     const rows = await loadEmissionChanges(
       readStore(context.env, EMISSION_CHANGES_TABLES),
       { limit: safeLimit, kind: safeKind },
+      context.env,
     );
     return buildEmissionChanges(rows, { limit: safeLimit, kind: safeKind });
   },
@@ -3160,6 +3175,7 @@ const rootValue = {
     }
     const read = await loadChainHolders(
       readStore(context.env, ALPHA_PRICING_TABLES),
+      context.env,
     );
     return buildChainHolders(read, {
       sort: sort ?? DEFAULT_CHAIN_HOLDERS_SORT,
@@ -3281,6 +3297,7 @@ const rootValue = {
       readStore(context.env, ALPHA_PRICING_TABLES),
       netuid,
       { limit: safeLimit },
+      context.env,
     );
     // buildSubnetHolders already returns the decline shape (empty holders, a
     // degraded block, null counts), so there is nothing to translate here -- and
@@ -3826,6 +3843,28 @@ const rootValue = {
 
   async chain_emission_splits(_args: unknown, context: GqlContext) {
     return buildChainEmissionSplits(await loadChainEmissionSplits(context.env));
+  },
+
+  async subnet_pool({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    // Same loadSubnetPool -> buildSubnetPool decline contract the REST
+    // handler and the MCP tool share.
+    return buildSubnetPool(await loadSubnetPool(context.env, netuid), netuid);
+  },
+
+  async chain_economics(_args: unknown, context: GqlContext) {
+    return buildChainEconomics(await loadChainEconomics(context.env));
+  },
+
+  async subnet_weight_delegates(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return buildSubnetWeightDelegates(
+      await loadSubnetWeightDelegates(context.env, netuid),
+      netuid,
+    );
   },
 
   async subnet_commitments(
@@ -6353,6 +6392,7 @@ const rootValue = {
       const positions = await loadNominatorPositions(
         readStore(context.env, ALPHA_PRICING_TABLES),
         hotkey,
+        context.env,
       );
       return buildNominatorPositions(positions, hotkey, {
         limit: limit ?? GLOBAL_VALIDATOR_LIMIT_DEFAULT,
@@ -9534,6 +9574,7 @@ const rootValue = {
       readStore(context.env, SUBNET_BURN_HISTORY_TABLES),
       netuid,
       { windowDays },
+      context.env,
     );
     return buildSubnetBurnHistory(rows, netuid, { window: label });
   },
@@ -9816,6 +9857,21 @@ const rootValue = {
       await loadAccountProxies(context.env, ss58),
       ss58,
     );
+  },
+
+  async account_gamma({ ss58 }: { ss58: string }, context: GqlContext) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // Same loadAccountGamma -> buildAccountGamma decline contract the REST
+    // handler and the MCP tool share.
+    return buildAccountGamma(await loadAccountGamma(context.env, ss58), ss58);
+  },
+
+  async gamma_spends(_args: unknown, context: GqlContext) {
+    return buildGammaSpends(await loadGammaSpends(context.env));
   },
 
   async account_multisigs({ ss58 }: { ss58: string }, context: GqlContext) {

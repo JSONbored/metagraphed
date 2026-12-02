@@ -1,5 +1,5 @@
 // The validity-range writer for the relation families of the state schema
-// (ADR 0029 phase 5, migration 0076): a producer's complete storage read of
+// (ADR 0029 phase 5, migration 0094): a producer's complete storage read of
 // identities, proxies, coldkey swaps or EVM associations, at one finalized
 // block, becomes at most one closed and one opened row per key that changed
 // (src/validity-ranges.ts). It is handed the `state` source, whose
@@ -39,7 +39,7 @@ export const isRelationSnapshot = (
   snapshot: StateSnapshot,
 ): snapshot is RelationSnapshot => snapshot.family in RELATION_RANGE_FAMILIES;
 
-/** The key migrations 0060/0061/0076 serialize state writes on, per family. */
+/** The key migrations 0060/0061/0094 serialize state writes on, per family. */
 const LOCK = 74_690_070;
 
 const bytea = (name: string) => ({ name, type: "bytea" as const });
