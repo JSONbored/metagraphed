@@ -526,6 +526,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The TAO/USD index's readers move to market.tao_usd (ADR 0029 phase 4):
+  // the app table's readings copied in, and a view in the row shape the
+  // series, current-price and USD-day readers query, routed to the market
+  // store by name.
+  "0079_tao_usd_typed_reads.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-subnet-enrichment.ts",
+        symbol: "FROM market.tao_usd_index",
+      },
+      { file: "src/read-store.ts", symbol: "NATIVE_MARKET_READ_STORE" },
+      { file: "src/native-source-manifest.ts", symbol: "market_views" },
+      { file: "src/tao-usd-series.ts", symbol: "TAO_USD_TABLE" },
   // What registering a subnet costs, on the chain-wide economics sample (ADR
   // 0029 phase 4): columns of market.chain_samples, served by
   // /api/v1/chain/economics.
