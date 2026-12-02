@@ -387,6 +387,14 @@ export async function githubSignalsToken(
       ? env.GITHUB_SIGNALS_TOKEN.trim()
       : "";
   }
+  return readGithubTokenFile(path, read);
+}
+
+/** The one token a `*_TOKEN_FILE` holds, read now, or "". */
+export async function readGithubTokenFile(
+  path: string,
+  read: (path: string) => Promise<string> = (path) => readFile(path, "utf8"),
+): Promise<string> {
   let text: string;
   try {
     text = await read(path);

@@ -157,6 +157,12 @@ interface RuntimeSecretEnv {
    * (`alarm_undelivered`) rather than counting the refusal and moving on.
    */
   LANE_ALARM_GITHUB_TOKEN?: string;
+  /** A file holding the LANE_ALARM_GITHUB_TOKEN value instead, re-read at
+   * every tick (src/lane-alarm.ts laneAlarmToken), for a deployment whose
+   * token is short-lived and replaced in place. When set it wins, and a file
+   * that yields no token means no token (`alarm_token_file_unreadable`, naming
+   * the file), never a fallback to either env value. */
+  LANE_ALARM_GITHUB_TOKEN_FILE?: string;
   /**
    * #8600: Ethereum MAINNET JSON-RPC endpoint for the TAO/USD index (ADR
    * 0025). Mainnet specifically -- every pool ADR 0025 names is Uniswap v3 on

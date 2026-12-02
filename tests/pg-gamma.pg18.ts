@@ -1,6 +1,7 @@
 // The Gamma PostgreSQL schema (#13164) against the real engine: migration
 // 0047's app.chain_gamma / app.subnet_gamma / app.gamma_deposits /
-// app.gamma_events / app.subnet_services, read through
+// app.subnet_services (its app.gamma_events, never written, is dropped by
+// 0094), read through
 // createPgSubnetGammaStore, createPgGammaDepositsStore and
 // createPgSubnetServicesStore, proving the column spellings, the CHECK
 // constraints and the bigint-to-text crossings the unit tests fake.
@@ -73,11 +74,6 @@ describe("pg gamma schema and stores", { concurrency: false }, () => {
         `('${COLDKEY}', 'hk-a', 64, '900', NULL, NULL, NULL, 1763000000001), ` +
         `('${COLDKEY}', 'hk-b', 64, '12500', 'spender-a', '300', 9000000, 1763000000000), ` +
         "('5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty', 'hk-a', 7, '900', NULL, '0', NULL, 1763000000000)",
-    );
-    await control.query(
-      "INSERT INTO app.gamma_events(block_number, event_index, kind, netuid, coldkey, hotkey, amount, occurred_at) VALUES " +
-        `(9000000, 2, 'GammaMinted', 64, '${COLDKEY}', 'hk-a', '12500', 1763000000000), ` +
-        "(9000000, 5, 'SubnetGammaEmissionSet', 64, NULL, NULL, NULL, 1763000000000)",
     );
     await control.query(
       "INSERT INTO app.subnet_services(netuid, hotkey, service_url, set_at, captured_at) VALUES " +
@@ -203,25 +199,6 @@ describe("pg gamma schema and stores", { concurrency: false }, () => {
             insert,
         ),
         /check constraint|not-null constraint/,
-      );
-    }
-  });
-
-  it("refuses a gamma event without a kind or with a non-canonical amount", async () => {
-    for (const insert of [
-      "(1, 0, '', NULL, NULL, NULL, NULL, 1763000000000)",
-      "(1, 0, 'GammaMinted', 70000, NULL, NULL, NULL, 1763000000000)",
-      "(1, 0, 'GammaMinted', NULL, '', NULL, NULL, 1763000000000)",
-      "(1, 0, 'GammaMinted', NULL, NULL, NULL, '01', 1763000000000)",
-      "(-1, 0, 'GammaMinted', NULL, NULL, NULL, NULL, 1763000000000)",
-      "(1, -1, 'GammaMinted', NULL, NULL, NULL, NULL, 1763000000000)",
-    ]) {
-      await assert.rejects(
-        control.query(
-          "INSERT INTO app.gamma_events(block_number, event_index, kind, netuid, coldkey, hotkey, amount, occurred_at) VALUES " +
-            insert,
-        ),
-        /check constraint/,
       );
     }
   });
