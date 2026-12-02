@@ -1297,6 +1297,109 @@ describe("migration 0079: the TAO/USD index read from market.tao_usd", () => {
   });
 });
 
+describe("migration 0087: app.tao_usd_index becomes the view of market.tao_usd", () => {
+  async function swapped(before: string) {
+    const fresh = new PGlite();
+    await fresh.exec(migration("0040_native_export_revisions.sql"));
+    const table = migration("0012_economic_history.sql").match(
+      /CREATE TABLE app\.tao_usd_index \([\s\S]*?\n\);/,
+    );
+    assert.ok(table);
+    await fresh.exec(table[0]);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+      "0079_tao_usd_typed_reads.sql",
+    ])
+      await fresh.exec(migration(file));
+    await fresh.exec(`
+      INSERT INTO app.native_export_revisions (family, revision) VALUES ('tao_usd_index', 5);
+      CREATE TRIGGER native_export_revision
+        BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON app.tao_usd_index
+        FOR EACH STATEMENT EXECUTE FUNCTION app.native_export_bump('tao_usd_index');`);
+    await fresh.exec(before);
+    const columns = async () =>
+      (
+        await fresh.query<{ name: string; type: string }>(
+          "SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute " +
+            "WHERE attrelid = 'app.tao_usd_index'::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum",
+        )
+      ).rows;
+    const shape = await columns();
+    await fresh.exec(migration("0087_tao_usd_index_view.sql"));
+    return { fresh, shape, after: await columns() };
+  }
+  const revision = async (db: PGlite) =>
+    Number(
+      (
+        await db.query<{ revision: string }>(
+          "SELECT revision::text FROM app.native_export_revisions WHERE family = 'tao_usd_index'",
+        )
+      ).rows[0]!.revision,
+    );
+
+  test("copies what only the old table holds, keeps every column's type, and is a security_invoker view", async () => {
+    const { fresh, shape, after } = await swapped(`
+      INSERT INTO app.tao_usd_index (block_number, observed_at, usd_per_tao, price_basis,
+        eth_usd, pool_count, pools) VALUES
+        (200, 1796000000500, 410.5, 'wrapped_onchain_median', 3000.25, 2, '[{"address":"0xb"}]'),
+        (201, 1796000012000, -1, 'wrapped_onchain_median', NULL, 1, '[]');
+      INSERT INTO market.tao_usd (eth_block, observed_at, usd_per_tao, price_basis, eth_usd,
+        pool_count, pools) VALUES
+        (199, to_timestamp(1795999988.000), 409, 'wrapped_onchain_median', NULL, 1, '[]');`);
+    assert.deepEqual(after, shape);
+    const kind = (
+      await fresh.query<{ relkind: string; options: string[] | null }>(
+        "SELECT relkind::text, reloptions AS options FROM pg_class WHERE oid = 'app.tao_usd_index'::regclass",
+      )
+    ).rows[0]!;
+    assert.equal(kind.relkind, "v");
+    assert.deepEqual(kind.options, ["security_invoker=true"]);
+    const rows = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT block_number, observed_at, usd_per_tao, eth_usd, pools FROM app.tao_usd_index ORDER BY observed_at",
+      )
+    ).rows.map((r) => [
+      Number(r.block_number),
+      Number(r.observed_at),
+      r.usd_per_tao,
+      r.eth_usd,
+      r.pools,
+    ]);
+    // The refused price (201) is no reading; the old table's own reading
+    // (200) is copied, its stamp to the millisecond.
+    assert.deepEqual(rows, [
+      [199, 1795999988000, 409, null, "[]"],
+      [200, 1796000000500, 410.5, 3000.25, '[{"address": "0xb"}]'],
+    ]);
+  });
+
+  test("moves the export's revision owner to market.tao_usd and the family to a new revision", async () => {
+    const { fresh } = await swapped("");
+    assert.equal(await revision(fresh), 6);
+    const trigger = (
+      await fresh.query<{ tgtype: number; args: string }>(
+        "SELECT t.tgtype, encode(t.tgargs, 'escape') AS args FROM pg_trigger t " +
+          "WHERE t.tgrelid = 'market.tao_usd'::regclass AND t.tgname = 'native_export_revision'",
+      )
+    ).rows[0]!;
+    assert.equal(trigger.tgtype, 62);
+    assert.equal(trigger.args, "tao_usd_index\\000");
+    await fresh.exec(`
+      INSERT INTO market.tao_usd (eth_block, observed_at, usd_per_tao, price_basis, pool_count, pools)
+      VALUES (300, now(), 400, 'wrapped_onchain_median', 1, '[]')`);
+    assert.equal(await revision(fresh), 7);
+    // The view takes no insert: the old write would fail, which is why the
+    // tick writes the typed series alone.
+    await assert.rejects(
+      fresh.exec(`
+        INSERT INTO app.tao_usd_index (block_number, observed_at, usd_per_tao, price_basis,
+          eth_usd, pool_count, pools) VALUES (301, 1, 1, 'wrapped_onchain_median', NULL, 1, '[]')`),
+    );
+  });
+});
+
 describe("migration 0080: the pool half of the daily snapshots", () => {
   const DAY = Date.UTC(2026, 10, 30);
   const sample = (netuid: number, moving: string, tao: string) => ({

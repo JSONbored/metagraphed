@@ -48,22 +48,26 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
+// The TAO/USD index is a view of market.tao_usd (migration 0087), which
+// carries its revision trigger.
 const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((family) =>
   ["neurons", "neuron_daily", "account_position_daily"].includes(family)
     ? [`${family}_documents`, `${family}_members`].map((table) => ({
         family,
-        table,
+        table: `app.${table}`,
       }))
-    : [{ family, table: family }],
+    : family === "tao_usd_index"
+      ? [{ family, table: "market.tao_usd" }]
+      : [{ family, table: `app.${family}` }],
+);
+const appRelations = dependencies.flatMap(({ table }) =>
+  table.startsWith("app.") ? [table.slice("app.".length)] : [],
 );
 const native = createPgStateExport(
   {
     schema: "app",
     access: "read-write",
-    relations: [
-      "native_export_revisions",
-      ...dependencies.map(({ table }) => table),
-    ],
+    relations: ["native_export_revisions", ...appRelations],
     transaction: runtime.transaction,
   },
   decoder,
@@ -169,6 +173,18 @@ describe(
       await db.query("BEGIN");
       await db.query(sql("0041_native_export_revisions_activate.sql"));
       await db.query("COMMIT");
+      // The TAO/USD index's typed series, then its view (0087).
+      for (const name of [
+        "0060_subnet_emission_state.sql",
+        "0061_subnet_commitments.sql",
+        "0074_market.sql",
+        "0079_tao_usd_typed_reads.sql",
+        "0087_tao_usd_index_view.sql",
+      ]) {
+        await db.query("BEGIN");
+        await db.query(sql(name));
+        await db.query("COMMIT");
+      }
       d1 = await fixture.getD1Database("DB");
       const objects = JSON.parse(
         readFileSync(
@@ -221,7 +237,7 @@ describe(
       for (const { family, table } of dependencies) {
         const trigger = (
           await db.query(
-            "SELECT t.tgtype,encode(t.tgargs,'escape') AS args FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relname=$1 AND t.tgname='native_export_revision'",
+            "SELECT t.tgtype,encode(t.tgargs,'escape') AS args FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname||'.'||c.relname=$1 AND t.tgname='native_export_revision'",
             [table],
           )
         ).rows[0];
@@ -229,7 +245,7 @@ describe(
         assert.equal(trigger.args, `${family}\\000`);
         assert.equal(trigger.tgtype, 62); // statement-level BEFORE all four mutation kinds
         const before = await revision(family);
-        await db.query(`DELETE FROM app.${table} WHERE false`);
+        await db.query(`DELETE FROM ${table} WHERE false`);
         assert.equal(await revision(family), before + 1, table);
       }
     });
@@ -354,7 +370,7 @@ describe(
 
     it("preserves every approved schema and empty-table response", async () => {
       for (const { table } of dependencies)
-        await db.query(`TRUNCATE app.${table} CASCADE`);
+        await db.query(`TRUNCATE ${table} CASCADE`);
       for (const table of Object.keys(D1_EXPORT_TABLES)) {
         const expected = await exported({ table, kind: "schema" }, false);
         const actual = await exported({ table, kind: "schema" }, true);
@@ -597,7 +613,10 @@ describe(
       ];
       for (const table of order) {
         await d1.prepare(`DELETE FROM ${table}`).run();
-        await db.query(`DELETE FROM app.${table}`);
+        const index = table === "tao_usd_index";
+        await db.query(
+          `DELETE FROM ${index ? "market.tao_usd" : `app.${table}`}`,
+        );
         const schema = (
           await d1.prepare(`PRAGMA table_info(${table})`).all<{
             name: string;
@@ -659,10 +678,25 @@ describe(
               ? Boolean(row[name])
               : row[name],
         );
-        await db.query(
-          `INSERT INTO app.${table}(${names.join(",")}) VALUES(${names.map((_, index) => `$${index + 1}`).join(",")})`,
-          encoded,
-        );
+        // The index's row is the typed series' reading under the view.
+        if (index)
+          await db.query(
+            "INSERT INTO market.tao_usd(eth_block,observed_at,usd_per_tao,price_basis,eth_usd,pool_count,pools) VALUES($1,to_timestamp($2::double precision/1000),$3,$4,$5,$6,$7::jsonb)",
+            [
+              "block_number",
+              "observed_at",
+              "usd_per_tao",
+              "price_basis",
+              "eth_usd",
+              "pool_count",
+              "pools",
+            ].map((name) => encoded[names.indexOf(name)]),
+          );
+        else
+          await db.query(
+            `INSERT INTO app.${table}(${names.join(",")}) VALUES(${names.map((_, index) => `$${index + 1}`).join(",")})`,
+            encoded,
+          );
         const approved = (
           await exported({ table, kind: "schema" }, false)
         ).columns.map((column) => column.name);
@@ -689,10 +723,7 @@ describe(
         {
           schema: "app",
           access: "read-write",
-          relations: [
-            "native_export_revisions",
-            ...dependencies.map(({ table }) => table),
-          ],
+          relations: ["native_export_revisions", ...appRelations],
           transaction: (callback, options) =>
             runtime.transaction(async (scope) => {
               const result = await callback(scope);

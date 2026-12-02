@@ -122,7 +122,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "surface_uptime_daily",
     "surfaces",
     "swap_balancer",
-    "tao_usd_index",
     "tao_usd_oracle",
     "treasury_readings",
     "usage_daily",
@@ -265,17 +264,21 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // The market schema's read-only views: the TAO/USD index in the row shape
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
+  // The app schema's read-only views: the TAO/USD index under its app name,
+  // over the typed series (migration 0087).
+  app_views: Object.freeze(["tao_usd_index"]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  "retained_views" | "chain_views" | "market_views"
+  "retained_views" | "chain_views" | "market_views" | "app_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   retained_views: "retained",
   chain_views: "chain",
   market_views: "market",
+  app_views: "app",
 });
 export type NativeSourceOwners = Readonly<Record<NativeSchemaName, string>>;
 

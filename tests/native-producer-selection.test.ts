@@ -5,7 +5,10 @@ import {
   selectedNativeWriteRunner,
   selectedNativeProducerSql,
 } from "../src/native-producer-store.ts";
-import { createPgProducerBindings } from "../src/pg-producer-store.ts";
+import {
+  createPgProducerBindings,
+  NATIVE_PRODUCER_LANES,
+} from "../src/pg-producer-store.ts";
 import { producerStore } from "../workers/api.ts";
 import {
   neonWriteRunner,
@@ -20,7 +23,6 @@ import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
 import { mirrorNominatorPositionsToNeon } from "../src/nominator-positions-neon-write.ts";
 import { mirrorNeuronSnapshotToNeon } from "../src/neurons-neon-write.ts";
 import dataApi, {
-  writeTaoUsdIndexRow,
   neonOwnsLedger,
   neonOwnsFamily,
   neonOwnsNominatorPositions,
@@ -54,7 +56,6 @@ const tables = [
   "nominator_positions",
   "nominator_positions_passes",
   "nominator_scan_receipts",
-  "tao_usd_index",
 ];
 const lanes = [
   "blocks-head",
@@ -68,7 +69,6 @@ const lanes = [
   "subnet-ownership",
   "nominator-positions",
   "self-stake",
-  "tao-usd-index",
 ];
 
 function fixture() {
@@ -184,10 +184,10 @@ describe("native producer ownership", () => {
   test("makes a missing native lane fail instead of falling back", () => {
     const f = fixture();
     assert.equal(
-      neonWriteRunner(f.env, null, "tao-usd-index", f.env.HYPERDRIVE),
-      f.bindings.NATIVE_WRITE_RUNNERS["tao-usd-index"],
+      neonWriteRunner(f.env, null, "blocks-head", f.env.HYPERDRIVE),
+      f.bindings.NATIVE_WRITE_RUNNERS["blocks-head"],
     );
-    assert.equal(neonWriteBufferEnabled(f.env, "tao-usd-index"), false);
+    assert.equal(neonWriteBufferEnabled(f.env, "blocks-head"), false);
     assert.throws(
       () => neonWriteRunner(f.env, null, "neurons", f.env.HYPERDRIVE),
       /unavailable/,
@@ -196,12 +196,12 @@ describe("native producer ownership", () => {
       () => neonWriteBufferEnabled(f.env, "missing"),
       /unavailable/,
     );
-    assert.equal(selectedNativeWriteRunner({}, "tao-usd-index"), undefined);
+    assert.equal(selectedNativeWriteRunner({}, "blocks-head"), undefined);
     assert.throws(
       () =>
         selectedNativeWriteRunner(
           { NATIVE_PRODUCER_STORE: f.bindings.NATIVE_PRODUCER_STORE },
-          "tao-usd-index",
+          "blocks-head",
         ),
       /unavailable/,
     );
@@ -376,19 +376,10 @@ describe("native producer ownership", () => {
     );
   });
 
-  test("native TAO/USD writes persist through the selected runner", async () => {
-    const f = fixture();
-    const result = await writeTaoUsdIndexRow(dataApiEnv(f.env), {
-      block_number: 1,
-      observed_at: 1790000000000,
-      usd_per_tao: 1,
-      price_basis: "wrapped_onchain_median",
-      eth_usd: 1,
-      pool_count: 2,
-      pools: [],
-    });
-    assert.equal(result.written, true);
-    assert.ok(f.calls.some((call) => call.text.includes("tao_usd_index")));
+  test("the TAO/USD index has no legacy write lane: its app name is the typed series' view", () => {
+    // Migration 0087: app.tao_usd_index is the view of market.tao_usd, which
+    // the index tick writes through the market store alone.
+    assert.ok(!NATIVE_PRODUCER_LANES.includes("tao-usd-index"));
   });
 
   test("the resume head reads the chain core and refuses what it cannot prove", async () => {
