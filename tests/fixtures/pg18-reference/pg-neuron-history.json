@@ -1,0 +1,56 @@
+[
+  {
+    "label": "rest",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"uid\":2,\"window\":\"all\",\"point_count\":3,\"oldest_day\":\"2026-01-01\",\"newest_day\":\"2026-01-03\",\"days_covered\":3,\"points\":[{\"snapshot_date\":\"2026-01-03\",\"captured_at\":\"2026-01-01T00:00:00.000Z\",\"block_number\":null,\"uid\":2,\"hotkey\":\"member-key\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":0.3,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":null,\"emission_tao\":null,\"stake_tao\":null,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":0.1},{\"snapshot_date\":\"2026-01-02\",\"captured_at\":\"2026-01-01T00:00:00.000Z\",\"block_number\":null,\"uid\":2,\"hotkey\":\"member-key\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":0.2,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":null,\"emission_tao\":null,\"stake_tao\":null,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":0.1},{\"snapshot_date\":\"2026-01-01\",\"captured_at\":\"2026-01-01T00:00:00.000Z\",\"block_number\":null,\"uid\":2,\"hotkey\":\"member-key\",\"coldkey\":null,\"active\":true,\"validator_permit\":true,\"rank\":0.1,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":null,\"emission_tao\":null,\"stake_tao\":null,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":0.1}]}"
+  },
+  {
+    "label": "rest",
+    "value": "{\"schema_version\":1,\"ss58\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"netuid\":7,\"window\":\"all\",\"point_count\":3,\"points\":[{\"snapshot_date\":\"2026-01-03\",\"captured_at\":\"2026-01-01T00:00:00.000Z\",\"uid\":2,\"coldkey\":null,\"role\":\"miner\",\"active\":false,\"stake_tao\":4,\"emission_tao\":0,\"rank\":0.3,\"trust\":null,\"incentive\":null,\"dividends\":null,\"yield\":0},{\"snapshot_date\":\"2026-01-02\",\"captured_at\":\"2026-01-01T00:00:00.000Z\",\"uid\":2,\"coldkey\":null,\"role\":\"miner\",\"active\":false,\"stake_tao\":4,\"emission_tao\":0,\"rank\":0.2,\"trust\":null,\"incentive\":null,\"dividends\":null,\"yield\":0},{\"snapshot_date\":\"2026-01-01\",\"captured_at\":\"2026-01-01T00:00:00.000Z\",\"uid\":2,\"coldkey\":null,\"role\":\"miner\",\"active\":false,\"stake_tao\":4,\"emission_tao\":0,\"rank\":0.1,\"trust\":null,\"incentive\":null,\"dividends\":null,\"yield\":0}]}"
+  },
+  {
+    "label": "neuron-history",
+    "value": [
+      {
+        "snapshot_date": "2026-01-02",
+        "uid": 2,
+        "hotkey": "member-key",
+        "coldkey": null,
+        "active": 1,
+        "validator_permit": 1,
+        "rank": 0.2,
+        "trust": null,
+        "validator_trust": null,
+        "consensus": null,
+        "incentive": null,
+        "dividends": null,
+        "emission_tao": null,
+        "stake_tao": null,
+        "registered_at_block": 9007199254740992,
+        "is_immunity_period": null,
+        "axon": null,
+        "block_number": null,
+        "captured_at": 1767225600000,
+        "take": 0.1
+      }
+    ]
+  },
+  {
+    "label": "account-position-history",
+    "value": [
+      {
+        "snapshot_date": "2026-01-02",
+        "captured_at": 1767225600000,
+        "uid": 2,
+        "coldkey": null,
+        "active": null,
+        "validator_permit": null,
+        "rank": 0.2,
+        "trust": null,
+        "incentive": null,
+        "dividends": null,
+        "stake_tao": 4,
+        "emission_tao": null
+      }
+    ]
+  }
+]

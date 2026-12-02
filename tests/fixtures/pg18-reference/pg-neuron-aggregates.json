@@ -1,0 +1,14 @@
+[
+  {
+    "label": "aggregates",
+    "value": "[{\"netuid\":7,\"uid_count\":3,\"validator_count\":3,\"total_stake_alpha\":1,\"max_stake_alpha\":100000000000000000000},{\"netuid\":8,\"uid_count\":1,\"validator_count\":0,\"total_stake_alpha\":null,\"max_stake_alpha\":null}]"
+  },
+  {
+    "label": "aggregates",
+    "value": "[{\"netuid\":7,\"uid_count\":3,\"validator_count\":2,\"total_stake_alpha\":13,\"max_stake_alpha\":\"{\\\"x\\\":1}\"},{\"netuid\":8,\"uid_count\":2,\"validator_count\":0,\"total_stake_alpha\":0,\"max_stake_alpha\":\"a\\u0000z\"},{\"netuid\":9,\"uid_count\":2,\"validator_count\":0,\"total_stake_alpha\":null,\"max_stake_alpha\":null},{\"netuid\":10,\"uid_count\":1,\"validator_count\":0,\"total_stake_alpha\":0,\"max_stake_alpha\":0},{\"netuid\":11,\"uid_count\":2,\"validator_count\":0,\"total_stake_alpha\":0,\"max_stake_alpha\":\"\ue000\"}]"
+  },
+  {
+    "label": "aggregates",
+    "value": "[]"
+  }
+]

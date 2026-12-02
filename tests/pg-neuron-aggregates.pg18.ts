@@ -3,13 +3,12 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronAggregateStore } from "../src/pg-neuron-aggregates.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { readNeuronAggregates } from "../src/neuron-snapshot-read.ts";
-import { createD1Store } from "../src/d1-store.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -28,13 +27,7 @@ const runtime = createPgStoreRuntime({
 const codec = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const binary = new DatabaseSync(":memory:");
 const native = createPgNeuronAggregateStore(runtime, codec);
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+const reference = pg18Reference("pg-neuron-aggregates");
 let ownApp = false;
 
 async function insert(
@@ -44,21 +37,11 @@ async function insert(
   uids: number[],
 ) {
   const payload = binary.prepare("SELECT jsonb(?) AS value").get(json)!.value;
-  await db
-    .prepare(
-      "INSERT INTO neurons_documents VALUES(?,'',?,1793491200000,jsonb(?))",
-    )
-    .bind(netuid, shard, json)
-    .run();
   await control.query(
     "INSERT INTO app.neurons_documents VALUES($1,'',$2,1793491200000,$3)",
     [netuid, shard, payload],
   );
   for (const uid of uids) {
-    await db
-      .prepare("INSERT INTO neurons_members VALUES(?,?,?,NULL,?)")
-      .bind(netuid, uid, `key-${uid}`, shard)
-      .run();
     await control.query(
       "INSERT INTO app.neurons_members VALUES($1,$2,$3,NULL,$4)",
       [netuid, uid, `key-${uid}`, shard],
@@ -67,20 +50,15 @@ async function insert(
 }
 
 async function compare() {
-  const expected = await readNeuronAggregates(createD1Store(db), {
-    D1_STATE: db,
-    D1_STATE_TABLES: "neurons",
-  });
   const actual = await readNeuronAggregates(runtime.read, {
     NEURON_AGGREGATE_STORE: native,
   });
-  assert.deepEqual(actual, expected);
-  assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+  assert.equal(JSON.stringify(actual), reference.next("aggregates"));
   return actual;
 }
 
 describe(
-  "native neuron aggregates on PostgreSQL18 and actual D1",
+  "native neuron aggregates on PostgreSQL18 against the recorded D1 answers",
   { concurrency: false },
   () => {
     before(async () => {
@@ -105,27 +83,11 @@ describe(
           "utf8",
         ),
       );
-      db = await source.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; name: string; sql: string }[];
-      for (const object of objects.filter(
-        (row) =>
-          row.type === "table" &&
-          ["neurons_documents", "neurons_members"].includes(row.name),
-      ))
-        await db.prepare(object.sql).run();
     });
     beforeEach(async () => {
       await control.query("TRUNCATE app.neurons_documents,app.neurons_members");
-      await db.prepare("DELETE FROM neurons_documents").run();
-      await db.prepare("DELETE FROM neurons_members").run();
     });
     after(async () => {
-      await source.dispose();
       codec.close();
       binary.close();
       await runtime.close();
@@ -146,6 +108,7 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("counts accepted members separately from canonical duplicate entries and compensated sums", async () => {
       await insert(7, 2, '{"3":{"stake_tao":-1e20,"validator_permit":0}}', [3]);
@@ -200,7 +163,7 @@ describe(
         [1, 2],
       );
       await insert(10, 0, '{"1":{"stake_tao":-0.0}}', [1]);
-      // SQL compares the original UTF-8 bytes before the D1 wire replaces the
+      // SQL compares the original UTF-8 bytes before the wire replaces the
       // invalid surrogate sequence. Comparing replacement strings reverses MAX.
       await insert(
         11,
@@ -217,16 +180,8 @@ describe(
         '{"1":{"stake_tao":9223372036854775807},"2":{"stake_tao":1}}',
         [1, 2],
       );
-      await assert.rejects(
-        readNeuronAggregates(createD1Store(db), {
-          D1_STATE: db,
-          D1_STATE_TABLES: "neurons",
-        }),
-        /overflow/i,
-      );
       await assert.rejects(native.aggregateRows(), /overflow/i);
       await control.query("DELETE FROM app.neurons_documents");
-      await db.prepare("DELETE FROM neurons_documents").run();
       assert.deepEqual(await compare(), []);
     });
   },

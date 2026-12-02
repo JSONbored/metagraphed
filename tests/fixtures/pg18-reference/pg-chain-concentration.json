@@ -1,0 +1,170 @@
+[
+  {
+    "label": "daily-rows:2026-11-03",
+    "value": [
+      {
+        "stake_tao": 2,
+        "emission_tao": 0.4,
+        "coldkey": "same-entity",
+        "validator_permit": 0,
+        "netuid": 2,
+        "captured_at": null
+      },
+      {
+        "stake_tao": 3,
+        "emission_tao": 0.5,
+        "coldkey": "other-entity",
+        "validator_permit": null,
+        "netuid": 2,
+        "captured_at": null
+      },
+      {
+        "stake_tao": 0.1,
+        "emission_tao": 0.1,
+        "coldkey": "same-entity",
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": null
+      },
+      {
+        "stake_tao": 10000000000000000,
+        "emission_tao": 0.1,
+        "coldkey": "same-entity",
+        "validator_permit": 1,
+        "netuid": 7,
+        "captured_at": 1793750400001
+      },
+      {
+        "stake_tao": 1,
+        "emission_tao": 0.2,
+        "coldkey": "same-entity",
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": 1793750400002
+      },
+      {
+        "stake_tao": 1,
+        "emission_tao": 0.3,
+        "coldkey": "same-entity",
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": 9007199254740992
+      },
+      {
+        "stake_tao": null,
+        "emission_tao": null,
+        "coldkey": null,
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": null
+      }
+    ]
+  },
+  {
+    "label": "daily-rows:2026-11-01",
+    "value": [
+      {
+        "stake_tao": 2,
+        "emission_tao": 0.4,
+        "coldkey": "same-entity",
+        "validator_permit": 0,
+        "netuid": 2,
+        "captured_at": null
+      },
+      {
+        "stake_tao": 3,
+        "emission_tao": 0.5,
+        "coldkey": "other-entity",
+        "validator_permit": null,
+        "netuid": 2,
+        "captured_at": null
+      },
+      {
+        "stake_tao": 0.1,
+        "emission_tao": 0.1,
+        "coldkey": "same-entity",
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": null
+      },
+      {
+        "stake_tao": 10000000000000000,
+        "emission_tao": 0.1,
+        "coldkey": "same-entity",
+        "validator_permit": 1,
+        "netuid": 7,
+        "captured_at": 1793750400001
+      },
+      {
+        "stake_tao": 1,
+        "emission_tao": 0.2,
+        "coldkey": "same-entity",
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": 1793750400002
+      },
+      {
+        "stake_tao": 1,
+        "emission_tao": 0.3,
+        "coldkey": "same-entity",
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": 9007199254740992
+      },
+      {
+        "stake_tao": null,
+        "emission_tao": null,
+        "coldkey": null,
+        "validator_permit": null,
+        "netuid": 7,
+        "captured_at": null
+      }
+    ]
+  },
+  {
+    "label": "rollup",
+    "value": {
+      "rolled": true,
+      "days_rolled": [
+        "2026-11-03",
+        "2026-11-01"
+      ],
+      "days_failed": [],
+      "days_pending": 2
+    }
+  },
+  {
+    "label": "rollup-rows",
+    "value": [
+      {
+        "day": "2026-11-01",
+        "neuron_count": 7,
+        "card": "{\"schema_version\":1,\"subnet_count\":2,\"neuron_count\":7,\"entity_count\":3,\"uids_per_entity\":2.3333,\"captured_at\":\"2026-11-04T00:00:00.002Z\",\"stake\":{\"holders\":6,\"total\":10000000000000008,\"gini\":0.833333,\"hhi\":0.999999,\"hhi_normalized\":0.999999,\"nakamoto_coefficient\":1,\"top_1pct_share\":0.999999,\"top_5pct_share\":0.999999,\"top_10pct_share\":0.999999,\"top_20pct_share\":0.999999,\"entropy\":0,\"entropy_normalized\":0},\"emission\":{\"holders\":6,\"total\":1.6,\"gini\":0.3125,\"hhi\":0.21875,\"hhi_normalized\":0.0625,\"nakamoto_coefficient\":2,\"top_1pct_share\":0.3125,\"top_5pct_share\":0.3125,\"top_10pct_share\":0.3125,\"top_20pct_share\":0.5625,\"entropy\":2.352217,\"entropy_normalized\":0.909962},\"entity_stake\":{\"holders\":2,\"total\":10000000000000006,\"gini\":0.5,\"hhi\":0.999999,\"hhi_normalized\":0.999999,\"nakamoto_coefficient\":1,\"top_1pct_share\":0.999999,\"top_5pct_share\":0.999999,\"top_10pct_share\":0.999999,\"top_20pct_share\":0.999999,\"entropy\":0,\"entropy_normalized\":0},\"entity_emission\":{\"holders\":2,\"total\":1.6,\"gini\":0.1875,\"hhi\":0.570313,\"hhi_normalized\":0.140625,\"nakamoto_coefficient\":1,\"top_1pct_share\":0.6875,\"top_5pct_share\":0.6875,\"top_10pct_share\":0.6875,\"top_20pct_share\":0.6875,\"entropy\":0.896038,\"entropy_normalized\":0.896038},\"validator_stake\":{\"holders\":1,\"total\":10000000000000000,\"gini\":0,\"hhi\":1,\"hhi_normalized\":1,\"nakamoto_coefficient\":1,\"top_1pct_share\":1,\"top_5pct_share\":1,\"top_10pct_share\":1,\"top_20pct_share\":1,\"entropy\":0,\"entropy_normalized\":0}}",
+        "source_captured_at": 9007199254740992,
+        "computed_at": 1793750400000,
+        "builder_version": 1
+      },
+      {
+        "day": "2026-11-03",
+        "neuron_count": 7,
+        "card": "{\"schema_version\":1,\"subnet_count\":2,\"neuron_count\":7,\"entity_count\":3,\"uids_per_entity\":2.3333,\"captured_at\":\"2026-11-04T00:00:00.002Z\",\"stake\":{\"holders\":6,\"total\":10000000000000008,\"gini\":0.833333,\"hhi\":0.999999,\"hhi_normalized\":0.999999,\"nakamoto_coefficient\":1,\"top_1pct_share\":0.999999,\"top_5pct_share\":0.999999,\"top_10pct_share\":0.999999,\"top_20pct_share\":0.999999,\"entropy\":0,\"entropy_normalized\":0},\"emission\":{\"holders\":6,\"total\":1.6,\"gini\":0.3125,\"hhi\":0.21875,\"hhi_normalized\":0.0625,\"nakamoto_coefficient\":2,\"top_1pct_share\":0.3125,\"top_5pct_share\":0.3125,\"top_10pct_share\":0.3125,\"top_20pct_share\":0.5625,\"entropy\":2.352217,\"entropy_normalized\":0.909962},\"entity_stake\":{\"holders\":2,\"total\":10000000000000006,\"gini\":0.5,\"hhi\":0.999999,\"hhi_normalized\":0.999999,\"nakamoto_coefficient\":1,\"top_1pct_share\":0.999999,\"top_5pct_share\":0.999999,\"top_10pct_share\":0.999999,\"top_20pct_share\":0.999999,\"entropy\":0,\"entropy_normalized\":0},\"entity_emission\":{\"holders\":2,\"total\":1.6,\"gini\":0.1875,\"hhi\":0.570313,\"hhi_normalized\":0.140625,\"nakamoto_coefficient\":1,\"top_1pct_share\":0.6875,\"top_5pct_share\":0.6875,\"top_10pct_share\":0.6875,\"top_20pct_share\":0.6875,\"entropy\":0.896038,\"entropy_normalized\":0.896038},\"validator_stake\":{\"holders\":1,\"total\":10000000000000000,\"gini\":0,\"hhi\":1,\"hhi_normalized\":1,\"nakamoto_coefficient\":1,\"top_1pct_share\":1,\"top_5pct_share\":1,\"top_10pct_share\":1,\"top_20pct_share\":1,\"entropy\":0,\"entropy_normalized\":0}}",
+        "source_captured_at": 9007199254740992,
+        "computed_at": 1793750400000,
+        "builder_version": 1
+      }
+    ]
+  },
+  {
+    "label": "rollup-malformed",
+    "value": {
+      "rolled": true,
+      "days_rolled": [
+        "2026-11-02"
+      ],
+      "days_failed": [
+        "2026-11-03"
+      ],
+      "days_pending": 2
+    }
+  }
+]

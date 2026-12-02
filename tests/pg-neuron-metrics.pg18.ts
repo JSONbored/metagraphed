@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronMetricStore } from "../src/pg-neuron-metrics.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
@@ -11,11 +10,10 @@ import {
   readNeuronDailyMetricRows,
   readNeuronPerformanceRows,
 } from "../src/neuron-snapshot-read.ts";
-import { createD1Store } from "../src/d1-store.ts";
-import type { ProducerStore } from "../src/producer-store.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -34,29 +32,7 @@ const runtime = createPgStoreRuntime({
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const native = createPgNeuronMetricStore(runtime, decoder);
 const binary = new DatabaseSync(":memory:");
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-const objects = JSON.parse(
-  readFileSync(
-    new URL("../generated/db/d1-schema.json", import.meta.url),
-    "utf8",
-  ),
-) as { type: string; name: string; sql: string }[];
-const names = new Set([
-  "neurons_documents",
-  "neurons_members",
-  "neurons",
-  "neuron_daily_documents",
-  "neuron_daily_members",
-  "neuron_daily",
-]);
-let db: D1Database;
-let read: ProducerStore;
-let sourceEnv: DataApiEnv;
+const reference = pg18Reference("pg-neuron-metrics");
 const nativeEnv = { ...dataApiEnv(), NEURON_METRIC_STORE: native };
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 let ownApp = false;
@@ -87,72 +63,32 @@ describe(
           "utf8",
         ),
       );
-      db = await source.getD1Database("DB");
-      read = createD1Store(db);
-      sourceEnv = {
-        ...dataApiEnv(),
-        D1_STATE: db,
-        D1_STATE_TABLES: objects
-          .filter((o) => o.type === "table" || o.type === "view")
-          .map((o) => o.name)
-          .join(",") as DataApiEnv["D1_STATE_TABLES"],
-      };
-      for (const type of ["table", "view"])
-        for (const object of objects.filter(
-          (o) => o.type === type && names.has(o.name),
-        ))
-          await db.prepare(object.sql).run();
       const json =
         '{"2":{"incentive":0.1,"incentive":88,"active":true,"validator_permit":true,"captured_at":1793491200000,"axon":"a\\u0000b"},"02":{"incentive":99},"2":{"incentive":0.2,"active":false,"captured_at":1793491200000},"3":{},"9":"unmatched-primitive"}';
       const payload = binary.prepare("SELECT jsonb(?) AS payload").get(json)!
         .payload as Uint8Array;
       for (const day of ["2026-11-01", "2026-11-02"]) {
-        await db
-          .prepare(
-            "INSERT INTO neuron_daily_documents VALUES(7,?,0,1793491200000,jsonb(?))",
-          )
-          .bind(day, json)
-          .run();
         await control.query(
           "INSERT INTO app.neuron_daily_documents VALUES(7,$1,0,1793491200000,$2)",
           [day, payload],
         );
         for (const uid of [2, 3, 4]) {
-          await db
-            .prepare(
-              "INSERT INTO neuron_daily_members VALUES(7,?,?,?,NULL,0,NULL,0)",
-            )
-            .bind(uid, day, `member-${uid}`)
-            .run();
           await control.query(
             "INSERT INTO app.neuron_daily_members VALUES(7,$1,$2,$3,NULL,0,NULL,false)",
             [uid, day, `member-${uid}`],
           );
         }
       }
-      await db
-        .prepare(
-          "INSERT INTO neurons_documents VALUES(7,'',0,1793491200000,jsonb(?))",
-        )
-        .bind(json)
-        .run();
       await control.query(
         "INSERT INTO app.neurons_documents VALUES(7,'',0,1793491200000,$1)",
         [payload],
       );
       for (const uid of [2, 3, 4]) {
-        await db
-          .prepare("INSERT INTO neurons_members VALUES(7,?,?,NULL,0)")
-          .bind(uid, `member-${uid}`)
-          .run();
         await control.query(
           "INSERT INTO app.neurons_members VALUES(7,$1,$2,NULL,0)",
           [uid, `member-${uid}`],
         );
       }
-      await db
-        .prepare("INSERT INTO neurons_members VALUES(7,5,'wrong-shard',NULL,9)")
-        .run();
       await control.query(
         "INSERT INTO app.neurons_members VALUES(7,5,'wrong-shard',NULL,9)",
       );
@@ -161,7 +97,6 @@ describe(
       await runtime.close();
       decoder.close();
       binary.close();
-      await source.dispose();
       if (ownApp) await control.query("DROP SCHEMA app CASCADE");
       else
         for (const name of [
@@ -179,11 +114,11 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("preserves live entry multiplicity, member joins and exact source scalars", async () => {
-      const expected = await readNeuronPerformanceRows(read, sourceEnv);
       const actual = await readNeuronPerformanceRows(runtime.read, nativeEnv);
-      assert.deepEqual(actual, expected);
+      assert.deepEqual(actual, reference.next("performance"));
       assert.equal(actual.length, 4);
       assert.deepEqual(
         actual.map((row) => row.incentive),
@@ -198,14 +133,6 @@ describe(
       ])
         for (const cutoff of ["2026-11-01", "2026-11-02", "2099-01-01", null])
           for (const limit of [1, 4, 20]) {
-            const expected = await readNeuronDailyMetricRows(
-              read,
-              sourceEnv,
-              7,
-              cutoff,
-              columns,
-              limit,
-            );
             const actual = await readNeuronDailyMetricRows(
               runtime.read,
               nativeEnv,
@@ -214,20 +141,26 @@ describe(
               columns,
               limit,
             );
-            assert.deepEqual(actual, expected, `${columns}/${cutoff}/${limit}`);
+            const label = `${columns}/${cutoff}/${limit}`;
+            assert.deepEqual(actual, reference.next(label), label);
           }
     });
     it("keeps the actual REST performance response bytes", async () => {
-      for (const path of [
-        "chain/performance",
-        "subnets/7/performance/history?window=all",
-      ]) {
-        const request = new Request(`https://example.com/api/v1/${path}`);
-        const expected = await worker.fetch(request.clone(), sourceEnv, ctx);
-        const actual = await worker.fetch(request.clone(), nativeEnv, ctx);
-        assert.equal(expected.status, 200);
-        assert.equal(actual.status, expected.status);
-        assert.equal(await actual.text(), await expected.text());
+      // The history window counts back from now: the clock is the one the
+      // reference was recorded under, or the window would drift past it.
+      mock.timers.enable({ apis: ["Date"], now: 1796212800000 });
+      try {
+        for (const path of [
+          "chain/performance",
+          "subnets/7/performance/history?window=all",
+        ]) {
+          const request = new Request(`https://example.com/api/v1/${path}`);
+          const actual = await worker.fetch(request.clone(), nativeEnv, ctx);
+          assert.equal(actual.status, 200);
+          assert.equal(await actual.text(), reference.next("rest"));
+        }
+      } finally {
+        mock.timers.reset();
       }
     });
   },
