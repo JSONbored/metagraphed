@@ -1,7 +1,9 @@
 import { declineRetainedHistoryFailure } from "./retained-history-store.ts";
 // Account positions use the selected relational ledger and indexed history.
-// Live neuron stakes price every position; selected owner failures decline
-// without replacing a current answer with a stale archive. Complete native
+// The state tables' rows carry their own alpha (their pool's TotalHotkeyAlpha
+// share); live neuron stakes price only a legacy ledger row; selected owner
+// failures decline without replacing a current answer with a stale archive.
+// Complete native
 // account feeds provide the stake-activity cross-check for a zero snapshot.
 import {
   annotatePositionsSnapshot,

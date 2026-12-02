@@ -22,8 +22,9 @@
 // alongside the coldkey's rows rather than inferred from them.
 //
 // The stake leg is shared with the cold tier verbatim (neuronStakeByHotkeys,
-// src/nominator-positions-cold-tier.ts): both tiers price positions off the
-// live `neurons` table, both chunk the IN-list at the store's 100-bound-parameter
+// src/nominator-positions-cold-tier.ts): a state row carries its own alpha
+// and asks no neuron; both tiers price a legacy ledger row off the live
+// `neurons` table, both chunk the IN-list at the store's 100-bound-parameter
 // binding limit, and having one implementation is what keeps the two tiers
 // from drifting into two different answers for the same coldkey.
 import {
