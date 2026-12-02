@@ -76,7 +76,7 @@ for (const route of ROUTES) {
         // requests at all, and it cost real debugging time.)
         //
         // This routeFromHAR therefore matters only for a build still pointed at
-        // api.metagraph.sh -- a local `npm run build:worker` run. Under the
+        // api.metagraph.sh -- a local `npm run build:native` run. Under the
         // `:e2e` build the browser talks to the stub as well, so the two paths
         // serve the same bytes either way.
         //

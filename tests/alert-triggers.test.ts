@@ -14,8 +14,9 @@ import {
   deliveryRecordView,
   evaluatorAlertTriggerView,
   generateAlertTriggerOwnerToken,
+  alertOwnerTokenDigest,
+  alertOwnerTokenMatches,
   isValidAlertDestination,
-  isValidAlertOwnerToken,
   isValidAlertTriggerId,
   ownerAlertTriggerView,
   triggerMatchesEvent,
@@ -874,13 +875,26 @@ test("generateAlertTriggerOwnerToken: produces a fresh, sufficiently long hex to
   assert.notEqual(a, b);
 });
 
-test("isValidAlertOwnerToken: matches only the exact stored token", () => {
+test("alertOwnerTokenDigest: the token's SHA-256, as lowercase hex", async () => {
+  assert.equal(
+    await alertOwnerTokenDigest("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+});
+
+test("alertOwnerTokenMatches: matches only the token whose digest is stored", async () => {
   const token = generateAlertTriggerOwnerToken();
-  assert.equal(isValidAlertOwnerToken(token, token), true);
-  assert.equal(isValidAlertOwnerToken("wrong", token), false);
-  assert.equal(isValidAlertOwnerToken("", token), false);
-  assert.equal(isValidAlertOwnerToken(token, ""), false);
-  assert.equal(isValidAlertOwnerToken(undefined, token), false);
+  const stored = await alertOwnerTokenDigest(token);
+  assert.equal(await alertOwnerTokenMatches(token, stored), true);
+  assert.equal(await alertOwnerTokenMatches("wrong", stored), false);
+  assert.equal(await alertOwnerTokenMatches("", stored), false);
+  assert.equal(await alertOwnerTokenMatches(undefined, stored), false);
+  // The digest itself is not the credential, and a stored value that is not
+  // a digest matches nothing -- the plain token included.
+  assert.equal(await alertOwnerTokenMatches(stored, stored), false);
+  assert.equal(await alertOwnerTokenMatches(token, token), false);
+  assert.equal(await alertOwnerTokenMatches(token, ""), false);
+  assert.equal(await alertOwnerTokenMatches(token, null), false);
 });
 
 test("ownerAlertTriggerView: strips owner_token and normalizes nullable fields", () => {

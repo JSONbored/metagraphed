@@ -448,3 +448,101 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(path.join(repoRoot, ZOD_PATH), await emitZodSchemas(snapshot));
   process.stdout.write(`wrote ${TYPES_PATH}, ${RUST_PATH} and ${ZOD_PATH}`);
 }
+
+/**
+ * Every `chain.*` table this repo READS, not every table the catalog holds.
+ *
+ * The first four are the ones the decoder appends to. The rest are the cold
+ * tiers' own tables, and they were the gap: `chain` carries 26 tables, this
+ * list named 4, and the other ten that `src/*-cold-tier.ts` queries had no
+ * snapshot, no generated tuple and no drift coverage -- exactly the "checks
+ * nothing until the append" condition #10315 was filed about, one layer out.
+ *
+ * READ, rather than "all 26", on purpose. A type for a table nothing queries is
+ * dead code the moment it is generated -- `DatabaseTables` and `TableName` on
+ * the Neon side are the standing example, generated and imported by nothing.
+ * The unlisted tables (account_balances, featured_validators, neurons,
+ * providers, rehearsal, subnet_ownership, subnets, surfaces,
+ * validator_nominator_counts) are written by producers outside this repo and
+ * never read through R2 SQL here; add one here the moment a reader does.
+ *
+ * `subnet_snapshots` WAS on that list and should not have been (#11008). It is
+ * joined by src/neuron-daily-cold-tier.ts, and not incidentally: the join
+ * prices stake and emission in TAO through
+ * `nd.stake_tao * s.tao_in_pool_tao / s.alpha_in_pool`, so three of its columns
+ * feed a published figure while having no snapshot, no generated tuple, no Zod
+ * schema and no drift coverage. The rule above was right and simply was not
+ * followed, which is why scripts/validate-lakehouse-readers.ts now checks it
+ * rather than leaving it to a comment.
+ */
+export const LAKEHOUSE_TABLES = [
+  // The four the decoder appends to.
+  "blocks",
+  "extrinsics",
+  "chain_events",
+  "account_events",
+  // The nine the cold tiers read.
+  "account_identity",
+  "account_identity_history",
+  "nominator_positions",
+  "rpc_proxy_events",
+  "self_health_daily",
+  "subnet_hyperparams",
+  "subnet_hyperparams_history",
+  "subnet_identity_history",
+  "subnet_ownership_history",
+  // The two daily rollups, and the snapshot that prices them in TAO.
+  "neuron_daily",
+  "account_position_daily",
+  "subnet_snapshots",
+  // WRITTEN BUT NOT (YET) READ. This list used to be READ tables only, on the
+  // rule that a type for a table nothing queries is dead code the moment it is
+  // generated. That rule was right when the only consumer was a cold-tier
+  // query, and it stopped being right when the lakehouse became the archive.
+  //
+  // Two things changed. `validate:store-type-parity` (#11060) compares Neon
+  // against THIS snapshot, so a table absent here is a table whose column types
+  // nothing compares -- it saw 16 tables and 186 columns while the archive held
+  // 26. And the state mirror now WRITES these, so their shape is load-bearing
+  // whether or not a route reads them.
+  //
+  // The dead-code objection does not apply either: the generator emits into
+  // `LAKEHOUSE_ROW_SCHEMAS`, a registry, so every schema it produces is
+  // referenced and none of this touches the unreferenced-exports ceiling.
+  "account_balances",
+  "neurons",
+  "subnet_identity",
+  "subnet_ownership",
+  "subnets",
+  "surfaces",
+  "providers",
+  "validator_nominator_counts",
+  // The fifteen created 2026-08-13 to close the archive gap
+  // (metagraphed-infra#552). Snapshotted for the same reason as the block
+  // above: the mirror writes them, so store-type-parity must be able to compare
+  // their column types against Neon, and the generator gives each one a Zod row
+  // schema in LAKEHOUSE_ROW_SCHEMAS at no cost to the exports ceiling.
+  "chain_concentration_daily",
+  "compute_declarations",
+  "emission_flow_watch",
+  "emission_gate_param_history",
+  "hotkey_alpha",
+  "revenue_observations",
+  "subnet_deregistration_daily",
+  "subnet_emission_enabled_history",
+  "subnet_lifecycle",
+  "surface_failure_daily",
+  "surface_history",
+  "surface_uptime_daily",
+  "tao_usd_index",
+  "treasury_readings",
+  // The last of the archive gap, created 2026-08-13 once a composite watermark
+  // made it mirrorable (metagraphed-infra#553).
+  "subnet_burn_history",
+  // DERIVED HERE, not mirrored: account_events_daily is rolled up from
+  // chain.account_events by metagraphed-infra#544. The old comment below said
+  // it was "queried by nothing", which was true when nothing produced it -- we
+  // now WRITE it every tick, so its shape is load-bearing and it belongs under
+  // the same drift and parity coverage as everything else we write.
+  "account_events_daily",
+];

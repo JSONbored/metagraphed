@@ -35,6 +35,7 @@ type Options = {
   payload?: string;
   revision?: string;
   missingRevision?: boolean;
+  forwarding?: boolean | null;
   count?: string | null;
   extract?: ReturnType<typeof createSqliteDocumentDecoder>["extract"];
   numericAffinity?: ReturnType<
@@ -43,6 +44,9 @@ type Options = {
   document?: Uint8Array | null;
   columns?: (columns: Column[]) => Column[];
   triggers?: (triggers: Trigger[]) => Trigger[];
+  /** pg_class.relkind of app.tao_usd_index: a view once its typed series
+   * replaces it. */
+  relkind?: string;
 };
 const projection: Readonly<
   Record<string, readonly (readonly [string, string, number, number])[]>
@@ -50,11 +54,22 @@ const projection: Readonly<
 function fixture(options: Options = {}) {
   const table = options.table ?? "account_balances";
   const sources = Object.keys(D1_EXPORT_TABLES).flatMap((name) =>
-    views.has(name) ? [name + "_members", name + "_documents"] : [name],
+    views.has(name)
+      ? [name + "_members", name + "_documents"]
+      : name === "subnet_snapshots"
+        ? ["subnet_registry_days"]
+        : [name],
   );
+  // The daily subnet snapshot is a view of its typed tables (migration 0087).
+  const typedDays = table === "subnet_snapshots";
+  const typedIndex = table === "tao_usd_index" && options.relkind === "v";
   const required = views.has(table)
-    ? [table + "_members", table + "_documents"]
-    : [table];
+    ? ["app." + table + "_members", "app." + table + "_documents"]
+    : typedDays
+      ? ["app.subnet_registry_days", "state.subnet_days", "market.pool_days"]
+      : typedIndex
+        ? ["market.tao_usd"]
+        : ["app." + table];
   const triggers = required.flatMap((name) => [
     {
       table: name,
@@ -75,7 +90,9 @@ function fixture(options: Options = {}) {
             args: Buffer.from(
               table +
                 "\0" +
-                (name.endsWith("_documents") ? "day" : "snapshot_date") +
+                (typedDays || name.endsWith("_documents")
+                  ? "day"
+                  : "snapshot_date") +
                 "\0",
             ).toString("hex"),
           },
@@ -147,7 +164,15 @@ function fixture(options: Options = {}) {
       values: unknown[] = [],
     ): Promise<Row | null> {
       calls.push({ text, values });
-      if (text.includes("native_export_revisions"))
+      if (text.includes(`to_regclass('app.${table}')`))
+        return { kind: options.relkind ?? "r" } as Row;
+      if (text.includes("native_export_revisions_forward"))
+        return (
+          options.forwarding === null
+            ? null
+            : { ready: options.forwarding ?? true }
+        ) as Row;
+      if (text.includes("FROM ops.export_revisions"))
         return options.missingRevision
           ? null
           : ({ revision: options.revision ?? "1", day_revision: null } as Row);
@@ -183,7 +208,13 @@ function fixture(options: Options = {}) {
       extract: options.extract ?? decoder.extract,
       numericAffinity: options.numericAffinity ?? decoder.numericAffinity,
     },
-    { identity: "urn:metagraphed:export:unit" },
+    {
+      identity: "urn:metagraphed:export:unit",
+      ledger: {
+        schema: "ops",
+        relations: ["export_day_revisions", "export_revisions"],
+      },
+    },
   );
   return {
     row,
@@ -273,7 +304,7 @@ describe("native export protocol boundaries", () => {
       ["value"],
     ]);
     expect(f.calls[0]!.text).toContain(
-      'LOCK TABLE app."account_balances" IN SHARE MODE',
+      'LOCK TABLE "app"."account_balances" IN SHARE MODE',
     );
     expect(
       (
@@ -293,6 +324,34 @@ describe("native export protocol boundaries", () => {
     for (const revision of ["-1", "NaN", "9007199254740992"])
       expect((await fixture({ revision }).request()).status).toBe(503);
     expect((await fixture().request({ revision: 2 })).status).toBe(409);
+  });
+
+  it("never acknowledges a ledger whose forwarding is absent or disabled", async () => {
+    for (const forwarding of [false, null])
+      expect((await fixture({ forwarding }).request()).status).toBe(503);
+    expect((await fixture().request()).status).toBe(200);
+  });
+
+  it("asks the ledger only for a day the calendar has", async () => {
+    const f = fixture({ table: "subnet_snapshots" });
+    const asked = async (day?: string) => {
+      await f.request({ kind: "revision", day, revision_scope: "day" });
+      return f.calls.findLast((call) =>
+        call.text.includes("FROM ops.export_revisions"),
+      )!.values;
+    };
+    expect(await asked("2020-01-31")).toEqual([
+      "subnet_snapshots",
+      "2020-01-31",
+    ]);
+    for (const day of ["2020-02-30", "0000-01-01"])
+      expect(await asked(day)).toEqual(["subnet_snapshots", null]);
+    await f.request({ kind: "revision" });
+    expect(
+      f.calls.findLast((call) =>
+        call.text.includes("FROM ops.export_revisions"),
+      )!.values,
+    ).toEqual(["subnet_snapshots", null]);
   });
 
   it("requires current source and closed-day trigger contracts", async () => {
@@ -327,6 +386,116 @@ describe("native export protocol boundaries", () => {
         }).request()
       ).status,
     ).toBe(503);
+  });
+
+  it("follows the daily subnet snapshot's view to its typed tables", async () => {
+    const f = fixture({ table: "subnet_snapshots" });
+    expect((await f.request()).status).toBe(200);
+    expect(f.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "app"."subnet_registry_days","state"."subnet_days","market"."pool_days" IN SHARE MODE',
+    );
+    expect(
+      // The trigger census, not the ledger-forwarding check before it.
+      f.calls.find(
+        (call) =>
+          call.text.includes("FROM pg_trigger") &&
+          !call.text.includes("native_export_revisions_forward"),
+      )!.values,
+    ).toEqual([
+      ["app.subnet_registry_days", "state.subnet_days", "market.pool_days"],
+    ]);
+    // Each typed table must carry both triggers, its day read from `day`.
+    for (const name of [
+      "app.subnet_registry_days",
+      "state.subnet_days",
+      "market.pool_days",
+    ])
+      for (const trigger of [
+        "native_export_revision",
+        "native_export_closed_day",
+      ])
+        expect(
+          (
+            await fixture({
+              table: "subnet_snapshots",
+              triggers: (rows) =>
+                rows.filter(
+                  (row) => !(row.table === name && row.name === trigger),
+                ),
+            }).request()
+          ).status,
+        ).toBe(503);
+    // The app table's own triggers do not stand in for the typed tables'.
+    expect(
+      (
+        await fixture({
+          table: "subnet_snapshots",
+          triggers: (rows) =>
+            rows.map((row) => ({ ...row, table: "app.subnet_snapshots" })),
+        }).request()
+      ).status,
+    ).toBe(503);
+    // A day read from `snapshot_date`, the old table's column, is refused.
+    expect(
+      (
+        await fixture({
+          table: "subnet_snapshots",
+          triggers: (rows) =>
+            rows.map((row) =>
+              row.name === "native_export_closed_day"
+                ? {
+                    ...row,
+                    args: Buffer.from(
+                      "subnet_snapshots\0snapshot_date\0",
+                    ).toString("hex"),
+                  }
+                : row,
+            ),
+        }).request()
+      ).status,
+    ).toBe(503);
+  });
+
+  it("follows market.tao_usd once the TAO/USD index is its view", async () => {
+    const f = fixture({ table: "tao_usd_index", relkind: "v" });
+    expect((await f.request()).status).toBe(200);
+    expect(f.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "market"."tao_usd" IN SHARE MODE',
+    );
+    expect(
+      f.calls.find(
+        (call) =>
+          call.text.includes("FROM pg_trigger") &&
+          !call.text.includes("native_export_revisions_forward"),
+      )!.values,
+    ).toEqual([["market.tao_usd"]]);
+    // The typed series must carry the revision trigger itself.
+    expect(
+      (
+        await fixture({
+          table: "tao_usd_index",
+          relkind: "v",
+          triggers: () => [],
+        }).request()
+      ).status,
+    ).toBe(503);
+    // The app name's own trigger does not stand in for the typed series'.
+    expect(
+      (
+        await fixture({
+          table: "tao_usd_index",
+          relkind: "v",
+          triggers: (rows) =>
+            rows.map((row) => ({ ...row, table: "app.tao_usd_index" })),
+        }).request()
+      ).status,
+    ).toBe(503);
+    // While the name is a table, it keeps its own trigger.
+    const table = fixture({ table: "tao_usd_index" });
+    expect((await table.request()).status).toBe(200);
+    expect(table.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "app"."tao_usd_index" IN SHARE MODE',
+    );
   });
 
   it("rejects additions, missing columns and incompatible physical types", async () => {

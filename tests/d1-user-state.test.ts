@@ -318,58 +318,7 @@ test("key revocation intent remains authoritative in the native ledger", async (
   assert.deepEqual(await jsonBody(await state()), { state: "pending" });
 });
 
-test("alert routes preserve JSON filters and false booleans; delivery FKs cascade", async () => {
-  const response = await call(
-    "/api/v1/alerts/triggers",
-    {
-      channel: "email",
-      destination: "test@example.com",
-      active: false,
-      netuid: 7,
-      table_filter: ["account_events"],
-    },
-    { "x-alert-trigger-create-token": token },
-  );
-  assert.equal(response.status, 201, await response.clone().text());
-  const created = await jsonBody(response);
-  assert.equal(created.active, false);
-  assert.deepEqual(created.table_filter, ["account_events"]);
-  const headers = { "x-alert-trigger-owner-token": created.owner_token };
-  const read = await call(
-    `/api/v1/alerts/triggers/${created.id}`,
-    undefined,
-    headers,
-  );
-  assert.equal(read.status, 200);
-  assert.equal((await jsonBody(read)).active, false);
-  await db
-    .prepare(
-      "INSERT INTO chain_alert_deliveries(trigger_id,delivered_at,success) VALUES (?,?,?)",
-    )
-    .bind(Number(created.id), stamp, 1)
-    .run();
-  const deleted = await call(
-    `/api/v1/alerts/triggers/${created.id}`,
-    undefined,
-    headers,
-    "DELETE",
-  );
-  assert.equal(deleted.status, 200);
-  assert.equal(
-    await db
-      .prepare("SELECT COUNT(*) AS n FROM chain_alert_deliveries")
-      .first("n"),
-    0,
-  );
-  await assert.rejects(
-    db
-      .prepare(
-        "INSERT INTO chain_alert_deliveries(trigger_id,delivered_at,success) VALUES (999,?,1)",
-      )
-      .bind(stamp)
-      .run(),
-    /FOREIGN KEY/,
-  );
+test("the account state's CHECKs hold on D1", async () => {
   await assert.rejects(
     db
       .prepare(

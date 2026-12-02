@@ -31,7 +31,7 @@ import {
   TABLE_FRESHNESS_LANE,
   type FreshnessExpectation,
 } from "../src/table-freshness-watchdog.ts";
-import { nativeReadTables } from "../src/read-store.ts";
+import { nativeMarketReadTables, nativeReadTables } from "../src/read-store.ts";
 // Imported, not spelled as a literal: the registry cluster's `coveredBy` has to
 // stay pinned to the lane the producer actually writes, so renaming that lane
 // breaks this test instead of silently orphaning four tables (#10657).
@@ -1116,6 +1116,51 @@ describe("runTableFreshnessWatchdog", () => {
     assert.equal(out.checked, 4, "the four owned tables are read");
     assert.match(String(spy.written[0].detail), /1 unreadable: a/);
     assert.equal(spy.written[0].verdict, "unknown");
+  });
+
+  test("a table the market store owns is read from it, never from the app store's batch", async () => {
+    // The TAO/USD index's readers read the typed series (migration 0079).
+    // The app store owns `e` too, and answers it stale: the market store's
+    // fresh answer is the one the verdict takes.
+    const app = fakeDb({ ...fresh, e: NOW - 9 * HOUR });
+    const market = fakeDb({ e: NOW });
+    const out = await runTableFreshnessWatchdog(
+      {
+        NATIVE_READ_STORE: {
+          tables: ["a", "b", "c", "d", "e"],
+          store: { ...app.db, first: async () => null },
+        },
+        NATIVE_MARKET_READ_STORE: {
+          tables: ["e"],
+          store: { ...market.db, first: async () => null },
+        },
+      },
+      { laneHealthDb: app.db, now: () => NOW, spec },
+    );
+    assert.equal(out.checked, 5);
+    assert.deepEqual(out.stale ?? [], []);
+    assert.ok(market.calls.some((sql) => sql.includes("'e'")));
+    assert.ok(!app.calls.some((sql) => sql.includes("SELECT 'e' AS t")));
+    // A table only the market store owns is read, not reported unreadable.
+    const only = await runTableFreshnessWatchdog(
+      {
+        NATIVE_READ_STORE: {
+          tables: ["a", "b", "c", "d"],
+          store: { ...app.db, first: async () => null },
+        },
+        NATIVE_MARKET_READ_STORE: {
+          tables: ["e"],
+          store: { ...market.db, first: async () => null },
+        },
+      },
+      { laneHealthDb: app.db, now: () => NOW, spec },
+    );
+    assert.equal(only.checked, 5);
+    assert.equal(nativeMarketReadTables({}), null);
+    assert.throws(
+      () => nativeMarketReadTables({ NATIVE_MARKET_READ_STORE: {} }),
+      /Selected native market read store is invalid/,
+    );
   });
 
   test("the native table set is null when unselected and refused when malformed", () => {

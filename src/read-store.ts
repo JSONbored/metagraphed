@@ -357,6 +357,10 @@ export interface StoreEnv {
     tables: readonly string[];
     store: ReadStoreDb;
   };
+  NATIVE_MARKET_READ_STORE?: {
+    tables: readonly string[];
+    store: ReadStoreDb;
+  };
 }
 
 /**
@@ -400,6 +404,21 @@ export function nativeReadTables(env: unknown): readonly string[] | null {
   return owned;
 }
 
+/** The relations the native market read store owns whole (migration 0079's
+ * TAO/USD index), or null when none is selected. A request naming only these
+ * is answered by the market store, ahead of the app store. */
+export function nativeMarketReadTables(env: unknown): readonly string[] | null {
+  const market = recordOrNull(env)?.NATIVE_MARKET_READ_STORE;
+  if (market === undefined) return null;
+  const owned = recordOrNull(market)?.tables;
+  if (
+    !Array.isArray(owned) ||
+    !owned.every((table) => typeof table === "string")
+  )
+    throw new TypeError("Selected native market read store is invalid");
+  return owned;
+}
+
 export function readStore(
   // Deliberately loose: callers hand in an `Env`, a bag, or `unknown`, and a
   // narrower type would push a cast to every one of them.
@@ -409,6 +428,25 @@ export function readStore(
   deps: ReadStoreDeps = {},
 ): ReadStoreDb | undefined {
   if (injected) return injected;
+  // A native schema store other than the app's answers for the tables it owns
+  // whole (the market schema's TAO/USD index, migration 0079); a request it
+  // does not own whole falls through to the app store's rule below.
+  const market = recordOrNull(env)?.NATIVE_MARKET_READ_STORE;
+  if (market !== undefined) {
+    const selection = recordOrNull(market);
+    const owned = selection?.tables;
+    const store = recordOrNull(selection?.store);
+    if (
+      !Array.isArray(owned) ||
+      !owned.every((table) => typeof table === "string") ||
+      typeof store?.query !== "function" ||
+      typeof store?.first !== "function"
+    ) {
+      throw new TypeError("Selected native market read store is invalid");
+    }
+    if (tables.length > 0 && tables.every((table) => owned.includes(table)))
+      return selection!.store as ReadStoreDb;
+  }
   const native = recordOrNull(env)?.NATIVE_READ_STORE;
   if (native !== undefined) {
     const selection = recordOrNull(native);

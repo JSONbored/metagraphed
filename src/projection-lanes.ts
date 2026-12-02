@@ -1548,9 +1548,19 @@ async function computeChainDeregistrations(
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
   const generatedAt = projectionNow(env);
-  const lookbackDays = Math.max(
-    ...Object.values(CHAIN_DEREGISTRATIONS_WINDOWS),
+  // Only the windows the source holds whole, the widest of them the pull: a
+  // windowed producer (the chain core) refuses a read reaching past its floor,
+  // so pulling the widest DECLARED window declined every tick while the core
+  // held less than thirty days. A window left out is absent, and its reader
+  // declines it.
+  const held = projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_DEREGISTRATIONS_WINDOWS,
   );
+  if (held.length === 0) return null;
+  const lookbackDays = Math.max(...held.map(([, days]) => days));
   const rows = await laneQuery(
     env,
     `SELECT ${DEREGISTRATION_READ_COLUMNS} FROM ${chainTable("account_events", network)} ` +
@@ -1562,7 +1572,7 @@ async function computeChainDeregistrations(
   const windows: Record<string, unknown> = {};
   const hotkeyWindows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_DEREGISTRATIONS_WINDOWS)) {
+  for (const [label, days] of held) {
     const derived = deriveDeregistrations(rows, {
       since: generatedAt - days * DAY_MS,
     });

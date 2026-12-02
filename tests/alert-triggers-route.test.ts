@@ -1,4 +1,4 @@
-// Unit tests for the chain_alert_triggers CRUD write path (#4984 Part 1,
+// Unit tests for the alert_triggers CRUD write path (#4984 Part 1,
 // workers/data-api.ts's handleAlertTrigger*/handleAlertTriggersRoute
 // functions). A dedicated test file (not folded into the already 5000+-line
 // tests/data-api.test.ts) with its OWN per-test-queue fakes scoped to just
@@ -6,13 +6,14 @@
 //
 // One fake: a per-test queue over the shared `pg` double
 // (tests/user-state-store-queue.ts), which is the only tier these routes touch --
-// chain_alert_triggers/chain_alert_deliveries are ALERT_TRIGGER_TABLES and Neon
-// is the only store behind them, and the Postgres mock that used to stand in
+// alert_triggers/alert_deliveries are ALERT_TRIGGER_TABLES, every statement is
+// src/alert-state-pg.ts's, and the Postgres mock that used to stand in
 // for the dereg-risk snapshot's chain-table reads went with the tier itself
 // (#9193). Each test keeps the established convention: push exactly the rows
 // each of ITS statements (in order) should resolve to, and assert on the
 // recorded call text/values.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { beforeEach, test, vi } from "vitest";
 import { createTriggerToken } from "../src/wallet-auth.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
@@ -81,26 +82,31 @@ async function fetch(request: Request, envOverride: DataApiWorkerEnv = env) {
   } as unknown as ExecutionContext);
 }
 
-// A chain_alert_triggers row as the store hands it back: `active` as the
-// INTEGER 0/1 the D1-era schema used, and table_filter/condition as TEXT
-// holding JSON (pass overrides through JSON.stringify where a test needs them).
-// normalizeAlertTriggerRow is what turns these back into the API's booleans and
-// parsed values, and these fixtures are what exercise it -- deliberately still
-// the 0/1 shape, because d1Bool accepts BOTH it and Postgres's real boolean and
-// the looser input is the one worth pinning.
-function row(overrides: Row = {}) {
+/** The stored form of an owner token: its SHA-256, as the store reads it
+ * back (lowercase hex). */
+function digest(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+// An alert_triggers row as src/alert-state-pg.ts reads it back: already in the
+// API's shapes (times in epoch ms, the threshold in TAO, table_filter a JS
+// array, condition an object, active a boolean). `owner_token` is the token
+// the row was minted with; the row holds only its digest.
+function row({ owner_token = "stored-owner-token", ...overrides }: Row = {}) {
   return {
     id: 1,
-    owner_token: "stored-owner-token",
+    owner_token_sha256: digest(owner_token as string),
+    owner_ss58: null,
     name: null,
     table_filter: null,
     netuid: 7,
     event_kind: null,
     account: null,
     min_amount_tao: null,
+    condition: null,
     channel: "email",
     destination: "a@b.com",
-    active: 1,
+    active: true,
     created_at: 1700000000000,
     updated_at: 1700000000000,
     last_matched_at: null,
@@ -251,21 +257,26 @@ test("create: 201 on success, mints a fresh owner_token distinct from any stored
   assert.match(body.owner_token, /^[0-9a-f]{64}$/);
   assert.notEqual(body.owner_token, "irrelevant-stored-value");
   assert.equal(body.id, "1");
+  assert.equal("owner_token_sha256" in body, false);
   assert.equal(sqlCalls.length, 1);
-  assert.match(sqlCalls[0].text, /INSERT INTO chain_alert_triggers/);
+  assert.match(sqlCalls[0].text, /INSERT INTO app\.alert_triggers/);
+  // Only the token's digest is stored, never the token it returns.
+  assert.equal(sqlCalls[0].values[0], digest(body.owner_token));
+  assert.equal(sqlCalls[0].values.includes(body.owner_token), false);
+  assert.match(sqlCalls[0].text, /decode\(\$1, 'hex'\)/);
   assert.ok(sqlCalls[0].values.includes("my alert"));
   assert.ok(sqlCalls[0].values.includes(7));
   assert.ok(sqlCalls[0].values.includes("email"));
   assert.ok(sqlCalls[0].values.includes("a@b.com"));
 });
 
-test("create: 201 with a condition, binds it as its JSON text and parses the stored TEXT back out of the returned row", async () => {
+test("create: 201 with a condition, binds it as JSON text into the jsonb column and answers the stored object", async () => {
   const condition = {
     metric: "subnet_alpha_price_rank",
     operator: "gt",
     threshold: 100,
   };
-  mockQueue.current.push([row({ condition: JSON.stringify(condition) })]);
+  mockQueue.current.push([row({ condition })]);
   const res = await fetch(
     req("/api/v1/alerts/triggers", {
       method: "POST",
@@ -276,35 +287,25 @@ test("create: 201 with a condition, binds it as its JSON text and parses the sto
   assert.equal(res.status, 201);
   const body = (await res.json()) as Row;
   assert.deepEqual(body.condition, condition);
-  assert.match(sqlCalls[0].text, /INSERT INTO chain_alert_triggers/);
-  // BOUND AS JSON TEXT, by the route, not by the driver. `pg` would happen to
-  // JSON-stringify a plain object -- but see the table_filter test below for
-  // what it does to an ARRAY, and why the route no longer leaves this to the
-  // driver's discretion for either column.
+  assert.match(sqlCalls[0].text, /INSERT INTO app\.alert_triggers/);
+  assert.match(sqlCalls[0].text, /\$9::jsonb/);
+  // BOUND AS JSON TEXT, by the route, not by the driver: `pg` would happen to
+  // JSON-stringify a plain object, but a column we control is not left to a
+  // driver's handling of one.
   assert.ok(
     sqlCalls[0].values.includes(JSON.stringify(condition)),
     `condition was not bound as JSON text: ${JSON.stringify(sqlCalls[0].values)}`,
   );
 });
 
-test("create: 201 with a table_filter, bound as JSON text rather than a Postgres array literal", async () => {
-  // THE BUG THIS PINS (#10179). `table_filter` is `string[]`, and node-postgres
-  // serializes a JS array as a Postgres ARRAY LITERAL -- ["a","b"] becomes
-  // {"a","b"} -- which is not JSON. The column is TEXT and its reader is
-  // parseJsonColumn, whose JSON.parse then throws and whose catch degrades the
-  // value to null.
-  //
-  // Null is the DANGEROUS answer here, not merely a lossy one:
-  // triggerMatchesEvent skips the table check entirely when tableFilter is
-  // falsy, so a trigger its owner scoped to one table would fire on every
-  // table. Over-delivery, silently.
-  //
-  // It worked while these routes ran on D1 because the deleted createD1Sql
-  // stringified array binds itself. Nothing replaced that when the runner
-  // changed, and no route test sent a table_filter through create or PATCH --
-  // which is exactly why this test exists now.
+test("create: 201 with a table_filter, bound as the array a text[] column takes", async () => {
+  // THE BUG THIS ONCE PINNED (#10179): node-postgres serializes a JS array as a
+  // Postgres ARRAY LITERAL -- ["a","b"] becomes {"a","b"} -- which the old
+  // JSON TEXT column read back as null, and a null filter fires on EVERY table.
+  // The column is text[] now, so the array literal is exactly the right bind;
+  // what must hold is that the statement declares the parameter an array.
   const tableFilter = ["account_events", "chain_events"];
-  mockQueue.current.push([row({ table_filter: JSON.stringify(tableFilter) })]);
+  mockQueue.current.push([row({ table_filter: tableFilter })]);
   const res = await fetch(
     req("/api/v1/alerts/triggers", {
       method: "POST",
@@ -320,18 +321,8 @@ test("create: 201 with a table_filter, bound as JSON text rather than a Postgres
   assert.equal(res.status, 201);
   const body = (await res.json()) as Row;
   assert.deepEqual(body.table_filter, tableFilter);
-  const bound = sqlCalls[0].values;
-  assert.ok(
-    bound.includes(JSON.stringify(tableFilter)),
-    `table_filter was not bound as JSON text: ${JSON.stringify(bound)}`,
-  );
-  // And the raw array never reaches the driver, which is the half that would
-  // silently produce {"account_events","chain_events"}.
-  assert.equal(
-    bound.some((v) => Array.isArray(v)),
-    false,
-    "an array reached the bind; pg would serialize it as a Postgres array literal",
-  );
+  assert.deepEqual(sqlCalls[0].values[3], tableFilter);
+  assert.match(sqlCalls[0].text, /\$4::text\[\]/);
 });
 
 test("create: 400 on a malformed condition", async () => {
@@ -459,9 +450,10 @@ test("create: 201 with a valid watch token -- counts active triggers for the add
   const body = (await res.json()) as Row;
   assert.equal(body.owner_ss58, TEST_SS58);
   assert.equal(sqlCalls.length, 2);
-  assert.match(sqlCalls[0].text, /SELECT COUNT/);
+  assert.match(sqlCalls[0].text, /SELECT count\(\*\)::int AS count/);
+  assert.match(sqlCalls[0].text, /owner_ss58 = \$1 AND active/);
   assert.ok(sqlCalls[0].values.includes(TEST_SS58));
-  assert.match(sqlCalls[1].text, /INSERT INTO chain_alert_triggers/);
+  assert.match(sqlCalls[1].text, /INSERT INTO app\.alert_triggers/);
   assert.ok(sqlCalls[1].values.includes(TEST_SS58));
 });
 
@@ -553,6 +545,62 @@ test("get: 200 with the owner view (owner_token stripped) when the token matches
   const body = (await res.json()) as Row;
   assert.equal(body.netuid, 9);
   assert.equal("owner_token" in body, false);
+  assert.equal("owner_token_sha256" in body, false);
+  assert.match(sqlCalls[0].text, /FROM app\.alert_triggers WHERE id = \$1/);
+  assert.deepEqual(sqlCalls[0].values, ["1"]);
+});
+
+test("get: the token's digest is what matches -- a presented digest is not the token", async () => {
+  mockQueue.current.push([row({ owner_token: "correct-token" })]);
+  const res = await fetch(
+    req("/api/v1/alerts/triggers/1", {
+      headers: { "x-alert-trigger-owner-token": digest("correct-token") },
+    }),
+  );
+  assert.equal(res.status, 404);
+});
+
+test("get: the API's JSON is unchanged -- epoch-ms times, TAO, the filter, the condition", async () => {
+  const condition = {
+    metric: "subnet_alpha_price_rank",
+    operator: "lt",
+    threshold: 3,
+  };
+  mockQueue.current.push([
+    row({
+      owner_token: "correct-token",
+      name: "big stake",
+      table_filter: ["account_events"],
+      min_amount_tao: 0.1,
+      condition,
+      last_matched_at: 1700000005000,
+      match_count: 4,
+      owner_ss58: TEST_SS58,
+    }),
+  ]);
+  const res = await fetch(
+    req("/api/v1/alerts/triggers/1", {
+      headers: { "x-alert-trigger-owner-token": "correct-token" },
+    }),
+  );
+  assert.deepEqual(await res.json(), {
+    id: "1",
+    name: "big stake",
+    table_filter: ["account_events"],
+    netuid: 7,
+    event_kind: null,
+    account: null,
+    min_amount_tao: 0.1,
+    condition,
+    channel: "email",
+    destination: "a@b.com",
+    active: true,
+    created_at: 1700000000000,
+    updated_at: 1700000000000,
+    last_matched_at: 1700000005000,
+    match_count: 4,
+    owner_ss58: TEST_SS58,
+  });
 });
 
 // --- PATCH /api/v1/alerts/triggers/{id} ---------------------------------------
@@ -622,7 +670,7 @@ test("update: 400 on a validation failure, after loading (but never writing) the
   );
   assert.equal(res.status, 400);
   assert.equal(sqlCalls.length, 1);
-  assert.match(sqlCalls[0].text, /SELECT \* FROM chain_alert_triggers/);
+  assert.match(sqlCalls[0].text, /FROM app\.alert_triggers WHERE id = \$1/);
 });
 
 test("update: 404 (not 400) on a validation failure when the trigger doesn't exist -- existence is checked before validation", async () => {
@@ -680,8 +728,8 @@ test("update: 200 on success, sends the new validated fields to the UPDATE", asy
   assert.equal(body.netuid, 42);
   assert.equal(body.event_kind, "Transfer");
   assert.equal(sqlCalls.length, 2);
-  assert.match(sqlCalls[0].text, /SELECT \* FROM chain_alert_triggers/);
-  assert.match(sqlCalls[1].text, /UPDATE chain_alert_triggers SET/);
+  assert.match(sqlCalls[0].text, /FROM app\.alert_triggers WHERE id = \$1/);
+  assert.match(sqlCalls[1].text, /UPDATE app\.alert_triggers SET/);
   assert.ok(sqlCalls[1].values.includes(42));
   assert.ok(sqlCalls[1].values.includes("Transfer"));
 });
@@ -713,7 +761,7 @@ test("update: omitting a field on PATCH keeps the existing row's value (partial-
       // A non-null existing min_amount_tao specifically exercises the
       // Number(existing.min_amount_tao) branch of the merge's ternary --
       // every OTHER fixture in this file uses row()'s default (null).
-      min_amount_tao: 12.5, // REAL column -- the store returns a JS number
+      min_amount_tao: 12.5, // the store reads rao back as TAO, a JS number
       channel: "email",
       destination: "a@b.com",
     }),
@@ -735,27 +783,26 @@ test("update: omitting a field on PATCH keeps the existing row's value (partial-
   assert.ok(sqlCalls[1].values.includes(7));
   assert.ok(sqlCalls[1].values.includes("Transfer"));
   assert.ok(sqlCalls[1].values.includes(12.5));
+  // Bound in TAO, stored in rao: the statement converts it.
+  assert.match(
+    sqlCalls[1].text,
+    /min_amount_rao = ceil\(\$7::numeric \* 1000000000\)::bigint/,
+  );
   assert.ok(sqlCalls[1].values.includes("email"));
   assert.ok(sqlCalls[1].values.includes("a@b.com"));
   assert.ok(sqlCalls[1].values.includes("renamed"));
 });
 
-test("update: omitting condition on PATCH keeps the existing row's condition -- the stored TEXT is parsed for the merge, then bound back as the same value", async () => {
+test("update: omitting condition on PATCH keeps the existing row's condition -- the stored object is merged, then bound back as the same JSON", async () => {
   const condition = {
     metric: "neuron_immunity_countdown_blocks",
     operator: "lte",
     threshold: 500,
   };
   mockQueue.current.push([
-    row({
-      owner_token: "correct-token",
-      netuid: 7,
-      condition: JSON.stringify(condition),
-    }),
+    row({ owner_token: "correct-token", netuid: 7, condition }),
   ]);
-  mockQueue.current.push([
-    row({ netuid: 7, condition: JSON.stringify(condition) }),
-  ]);
+  mockQueue.current.push([row({ netuid: 7, condition })]);
   const res = await fetch(
     req("/api/v1/alerts/triggers/1", {
       method: "PATCH",
@@ -764,8 +811,8 @@ test("update: omitting condition on PATCH keeps the existing row's condition -- 
     }),
   );
   assert.equal(res.status, 200);
-  // The round trip is TEXT -> parsed object (for the merge) -> JSON text again,
-  // re-serialized by the ROUTE rather than by the driver. What matters is that
+  // The round trip is jsonb -> object (for the merge) -> JSON text again,
+  // serialized by the store rather than by the driver. What matters is that
   // the condition survives a PATCH that never mentioned it, byte for byte.
   assert.ok(
     sqlCalls[1].values.includes(JSON.stringify(condition)),
@@ -785,15 +832,9 @@ test("update: a resent condition replaces the existing one", async () => {
     threshold: 500,
   };
   mockQueue.current.push([
-    row({
-      owner_token: "correct-token",
-      netuid: 7,
-      condition: JSON.stringify(oldCondition),
-    }),
+    row({ owner_token: "correct-token", netuid: 7, condition: oldCondition }),
   ]);
-  mockQueue.current.push([
-    row({ netuid: 7, condition: JSON.stringify(newCondition) }),
-  ]);
+  mockQueue.current.push([row({ netuid: 7, condition: newCondition })]);
   const res = await fetch(
     req("/api/v1/alerts/triggers/1", {
       method: "PATCH",
@@ -875,7 +916,9 @@ test("delete: 404 when no such trigger exists", async () => {
 });
 
 test("delete: 404 (not 403) when the owner token is missing or wrong -- prevents an existence oracle over sequential ids", async () => {
-  mockQueue.current.push([{ owner_token: "correct-token" }]);
+  mockQueue.current.push([
+    { owner_token_sha256: digest("correct-token"), owner_ss58: null },
+  ]);
   const res = await fetch(
     req("/api/v1/alerts/triggers/1", {
       method: "DELETE",
@@ -887,7 +930,9 @@ test("delete: 404 (not 403) when the owner token is missing or wrong -- prevents
 });
 
 test("delete: 200 with {id, deleted:true} on success, and actually issues the DELETE", async () => {
-  mockQueue.current.push([{ owner_token: "correct-token" }]);
+  mockQueue.current.push([
+    { owner_token_sha256: digest("correct-token"), owner_ss58: null },
+  ]);
   mockQueue.current.push([]);
   const res = await fetch(
     req("/api/v1/alerts/triggers/1", {
@@ -898,7 +943,10 @@ test("delete: 200 with {id, deleted:true} on success, and actually issues the DE
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { id: "1", deleted: true });
   assert.equal(sqlCalls.length, 2);
-  assert.match(sqlCalls[1].text, /DELETE FROM chain_alert_triggers WHERE id/);
+  assert.match(
+    sqlCalls[1].text,
+    /DELETE FROM app\.alert_triggers WHERE id = \$1/,
+  );
 });
 
 // --- /api/v1/watch/triggers (#8375 Alert Center, address-scoped) -------------
@@ -944,10 +992,11 @@ test("watch list: 200 with only the verified address' own triggers, newest first
   assert.equal(body.triggers.length, 2);
   assert.equal(body.triggers[0].id, "2");
   assert.equal("owner_token" in body.triggers[0], false);
+  assert.equal("owner_token_sha256" in body.triggers[0], false);
   assert.equal(sqlCalls.length, 1);
   assert.match(
     sqlCalls[0].text,
-    /SELECT \* FROM chain_alert_triggers\s*WHERE owner_ss58/,
+    /FROM app\.alert_triggers WHERE owner_ss58 = \$1\s+ORDER BY created_at DESC, id DESC/,
   );
   assert.ok(sqlCalls[0].values.includes(TEST_SS58));
 });
@@ -1043,7 +1092,7 @@ test("watch update: 200 on success -- can pause (active:false) and edit the dest
       owner_ss58: TEST_SS58,
       netuid: 7,
       destination: "new@b.com",
-      active: 0,
+      active: false,
     }),
   ]);
   const res = await fetch(
@@ -1058,10 +1107,10 @@ test("watch update: 200 on success -- can pause (active:false) and edit the dest
   assert.equal(body.destination, "new@b.com");
   assert.equal(body.active, false);
   assert.equal(sqlCalls.length, 2);
-  assert.match(sqlCalls[1].text, /UPDATE chain_alert_triggers SET/);
+  assert.match(sqlCalls[1].text, /UPDATE app\.alert_triggers SET/);
   assert.ok(sqlCalls[1].values.includes("new@b.com"));
   // A real `false`, not the 0 the D1 runner used to coerce it into:
-  // chain_alert_triggers.active is BOOLEAN on Neon, and `pg` binds the JS
+  // alert_triggers.active is BOOLEAN, and `pg` binds the JS
   // boolean directly. Pinning the exact value matters because the pause
   // feature IS this bind -- a 0 reaching a BOOLEAN column is an error, not a
   // silently-false row.
@@ -1139,7 +1188,10 @@ test("watch delete: 200 with {id, deleted:true} on success", async () => {
   );
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { id: "1", deleted: true });
-  assert.match(sqlCalls[1].text, /DELETE FROM chain_alert_triggers WHERE id/);
+  assert.match(
+    sqlCalls[1].text,
+    /DELETE FROM app\.alert_triggers WHERE id = \$1/,
+  );
 });
 
 test("watch deliveries: 400 on a malformed id", async () => {
@@ -1171,23 +1223,20 @@ test("watch deliveries: 404 when the trigger belongs to a different address", as
 test("watch deliveries: 200 with the last 20 delivery records, newest first, owner-safe shape", async () => {
   const token = await createTriggerToken(WATCH_SECRET, { ss58: TEST_SS58 });
   mockQueue.current.push([{ owner_ss58: TEST_SS58 }]);
+  // The log keeps no retry count: a delivery is attempted once.
   mockQueue.current.push([
     {
       id: "2",
-      trigger_id: "1",
       delivered_at: 1700000002000,
       success: false,
       status_code: 500,
-      retry_count: 0,
       response_snippet: "boom",
     },
     {
       id: "1",
-      trigger_id: "1",
       delivered_at: 1700000001000,
       success: true,
-      status_code: 200,
-      retry_count: 0,
+      status_code: null,
       response_snippet: null,
     },
   ]);
@@ -1198,14 +1247,34 @@ test("watch deliveries: 200 with the last 20 delivery records, newest first, own
   );
   assert.equal(res.status, 200);
   const body = (await res.json()) as Row;
-  assert.equal(body.deliveries.length, 2);
-  assert.equal(body.deliveries[0].success, false);
-  assert.equal(body.deliveries[0].status_code, 500);
-  assert.equal(body.deliveries[0].response_snippet, "boom");
-  assert.equal("trigger_id" in body.deliveries[0], false);
+  assert.deepEqual(body.deliveries, [
+    {
+      id: "2",
+      delivered_at: 1700000002000,
+      success: false,
+      status_code: 500,
+      retry_count: 0,
+      response_snippet: "boom",
+    },
+    {
+      id: "1",
+      delivered_at: 1700000001000,
+      success: true,
+      status_code: null,
+      retry_count: 0,
+      response_snippet: null,
+    },
+  ]);
   assert.equal(sqlCalls.length, 2);
-  assert.match(sqlCalls[1].text, /SELECT \* FROM chain_alert_deliveries/);
-  assert.match(sqlCalls[1].text, /ORDER BY delivered_at DESC/);
+  assert.match(
+    sqlCalls[1].text,
+    /FROM app\.alert_deliveries WHERE trigger_id = \$1/,
+  );
+  assert.match(
+    sqlCalls[1].text,
+    /ORDER BY delivered_at DESC, id DESC LIMIT \$2/,
+  );
+  assert.deepEqual(sqlCalls[1].values, ["1", 20]);
 });
 
 test("watch route: an id-less PATCH/DELETE and an unrecognized sub-path are rejected with 405", async () => {
@@ -1247,7 +1316,7 @@ test("active list: 401 when the internal token is present but wrong", async () =
 test("active list: 200 with every active trigger reshaped for the evaluator, owner_token stripped", async () => {
   mockQueue.current.push([
     row({ id: "1", netuid: 7 }),
-    row({ id: "2", netuid: 8, table_filter: '["account_events"]' }),
+    row({ id: "2", netuid: 8, table_filter: ["account_events"] }),
   ]);
   const res = await fetch(
     req("/api/v1/internal/alert-triggers-active", {
@@ -1263,7 +1332,7 @@ test("active list: 200 with every active trigger reshaped for the evaluator, own
   assert.equal(sqlCalls.length, 1);
   assert.match(
     sqlCalls[0].text,
-    /SELECT \* FROM chain_alert_triggers WHERE active/,
+    /FROM app\.alert_triggers WHERE active ORDER BY id/,
   );
 });
 
@@ -1369,7 +1438,7 @@ test("matched writeback: 400 when every id in trigger_ids is malformed (filters 
   assert.equal(sqlCalls.length, 0);
 });
 
-test("matched writeback: 200, filters out malformed ids, and issues a single batched UPDATE incrementing match_count and setting last_matched_at", async () => {
+test("matched writeback: 200, filters out malformed ids, and issues one UPDATE over an id array incrementing match_count and setting last_matched_at", async () => {
   mockQueue.current.push([{ id: "1" }, { id: "2" }]);
   const res = await fetch(
     req("/api/v1/internal/alert-triggers/matched", {
@@ -1382,19 +1451,32 @@ test("matched writeback: 200, filters out malformed ids, and issues a single bat
   assert.deepEqual(await res.json(), { updated: 2 });
   assert.equal(sqlCalls.length, 1);
   const call = sqlCalls[0];
-  assert.match(call.text, /UPDATE chain_alert_triggers/);
+  assert.match(call.text, /UPDATE app\.alert_triggers/);
   assert.match(call.text, /match_count = match_count \+ 1/);
-  // `$n`, not `?`: this statement's text is assembled from a placeholder count
-  // and issued through sql.unsafe, which rewrites SQLite's `?` via
-  // toPositionalPlaceholders. #9821 is what happens when that rewrite is
-  // missing -- Postgres does not recognise `?`, so six routes matched nothing
-  // and served zero rows without an error anywhere.
-  assert.match(call.text, /last_matched_at = \$\d/);
-  assert.match(call.text, /WHERE id IN \(\$\d, \$\d\)/);
-  // The first bind is the shared `now` timestamp; the rest are the
-  // validated ids, in order, with the malformed one already filtered out.
+  assert.match(
+    call.text,
+    /last_matched_at = to_timestamp\(\$1::bigint \/ 1000\.0\)/,
+  );
+  assert.match(call.text, /WHERE id = ANY\(\$2::bigint\[\]\)/);
+  // The shared `now` timestamp, then the validated ids as ONE array, in
+  // order, with the malformed one already filtered out.
   assert.equal(typeof call.values[0], "number");
-  assert.deepEqual(call.values.slice(1), ["1", "2"]);
+  assert.deepEqual(call.values[1], ["1", "2"]);
+});
+
+test("matched writeback: hundreds of ids are still one statement -- an array is one parameter", async () => {
+  const ids = Array.from({ length: 300 }, (_, i) => String(i + 1));
+  mockQueue.current.push(ids.map((id) => ({ id })));
+  const res = await fetch(
+    req("/api/v1/internal/alert-triggers/matched", {
+      method: "POST",
+      headers: { "x-alert-triggers-internal-token": INTERNAL_TOKEN },
+      body: { trigger_ids: ids },
+    }),
+  );
+  assert.deepEqual(await res.json(), { updated: 300 });
+  assert.equal(sqlCalls.length, 1);
+  assert.equal(sqlCalls[0].values.length, 2);
 });
 
 test("matched writeback: 502 when the UPDATE itself fails", async () => {
@@ -1494,7 +1576,8 @@ test("delivery-log write: 400 when every record is malformed (filters to empty)"
   assert.equal(sqlCalls.length, 0);
 });
 
-test("delivery-log write: 200, inserts each valid record and prunes each distinct trigger to the retention cap", async () => {
+test("delivery-log write: 200, inserts every valid record in one statement, once each, and prunes each trigger to the retention cap", async () => {
+  mockQueue.current.push([{ id: 1 }, { id: 2 }, { id: 3 }]); // INSERT ... RETURNING id
   const res = await fetch(
     req("/api/v1/internal/alert-triggers/deliveries", {
       method: "POST",
@@ -1529,20 +1612,66 @@ test("delivery-log write: 200, inserts each valid record and prunes each distinc
   );
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { inserted: 3 });
-  // 3 valid records inserted + one DELETE prune per distinct trigger_id (2)
-  assert.equal(sqlCalls.length, 5);
-  const inserts = sqlCalls.filter((c) =>
-    /INSERT INTO chain_alert_deliveries/.test(c.text),
+  // One INSERT for the batch, one prune for every trigger it touched.
+  assert.equal(sqlCalls.length, 2);
+  const [insert, prune] = sqlCalls;
+  assert.match(insert.text, /INSERT INTO app\.alert_deliveries/);
+  // SINGLE-ATTEMPT: one row per record and no retry column anywhere -- the
+  // log records each attempt once, and nothing re-queues a failed one.
+  assert.doesNotMatch(insert.text, /retry/);
+  assert.deepEqual(insert.values, [
+    ["1", "1", "2"],
+    [1700000000000, 1700000001000, 1700000002000],
+    [true, false, true],
+    [200, 500, 204],
+    [null, "boom", null],
+  ]);
+  assert.match(insert.text, /ORDER BY r\.position\s+RETURNING id/);
+  assert.match(insert.text, /WHERE EXISTS \(SELECT FROM app\.alert_triggers/);
+  assert.match(prune.text, /DELETE FROM app\.alert_deliveries/);
+  assert.match(prune.text, /ORDER BY delivered_at DESC, id DESC/);
+  assert.deepEqual(prune.values, [["1", "2"], 20]);
+});
+
+test("delivery-log write: a delivered_at a timestamptz cannot hold, or not a whole number, drops that record", async () => {
+  mockQueue.current.push([{ id: 1 }]);
+  const res = await fetch(
+    req("/api/v1/internal/alert-triggers/deliveries", {
+      method: "POST",
+      headers: { "x-alert-triggers-internal-token": INTERNAL_TOKEN },
+      body: {
+        records: [
+          { trigger_id: "1", delivered_at: -1, success: true },
+          { trigger_id: "1", delivered_at: 1.5, success: true },
+          { trigger_id: "1", delivered_at: 2 ** 60, success: true },
+          { trigger_id: "2", delivered_at: 1700000000000, success: true },
+        ],
+      },
+    }),
   );
-  assert.equal(inserts.length, 3);
-  assert.ok(inserts[1].values.includes(500));
-  assert.ok(inserts[1].values.includes("boom"));
-  const deletes = sqlCalls.filter((c) =>
-    /DELETE FROM chain_alert_deliveries/.test(c.text),
+  assert.deepEqual(await res.json(), { inserted: 1 });
+  assert.deepEqual(sqlCalls[0].values[0], ["2"]);
+});
+
+test("delivery-log write: a NUL in a response snippet is dropped, since text cannot hold it", async () => {
+  await fetch(
+    req("/api/v1/internal/alert-triggers/deliveries", {
+      method: "POST",
+      headers: { "x-alert-triggers-internal-token": INTERNAL_TOKEN },
+      body: {
+        records: [
+          {
+            trigger_id: "1",
+            delivered_at: 1,
+            success: false,
+            status_code: 500,
+            response_snippet: "a\u0000b",
+          },
+        ],
+      },
+    }),
   );
-  assert.equal(deletes.length, 2);
-  assert.match(deletes[0].text, /ORDER BY delivered_at DESC/);
-  assert.ok(deletes[0].values.includes(20));
+  assert.deepEqual(sqlCalls[0].values[4], ["ab"]);
 });
 
 test("delivery-log write: a response_snippet is truncated to ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES before being inserted", async () => {
@@ -1565,12 +1694,29 @@ test("delivery-log write: a response_snippet is truncated to ALERT_DELIVERY_RESP
     }),
   );
   const insert = sqlCalls.find((c) =>
-    /INSERT INTO chain_alert_deliveries/.test(c.text),
+    /INSERT INTO app\.alert_deliveries/.test(c.text),
   );
-  assert.ok(insert!.values.includes("x".repeat(500)));
+  assert.deepEqual(insert!.values[4], ["x".repeat(500)]);
 });
 
-test("delivery-log write: a non-string/missing response_snippet inserts null, and a non-integer status_code inserts null", async () => {
+test("delivery-log write: answers how many records it appended -- one whose trigger is gone is not", async () => {
+  mockQueue.current.push([{ id: 1 }]); // the second record's trigger was deleted
+  const res = await fetch(
+    req("/api/v1/internal/alert-triggers/deliveries", {
+      method: "POST",
+      headers: { "x-alert-triggers-internal-token": INTERNAL_TOKEN },
+      body: {
+        records: [
+          { trigger_id: "1", delivered_at: 1, success: true },
+          { trigger_id: "2", delivered_at: 2, success: true },
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(await res.json(), { inserted: 1 });
+});
+
+test("delivery-log write: a non-string/missing response_snippet inserts null, and a status_code that is not an HTTP status inserts null", async () => {
   await fetch(
     req("/api/v1/internal/alert-triggers/deliveries", {
       method: "POST",
@@ -1583,14 +1729,19 @@ test("delivery-log write: a non-string/missing response_snippet inserts null, an
             success: true,
             status_code: "200",
           },
+          { trigger_id: "1", delivered_at: 2, success: true, status_code: 99 },
+          { trigger_id: "1", delivered_at: 3, success: true, status_code: 600 },
+          { trigger_id: "1", delivered_at: 4, success: true, status_code: 599 },
+          { trigger_id: "1", delivered_at: 5, success: true, status_code: 100 },
         ],
       },
     }),
   );
   const insert = sqlCalls.find((c) =>
-    /INSERT INTO chain_alert_deliveries/.test(c.text),
+    /INSERT INTO app\.alert_deliveries/.test(c.text),
   );
-  assert.ok(insert!.values.includes(null));
+  assert.deepEqual(insert!.values[3], [null, null, null, 599, 100]);
+  assert.deepEqual(insert!.values[4], [null, null, null, null, null]);
 });
 
 test("delivery-log write: 502 when the INSERT fails", async () => {

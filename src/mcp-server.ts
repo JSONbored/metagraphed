@@ -370,12 +370,11 @@ import {
 } from "../workers/request-handlers/rpc-proxy.ts";
 import {
   isValidSubscriptionId,
-  subscriptionStorageKey,
   publicSubscriptionView,
-  deliveryStoragePrefix,
   summarizeDeliveryRecords,
   WEBHOOK_REDELIVERY_LIST_LIMIT,
 } from "./webhooks.ts";
+import { selectedWebhookStore, type WebhookStore } from "./webhook-store.ts";
 import { ALERT_TRIGGER_OWNER_TOKEN_HEADER } from "./alert-triggers.ts";
 import {
   MCP_CHAIN_STREAM_RESOURCE_URI,
@@ -1485,6 +1484,14 @@ import {
   GetGammaDepositsOutputSchema,
 } from "../schemas-src/mcp-tools/get-gamma-deposits.ts";
 import {
+  GetGammaSpendsInputSchema,
+  GetGammaSpendsOutputSchema,
+} from "../schemas-src/mcp-tools/get-gamma-spends.ts";
+import {
+  GetAccountGammaInputSchema,
+  GetAccountGammaOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-gamma.ts";
+import {
   GetSubnetServicesInputSchema,
   GetSubnetServicesOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-services.ts";
@@ -1496,6 +1503,18 @@ import {
   GetChainEmissionSplitsInputSchema,
   GetChainEmissionSplitsOutputSchema,
 } from "../schemas-src/mcp-tools/get-chain-emission-splits.ts";
+import {
+  GetSubnetPoolInputSchema,
+  GetSubnetPoolOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-pool.ts";
+import {
+  GetChainEconomicsInputSchema,
+  GetChainEconomicsOutputSchema,
+} from "../schemas-src/mcp-tools/get-chain-economics.ts";
+import {
+  GetSubnetWeightDelegatesInputSchema,
+  GetSubnetWeightDelegatesOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-delegates.ts";
 import {
   GetSubnetCommitmentsInputSchema,
   GetSubnetCommitmentsOutputSchema,
@@ -1530,6 +1549,20 @@ import {
 } from "./validator-baskets.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "./market-economics.ts";
+import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "./gamma-ledger.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -2411,7 +2444,7 @@ export function toolResultContent(
 // - change or remove a tool's I/O       → MAJOR
 // - behavioral-only fix (no I/O change) → PATCH
 // Reported in serverInfo.version (initialize) + the generated server-card.json.
-export const MCP_SERVER_VERSION = "1.78.36";
+export const MCP_SERVER_VERSION = "1.78.37";
 // Price-impact thresholds for get_stake_action_preview's plan-shaped
 // `warnings`/`ok` advisory (#6894). There is no prior precedent for these in
 // this codebase, so they follow common AMM/DEX slippage conventions: ~1% is the
@@ -3478,31 +3511,13 @@ function mcpNeuronsTierRequest(pathname: string, params: Row = {}) {
 
 // Delivery health for get_webhook_subscription -- mirrors workers/api.ts's
 // readDeliveryStatus (the same helper the public GET /api/v1/webhooks/
-// subscriptions/{id} route uses), best-effort: a list/get hiccup or a store
-// without `list` (local dev KV mock) degrades to "ok" rather than failing
-// the whole lookup.
-async function readMcpWebhookDeliveryStatus(env: Env, id: unknown) {
+// subscriptions/{id} route uses), best-effort: a store hiccup, or a KV mock
+// without `list` (local dev), degrades to "ok" rather than failing the whole
+// lookup.
+async function readMcpWebhookDeliveryStatus(store: WebhookStore, id: string) {
   try {
-    if (typeof env.METAGRAPH_CONTROL.list !== "function") {
-      return summarizeDeliveryRecords([]);
-    }
-    const { keys } = await env.METAGRAPH_CONTROL.list({
-      prefix: deliveryStoragePrefix(id),
-      limit: WEBHOOK_REDELIVERY_LIST_LIMIT,
-    });
-    const records = await Promise.all(
-      keys
-        .slice(0, WEBHOOK_REDELIVERY_LIST_LIMIT)
-        // No `(entry: Row)` annotation: `list()` already types its keys, and
-        // restating the parameter as a bag was what picked `get`'s STRING
-        // overload -- so the records below were `(string | null)[]` and the
-        // `as Row[]` put them back (#10782).
-        .map((entry) =>
-          env.METAGRAPH_CONTROL.get(entry.name, { type: "json" }),
-        ),
-    );
     return summarizeDeliveryRecords(
-      records.filter((record): record is Row => rowOf(record) !== null),
+      await store.deliveries(id, WEBHOOK_REDELIVERY_LIST_LIMIT),
     );
   } catch {
     return summarizeDeliveryRecords([]);
@@ -9800,6 +9815,51 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_gamma_spends",
+    title: "Get the chain's gamma spend totals",
+    description:
+      "Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): " +
+      "what each hotkey has spent at each service on each subnet, in u64 " +
+      "atomic units (10^9 gamma to the US dollar) as decimal strings, " +
+      "largest first and capped at 1,024 rows, with how many totals the " +
+      "chain holds and their exact sum, at the block the gamma capture last " +
+      "read the map whole. Until that capture has run, observed_block, " +
+      "spend_count and total_amount are null over an empty list. Mirrors " +
+      "GET /api/v1/gamma/spends.",
+    inputSchema: inputJsonSchema(GetGammaSpendsInputSchema),
+    async handler(
+      _args: z.infer<typeof GetGammaSpendsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // Same loadGammaSpends -> buildGammaSpends decline contract the REST
+      // handler and the GraphQL resolver share.
+      return buildGammaSpends(await loadGammaSpends(ctx.env));
+    },
+  },
+  {
+    name: "get_account_gamma",
+    title: "Get an account's gamma deposits and spends",
+    description:
+      "Fetch one account's gamma: the deposits it owns or is the hotkey of " +
+      "(SubtensorModule.GammaDeposits), with balance and daily cap, and the " +
+      "spend totals it made as a hotkey or received as a service " +
+      "(GammaSpent), with the exact sums deposited, spent and received, in " +
+      "u64 atomic units (10^9 gamma to the US dollar) as decimal strings. " +
+      "Each list is empty and its sums null until the gamma capture has " +
+      "observed its map. The individual gamma events are the account's " +
+      "events (kind GammaSpent, GammaMinted, GammaMoved, " +
+      "GammaDepositClosed). Mirrors GET /api/v1/accounts/{ss58}/gamma.",
+    inputSchema: inputJsonSchema(GetAccountGammaInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountGammaInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireSs58 checksum-checks the address.
+      const ss58 = requireSs58(args);
+      return buildAccountGamma(await loadAccountGamma(ctx.env, ss58), ss58);
+    },
+  },
+  {
     name: "get_subnet_services",
     title: "Get a subnet's on-chain service URLs",
     description:
@@ -9873,6 +9933,65 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       ctx: McpCtx,
     ) {
       return buildChainEmissionSplits(await loadChainEmissionSplits(ctx.env));
+    },
+  },
+  {
+    name: "get_subnet_pool",
+    title: "Get a subnet's sampled pool and emission storage",
+    description:
+      "Fetch one subnet's pool, emission, flow and gamma storage as sampled " +
+      "at chain blocks: SubnetTAO, SubnetAlphaIn/Out, the spot and moving " +
+      "prices, SubnetVolume, the per-block emissions, flows and their EMAs, " +
+      "the pending epoch emissions and owner cut, MinerBurned, RootProp, " +
+      "SubnetLocked, Swap's fee rate, balancer reservoirs and quote weight, " +
+      "AlphaAssets' issuance, burn and recycle, and gamma's price and " +
+      "pending emission. Amounts are the runtime's integers as decimal " +
+      "strings and fixed-point values exact decimals; a value the block did " +
+      "not hold is null. The newest sample and one an hour for a week. " +
+      "Mirrors GET /api/v1/subnets/{netuid}/pool.",
+    inputSchema: inputJsonSchema(GetSubnetPoolInputSchema),
+    async handler(args: z.infer<typeof GetSubnetPoolInputSchema>, ctx: McpCtx) {
+      const netuid = requireNetuid(args);
+      return buildSubnetPool(await loadSubnetPool(ctx.env, netuid), netuid);
+    },
+  },
+  {
+    name: "get_chain_economics",
+    title: "Get the chain's sampled economics",
+    description:
+      "Fetch the chain's TotalIssuance, TotalStake, BlockEmission, " +
+      "TaoWeight, SubnetMovingAlpha, BasketTradingEnabled and the beta " +
+      "baskets' root NAV and index levels, as sampled at chain blocks: the " +
+      "newest sample and one an hour for a week, each value exact as a " +
+      "decimal string. Mirrors GET /api/v1/chain/economics.",
+    inputSchema: inputJsonSchema(GetChainEconomicsInputSchema),
+    async handler(
+      _args: z.infer<typeof GetChainEconomicsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return buildChainEconomics(await loadChainEconomics(ctx.env));
+    },
+  },
+  {
+    name: "get_subnet_weight_delegates",
+    title: "Get a subnet's mechanism weight delegates",
+    description:
+      "Fetch every validator on one subnet that has delegated its weights, " +
+      "per mechanism (SubtensorModule.MechWeightDelegate, runtime spec " +
+      "497): the validator, the hotkey that sets its weights there and the " +
+      "block the delegation was first observed at. Until the gamma capture " +
+      "has read the map, observed_block and delegate_count are null. " +
+      "Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.",
+    inputSchema: inputJsonSchema(GetSubnetWeightDelegatesInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightDelegatesInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetWeightDelegates(
+        await loadSubnetWeightDelegates(ctx.env, netuid),
+        netuid,
+      );
     },
   },
   {
@@ -10265,7 +10384,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           "Argument `id` must be a valid subscription id (UUID v4).",
         );
       }
-      if (!ctx.env.METAGRAPH_CONTROL?.get) {
+      const store = selectedWebhookStore(ctx.env);
+      if (!store) {
         throw toolError(
           "webhooks_unavailable",
           "The webhook subscription store is not configured on this deployment.",
@@ -10273,10 +10393,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       }
       let record;
       try {
-        record = await ctx.env.METAGRAPH_CONTROL.get(
-          subscriptionStorageKey(id),
-          { type: "json" },
-        );
+        record = await store.get(id);
       } catch {
         record = null;
       }
@@ -10284,8 +10401,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         throw toolError("not_found", `No such subscription: ${id}.`);
       }
       return {
-        ...publicSubscriptionView(record as Row),
-        delivery: await readMcpWebhookDeliveryStatus(ctx.env, id),
+        ...publicSubscriptionView(record),
+        delivery: await readMcpWebhookDeliveryStatus(store, id),
       };
     },
   },
@@ -10401,6 +10518,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           await loadNominatorPositions(
             readStore(ctx.env, ALPHA_PRICING_TABLES),
             hotkey,
+            ctx.env,
           ),
           hotkey,
           // Its own page expressions rather than ones shared with the flow
@@ -11355,6 +11473,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         readStore(ctx.env, SUBNET_BURN_HISTORY_TABLES),
         netuid,
         { windowDays: BURN_HISTORY_WINDOWS[label] },
+        ctx.env,
       );
       return buildSubnetBurnHistory(rows, netuid, { window: label });
     },
@@ -11495,6 +11614,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const rows = await loadEmissionChanges(
         readStore(ctx.env, EMISSION_CHANGES_TABLES),
         { limit, kind },
+        ctx.env,
       );
       return buildEmissionChanges(rows, { limit, kind });
     },
@@ -11538,6 +11658,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       );
       const read = await loadChainHolders(
         readStore(ctx.env, ALPHA_PRICING_TABLES),
+        ctx.env,
       );
       return buildChainHolders(read, { sort, limit });
     },
@@ -11766,6 +11887,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const rows = await loadDeregistrationHistory(
         readStore(ctx.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
         { window },
+        ctx.env,
       );
       return rows === null
         ? declineDeregistrationHistory("unavailable", netuid, { window })
@@ -11870,6 +11992,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         readStore(ctx.env, ALPHA_PRICING_TABLES),
         netuid,
         { limit },
+        ctx.env,
       );
       return buildSubnetHolders(read, netuid, { limit });
     },
@@ -16366,11 +16489,17 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetValidatorBasketsOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),
   get_gamma_deposits: () => outputJsonSchema(GetGammaDepositsOutputSchema),
+  get_gamma_spends: () => outputJsonSchema(GetGammaSpendsOutputSchema),
+  get_account_gamma: () => outputJsonSchema(GetAccountGammaOutputSchema),
   get_subnet_services: () => outputJsonSchema(GetSubnetServicesOutputSchema),
   get_subnet_emission_split: () =>
     outputJsonSchema(GetSubnetEmissionSplitOutputSchema),
   get_chain_emission_splits: () =>
     outputJsonSchema(GetChainEmissionSplitsOutputSchema),
+  get_subnet_pool: () => outputJsonSchema(GetSubnetPoolOutputSchema),
+  get_chain_economics: () => outputJsonSchema(GetChainEconomicsOutputSchema),
+  get_subnet_weight_delegates: () =>
+    outputJsonSchema(GetSubnetWeightDelegatesOutputSchema),
   get_subnet_commitments: () =>
     outputJsonSchema(GetSubnetCommitmentsOutputSchema),
   get_subnet_hotkey_commitment: () =>

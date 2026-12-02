@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { nativeOwnershipEnv } from "./helpers/native-ownership-env.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import {
   fetchOwnershipChangeRows,
   loadAccountEntitiesColdTier,
@@ -413,4 +414,55 @@ test("a published archive answers before the store, and a broken one declines ra
     { raw: "{}", etag: "broken", size: 2 },
   );
   assert.equal(await loadSubnetOwnerObservations(both as never, 7), null);
+});
+
+test("the state schema's owner ledger answers first once observed, and a failing one declines", async () => {
+  // ADR 0029 phase 2: state.subnets ahead of the published archive and the
+  // store, which are never read once the producer has observed subnets.
+  const f = nativeOwnershipEnv(
+    [],
+    [{ netuid: 7, owner_coldkey: "from-archive", captured_at: 1 }],
+  );
+  const ledger = [
+    { owner_coldkey: "first", captured_at: 10 },
+    { owner_coldkey: "second", captured_at: 20 },
+  ];
+  const asked: number[] = [];
+  const observed = {
+    ...f.env,
+    SUBNET_STATE_STORE: subnetStateStub({
+      ownerObservations: async (netuid) => {
+        asked.push(netuid);
+        return ledger;
+      },
+    }),
+  };
+  assert.deepEqual(
+    await loadSubnetOwnerObservations(observed as never, 7),
+    ledger,
+  );
+  assert.deepEqual(asked, [7]);
+  assert.deepEqual(f.keys, [], "the archive is not read");
+  // Before the first pass the archive answers as it did.
+  assert.deepEqual(
+    await loadSubnetOwnerObservations(
+      { ...f.env, SUBNET_STATE_STORE: subnetStateStub() } as never,
+      7,
+    ),
+    [{ owner_coldkey: "from-archive", captured_at: 1 }],
+  );
+  assert.equal(
+    await loadSubnetOwnerObservations(
+      {
+        ...f.env,
+        SUBNET_STATE_STORE: subnetStateStub({
+          ownerObservations: async () => {
+            throw new Error("state unavailable");
+          },
+        }),
+      } as never,
+      7,
+    ),
+    null,
+  );
 });

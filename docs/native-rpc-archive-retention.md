@@ -1,38 +1,26 @@
-# Native RPC archive retention
+# Native RPC usage retention
 
-The native public-pool usage producer stores the complete source event in
-`app.rpc_usage_events`. An age cutoff alone is insufficient to delete it: the
-archive exporter must first commit and read back a complete UTC day, then record
-its source row count/fingerprint, Iceberg table UUID and committed snapshot ID in
-`app.rpc_usage_archive_days`.
+The native RPC proxies record one row per proxied request in `app.rpc_requests`
+(migration 0082): its time, pool, network, the endpoint and provider that served
+it (NULL when none did), the cache disposition, whether it succeeded, and its
+attempts, latency in milliseconds and HTTP status as integers.
 
-The fingerprint is defined once in PostgreSQL by
-`app.rpc_usage_day_fingerprint(date)`. It includes the exact UUID, epoch
-milliseconds, raw JSON-quoted identities, pool/cache, boolean, float8 bits and
-integer sample weight in deterministic event-ID order. It includes the day in
-its hash domain and enforces a 250,000-row/64 MiB day bound and 16 KiB row bound.
-This function is `VOLATILE` so a second call after deletion in the same function
-observes the new command state.
+Rows are pruned by age alone, both pools alike: a call deletes at most 10,000 of
+the oldest rows past the configured retention (31 to 93 days), and the
+largest window `/api/v1/rpc/usage` serves is 30 days.
 
-`app.rpc_usage_record_archive` uses READ COMMITTED and locks the source before
-receipt rows. Identical receipts are replayable, including after partial
-pruning. A concurrent first receipt uses insert-on-conflict plus locked readback,
-and cannot replace another archive identity. New receipts must match the current
-source fingerprint. Receipt creation does not delete data.
+## The retired archive
 
-`app.rpc_usage_prune` holds a source write lock, verifies the stored remaining
-count/fingerprint, deletes at most 10,000 total events, recomputes the remainder,
-and updates the remaining receipt in one transaction. A late insert, changed
-row, missing receipt or incompatible source prevents public deletion. At most
-eight eligible receipt days are examined per call. A durable cursor rotates
-past stale days so they cannot permanently hide later qualified days; stale
-source remains available for explicit reconciliation. Original archive identity/count/hash never change.
+Migrations 0042 and 0043 held the public pool's rows until an exporter had
+committed each UTC day to an Iceberg table and recorded a receipt
+(`app.rpc_usage_archive_days`, through `app.rpc_usage_record_archive`). No
+exporter ever recorded one, so the public pool's rows were never pruned.
+Migration 0082 retires that machinery from the serving path: the new table
+carries no archive state, and its prune waits on no receipt.
 
-Fullnode usage belongs to a separate population and is not in the public archive
-series. Its prior age-based retention remains explicit, sharing the 10,000-row
-per-call deletion budget. Public receipt policy does not redefine that population.
-
-These migrations and runtime changes are preparation. They do not apply a schema,
-run retention, move data, deploy a service or authorize retirement. The private
-exporter must also prove that its archive schema preserves native float values;
-a lossy target must retain the PostgreSQL source without recording completion.
+`app.rpc_usage_events`, `app.rpc_usage_archive_days`,
+`app.rpc_usage_prune_state` and the functions `app.rpc_usage_day_fingerprint`,
+`app.rpc_usage_record_archive` and `app.rpc_usage_prune` stay, unchanged, until
+the change that drops them: the previous image still runs against them during
+a rollout or a rollback, and a trigger copies its writes into
+`app.rpc_requests`.

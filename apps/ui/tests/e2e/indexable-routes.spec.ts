@@ -708,7 +708,11 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     // 150 -> 152: seroval 1.7 (security bump) serializes the dehydrated query
     // cache ~1 KiB larger on the heaviest subnet route. Measured 151 KiB in CI;
     // one spare KiB absorbs rounding on the boundary, nothing more.
-    "/subnets/19": 152,
+    // 152 -> 153: the weight-delegates evidence section (SubtensorModule
+    // MechWeightDelegate) is new rendered information, not a regression: its
+    // server markup is one section head and a source note (~0.5 KiB); its rows
+    // load only near the viewport and are never dehydrated.
+    "/subnets/19": 153,
     "/validators/5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u": 190,
     "/accounts/5GsbTgfvgCH4xdqSkiPb7EaBBFLHjWH5vfEALhJaewSFpZX9": 100,
     "/providers/lium": 80,

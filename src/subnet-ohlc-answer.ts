@@ -29,6 +29,9 @@
 
 import { loadSubnetOhlcColdTier } from "./subnet-ohlc-cold-tier.ts";
 import type { SubnetOhlcQuery } from "./subnet-ohlc-cold-tier.ts";
+import { selectedMarketStore } from "./market-store.ts";
+import type { MarketStore } from "./pg-market.ts";
+import { loadSubnetOhlcFromMarket } from "./subnet-ohlc-market.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import {
   buildSubnetOhlcFromBuckets,
@@ -54,19 +57,19 @@ export async function answerSubnetOhlc(
   netuid: number,
   query: SubnetOhlcQuery = {},
 ): Promise<SubnetOhlcAnswer> {
-  const result = await loadSubnetOhlcColdTier(env, netuid, query);
+  let market: MarketStore | null;
+  try {
+    market = selectedMarketStore(env);
+  } catch {
+    return declined(netuid, query);
+  }
+  const result = market
+    ? await loadSubnetOhlcFromMarket(market, netuid, query)
+    : await loadSubnetOhlcColdTier(env, netuid, query);
   if (result.kind === "answer") {
     return { data: result.data, generatedAt: result.generatedAt };
   }
-  if (result.kind === "gap") {
-    // A DECLINE, not a series. `candle_count` is null rather than 0 because
-    // nothing is known about how many candles the window holds -- the same
-    // distinction the eight other declining routes draw.
-    return {
-      data: declineSubnetOhlc(netuid, { interval: query.interval }),
-      generatedAt: null,
-    };
-  }
+  if (result.kind === "gap") return declined(netuid, query);
   // `miss`: nothing to ask. Root (netuid 0) lands here too and the assembler's
   // own root branch gives it the `root_excluded` shape, which is a MEASURED
   // empty -- there is no AMM, so there are genuinely no candles.
@@ -75,6 +78,16 @@ export async function answerSubnetOhlc(
       interval: query.interval,
       limit: query.limit,
     }),
+    generatedAt: null,
+  };
+}
+
+/** A DECLINE, not a series. `candle_count` is null rather than 0 because
+ * nothing is known about how many candles the window holds -- the same
+ * distinction the eight other declining routes draw. */
+function declined(netuid: number, query: SubnetOhlcQuery): SubnetOhlcAnswer {
+  return {
+    data: declineSubnetOhlc(netuid, { interval: query.interval }),
     generatedAt: null,
   };
 }

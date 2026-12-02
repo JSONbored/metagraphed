@@ -43,6 +43,8 @@ export function nativeEnvironmentFixture(
       retained: owner,
       search: owner,
       state: owner,
+      market: owner,
+      ops: owner,
     },
     settings: {
       api: {

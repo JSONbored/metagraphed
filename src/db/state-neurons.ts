@@ -1,0 +1,629 @@
+// The metagraph's neurons, rendered from the state schema (ADR 0029 phase 2,
+// migration 0070) in the row contract the neuron stores served from the
+// D1-era documents: `NEURON_COLUMNS` (src/metagraph-neurons.ts), plus the
+// netuid, the UTC day and each amount in rao.
+//
+// A subnet's metagraph is one row of per-UID arrays (element 1 is UID 0):
+// `metagraph_current` as the newest pass observed it, `metagraph_epochs` one
+// row per epoch. The hotkey at a UID is the registration valid at the row's
+// block; a UID with no registration (the chain holds the zero account there)
+// is no neuron, as it was none to the producer that wrote the documents.
+//
+// Each field, as that producer defined it:
+//
+//   - active, validator_permit and is_immunity_period are 0 or 1; trust is
+//     0 (dead under dynamic TAO);
+//   - consensus, incentive, dividends, validator_trust and take are the
+//     chain's u16 parts over 65535 (take is null for a hotkey that is no
+//     delegate);
+//   - rank is the 1-based position by incentive, descending, among the
+//     subnet's neurons with incentive, ties by UID; null without incentive;
+//   - emission_tao and stake_tao are the epoch's emission and the total stake,
+//     in rao over 10^9, as exact decimal text;
+//   - is_immunity_period is registered_at_block > 0 and the blocks since it
+//     below the subnet's immunity_period at the row's block;
+//   - axon is "ip:port" (the bare address when the port is 0), an address
+//     at or below 2^32 written as IPv4, and null when none is served;
+//   - block_number and captured_at are the observation's block and its time
+//     in epoch ms: for a current row, the newer of the row's own pass and the
+//     family's newest whole pass, because a row is rewritten only when a
+//     value changed and holds as of every pass since.
+//
+// A day's row (`snapshot_date`) is the subnet's last epoch row of that UTC
+// day, as the daily documents were the last capture of each day.
+
+import { decodeSs58, encodeAccountId32 } from "../ss58.ts";
+
+export interface StateQuery {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
+
+/** One neuron in the documents' row contract. */
+export interface StateNeuron {
+  netuid: number;
+  snapshot_date: string;
+  uid: number;
+  hotkey: string;
+  coldkey: string;
+  active: number;
+  validator_permit: number;
+  rank: number | null;
+  trust: number;
+  validator_trust: number;
+  consensus: number;
+  incentive: number;
+  dividends: number;
+  emission_tao: string;
+  stake_tao: string;
+  registered_at_block: number;
+  is_immunity_period: number;
+  axon: string | null;
+  block_number: number;
+  captured_at: number;
+  take: number | null;
+  emission_rao: bigint;
+  stake_rao: bigint;
+}
+
+/** The newest whole metagraph pass: its block and time (epoch ms), or null
+ * before the producer's first. */
+export async function metagraphObserved(
+  state: StateQuery,
+): Promise<{ block: number; ms: number } | null> {
+  const [row] = await state.query<{ block: string; ms: string }>(
+    "SELECT block_number::text AS block, " +
+      "(extract(epoch FROM observed_at) * 1000)::bigint::text AS ms " +
+      "FROM observations WHERE family = 'metagraph'",
+  );
+  return row ? { block: Number(row.block), ms: Number(row.ms) } : null;
+}
+
+/** An amount in rao as TAO, exact: trailing zeros of the fraction dropped,
+ * no point for a whole amount. */
+export function raoText(rao: bigint): string {
+  const whole = rao / 1_000_000_000n;
+  const fraction = (rao % 1_000_000_000n).toString().padStart(9, "0");
+  const trimmed = fraction.replace(/0+$/, "");
+  return trimmed ? `${whole}.${trimmed}` : whole.toString();
+}
+
+/** An SS58 hotkey as its stored key (hex), or null when the text is not one
+ * in this network's format, which no stored key can match. */
+export function keyHex(address: string): string | null {
+  const decoded = decodeSs58(address);
+  if (!decoded || encodeAccountId32(decoded.publicKey) !== address) return null;
+  return Buffer.from(decoded.publicKey).toString("hex");
+}
+
+/** A netuid the state can hold, null for an integer it cannot (no rows),
+ * and a refusal for a value that is no integer. */
+export function netuidKey(netuid: number): number | null {
+  if (!Number.isInteger(netuid))
+    throw new TypeError("Invalid state neuron netuid");
+  return netuid >= 0 && netuid <= 65535 ? netuid : null;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A UTC day as the instant it starts. */
+function dayStart(day: string): string {
+  if (!DAY.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`)))
+    throw new TypeError("Invalid state neuron day");
+  return `${day}T00:00:00Z`;
+}
+
+/** Which current neurons a read selects. `hotkeys` are stored keys (hex),
+ * matched against the current registrations. */
+export interface CurrentSelection {
+  netuid?: number;
+  uid?: number;
+  hotkeys?: readonly string[];
+  excludeRoot?: boolean;
+  validatorsOnly?: boolean;
+}
+
+/** Which subnets' days a daily read selects: one, or every subnet. */
+export interface DailySelection {
+  netuid?: number;
+  validatorsOnly?: boolean;
+}
+
+/** Which days a daily read covers: from `fromDay` (inclusive) to
+ * `beforeDay` (exclusive), and only `days` when named. */
+export interface DayRange {
+  fromDay?: string | null;
+  beforeDay?: string | null;
+  days?: readonly string[];
+  /** The most days a read can need from one subnet (its page), walked
+   * newest first, or oldest first when `oldest`; unbounded when absent. */
+  cap?: number;
+  oldest?: boolean;
+}
+
+export type NeuronOrder = "subnet" | "newest" | "oldest";
+
+interface Statement {
+  text: string;
+  values: unknown[];
+}
+
+const ARRAYS = [
+  "active",
+  "validator_permit",
+  "validator_trust",
+  "consensus",
+  "incentive",
+  "dividends",
+  "emission",
+  "total_stake",
+] as const;
+
+/** Valid at the row's block, or current. */
+const valid = (alias: string, current: boolean) =>
+  current
+    ? `${alias}.valid_to IS NULL`
+    : `${alias}.valid_from <= m.as_of AND (${alias}.valid_to IS NULL OR ${alias}.valid_to > m.as_of)`;
+
+const AXON =
+  "CASE WHEN a.ip IS NULL OR host(a.ip) IN ('0.0.0.0', '::') THEN NULL ELSE " +
+  "CASE WHEN family(a.ip) = 6 AND a.ip <= '::255.255.255.255'::inet " +
+  "THEN host('0.0.0.0'::inet + (a.ip - '::'::inet)) ELSE host(a.ip) END || " +
+  "CASE WHEN a.port > 0 THEN ':' || a.port ELSE '' END END";
+
+/** The joins every neuron row takes beside its registration: the axon its
+ * hotkey serves, its delegate take and the subnet's immunity period. */
+const extras = (current: boolean) =>
+  `LEFT JOIN axons a ON a.netuid = m.netuid AND a.hotkey = r.hotkey AND ${valid("a", current)} ` +
+  `LEFT JOIN delegate_takes t ON t.hotkey = r.hotkey AND ${valid("t", current)} ` +
+  `LEFT JOIN subnet_hyperparams ip ON ip.netuid = m.netuid AND ${valid("ip", current)} ` +
+  "AND ip.param = (SELECT id FROM hyperparams WHERE scope = 'hyperparameter' AND name = 'immunity_period') ";
+
+/** The columns every mode selects, given how it reads one element. */
+function columns(element: (name: string) => string, rank: string) {
+  return (
+    "m.netuid, r.uid, encode(r.hotkey, 'hex') AS hotkey, encode(r.coldkey, 'hex') AS coldkey, " +
+    "r.registered_at_block::text AS registered_at_block, " +
+    `${element("active")} AS active, ${element("validator_permit")} AS validator_permit, ` +
+    `${element("validator_trust")} AS validator_trust, ${element("consensus")} AS consensus, ` +
+    `${element("incentive")} AS incentive, ${element("dividends")} AS dividends, ` +
+    `${element("emission")}::text AS emission, ${element("total_stake")}::text AS total_stake, ` +
+    `(${rank})::integer AS rank, ${AXON} AS axon, t.take, ` +
+    "(r.registered_at_block > 0 AND greatest(m.as_of - r.registered_at_block, 0) < " +
+    "coalesce(ip.value, 0)) AS immune, m.as_of::text AS block_number, " +
+    "(extract(epoch FROM m.as_of_time) * 1000)::bigint::text AS captured_at, " +
+    "to_char(m.as_of_time AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS snapshot_date"
+  );
+}
+
+/** Each subnet's last epoch row of each UTC day in the range, through the
+ * (netuid, block_time) index, one subnet at a time. Named days probe each
+ * day; otherwise a walk steps from day to day by one index probe each, so a
+ * read with a page (`cap`) touches that many days of a subnet and no more,
+ * whatever the window. */
+function pickedDays(netuids: string, range: DayRange, values: unknown[]) {
+  const named = range.days?.map(dayStart);
+  const bounds = [
+    range.fromDay != null
+      ? dayStart(range.fromDay)
+      : named?.length
+        ? named.reduce((a, b) => (a < b ? a : b))
+        : "-infinity",
+    range.beforeDay != null ? dayStart(range.beforeDay) : "infinity",
+  ];
+  // The newest epoch row of one UTC day inside the bounds.
+  const lastOf = (day: string) =>
+    "(SELECT e.block_number FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+    `AND e.block_time >= greatest(${day}, ?::timestamptz) ` +
+    `AND e.block_time < least(${day} + interval '1 day', ?::timestamptz) ` +
+    "ORDER BY e.block_time DESC LIMIT 1)";
+  if (named) {
+    values.push(...bounds, range.days);
+    return (
+      "picked AS (SELECT n.netuid, d.block_number FROM (" +
+      `${netuids}) n CROSS JOIN LATERAL (SELECT ${lastOf("w.day")} AS block_number ` +
+      "FROM unnest(?::date[]) AS u(day) CROSS JOIN LATERAL " +
+      "(SELECT (u.day::timestamp AT TIME ZONE 'UTC') AS day) w) d " +
+      "WHERE d.block_number IS NOT NULL)"
+    );
+  }
+  // One probe finds the next day holding an epoch row in the walk's
+  // direction; the walk stops at the cap.
+  const step = (after: string) =>
+    range.oldest
+      ? "date_trunc('day', (SELECT e.block_time FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+        `AND e.block_time >= greatest(${after}, ?::timestamptz) AND e.block_time < ?::timestamptz ` +
+        "ORDER BY e.block_time LIMIT 1), 'UTC')"
+      : "date_trunc('day', (SELECT e.block_time FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+        `AND e.block_time >= ?::timestamptz AND e.block_time < least(${after}, ?::timestamptz) ` +
+        "ORDER BY e.block_time DESC LIMIT 1), 'UTC')";
+  const cap = range.cap ?? 2_147_483_647;
+  values.push(...bounds, ...bounds, cap, ...bounds);
+  const first = range.oldest
+    ? "'-infinity'::timestamptz"
+    : "'infinity'::timestamptz";
+  const next = range.oldest ? "w.day + interval '1 day'" : "w.day";
+  return (
+    "picked AS (SELECT n.netuid, d.block_number FROM (" +
+    `${netuids}) n CROSS JOIN LATERAL (WITH RECURSIVE w(day, k) AS (` +
+    `SELECT ${step(first)}, 1 UNION ALL SELECT ${step(next)}, w.k + 1 FROM w ` +
+    "WHERE w.day IS NOT NULL AND w.k < ?) " +
+    `SELECT ${lastOf("w.day")} AS block_number FROM w WHERE w.day IS NOT NULL) d)`
+  );
+}
+
+/** The subnets a read covers, as one `netuid` column: one subnet, the
+ * subnets a current hotkey holds a UID on, or every netuid up to the
+ * table's largest, each then read through its own index range. */
+function selectedNetuids(
+  selection: CurrentSelection,
+  table: string,
+  values: unknown[],
+) {
+  if (selection.netuid !== undefined) {
+    values.push(selection.netuid);
+    return "SELECT ?::integer AS netuid";
+  }
+  if (selection.hotkeys) {
+    values.push(selection.hotkeys);
+    return (
+      "SELECT DISTINCT netuid FROM neuron_registrations WHERE valid_to IS NULL AND hotkey IN " +
+      "(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)"
+    );
+  }
+  return (
+    `SELECT generate_series(${selection.excludeRoot ? 1 : 0}, ` +
+    `coalesce((SELECT max(netuid) FROM ${table}), -1)) AS netuid`
+  );
+}
+
+/** Whole subnets' neurons, every UID unnested once: the current metagraph,
+ * or each selected day's. Rank needs the whole subnet, so the UID, hotkey and
+ * permit filters apply after it. */
+function wholeSubnets(
+  selection: CurrentSelection,
+  range: DayRange | null,
+): Statement {
+  const values: unknown[] = [];
+  const current = range === null;
+  const netuids = selectedNetuids(
+    selection,
+    current ? "metagraph_current" : "metagraph_epochs",
+    values,
+  );
+  const source = current
+    ? "WITH m AS (SELECT c.*, greatest(c.block_number, o.block_number) AS as_of, " +
+      "CASE WHEN o.block_number >= c.block_number THEN o.observed_at ELSE c.block_time END AS as_of_time " +
+      `FROM metagraph_current c CROSS JOIN observations o WHERE o.family = 'metagraph' AND c.netuid IN (${netuids}))`
+    : `WITH ${pickedDays(netuids, range, values)}, m AS (SELECT e.*, e.block_number AS as_of, ` +
+      "e.block_time AS as_of_time FROM picked p JOIN metagraph_epochs e USING (netuid, block_number))";
+  const rank =
+    "CASE WHEN u.incentive > 0 THEN row_number() OVER (PARTITION BY m.netuid, m.as_of, " +
+    "u.incentive > 0 ORDER BY u.incentive DESC, u.i) END";
+  let text =
+    `${source} SELECT * FROM (SELECT ${columns((name) => `u.${name}`, rank)} FROM m ` +
+    `CROSS JOIN LATERAL unnest(${ARRAYS.map((name) => `m.${name}`).join(", ")}) ` +
+    `WITH ORDINALITY AS u(${ARRAYS.join(", ")}, i) ` +
+    `JOIN neuron_registrations r ON r.netuid = m.netuid AND r.uid = u.i - 1 AND ${valid("r", current)} ` +
+    `${extras(current)}) n WHERE TRUE`;
+  if (selection.uid !== undefined) {
+    text += " AND n.uid = ?";
+    values.push(selection.uid);
+  }
+  if (selection.hotkeys) {
+    text += " AND n.hotkey = ANY(?::text[])";
+    values.push(selection.hotkeys);
+  }
+  if (selection.validatorsOnly) text += " AND n.validator_permit";
+  return { text, values };
+}
+
+/** One slot's days, or one hotkey's: each subnet's day rows read by
+ * subscript at the UID the slot or hotkey held, rather than unnesting every
+ * UID of every day. */
+function slotDays(
+  slot: { netuid: number; uid: number } | { hotkey: string; netuid?: number },
+  range: DayRange,
+  ranked: boolean,
+): Statement {
+  const values: unknown[] = [];
+  let held: string;
+  if ("uid" in slot) {
+    held = "netuid = ? AND uid = ?";
+    values.push(slot.netuid, slot.uid);
+  } else {
+    held = "hotkey = decode(?, 'hex')";
+    values.push(slot.hotkey);
+    if (slot.netuid !== undefined) {
+      held += " AND netuid = ?";
+      values.push(slot.netuid);
+    }
+  }
+  const head =
+    "WITH r AS MATERIALIZED (SELECT * FROM neuron_registrations " +
+    `WHERE ${held}), ${pickedDays("SELECT DISTINCT netuid FROM r", range, values)}, ` +
+    "m AS (SELECT e.*, e.block_number AS as_of, e.block_time AS as_of_time FROM picked p " +
+    "JOIN metagraph_epochs e USING (netuid, block_number))";
+  const element = (name: string) => `m.${name}[r.uid + 1]`;
+  // Before this neuron: more incentive, or as much at a lower UID, among the
+  // UIDs registered at the block.
+  const rank = ranked
+    ? `CASE WHEN ${element("incentive")} > 0 THEN 1 + (SELECT count(*) FROM unnest(m.incentive) ` +
+      `WITH ORDINALITY x(v, i) WHERE (x.v > ${element("incentive")} OR (x.v = ${element("incentive")} ` +
+      "AND x.i <= r.uid)) AND EXISTS (SELECT 1 FROM neuron_registrations o WHERE o.netuid = m.netuid " +
+      "AND o.uid = x.i - 1 AND o.valid_from <= m.as_of AND (o.valid_to IS NULL OR o.valid_to > m.as_of))) END"
+    : "NULL";
+  return {
+    text:
+      `${head} SELECT ${columns(element, rank)} FROM m JOIN r ON r.netuid = m.netuid ` +
+      `AND ${valid("r", false)} ${extras(false)}`,
+    values,
+  };
+}
+
+interface Raw {
+  netuid: number;
+  uid: number;
+  hotkey: string;
+  coldkey: string;
+  registered_at_block: string;
+  active: boolean;
+  validator_permit: boolean;
+  validator_trust: number;
+  consensus: number;
+  incentive: number;
+  dividends: number;
+  emission: string;
+  total_stake: string;
+  rank: number | null;
+  axon: string | null;
+  take: number | null;
+  immune: boolean;
+  block_number: string;
+  captured_at: string;
+  snapshot_date: string;
+}
+
+const ORDERS: Record<NeuronOrder, string> = {
+  subnet: "netuid, uid",
+  newest: "snapshot_date DESC, netuid, uid",
+  oldest: "snapshot_date, netuid, uid",
+};
+
+/** Run a neuron statement and render its rows, each key encoded once. */
+async function render(
+  state: StateQuery,
+  statement: Statement,
+  order: NeuronOrder,
+  limit: number | undefined,
+): Promise<StateNeuron[]> {
+  const values = [...statement.values];
+  let text = `SELECT * FROM (${statement.text}) n ORDER BY ${ORDERS[order]}`;
+  if (limit !== undefined) {
+    text += " LIMIT ?";
+    values.push(limit);
+  }
+  const keys = new Map<string, string>();
+  const ss58 = (hex: string) => {
+    let address = keys.get(hex);
+    if (address === undefined) {
+      address = encodeAccountId32(Buffer.from(hex, "hex")) as string;
+      keys.set(hex, address);
+    }
+    return address;
+  };
+  return (await state.query<Raw>(text, values)).map((row) => {
+    const emission = BigInt(row.emission);
+    const stake = BigInt(row.total_stake);
+    return {
+      netuid: row.netuid,
+      snapshot_date: row.snapshot_date,
+      uid: row.uid,
+      hotkey: ss58(row.hotkey),
+      coldkey: ss58(row.coldkey),
+      active: Number(row.active),
+      validator_permit: Number(row.validator_permit),
+      rank: row.rank,
+      trust: 0,
+      validator_trust: row.validator_trust / 65535,
+      consensus: row.consensus / 65535,
+      incentive: row.incentive / 65535,
+      dividends: row.dividends / 65535,
+      emission_tao: raoText(emission),
+      stake_tao: raoText(stake),
+      registered_at_block: Number(row.registered_at_block),
+      is_immunity_period: Number(row.immune),
+      axon: row.axon,
+      block_number: Number(row.block_number),
+      captured_at: Number(row.captured_at),
+      take: row.take === null ? null : row.take / 65535,
+      emission_rao: emission,
+      stake_rao: stake,
+    };
+  });
+}
+
+/** The current metagraph's neurons, by subnet and UID. */
+export function currentNeurons(
+  state: StateQuery,
+  selection: CurrentSelection = {},
+): Promise<StateNeuron[]> {
+  return render(state, wholeSubnets(selection, null), "subnet", undefined);
+}
+
+/** Each selected day's neurons, newest or oldest day first, then by subnet
+ * and UID. */
+export function dailyNeurons(
+  state: StateQuery,
+  selection: DailySelection,
+  range: DayRange,
+  order: "newest" | "oldest" = "newest",
+  limit?: number,
+): Promise<StateNeuron[]> {
+  // A page of rows needs at most as many days of each subnet.
+  return render(
+    state,
+    wholeSubnets(selection, {
+      ...range,
+      cap: limit,
+      oldest: order === "oldest",
+    }),
+    order,
+    limit,
+  );
+}
+
+/** One UID's days on one subnet, whichever neuron held it, newest first. */
+export function slotHistory(
+  state: StateQuery,
+  netuid: number,
+  uid: number,
+  range: DayRange,
+  limit: number,
+): Promise<StateNeuron[]> {
+  return render(
+    state,
+    slotDays({ netuid, uid }, { ...range, cap: limit }, true),
+    "newest",
+    limit,
+  );
+}
+
+/** One hotkey's days on every subnet it held a UID on (or one), newest first,
+ * then by subnet. Rank is not read. */
+export function hotkeyHistory(
+  state: StateQuery,
+  hotkey: string,
+  range: DayRange,
+  netuid?: number,
+  limit?: number,
+): Promise<StateNeuron[]> {
+  return render(
+    state,
+    slotDays({ hotkey, netuid }, { cap: limit, ...range }, false),
+    "newest",
+    limit,
+  );
+}
+
+/** Per subnet and day, the counts and sums the daily rollups serve. */
+export interface NeuronTotals {
+  netuid: number;
+  snapshot_date: string;
+  neuron_count: number;
+  validator_count: number;
+  stake_rao: bigint;
+  emission_rao: bigint;
+  max_stake_rao: bigint;
+}
+
+async function totals(
+  state: StateQuery,
+  statement: Statement,
+  tail: string,
+  values: unknown[] = [],
+): Promise<NeuronTotals[]> {
+  const rows = await state.query<{
+    netuid: number;
+    snapshot_date: string;
+    neuron_count: string;
+    validator_count: string;
+    stake: string;
+    emission: string;
+    max_stake: string;
+  }>(
+    "SELECT netuid, snapshot_date, count(*)::text AS neuron_count, " +
+      "count(*) FILTER (WHERE validator_permit)::text AS validator_count, " +
+      "sum(total_stake::numeric)::text AS stake, sum(emission::numeric)::text AS emission, " +
+      `max(total_stake::numeric)::text AS max_stake FROM (${statement.text}) n ` +
+      `GROUP BY netuid, snapshot_date ${tail}`,
+    [...statement.values, ...values],
+  );
+  return rows.map((row) => ({
+    netuid: row.netuid,
+    snapshot_date: row.snapshot_date,
+    neuron_count: Number(row.neuron_count),
+    validator_count: Number(row.validator_count),
+    stake_rao: BigInt(row.stake),
+    emission_rao: BigInt(row.emission),
+    max_stake_rao: BigInt(row.max_stake),
+  }));
+}
+
+/** The current metagraph's totals per subnet. */
+export function currentTotals(state: StateQuery): Promise<NeuronTotals[]> {
+  return totals(state, wholeSubnets({}, null), "ORDER BY netuid");
+}
+
+/** Each selected day's totals per subnet: newest day first and at most
+ * `limit` days for one subnet, else by subnet then day. */
+export function dailyTotals(
+  state: StateQuery,
+  selection: DailySelection,
+  range: DayRange,
+  limit?: number,
+): Promise<NeuronTotals[]> {
+  return limit === undefined
+    ? totals(
+        state,
+        wholeSubnets(selection, range),
+        "ORDER BY netuid, snapshot_date",
+      )
+    : totals(
+        state,
+        wholeSubnets(selection, range),
+        "ORDER BY snapshot_date DESC LIMIT ?",
+        [limit],
+      );
+}
+
+/** The newest and oldest UTC day the epoch rows hold, the oldest at or after
+ * `from`, for one subnet or all. */
+export async function epochDays(
+  state: StateQuery,
+  netuid: number | undefined,
+  from: string | null,
+): Promise<{ newest: string | null; oldest: string | null }> {
+  const values: unknown[] = [];
+  const netuids = selectedNetuids(
+    netuid === undefined ? {} : { netuid },
+    "metagraph_epochs",
+    values,
+  );
+  values.push(from === null ? "-infinity" : dayStart(from));
+  const [row] = await state.query<{
+    newest: string | null;
+    oldest: string | null;
+  }>(
+    "SELECT to_char(max(x.newest) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS newest, " +
+      "to_char(min(x.oldest) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS oldest " +
+      `FROM (${netuids}) n CROSS JOIN LATERAL (SELECT ` +
+      "(SELECT max(block_time) FROM metagraph_epochs e WHERE e.netuid = n.netuid) AS newest, " +
+      "(SELECT min(block_time) FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+      "AND e.block_time >= ?::timestamptz) AS oldest) x",
+    values,
+  );
+  return { newest: row?.newest ?? null, oldest: row?.oldest ?? null };
+}
+
+/** The UTC days the epoch rows hold before `beforeDay`, newest first,
+ * skipping `skip`. */
+export async function epochDaysBefore(
+  state: StateQuery,
+  beforeDay: string,
+  skip: readonly string[],
+  limit: number,
+): Promise<string[]> {
+  const values: unknown[] = [];
+  const netuids = selectedNetuids({}, "metagraph_epochs", values);
+  const rows = await state.query<{ day: string }>(
+    `SELECT DISTINCT d.day FROM (${netuids}) n CROSS JOIN LATERAL (` +
+      "SELECT DISTINCT to_char(e.block_time AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day " +
+      "FROM metagraph_epochs e WHERE e.netuid = n.netuid AND e.block_time < ?::timestamptz) d " +
+      "WHERE NOT (d.day = ANY(?::text[])) ORDER BY d.day DESC LIMIT ?",
+    [...values, dayStart(beforeDay), [...skip], limit],
+  );
+  return rows.map((row) => row.day);
+}

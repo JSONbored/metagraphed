@@ -14,6 +14,7 @@ import {
   TIER_DAILY_UNITS,
   TIER_RATE_MULTIPLIER,
   buildTierPolicies,
+  isApiTier,
 } from "../src/api-tiers.ts";
 import type {
   RateLimitTierPolicy,
@@ -269,4 +270,10 @@ describe("untiered ceilings are backed by real bindings (#10180)", () => {
         "config, to FLAT_LIMITERS, or to UNADVERTISED_BINDINGS",
     );
   });
+});
+
+test("a tier is one the limiter prices, and nothing else is (the users table's vocabulary)", () => {
+  for (const tier of API_TIERS) assert.ok(isApiTier(tier));
+  for (const value of ["pro", "keyed", "", "constructor", null, 1])
+    assert.ok(!isApiTier(value));
 });
