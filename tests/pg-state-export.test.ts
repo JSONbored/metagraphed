@@ -387,7 +387,12 @@ describe("native export protocol boundaries", () => {
       'LOCK TABLE "app"."subnet_registry_days","state"."subnet_days","market"."pool_days" IN SHARE MODE',
     );
     expect(
-      f.calls.find((call) => call.text.includes("FROM pg_trigger"))!.values,
+      // The trigger census, not the ledger-forwarding check before it.
+      f.calls.find(
+        (call) =>
+          call.text.includes("FROM pg_trigger") &&
+          !call.text.includes("native_export_revisions_forward"),
+      )!.values,
     ).toEqual([
       ["app.subnet_registry_days", "state.subnet_days", "market.pool_days"],
     ]);
