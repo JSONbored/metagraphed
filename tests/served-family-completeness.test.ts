@@ -892,6 +892,27 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/agent-auth.ts", symbol: "ctx.store.resolveToken" },
     ],
   },
+  // The probe history on typed tables in ops (ADR 0029 phase 7): every probe,
+  // each surface's newest status and the daily uptime rollup, written by the
+  // native observation writers and read through the app-shaped ops views.
+  "0098_ops_surface_health.sql": {
+    tables: ["ops.surface_probes", "ops.surface_latest", "ops.surface_days"],
+    anchors: [
+      {
+        file: "src/surface-health-pg.ts",
+        symbol: "INSERT INTO ops.surface_probes",
+      },
+      {
+        file: "src/surface-health-pg.ts",
+        symbol: "INSERT INTO ops.surface_latest",
+      },
+      {
+        file: "src/surface-health-pg.ts",
+        symbol: "INSERT INTO ops.surface_days",
+      },
+      { file: "src/native-state-bindings.ts", symbol: "NATIVE_OPS_READ_STORE" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

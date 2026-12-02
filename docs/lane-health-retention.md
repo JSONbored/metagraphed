@@ -114,3 +114,24 @@ write: at most 2,000 rows a run, never a lane's newest tick, at the window
 `ops.retention_windows` declares. The same lane prunes surface checks and burn
 history at their declared windows, and records each run's cutoff, count and outcome
 in `ops.retention_state`.
+
+## The probe history
+
+Migration 0098 moves the probe history to typed tables in `ops`:
+`ops.surface_probes` (one row per probe, its instant a `timestamptz`),
+`ops.surface_latest` (each surface's newest observation, with the alias rules
+`app.surface_status` has kept since 0007) and `ops.surface_days` (one rollup per
+surface per UTC day, the day a `date`). The native observation writers write
+them directly. The readers keep their statements: `ops.surface_checks`,
+`ops.surface_status` and `ops.surface_uptime_daily` are views under the app
+tables' names, in their shapes (epoch milliseconds, ISO day text), reached
+through `NATIVE_OPS_READ_STORE` and the observation store's search path
+(`pg_catalog, ops, app, pg_temp`). The readers' window predicates are served by
+expression indexes over exactly the expressions the views publish.
+
+The migration copies every status, every day a date can hold, and the probes
+inside the declared 30-day retention window of `app.surface_checks`. Until a
+later migration drops the app tables, each side mirrors its writes to the other
+row by row, so the previous image keeps working during the rollout and after a
+revert. The retention lane still prunes `app.surface_checks` at its window,
+and the prune reaches the typed probes through the mirror.

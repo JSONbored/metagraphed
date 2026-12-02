@@ -291,8 +291,10 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // subnet snapshot in the row shape its readers query (migration 0087) and
   // the TAO/USD index under its app name, over market.tao_usd (0090).
   app_views: Object.freeze(["subnet_snapshots", "tao_usd_index"]),
-  // The runtime's own operational state (ADR 0029 phase 7, migration 0086):
-  // lane verdicts, generated artifacts, the export ledger and retention.
+  // The runtime's own operational state (ADR 0029 phase 7, migrations 0086
+  // and 0098): lane verdicts, generated artifacts, the export ledger,
+  // retention, and the probe history (every probe, each surface's newest
+  // status and the daily uptime rollup).
   ops: Object.freeze([
     "export_day_revisions",
     "export_revisions",
@@ -301,6 +303,16 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "lanes",
     "retention_state",
     "retention_windows",
+    "surface_days",
+    "surface_latest",
+    "surface_probes",
+  ]),
+  // The probe history in the app tables' shapes (migration 0098): read-only
+  // views under their names, which the readers reach ahead of the app tables.
+  ops_views: Object.freeze([
+    "surface_checks",
+    "surface_status",
+    "surface_uptime_daily",
   ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
@@ -312,6 +324,7 @@ export type NativeSchemaName = Exclude<
   | "state_views"
   | "market_views"
   | "app_views"
+  | "ops_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   retained_views: "retained",
@@ -319,6 +332,7 @@ const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   state_views: "state",
   market_views: "market",
   app_views: "app",
+  ops_views: "ops",
 });
 export type NativeSourceOwners = Readonly<Record<NativeSchemaName, string>>;
 

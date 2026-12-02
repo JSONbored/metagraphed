@@ -22,6 +22,7 @@ import {
 } from "../src/observations-d1.ts";
 import type { ProducerStore } from "../src/producer-store.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { applyOpsSchema, migrationSql } from "./helpers/ops-schema.ts";
 
 const tables = [
   "surface_checks",
@@ -29,6 +30,10 @@ const tables = [
   "surface_failure_daily",
   "surface_uptime_daily",
 ];
+// The probe history's typed tables (migration 0098), each under the app
+// table whose shape its view publishes.
+const typed = ["surface_probes", "surface_latest", "surface_days"];
+const viewed = ["surface_checks", "surface_status", "surface_uptime_daily"];
 const control = new Client({
   connectionString: pg18FixtureUrl().toString(),
   connectionTimeoutMillis: 2000,
@@ -69,6 +74,7 @@ const source: ProducerStore = {
 let runtime: PgStoreRuntime;
 let native: ObservationsSql;
 let ownsSchemas = false;
+let dropOps: (() => Promise<void>) | undefined;
 const readMigration = (name: string) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
@@ -94,18 +100,23 @@ const probe = (
   consecutive_failures: status === "ok" ? 0 : 1,
 });
 
+/** The D1 rows against the app table the mirrors keep and, for the probe
+ * history, against the ops view the native readers now read. */
 async function compare(table: string, order: string) {
   const expected = sqlite
     .prepare(`SELECT * FROM ${table} ORDER BY ${order}`)
     .all()
     .map((row) => ({ ...row }));
-  const actual = (
-    await control.query(`SELECT * FROM app.${table} ORDER BY ${order}`)
-  ).rows.map((row) => {
-    if (typeof row.ok === "boolean") row.ok = Number(row.ok);
-    return row;
-  });
-  assert.deepEqual(actual, expected, table);
+  const schemas = viewed.includes(table) ? ["app", "ops"] : ["app"];
+  for (const schema of schemas) {
+    const actual = (
+      await control.query(`SELECT * FROM ${schema}.${table} ORDER BY ${order}`)
+    ).rows.map((row) => {
+      if (typeof row.ok === "boolean") row.ok = Number(row.ok);
+      return row;
+    });
+    assert.deepEqual(actual, expected, `${schema}.${table}`);
+  }
 }
 
 describe(
@@ -129,6 +140,15 @@ describe(
           await control.query(readMigration(name));
         await control.query("COMMIT");
         ownsSchemas = true;
+      } catch (error) {
+        await control.query("ROLLBACK");
+        throw error;
+      }
+      dropOps = await applyOpsSchema(control);
+      await control.query("BEGIN");
+      try {
+        await control.query(migrationSql("0098_ops_surface_health.sql"));
+        await control.query("COMMIT");
       } catch (error) {
         await control.query("ROLLBACK");
         throw error;
@@ -161,13 +181,17 @@ describe(
     });
     beforeEach(async () => {
       await control.query(
-        `TRUNCATE ${tables.map((name) => `app.${name}`).join(",")}`,
+        `TRUNCATE ${[
+          ...tables.map((name) => `app.${name}`),
+          ...typed.map((name) => `ops.${name}`),
+        ].join(",")}`,
       );
       for (const table of tables) sqlite.exec(`DELETE FROM ${table}`);
     });
     after(async () => {
       try {
         await runtime?.close();
+        await dropOps?.();
         if (ownsSchemas)
           await control.query(
             "DROP SCHEMA app CASCADE; DROP SCHEMA source_meta CASCADE",

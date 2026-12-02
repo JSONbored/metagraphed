@@ -137,6 +137,7 @@ test("sequence readiness follows the declared write set", async () => {
     "market_views",
     "app_views",
     "ops",
+    "ops_views",
   ])
     sources.set(name, {
       ...base,
@@ -171,6 +172,7 @@ test("a read source that can run its schema's owner-authority functions refuses 
     "market_views",
     "app_views",
     "ops",
+    "ops_views",
   ];
   const sources = (callable: string[]) => {
     const calls: unknown[][] = [];
@@ -216,6 +218,7 @@ test("a read source that can run its schema's owner-authority functions refuses 
     ["state"],
     ["market"],
     ["ops"],
+    ["ops"],
   ]);
 });
 
@@ -238,6 +241,7 @@ test("a views source beside its schema's writer is not held to the read-only rul
     "market_views",
     "app_views",
     "ops",
+    "ops_views",
   ])
     map.set(name, {
       ...definition({

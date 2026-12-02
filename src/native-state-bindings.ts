@@ -81,6 +81,7 @@ import {
   withRelationRanges,
 } from "./pg-relation-ranges.ts";
 import { createPgObservations } from "./observations-pg.ts";
+import { createPgSurfaceHealthReads } from "./surface-health-pg.ts";
 import { createPgAxonTransition } from "./axon-transition-pg.ts";
 import { createPgLaneHealth } from "./lane-health-pg.ts";
 import { createPgRegistrySyncStore } from "./pg-registry-sync.ts";
@@ -145,6 +146,7 @@ export function createNativeStateBindings(
     views: stateViews,
   });
   const ops = nativeSource(sources, "ops");
+  const opsViews = nativeSource(sources, "ops_views");
   const capture = createPgNeuronCaptureStore(app, decoder, limits.capture);
   onStartupCleanup(() => capture.close());
   const rpcUsage = createPgRpcUsageStore(app, limits.rpcUsage);
@@ -299,6 +301,20 @@ export function createNativeStateBindings(
     NATIVE_MARKET_READ_STORE: Object.freeze({
       tables: marketViews.relations,
       store: marketViews.read,
+    }),
+    // The probe history's views under the app tables' names (migration
+    // 0098): a read naming one goes here, and resolves the app relations it
+    // joins beside them -- every one but a name an ops relation shadows.
+    NATIVE_OPS_READ_STORE: Object.freeze({
+      tables: opsViews.relations,
+      beside: Object.freeze(
+        [...app.relations, ...appViews.relations].filter(
+          (relation) =>
+            !ops.relations.includes(relation) &&
+            !opsViews.relations.includes(relation),
+        ),
+      ),
+      store: createPgSurfaceHealthReads(opsViews),
     }),
     ...createPgProducerBindings(app, NATIVE_PRODUCER_LANES),
   });

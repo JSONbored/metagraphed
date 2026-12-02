@@ -32,7 +32,11 @@ import {
   TABLE_FRESHNESS_LANE,
   type FreshnessExpectation,
 } from "../src/table-freshness-watchdog.ts";
-import { nativeMarketReadTables, nativeReadTables } from "../src/read-store.ts";
+import {
+  nativeMarketReadTables,
+  nativeOpsReadTables,
+  nativeReadTables,
+} from "../src/read-store.ts";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 // Imported, not spelled as a literal: the registry cluster's `coveredBy` has to
 // stay pinned to the lane the producer actually writes, so renaming that lane
@@ -1163,6 +1167,43 @@ describe("runTableFreshnessWatchdog", () => {
       () => nativeMarketReadTables({ NATIVE_MARKET_READ_STORE: {} }),
       /Selected native market read store is invalid/,
     );
+  });
+
+  test("a table the ops store owns is read from it, in a batch of its own", async () => {
+    // The probe history's views (migration 0098): the ops store refuses a
+    // batch naming a relation an ops table shadows, so its views are never
+    // batched with the app's tables.
+    const app = fakeDb({ ...fresh, d: NOW - 9 * HOUR });
+    const ops = fakeDb({ d: NOW });
+    const out = await runTableFreshnessWatchdog(
+      {
+        NATIVE_READ_STORE: {
+          tables: ["a", "b", "c", "d", "e"],
+          store: { ...app.db, first: async () => null },
+        },
+        NATIVE_OPS_READ_STORE: {
+          tables: ["d"],
+          beside: ["a", "b", "c", "e"],
+          store: { ...ops.db, first: async () => null },
+        },
+      },
+      { laneHealthDb: app.db, now: () => NOW, spec },
+    );
+    assert.equal(out.checked, 5);
+    assert.deepEqual(out.stale ?? [], []);
+    assert.ok(ops.calls.some((sql) => sql.includes("'d'")));
+    assert.ok(!ops.calls.some((sql) => sql.includes("'a'")));
+    assert.ok(!app.calls.some((sql) => sql.includes("SELECT 'd' AS t")));
+    assert.equal(nativeOpsReadTables({}), null);
+    assert.deepEqual(
+      nativeOpsReadTables({ NATIVE_OPS_READ_STORE: { tables: ["d"] } }),
+      ["d"],
+    );
+    for (const selected of [null, {}, { tables: [1] }])
+      assert.throws(
+        () => nativeOpsReadTables({ NATIVE_OPS_READ_STORE: selected }),
+        /Selected native ops read store is invalid/,
+      );
   });
 
   test("the native table set is null when unselected and refused when malformed", () => {

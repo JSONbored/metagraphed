@@ -34,6 +34,7 @@ import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import {
   nativeMarketReadTables,
+  nativeOpsReadTables,
   nativeReadTables,
   readStore,
 } from "./read-store.ts";
@@ -1247,17 +1248,26 @@ export async function runTableFreshnessWatchdog(
   const nativeOwned = nativeReadTables(env);
   const native = nativeOwned !== null;
   const marketOwned = nativeOwned === null ? null : nativeMarketReadTables(env);
+  // The probe history's views (migration 0098) are a partition of their own
+  // too: the ops store answers a batch naming one, and refuses a batch whose
+  // other names an ops relation shadows.
+  const opsOwned = nativeOwned === null ? null : nativeOpsReadTables(env);
   const sourceOf = (table: string) => sweepSource(table, spec[table]!, native);
   const inMarket = (table: string) =>
     marketOwned?.includes(sourceOf(table).from) ?? false;
+  const inOps = (table: string) =>
+    !inMarket(table) && (opsOwned?.includes(sourceOf(table).from) ?? false);
   const ownedSet = new Set(nativeOwned ?? []);
   const owned = (table: string) => ownedSet.has(sourceOf(table).from);
   const partitions =
     nativeOwned === null
       ? [tables]
       : [
-          tables.filter((table) => owned(table) && !inMarket(table)),
+          tables.filter(
+            (table) => owned(table) && !inMarket(table) && !inOps(table),
+          ),
           tables.filter(inMarket),
+          tables.filter(inOps),
         ].filter((partition) => partition.length > 0);
 
   const newest = new Map<string, number>();
@@ -1283,7 +1293,9 @@ export async function runTableFreshnessWatchdog(
   const unreadable: string[] =
     nativeOwned === null
       ? []
-      : tables.filter((table) => !owned(table) && !inMarket(table));
+      : tables.filter(
+          (table) => !owned(table) && !inMarket(table) && !inOps(table),
+        );
   for (const partition of partitions) {
     let db = deps.db;
     try {

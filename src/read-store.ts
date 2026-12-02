@@ -419,6 +419,21 @@ export function nativeMarketReadTables(env: unknown): readonly string[] | null {
   return owned;
 }
 
+/** The probe-history views the native ops read store owns (migration 0098),
+ * or null when none is selected. A request naming one is answered by the ops
+ * store, which resolves the app relations beside them. */
+export function nativeOpsReadTables(env: unknown): readonly string[] | null {
+  const ops = recordOrNull(env)?.NATIVE_OPS_READ_STORE;
+  if (ops === undefined) return null;
+  const owned = recordOrNull(ops)?.tables;
+  if (
+    !Array.isArray(owned) ||
+    !owned.every((table) => typeof table === "string")
+  )
+    throw new TypeError("Selected native ops read store is invalid");
+  return owned;
+}
+
 export function readStore(
   // Deliberately loose: callers hand in an `Env`, a bag, or `unknown`, and a
   // narrower type would push a cast to every one of them.
@@ -446,6 +461,38 @@ export function readStore(
     }
     if (tables.length > 0 && tables.every((table) => owned.includes(table)))
       return selection!.store as ReadStoreDb;
+  }
+  // The ops schema's probe views (migration 0098) answer under the app
+  // tables' names. A request naming one goes to their store, which resolves
+  // its other names in the app schema; every one of them must be a relation
+  // that store reaches by name, never an ops table shadowing an app one.
+  const ops = recordOrNull(env)?.NATIVE_OPS_READ_STORE;
+  if (ops !== undefined) {
+    const selection = recordOrNull(ops);
+    const owned = selection?.tables;
+    const beside = selection?.beside;
+    const store = recordOrNull(selection?.store);
+    if (
+      !Array.isArray(owned) ||
+      !owned.every((table) => typeof table === "string") ||
+      !Array.isArray(beside) ||
+      !beside.every((table) => typeof table === "string") ||
+      typeof store?.query !== "function" ||
+      typeof store?.first !== "function"
+    ) {
+      throw new TypeError("Selected native ops read store is invalid");
+    }
+    if (tables.some((table) => owned.includes(table))) {
+      if (
+        !tables.every(
+          (table) => owned.includes(table) || beside.includes(table),
+        )
+      )
+        throw new Error(
+          "Native ops read store does not reach every requested table",
+        );
+      return selection!.store as ReadStoreDb;
+    }
   }
   const native = recordOrNull(env)?.NATIVE_READ_STORE;
   if (native !== undefined) {
