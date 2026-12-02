@@ -132,7 +132,7 @@ export const INGESTED_EVENT_KINDS = [
   // The Gamma subsystem (#13164, runtime v490) -- forward-compat like the
   // #2555 kinds above: these land in the chain core's events as the chain
   // fires them (app.gamma_events, meant for a structured decode, was never
-  // written and is dropped by migration 0097). Named here so ?kind= accepts
+  // written and is dropped by migration 0094). Named here so ?kind= accepts
   // them instead of 400ing on a kind the chain demonstrably fires.
   "GammaMinted",
   "GammaMoved",

@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, test } from "vitest";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 
-// Migration 0097 drops app.gamma_events, which no producer ever wrote, and
+// Migration 0094 drops app.gamma_events, which no producer ever wrote, and
 // only while it is empty: the emptiness is checked by the database at apply,
 // so a row refuses the whole file with nothing dropped.
 const sql = (name: string) =>
@@ -12,7 +12,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0097_gamma_events_dropped.sql");
+const drop = sql("0094_gamma_events_dropped.sql");
 const DROPPED = ["gamma_events"];
 
 let db: PGlite;
@@ -67,6 +67,6 @@ test("no native source declares a dropped table", () => {
   for (const name of DROPPED)
     assert.ok(
       !NATIVE_SOURCE_RELATIONS.app.includes(name),
-      `app.${name} is dropped by 0097 but still declared`,
+      `app.${name} is dropped by 0094 but still declared`,
     );
 });
