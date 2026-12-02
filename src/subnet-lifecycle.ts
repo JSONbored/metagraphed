@@ -44,7 +44,6 @@ import {
   NEURONS_PASS_WINDOW_MS,
 } from "./neurons-staleness-watchdog.ts";
 import type { NeonWriteEnv } from "./neon-write-buffer.ts";
-import { selectedD1Store } from "./d1-store.ts";
 import { readCompleteNeuronRows } from "./neuron-snapshot-read.ts";
 import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
 import { selectedNativeProducerStore } from "./native-producer-store.ts";
@@ -238,18 +237,13 @@ export async function runSubnetLifecycleLane(
       if (native && !nativeWriter)
         throw new Error("Native lifecycle writer is unavailable");
       const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-      const d1 = nativeWriter
-        ? null
-        : selectedD1Store(env, ["neurons", "subnet_lifecycle"]);
       const sql =
         deps.sql ??
         (nativeWriter
           ? { unsafe: nativeWriter.run }
-          : d1
-            ? { unsafe: d1.run }
-            : // readStore above already proved either complete D1 ownership or
-              // a Hyperdrive connection in this invocation's immutable bindings.
-              createPgSql(hyperdrive!, deps.ctx ?? { waitUntil: () => {} }));
+          : // Outside the native application readStore above found the
+            // Hyperdrive connection in this invocation's immutable bindings.
+            createPgSql(hyperdrive!, deps.ctx ?? { waitUntil: () => {} }));
       for (const event of diff.events) {
         await sql.unsafe(
           "INSERT INTO subnet_lifecycle (netuid, event, block_number, observed_at, predates_capture)" +

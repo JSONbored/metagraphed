@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { Miniflare } from "miniflare";
 import { afterEach, test, vi } from "vitest";
 import { loadAccountRegistrationsFromStore } from "../src/account-summary-card.ts";
 import { loadAccountWeightSettersColdTier } from "../src/account-feeds-cold-tier.ts";
@@ -47,68 +45,6 @@ function relational(
   };
 }
 afterEach(() => vi.restoreAllMocks());
-
-test("the existing D1 lifecycle writer still records a complete capture", async () => {
-  const fixture = new Miniflare({
-    modules: true,
-    script: "export default {fetch(){return new Response('fixture')}}",
-    compatibilityDate: "2026-06-06",
-    d1Databases: ["DB"],
-  });
-  try {
-    const db = await fixture.getD1Database("DB");
-    const objects = JSON.parse(
-      readFileSync(
-        new URL("../generated/db/d1-schema.json", import.meta.url),
-        "utf8",
-      ),
-    ) as { type: string; name: string; sql: string }[];
-    for (const object of objects.filter(
-      (row) =>
-        row.type === "table" &&
-        [
-          "neurons_documents",
-          "neurons_members",
-          "neurons_passes",
-          "subnet_lifecycle",
-        ].includes(row.name),
-    ))
-      await db.prepare(object.sql).run();
-    await db
-      .prepare(
-        "INSERT INTO neurons_documents VALUES(7,'',0,1800000000000,jsonb(?))",
-      )
-      .bind('{"1":{"captured_at":1800000000000,"block_number":100}}')
-      .run();
-    await db
-      .prepare("INSERT INTO neurons_members VALUES(7,1,'fixture',NULL,0)")
-      .run();
-    await db
-      .prepare(
-        "INSERT INTO neurons_passes VALUES(1800000000000,1,1,1800000000000)",
-      )
-      .run();
-    const result = await runSubnetLifecycleLane(
-      {
-        D1_STATE: db,
-        D1_STATE_TABLES: "neurons,neurons_passes,subnet_lifecycle",
-      },
-      { coverageFloor: 1, now: () => 1800000000000 },
-    );
-    assert.equal(result.ok, true);
-    assert.equal(result.events, 1);
-    const rows = (
-      await db
-        .prepare("SELECT netuid,event,predates_capture FROM subnet_lifecycle")
-        .all()
-    ).results;
-    assert.deepEqual(rows, [
-      { netuid: 7, event: "registered", predates_capture: 1 },
-    ]);
-  } finally {
-    await fixture.dispose();
-  }
-});
 
 test("native registration and weight-setter slots do not ask for logical SQL ownership", async () => {
   const rows = vi.fn(async (_query: unknown) => [
