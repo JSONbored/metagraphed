@@ -64,6 +64,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "nominator_positions",
     "nominator_positions_passes",
     "nominator_scan_receipts",
+    "oauth_provider_clients",
+    "oauth_provider_grants",
+    "oauth_provider_tokens",
     "origin_reachability",
     "pending_child_keys",
     "providers",
@@ -127,6 +130,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "validator_nominator_counts",
     "validator_nominator_counts_passes",
     "watch_push_subscriptions",
+    "webhook_deliveries",
+    "webhook_subscriptions",
   ]),
   auth: Object.freeze([
     "kv_entries",
@@ -320,6 +325,11 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // that name is the producer plane's table (0056), and this application's
     // keys are account_api_keys above.
     "github_accounts",
+    // The OAuth provider's clients, grants and tokens (migration 0082): the
+    // token, registration and consent endpoints answer on the serving path.
+    "oauth_provider_clients",
+    "oauth_provider_grants",
+    "oauth_provider_tokens",
     "push_subscriptions",
     "quota_daily",
     "route_usage_daily",
@@ -331,6 +341,10 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "user_blocks",
     "users",
     "watch_push_subscriptions",
+    // Webhook subscriptions are created and deleted by requests (migration
+    // 0082); their delivery outcomes are the producer's consumer's, and a
+    // deleted subscription's go with it through the table owner's cascade.
+    "webhook_subscriptions",
   ]),
   auth: Object.freeze([
     "kv_entries",

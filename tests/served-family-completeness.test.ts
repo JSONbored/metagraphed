@@ -388,6 +388,35 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Change-feed webhooks and the OAuth provider's state on typed tables (ADR
+  // 0029 phase 6): the webhook routes, MCP tool, consumer and cron go through
+  // the webhook store, and the OAuth provider through its typed KV.
+  "0082_webhook_and_oauth_provider_tables.sql": {
+    tables: [
+      "app.webhook_subscriptions",
+      "app.webhook_deliveries",
+      "app.oauth_provider_clients",
+      "app.oauth_provider_grants",
+      "app.oauth_provider_tokens",
+    ],
+    anchors: [
+      {
+        file: "src/webhook-store-pg.ts",
+        symbol: "INSERT INTO app.webhook_subscriptions",
+      },
+      {
+        file: "src/webhook-store-pg.ts",
+        symbol: "INSERT INTO app.webhook_deliveries",
+      },
+      {
+        file: "schemas-src/routes/webhooks.ts",
+        symbol: "WebhookSubscriptionArtifactSchema",
+      },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_clients" },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_grants" },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_tokens" },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.

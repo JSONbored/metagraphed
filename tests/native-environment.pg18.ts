@@ -245,9 +245,15 @@ describe(
       const clientId = ((await client.json()) as { client_id: string })
         .client_id;
       assert.equal(typeof clientId, "string");
-      assert(
-        (await control.query("SELECT count(*)::int n FROM auth.kv_entries"))
-          .rows[0].n > 0,
+      // The registration is the provider's own typed row (migration 0082).
+      assert.equal(
+        (
+          await control.query(
+            "SELECT count(*)::int n FROM app.oauth_provider_clients WHERE client_id = $1",
+            [clientId],
+          )
+        ).rows[0].n,
+        1,
       );
 
       const initialize = (token?: string) =>
