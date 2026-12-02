@@ -8,6 +8,7 @@ import {
   decimalToRao,
   mergeCoverage,
   producedAtMs,
+  statementLabel,
   type ChainCoreDatabase,
 } from "../src/chain-core-pg.ts";
 import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
@@ -171,6 +172,7 @@ function batch(
 
 let db: PGlite;
 let core: ReturnType<typeof createPgChainCore>;
+let logged: string[];
 
 beforeEach(async () => {
   db = new PGlite();
@@ -187,7 +189,82 @@ beforeEach(async () => {
         }),
       ),
   };
-  core = createPgChainCore(database);
+  logged = [];
+  core = createPgChainCore(database, (line) => void logged.push(line));
+});
+
+test("a write's statements are timed under the table they write or read", () => {
+  assert.equal(
+    statementLabel("INSERT INTO chain.events (network_id) SELECT 1"),
+    "chain.events",
+  );
+  assert.equal(
+    statementLabel(
+      "\n    INSERT INTO chain.blocks AS held (network_id) SELECT 1",
+    ),
+    "chain.blocks",
+  );
+  assert.equal(
+    statementLabel("UPDATE chain.blocks b SET fee_rao = 1"),
+    "chain.blocks",
+  );
+  assert.equal(
+    statementLabel("SELECT chain.ensure_partitions(?, ?, ?)"),
+    "select chain.ensure_partitions",
+  );
+  assert.equal(
+    statementLabel(
+      "SELECT family FROM chain.coverage WHERE network_id = ? FOR UPDATE",
+    ),
+    "select chain.coverage",
+  );
+  assert.equal(
+    statementLabel("SET LOCAL synchronous_commit = off"),
+    "set local",
+  );
+});
+
+test("each batch written logs where its write spent its time", async () => {
+  await core.write("finney", batch([100, 101]));
+  assert.equal(logged.length, 1, logged.join("\n"));
+  const timing = JSON.parse(logged[0]!) as {
+    event: string;
+    blocks: number;
+    below: boolean;
+    total_ms: number;
+    statements_ms: Record<string, number>;
+  };
+  assert.equal(timing.event, "chain-core-write-timing");
+  assert.equal(timing.blocks, 2);
+  assert.equal(timing.below, false);
+  for (const label of [
+    "chain.accounts",
+    "chain.blocks",
+    "chain.extrinsics",
+    "chain.events",
+    "chain.account_events",
+    "chain.coverage",
+    "select chain.coverage",
+    "commit",
+  ])
+    assert.ok(label in timing.statements_ms, label);
+  const parts = Object.values(timing.statements_ms);
+  assert.ok(parts.every((ms) => ms >= 0));
+  // The parts are the whole: each is rounded to a tenth, the total too.
+  const spent = parts.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(
+    Math.abs(spent - timing.total_ms) <= 0.05 * (parts.length + 1),
+    `${spent} vs ${timing.total_ms}`,
+  );
+
+  // An empty batch writes nothing, and logs nothing.
+  await core.write("finney", {
+    blockRows: [],
+    extrinsicRows: [],
+    chainEventRows: [],
+    accountEventRows: [],
+  });
+  assert.equal(logged.length, 1);
 });
 
 const one = async <T>(text: string, values: unknown[] = []) =>
