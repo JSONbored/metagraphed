@@ -93,6 +93,7 @@ import { createPgRawCapture } from "./pg-raw-capture.ts";
 import { createPgRetentionStore } from "./pg-retention.ts";
 import { createPgArchiveCatalog } from "./archive-catalog-pg.ts";
 import { createPgWebhookStore } from "./webhook-store-pg.ts";
+import { createPgAgentAuthStore } from "./agent-auth-store-pg.ts";
 import { createPgX402AttemptStore } from "./x402-attempt-store-pg.ts";
 import {
   createPgRpcUsageStore,
@@ -279,6 +280,9 @@ export function createNativeStateBindings(
     ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(ops),
     RPC_USAGE_STORE: rpcUsage,
     WEBHOOK_STORE: createPgWebhookStore(app),
+    // Owner-approved Auth.md registration (migration 0097): without it the
+    // flow answers 503 and discovery does not advertise it.
+    AGENT_AUTH_STORE: createPgAgentAuthStore(app),
     // The x402 payment-attempt journal (migration 0096): no payment is
     // verified, settled or quoted without it.
     X402_ATTEMPT_STORE: createPgX402AttemptStore(app),

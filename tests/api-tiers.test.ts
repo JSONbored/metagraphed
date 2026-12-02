@@ -198,6 +198,9 @@ const UNADVERTISED_BINDINGS = new Set([
   // fullnode-rpc-proxy's pre-auth guess guard; its 429 carries the TIER's
   // numbers, checked below, not this binding's.
   "FULLNODE_RPC_GUESS_RATE_LIMITER",
+  // Auth.md registration (src/agent-auth.ts) answers an OAuth `slow_down`
+  // with a Retry-After and no x-ratelimit headers.
+  "AGENT_AUTH_RATE_LIMITER",
 ]);
 
 /**

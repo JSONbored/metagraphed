@@ -739,6 +739,7 @@ import {
   isMcpEndpointPath,
 } from "../src/github-oauth.ts";
 import { handleWalletAuthorize } from "../src/wallet-oauth.ts";
+import { pruneAgentAuthState } from "../src/agent-auth-prune.ts";
 import {
   handleSavedQueryRequest,
   SAVED_QUERIES_PATH_PREFIX,
@@ -3393,6 +3394,13 @@ async function dispatchScheduled(
     // that no longer exists) and, worse, its `!eventsRollup.rolled` gate would
     // have silently skipped THIS cron's unrelated pruneHealthHistory
     // (surface_checks) prune forever — a regression to fix here, not carry.
+
+    // Expired Auth.md registration state, independent of the rollup gate:
+    // admission caps bound it, and this keeps the caps rarely met.
+    const agentAuth = await pruneAgentAuthState(
+      env,
+      Math.floor(Date.now() / 1000),
+    );
     const uptimeRollup = await rollupDailyUptime(env, { ctx });
     const snapshotPromise = writeSubnetSnapshot(env, {
       ctx,
@@ -3405,6 +3413,7 @@ async function dispatchScheduled(
         rollup_skipped_prune: true,
         uptime_rolled: uptimeRollup.rolled,
         snapshot,
+        agent_auth: agentAuth,
       };
     }
     const [pruned] = await Promise.all([
@@ -3421,7 +3430,7 @@ async function dispatchScheduled(
       }).catch(() => ({ pruned: false })),
       snapshotPromise,
     ]);
-    return pruned;
+    return { ...pruned, agent_auth: agentAuth };
   }
   if (cron === EMBEDDING_SYNC_CRON) {
     return runEmbeddingSync(env, { readArtifact });
