@@ -32,6 +32,8 @@ import {
   governanceKinds,
   governanceRows,
   lastCompleteDay,
+  chainEconomicsFacts,
+  chainEconomicsNote,
 } from "./chain-hub-logic";
 
 const nameOf = (netuid: number) => `SN${netuid}`;
@@ -529,5 +531,51 @@ describe("gamma spends", () => {
         spends: [],
       }),
     ).toBe("0 spend totals · $0 of gamma spent · block 9,602,200 · chain-direct");
+  });
+});
+
+describe("chain economics", () => {
+  const sample = {
+    block_number: 9_000_300,
+    observed_at: "2026-12-01T00:00:00.000Z",
+    values: {
+      total_issuance: "11701121716981694",
+      tao_weight: "18446744073709551615",
+      moving_alpha: "0.5",
+      total_stake: "-1",
+    },
+    basket_trading_enabled: true,
+  };
+
+  it("reads amounts as TAO and the weights as shares", () => {
+    expect(chainEconomicsFacts(undefined)).toEqual([]);
+    const facts = Object.fromEntries(
+      chainEconomicsFacts(sample)
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(facts["Issued"]).toBe("11.70Mτ");
+    expect(facts["Staked"]).toBe("—");
+    expect(facts["TAO weight"]).toBe("100.00%");
+    expect(facts["Moving alpha"]).toBe("50.00%");
+    expect(facts["Root basket NAV"]).toBe("—");
+    expect(facts["Basket trading"]).toBe("Enabled");
+    const off = Object.fromEntries(
+      chainEconomicsFacts({ ...sample, basket_trading_enabled: false })
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(off["Basket trading"]).toBe("Disabled");
+    const unknown = Object.fromEntries(
+      chainEconomicsFacts({ ...sample, basket_trading_enabled: null })
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(unknown["Basket trading"]).toBe("—");
+  });
+
+  it("says where the sample stands", () => {
+    expect(chainEconomicsNote(null)).toBe("No economics sample held yet · chain-direct");
+    expect(chainEconomicsNote(sample)).toBe("Sampled at block 9,000,300 · chain-direct");
   });
 });

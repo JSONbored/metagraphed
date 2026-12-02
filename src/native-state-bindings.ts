@@ -28,6 +28,7 @@ import { createPgGammaDepositsStore } from "./pg-gamma-deposits.ts";
 import { createPgSubnetServicesStore } from "./pg-subnet-services.ts";
 import { createPgSubnetEmissionStore } from "./pg-subnet-emission.ts";
 import { createPgMarketStore } from "./pg-market.ts";
+import { createPgMarketEconomicsStore } from "./pg-market-economics.ts";
 import { createPgGammaStateStore } from "./pg-gamma-state.ts";
 import { createPgGammaLedgerStore } from "./pg-gamma-ledger.ts";
 import { createTypedEconomicsStores } from "./typed-economics-stores.ts";
@@ -219,6 +220,7 @@ export function createNativeStateBindings(
     GAMMA_STATE_STORE: createPgGammaStateStore(state),
     GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state),
     MARKET_STORE: createPgMarketStore(market),
+    MARKET_ECONOMICS_STORE: createPgMarketEconomicsStore(market, state),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
     EMISSION_CHANGES_STATE_STORE: createStateEmissionChangesStore(
       state.read,

@@ -359,6 +359,14 @@ import {
   ChainEmissionSplitsArtifactSchema,
 } from "./routes/chain-emission-splits.ts";
 import {
+  ChainEconomicsArtifactSchema,
+  ChainSampleSchema,
+  PoolSampleSchema,
+  SubnetPoolArtifactSchema,
+  SubnetWeightDelegatesArtifactSchema,
+  WeightDelegateSchema,
+} from "./routes/market-economics.ts";
+import {
   CommitmentFieldSchema,
   CommitmentRevealSchema,
   CommitmentSchema,
@@ -990,6 +998,12 @@ register(SubnetLifecycleStateSchema, "SubnetLifecycleState");
 register(SubnetEmissionSplitArtifactSchema, "SubnetEmissionSplitArtifact");
 register(ChainEmissionSplitEntrySchema, "ChainEmissionSplitEntry");
 register(ChainEmissionSplitsArtifactSchema, "ChainEmissionSplitsArtifact");
+register(PoolSampleSchema, "PoolSample");
+register(SubnetPoolArtifactSchema, "SubnetPoolArtifact");
+register(ChainSampleSchema, "ChainSample");
+register(ChainEconomicsArtifactSchema, "ChainEconomicsArtifact");
+register(WeightDelegateSchema, "WeightDelegate");
+register(SubnetWeightDelegatesArtifactSchema, "SubnetWeightDelegatesArtifact");
 register(CommitmentFieldSchema, "CommitmentField");
 register(CommitmentRevealSchema, "CommitmentReveal");
 register(CommitmentSchema, "Commitment");

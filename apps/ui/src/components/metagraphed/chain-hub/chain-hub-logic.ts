@@ -1,10 +1,11 @@
 /**
  * The derivations behind /chain (#11619).
  */
-import { RESIDUAL_KEY } from "@jsonbored/ui-kit";
+import { RESIDUAL_KEY, type FactCells } from "@jsonbored/ui-kit";
 import type {
   ChainCallEntry,
   ChainFeeDay,
+  ChainEconomicsSample,
   ChainGamma,
   ChainGammaSubnet,
   ChainStakeFlowSubnet,
@@ -15,6 +16,7 @@ import type {
   RuntimeTransition,
 } from "@/lib/metagraphed/types";
 import {
+  formatAmount,
   formatAmountFixed,
   formatCompact,
   formatGammaUsd,
@@ -455,4 +457,46 @@ export function gammaDepositsNote(data: GammaDeposits | null | undefined): strin
     "10^9 gamma units are one US dollar",
     "chain-direct",
   ].join(" · ");
+}
+
+/** A u64 or exact decimal in atomic units (10^9 to one whole), as whole units. */
+function wholeOf(text: string | null | undefined): number | null {
+  if (text == null || !/^[0-9]+(\.[0-9]+)?$/.test(text)) return null;
+  return Number(text) / 1e9;
+}
+
+/** The chain's economics at its newest sample, as two strips of facts. Empty
+ * before one. */
+export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefined): FactCells[] {
+  if (!sample) return [];
+  const v = sample.values;
+  const share = (text: string | null | undefined, scale: number) =>
+    text == null || !/^[0-9]+(\.[0-9]+)?$/.test(text) ? "—" : formatPct(Number(text) / scale, 2);
+  return [
+    [
+      { label: "Issued", value: formatAmount(wholeOf(v.total_issuance), "τ") },
+      { label: "Staked", value: formatAmount(wholeOf(v.total_stake), "τ") },
+      { label: "Block emission", value: formatAmount(wholeOf(v.block_emission), "τ") },
+      { label: "TAO weight", value: share(v.tao_weight, 2 ** 64) },
+    ],
+    [
+      { label: "Moving alpha", value: share(v.moving_alpha, 1) },
+      { label: "Root basket NAV", value: formatAmount(wholeOf(v.root_basket_nav), "τ") },
+      {
+        label: "Basket trading",
+        value:
+          sample.basket_trading_enabled === null
+            ? "—"
+            : sample.basket_trading_enabled
+              ? "Enabled"
+              : "Disabled",
+      },
+    ],
+  ];
+}
+
+/** What the economics sample says, in a line. */
+export function chainEconomicsNote(sample: ChainEconomicsSample | null | undefined): string {
+  if (!sample) return "No economics sample held yet · chain-direct";
+  return `Sampled at block ${formatNumber(sample.block_number)} · chain-direct`;
 }
