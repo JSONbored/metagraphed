@@ -1,0 +1,560 @@
+// The subnet reads from the state schema (src/db/subnet-state.ts) against a
+// real PostgreSQL engine (PGlite) holding the chain core and the state
+// schema's migrations, filled through the state-sync writer the producer
+// posts to: hyperparameters, identities and owners in the row shapes the app
+// tables served, and nothing before a family's first pass.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+import { StateSyncSchema } from "../schemas-src/state-sync.ts";
+import {
+  createPgSubnetStateStore,
+  HYPERPARAM_FIELDS,
+  hyperparamsRow,
+  withStateBurnHotkey,
+  withStateOwnerColdkey,
+  withStateTempos,
+} from "../src/db/subnet-state.ts";
+import { createPgStateSyncStore } from "../src/db/state-sync.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
+import { SUBNET_HYPERPARAMS_INSERT_COLUMNS } from "../src/subnet-hyperparams.ts";
+import { hyperparamsHash } from "../src/subnet-hyperparams-history.ts";
+import { formatSubnetHyperparams } from "../src/subnet-hyperparams.ts";
+import {
+  selectedSubnetStateStore,
+  type SubnetStateStore,
+} from "../src/subnet-state-store.ts";
+import type { NeuronSnapshotStore } from "../src/neuron-snapshot-store.ts";
+import type { SubnetEnrichmentStore } from "../src/subnet-enrichment-store.ts";
+import type { ValidatorEnrichmentStore } from "../src/validator-enrichment-store.ts";
+
+const T0 = Date.UTC(2026, 11, 1, 0, 0, 0);
+const hash = (block: number) => `0x${block.toString(16).padStart(64, "0")}`;
+const key = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+const ss58 = (n: number) =>
+  encodeAccountId32(Uint8Array.from(Buffer.from(key(n).slice(2), "hex")));
+/** A block's time: twelve seconds a block from T0. */
+const at = (block: number) => T0 + block * 12_000;
+const whole = { from: null, to: null };
+
+const migration = (name: string) =>
+  readFileSync(
+    new URL(`../migrations/postgres/${name}`, import.meta.url),
+    "utf8",
+  );
+
+let db: PGlite;
+let store: SubnetStateStore;
+const run =
+  (runner: PGlite | { query: PGlite["query"] }) =>
+  async <T>(text: string, values: unknown[] = []) =>
+    (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
+
+async function write(body: Record<string, unknown>) {
+  const block = body.block_number as number;
+  await db.query(
+    "INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, " +
+      "produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at) " +
+      "VALUES ('finney', $1, decode($2, 'hex'), 497, to_timestamp($3::double precision / 1000), " +
+      "0, 0, 0, 0, now()) ON CONFLICT DO NOTHING",
+    [block, hash(block).slice(2), at(block)],
+  );
+  await createPgStateSyncStore(
+    {
+      read: { query: run(db) },
+      transaction: (callback) =>
+        db.transaction((tx) =>
+          callback({ query: run(tx as unknown as PGlite) }),
+        ),
+    },
+    { query: run(db) },
+  ).write(
+    StateSyncSchema.parse({
+      block_hash: hash(block),
+      block_time: at(block),
+      chunk: { index: 0, count: 1 },
+      ...body,
+    }),
+  );
+}
+
+const hyperparams = (block: number, rows: unknown[]) =>
+  write({
+    family: "subnet-hyperparams",
+    block_number: block,
+    range: whole,
+    rows,
+  });
+const param = (netuid: number, name: string, value: string, kind = "u16") => ({
+  netuid,
+  name,
+  kind,
+  value,
+});
+
+function identity(netuid: number, name: string, contact: string | null = null) {
+  return {
+    netuid,
+    subnet_name: name,
+    github_repo: "https://github.com/example/subnet",
+    subnet_contact: contact,
+    subnet_url: null,
+    discord: null,
+    description: "a subnet",
+    logo_url: null,
+    additional: null,
+  };
+}
+
+function subnetRow(netuid: number, owner: number, symbol = "α") {
+  return {
+    netuid,
+    registered_at_block: 3,
+    owner_hotkey: key(owner),
+    owner_coldkey: key(owner + 1),
+    token_name: "alpha",
+    token_symbol: symbol,
+  };
+}
+
+beforeEach(async () => {
+  db = new PGlite();
+  for (const name of [
+    "0057_chain_core.sql",
+    "0060_subnet_emission_state.sql",
+    "0061_subnet_commitments.sql",
+    "0070_state_subnets_and_stake.sql",
+    "0073_state_chain_census.sql",
+  ])
+    await db.exec(migration(name));
+  await db.exec("SET search_path TO state, chain");
+  store = createPgSubnetStateStore({ query: run(db) }, { query: run(db) });
+});
+
+describe("before the producer's first pass", () => {
+  test("every read declines, so the caller keeps the app table's answer", async () => {
+    const page = { limit: 10, offset: 0, before: null };
+    assert.equal(await store.hyperparams(1), null);
+    assert.equal(await store.allHyperparams(), null);
+    assert.equal(await store.hyperparamsHistory(1, page), null);
+    assert.equal(await store.hyperparamChanges(1, "tempo"), null);
+    assert.equal(await store.identityHistory(1, page), null);
+    assert.equal(await store.identityChanges(10), null);
+    assert.equal(await store.owner(1), null);
+    assert.equal(await store.owners(), null);
+    assert.equal(await store.ownerObservations(1), null);
+    assert.equal(await store.burnHotkey(1), null);
+  });
+});
+
+describe("hyperparameters", () => {
+  test("every served field has one runtime source, in the app table's order", () => {
+    assert.deepEqual(
+      HYPERPARAM_FIELDS.map(([field]) => field),
+      SUBNET_HYPERPARAMS_INSERT_COLUMNS.slice(1, -2),
+    );
+  });
+
+  test("raw variants become the route's units", () => {
+    const row = hyperparamsRow(
+      new Map([
+        ["kappa", "32767"],
+        ["tempo", "360"],
+        ["registration_allowed", "1"],
+        ["liquid_alpha_enabled", "0"],
+        ["min_burn", "500000"],
+        ["burn_increase_mult", String(3n << 63n)],
+        ["alpha_sigmoid_steepness", "-4294967296000"],
+      ]),
+    );
+    assert.equal(row.kappa_ratio, 32767 / 65535);
+    assert.equal(row.tempo, 360);
+    assert.equal(row.registration_allowed, 1);
+    assert.equal(row.liquid_alpha_enabled, 0);
+    assert.equal(row.min_burn_tao, 0.0005);
+    assert.equal(row.burn_increase_mult, 1.5);
+    assert.equal(row.alpha_sigmoid_steepness, -1000);
+    assert.equal(row.max_burn_tao, null);
+  });
+
+  test("current values, every subnet's, and the change history read back what the passes wrote", async () => {
+    await hyperparams(100, [
+      param(1, "tempo", "360"),
+      param(1, "kappa", "32767"),
+      param(1, "max_validators", "64"),
+      param(1, "some_new_parameter", "1"),
+      param(2, "tempo", "99"),
+    ]);
+    // Only tempo moves.
+    await hyperparams(200, [
+      param(1, "tempo", "100"),
+      param(1, "kappa", "32767"),
+      param(1, "max_validators", "64"),
+      param(1, "some_new_parameter", "1"),
+      param(2, "tempo", "99"),
+    ]);
+    // A parameter the API does not serve moves: no entry.
+    await hyperparams(300, [
+      param(1, "tempo", "100"),
+      param(1, "kappa", "32767"),
+      param(1, "max_validators", "64"),
+      param(1, "some_new_parameter", "2"),
+      param(2, "tempo", "99"),
+    ]);
+    // The runtime stops answering kappa, and max_validators moves.
+    await hyperparams(400, [
+      param(1, "tempo", "100"),
+      param(1, "max_validators", "128"),
+      param(1, "some_new_parameter", "2"),
+      param(2, "tempo", "99"),
+    ]);
+
+    const current = await store.hyperparams(1);
+    assert.equal(current?.row?.tempo, 100);
+    assert.equal(current?.row?.kappa_ratio, null);
+    assert.equal(current?.row?.max_validators, 128);
+    assert.equal(current?.row?.block_number, 400);
+    assert.equal(current?.row?.captured_at, at(400));
+    assert.deepEqual(await store.hyperparams(9), { row: null });
+
+    const all = await store.allHyperparams();
+    assert.deepEqual(
+      all?.map((row) => [row.netuid, row.tempo, row.block_number]),
+      [
+        [1, 100, 400],
+        [2, 99, 400],
+      ],
+    );
+
+    const page = (limit: number, offset = 0, before: number | null = null) =>
+      store.hyperparamsHistory(1, { limit, offset, before });
+    const history = await page(10);
+    assert.deepEqual(
+      history?.map((entry) => [
+        entry.block_number,
+        entry.observed_at,
+        entry.tempo,
+        entry.kappa_ratio,
+        entry.max_validators,
+      ]),
+      [
+        [400, at(400), 100, null, 128],
+        [200, at(200), 100, 32767 / 65535, 64],
+        [100, at(100), 360, 32767 / 65535, 64],
+      ],
+    );
+    const [newest] = history!;
+    assert.equal(
+      newest.hyperparams_hash,
+      await hyperparamsHash(formatSubnetHyperparams(newest)),
+    );
+    assert.deepEqual(
+      (await page(1, 1))?.map((entry) => entry.block_number),
+      [200],
+    );
+    assert.deepEqual(
+      (await page(10, 0, 400))?.map((entry) => entry.block_number),
+      [200, 100],
+    );
+    assert.deepEqual(
+      await store.hyperparamsHistory(9, { limit: 10, offset: 0, before: null }),
+      [],
+    );
+
+    assert.deepEqual(await store.hyperparamChanges(1, "max_validators"), [
+      { observed_at: at(100), value: 64 },
+      { observed_at: at(400), value: 128 },
+    ]);
+    await assert.rejects(store.hyperparamChanges(1, "nope"), /Unknown/);
+
+    // The subnet leaves: its values close, and a closing block that holds
+    // nothing is no entry.
+    await hyperparams(500, [param(2, "tempo", "99")]);
+    assert.deepEqual(await store.hyperparams(1), { row: null });
+    assert.deepEqual(
+      (await page(10))?.map((entry) => entry.block_number),
+      [400, 200, 100],
+    );
+  });
+
+  test("a block the chain core does not hold has no time", async () => {
+    await hyperparams(100, [param(1, "tempo", "360")]);
+    await db.exec("DELETE FROM chain.blocks");
+    const [entry] = (await store.hyperparamsHistory(1, {
+      limit: 1,
+      offset: 0,
+      before: null,
+    }))!;
+    assert.equal(entry.observed_at, null);
+  });
+});
+
+describe("identities", () => {
+  test("a revision is a change to a served field, carrying the symbol its subnet held", async () => {
+    await write({
+      family: "subnets",
+      block_number: 50,
+      range: whole,
+      rows: [subnetRow(1, 10, "α"), subnetRow(2, 20, "β")],
+    });
+    const identities = (block: number, rows: unknown[]) =>
+      write({
+        family: "subnet-identities",
+        block_number: block,
+        range: whole,
+        rows,
+      });
+    await identities(100, [identity(1, "apex"), identity(2, "beta")]);
+    // Only the contact moves, which the routes do not serve.
+    await identities(200, [
+      identity(1, "apex", "ops@example.com"),
+      identity(2, "beta"),
+    ]);
+    await identities(300, [
+      identity(1, "apex two", "ops@example.com"),
+      identity(2, "beta"),
+    ]);
+
+    const page = await store.identityHistory(1, {
+      limit: 10,
+      offset: 0,
+      before: null,
+    });
+    assert.deepEqual(
+      page?.map((row) => [
+        row.block_number,
+        row.observed_at,
+        row.subnet_name,
+        row.symbol,
+      ]),
+      [
+        [300, at(300), "apex two", "α"],
+        [100, at(100), "apex", "α"],
+      ],
+    );
+    assert.match(String(page?.[0].identity_hash), /^[0-9a-f]{64}$/);
+    assert.notEqual(page?.[0].identity_hash, page?.[1].identity_hash);
+    assert.deepEqual(
+      (
+        await store.identityHistory(1, { limit: 10, offset: 0, before: 300 })
+      )?.map((row) => row.block_number),
+      [100],
+    );
+    assert.deepEqual(
+      (await store.identityChanges(2))?.map((row) => [
+        row.netuid,
+        row.block_number,
+      ]),
+      [
+        [1, 300],
+        [1, 100],
+      ],
+    );
+    assert.deepEqual(
+      (await store.identityChanges(10))?.map((row) => [
+        row.netuid,
+        row.block_number,
+      ]),
+      [
+        [1, 300],
+        [1, 100],
+        [2, 100],
+      ],
+    );
+  });
+});
+
+describe("owners", () => {
+  test("owners now, a subnet's owner ledger and its burn hotkey", async () => {
+    const subnets = (block: number, rows: unknown[]) =>
+      write({ family: "subnets", block_number: block, range: whole, rows });
+    await subnets(100, [subnetRow(1, 10), subnetRow(2, 20)]);
+    await subnets(200, [subnetRow(1, 30), subnetRow(2, 20)]);
+
+    assert.deepEqual(await store.owner(1), {
+      owner: { hotkey: ss58(30), coldkey: ss58(31) },
+    });
+    assert.deepEqual(await store.owner(9), { owner: null });
+    assert.deepEqual(await store.owners(), {
+      rows: [
+        { netuid: 1, owner_coldkey: ss58(31) },
+        { netuid: 2, owner_coldkey: ss58(21) },
+      ],
+      captured_at: new Date(at(200)).toISOString(),
+    });
+    assert.deepEqual(await store.ownerObservations(1), [
+      { owner_coldkey: ss58(11), captured_at: at(100) },
+      { owner_coldkey: ss58(31), captured_at: at(200) },
+      { owner_coldkey: ss58(31), captured_at: at(200) },
+    ]);
+
+    // The burn hotkey also needs the subnet's MinerBurned.
+    assert.equal(await store.burnHotkey(1), null);
+    await write({
+      family: "subnet-values",
+      block_number: 200,
+      range: whole,
+      subnets: [
+        {
+          netuid: 1,
+          epoch_block: 199,
+          values: { miner_burned: { bits: "2147483648" } },
+        },
+        {
+          netuid: 2,
+          epoch_block: 199,
+          values: { miner_burned: { bits: "0" } },
+        },
+      ],
+    });
+    assert.deepEqual(await store.burnHotkey(1), { hotkey: ss58(30) });
+    assert.deepEqual(await store.burnHotkey(2), { hotkey: null });
+    assert.deepEqual(await store.burnHotkey(9), { hotkey: null });
+
+    // A subnet that leaves the chain has no current owner, and its ledger
+    // ends with the last owner observed.
+    await subnets(300, [subnetRow(2, 20)]);
+    assert.deepEqual(await store.owner(1), { owner: null });
+    assert.deepEqual(await store.ownerObservations(1), [
+      { owner_coldkey: ss58(11), captured_at: at(100) },
+      { owner_coldkey: ss58(31), captured_at: at(200) },
+    ]);
+  });
+});
+
+describe("the stores the native bindings wrap", () => {
+  const unobserved = Object.fromEntries(
+    [
+      "hyperparams",
+      "allHyperparams",
+      "hyperparamsHistory",
+      "hyperparamChanges",
+      "identityHistory",
+      "identityChanges",
+      "owner",
+      "owners",
+      "ownerObservations",
+      "burnHotkey",
+    ].map((name) => [name, async () => null]),
+  ) as unknown as SubnetStateStore;
+
+  test("each answers from the state schema once observed, and from the app table before", async () => {
+    const enrichment = {
+      tempos: async () => [{ netuid: 7, tempo: 360 }],
+    } as unknown as ValidatorEnrichmentStore;
+    const snapshot = {
+      burnHotkey: async () => "app-hotkey",
+    } as unknown as NeuronSnapshotStore;
+    const subnet = {
+      ownerColdkey: async () => "app-coldkey",
+    } as unknown as SubnetEnrichmentStore;
+
+    assert.deepEqual(await withStateTempos(enrichment, unobserved).tempos(), [
+      { netuid: 7, tempo: 360 },
+    ]);
+    assert.equal(
+      await withStateBurnHotkey(snapshot, unobserved).burnHotkey(1),
+      "app-hotkey",
+    );
+    assert.equal(
+      await withStateOwnerColdkey(subnet, unobserved).ownerColdkey(1),
+      "app-coldkey",
+    );
+
+    await hyperparams(100, [param(1, "tempo", "360"), param(2, "kappa", "1")]);
+    await write({
+      family: "subnets",
+      block_number: 100,
+      range: whole,
+      rows: [subnetRow(1, 10)],
+    });
+    await write({
+      family: "subnet-values",
+      block_number: 100,
+      range: whole,
+      subnets: [{ netuid: 1, epoch_block: 99, values: {} }],
+    });
+    assert.deepEqual(await withStateTempos(enrichment, store).tempos(), [
+      { netuid: 1, tempo: 360 },
+      { netuid: 2, tempo: null },
+    ]);
+    assert.equal(
+      await withStateBurnHotkey(snapshot, store).burnHotkey(1),
+      null,
+    );
+    assert.equal(
+      await withStateOwnerColdkey(subnet, store).ownerColdkey(1),
+      ss58(11),
+    );
+    assert.equal(
+      await withStateOwnerColdkey(subnet, store).ownerColdkey(9),
+      null,
+    );
+  });
+
+  test("the seam selects a bound store and refuses a malformed one", () => {
+    assert.equal(selectedSubnetStateStore(undefined), null);
+    assert.equal(selectedSubnetStateStore({}), null);
+    assert.equal(
+      selectedSubnetStateStore({ SUBNET_STATE_STORE: store }),
+      store,
+    );
+    for (const value of [null, {}, { hyperparams: () => null }])
+      assert.throws(
+        () => selectedSubnetStateStore({ SUBNET_STATE_STORE: value }),
+        /Invalid native subnet state store/,
+      );
+  });
+});
+
+describe("edges the routes reach rarely", () => {
+  test("reads before the chain core holds a block carry no time, and every subnet's burn hotkey", async () => {
+    await hyperparams(100, [param(1, "tempo", "360")]);
+    await write({
+      family: "subnet-identities",
+      block_number: 100,
+      range: whole,
+      rows: [identity(1, "one")],
+    });
+    await write({
+      family: "subnets",
+      block_number: 100,
+      range: whole,
+      rows: [subnetRow(1, 10), subnetRow(2, 20), subnetRow(3, 40)],
+    });
+    await write({
+      family: "subnet-values",
+      block_number: 100,
+      range: whole,
+      subnets: [
+        { netuid: 1, epoch_block: 99, values: { miner_burned: { bits: "7" } } },
+        // Not an integer: no burn, rather than a failed read.
+        { netuid: 2, epoch_block: 99, values: { miner_burned: "1.5" } },
+        { netuid: 3, epoch_block: 99, values: { miner_burned: { bits: "0" } } },
+      ],
+    });
+    await db.exec("DELETE FROM chain.blocks");
+    assert.deepEqual(
+      (
+        await store.identityHistory(1, { limit: 5, offset: 0, before: null })
+      )?.map((row) => row.observed_at),
+      [null],
+    );
+    assert.deepEqual(
+      (await store.hyperparamChanges(1, "tempo"))?.map(
+        (row) => row.observed_at,
+      ),
+      [null],
+    );
+    assert.deepEqual(
+      (await store.ownerObservations(1))?.map((row) => row.captured_at),
+      // The newest pass's own observation keeps its time.
+      [null, at(100)],
+    );
+    assert.deepEqual(await store.burnHotkeys(), [
+      { netuid: 1, hotkey: ss58(10) },
+    ]);
+  });
+});

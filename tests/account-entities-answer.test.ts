@@ -33,6 +33,7 @@ import {
   readStoredSubnetOwners,
 } from "../src/account-entities-answer.ts";
 import type { SubnetOwnerSnapshot } from "../src/entity-labels.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 // Chutes' REAL owner coldkey, and it resolves: the address #9313 quoted
 // (5FRYKhbmT3ij…, same eight-char prefix) fails SS58 checksum validation,
@@ -285,6 +286,44 @@ describe("current ownership is read from storage where the store holds it", () =
   test("no store, or an empty one, leaves the economics artifact to answer", async () => {
     assert.equal(await readStoredSubnetOwners({}), undefined);
     assert.equal(await readStoredSubnetOwners(store([])), undefined);
+  });
+
+  test("the state schema's owners answer first once observed (ADR 0029 phase 2)", async () => {
+    const snapshot = {
+      rows: [{ netuid: 64, owner_coldkey: OWNER }],
+      captured_at: new Date(1_796_126_000_000).toISOString(),
+    };
+    const app = store(new Error("the app table is not read"));
+    assert.deepEqual(
+      await readStoredSubnetOwners({
+        ...app,
+        SUBNET_STATE_STORE: subnetStateStub({ owners: async () => snapshot }),
+      }),
+      snapshot,
+    );
+    // Before its first pass the app table answers; a failing one declines.
+    assert.deepEqual(
+      await readStoredSubnetOwners({
+        ...store([
+          { netuid: 7, owner_coldkey: OWNER, captured_at: 1796125700000 },
+        ]),
+        SUBNET_STATE_STORE: subnetStateStub(),
+      }),
+      {
+        rows: [{ netuid: 7, owner_coldkey: OWNER }],
+        captured_at: new Date(1_796_125_700_000).toISOString(),
+      },
+    );
+    assert.equal(
+      await readStoredSubnetOwners({
+        SUBNET_STATE_STORE: subnetStateStub({
+          owners: async () => {
+            throw new Error("state unavailable");
+          },
+        }),
+      }),
+      null,
+    );
   });
 
   test("a bound store that cannot answer, or answers an unstamped row, declines", async () => {

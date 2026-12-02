@@ -12,6 +12,7 @@
 // independently and is null-safe on the first, so the published row carries the
 // identity the event actually recorded and nothing invents a hotkey.
 import { readStore } from "./read-store.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import { SUBNET_HYPERPARAMS_TEMPO_TABLES } from "./read-store-tables.ts";
 import { buildSubnetWeightSetters } from "./subnet-weight-setters.ts";
 import {
@@ -108,8 +109,12 @@ async function loadSubnetTempo(
   // `overdue: null` on every subnet's weight-setters card, which is exactly the
   // #9389 regression #9396 fixed.
   const db = readStore(env, SUBNET_HYPERPARAMS_TEMPO_TABLES);
-  if (!db?.first) return null;
   try {
+    // The state schema's tempo once the producer has observed the
+    // hyperparameters (ADR 0029 phase 2); the app table's until then.
+    const held = await selectedSubnetStateStore(env)?.hyperparams(netuid);
+    if (held) return held.row?.tempo ?? null;
+    if (!db?.first) return null;
     const res = await db.first(
       "SELECT tempo FROM subnet_hyperparams WHERE netuid = ?",
       [netuid],

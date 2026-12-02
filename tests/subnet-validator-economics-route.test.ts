@@ -11,6 +11,7 @@ import { parseJsonBody } from "./row-type.ts";
 import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 // The store is Postgres now (#10179), reached through `new Client(...)` inside
 // src/read-store.ts. These composers take `(env, netuid, deps)` and resolve
@@ -1172,5 +1173,165 @@ describe("handleSubnetValidatorEconomicsHistory", () => {
       successEnvelopeSchema(SubnetValidatorEconomicsHistoryArtifactSchema),
     );
     assert.equal(body.data.window, "7d");
+  });
+});
+
+// ADR 0029 phase 2: the three hyperparameter reads answer from the state
+// schema once the producer has observed the family, and never touch the app
+// tables then; before it, the app tables answer as above.
+describe("validator economics read the state schema's hyperparameters", () => {
+  const withState = (env: unknown, store: unknown) =>
+    ({ ...(env as object), SUBNET_STATE_STORE: store }) as never;
+
+  test("the per-subnet cap and childkey take", async () => {
+    const { env, sql } = envWith({
+      neurons: [permitted(0)],
+      hyper: { max_validators: 99, min_childkey_take_ratio: 0.5 },
+    });
+    const { data } = await buildSubnetValidatorEconomicsPayload(
+      withState(
+        env,
+        subnetStateStub({
+          hyperparams: async () => ({
+            row: { max_validators: 8, min_childkey_take_ratio: 0.25 },
+          }),
+        }),
+      ),
+      7,
+      deps(),
+    );
+    assert.equal(data.max_validators, 8);
+    assert.equal(data.min_childkey_take_ratio, 0.25);
+    assert.ok(!sql.some((q) => /subnet_hyperparams/.test(q)));
+    // A subnet holding no values: the economics row's cap, no ratio.
+    const absent = await buildSubnetValidatorEconomicsPayload(
+      withState(
+        envWith({ neurons: [permitted(0)] }).env,
+        subnetStateStub({ hyperparams: async () => ({ row: null }) }),
+      ),
+      7,
+      deps(),
+    );
+    assert.equal(absent.data.max_validators, 64);
+    assert.equal(absent.data.min_childkey_take_ratio, null);
+    // Unobserved: the app table answers.
+    const before = await buildSubnetValidatorEconomicsPayload(
+      withState(
+        envWith({
+          neurons: [permitted(0)],
+          hyper: { max_validators: 9, min_childkey_take_ratio: 0 },
+        }).env,
+        subnetStateStub(),
+      ),
+      7,
+      deps(),
+    );
+    assert.equal(before.data.max_validators, 9);
+  });
+
+  test("the cap history, leaving out a change with no time", async () => {
+    pg.control.queries.length = 0;
+    pg.control.answers = [];
+    pg.control.failNext = null;
+    const sql: string[] = [];
+    pg.control.onQuery = (query) => {
+      sql.push(query.text);
+      pg.control.rows = /neuron_daily/.test(query.text)
+        ? [
+            {
+              snapshot_date: "2026-08-01",
+              stake_tao: 5000,
+              validator_permit: 1,
+              dividends: 0.5,
+              active: 1,
+            },
+          ]
+        : [];
+    };
+    const asked: unknown[] = [];
+    const { data } = await buildSubnetValidatorEconomicsHistoryPayload(
+      withState(
+        { ...pgMockEnv() },
+        subnetStateStub({
+          hyperparamChanges: async (netuid, field) => {
+            asked.push([netuid, field]);
+            return [
+              { observed_at: null, value: 2 },
+              { observed_at: Date.parse("2026-07-01T00:00:00Z"), value: 8 },
+            ];
+          },
+        }),
+      ),
+      7,
+      "30d",
+      {
+        loadEconomicsRow: (async () => ({
+          row: { max_validators: 64 },
+          generatedAt: null,
+        })) as never,
+      },
+    );
+    assert.deepEqual(asked, [[7, "max_validators"]]);
+    assert.ok(!sql.some((q) => /subnet_hyperparams_history/.test(q)));
+    const [point] = data.points as Row[];
+    assert.equal(point.max_validators, 8);
+    assert.equal(point.max_validators_source, "observed");
+  });
+
+  test("the ranking's childkey takes in one read", async () => {
+    pg.control.queries.length = 0;
+    pg.control.answers = [];
+    pg.control.failNext = null;
+    const sql: string[] = [];
+    pg.control.onQuery = (query) => {
+      sql.push(query.text);
+      pg.control.rows = /subnet_burn_history|subnet_hyperparams/.test(
+        query.text,
+      )
+        ? []
+        : [
+            {
+              netuid: 5,
+              uid: 0,
+              stake_tao: 5000,
+              validator_permit: 1,
+              dividends: 0.5,
+              active: 1,
+              take: 0.18,
+            },
+          ];
+    };
+    const { data } = await buildValidatorEconomicsRankingPayload(
+      withState(
+        { ...pgMockEnv() },
+        subnetStateStub({
+          allHyperparams: async () => [
+            { netuid: 5, min_childkey_take_ratio: 0.3 },
+          ],
+        }),
+      ),
+      {},
+      {
+        loadParams: (async () => ({
+          stake_threshold_tao: 1000,
+          tao_weight: 0.18,
+        })) as never,
+        loadEconomics: (async () => ({
+          rows: [
+            {
+              netuid: 5,
+              tao_in_pool_tao: 1000,
+              alpha_in_pool: 100_000,
+              max_validators: 64,
+              tao_in_emission_tao: 0.01,
+            },
+          ],
+          generatedAt: null,
+        })) as never,
+      },
+    );
+    assert.ok(!sql.some((q) => /subnet_hyperparams/.test(q)));
+    const five = (data.rows as Row[]).find((r) => r.netuid === 5) as Row;
+    assert.equal(five.min_childkey_take_ratio, 0.3);
   });
 });
