@@ -26,25 +26,18 @@ export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map(
 // here are removed when the route holds 200 across a full day of publishes,
 // and the whole file dies at cutover.
 export const CONVERGING_LIVE_ROUTES: ReadonlyMap<string, string> = new Map([
-  ["/api/v1/extrinsics", "history_unavailable"],
-  // The block feed's newest page is the chain core's once reads route past an
-  // unanswerable retained copy (resolveReadBlocksSeam): 503 until the fleet
-  // runs that change, 200 after. A day of 200s removes the row.
-  ["/api/v1/blocks", "history_unavailable"],
-  // The account feeds answer from the chain core's window once the fleet runs
-  // it: a short page reaching below the floor is answered and labelled
-  // degraded, and a windowed aggregate inside the window is answered whole
-  // (src/chain-core-account-feed.ts). 503 until then, and an aggregate
-  // reaching past the window still declines, so each passes on either until
-  // it holds 200 for a day.
+  // The block and extrinsic feeds, and the account events, extrinsics,
+  // transfers, registrations, serving, stake-flow and stake-moves routes,
+  // left this list on 2026-12-02: each answered 200 with rows and a non-null
+  // generated_at for a real account. The account feeds answer from the chain
+  // core's window: a short page reaching below the floor is answered and
+  // labelled degraded, and a windowed aggregate inside the window is answered
+  // whole (src/chain-core-account-feed.ts), while an aggregate reaching past
+  // the window still declines. The three below did not yet show that live --
+  // counterparties and history answered rows with no freshness stamp, and
+  // prometheus answered no rows for any account probed -- so each passes on
+  // either until it holds 200 for a day.
   ["/api/v1/accounts/{ss58}/counterparties", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/events", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/extrinsics", "history_unavailable"],
   ["/api/v1/accounts/{ss58}/history", "history_unavailable"],
   ["/api/v1/accounts/{ss58}/prometheus", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/registrations", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/serving", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/stake-flow", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/stake-moves", "history_unavailable"],
-  ["/api/v1/accounts/{ss58}/transfers", "history_unavailable"],
 ]);
