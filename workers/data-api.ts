@@ -31,7 +31,10 @@ import { sha256Hex } from "../src/sha256-hex.ts";
 import { DEFAULT_ACCOUNT_KIND, asAccountKind } from "../src/account-kind.ts";
 import { selectedDailyQuotaStore } from "../src/daily-quota-store.ts";
 import { appKv } from "../src/app-kv.ts";
-import { selectedAccountStateStore } from "../src/account-state-store.ts";
+import {
+  selectedAccountStateStore,
+  type AccountStateStore,
+} from "../src/account-state-store.ts";
 import { withArchiveObjects } from "../src/archive-object-store.ts";
 import { createD1Sql, selectedD1Store } from "../src/d1-store.ts";
 import { selectedNeuronSnapshotStore } from "../src/neuron-snapshot-store.ts";
@@ -591,7 +594,7 @@ import {
   quotaResetAt,
   utcDayKey,
 } from "../src/daily-quota.ts";
-import { TIER_DAILY_UNITS } from "../src/api-tiers.ts";
+import { API_TIERS, TIER_DAILY_UNITS, isApiTier } from "../src/api-tiers.ts";
 import { csvRequested, csvResponse } from "./csv.ts";
 import {
   BLOCK_REASON_CODES,
@@ -4931,21 +4934,60 @@ const WALLET_AUTH_RATE_LIMIT = { limit: 10, windowSeconds: 60 };
 // gets to mint at all.
 const ACCOUNT_KEYS_MINT_RATE_LIMIT = { limit: 10, windowSeconds: 60 };
 
+async function accountStateFailure(err: unknown, env: DataApiEnv) {
+  console.error("data-api wallet-auth/keys write failed:", err);
+  await captureDataApiError(err, "wallet-auth-keys", env);
+  return writeJson({ error: "write failed" }, 502);
+}
+
+/** The legacy user-state runner's SQL (the retired Worker databases). The
+ * native account store holds no SQL runner: withAccountState hands it its
+ * typed capabilities instead. */
 async function withAccountsSql<T>(
   env: DataApiEnv,
   ctx: AppExecutionContext,
   fn: (sql: PgSql) => Promise<T>,
 ): Promise<T | Response> {
   try {
-    const sql =
-      selectedAccountStateStore(env)?.sql ??
-      userStateRunner(env, ctx, ACCOUNT_STATE_TABLES);
+    const sql = userStateRunner(env, ctx, ACCOUNT_STATE_TABLES);
     if (!sql) return writeJson({ error: "no user-state store bound" }, 503);
     return await fn(sql);
   } catch (err) {
-    console.error("data-api wallet-auth/keys write failed:", err);
-    await captureDataApiError(err, "wallet-auth-keys", env);
-    return writeJson({ error: "write failed" }, 502);
+    return accountStateFailure(err, env);
+  }
+}
+
+/** One account-state operation on whichever store is selected: the native
+ * account store's typed capabilities (migrations/postgres/0081), which read
+ * and write only the typed tables, or the legacy runner's SQL. A failure of
+ * either is the same 502. */
+async function withAccountState<T>(
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+  fn: (target: { store: AccountStateStore } | { sql: PgSql }) => Promise<T>,
+): Promise<T | Response> {
+  let store: AccountStateStore | null;
+  try {
+    store = selectedAccountStateStore(env);
+  } catch (err) {
+    return accountStateFailure(err, env);
+  }
+  return store
+    ? withAccountStore(env, store, (selected) => fn({ store: selected }))
+    : withAccountsSql(env, ctx, (sql) => fn({ sql }));
+}
+
+/** One operation on the native account store, failing as withAccountsSql's
+ * statements fail. */
+async function withAccountStore<T>(
+  env: DataApiEnv,
+  store: AccountStateStore,
+  fn: (store: AccountStateStore) => Promise<T>,
+): Promise<T | Response> {
+  try {
+    return await fn(store);
+  } catch (err) {
+    return accountStateFailure(err, env);
   }
 }
 
@@ -5094,17 +5136,22 @@ async function handleWalletVerify(
       result.code === "challenge_store_unavailable" ? 503 : 401,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const now = Date.now();
-    const [account] = await sql<{
-      id: RpcAccounts["id"];
-      ss58: RpcAccounts["ss58"];
-      tier: RpcAccounts["tier"];
-    }>`
+    const account =
+      "store" in target
+        ? await target.store.users.signInWallet(ss58, now)
+        : (
+            await target.sql<{
+              id: RpcAccounts["id"];
+              ss58: RpcAccounts["ss58"];
+              tier: RpcAccounts["tier"];
+            }>`
       INSERT INTO rpc_accounts (ss58, created_at, last_login_at)
       VALUES (${ss58}, ${now}, ${now})
       ON CONFLICT (ss58) DO UPDATE SET last_login_at = ${now}
-      RETURNING id, ss58, tier`;
+      RETURNING id, ss58, tier`
+          )[0];
     const sessionToken = await createSessionToken(sessionSecret, {
       accountId: Number(account.id),
       ss58: String(account.ss58),
@@ -5250,8 +5297,10 @@ async function handleGithubAccountUpsert(
   if (error) return error;
   const githubUserId = body?.github_user_id;
   const githubLogin = body?.github_login;
+  // A GitHub user id is a positive whole number a user row can hold.
   if (
-    !Number.isInteger(githubUserId) ||
+    !Number.isSafeInteger(githubUserId) ||
+    githubUserId <= 0 ||
     typeof githubLogin !== "string" ||
     !githubLogin
   ) {
@@ -5263,18 +5312,23 @@ async function handleGithubAccountUpsert(
       400,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const now = Date.now();
-    const [account] = await sql<{
-      id: GithubAccounts["id"];
-      github_login: GithubAccounts["github_login"];
-      tier: GithubAccounts["tier"];
-    }>`
+    const account =
+      "store" in target
+        ? await target.store.users.signInGithub(githubUserId, githubLogin, now)
+        : (
+            await target.sql<{
+              id: GithubAccounts["id"];
+              github_login: GithubAccounts["github_login"];
+              tier: GithubAccounts["tier"];
+            }>`
       INSERT INTO github_accounts (github_user_id, github_login, created_at, last_login_at)
       VALUES (${githubUserId}, ${githubLogin}, ${now}, ${now})
       ON CONFLICT (github_user_id) DO UPDATE
         SET github_login = ${githubLogin}, last_login_at = ${now}
-      RETURNING id, github_login, tier`;
+      RETURNING id, github_login, tier`
+          )[0];
     return writeJson({
       id: account.id,
       github_login: account.github_login,
@@ -5327,18 +5381,23 @@ async function handleGithubAccountTier(
   // Number.isInteger and would reach the query as a real-looking id. Ids are
   // identity-generated and start at 1, so 0 and negatives are never accounts.
   const accountId = Number(body?.account_id);
-  if (!Number.isInteger(accountId) || accountId <= 0) {
+  if (!Number.isSafeInteger(accountId) || accountId <= 0) {
     return writeJson({ found: false });
   }
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [account] = await sql<{ tier: GithubAccounts["tier"] }>`
-      SELECT tier FROM github_accounts WHERE id = ${accountId} LIMIT 1`;
+  return withAccountState(env, ctx, async (target) => {
+    const tier =
+      "store" in target
+        ? await target.store.users.tier("github", accountId)
+        : (
+            await target.sql<{ tier: GithubAccounts["tier"] }>`
+      SELECT tier FROM github_accounts WHERE id = ${accountId} LIMIT 1`
+          )[0]?.tier;
     // A deleted or unknown account is `found: false`, NOT a default tier. The
     // caller must not be able to mistake "we could not find you" for "you are
     // on free" -- those differ the moment `free` stops being the bottom rung.
-    return account
-      ? writeJson({ found: true, tier: account.tier })
-      : writeJson({ found: false });
+    return tier == null
+      ? writeJson({ found: false })
+      : writeJson({ found: true, tier });
   });
 }
 
@@ -5397,17 +5456,22 @@ async function handleRpcAccountUpsert(
       400,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const now = Date.now();
-    const [account] = await sql<{
-      id: RpcAccounts["id"];
-      ss58: RpcAccounts["ss58"];
-      tier: RpcAccounts["tier"];
-    }>`
+    const account =
+      "store" in target
+        ? await target.store.users.signInWallet(ss58, now)
+        : (
+            await target.sql<{
+              id: RpcAccounts["id"];
+              ss58: RpcAccounts["ss58"];
+              tier: RpcAccounts["tier"];
+            }>`
       INSERT INTO rpc_accounts (ss58, created_at, last_login_at)
       VALUES (${ss58}, ${now}, ${now})
       ON CONFLICT (ss58) DO UPDATE SET last_login_at = ${now}
-      RETURNING id, ss58, tier`;
+      RETURNING id, ss58, tier`
+          )[0];
     return writeJson({
       id: account.id,
       ss58: account.ss58,
@@ -5435,15 +5499,20 @@ async function handleRpcAccountTier(
   const { body, error } = await readAccountRouteBody(request);
   if (error) return error;
   const accountId = Number(body?.account_id);
-  if (!Number.isInteger(accountId) || accountId <= 0) {
+  if (!Number.isSafeInteger(accountId) || accountId <= 0) {
     return writeJson({ found: false });
   }
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [account] = await sql<{ tier: RpcAccounts["tier"] }>`
-      SELECT tier FROM rpc_accounts WHERE id = ${accountId} LIMIT 1`;
-    return account
-      ? writeJson({ found: true, tier: account.tier })
-      : writeJson({ found: false });
+  return withAccountState(env, ctx, async (target) => {
+    const tier =
+      "store" in target
+        ? await target.store.users.tier("rpc", accountId)
+        : (
+            await target.sql<{ tier: RpcAccounts["tier"] }>`
+      SELECT tier FROM rpc_accounts WHERE id = ${accountId} LIMIT 1`
+          )[0]?.tier;
+    return tier == null
+      ? writeJson({ found: false })
+      : writeJson({ found: true, tier });
   });
 }
 
@@ -5967,18 +6036,17 @@ async function handleApiKeyUsageIncrement(
     );
   }
   try {
-    await withAccountsSql(env, ctx, async (sql) => {
+    await withAccountState(env, ctx, async (target) => {
       const day = new Date().toISOString().slice(0, 10);
-      const native = selectedAccountStateStore(env);
-      if (native)
-        return native.usage.increment({
+      if ("store" in target)
+        return target.store.usage.increment({
           accountKind,
           accountId,
           day,
           route,
           rejected,
         });
-      await sql<never>`
+      await target.sql<never>`
         INSERT INTO api_key_usage_daily
           (account_kind, account_id, day, route, request_count, rejected_count)
         VALUES (
@@ -6071,6 +6139,18 @@ async function handleApiQuotaSpend(
   const native =
     selectedDailyQuotaStore(env) ?? selectedAccountStateStore(env)?.quota;
   if (native) {
+    // Every cost and ceiling is a whole number of units
+    // (src/route-cost-weights.ts, src/api-tiers.ts), and the native counter
+    // holds whole units.
+    if (
+      !Number.isSafeInteger(accountId) ||
+      !Number.isSafeInteger(cost) ||
+      !Number.isSafeInteger(limit)
+    )
+      return writeJson(
+        { error: "provide account_id, cost and limit as whole numbers" },
+        400,
+      );
     try {
       return writeJson(
         await native.spend({ accountId, accountKind, cost, limit, nowMs: now }),
@@ -6157,8 +6237,9 @@ async function handleUsageRollupIncrement(
   const buckets = Array.isArray(body.buckets) ? body.buckets : [];
   if (buckets.length === 0) return writeJson({ ok: true, applied: 0 });
   try {
-    await withAccountsSql(env, ctx, async (sql) => {
-      const native = selectedAccountStateStore(env);
+    await withAccountState(env, ctx, async (target) => {
+      const native = "store" in target ? target.store : null;
+      const sql = "sql" in target ? target.sql : null;
       const d1 = native ? null : selectedD1Store(env, ["api_usage_rollup"]);
       const nativeBuckets: UsageRollupBucket[] = [];
       for (const bucket of buckets as Row[]) {
@@ -6183,7 +6264,7 @@ async function handleUsageRollupIncrement(
         ) {
           continue;
         }
-        if (d1 || native) {
+        if (!sql || d1) {
           nativeBuckets.push({
             day,
             family,
@@ -6243,17 +6324,17 @@ async function handleUsageRollupRead(
     .slice(0, 10);
   const groupBy =
     url.searchParams.get("group_by") === "shape" ? "shape" : "family";
-  const result = await withAccountsSql(env, ctx, async (sql) => {
-    const native = selectedAccountStateStore(env);
-    const rows = native
-      ? await native.usage.rollupRows(since, groupBy)
-      : groupBy === "shape"
-        ? await sql<{
-            route_family?: undefined;
-            cost_shape: ApiUsageRollup["cost_shape"];
-            request_count: ApiUsageRollup["request_count"] | null;
-            keyed_count: ApiUsageRollup["keyed_count"] | null;
-          }>`
+  const result = await withAccountState(env, ctx, async (target) => {
+    const rows =
+      "store" in target
+        ? await target.store.usage.rollupRows(since, groupBy)
+        : groupBy === "shape"
+          ? await target.sql<{
+              route_family?: undefined;
+              cost_shape: ApiUsageRollup["cost_shape"];
+              request_count: ApiUsageRollup["request_count"] | null;
+              keyed_count: ApiUsageRollup["keyed_count"] | null;
+            }>`
             SELECT cost_shape,
                    SUM(request_count) AS request_count,
                    SUM(keyed_count) AS keyed_count
@@ -6261,12 +6342,12 @@ async function handleUsageRollupRead(
             WHERE day >= ${since}
             GROUP BY cost_shape
             ORDER BY SUM(request_count) DESC`
-        : await sql<{
-            route_family: ApiUsageRollup["route_family"];
-            cost_shape: ApiUsageRollup["cost_shape"];
-            request_count: ApiUsageRollup["request_count"] | null;
-            keyed_count: ApiUsageRollup["keyed_count"] | null;
-          }>`
+          : await target.sql<{
+              route_family: ApiUsageRollup["route_family"];
+              cost_shape: ApiUsageRollup["cost_shape"];
+              request_count: ApiUsageRollup["request_count"] | null;
+              keyed_count: ApiUsageRollup["keyed_count"] | null;
+            }>`
             SELECT route_family, cost_shape,
                    SUM(request_count) AS request_count,
                    SUM(keyed_count) AS keyed_count
@@ -6304,7 +6385,7 @@ async function handleUsageRollupRead(
       })),
     });
   });
-  // withAccountsSql returns T | Response, and this callback's T is already a
+  // withAccountState returns T | Response, and this callback's T is already a
   // Response (writeJson), so the union collapses -- no unwrapping branch to
   // write, and none to leave untested.
   return result;
@@ -6348,22 +6429,21 @@ async function handleAccountTierPromote(
     return writeJson({ error: "provide ss58 and tier" }, 400);
   }
   // On the native store a key carries its account's tier, read live at every
-  // verification, so moving the account moves every key with it at once.
-  if (selectedAccountStateStore(env))
-    return withAccountsSql(env, ctx, async (sql) => {
-      const [account] = await sql<{ id: RpcAccounts["id"] }>`
-        UPDATE rpc_accounts SET tier = ${tier} WHERE ss58 = ${ss58} RETURNING id`;
-      if (!account) return writeJson({ error: "no such account" }, 404);
-      const [live] = await sql<{ n: number }>`
-        SELECT count(*)::int AS n FROM account_api_keys
-        WHERE account_id = ${account.id} AND revoked_at IS NULL`;
-      return writeJson({
-        ss58,
-        tier,
-        keys_updated: Number(live?.n ?? 0),
-        keys_failed: 0,
-      });
+  // verification, so moving the account moves every key with it at once. A
+  // user holds only a tier the limiter prices (src/api-tiers.ts).
+  const native = selectedAccountStateStore(env);
+  if (native) {
+    if (!isApiTier(tier))
+      return writeJson(
+        { error: "provide ss58 and a known tier", tiers: API_TIERS },
+        400,
+      );
+    return withAccountStore(env, native, async ({ users }) => {
+      const live = await users.promote(ss58, tier);
+      if (live === null) return writeJson({ error: "no such account" }, 404);
+      return writeJson({ ss58, tier, keys_updated: live, keys_failed: 0 });
     });
+  }
   return withAccountKeysSql(env, ctx, async (sql) => {
     const [account] = await sql<{ id: RpcAccounts["id"] }>`
       UPDATE rpc_accounts SET tier = ${tier} WHERE ss58 = ${ss58} RETURNING id`;
@@ -6404,13 +6484,19 @@ const API_KEY_BLOCK_TOKEN_HEADER = "x-api-key-block-token";
  * Best-effort: a KV hiccup must not fail the block itself. Native readers use
  * the durable ledger whenever the cached snapshot is absent or malformed.
  */
-async function refreshBlocklistSnapshot(env: DataApiEnv, sql: PgSql) {
-  const rows = await sql<{
-    account_kind: string;
-    account_id: ApiKeyBlocks["account_id"];
-    reason_code: ApiKeyBlocks["reason_code"];
-    blocked_at: ApiKeyBlocks["blocked_at"];
-  }>`
+async function refreshBlocklistSnapshot(
+  env: DataApiEnv,
+  target: { store: AccountStateStore } | { sql: PgSql },
+) {
+  const rows =
+    "store" in target
+      ? await target.store.blocks.active()
+      : await target.sql<{
+          account_kind: string;
+          account_id: ApiKeyBlocks["account_id"];
+          reason_code: ApiKeyBlocks["reason_code"];
+          blocked_at: ApiKeyBlocks["blocked_at"];
+        }>`
     SELECT account_kind, account_id, reason_code, blocked_at
     FROM api_key_blocks
     WHERE unblocked_at IS NULL
@@ -6508,12 +6594,28 @@ async function handleApiKeyBlock(
   const note = typeof body?.note === "string" ? body.note.slice(0, 2000) : null;
   const blockedBy =
     typeof body?.blocked_by === "string" ? body.blocked_by.slice(0, 200) : null;
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     // ON CONFLICT DO NOTHING against the one-active-block-per-account partial
     // unique index: blocking an already-blocked account is a no-op rather than
     // an error, so an ops action that gets retried or double-clicked stays
     // idempotent instead of 500ing.
-    const [row] = await sql<{ id: ApiKeyBlocks["id"] }>`
+    let blocked: boolean;
+    if ("store" in target) {
+      // A block references its user: an id no user holds has nothing to
+      // block, and saying so beats recording a block that guards nothing.
+      const outcome = await target.store.blocks.block({
+        accountKind,
+        accountId,
+        reasonCode,
+        note,
+        blockedBy,
+        nowMs: Date.now(),
+      });
+      if (outcome === "no_user")
+        return writeJson({ error: "no such account" }, 404);
+      blocked = outcome === "blocked";
+    } else {
+      const [row] = await target.sql<{ id: ApiKeyBlocks["id"] }>`
       INSERT INTO api_key_blocks
         (account_kind, account_id, reason_code, note, blocked_at, blocked_by)
       VALUES (
@@ -6522,12 +6624,14 @@ async function handleApiKeyBlock(
       )
       ON CONFLICT DO NOTHING
       RETURNING id`;
-    const active = await refreshBlocklistSnapshot(env, sql);
+      blocked = Boolean(row);
+    }
+    const active = await refreshBlocklistSnapshot(env, target);
     return writeJson({
       account_kind: accountKind,
       account_id: accountId,
       reason_code: reasonCode,
-      already_blocked: !row,
+      already_blocked: !blocked,
       active_blocks: active,
     });
   });
@@ -6568,18 +6672,28 @@ async function handleApiKeyUnblock(
       400,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [row] = await sql<{ id: ApiKeyBlocks["id"] }>`
+  return withAccountState(env, ctx, async (target) => {
+    const unblocked =
+      "store" in target
+        ? await target.store.blocks.unblock({
+            accountKind,
+            accountId,
+            note: note.slice(0, 2000),
+            nowMs: Date.now(),
+          })
+        : (
+            await target.sql<{ id: ApiKeyBlocks["id"] }>`
       UPDATE api_key_blocks
       SET unblocked_at = ${Date.now()}, unblocked_note = ${note.slice(0, 2000)}
       WHERE account_kind = ${accountKind}
         AND account_id = ${accountId}
         AND unblocked_at IS NULL
-      RETURNING id`;
-    const active = await refreshBlocklistSnapshot(env, sql);
+      RETURNING id`
+          ).length > 0;
+    const active = await refreshBlocklistSnapshot(env, target);
     return writeJson({
       account_id: accountId,
-      unblocked: Boolean(row),
+      unblocked,
       active_blocks: active,
     });
   });
@@ -6606,32 +6720,29 @@ async function handleApiKeyAnomalies(
   const since = new Date(Date.now() - days * 86_400_000)
     .toISOString()
     .slice(0, 10);
-  return withAccountsSql(env, ctx, async (sql) => {
-    const native = selectedAccountStateStore(env);
-    const usage = native
-      ? await native.usage.anomalyRows(since)
-      : await sql<{
-          account_id: ApiKeyUsageDaily["account_id"];
-          account_kind: ApiKeyUsageDaily["account_kind"];
-          day: ApiKeyUsageDaily["day"];
-          route: ApiKeyUsageDaily["route"];
-          request_count: ApiKeyUsageDaily["request_count"];
-        }>`
+  return withAccountState(env, ctx, async (target) => {
+    const usage =
+      "store" in target
+        ? await target.store.usage.anomalyRows(since)
+        : await target.sql<{
+            account_id: ApiKeyUsageDaily["account_id"];
+            account_kind: ApiKeyUsageDaily["account_kind"];
+            day: ApiKeyUsageDaily["day"];
+            route: ApiKeyUsageDaily["route"];
+            request_count: ApiKeyUsageDaily["request_count"];
+          }>`
       SELECT account_id, account_kind, day, route, request_count
       FROM api_key_usage_daily
       WHERE day >= ${since}
       ORDER BY account_kind, account_id, day`;
-    const blocked = native
-      ? await sql<{
-          account_id: ApiKeyBlocks["account_id"];
-          account_kind: ApiKeyBlocks["account_kind"];
-          reason_code: ApiKeyBlocks["reason_code"];
-        }>`SELECT account_id,account_kind,reason_code FROM api_key_blocks WHERE unblocked_at IS NULL ORDER BY id`
-      : await sql<{
-          account_id: ApiKeyBlocks["account_id"];
-          account_kind: ApiKeyBlocks["account_kind"];
-          reason_code: ApiKeyBlocks["reason_code"];
-        }>`
+    const blocked =
+      "store" in target
+        ? await target.store.blocks.active()
+        : await target.sql<{
+            account_id: ApiKeyBlocks["account_id"];
+            account_kind: ApiKeyBlocks["account_kind"];
+            reason_code: ApiKeyBlocks["reason_code"];
+          }>`
       SELECT account_id, account_kind, reason_code FROM api_key_blocks
       WHERE unblocked_at IS NULL`;
     // #11573's collision class: github id N and rpc id N are different
@@ -6713,15 +6824,20 @@ async function handleAccountKeyStatus(
     env,
   );
   if (sessionError) return sessionError;
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [row] = await sql<{
-      reason_code: ApiKeyBlocks["reason_code"];
-      blocked_at: ApiKeyBlocks["blocked_at"];
-    }>`
+  return withAccountState(env, ctx, async (target) => {
+    const row =
+      "store" in target
+        ? await target.store.blocks.current("rpc", session.accountId)
+        : (
+            await target.sql<{
+              reason_code: ApiKeyBlocks["reason_code"];
+              blocked_at: ApiKeyBlocks["blocked_at"];
+            }>`
       SELECT reason_code, blocked_at FROM api_key_blocks
       WHERE account_kind = 'rpc' AND account_id = ${session.accountId}
         AND unblocked_at IS NULL
-      LIMIT 1`;
+      LIMIT 1`
+          )[0];
     if (!row) return writeJson({ blocked: false });
     const reasonCode = isBlockReasonCode(row.reason_code)
       ? row.reason_code
@@ -6748,21 +6864,21 @@ async function handleAccountKeyUsage(
     env,
   );
   if (sessionError) return sessionError;
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const since = new Date(
       Date.now() - USAGE_DASHBOARD_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     )
       .toISOString()
       .slice(0, 10);
-    const native = selectedAccountStateStore(env);
-    const rows = native
-      ? await native.usage.accountRows(session.accountId, since, "rpc")
-      : await sql<{
-          day: ApiKeyUsageDaily["day"];
-          route: ApiKeyUsageDaily["route"];
-          request_count: ApiKeyUsageDaily["request_count"];
-          rejected_count: ApiKeyUsageDaily["rejected_count"];
-        }>`
+    const rows =
+      "store" in target
+        ? await target.store.usage.accountRows(session.accountId, since, "rpc")
+        : await target.sql<{
+            day: ApiKeyUsageDaily["day"];
+            route: ApiKeyUsageDaily["route"];
+            request_count: ApiKeyUsageDaily["request_count"];
+            rejected_count: ApiKeyUsageDaily["rejected_count"];
+          }>`
       SELECT day, route, request_count, rejected_count
       FROM api_key_usage_daily
       WHERE account_kind = 'rpc' AND account_id = ${session.accountId}
@@ -6795,18 +6911,31 @@ async function handleAccountKeyUsage(
     // parallel total from api_key_usage_daily, which counts requests while the
     // quota counts COST UNITS and would disagree by construction.
     const today = new Date().toISOString().slice(0, 10);
-    const [quotaRow] = await sql<{ units_spent: ApiQuotaDaily["units_spent"] }>`
+    // The tier is NOT on the session token -- it is server-side state that can
+    // change without re-issuing a key (#8608), so reading it from the session
+    // would show a stale ceiling after a promotion. The user's tier is the
+    // same column the gate's own key lookup resolves against.
+    let unitsSpent: number;
+    let tier: string | null;
+    if ("store" in target) {
+      unitsSpent = await target.store.quota.spent(
+        "rpc",
+        session.accountId,
+        today,
+      );
+      tier = await target.store.users.tier("rpc", session.accountId);
+    } else {
+      const [quotaRow] = await target.sql<{
+        units_spent: ApiQuotaDaily["units_spent"];
+      }>`
       SELECT units_spent FROM api_quota_daily
       WHERE account_kind = 'rpc' AND account_id = ${session.accountId}
         AND day = ${today}`;
-    const unitsSpent = Number(quotaRow?.units_spent ?? 0) || 0;
-    // The tier is NOT on the session token -- it is server-side state that can
-    // change without re-issuing a key (#8608), so reading it from the session
-    // would show a stale ceiling after a promotion. rpc_accounts.tier is the
-    // same column the gate's own key lookup resolves against.
-    const [accountRow] = await sql<{ tier: RpcAccounts["tier"] }>`
+      unitsSpent = Number(quotaRow?.units_spent ?? 0) || 0;
+      const [accountRow] = await target.sql<{ tier: RpcAccounts["tier"] }>`
       SELECT tier FROM rpc_accounts WHERE id = ${session.accountId}`;
-    const tier = typeof accountRow?.tier === "string" ? accountRow.tier : null;
+      tier = typeof accountRow?.tier === "string" ? accountRow.tier : null;
+    }
     // The account's own tier ceiling, from the same config the gate enforces.
     // Absent when the tier has no daily cap (free is uncapped by design), in
     // which case there is no headroom to report -- reporting 0 or Infinity

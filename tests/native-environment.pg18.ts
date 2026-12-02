@@ -289,7 +289,7 @@ describe(
         authorizeRequest(clientId, "https://fixture.example/mcp"),
       );
       const account = await control.query(
-        "INSERT INTO app.github_accounts(github_user_id,github_login,created_at) VALUES(7,'fixture',1) RETURNING id",
+        "INSERT INTO app.users(kind,id,github_user_id,github_login,created_at) VALUES('github',nextval('app.github_accounts_id_seq'),7,'fixture',now()) RETURNING id",
       );
       const grant = await grants.completeAuthorization({
         request: authRequest,

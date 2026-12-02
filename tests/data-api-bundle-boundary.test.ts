@@ -108,7 +108,7 @@ describe("data-api's bundle boundary", () => {
     "src/pg-rate-limits.ts",
     "src/pg-daily-quota.ts",
     "src/account-block-pg.ts",
-    "src/account-identity-pg.ts",
+    "src/account-users-pg.ts",
     "src/account-usage-pg.ts",
     "src/account-usage-read-pg.ts",
     "src/native-account-state.ts",
@@ -521,11 +521,15 @@ describe("data-api's bundle boundary", () => {
     // in schemas-src/market-sync.ts (+3,711), the store seam's new methods in
     // src/market-store.ts (+128) and its dispatch in workers/data-api.ts
     // (+392). The PostgreSQL writer stays outside the graph. Same margin.
+    // Users, usage, quotas and blocks on the typed tables (migration 0081):
+    // each account route's native branch through the typed store, and the
+    // tier vocabulary check: +4,147 source bytes, added to
+    // the bound above. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_324_393,
+      firstParty < 5_328_540,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -61,6 +61,15 @@ export const TIER_DAILY_UNITS: Readonly<Record<string, number>> = {
 export const API_TIERS = ["free", "community", "paid"] as const;
 export type ApiTier = (typeof API_TIERS)[number];
 
+/** A tier this module prices: the vocabulary a user's tier is held to
+ * (migrations/postgres/0081_users_and_usage.sql). */
+export function isApiTier(value: unknown): value is ApiTier {
+  return (
+    typeof value === "string" &&
+    (API_TIERS as readonly string[]).includes(value)
+  );
+}
+
 /**
  * Build a surface's per-tier policies from its existing keyed binding.
  *

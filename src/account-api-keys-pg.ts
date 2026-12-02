@@ -1,4 +1,5 @@
-// The API key store on PostgreSQL (migrations/postgres/0066_account_api_keys.sql).
+// The API key store on PostgreSQL (migrations/postgres/0066_account_api_keys.sql),
+// a key owned by its wallet user in app.users (0081_users_and_usage.sql).
 //
 // Every call is one short transaction on the application's pool, and every
 // failure -- the pool at capacity, a statement timeout, a lost connection --
@@ -45,10 +46,10 @@ export function createPgAccountApiKeys(
       const { keyId, secret, key } = generateAccountApiKey();
       const digest = await accountApiKeyDigest(secret);
       return runtime.transaction(async (tx) => {
-        // The account row's lock orders this account's mints, so two at once
+        // The user row's lock orders this account's mints, so two at once
         // cannot both pass the count below.
         const account = await tx.first<{ tier: unknown }>(
-          "SELECT tier FROM app.rpc_accounts WHERE id = ? FOR UPDATE",
+          "SELECT tier FROM app.users WHERE kind = 'rpc' AND id = ? FOR UPDATE",
           [accountId],
         );
         if (!account) return { ok: false, reason: "no_account" } as const;
@@ -89,8 +90,10 @@ export function createPgAccountApiKeys(
           revoked_at: unknown;
         }>(
           "SELECT k.prefix, a.tier, k.created_at, k.last_used_at, k.revoked_at " +
-            "FROM app.account_api_keys k JOIN app.rpc_accounts a ON a.id = k.account_id " +
-            "WHERE k.account_id = ? ORDER BY k.created_at DESC, k.prefix LIMIT ?",
+            "FROM app.account_api_keys k " +
+            "JOIN app.users a ON a.kind = k.account_kind AND a.id = k.account_id " +
+            "WHERE k.account_kind = 'rpc' AND k.account_id = ? " +
+            "ORDER BY k.created_at DESC, k.prefix LIMIT ?",
           [accountId, LIST_LIMIT],
         ),
       );
@@ -133,7 +136,8 @@ export function createPgAccountApiKeys(
           "SELECT encode(k.secret_sha256, 'hex') AS digest, " +
             "k.revoked_at IS NOT NULL AS revoked, k.account_id::text AS account_id, a.tier, " +
             "(k.last_used_at IS NULL OR k.last_used_at < now() - interval '1 minute') AS stale " +
-            "FROM app.account_api_keys k JOIN app.rpc_accounts a ON a.id = k.account_id " +
+            "FROM app.account_api_keys k " +
+            "JOIN app.users a ON a.kind = k.account_kind AND a.id = k.account_id " +
             "WHERE k.prefix = ? AND ? = ANY (k.scopes)",
           [keyId, ACCOUNT_API_KEY_SCOPE],
         );
