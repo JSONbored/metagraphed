@@ -582,6 +582,30 @@ const SAMPLE_COLUMNS = [
   ["balancer_quote", "bigint"],
   ["scrap_alpha", "bigint"],
 ] as const;
+/** Migration 0080's daily series: one block's samples become each subnet's
+ * row for the sample's UTC day when the day holds no newer sampled block. A
+ * day copied from app.subnet_snapshots (sampled false) is always replaced. */
+const POOL_DAY_ROLLUP =
+  "INSERT INTO pool_days (netuid, day, block_number, sampled, observed_at, alpha_price, " +
+  "emission_share, tao_in, alpha_in, alpha_out, volume, tao_in_emission, excess_tao, " +
+  "alpha_in_emission, alpha_out_emission) " +
+  "SELECT p.netuid, (p.observed_at AT TIME ZONE 'UTC')::date, p.block_number, true, " +
+  "p.observed_at, p.moving_price::double precision, " +
+  "CASE WHEN t.total > 0 AND p.moving_price >= 0 " +
+  "THEN (p.moving_price / t.total)::double precision END, p.tao_in, p.alpha_in, " +
+  "p.alpha_out, p.volume, p.tao_in_emission, p.excess_tao, p.alpha_in_emission, " +
+  "p.alpha_out_emission FROM pool_samples p, (SELECT sum(moving_price) " +
+  "FILTER (WHERE moving_price >= 0) AS total FROM pool_samples WHERE block_number = ?) t " +
+  "WHERE p.block_number = ? AND (p.moving_price IS NULL OR p.moving_price >= 0) " +
+  "ON CONFLICT (netuid, day) DO UPDATE SET block_number = EXCLUDED.block_number, " +
+  "sampled = true, observed_at = EXCLUDED.observed_at, alpha_price = EXCLUDED.alpha_price, " +
+  "emission_share = EXCLUDED.emission_share, tao_in = EXCLUDED.tao_in, " +
+  "alpha_in = EXCLUDED.alpha_in, alpha_out = EXCLUDED.alpha_out, volume = EXCLUDED.volume, " +
+  "tao_in_emission = EXCLUDED.tao_in_emission, excess_tao = EXCLUDED.excess_tao, " +
+  "alpha_in_emission = EXCLUDED.alpha_in_emission, " +
+  "alpha_out_emission = EXCLUDED.alpha_out_emission " +
+  "WHERE NOT pool_days.sampled OR EXCLUDED.block_number > pool_days.block_number";
+
 const CHAIN_SAMPLE_COLUMNS = [
   ["spec_version", "integer"],
   ["total_issuance", "bigint"],
@@ -731,8 +755,8 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
     ) {
       if (samples.length === 0) return 0;
       const names = SAMPLE_COLUMNS.map(([name]) => name);
-      const [row] = await database.transaction((tx) =>
-        tx.query<{ n: number }>(
+      const [row] = await database.transaction(async (tx) => {
+        const written = await tx.query<{ n: number }>(
           "WITH written AS (INSERT INTO pool_samples (block_number, observed_at, " +
             `${names.join(", ")}) SELECT ?, to_timestamp(?::double precision / 1000), ` +
             `${SAMPLE_COLUMNS.map(([name, type]) => castTo(name, type)).join(", ")} ` +
@@ -743,8 +767,10 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
             )}) ON CONFLICT (netuid, block_number) DO NOTHING RETURNING 1) ` +
             "SELECT count(*)::integer AS n FROM written",
           [block, observedAtMs, JSON.stringify(samples)],
-        ),
-      );
+        );
+        if (written[0]?.n > 0) await tx.query(POOL_DAY_ROLLUP, [block, block]);
+        return written;
+      });
       return row.n;
     },
     async writeChainSample(
