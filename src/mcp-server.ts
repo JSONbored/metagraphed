@@ -9910,10 +9910,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "not hold is null. The newest sample and one an hour for a week. " +
       "Mirrors GET /api/v1/subnets/{netuid}/pool.",
     inputSchema: inputJsonSchema(GetSubnetPoolInputSchema),
-    async handler(
-      args: z.infer<typeof GetSubnetPoolInputSchema>,
-      ctx: McpCtx,
-    ) {
+    async handler(args: z.infer<typeof GetSubnetPoolInputSchema>, ctx: McpCtx) {
       const netuid = requireNetuid(args);
       return buildSubnetPool(await loadSubnetPool(ctx.env, netuid), netuid);
     },

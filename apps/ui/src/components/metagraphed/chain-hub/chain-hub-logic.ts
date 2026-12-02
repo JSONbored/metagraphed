@@ -455,7 +455,7 @@ export function chainEconomicsFacts(
     { label: "Issued", value: formatAmount(wholeOf(v.total_issuance), "τ") },
     { label: "Staked", value: formatAmount(wholeOf(v.total_stake), "τ") },
     { label: "Block emission", value: formatAmount(wholeOf(v.block_emission), "τ") },
-    { label: "TAO weight", value: share(v.tao_weight, 18_446_744_073_709_551_615) },
+    { label: "TAO weight", value: share(v.tao_weight, 2 ** 64) },
     { label: "Moving alpha", value: share(v.moving_alpha, 1) },
     { label: "Root basket NAV", value: formatAmount(wholeOf(v.root_basket_nav), "τ") },
     {

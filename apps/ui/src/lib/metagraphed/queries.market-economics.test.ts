@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
 import { chainEconomicsQuery, subnetPoolQuery, subnetWeightDelegatesQuery } from "./queries";

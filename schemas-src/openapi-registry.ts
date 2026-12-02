@@ -994,10 +994,7 @@ register(SubnetPoolArtifactSchema, "SubnetPoolArtifact");
 register(ChainSampleSchema, "ChainSample");
 register(ChainEconomicsArtifactSchema, "ChainEconomicsArtifact");
 register(WeightDelegateSchema, "WeightDelegate");
-register(
-  SubnetWeightDelegatesArtifactSchema,
-  "SubnetWeightDelegatesArtifact",
-);
+register(SubnetWeightDelegatesArtifactSchema, "SubnetWeightDelegatesArtifact");
 register(CommitmentFieldSchema, "CommitmentField");
 register(CommitmentRevealSchema, "CommitmentReveal");
 register(CommitmentSchema, "Commitment");
