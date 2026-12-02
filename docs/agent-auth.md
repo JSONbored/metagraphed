@@ -50,10 +50,37 @@ The flow answers `503`, and the authorization-server metadata does not
 advertise its `agent_auth` block, unless every one of these is present:
 
 - the native `AGENT_AUTH_STORE` (migration 0097 applied and granted),
-- `AUTHMD_SIGNING_JWK`, a P-256 private JWK dedicated to this protocol,
+- a signing key dedicated to this protocol: `AUTHMD_SIGNING_JWK` or
+  `AUTHMD_SIGNING_SEED` (below),
 - the `AGENT_AUTH_RATE_LIMITER` policy (60 requests a minute per address),
 - the GitHub sign-in settings and account storage the OAuth sign-in uses.
 
 The owner's GitHub sign-in reuses the existing OAuth app and its
 `/oauth/callback/github` callback, asking for `read:user user:email` so the
 verified addresses can be read.
+
+### The signing key
+
+Either setting provides the ES256 key that signs identity assertions and is
+published at `/oauth/jwks`. Both are secrets.
+
+- `AUTHMD_SIGNING_JWK`: a P-256 private JWK (`kty` `EC`, `crv` `P-256`, `x`,
+  `y`, `d`).
+- `AUTHMD_SIGNING_SEED`: exactly 64 hex characters (32 random bytes), the form
+  a secret generator can produce with no person involved. The key is derived
+  from it deterministically, so the same seed always gives the same key and
+  `kid` (the RFC 7638 thumbprint), across restarts and replicas:
+  1. The candidate for counter `c` (0, 1, ...) is HKDF-SHA256 with the seed's
+     32 bytes as input keying material, an empty salt, `info` =
+     `metagraphed/authmd/p256-signing/v1` followed by the single byte `c`, and
+     32 bytes of output.
+  2. The private scalar `d` is the first candidate that, read as a big-endian
+     integer, lies in `[1, n-1]` (`n` the P-256 group order). A retry is
+     needed with probability about 2^-32.
+  3. The public point `(x, y)` is `d` times the curve's base point.
+
+If `AUTHMD_SIGNING_JWK` is set (non-empty) it wins, valid or not: a set but
+invalid JWK disables the flow rather than falling back to the seed's different
+key. A seed that is not exactly 64 hex characters disables the flow the same
+way an invalid JWK does. Changing either setting changes the published key, so
+outstanding identity assertions stop verifying.

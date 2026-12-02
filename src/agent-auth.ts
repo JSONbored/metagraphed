@@ -8,7 +8,8 @@
 // The state lives in PostgreSQL (migrations/postgres/0097_agent_auth.sql)
 // behind the AGENT_AUTH_STORE capability the native application binds
 // (src/agent-auth-store-pg.ts). The flow answers 503 -- and discovery does not
-// advertise it -- unless that store, the AUTHMD_SIGNING_JWK key, the
+// advertise it -- unless that store, the signing key (AUTHMD_SIGNING_JWK, or
+// one derived from AUTHMD_SIGNING_SEED; the JWK wins when both are set), the
 // AGENT_AUTH_RATE_LIMITER limiter and the GitHub sign-in and account-storage
 // settings are all present.
 import {
@@ -25,6 +26,7 @@ import {
 } from "./agent-auth-token.ts";
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import {
+  agentAuthSigningSecret,
   loadCachedAgentAuthSigner,
   type AgentAuthSigner,
 } from "./agent-auth-jwt.ts";
@@ -63,6 +65,7 @@ const PERMISSIONS = ["profile"] as const;
 export interface AgentAuthEnv extends GithubIdentityEnv {
   AGENT_AUTH_STORE?: unknown;
   AUTHMD_SIGNING_JWK?: string;
+  AUTHMD_SIGNING_SEED?: string;
   AGENT_AUTH_RATE_LIMITER?: {
     limit(input: { key: string }): Promise<{ success: boolean }>;
   };
@@ -258,7 +261,10 @@ async function context(
   const signer =
     deps.signer === undefined
       ? await loadCachedAgentAuthSigner(
-          env.AUTHMD_SIGNING_JWK,
+          agentAuthSigningSecret(
+            env.AUTHMD_SIGNING_JWK,
+            env.AUTHMD_SIGNING_SEED,
+          ),
           AGENT_AUTH_ISSUER,
         )
       : deps.signer;

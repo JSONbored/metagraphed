@@ -3,6 +3,7 @@
 // the caller on every exchange, separately from this signature verification.
 // The key is dedicated to this protocol, never a wallet or prober key.
 
+import { createECDH, hkdfSync } from "node:crypto";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 
 export const AGENT_AUTH_ASSERTION_TTL_SECONDS = 3600;
@@ -40,6 +41,15 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 const SIGN_ALGORITHM = { name: "ECDSA", hash: "SHA-256" } as const;
 const KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" } as const;
+
+/** HKDF-SHA256 `info` for the AUTHMD_SIGNING_SEED scalar. Changing the
+ * derivation needs a new version: the same seed must keep naming one key. */
+export const AGENT_AUTH_SEED_INFO = "metagraphed/authmd/p256-signing/v1";
+const SEED_PATTERN = /^[0-9a-fA-F]{64}$/;
+const SEED_CANDIDATES = 256;
+const P256_ORDER =
+  0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+type SeedCandidate = (seed: Uint8Array, counter: number) => Uint8Array;
 
 let signerCache:
   | {
@@ -121,11 +131,72 @@ function validKeyMember(value: unknown): value is string {
   return typeof value === "string" && decode(value, 32)?.length === 32;
 }
 
+/** One 32-byte scalar candidate: HKDF-SHA256 over the seed's bytes, an empty
+ * salt, and `info` = AGENT_AUTH_SEED_INFO followed by one counter byte. */
+export function agentAuthSeedCandidate(
+  seed: Uint8Array,
+  counter: number,
+): Uint8Array {
+  const info = new Uint8Array([
+    ...encoder.encode(AGENT_AUTH_SEED_INFO),
+    counter,
+  ]);
+  return new Uint8Array(hkdfSync("sha256", seed, new Uint8Array(0), info, 32));
+}
+
 /**
- * Load AUTHMD_SIGNING_JWK. Missing/invalid configuration disables the flow;
- * neither the secret nor crypto diagnostics are included in errors or logs.
- * No generated key is persisted here: infra must provision a stable key so
- * assertions survive Worker/isolate replacement.
+ * The P-256 private JWK that AUTHMD_SIGNING_SEED names, or null when the seed
+ * is not exactly 64 hex characters. The scalar d is the first candidate (from
+ * counter 0 up) in [1, n-1], n the P-256 group order; x and y are d times the
+ * base point. The same seed always yields the same key, so its kid (the RFC
+ * 7638 thumbprint) and every published JWKS stay stable across restarts.
+ */
+export function agentAuthJwkFromSeed(
+  seed: string,
+  candidate: SeedCandidate = agentAuthSeedCandidate,
+): string | null {
+  if (!SEED_PATTERN.test(seed)) return null;
+  const bytes = Uint8Array.from(Buffer.from(seed, "hex"));
+  for (let counter = 0; counter < SEED_CANDIDATES; counter++) {
+    const d = candidate(bytes, counter);
+    const scalar = BigInt(`0x${Buffer.from(d).toString("hex")}`);
+    if (scalar === 0n || scalar >= P256_ORDER) continue;
+    const ecdh = createECDH("prime256v1");
+    ecdh.setPrivateKey(d);
+    // Uncompressed SEC 1 point: 0x04, then x and y at 32 bytes each.
+    const point = ecdh.getPublicKey();
+    return JSON.stringify({
+      kty: "EC",
+      crv: "P-256",
+      x: encode(point.subarray(1, 33)),
+      y: encode(point.subarray(33, 65)),
+      d: encode(d),
+    });
+  }
+  return null;
+}
+
+/**
+ * The signing secret a deployment configures. AUTHMD_SIGNING_JWK wins whenever
+ * it is set, valid or not: a set but invalid JWK disables the flow rather than
+ * silently publishing the seed's different key. Otherwise AUTHMD_SIGNING_SEED's
+ * derived JWK; a malformed seed disables the flow like an invalid JWK.
+ */
+export function agentAuthSigningSecret(
+  jwk: string | undefined,
+  seed: string | undefined,
+): string | undefined {
+  if (jwk) return jwk;
+  return (seed && agentAuthJwkFromSeed(seed)) || undefined;
+}
+
+/**
+ * Load a P-256 private JWK: AUTHMD_SIGNING_JWK, or the one
+ * agentAuthSigningSecret derives from AUTHMD_SIGNING_SEED. Missing/invalid
+ * configuration disables the flow; neither the secret nor crypto diagnostics
+ * are included in errors or logs. No random key is generated here: the
+ * deployment provisions a stable key or seed so assertions survive process
+ * replacement.
  */
 export async function loadAgentAuthSigner(
   secret: string | undefined,
