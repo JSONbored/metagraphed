@@ -118,6 +118,7 @@ export function createNativeStateBindings(
   const state = nativeSource(sources, "state");
   const market = nativeSource(sources, "market");
   const marketViews = nativeSource(sources, "market_views");
+  const appViews = nativeSource(sources, "app_views");
   // Phase 2's subnet reads answer from the state schema once the producer
   // has observed each family (src/db/subnet-state.ts).
   const subnets = createPgSubnetStateStore(state.read, chain.read);
@@ -260,8 +261,10 @@ export function createNativeStateBindings(
     NATIVE_RETENTION_STORE: createPgRetentionStore(app),
     ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(app),
     RPC_USAGE_STORE: rpcUsage,
+    // The app schema's views are read through the app store, by the same
+    // search path (migration 0083's daily subnet snapshot).
     NATIVE_READ_STORE: Object.freeze({
-      tables: app.relations,
+      tables: Object.freeze([...app.relations, ...appViews.relations]),
       store: app.read,
     }),
     // The market schema's read-only views, asked for by name like the app's

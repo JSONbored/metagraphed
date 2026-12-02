@@ -18,8 +18,8 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_LOSSLESS_ROWS = 2_000_000;
 const VIEWS = new Set(["neurons", "neuron_daily", "account_position_daily"]);
-// The daily subnet snapshot, once a migration replaces its app table with a
-// view of these typed tables: they carry its revision triggers, by `day`.
+// The daily subnet snapshot is a view of these typed tables (migration 0083):
+// they carry its revision triggers, by `day`.
 const SNAPSHOT_DAY_TABLES = [
   "app.subnet_registry_days",
   "state.subnet_days",
@@ -134,7 +134,11 @@ export function createPgStateExport(
   options: { identity: string },
 ): NativeStateExport {
   const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((table) =>
-    VIEWS.has(table) ? [`${table}_members`, `${table}_documents`] : [table],
+    VIEWS.has(table)
+      ? [`${table}_members`, `${table}_documents`]
+      : table === "subnet_snapshots"
+        ? ["subnet_registry_days"]
+        : [table],
   );
   if (
     source.schema !== "app" ||
@@ -282,13 +286,7 @@ export function createPgStateExport(
               alias = view ? "m" : "t";
             // A view's rows change through the tables it reads, so those are
             // what is locked and what must carry the revision triggers.
-            const typedDays =
-              table === "subnet_snapshots" &&
-              (
-                await scope.first<{ kind: string }>(
-                  "SELECT relkind::text AS kind FROM pg_catalog.pg_class WHERE oid=to_regclass('app.subnet_snapshots')",
-                )
-              )?.kind === "v";
+            const typedDays = table === "subnet_snapshots";
             const dependencies = view
               ? [`app.${table}_members`, `app.${table}_documents`]
               : typedDays
