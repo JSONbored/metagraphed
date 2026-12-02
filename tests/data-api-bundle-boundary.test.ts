@@ -521,11 +521,15 @@ describe("data-api's bundle boundary", () => {
     // in schemas-src/market-sync.ts (+3,711), the store seam's new methods in
     // src/market-store.ts (+128) and its dispatch in workers/data-api.ts
     // (+392). The PostgreSQL writer stays outside the graph. Same margin.
+    // The WeightsSet key reader (migration 0079, src/chain-core-weight-sets.ts)
+    // and the two rollups' answers built from its groups, measured over a base
+    // the retired D1 store's selections had since shrunk: 5,313,160 bytes.
+    // Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_324_393,
+      firstParty < 5_315_672,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

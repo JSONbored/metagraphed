@@ -338,6 +338,27 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Every WeightsSet event's subnet, uid and block time beside the
+  // columnstore, kept by 0079's trigger, and the record of the writer's fill
+  // of the events held before it: the weights and weight-setter windows read
+  // them first.
+  "0079_chain_core_weight_sets.sql": {
+    tables: ["chain.weight_sets", "chain.weight_set_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-weight-sets.ts",
+        symbol: "FROM chain.weight_sets",
+      },
+      {
+        file: "src/chain-core-weight-sets.ts",
+        symbol: "FROM chain.weight_set_fill",
+      },
+      {
+        file: "src/chain-event-rollup-cold-tier.ts",
+        symbol: "loadChainCoreWeightSetGroups",
+      },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.

@@ -41,6 +41,10 @@ import {
   DEFAULT_CHAIN_NETWORK,
 } from "./chain-network.ts";
 import type { HistoricalQueryReader } from "./history-readers.ts";
+import {
+  loadChainCoreWeightSetGroups,
+  type ChainCoreWeightSetGroup,
+} from "./chain-core-weight-sets.ts";
 
 type Row = Record<string, unknown>;
 
@@ -345,6 +349,18 @@ export async function loadChainEventRollup(
   }
   if (!Number.isFinite(windowDays) || windowDays <= 0) return { kind: "miss" };
 
+  // WeightsSet from the chain core's key table where it holds the window
+  // whole (migration 0079): the statements below read every event of the
+  // window and ran past the statement timeout at 7 days.
+  if (kind === CHAIN_WEIGHTS_ROLLUP.eventKind && distinctColumn === "uid") {
+    const since = now - windowDays * 24 * 60 * 60 * 1000;
+    const groups =
+      Number.isSafeInteger(since) && since >= 0
+        ? await loadChainCoreWeightSetGroups(env, network, since)
+        : undefined;
+    if (groups) return weightSetRollup(groups, countField, distinctField);
+  }
+
   if (!query)
     return hasRetainedHistoryStore(env) ? { kind: "gap" } : { kind: "miss" };
 
@@ -584,6 +600,19 @@ export async function loadChainEventIdentityRollup(
     subnetFilter = ` AND netuid = ${safe}`;
   }
 
+  // As loadChainEventRollup: the chain core's WeightsSet keys, where they
+  // hold the window whole.
+  if (kind === CHAIN_WEIGHTS_ROLLUP.eventKind && identity === "uid") {
+    const groups = await loadChainCoreWeightSetGroups(
+      env,
+      network,
+      cutoff,
+      netuid === undefined ? undefined : (safeBlockNumber(netuid) ?? undefined),
+    );
+    if (groups)
+      return weightSetIdentityRollup(groups, countField, distinctField, cap);
+  }
+
   if (!query) {
     if (netuid === undefined)
       return hasRetainedHistoryStore(env) ? { kind: "gap" } : { kind: "miss" };
@@ -654,6 +683,102 @@ export async function loadChainEventIdentityRollup(
     rollup: {
       rows,
       totals: { ...totals, [distinctField]: distinct[distinctField] },
+    },
+  };
+}
+
+/** A null netuid last, as SQL's DESC NULLS FIRST would not; the order only
+ * breaks ties the statements left to the planner. */
+const byNetuid = (a: number | null, b: number | null) =>
+  a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b;
+
+/**
+ * loadChainEventRollup's answer from the WeightsSet key groups, field for
+ * field what its three statements return over the same events: one row per
+ * subnet (a null netuid is no subnet) with its count and its distinct uids,
+ * most active first and capped; the network block's distinct (netuid, uid)
+ * pairs, a null netuid among them, and the newest event's time; and the
+ * subnets the window covers.
+ */
+function weightSetRollup(
+  groups: readonly ChainCoreWeightSetGroup[],
+  countField: string,
+  distinctField: string,
+): ChainEventRollupOutcome<ChainEventRollup> {
+  const subnets = new Map<number, { count: number; setters: number }>();
+  let newest: number | null = null;
+  for (const group of groups) {
+    newest = newest === null ? group.lastMs : Math.max(newest, group.lastMs);
+    if (group.netuid === null) continue;
+    const subnet = subnets.get(group.netuid) ?? { count: 0, setters: 0 };
+    subnet.count += group.count;
+    subnet.setters += 1;
+    subnets.set(group.netuid, subnet);
+  }
+  if (subnets.size === 0) return { kind: "empty" };
+  const rows = [...subnets]
+    .sort(([a, x], [b, y]) => y.count - x.count || a - b)
+    .slice(0, ROLLUP_POPULATION_CAP)
+    .map(([netuid, subnet]) => ({
+      netuid,
+      [countField]: subnet.count,
+      [distinctField]: subnet.setters,
+    }));
+  return {
+    kind: "answer",
+    rollup: {
+      rows,
+      networkDistinct: {
+        [distinctField]: groups.length,
+        newest_observed: newest,
+      },
+      subnetCount: subnets.size,
+    },
+  };
+}
+
+/**
+ * loadChainEventIdentityRollup's answer from the same groups: one row per
+ * (netuid, uid) with its count and its first and last time, most active first
+ * and capped; the totals over every group, not the page.
+ */
+function weightSetIdentityRollup(
+  groups: readonly ChainCoreWeightSetGroup[],
+  countField: string,
+  distinctField: string,
+  cap: number,
+): ChainEventRollupOutcome<ChainEventIdentityRollup> {
+  if (groups.length === 0) return { kind: "empty" };
+  let total = 0;
+  let newest = groups[0]!.lastMs;
+  for (const group of groups) {
+    total += group.count;
+    newest = Math.max(newest, group.lastMs);
+  }
+  const rows = [...groups]
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        byNetuid(a.netuid, b.netuid) ||
+        byNetuid(a.uid, b.uid),
+    )
+    .slice(0, cap)
+    .map((group) => ({
+      netuid: group.netuid,
+      uid: group.uid,
+      [countField]: group.count,
+      first_set: group.firstMs,
+      last_set: group.lastMs,
+    }));
+  return {
+    kind: "answer",
+    rollup: {
+      rows,
+      totals: {
+        [countField]: total,
+        newest_observed: newest,
+        [distinctField]: groups.length,
+      },
     },
   };
 }

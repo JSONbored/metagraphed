@@ -169,6 +169,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_signers",
     "extrinsics",
     "networks",
+    "weight_set_fill",
+    "weight_sets",
   ]),
   // The chain core's rows in the shapes the API's formatters read
   // (migration 0058): views, so a read-only source of their own.
