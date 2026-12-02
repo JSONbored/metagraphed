@@ -552,6 +552,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0072_app_unused_tables_dropped.sql": { tables: [], anchors: [] },
+  // ALTER-only: state.hyperparams' names become unique per scope, so a
+  // hyperparameter and a storage item spelled alike are two parameters.
+  "0089_state_param_scopes.sql": { tables: [], anchors: [] },
   // The rest of SubtensorModule's storage as decoded state (ADR 0029 phases
   // 2 and 3): the producer's state lanes write it through the state-sync
   // route; the locks, alpha-dividends, mechanisms and emission-changes
@@ -654,6 +657,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-gamma-state.ts", symbol: "basket_holdings" },
       { file: "src/pg-gamma-state.ts", symbol: "mech_weight_delegates" },
       { file: "schemas-src/market-sync.ts", symbol: "ChainSampleSyncSchema" },
+      { file: "schemas-src/market-sync.ts", symbol: "BasketSamplesSyncSchema" },
       {
         file: "schemas-src/routes/validator-baskets.ts",
         symbol: "ValidatorBasketsArtifactSchema",
@@ -689,6 +693,20 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // What registering a subnet costs, on the chain-wide economics sample (ADR
   // 0029 phase 4): columns of market.chain_samples, served by
   // /api/v1/chain/economics.
+  // The flow, emission-gate, basket-trading and lease parameters, on the
+  // chain-wide economics sample: columns of market.chain_samples, served by
+  // /api/v1/chain/economics.
+  "0088_market_chain_params.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/market-capture.ts", symbol: "TaoFlowCutoff" },
+      { file: "src/pg-market.ts", symbol: "basket_trade_price_reference_mode" },
+      {
+        file: "schemas-src/routes/market-economics.ts",
+        symbol: "basket_trade_price_reference_mode",
+      },
+    ],
+  },
   "0081_market_registration_cost.sql": {
     tables: [],
     anchors: [

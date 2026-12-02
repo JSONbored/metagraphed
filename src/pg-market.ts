@@ -622,6 +622,17 @@ const CHAIN_SAMPLE_COLUMNS = [
   ["network_min_lock_cost", "bigint"],
   ["network_last_lock_cost", "bigint"],
   ["network_lock_reduction_interval", "bigint"],
+  // Migration 0088.
+  ["tao_flow_cutoff", "numeric"],
+  ["flow_norm_exponent", "numeric"],
+  ["flow_ema_smoothing_factor", "numeric"],
+  ["emission_bar_rank", "bigint"],
+  ["subnet_emission_weights_rate_limit", "bigint"],
+  ["tao_in_refund_deployment_block", "bigint"],
+  ["basket_trade_max_slippage_bps", "bigint"],
+  ["basket_trade_refill_blocks", "bigint"],
+  ["basket_trade_price_reference_mode", "text"],
+  ["next_subnet_lease_id", "bigint"],
 ] as const;
 const BASKET_COLUMNS = [
   ["nav_tao", "bigint"],
@@ -671,9 +682,10 @@ export interface MarketStore {
     observedAtMs: number,
     funds: readonly BasketFund[],
   ): Promise<number>;
-  /** The pool samples' oldest and newest blocks, null while none is held:
-   * where the producer's archive walk continues from. */
-  sampledRange(): Promise<{
+  /** The pool samples' (or the basket samples') oldest and newest blocks,
+   * null while none is held: where the producer's archive walk continues
+   * from. */
+  sampledRange(of?: "pool_samples" | "basket_samples"): Promise<{
     oldest_block: number | null;
     newest_block: number | null;
   }>;
@@ -863,13 +875,15 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         return n;
       });
     },
-    async sampledRange() {
+    async sampledRange(of: "pool_samples" | "basket_samples" = "pool_samples") {
       const [range] = await database.read.query<{
         oldest: string | null;
         newest: string | null;
       }>(
         "SELECT min(block_number)::text AS oldest, max(block_number)::text AS newest " +
-          "FROM pool_samples",
+          (of === "basket_samples"
+            ? "FROM basket_samples"
+            : "FROM pool_samples"),
       );
       return {
         oldest_block: range.oldest === null ? null : Number(range.oldest),

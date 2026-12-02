@@ -3804,18 +3804,28 @@
             "history": [
               {
                 "bag_index": "example",
+                "basket_trade_max_slippage_bps": "example",
+                "basket_trade_price_reference_mode": "SpotOnly",
+                "basket_trade_refill_blocks": "example",
                 "basket_trading_enabled": false,
                 "block_emission": "example",
                 "block_number": 5000000,
+                "emission_bar_rank": "example",
+                "flow_ema_smoothing_factor": "example",
+                "flow_norm_exponent": "example",
                 "moving_alpha": "example",
                 "network_last_lock_cost": "example",
                 "network_lock_reduction_interval": "example",
                 "network_min_lock_cost": "example",
                 "network_registration_cost": "example",
+                "next_subnet_lease_id": "example",
                 "observed_at": "2026-06-01T00:00:00.000Z",
                 "root_basket_nav": "example",
                 "spec_version": 1,
                 "stake_index": "example",
+                "subnet_emission_weights_rate_limit": "example",
+                "tao_flow_cutoff": "example",
+                "tao_in_refund_deployment_block": "example",
                 "tao_weight": "example",
                 "total_issuance": "example",
                 "total_stake": "example"
@@ -3823,18 +3833,28 @@
             ],
             "latest": {
               "bag_index": "example",
+              "basket_trade_max_slippage_bps": "example",
+              "basket_trade_price_reference_mode": "SpotOnly",
+              "basket_trade_refill_blocks": "example",
               "basket_trading_enabled": false,
               "block_emission": "example",
               "block_number": 5000000,
+              "emission_bar_rank": "example",
+              "flow_ema_smoothing_factor": "example",
+              "flow_norm_exponent": "example",
               "moving_alpha": "example",
               "network_last_lock_cost": "example",
               "network_lock_reduction_interval": "example",
               "network_min_lock_cost": "example",
               "network_registration_cost": "example",
+              "next_subnet_lease_id": "example",
               "observed_at": "2026-06-01T00:00:00.000Z",
               "root_basket_nav": "example",
               "spec_version": 1,
               "stake_index": "example",
+              "subnet_emission_weights_rate_limit": "example",
+              "tao_flow_cutoff": "example",
+              "tao_in_refund_deployment_block": "example",
               "tao_weight": "example",
               "total_issuance": "example",
               "total_stake": "example"
@@ -29373,6 +29393,35 @@
               "null"
             ]
           },
+          "basket_trade_max_slippage_bps": {
+            "description": "BasketTradeMaxSlippageBps: the most a basket trade may slip, in basis points.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "basket_trade_price_reference_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "SpotOnly",
+                  "StrictestEmaAndSpot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "BasketTradePriceReferenceMode: the price a basket trade is checked against."
+          },
+          "basket_trade_refill_blocks": {
+            "description": "BasketTradeRefillBlocks: the blocks over which a basket's trading budget refills.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "basket_trading_enabled": {
             "description": "BasketTradingEnabled.",
             "type": [
@@ -29391,6 +29440,27 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "emission_bar_rank": {
+            "description": "EmissionBarRank: the flow rank a subnet must reach to receive emission.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flow_ema_smoothing_factor": {
+            "description": "FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flow_norm_exponent": {
+            "description": "FlowNormExponent (U64F64), exact: the exponent the subnets' flow shares are normalised with.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "moving_alpha": {
             "description": "SubnetMovingAlpha (I96F32), exact.",
@@ -29427,6 +29497,13 @@
               "null"
             ]
           },
+          "next_subnet_lease_id": {
+            "description": "NextSubnetLeaseId: the id the next subnet lease takes, so the leases ever opened.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "observed_at": {
             "type": "string"
           },
@@ -29451,6 +29528,27 @@
           },
           "stake_index": {
             "description": "The beta index's stake level (get_beta_index), exact.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subnet_emission_weights_rate_limit": {
+            "description": "SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tao_flow_cutoff": {
+            "description": "TaoFlowCutoff (I64F64), exact: the net TAO flow below which a subnet's flow share is cut to zero.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tao_in_refund_deployment_block": {
+            "description": "TaoInRefundDeploymentBlock: the block the TAO-in refund was deployed at.",
             "type": [
               "string",
               "null"
@@ -29494,7 +29592,17 @@
           "network_registration_cost",
           "network_min_lock_cost",
           "network_last_lock_cost",
-          "network_lock_reduction_interval"
+          "network_lock_reduction_interval",
+          "tao_flow_cutoff",
+          "flow_norm_exponent",
+          "flow_ema_smoothing_factor",
+          "emission_bar_rank",
+          "subnet_emission_weights_rate_limit",
+          "tao_in_refund_deployment_block",
+          "basket_trade_max_slippage_bps",
+          "basket_trade_refill_blocks",
+          "basket_trade_price_reference_mode",
+          "next_subnet_lease_id"
         ],
         "type": "object"
       },

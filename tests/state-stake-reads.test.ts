@@ -151,6 +151,7 @@ describe("the stake reads", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
+      "0089_state_param_scopes.sql",
       // The daily price the top holders read (0080 copies the snapshots'
       // pool half, so their table comes first).
       "0022_closed_day_revisions.sql:subnet_snapshots",
