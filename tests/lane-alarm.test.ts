@@ -748,7 +748,10 @@ describe("laneAlarmIssueBody", () => {
     assert.match(body, /watchdog said \| `partial`/);
     assert.match(body, /observed cadence \| 15 min/);
     assert.match(body, /lane was behind by \| 4\.0h/);
-    assert.match(body, /FROM lane_health WHERE lane = 'neurons-staleness'/);
+    assert.match(
+      body,
+      /FROM ops.lane_verdicts WHERE lane = 'neurons-staleness'/,
+    );
   });
 
   // #10695 added `unknown` to the OPEN path and never told this sentence, so

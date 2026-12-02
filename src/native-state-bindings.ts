@@ -132,6 +132,7 @@ export function createNativeStateBindings(
     alphaAssets: createPgSubnetAlphaAssetsStore(app),
     oracle: createPgTaoUsdOracleStore(app),
   });
+  const ops = nativeSource(sources, "ops");
   const capture = createPgNeuronCaptureStore(app, decoder, limits.capture);
   onStartupCleanup(() => capture.close());
   const rpcUsage = createPgRpcUsageStore(app, limits.rpcUsage);
@@ -241,9 +242,9 @@ export function createNativeStateBindings(
     ROOT_BASKET_STORE: createPgRootBasketStore(app),
     STATE_SNAPSHOT_STORE: createPgStateSnapshotStore(app),
     OBSERVATIONS_STORE: createPgObservations(app),
-    LANE_HEALTH_STORE: createPgLaneHealth(app),
+    LANE_HEALTH_STORE: createPgLaneHealth(ops),
     REGISTRY_SYNC_STORE: createPgRegistrySyncStore(app),
-    GENERATED_ARTIFACT_STORE: createPgGeneratedArtifactStore(app),
+    GENERATED_ARTIFACT_STORE: createPgGeneratedArtifactStore(ops),
     SELF_HEALTH_STORE: createPgSelfHealthStore(app),
     CHAIN_CONCENTRATION_STORE: createStateChainConcentrationStore(
       state.read,
@@ -259,8 +260,8 @@ export function createNativeStateBindings(
     }),
     NATIVE_RAW_CAPTURE: createPgRawCapture(app),
     RAW_CAPTURE_STORAGE: "postgresql",
-    NATIVE_RETENTION_STORE: createPgRetentionStore(app),
-    ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(app),
+    NATIVE_RETENTION_STORE: createPgRetentionStore(app, ops),
+    ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(ops),
     RPC_USAGE_STORE: rpcUsage,
     WEBHOOK_STORE: createPgWebhookStore(app),
     NATIVE_READ_STORE: Object.freeze({

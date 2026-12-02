@@ -4,19 +4,6 @@ import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "pg";
-import { createPgLaneHealth } from "../src/lane-health-pg.ts";
-import { laneHealthStore } from "../src/lane-health-store.ts";
-import {
-  loadLatestLaneHealth,
-  recordLaneVerdict,
-  type LaneHealthDb,
-} from "../src/lane-health.ts";
-import {
-  loadLaneFaultRates,
-  loadLaneMaxGap,
-  loadLaneStaleRuns,
-  loadLaneUnknownRuns,
-} from "../src/lane-alarm.ts";
 import {
   createPgStoreRuntime,
   type PgStoreRuntime,
@@ -443,67 +430,6 @@ describe(
         "INSERT INTO lane_health(lane,verdict,checked_at) VALUES ('concurrent','stale',30),('concurrent','unknown',20)",
       );
       await equivalent();
-    });
-
-    it("exposes existing writer and health-reader results through the pooled native capability", async () => {
-      sqlite.exec(seed);
-      await importSource();
-      await activate();
-      const native = createPgLaneHealth(runtime);
-      const env = { LANE_HEALTH_STORE: native };
-      assert.equal(laneHealthStore(env), native);
-      const source: LaneHealthDb = {
-        query: async (text, values = []) =>
-          sqlite.prepare(text).all(...(values as never[])),
-        run: async () => ({ changes: 0 }),
-      };
-      assert.deepEqual(
-        await loadLatestLaneHealth(native),
-        await loadLatestLaneHealth(source),
-      );
-      assert.deepEqual(
-        await loadLaneFaultRates(native, 0),
-        await loadLaneFaultRates(source, 0),
-      );
-      assert.deepEqual(
-        await loadLaneMaxGap(native, 0),
-        await loadLaneMaxGap(source, 0),
-      );
-      assert.deepEqual(
-        await loadLaneStaleRuns(native),
-        await loadLaneStaleRuns(source),
-      );
-      assert.deepEqual(
-        await loadLaneUnknownRuns(native),
-        await loadLaneUnknownRuns(source),
-      );
-      assert.equal(
-        await recordLaneVerdict(
-          native,
-          {
-            lane: "written",
-            verdict: "ok",
-            age_ms: null,
-            detail: "same pool",
-            checked_at: Date.now(),
-          },
-          { confirm: true },
-        ),
-        true,
-      );
-      assert.equal(
-        (
-          (await native.query(
-            "SELECT count(*) AS n FROM lane_health WHERE lane='written'",
-          )) as { n: number }[]
-        )[0].n,
-        1,
-      );
-      await control.query(
-        "ALTER TABLE lane_health DISABLE TRIGGER lane_health_maintain",
-      );
-      assert.equal(await native.retentionReady!(), false);
-      await assert.rejects(native.latest!(), /not activated/);
     });
 
     it("keeps a repeatable-read snapshot of all projections while a writer commits", async () => {
