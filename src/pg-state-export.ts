@@ -18,6 +18,13 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_LOSSLESS_ROWS = 2_000_000;
 const VIEWS = new Set(["neurons", "neuron_daily", "account_position_daily"]);
+// The daily subnet snapshot, once a migration replaces its app table with a
+// view of these typed tables: they carry its revision triggers, by `day`.
+const SNAPSHOT_DAY_TABLES = [
+  "app.subnet_registry_days",
+  "state.subnet_days",
+  "market.pool_days",
+];
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const fail = (status: number, error: string) => internalJson({ error }, status);
 type Decoder = ReturnType<typeof createSqliteDocumentDecoder>;
@@ -273,14 +280,25 @@ export function createPgStateExport(
           async (scope) => {
             const view = VIEWS.has(table),
               alias = view ? "m" : "t";
+            // A view's rows change through the tables it reads, so those are
+            // what is locked and what must carry the revision triggers.
+            const typedDays =
+              table === "subnet_snapshots" &&
+              (
+                await scope.first<{ kind: string }>(
+                  "SELECT relkind::text AS kind FROM pg_catalog.pg_class WHERE oid=to_regclass('app.subnet_snapshots')",
+                )
+              )?.kind === "v";
             const dependencies = view
-              ? [`${table}_members`, `${table}_documents`]
-              : [table];
+              ? [`app.${table}_members`, `app.${table}_documents`]
+              : typedDays
+                ? SNAPSHOT_DAY_TABLES
+                : [`app.${table}`];
             // TRUNCATE is not MVCC-safe. Take these finite page locks before
             // reading the revision, then use fresh READ COMMITTED snapshots.
             // This also excludes schema/trigger changes during the page.
             await scope.query(
-              `LOCK TABLE ${dependencies.map((name) => `app.${quote(name)}`).join(",")} IN SHARE MODE`,
+              `LOCK TABLE ${dependencies.map((name) => name.split(".").map(quote).join(".")).join(",")} IN SHARE MODE`,
             );
             const revisionRow = await scope.first<{
               revision: string;
@@ -317,9 +335,9 @@ export function createPgStateExport(
               args: string;
             }>(
               `
-            SELECT c.relname AS table,t.tgname AS name,t.tgtype AS type,t.tgenabled AS enabled,p.proname AS function,encode(t.tgargs,'hex') AS args
+            SELECT n.nspname||'.'||c.relname AS table,t.tgname AS name,t.tgtype AS type,t.tgenabled AS enabled,p.proname AS function,encode(t.tgargs,'hex') AS args
             FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid
-            WHERE n.nspname='app' AND p.pronamespace='app'::regnamespace AND c.relname=ANY($1::text[])
+            WHERE p.pronamespace='app'::regnamespace AND n.nspname||'.'||c.relname=ANY($1::text[])
               AND t.tgname IN ('native_export_revision','native_export_closed_day')`,
               [dependencies],
             );
@@ -345,9 +363,10 @@ export function createPgStateExport(
                     trigger.table === dependency &&
                     trigger.name === "native_export_closed_day",
                 );
-                const column = dependency.endsWith("_documents")
-                  ? "day"
-                  : "snapshot_date";
+                const column =
+                  typedDays || dependency.endsWith("_documents")
+                    ? "day"
+                    : "snapshot_date";
                 if (
                   !day ||
                   day.type !== 29 ||

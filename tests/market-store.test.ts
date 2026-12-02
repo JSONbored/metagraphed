@@ -1600,4 +1600,52 @@ describe("migration 0082: the rest of the daily snapshots, typed", () => {
     ).rows;
     assert.equal(n, 2);
   });
+
+  test("once the app table is a view, the typed write is the whole write", async () => {
+    const fresh = await withSnapshots();
+    const { createPgObservations } = await import("../src/observations-pg.ts");
+    const { upsertSubnetSnapshotsToNeon } =
+      await import("../src/observations-neon.ts");
+    await fresh.exec(`
+      DROP TABLE app.subnet_snapshots;
+      CREATE VIEW app.subnet_snapshots AS
+        SELECT netuid::bigint AS netuid, to_char(day, 'YYYY-MM-DD') AS snapshot_date
+        FROM app.subnet_registry_days;`);
+    const statements: string[] = [];
+    const native = createPgObservations({
+      transaction: (callback: (scope: never) => Promise<unknown>) =>
+        fresh.transaction(async (tx) =>
+          callback({
+            run: async (text: string, values?: unknown[]) => {
+              statements.push(text);
+              await tx.query(text, values);
+              return { changes: 0 };
+            },
+            first: async () => null,
+            query: async <Row>(text: string, values?: unknown[]) => {
+              statements.push(text);
+              return (await tx.query<Row>(text, values)).rows;
+            },
+          } as never),
+        ),
+    } as never);
+    assert.deepEqual(
+      await upsertSubnetSnapshotsToNeon(native, [
+        { netuid: 9, snapshot_date: "2026-12-01", completeness_score: 70 },
+      ]),
+      { ok: true },
+    );
+    assert.equal(
+      statements.some((text) => text.includes("INSERT INTO subnet_snapshots")),
+      false,
+    );
+    assert.deepEqual(
+      (
+        await fresh.query(
+          "SELECT netuid, snapshot_date FROM app.subnet_snapshots WHERE netuid = 9",
+        )
+      ).rows,
+      [{ netuid: 9, snapshot_date: "2026-12-01" }],
+    );
+  });
 });

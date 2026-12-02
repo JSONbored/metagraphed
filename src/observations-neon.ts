@@ -540,6 +540,13 @@ export async function upsertSubnetSnapshotsToNeon(
   return attempt(
     sql,
     async (active) => {
+      // Once that migration has replaced the table with the view, the typed
+      // write above is the whole write.
+      const view = await active.unsafe(
+        `SELECT 1 AS view FROM pg_catalog.pg_class
+          WHERE oid = to_regclass('subnet_snapshots') AND relkind = 'v'`,
+      );
+      if (Array.isArray(view) && view.length > 0) return;
       for (const row of rows) {
         await active.unsafe(
           `INSERT INTO subnet_snapshots
