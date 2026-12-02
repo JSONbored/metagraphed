@@ -209,7 +209,8 @@ describe(
       const stored = await control.query(
         "SELECT k.prefix, encode(k.secret_sha256, 'hex') AS digest, k.scopes, " +
           "k.last_used_at, k.revoked_at, a.ss58 " +
-          "FROM app.account_api_keys k JOIN app.rpc_accounts a ON a.id = k.account_id",
+          "FROM app.account_api_keys k " +
+          "JOIN app.users a ON a.kind = k.account_kind AND a.id = k.account_id",
       );
       assert.equal(stored.rowCount, 1);
       const row = stored.rows[0];
@@ -333,7 +334,8 @@ describe(
         const account = Number(
           (
             await control.query(
-              "INSERT INTO app.rpc_accounts(ss58, created_at) VALUES ('fixture-limit', 1) RETURNING id",
+              "INSERT INTO app.users(kind, id, ss58, created_at) " +
+                "VALUES ('rpc', nextval('app.rpc_accounts_id_seq'), 'fixture-limit', now()) RETURNING id",
             )
           ).rows[0].id,
         );
@@ -373,12 +375,12 @@ describe(
         });
         // The account's tier is read live, so a promotion moves the key.
         await control.query(
-          "UPDATE app.rpc_accounts SET tier = 'pro' WHERE id = $1",
+          "UPDATE app.users SET tier = 'paid' WHERE kind = 'rpc' AND id = $1",
           [account],
         );
         assert.equal(
           ((await store.authenticate(parts)) as { tier: string }).tier,
-          "pro",
+          "paid",
         );
         assert.deepEqual(
           await store.authenticate({ ...parts, secret: "0".repeat(64) }),
@@ -440,9 +442,10 @@ describe(
           await assert.rejects(control.query(statement, [...values]));
 
         // A deleted account takes its keys with it.
-        await control.query("DELETE FROM app.rpc_accounts WHERE id = $1", [
-          account,
-        ]);
+        await control.query(
+          "DELETE FROM app.users WHERE kind = 'rpc' AND id = $1",
+          [account],
+        );
         assert.equal(
           (
             await control.query(

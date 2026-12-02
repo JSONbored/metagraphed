@@ -38,6 +38,7 @@ import {
 } from "./entity-labels.ts";
 import { readArtifact } from "../workers/storage.ts";
 import { readStore } from "./read-store.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import type { SubnetOwnership } from "../generated/db/types.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { DEGRADED_UNAVAILABLE } from "./uncurated-event-streams.ts";
@@ -194,8 +195,13 @@ const STORED_OWNERS_SQL =
 export async function readStoredSubnetOwners(
   env: unknown,
 ): Promise<SubnetOwnerSnapshot | null | undefined> {
+  // The state schema's current owners once the producer has observed its
+  // subnets (ADR 0029 phase 2), stamped with that pass: every current row
+  // holds as of it.
   let db: ReturnType<typeof readStore>;
   try {
+    const held = await selectedSubnetStateStore(env)?.owners();
+    if (held) return held;
     db = readStore(env, ["subnet_ownership"]);
   } catch {
     return null;

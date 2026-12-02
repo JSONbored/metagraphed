@@ -6,10 +6,9 @@ import type {
   NativeOAuthContext,
   NativeOAuthModule,
 } from "./native-oauth-provider.ts";
-import { createPgKv, type PgKvRuntime } from "./pg-kv.ts";
+import type { PgKvRuntime } from "./pg-kv.ts";
+import { createPgOAuthKv } from "./pg-oauth-kv.ts";
 import type { AppKv } from "./app-kv-types.ts";
-
-const namespace = "oauth-provider";
 
 class RollbackResponse {
   readonly response: Response;
@@ -29,9 +28,10 @@ function matches(url: URL, endpoint: string): boolean {
 }
 
 /** Explicit native composition. Crypto, grant formats, expiry and protocol
- * responses remain owned by the pinned upstream provider. Every mutation uses
- * one namespace lock and one lease; bearer reads release their ordinary pooled
- * KV query before upstream delegates to the application handler. */
+ * responses remain owned by the pinned upstream provider; its clients, grants
+ * and tokens live in typed tables (src/pg-oauth-kv.ts). Every mutation uses
+ * one provider lock and one lease; bearer reads release their ordinary pooled
+ * query before upstream delegates to the application handler. */
 export function createPgOAuthProvider<Environment extends object>(
   runtime: PgKvRuntime,
   upstream: NativeOAuthModule,
@@ -47,7 +47,7 @@ export function createPgOAuthProvider<Environment extends object>(
     );
   }
   const provider = new upstream.OAuthProvider(options);
-  const kv = createPgKv(runtime, namespace);
+  const kv = createPgOAuthKv(runtime);
   const environment = (env: Environment, store: AppKv) => ({
     ...env,
     OAUTH_KV: store,
@@ -67,10 +67,10 @@ export function createPgOAuthProvider<Environment extends object>(
         );
         const scoped = environment(
           env,
-          createPgKv(
-            { producer: tx, transaction: (callback) => callback(tx) },
-            namespace,
-          ),
+          createPgOAuthKv({
+            producer: tx,
+            transaction: (callback) => callback(tx),
+          }),
         );
         const api = upstream.getOAuthApi(options, scoped);
         // Callbacks and nested helpers stay on this lease. Neither the scoped

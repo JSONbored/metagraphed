@@ -2,8 +2,6 @@
 // generated/db/schema.json preserves the original PostgreSQL type vocabulary
 // because JSON-backed D1 views cannot infer their numeric types via PRAGMA.
 // This script is pure and validate:db-types-drift regenerates it in CI.
-// scripts/snapshot-d1-schema.ts independently verifies the physical D1 schema;
-// see docs/d1-maintenance.md before changing either contract.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { repoRoot } from "./lib.ts";

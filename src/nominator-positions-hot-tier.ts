@@ -34,6 +34,7 @@ import {
 import {
   neuronStakeByHotkeys,
   POSITION_SCAN_CAP,
+  statePositions,
 } from "./nominator-positions-cold-tier.ts";
 import { readStore } from "./read-store.ts";
 import type { NominatorPositions } from "../generated/db/types.ts";
@@ -63,30 +64,39 @@ export async function loadAccountPositionsFromStore(
   env: Env | null | undefined,
   ss58: string,
 ): Promise<ReturnType<typeof buildAccountPositions> | null> {
-  const db = readStore(env, ["nominator_positions"]);
-  if (!db?.query || !db?.first) return null;
+  // The state tables once the producer has observed stake (ADR 0029 phase
+  // 3), with the same decline rules; the app ledger until then.
+  const state = await statePositions(env, ss58);
+  if (state === null) return null;
 
   let rows: Record<string, unknown>[];
   let ledgerCapturedAt: number | null;
-  try {
-    // Issued together: the ledger stamp is needed on the zero path and the
-    // decline path alike, and serialising two independent point reads on a
-    // request path buys nothing.
-    const [positionsResult, latestRow] = await Promise.all([
-      db.query<NominatorPositionRow>(
-        `SELECT ${POSITION_COLUMNS} FROM nominator_positions` +
-          ` WHERE coldkey = ? LIMIT ?`,
-        // One row over the cap is enough to know the cap was exceeded, and
-        // cheaper than a second counting query over the same predicate.
-        [ss58, POSITION_SCAN_CAP + 1],
-      ),
-      db.first("SELECT MAX(captured_at) AS latest FROM nominator_positions"),
-    ]);
-    rows = positionsResult;
-    const latest = (latestRow as { latest?: unknown } | null)?.latest;
-    ledgerCapturedAt = typeof latest === "number" ? latest : null;
-  } catch {
-    return null;
+  if (state) {
+    rows = state.rows;
+    ledgerCapturedAt = state.capturedAt;
+  } else {
+    const db = readStore(env, ["nominator_positions"]);
+    if (!db?.query || !db?.first) return null;
+    try {
+      // Issued together: the ledger stamp is needed on the zero path and the
+      // decline path alike, and serialising two independent point reads on a
+      // request path buys nothing.
+      const [positionsResult, latestRow] = await Promise.all([
+        db.query<NominatorPositionRow>(
+          `SELECT ${POSITION_COLUMNS} FROM nominator_positions` +
+            ` WHERE coldkey = ? LIMIT ?`,
+          // One row over the cap is enough to know the cap was exceeded, and
+          // cheaper than a second counting query over the same predicate.
+          [ss58, POSITION_SCAN_CAP + 1],
+        ),
+        db.first("SELECT MAX(captured_at) AS latest FROM nominator_positions"),
+      ]);
+      rows = positionsResult;
+      const latest = (latestRow as { latest?: unknown } | null)?.latest;
+      ledgerCapturedAt = typeof latest === "number" ? latest : null;
+    } catch {
+      return null;
+    }
   }
 
   // An empty ledger is the pre-cutover state, not an answer.

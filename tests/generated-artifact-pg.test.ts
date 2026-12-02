@@ -63,7 +63,7 @@ test("PostgreSQL artifact reads preserve missing and failed-read behavior", asyn
   assert.equal(await store.get("broken-json"), null);
   assert.equal(await store.get("offline"), null);
   assert.ok(
-    calls.every((call) => call.text.includes("app.generated_artifacts")),
+    calls.every((call) => call.text.includes("ops.generated_artifacts")),
   );
   assert.deepEqual(
     calls.map((call) => call.values),

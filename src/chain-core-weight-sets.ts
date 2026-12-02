@@ -1,5 +1,5 @@
 // The weights projections' windows from the chain core's WeightsSet spans
-// (migration 0074).
+// (migration 0092).
 //
 // /chain/weights and /chain/weights/setters count a window's WeightsSet events
 // per (subnet, uid). Read through the lanes' derived account_events table
@@ -34,7 +34,7 @@ import {
   type ChainEventRollupSpec,
 } from "./chain-event-rollup-cold-tier.ts";
 
-/** Blocks per row of chain.weight_set_spans (migration 0074). */
+/** Blocks per row of chain.weight_set_spans (migration 0092). */
 export const CHAIN_CORE_WEIGHT_SPAN = 1000;
 
 type Row = Record<string, unknown>;

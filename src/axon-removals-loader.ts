@@ -16,7 +16,13 @@ import {
 } from "./axon-removal-derivation.ts";
 import { readStore } from "./read-store.ts";
 import { AXON_LOSS_SQL, axonSequenceSql } from "./axon-transition.ts";
-import { axonSequencePgSql } from "./axon-transition-pg.ts";
+import {
+  axonHotkeySlotsPgSql,
+  axonSequencePgSql,
+} from "./axon-transition-pg.ts";
+import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
+import { encodeAccountId32 } from "./ss58.ts";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
   selectedAxonTransitionStore,
   type AxonTransitionStore,
@@ -156,8 +162,10 @@ async function loadComposedAxonRemovalRows(
   deps: AxonRemovalsLoadDeps,
   cutoff: string,
 ): Promise<NeuronAxonDayRow[]> {
-  const indexed = await store.projectionReady();
+  const indexed = await store.readings();
   await store.assertReadable(indexed);
+  // The state readings carry each hotkey as its key's hex.
+  const state = indexed === "state";
   const scope: string[] = [];
   const values: unknown[] = [cutoff];
   if (deps.netuid !== undefined) {
@@ -168,16 +176,27 @@ async function loadComposedAxonRemovalRows(
     // The whole slot history, including a replacement operator's readings:
     // narrowing to the hotkey's own rows could manufacture a removal by
     // hiding the reading that confirms the slot kept serving.
-    scope.push(
-      "(netuid, uid) IN (SELECT netuid, uid FROM app.neuron_daily_members" +
-        " WHERE mechid = 0 AND hotkey = ? AND snapshot_date >= ?)",
-    );
-    values.push(deps.hotkey, cutoff);
+    scope.push(axonHotkeySlotsPgSql(indexed));
+    values.push(state ? hotkeyHex(deps.hotkey) : deps.hotkey, cutoff);
   }
-  return store.query<NeuronAxonDayRow>(
+  const rows = await store.query<NeuronAxonDayRow>(
     candidateSlotsSql(axonSequencePgSql(scope.join(" AND "), indexed)),
     values,
   );
+  return state
+    ? rows.map((row) => ({
+        ...row,
+        hotkey: encodeAccountId32(hexToBytes(row.hotkey as string)) as string,
+      }))
+    : rows;
+}
+
+/** A finney SS58 as its key's hex; an address that is none matches no
+ * slot. */
+function hotkeyHex(ss58: string): string | null {
+  return isFinneySs58Address(ss58)
+    ? bytesToHex(accountIdFromSs58(ss58)!)
+    : null;
 }
 
 /** Roll up already classified transitions without scanning neuron history. */

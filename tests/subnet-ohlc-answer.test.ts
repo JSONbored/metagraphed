@@ -17,6 +17,7 @@ import { MAX_CANDLES } from "../src/subnet-ohlc.ts";
 import { DEGRADED_UNAVAILABLE } from "../src/uncurated-event-streams.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import type { Row } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 /** A configured lakehouse: the deployment where the rows exist. */
 const CONFIGURED = {
@@ -128,5 +129,67 @@ describe("a failed read and an idle subnet stop looking identical", () => {
     const { data } = await answerSubnetOhlc(CONFIGURED, 64, QUERY);
     assert.equal(data.window_truncated, true);
     assert.equal(data.candle_count, MAX_CANDLES);
+  });
+});
+
+describe("a bound market store answers from market.candles (migration 0074)", () => {
+  const NOW = Date.now();
+  const coverage = {
+    complete_from: "1",
+    complete_through: "2",
+    from_ms: NOW - 400 * 86_400_000,
+    until_ms: NOW - HOUR_MS,
+  };
+  const marketEnv = (overrides: Record<string, unknown> = {}) =>
+    ({
+      MARKET_STORE: marketStoreDouble({
+        coverage: async () => coverage,
+        candles: async () => [
+          {
+            bucket_start: BUCKET,
+            open: "0.5",
+            high: "0.9",
+            low: "0.4",
+            close: "0.7",
+            volume_alpha: "120000000000",
+            volume_tao: "66000000000",
+            event_count: 4,
+          },
+        ],
+        ...overrides,
+      }),
+    }) as unknown as Env;
+
+  test("candles, not the cold tier", async () => {
+    refuse();
+    const { data, generatedAt } = await answerSubnetOhlc(
+      marketEnv(),
+      64,
+      QUERY,
+    );
+    assert.equal("degraded" in data, false);
+    assert.equal(data.candle_count, 1);
+    const [candle] = data.candles as Row[];
+    assert.equal(candle.volume_alpha, 120);
+    assert.equal(candle.volume_tao, 66);
+    assert.equal(generatedAt, new Date(NOW - HOUR_MS).toISOString());
+  });
+
+  test("a market with no coverage declines; a misbound one declines", async () => {
+    const empty = await answerSubnetOhlc(
+      marketEnv({ coverage: async () => null }),
+      64,
+      QUERY,
+    );
+    assert.deepEqual(empty.data.degraded, { reason: DEGRADED_UNAVAILABLE });
+    const misbound = await answerSubnetOhlc(
+      { MARKET_STORE: { coverage: () => null } } as unknown as Env,
+      64,
+      QUERY,
+    );
+    assert.equal(misbound.data.candle_count, null);
+    // Root keeps its measured, excluded shape.
+    const root = await answerSubnetOhlc(marketEnv(), 0, QUERY);
+    assert.equal(root.data.root_excluded, true);
   });
 });

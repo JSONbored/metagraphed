@@ -19,6 +19,24 @@ import type {
 } from "../schemas-src/routes/subnet-lifecycle.ts";
 import { readStore, recordOrNull, type ReadStoreDb } from "./read-store.ts";
 import { selectedD1Store } from "./d1-store.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
+
+/** The state schema's registrations once the producer has observed subnets
+ * (ADR 0029 phase 2); undefined until then, null when that read fails. */
+async function fromState(
+  env: unknown,
+  injected: ReadStoreDb | null | undefined,
+  netuid: number | null,
+  page: { limit: number; offset: number; sinceMs?: number | null },
+): Promise<SubnetLifecycleEntry[] | null | undefined> {
+  if (injected) return undefined;
+  try {
+    const held = await selectedSubnetStateStore(env)?.lifecycle(netuid, page);
+    return held ? formatEntries(held) : undefined;
+  } catch {
+    return null;
+  }
+}
 
 // Corrections retain the original event, timestamp and attribution. Native and
 // D1 owners have the invalidation columns; legacy reads stay portable.
@@ -100,6 +118,8 @@ export async function loadSubnetLifecycle(
   { limit, offset }: { limit: number; offset: number },
   injected?: ReadStoreDb | null,
 ): Promise<SubnetLifecycleEntry[] | null> {
+  const held = await fromState(env, injected, netuid, { limit, offset });
+  if (held !== undefined) return held;
   const db = readStore(env, ["subnet_lifecycle"], injected);
   if (!db) return null;
   const results = await db.query(
@@ -120,6 +140,12 @@ export async function loadChainSubnetLifecycle(
   }: { limit: number; offset: number; sinceMs?: number | null },
   injected?: ReadStoreDb | null,
 ): Promise<SubnetLifecycleEntry[] | null> {
+  const held = await fromState(env, injected, null, {
+    limit,
+    offset,
+    sinceMs,
+  });
+  if (held !== undefined) return held;
   const db = readStore(env, ["subnet_lifecycle"], injected);
   if (!db) return null;
   const windowed =

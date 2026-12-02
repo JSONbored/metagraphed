@@ -76,7 +76,7 @@ export async function createNativeActorBindings(
   const channels = await nativeSource(sources, "app").read.query<{
     channel: string;
   }>(
-    "SELECT DISTINCT channel FROM app.chain_alert_triggers WHERE active UNION SELECT 'webpush' WHERE EXISTS(SELECT 1 FROM app.watch_push_subscriptions)",
+    "SELECT DISTINCT channel FROM app.alert_triggers WHERE active UNION SELECT 'webpush' WHERE EXISTS(SELECT 1 FROM app.push_subscriptions)",
   );
   const credentials = {
     webhook: [],

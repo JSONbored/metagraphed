@@ -16,7 +16,7 @@ import {
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
 } from "../src/capture-state-neon-write.ts";
-import dataApi, { writeTaoUsdIndexRow } from "../workers/data-api.ts";
+import dataApi from "../workers/data-api.ts";
 import { mockEnv } from "./row-type.ts";
 import { dataApiEnv } from "../scripts/lib/worker-env.ts";
 
@@ -51,7 +51,6 @@ const lanes = [
   "subnet-ownership",
   "nominator-positions",
   "self-stake",
-  "tao-usd-index",
 ];
 let relations: string[];
 let bindings: ReturnType<typeof createPgProducerBindings>;
@@ -361,7 +360,7 @@ describe(
       );
     });
 
-    it("preserves chain coverage order, head coalescing, raw watermark monotonicity and TAO JSON text", async () => {
+    it("preserves chain coverage order, head coalescing, and raw watermark monotonicity", async () => {
       const head = {
         block_number: 1,
         block_hash: "0x1",
@@ -400,23 +399,6 @@ describe(
           ).result?.ok,
           true,
         );
-      const pools = [
-        { address: "pool", included: true, eth_per_tao: 1, liquidity_usd: 2 },
-      ];
-      assert.equal(
-        (
-          await writeTaoUsdIndexRow(dataApiEnv(bindings), {
-            block_number: 1,
-            observed_at: stamp,
-            usd_per_tao: 2,
-            price_basis: "wrapped_onchain_median",
-            eth_usd: 2,
-            pool_count: 2,
-            pools,
-          })
-        ).written,
-        true,
-      );
       assert.deepEqual(
         await runtime.read.first(
           "SELECT event_count,author FROM blocks_head WHERE block_number=1",
@@ -430,14 +412,6 @@ describe(
           )
         )?.last_contiguous_block,
         10,
-      );
-      assert.equal(
-        (
-          await runtime.read.first<{ pools: string }>(
-            "SELECT pools FROM tao_usd_index WHERE block_number=1",
-          )
-        )?.pools,
-        JSON.stringify(pools),
       );
     });
 

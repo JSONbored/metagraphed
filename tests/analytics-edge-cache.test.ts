@@ -66,6 +66,7 @@ import {
   requiredHeader,
   type Row,
 } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 // Edge-cache coverage for the store-backed analytics routes (audit #6). These four
 // handlers (per-subnet health trends / percentiles / incidents + the bulk-trends
@@ -757,6 +758,55 @@ describe("analytics edge cache", () => {
       ),
     ]);
     assert.equal(cache.store.size, 1);
+  });
+
+  test("stake-flow answers from the market candles where their coverage holds the window", async () => {
+    // Migration 0074: the candles' buy and sell legs first, wherever the
+    // build covers the window whole; the projection slice is never read then.
+    const archive = archiveEnv({ schema_version: 1, windows: {} });
+    const now = Date.now();
+    const market = (coverage: unknown) =>
+      marketStoreDouble({
+        coverage: async () => coverage,
+        flow: async () => ({
+          staked: "582221885652",
+          unstaked: "937315326029",
+          stake_events: 88,
+          unstake_events: 205,
+        }),
+      });
+    const covered = {
+      complete_from: "1",
+      complete_through: "2",
+      from_ms: now - 40 * 86_400_000,
+      until_ms: now - 3_600_000,
+    };
+    const answered = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/7/stake-flow"),
+      mockEnv({
+        ...analyticsEnv([]),
+        ...archive,
+        MARKET_STORE: market(covered),
+      }) as unknown as Env,
+      ctx,
+    );
+    assert.equal(answered.status, 200);
+    const body = (await answered.json()) as { data: Record<string, unknown> };
+    assert.equal(body.data.total_staked_tao, 582.221885652);
+    assert.equal(body.data.stake_events, 88);
+    // A binding of the wrong shape is no market: the projection answers.
+    const misbound = await handleRequest(
+      new Request(
+        "https://api.metagraph.sh/api/v1/subnets/7/stake-flow?window=7d",
+      ),
+      mockEnv({
+        ...analyticsEnv([]),
+        ...archive,
+        MARKET_STORE: { coverage: () => covered },
+      }) as unknown as Env,
+      ctx,
+    );
+    assert.equal(misbound.status, 200);
   });
 
   // #11422: the owner-cut route reads account_events over a 30-day window --

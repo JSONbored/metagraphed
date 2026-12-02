@@ -1,171 +1,127 @@
-import type { ApiKeyUsageDaily } from "../generated/db/types.ts";
-import type { PgStoreRuntime } from "./pg-store-runtime.ts";
-import { createSqliteSum, sqliteAggregateNumber } from "./sqlite-sum.ts";
-import { sqliteNumberDecimal } from "./sqlite-number.ts";
+// Usage reads on PostgreSQL (migrations/postgres/0083_users_and_usage.sql).
+// Each list is in its natural key's order, and a sum is the database's own
+// over bigint counters.
 
-// These are generated storage rows crossing D1's JSON boundary, where a
-// non-finite number becomes null. Derive the keys and storage types first;
-// this mapping changes only the named numeric cells at that boundary.
-type D1JsonNumbers<Row, Numbers extends keyof Row> = {
-  [Key in keyof Row]: Key extends Numbers ? Row[Key] | null : Row[Key];
-};
-export type AccountUsageRow = D1JsonNumbers<
-  Pick<ApiKeyUsageDaily, "day" | "route" | "request_count" | "rejected_count">,
-  "request_count" | "rejected_count"
->;
-export type AccountAnomalyRow = D1JsonNumbers<
-  Pick<
-    ApiKeyUsageDaily,
-    "account_id" | "account_kind" | "day" | "route" | "request_count"
-  >,
-  "request_count"
->;
+import type { AccountKind } from "./account-kind.ts";
+import type { PgStoreRuntime } from "./pg-store-runtime.ts";
+
+/** One of a user's days on one route. */
+export interface AccountUsageRow {
+  day: string;
+  route: string;
+  request_count: number;
+  rejected_count: number;
+}
+
+/** One user's day on one route, for the review queue. */
+export interface AccountAnomalyRow {
+  account_id: number;
+  account_kind: AccountKind;
+  day: string;
+  route: string;
+  request_count: number;
+}
+
+/** Requests by cost shape, or by route family and cost shape. */
 export interface AccountRollupRow {
   route_family?: string;
   cost_shape: string;
-  request_count: number | null;
-  keyed_count: number | null;
+  request_count: number;
+  keyed_count: number;
 }
 
-interface StoredAccountUsage {
-  day: string;
-  route: string;
-  requests: string;
-  rejected: string;
-}
-interface StoredRollup {
-  route_family: string;
-  cost_shape: string;
-  requests: string;
-  keyed: string;
-}
+/** The family readout's row bound. */
+const FAMILY_ROWS = 500;
 
-// D1's JSON result boundary represents SQLite infinities as null. Keep that
-// conversion before the existing handlers apply their Number(...) coercion.
-function wireNumber(value: number): number | null {
-  return Number.isFinite(value) ? value : null;
-}
-
-/** Preserve the source's scan order at each SQL/JS aggregation boundary.
- * PostgreSQL SUM(numeric) is not SQLite SUM(INTEGER/REAL); the typed source
- * counters cross that boundary only after their original ordered reduction. */
 export function createPgAccountUsageReaders(
   runtime: Pick<PgStoreRuntime, "transaction">,
 ) {
   return {
-    accountRows(
+    async accountRows(
       accountId: number,
       since: string,
-      kind: "rpc" | "github",
+      kind: AccountKind,
     ): Promise<AccountUsageRow[]> {
       // #11573's collision class: github id N and rpc id N share the numeric
       // range, so an account's own dashboard must never read across kinds.
-      return runtime.transaction(
-        async (tx) => {
-          const rows = await tx.query<StoredAccountUsage>(
-            "SELECT day,route,request_count::text AS requests,rejected_count::text AS rejected FROM app.api_key_usage_daily WHERE account_kind=? AND account_id=?::numeric AND day>=? ORDER BY day DESC,source_row_id",
-            [kind, sqliteNumberDecimal(accountId), since],
-          );
-          return rows.map((row) => ({
-            day: row.day,
-            route: row.route,
-            request_count: wireNumber(Number(row.requests)),
-            rejected_count: wireNumber(Number(row.rejected)),
-          }));
-        },
-        { isolation: "read committed" },
+      const rows = await runtime.transaction((tx) =>
+        tx.query<{
+          day: string;
+          route: string;
+          requests: string;
+          rejected: string;
+        }>(
+          "SELECT to_char(day, 'YYYY-MM-DD') AS day, route, " +
+            "request_count::text AS requests, rejected_count::text AS rejected " +
+            "FROM app.usage_daily WHERE user_kind = ? AND user_id = ? AND day >= ?::date " +
+            "ORDER BY day DESC, route",
+          [kind, accountId, since],
+        ),
       );
+      return rows.map((row) => ({
+        day: row.day,
+        route: row.route,
+        request_count: Number(row.requests),
+        rejected_count: Number(row.rejected),
+      }));
     },
-    anomalyRows(since: string): Promise<AccountAnomalyRow[]> {
-      return runtime.transaction(
-        async (tx) => {
-          const rows = await tx.query<
-            Pick<StoredAccountUsage, "day" | "route" | "requests"> & {
-              account: string;
-              kind: "rpc" | "github";
-            }
-          >(
-            "SELECT account_id::text AS account,account_kind AS kind,day,route,request_count::text AS requests FROM app.api_key_usage_daily WHERE day>=? ORDER BY account_kind,account_id,day,source_row_id",
-            [since],
-          );
-          return rows.map((row) => ({
-            account_id: Number(row.account),
-            account_kind: row.kind,
-            day: row.day,
-            route: row.route,
-            request_count: wireNumber(Number(row.requests)),
-          }));
-        },
-        { isolation: "read committed" },
+
+    async anomalyRows(since: string): Promise<AccountAnomalyRow[]> {
+      const rows = await runtime.transaction((tx) =>
+        tx.query<{
+          account: string;
+          kind: AccountKind;
+          day: string;
+          route: string;
+          requests: string;
+        }>(
+          "SELECT user_id::text AS account, user_kind AS kind, " +
+            "to_char(day, 'YYYY-MM-DD') AS day, route, request_count::text AS requests " +
+            "FROM app.usage_daily WHERE day >= ?::date " +
+            "ORDER BY user_kind, user_id, day, route",
+          [since],
+        ),
       );
+      return rows.map((row) => ({
+        account_id: Number(row.account),
+        account_kind: row.kind,
+        day: row.day,
+        route: row.route,
+        request_count: Number(row.requests),
+      }));
     },
-    rollupRows(
+
+    async rollupRows(
       since: string,
       groupBy: "family" | "shape",
     ): Promise<AccountRollupRow[]> {
-      return runtime.transaction(
-        async (tx) => {
-          const shape = groupBy === "shape";
-          const rows = await tx.query<StoredRollup>(
-            "SELECT route_family,cost_shape,request_count::text AS requests,keyed_count::text AS keyed FROM app.api_usage_rollup WHERE day>=? ORDER BY " +
-              (shape
-                ? "cost_shape,day DESC,source_row_id"
-                : "route_family,cost_shape,day DESC"),
-            [since],
-          );
-          const groups = new Map<
-            string,
-            {
-              row: StoredRollup;
-              requests: ReturnType<typeof createSqliteSum>;
-              keyed: ReturnType<typeof createSqliteSum>;
-            }
-          >();
-          for (const row of rows) {
-            const key = JSON.stringify(
-              shape ? [row.cost_shape] : [row.route_family, row.cost_shape],
-            );
-            let group = groups.get(key);
-            if (!group) {
-              group = {
-                row,
-                requests: createSqliteSum(),
-                keyed: createSqliteSum(),
-              };
-              groups.set(key, group);
-            }
-            group.requests.add(sqliteAggregateNumber(row.requests));
-            group.keyed.add(sqliteAggregateNumber(row.keyed));
-          }
-          const values = [...groups.values()].map((group) => ({
-            ...group,
-            requests: group.requests.value(),
-            keyed: group.keyed.value(),
-          }));
-          values.sort((a, b) => {
-            if (a.requests === null) return b.requests === null ? 0 : 1;
-            if (b.requests === null) return -1;
-            return a.requests.value > b.requests.value
-              ? -1
-              : a.requests.value < b.requests.value
-                ? 1
-                : 0;
-          });
-          return (shape ? values : values.slice(0, 500)).map((group) => ({
-            ...(shape ? {} : { route_family: group.row.route_family }),
-            cost_shape: group.row.cost_shape,
-            request_count:
-              group.requests === null
-                ? null
-                : wireNumber(Number(group.requests.value)),
-            keyed_count:
-              group.keyed === null
-                ? null
-                : wireNumber(Number(group.keyed.value)),
-          }));
-        },
-        { isolation: "read committed" },
+      const shape = groupBy === "shape";
+      // Largest first; a tie keeps its key's order.
+      const rows = await runtime.transaction((tx) =>
+        tx.query<{
+          route_family?: string;
+          cost_shape: string;
+          requests: string;
+          keyed: string;
+        }>(
+          shape
+            ? "SELECT cost_shape, sum(request_count)::text AS requests, " +
+                "sum(keyed_count)::text AS keyed FROM app.route_usage_daily " +
+                "WHERE day >= ?::date GROUP BY cost_shape " +
+                "ORDER BY sum(request_count) DESC, cost_shape"
+            : "SELECT route_family, cost_shape, sum(request_count)::text AS requests, " +
+                "sum(keyed_count)::text AS keyed FROM app.route_usage_daily " +
+                "WHERE day >= ?::date GROUP BY route_family, cost_shape " +
+                `ORDER BY sum(request_count) DESC, route_family, cost_shape LIMIT ${FAMILY_ROWS}`,
+          [since],
+        ),
       );
+      return rows.map((row) => ({
+        ...(shape ? {} : { route_family: row.route_family }),
+        cost_shape: row.cost_shape,
+        request_count: Number(row.requests),
+        keyed_count: Number(row.keyed),
+      }));
     },
   };
 }

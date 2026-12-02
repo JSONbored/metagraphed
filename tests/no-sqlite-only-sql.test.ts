@@ -298,17 +298,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     // this line retires with the D1 plane at cutover, not with that pause.
     retiresWith: 'the D1 plane at cutover (RAW_CAPTURE_STORAGE leaves "d1")',
   },
-  {
-    file: "scripts/review-treasury-readings.ts",
-    why: "Runs through `d1AdminBatch` on a maintainer's D1 management credential -- the same posture as the native D1 migration runner, as its own header says. Its `changes()` was the derivation's other find.",
-    premise: [
-      {
-        marker: "d1AdminBatch",
-        means:
-          "the script still executes through the D1 management credential rather than a store runner",
-      },
-    ],
-  },
 ];
 
 /**

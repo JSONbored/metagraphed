@@ -359,6 +359,14 @@ import {
   ChainEmissionSplitsArtifactSchema,
 } from "./routes/chain-emission-splits.ts";
 import {
+  ChainEconomicsArtifactSchema,
+  ChainSampleSchema,
+  PoolSampleSchema,
+  SubnetPoolArtifactSchema,
+  SubnetWeightDelegatesArtifactSchema,
+  WeightDelegateSchema,
+} from "./routes/market-economics.ts";
+import {
   CommitmentFieldSchema,
   CommitmentRevealSchema,
   CommitmentSchema,
@@ -396,6 +404,15 @@ import {
   AccountProxySchema,
   AccountProxiesArtifactSchema,
 } from "./routes/account-proxies.ts";
+import {
+  GammaSpendSchema,
+  GammaSpendsArtifactSchema,
+} from "./routes/gamma-spends.ts";
+import {
+  AccountGammaArtifactSchema,
+  AccountGammaDepositSchema,
+  AccountGammaSpendSchema,
+} from "./routes/account-gamma.ts";
 import {
   AccountMultisigSchema,
   AccountMultisigsArtifactSchema,
@@ -981,6 +998,12 @@ register(SubnetLifecycleStateSchema, "SubnetLifecycleState");
 register(SubnetEmissionSplitArtifactSchema, "SubnetEmissionSplitArtifact");
 register(ChainEmissionSplitEntrySchema, "ChainEmissionSplitEntry");
 register(ChainEmissionSplitsArtifactSchema, "ChainEmissionSplitsArtifact");
+register(PoolSampleSchema, "PoolSample");
+register(SubnetPoolArtifactSchema, "SubnetPoolArtifact");
+register(ChainSampleSchema, "ChainSample");
+register(ChainEconomicsArtifactSchema, "ChainEconomicsArtifact");
+register(WeightDelegateSchema, "WeightDelegate");
+register(SubnetWeightDelegatesArtifactSchema, "SubnetWeightDelegatesArtifact");
 register(CommitmentFieldSchema, "CommitmentField");
 register(CommitmentRevealSchema, "CommitmentReveal");
 register(CommitmentSchema, "Commitment");
@@ -1005,6 +1028,11 @@ register(AccountKeyLineageSchema, "AccountKeyLineage");
 register(AccountColdkeySwapArtifactSchema, "AccountColdkeySwapArtifact");
 register(AccountProxySchema, "AccountProxy");
 register(AccountProxiesArtifactSchema, "AccountProxiesArtifact");
+register(GammaSpendSchema, "GammaSpend");
+register(GammaSpendsArtifactSchema, "GammaSpendsArtifact");
+register(AccountGammaDepositSchema, "AccountGammaDeposit");
+register(AccountGammaSpendSchema, "AccountGammaSpend");
+register(AccountGammaArtifactSchema, "AccountGammaArtifact");
 register(AccountMultisigSchema, "AccountMultisig");
 register(AccountMultisigsArtifactSchema, "AccountMultisigsArtifact");
 register(BasketCaptureSchema, "BasketCapture");
