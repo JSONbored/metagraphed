@@ -8181,11 +8181,23 @@ export interface components {
         ChainSample: {
             /** @description The beta index's bag level (get_beta_index), exact. */
             bag_index: string | null;
+            /** @description BasketTradeMaxSlippageBps: the most a basket trade may slip, in basis points. */
+            basket_trade_max_slippage_bps: string | null;
+            /** @description BasketTradePriceReferenceMode: the price a basket trade is checked against. */
+            basket_trade_price_reference_mode: ("SpotOnly" | "StrictestEmaAndSpot") | null;
+            /** @description BasketTradeRefillBlocks: the blocks over which a basket's trading budget refills. */
+            basket_trade_refill_blocks: string | null;
             /** @description BasketTradingEnabled. */
             basket_trading_enabled: boolean | null;
             /** @description BlockEmission, in rao. */
             block_emission: string | null;
             block_number: number;
+            /** @description EmissionBarRank: the flow rank a subnet must reach to receive emission. */
+            emission_bar_rank: string | null;
+            /** @description FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64). */
+            flow_ema_smoothing_factor: string | null;
+            /** @description FlowNormExponent (U64F64), exact: the exponent the subnets' flow shares are normalised with. */
+            flow_norm_exponent: string | null;
             /** @description SubnetMovingAlpha (I96F32), exact. */
             moving_alpha: string | null;
             /** @description NetworkLastLockCost, the last registration's lock, in rao. */
@@ -8196,12 +8208,20 @@ export interface components {
             network_min_lock_cost: string | null;
             /** @description What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao. */
             network_registration_cost: string | null;
+            /** @description NextSubnetLeaseId: the id the next subnet lease takes, so the leases ever opened. */
+            next_subnet_lease_id: string | null;
             observed_at: string;
             /** @description The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
             root_basket_nav: string | null;
             spec_version: number | null;
             /** @description The beta index's stake level (get_beta_index), exact. */
             stake_index: string | null;
+            /** @description SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes. */
+            subnet_emission_weights_rate_limit: string | null;
+            /** @description TaoFlowCutoff (I64F64), exact: the net TAO flow below which a subnet's flow share is cut to zero. */
+            tao_flow_cutoff: string | null;
+            /** @description TaoInRefundDeploymentBlock: the block the TAO-in refund was deployed at. */
+            tao_in_refund_deployment_block: string | null;
             /** @description TaoWeight, in parts of u64::MAX. */
             tao_weight: string | null;
             /** @description TotalIssuance, in rao. */
@@ -32017,18 +32037,28 @@ export interface operations {
                      *         "history": [
                      *           {
                      *             "bag_index": "example",
+                     *             "basket_trade_max_slippage_bps": "example",
+                     *             "basket_trade_price_reference_mode": "SpotOnly",
+                     *             "basket_trade_refill_blocks": "example",
                      *             "basket_trading_enabled": false,
                      *             "block_emission": "example",
                      *             "block_number": 5000000,
+                     *             "emission_bar_rank": "example",
+                     *             "flow_ema_smoothing_factor": "example",
+                     *             "flow_norm_exponent": "example",
                      *             "moving_alpha": "example",
                      *             "network_last_lock_cost": "example",
                      *             "network_lock_reduction_interval": "example",
                      *             "network_min_lock_cost": "example",
                      *             "network_registration_cost": "example",
+                     *             "next_subnet_lease_id": "example",
                      *             "observed_at": "2026-06-01T00:00:00.000Z",
                      *             "root_basket_nav": "example",
                      *             "spec_version": 1,
                      *             "stake_index": "example",
+                     *             "subnet_emission_weights_rate_limit": "example",
+                     *             "tao_flow_cutoff": "example",
+                     *             "tao_in_refund_deployment_block": "example",
                      *             "tao_weight": "example",
                      *             "total_issuance": "example",
                      *             "total_stake": "example"
@@ -32036,18 +32066,28 @@ export interface operations {
                      *         ],
                      *         "latest": {
                      *           "bag_index": "example",
+                     *           "basket_trade_max_slippage_bps": "example",
+                     *           "basket_trade_price_reference_mode": "SpotOnly",
+                     *           "basket_trade_refill_blocks": "example",
                      *           "basket_trading_enabled": false,
                      *           "block_emission": "example",
                      *           "block_number": 5000000,
+                     *           "emission_bar_rank": "example",
+                     *           "flow_ema_smoothing_factor": "example",
+                     *           "flow_norm_exponent": "example",
                      *           "moving_alpha": "example",
                      *           "network_last_lock_cost": "example",
                      *           "network_lock_reduction_interval": "example",
                      *           "network_min_lock_cost": "example",
                      *           "network_registration_cost": "example",
+                     *           "next_subnet_lease_id": "example",
                      *           "observed_at": "2026-06-01T00:00:00.000Z",
                      *           "root_basket_nav": "example",
                      *           "spec_version": 1,
                      *           "stake_index": "example",
+                     *           "subnet_emission_weights_rate_limit": "example",
+                     *           "tao_flow_cutoff": "example",
+                     *           "tao_in_refund_deployment_block": "example",
                      *           "tao_weight": "example",
                      *           "total_issuance": "example",
                      *           "total_stake": "example"

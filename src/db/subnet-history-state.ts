@@ -168,7 +168,7 @@ export function createSubnetHistoryReads(
           held(
             "value",
             "chain_params x WHERE x.param = (SELECT id FROM hyperparams " +
-              "WHERE name = 'network_immunity_period')",
+              "WHERE scope = 'storage' AND name = 'network_immunity_period')",
             "valid_from",
           ) +
           " AS immunity FROM days d) " +

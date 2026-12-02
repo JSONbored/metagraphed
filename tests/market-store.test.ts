@@ -173,6 +173,7 @@ beforeEach(async () => {
     "0078_market_economics.sql",
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
+    "0088_market_chain_params.sql",
   ])
     await db.exec(migration(file));
 });
@@ -997,6 +998,7 @@ describe("migration 0078 after 0077", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
+      "0089_state_param_scopes.sql",
       "0074_market.sql",
       "0077_state_storage_values.sql",
       "0078_market_economics.sql",
@@ -1051,6 +1053,16 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
     network_min_lock_cost: "1000000000",
     network_last_lock_cost: "131361833096",
     network_lock_reduction_interval: "28800",
+    tao_flow_cutoff: "-0.5",
+    flow_norm_exponent: "1",
+    flow_ema_smoothing_factor: "29597889189277",
+    emission_bar_rank: "48",
+    subnet_emission_weights_rate_limit: "360",
+    tao_in_refund_deployment_block: "8334450",
+    basket_trade_max_slippage_bps: "500",
+    basket_trade_refill_blocks: "7200",
+    basket_trade_price_reference_mode: "StrictestEmaAndSpot",
+    next_subnet_lease_id: null,
   };
   const key = (byte: number) =>
     encodeAccountId32(new Uint8Array(32).fill(byte))!;
@@ -1102,6 +1114,12 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       0,
     );
     assert.equal(await market.writeBasketSamples(9_626_000, T, []), 0);
+    // The producer's basket walk continues from the basket samples' own
+    // range, which the pool samples' does not stand for.
+    assert.deepEqual(await market.sampledRange("basket_samples"), {
+      oldest_block: 9_626_000,
+      newest_block: 9_626_000,
+    });
     assert.equal(
       await market.replaceBasketHoldings(9_626_000, [
         {

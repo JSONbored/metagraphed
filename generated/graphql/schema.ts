@@ -3323,6 +3323,56 @@ type ChainSample {
   NetworkLockReductionInterval, the blocks over which the last lock decays.
   """
   network_lock_reduction_interval: String
+
+  """
+  TaoFlowCutoff (I64F64), exact: the net TAO flow below which a subnet's flow share is cut to zero.
+  """
+  tao_flow_cutoff: String
+
+  """
+  FlowNormExponent (U64F64), exact: the exponent the subnets' flow shares are normalised with.
+  """
+  flow_norm_exponent: String
+
+  """
+  FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64).
+  """
+  flow_ema_smoothing_factor: String
+
+  """
+  EmissionBarRank: the flow rank a subnet must reach to receive emission.
+  """
+  emission_bar_rank: String
+
+  """
+  SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes.
+  """
+  subnet_emission_weights_rate_limit: String
+
+  """
+  TaoInRefundDeploymentBlock: the block the TAO-in refund was deployed at.
+  """
+  tao_in_refund_deployment_block: String
+
+  """
+  BasketTradeMaxSlippageBps: the most a basket trade may slip, in basis points.
+  """
+  basket_trade_max_slippage_bps: String
+
+  """
+  BasketTradeRefillBlocks: the blocks over which a basket's trading budget refills.
+  """
+  basket_trade_refill_blocks: String
+
+  """
+  BasketTradePriceReferenceMode: the price a basket trade is checked against.
+  """
+  basket_trade_price_reference_mode: String
+
+  """
+  NextSubnetLeaseId: the id the next subnet lease takes, so the leases ever opened.
+  """
+  next_subnet_lease_id: String
 }
 
 """

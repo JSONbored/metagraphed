@@ -1,14 +1,28 @@
 // The producer's market samples at a past block (ADR 0029 phase 4): the
 // private poller reads each sampled block's storage from an archive node and
-// posts it here, so market.pool_samples and market.chain_samples reach back
-// beyond the first live capture. The live capture writes the same tables at
-// the head; a re-sent block changes nothing.
+// posts it here, so market.pool_samples, market.chain_samples and
+// market.basket_samples reach back beyond the first live capture. The live
+// capture writes the same tables at the head; a re-sent block changes nothing.
 import { z } from "zod";
+import { SS58_PATTERN } from "./query-params.ts";
 
-export const MARKET_SYNC_FAMILIES = ["pool-samples", "chain-samples"] as const;
+/** BasketTradePriceReferenceMode's variants, in declaration order. Held here,
+ * not with the route, so the sync schema's readers do not import the route's
+ * schemas. */
+export const PRICE_REFERENCE_MODES = [
+  "SpotOnly",
+  "StrictestEmaAndSpot",
+] as const;
+
+export const MARKET_SYNC_FAMILIES = [
+  "pool-samples",
+  "chain-samples",
+  "basket-samples",
+] as const;
 export type MarketSyncFamily = (typeof MARKET_SYNC_FAMILIES)[number];
 
-/** A subnet count with headroom: about 130 subnets today. */
+/** A subnet or fund count with headroom: about 130 subnets today, and one
+ * basket per validator that runs one. */
 const MARKET_SYNC_MAX_ROWS = 4_096;
 
 /** An integer's decimal text within [min, max]; anything else is refused
@@ -117,10 +131,65 @@ const ChainSampleSyncSchema = z.strictObject({
     network_min_lock_cost: rao,
     network_last_lock_cost: rao,
     network_lock_reduction_interval: rao,
+    // Migration 0088; a producer that does not read them sends none.
+    tao_flow_cutoff: decimal,
+    flow_norm_exponent: decimal,
+    flow_ema_smoothing_factor: unsigned(U64),
+    emission_bar_rank: unsigned(65_535n),
+    subnet_emission_weights_rate_limit: rao,
+    tao_in_refund_deployment_block: rao,
+    basket_trade_max_slippage_bps: unsigned(65_535n),
+    basket_trade_refill_blocks: rao,
+    basket_trade_price_reference_mode: z
+      .enum(PRICE_REFERENCE_MODES)
+      .nullable()
+      .default(null),
+    next_subnet_lease_id: unsigned(4_294_967_295n),
   }),
+});
+
+/** A value every basket holds: required, never the producer's NULL. */
+const held = (max: bigint) =>
+  z
+    .string()
+    .refine(
+      (value) => /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= max,
+      "out of range",
+    );
+
+/** One validator's fund at the block (market.basket_samples, migration
+ * 0078): BetaBasketRuntimeApi.get_all_validator_baskets' summary, its
+ * get_all_beta_pricing marks (all null where the runtime has no pricing for
+ * the fund yet) and whether BasketTradingFrozen holds it. */
+const BasketSampleRowSchema = z.strictObject({
+  hotkey: z.string().regex(SS58_PATTERN),
+  nav_tao: held(U63),
+  spot_nav_tao: held(U63),
+  shares: held(U64),
+  deposited_tao: held(U63),
+  redeemed_tao: held(U63),
+  holdings_count: z.int().min(0).max(65_536),
+  spot_price: decimal,
+  display_price: decimal,
+  stake_price: decimal,
+  staker_yield: decimal,
+  staker_twr: decimal,
+  display_shares: decimal,
+  first_block: rao,
+  provisional: flag,
+  trading_frozen: z.boolean(),
+});
+
+/** Every fund at one block. The store keeps one sample an hour, so a block
+ * within BASKET_SAMPLE_SPACING after a held one writes nothing. */
+export const BasketSamplesSyncSchema = z.strictObject({
+  family: z.literal("basket-samples"),
+  ...Read,
+  rows: z.array(BasketSampleRowSchema).min(1).max(MARKET_SYNC_MAX_ROWS),
 });
 
 export const MarketSyncSchema = z.discriminatedUnion("family", [
   PoolSamplesSyncSchema,
   ChainSampleSyncSchema,
+  BasketSamplesSyncSchema,
 ]);

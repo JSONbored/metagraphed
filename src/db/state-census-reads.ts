@@ -109,7 +109,7 @@ export function createStateSubnetAlphaDividendsStore(
           "FROM hyperparams h CROSS JOIN LATERAL (SELECT * FROM subnet_account_epochs x " +
           "WHERE x.netuid = ? AND x.item = h.id ORDER BY x.block_number DESC LIMIT 1) e " +
           'CROSS JOIN LATERAL unnest(e.accounts, e."values") AS u(account, value) ' +
-          "WHERE h.name = ANY(?::text[])",
+          "WHERE h.scope = 'storage' AND h.name = ANY(?::text[])",
         [netuid, [...DIVIDEND_ITEMS]],
       );
       const byHotkey = new Map<

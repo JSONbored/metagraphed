@@ -179,7 +179,7 @@ const extras = (current: boolean) =>
   `LEFT JOIN axons a ON a.netuid = m.netuid AND a.hotkey = r.hotkey AND ${valid("a", current)} ` +
   `LEFT JOIN delegate_takes t ON t.hotkey = r.hotkey AND ${valid("t", current)} ` +
   `LEFT JOIN subnet_hyperparams ip ON ip.netuid = m.netuid AND ${valid("ip", current)} ` +
-  "AND ip.param = (SELECT id FROM hyperparams WHERE name = 'immunity_period') ";
+  "AND ip.param = (SELECT id FROM hyperparams WHERE scope = 'hyperparameter' AND name = 'immunity_period') ";
 
 /** The columns every mode selects, given how it reads one element. */
 function columns(element: (name: string) => string, rank: string) {

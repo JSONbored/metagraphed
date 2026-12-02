@@ -64,8 +64,18 @@ const CHAIN_COLUMNS = [
     "network_min_lock_cost",
     "network_last_lock_cost",
     "network_lock_reduction_interval",
+    "tao_flow_cutoff",
+    "flow_norm_exponent",
+    "flow_ema_smoothing_factor",
+    "emission_bar_rank",
+    "subnet_emission_weights_rate_limit",
+    "tao_in_refund_deployment_block",
+    "basket_trade_max_slippage_bps",
+    "basket_trade_refill_blocks",
+    "next_subnet_lease_id",
   ].map((column) => `${column}::text AS ${column}`),
   "basket_trading_enabled",
+  "basket_trade_price_reference_mode",
 ].join(", ");
 
 /** A key the table holds as 32 bytes (its CHECK), read back as hex. */

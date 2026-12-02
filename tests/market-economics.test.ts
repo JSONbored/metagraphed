@@ -56,6 +56,7 @@ beforeEach(async () => {
     "0074_market.sql",
     "0078_market_economics.sql",
     "0081_market_registration_cost.sql",
+    "0088_market_chain_params.sql",
   ])
     await db.exec(migration(file));
 });
@@ -210,11 +211,20 @@ describe("the market economics builders", () => {
         spec_version: "x",
         total_issuance: "11701121716981694",
         network_registration_cost: "157023008329",
+        emission_bar_rank: "48",
         basket_trading_enabled: false,
+        basket_trade_price_reference_mode: "StrictestEmaAndSpot",
+      },
+      {
+        block_number: "9000299",
+        observed_at_ms: String(T),
+        basket_trade_price_reference_mode: "Bogus",
       },
       { block_number: "1", observed_at_ms: "nope" },
     ]);
-    assert.equal(built.history.length, 1);
+    assert.equal(built.history.length, 2);
+    // A mode the runtime does not declare is unknown, never served.
+    assert.equal(built.history[1].basket_trade_price_reference_mode, null);
     assert.deepEqual(built.latest, {
       block_number: 9_000_300,
       observed_at: new Date(T).toISOString(),
@@ -231,7 +241,17 @@ describe("the market economics builders", () => {
       network_min_lock_cost: null,
       network_last_lock_cost: null,
       network_lock_reduction_interval: null,
+      tao_flow_cutoff: null,
+      flow_norm_exponent: null,
+      flow_ema_smoothing_factor: null,
+      emission_bar_rank: "48",
+      subnet_emission_weights_rate_limit: null,
+      tao_in_refund_deployment_block: null,
+      basket_trade_max_slippage_bps: null,
+      basket_trade_refill_blocks: null,
+      next_subnet_lease_id: null,
       basket_trading_enabled: false,
+      basket_trade_price_reference_mode: "StrictestEmaAndSpot",
     });
   });
 

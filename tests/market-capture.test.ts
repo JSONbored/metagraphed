@@ -291,6 +291,12 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       [key("SubnetMovingAlpha")]: "0x" + "00000080" + "00".repeat(12),
       [key("BasketTradingEnabled")]: "0x01",
       [key("NetworkMinLockCost")]: "0x00ca9a3b00000000",
+      // TaoFlowCutoff, an I64F64: -0.5.
+      [key("TaoFlowCutoff")]: "0x" + "0000000000000080" + "ff".repeat(8),
+      [key("EmissionBarRank")]: "0x3000",
+      [key("BasketTradeMaxSlippageBps")]: "0xf401",
+      [key("BasketTradePriceReferenceMode")]: "0x00",
+      [key("TaoInRefundDeploymentBlock")]: "0x722c7f0000000000",
     };
     const miss = { undecoded: 0 };
     const sample = await loadChainSample(
@@ -332,6 +338,16 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       network_min_lock_cost: "1000000000",
       network_last_lock_cost: null,
       network_lock_reduction_interval: null,
+      tao_flow_cutoff: "-0.5",
+      flow_norm_exponent: null,
+      flow_ema_smoothing_factor: null,
+      emission_bar_rank: "48",
+      subnet_emission_weights_rate_limit: null,
+      tao_in_refund_deployment_block: "8334450",
+      basket_trade_max_slippage_bps: "500",
+      basket_trade_refill_blocks: null,
+      basket_trade_price_reference_mode: "SpotOnly",
+      next_subnet_lease_id: null,
     });
     const empty = await loadChainSample(
       async (method) =>
@@ -345,6 +361,33 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
     assert.equal(empty.root_basket_nav, null);
     assert.equal(empty.bag_index, null);
     assert.equal(empty.network_registration_cost, null);
+    // A StorageValue the block does not hold is the runtime's default: null.
+    assert.equal(empty.emission_bar_rank, null);
+    assert.equal(empty.basket_trade_price_reference_mode, null);
+  });
+
+  test("a price reference mode past the runtime's variants is unknown, counted", async () => {
+    const { loadChainSample } = await import("../src/market-capture.ts");
+    const mode = bytesToHex(
+      storageMapPrefix("SubtensorModule", "BasketTradePriceReferenceMode"),
+    ).toLowerCase();
+    const miss = { undecoded: 0 };
+    const sample = await loadChainSample(
+      async (method, params) =>
+        method === "state_queryStorageAt"
+          ? [
+              {
+                changes: (params[0] as string[])
+                  .filter((k) => k === mode)
+                  .map((k) => [k, "0x02"]),
+              },
+            ]
+          : null,
+      "0x" + "ab".repeat(32),
+      miss,
+    );
+    assert.equal(sample.basket_trade_price_reference_mode, null);
+    assert.ok(miss.undecoded >= 1);
   });
 
   test("weight delegates: a delegate, a key it cannot parse, and a value gone or malformed", async () => {

@@ -1,15 +1,18 @@
 // POST /api/v1/internal/market-sync/{family}: the write path for a producer's
-// market samples at a past block (schemas-src/market-sync.ts), and
-// GET /api/v1/internal/market-sync/pool-samples: the sampled range, so the
-// producer knows where to continue. The private poller walks an archive node
-// backward from the oldest sample; the gamma capture writes the head. The
-// route authenticates with the producer's state-snapshot token.
+// market samples at a past block (schemas-src/market-sync.ts): each subnet's
+// pool, the chain-wide sample and every validator's basket fund; and
+// GET /api/v1/internal/market-sync/{pool-samples,basket-samples}: the sampled
+// range, so the producer knows where each of its walks continues. The
+// private poller walks an archive node backward from the oldest sample; the
+// gamma capture writes the head. The route authenticates with the producer's
+// state-snapshot token.
 import {
   MARKET_SYNC_FAMILIES,
   MarketSyncSchema,
   type MarketSyncFamily,
 } from "../schemas-src/market-sync.ts";
 import { selectedMarketStore } from "./market-store.ts";
+import { decodeSs58 } from "./ss58.ts";
 import { timingSafeEqual } from "./webhooks.ts";
 
 /** A whole sample of about 130 subnets is about 250 KB; room to spare. */
@@ -58,9 +61,15 @@ export async function handleMarketSync(
   }
   if (!store) return fail(503, "market store is unavailable");
   if (request.method === "GET") {
-    if (family !== "pool-samples") return fail(405, "GET names pool-samples");
+    if (family === "chain-samples")
+      return fail(405, "GET names pool-samples or basket-samples");
     try {
-      return Response.json({ ok: true, ...(await store.sampledRange()) });
+      return Response.json({
+        ok: true,
+        ...(await store.sampledRange(
+          family === "basket-samples" ? "basket_samples" : "pool_samples",
+        )),
+      });
     } catch (error) {
       await deps.onError?.(error).catch(() => {});
       return fail(503, "the sampled range could not be read");
@@ -87,6 +96,13 @@ export async function handleMarketSync(
   if (!parsed.success || parsed.data.family !== family)
     return fail(400, `body must be one ${family} sample`);
   const sample = parsed.data;
+  // The pattern admits base58 of the right length; the store keys a fund by
+  // its decoded account, so one that does not decode is the request's fault.
+  if (
+    sample.family === "basket-samples" &&
+    sample.rows.some((row) => !decodeSs58(row.hotkey))
+  )
+    return fail(400, "every basket-samples hotkey must be an SS58 account");
   try {
     const written =
       sample.family === "pool-samples"
@@ -95,13 +111,19 @@ export async function handleMarketSync(
             sample.observed_at,
             sample.rows,
           )
-        : Number(
-            await store.writeChainSample(
+        : sample.family === "basket-samples"
+          ? await store.writeBasketSamples(
               sample.block_number,
               sample.observed_at,
-              { ...sample.sample, block_hash: sample.block_hash },
-            ),
-          );
+              sample.rows,
+            )
+          : Number(
+              await store.writeChainSample(
+                sample.block_number,
+                sample.observed_at,
+                { ...sample.sample, block_hash: sample.block_hash },
+              ),
+            );
     return Response.json({ ok: true, written });
   } catch (error) {
     await deps.onError?.(error).catch(() => {});
