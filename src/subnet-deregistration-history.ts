@@ -70,6 +70,7 @@ import {
   DEREGISTRATION_HISTORY_WINDOWS,
 } from "./route-limits.ts";
 import { rankDeregistration } from "./subnet-deregistration-ranking.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 
 export { DEREGISTRATION_HISTORY_WINDOW_DAYS, DEREGISTRATION_HISTORY_WINDOWS };
 
@@ -112,10 +113,21 @@ export async function loadDeregistrationHistory(
     window = "30d",
     nowMs = Date.now(),
   }: { window?: string; nowMs?: number } = {},
+  env?: unknown,
 ): Promise<Row[] | null> {
-  if (!db?.query) return null;
   const days = DEREGISTRATION_HISTORY_WINDOW_DAYS[window];
   if (days === undefined) return null;
+  // The state schema's metagraph once the producer has observed it (ADR 0029
+  // phase 2); its failure is this route's, not a reason to read the table.
+  try {
+    const held = await selectedSubnetStateStore(env)?.deregistrationDays(
+      utcDay(nowMs - days * 86_400_000),
+    );
+    if (held) return held;
+  } catch {
+    return null;
+  }
+  if (!db?.query) return null;
   try {
     return await db.query<Row>(
       `SELECT snapshot_date, netuid, moving_price, registered_at_block,` +

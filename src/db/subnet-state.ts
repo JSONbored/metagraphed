@@ -21,6 +21,7 @@ import { formatSubnetHyperparams } from "../subnet-hyperparams.ts";
 import { hyperparamsHash } from "../subnet-hyperparams-history.ts";
 import { identityHash } from "../subnet-identity-history.ts";
 import { sanitizeIdentityHistoryFields } from "../chain-identity-sanitize.ts";
+import { createSubnetHistoryReads } from "./subnet-history-state.ts";
 import type {
   SubnetStatePage,
   SubnetStateStore,
@@ -432,6 +433,8 @@ export function createPgSubnetStateStore(
     },
 
     burnHotkeys: () => burning(null),
+
+    ...createSubnetHistoryReads(state, chain, observed),
   });
 }
 

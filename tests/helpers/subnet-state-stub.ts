@@ -19,6 +19,10 @@ export function subnetStateStub(
     ownerObservations: decline,
     burnHotkey: decline,
     burnHotkeys: decline,
+    burnHistory: decline,
+    latestBurns: decline,
+    lifecycle: decline,
+    deregistrationDays: decline,
     ...answers,
   };
 }

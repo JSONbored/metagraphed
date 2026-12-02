@@ -11473,6 +11473,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         readStore(ctx.env, SUBNET_BURN_HISTORY_TABLES),
         netuid,
         { windowDays: BURN_HISTORY_WINDOWS[label] },
+        ctx.env,
       );
       return buildSubnetBurnHistory(rows, netuid, { window: label });
     },
@@ -11886,6 +11887,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const rows = await loadDeregistrationHistory(
         readStore(ctx.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
         { window },
+        ctx.env,
       );
       return rows === null
         ? declineDeregistrationHistory("unavailable", netuid, { window })
