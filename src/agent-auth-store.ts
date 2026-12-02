@@ -151,9 +151,14 @@ export const AGENT_AUTH_MAX_APPROVAL_ATTEMPTS = 5;
 // Counts include expired rows and earlier claim versions until they are pruned.
 // Admission, rather than cleanup throughput or caller IPs, bounds durable state.
 export const AGENT_AUTH_MAX_REGISTRATIONS = 10_000;
-export const AGENT_AUTH_MAX_CEREMONIES = 20_000;
 export const AGENT_AUTH_MAX_TOKENS = 20_000;
+// Ceremonies have no global cap of their own: the per-registration cap bounds
+// them at registrations x 8, so unauthenticated traffic that fills the
+// registration cap can never starve an admitted registration's approval.
 export const AGENT_AUTH_MAX_CEREMONIES_PER_REGISTRATION = 8;
+// Live pending registrations naming one address: no caller can flood one
+// owner's approvals or hold their address's share of the registration cap.
+export const AGENT_AUTH_MAX_PENDING_PER_EMAIL = 5;
 export const AGENT_AUTH_MAX_TOKENS_PER_REGISTRATION = 128;
 export const AGENT_AUTH_RECLAIM_MAX_CHILDREN = 16;
 export const AGENT_AUTH_RECLAIM_MAX_REGISTRATIONS = 16;

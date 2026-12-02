@@ -29,7 +29,9 @@
 -- The application bounds this state by admission, not by cleanup: a write
 -- that would take a table past its cap (or one registration past its own) is
 -- refused, after one bounded reclaim of expired rows. The hourly prune keeps
--- the steady state small.
+-- the steady state small. Ceremonies are bounded by their registration's cap
+-- alone, so filling the registrations cannot starve an admitted registration's
+-- approval, and one address holds only a few live pending registrations.
 --
 -- The tables start empty and nothing here fills them. The application that
 -- writes them refuses to start until its login holds every relation it
@@ -105,8 +107,9 @@ CREATE TABLE app.agent_auth_tokens (
 );
 
 -- A registration's own ceremonies and tokens (the per-registration caps and the
--- cascades), each table's oldest expiries (reclaim and prune), and the owner
--- keys a user's removal cascades through.
+-- cascades), each table's oldest expiries (reclaim and prune), an address's
+-- live pending registrations (its admission budget), and the owner keys a
+-- user's removal cascades through.
 CREATE INDEX agent_auth_ceremonies_registration
   ON app.agent_auth_ceremonies (registration_id);
 CREATE INDEX agent_auth_tokens_registration
@@ -117,6 +120,9 @@ CREATE INDEX agent_auth_ceremonies_expiry
   ON app.agent_auth_ceremonies (expires_at, state_hash);
 CREATE INDEX agent_auth_tokens_expiry
   ON app.agent_auth_tokens (expires_at, token_hash);
+CREATE INDEX agent_auth_registrations_pending_hint
+  ON app.agent_auth_registrations (email_hint, expires_at)
+  WHERE approved_at IS NULL AND revoked_at IS NULL;
 CREATE INDEX agent_auth_registrations_owner
   ON app.agent_auth_registrations (owner_kind, owner_id) WHERE owner_id IS NOT NULL;
 CREATE INDEX agent_auth_ceremonies_owner

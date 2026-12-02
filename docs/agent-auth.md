@@ -42,7 +42,9 @@ every token it led to. The owner can also revoke a registration by
 `migrations/postgres/0097_agent_auth.sql` creates the private registration,
 approval and token tables. Every secret is stored only as its SHA-256. The
 tables are bounded by admission caps, and the hourly schedule prunes expired
-rows.
+rows. One email address holds at most five live pending registrations. Browser
+approvals are capped per registration only, so unauthenticated registrations
+filling the store cannot block the approval of one already admitted.
 
 The flow answers `503`, and the authorization-server metadata does not
 advertise its `agent_auth` block, unless every one of these is present:

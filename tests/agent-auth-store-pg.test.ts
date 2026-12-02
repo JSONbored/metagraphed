@@ -8,6 +8,7 @@ import { createPgAgentAuthStore } from "../src/agent-auth-store-pg.ts";
 import {
   AGENT_AUTH_ASSERTION_SECONDS,
   AGENT_AUTH_MAX_CEREMONIES_PER_REGISTRATION,
+  AGENT_AUTH_MAX_PENDING_PER_EMAIL,
   AGENT_AUTH_MAX_POLLS,
   AgentAuthCapacityError,
   type AgentAuthStore,
@@ -126,6 +127,26 @@ describe("the Auth.md registration store on PostgreSQL", () => {
     assert.deepEqual(await store.readClaim(hash(1), T + 1), created);
     assert.equal(await store.readClaim(hash(1), T + 600), null);
     assert.equal(await store.readClaim(hash(99), T + 1), null);
+  });
+
+  test("one address holds only a few live pending registrations", async () => {
+    const pending = (n: number, over = {}) =>
+      store.createRegistration(
+        registration({
+          id: `reg-${n}`,
+          claimTokenHash: hash(100 + n),
+          userCodeHash: hash(200 + n),
+          ...over,
+        }),
+      );
+    for (let n = 0; n < AGENT_AUTH_MAX_PENDING_PER_EMAIL; n++)
+      assert.ok(await pending(n));
+    // The next for that address, however it is spelled, is refused without
+    // reporting a full store; another address is still admitted.
+    assert.equal(await pending(10, { emailHint: "OWNER@example.COM" }), null);
+    assert.ok(await pending(11, { emailHint: "other@example.com" }));
+    // A claim that has expired no longer counts against its address.
+    assert.ok(await pending(12, { createdAt: T + 600, expiresAt: T + 1200 }));
   });
 
   test("a claim polls pending, at its interval, until the owner approves it", async () => {

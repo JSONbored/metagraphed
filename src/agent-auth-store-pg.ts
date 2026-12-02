@@ -26,8 +26,8 @@ import {
   AGENT_AUTH_ASSERTION_SECONDS,
   AGENT_AUTH_DEFAULT_RESOURCE,
   AGENT_AUTH_MAX_APPROVAL_ATTEMPTS,
-  AGENT_AUTH_MAX_CEREMONIES,
   AGENT_AUTH_MAX_CEREMONIES_PER_REGISTRATION,
+  AGENT_AUTH_MAX_PENDING_PER_EMAIL,
   AGENT_AUTH_MAX_POLLS,
   AGENT_AUTH_MAX_REGISTRATIONS,
   AGENT_AUTH_MAX_TOKENS,
@@ -75,14 +75,22 @@ const REGISTRATION_CAPACITY = below(
   REGISTRATIONS,
   AGENT_AUTH_MAX_REGISTRATIONS,
 );
-const CEREMONY_CAPACITY =
-  below(CEREMONIES, AGENT_AUTH_MAX_CEREMONIES) +
-  " AND " +
-  below(
-    CEREMONIES,
-    AGENT_AUTH_MAX_CEREMONIES_PER_REGISTRATION,
-    " AS own WHERE own.registration_id = r.id",
-  );
+/** Live pending registrations naming one address. Two values: the address,
+ * now. */
+const PENDING_HINT_CAPACITY = below(
+  REGISTRATIONS,
+  AGENT_AUTH_MAX_PENDING_PER_EMAIL,
+  " AS hinted WHERE hinted.email_hint = ?::text " +
+    "AND hinted.approved_at IS NULL AND hinted.revoked_at IS NULL " +
+    "AND hinted.expires_at > ?",
+);
+// A registration's own ceremonies only. No global ceremony cap is admitted
+// against: this one bounds them (src/agent-auth-store.ts says why).
+const CEREMONY_CAPACITY = below(
+  CEREMONIES,
+  AGENT_AUTH_MAX_CEREMONIES_PER_REGISTRATION,
+  " AS own WHERE own.registration_id = r.id",
+);
 const TOKEN_CAPACITY =
   below(TOKENS, AGENT_AUTH_MAX_TOKENS) +
   " AND " +
@@ -122,8 +130,7 @@ const OWNER_ID = /^[1-9][0-9]{0,17}$/;
 
 const num = (value: unknown) => Number(value);
 const nullableNum = (value: unknown) => (value == null ? null : Number(value));
-const nullableText = (value: unknown) =>
-  value == null ? null : String(value);
+const nullableText = (value: unknown) => (value == null ? null : String(value));
 
 function registration(row: Row | null): AgentAuthRegistration | null {
   if (!row) return null;
@@ -291,6 +298,7 @@ export function createPgAgentAuthStore(
     },
 
     async createRegistration(input) {
+      const emailHint = input.emailHint.trim().toLowerCase();
       return registration(
         await admit(
           {
@@ -300,23 +308,34 @@ export function createPgAgentAuthStore(
               "user_code_hash, created_at, expires_at) " +
               "SELECT ?::text, ?::text, ?::text, ?::text[], ?::text, ?::text, " +
               `?::bigint, ?::bigint WHERE ${REGISTRATION_CAPACITY} ` +
+              `AND ${PENDING_HINT_CAPACITY} ` +
               `ON CONFLICT DO NOTHING RETURNING ${REGISTRATION_COLUMNS}`,
             values: [
               input.id,
               input.agentName,
-              input.emailHint.trim().toLowerCase(),
+              emailHint,
               [...input.permissions],
               input.claimTokenHash,
               input.userCodeHash,
               input.createdAt,
               input.expiresAt,
+              emailHint,
+              input.createdAt,
             ],
           },
           {
+            // An address at its pending budget is refused, not a full store:
+            // reclaiming expired rows cannot free what it counts.
             text:
-              "SELECT 1 AS present WHERE NOT EXISTS (" +
+              `SELECT 1 AS present WHERE ${PENDING_HINT_CAPACITY} ` +
+              "AND NOT EXISTS (" +
               `SELECT 1 FROM ${REGISTRATIONS} WHERE id = ? OR claim_token_hash = ?)`,
-            values: [input.id, input.claimTokenHash],
+            values: [
+              emailHint,
+              input.createdAt,
+              input.id,
+              input.claimTokenHash,
+            ],
           },
           null,
           input.createdAt,
