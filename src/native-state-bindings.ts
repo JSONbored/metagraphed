@@ -117,6 +117,7 @@ export function createNativeStateBindings(
   const chainViews = nativeSource(sources, "chain_views");
   const state = nativeSource(sources, "state");
   const market = nativeSource(sources, "market");
+  const marketViews = nativeSource(sources, "market_views");
   // Phase 2's subnet reads answer from the state schema once the producer
   // has observed each family (src/db/subnet-state.ts).
   const subnets = createPgSubnetStateStore(state.read, chain.read);
@@ -262,6 +263,13 @@ export function createNativeStateBindings(
     NATIVE_READ_STORE: Object.freeze({
       tables: app.relations,
       store: app.read,
+    }),
+    // The market schema's read-only views, asked for by name like the app's
+    // tables: a read of relations it owns goes here first (migration 0079's
+    // TAO/USD index).
+    NATIVE_MARKET_READ_STORE: Object.freeze({
+      tables: marketViews.relations,
+      store: marketViews.read,
     }),
     ...createPgProducerBindings(app, NATIVE_PRODUCER_LANES),
   });
