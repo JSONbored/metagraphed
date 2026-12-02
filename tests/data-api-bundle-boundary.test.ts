@@ -541,11 +541,15 @@ describe("data-api's bundle boundary", () => {
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
     // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
     // main (measured 5,340,780 there, 5,345,080 here). Same margin.
+    // Each account's day totals (migration 0093): the rollup's reader in
+    // src/chain-core-account-rollups.ts and the account feed's read of it
+    // first in src/chain-core-account-feed.ts and src/indexed-account-feeds.ts,
+    // about +16,000 source bytes (measured 5,360,211 here). Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_348_080,
+      firstParty < 5_363_220,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
