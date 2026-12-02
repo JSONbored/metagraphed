@@ -12,6 +12,8 @@ import {
   loadStakeFee,
   loadSwapQuote,
   loadValidatorBasketLive,
+  parseU64Amount,
+  runtimeApiAccount,
   RuntimeApiArgumentError,
   stakeFeeArgs,
   stakeFeeRequest,
@@ -279,6 +281,21 @@ describe("runtime-API arguments", () => {
     assert.equal(request.destination_coldkey, COLDKEY);
   });
 
+  test("an amount is a whole u64, given as text or a safe integer", () => {
+    assert.equal(parseU64Amount(5), 5n);
+    assert.equal(parseU64Amount(1.5), null);
+    assert.equal(parseU64Amount(2 ** 60), null);
+    assert.equal(parseU64Amount("18446744073709551616"), null);
+  });
+
+  test("an account argument is a finney SS58 string", () => {
+    assert.equal(runtimeApiAccount(HOTKEY, "hotkey"), HOTKEY);
+    assert.throws(
+      () => runtimeApiAccount(5, "hotkey"),
+      /hotkey must be a valid finney SS58/,
+    );
+  });
+
   test("a swap quote needs a direction and a u64 amount", () => {
     assert.throws(
       () => swapQuoteRequest({ direction: "buy", amount: "1" }),
@@ -394,6 +411,30 @@ describe("a runtime-API answer is one block, all or nothing", () => {
     assert.deepEqual(basket.summary?.holdings, []);
   });
 
+  test("a basket read the chain declines is every value null", async () => {
+    const { fetchImpl } = chain({});
+    const baskets = await loadAccountBaskets(undefined, COLDKEY, fetchImpl);
+    assert.equal(baskets.block_number, null);
+    assert.equal(baskets.owed_tao, null);
+    assert.equal(baskets.positions, null);
+    assert.equal(baskets.beta_positions, null);
+    assert.equal(baskets.claim_previews, null);
+    const basket = await loadValidatorBasketLive(undefined, HOTKEY, fetchImpl);
+    assert.equal(basket.block_number, null);
+    assert.equal(basket.summary, null);
+    assert.equal(basket.trading, null);
+    assert.equal(basket.pricing, null);
+  });
+
+  test("an address that is not finney's never reaches the chain", async () => {
+    const { fetchImpl, requests } = chain({});
+    await assert.rejects(
+      loadAccountBaskets(undefined, "not-an-account", fetchImpl),
+      RangeError,
+    );
+    assert.equal(requests.length, 0);
+  });
+
   test("a cached answer is served without asking the chain", async () => {
     const store = new Map<string, string>();
     const kv = {
@@ -417,5 +458,25 @@ describe("a runtime-API answer is one block, all or nothing", () => {
     // A different amount is a different question.
     await loadSwapQuote(env, 1, "tao_for_alpha", 2n, fetchImpl);
     assert.equal(requests.length, 6);
+  });
+
+  test("a declined answer is cached too, so a failing chain is not hammered", async () => {
+    const puts: { key: string; value: string; options: unknown }[] = [];
+    const kv = {
+      get: async () => null,
+      put: async (key: string, value: string, options: unknown) => {
+        puts.push({ key, value, options });
+      },
+    };
+    const { fetchImpl } = chain({});
+    const quote = await loadSwapQuote(
+      { METAGRAPH_CONTROL: kv },
+      1,
+      "alpha_for_tao",
+      1n,
+      fetchImpl,
+    );
+    assert.equal(quote.block_number, null);
+    assert.equal(puts.length, 1);
   });
 });

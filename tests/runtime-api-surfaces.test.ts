@@ -110,6 +110,13 @@ describe("the runtime-API routes", () => {
     chain(ANSWERS);
     const swap = await rest(
       "/api/v1/subnets/1/swap-quote?direction=tao_for_alpha&amount=1000000000",
+      {
+        RPC_RATE_LIMITER: {
+          async limit() {
+            return { success: true };
+          },
+        },
+      },
     );
     assert.equal(swap.res.status, 200);
     assert.equal(swap.body.data?.block_number, 9_631_906);
@@ -171,14 +178,18 @@ describe("the runtime-API routes", () => {
         },
       },
     };
-    const { res, body } = await rest(
+    for (const path of [
+      "/api/v1/subnets/1/swap-quote?direction=tao_for_alpha&amount=1",
+      `/api/v1/chain/stake-fee?amount=5&origin_coldkey=${COLDKEY}`,
+      `/api/v1/accounts/${COLDKEY}/baskets`,
       `/api/v1/validators/${HOTKEY}/basket/live`,
-      env,
-    );
-    assert.equal(res.status, 429);
-    assert.equal(body.error?.code, "runtime_api_rate_limited");
-    assert.equal(keys.length, 1);
-    assert.match(keys[0], /^runtime-api:/);
+    ]) {
+      const { res, body } = await rest(path, env);
+      assert.equal(res.status, 429, path);
+      assert.equal(body.error?.code, "runtime_api_rate_limited", path);
+    }
+    assert.equal(keys.length, 4);
+    for (const key of keys) assert.match(key, /^runtime-api:/);
   });
 });
 
