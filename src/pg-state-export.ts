@@ -18,8 +18,8 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_LOSSLESS_ROWS = 2_000_000;
 const VIEWS = new Set(["neurons", "neuron_daily", "account_position_daily"]);
-// The daily subnet snapshot, once a migration replaces its app table with a
-// view of these typed tables: they carry its revision triggers, by `day`.
+// The daily subnet snapshot is a view of these typed tables (migration 0087):
+// they carry its revision triggers, by `day`.
 const SNAPSHOT_DAY_TABLES = [
   "app.subnet_registry_days",
   "state.subnet_days",
@@ -158,15 +158,18 @@ export function createPgStateExport(
     ledger: Pick<NativeSource, "schema" | "relations">;
   },
 ): NativeStateExport {
-  // The TAO/USD index is the app schema's view of market.tao_usd (migration
-  // 0088): the app source owns no table of it, and each export checks the
-  // typed series' own revision trigger.
+  // The daily subnet snapshot (migration 0087) and the TAO/USD index (0088)
+  // are app views of their typed tables: the app source owns no table of the
+  // index and only the registry day of the snapshot, and each export checks
+  // the typed tables' own revision triggers.
   const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((table) =>
     VIEWS.has(table)
       ? [`${table}_members`, `${table}_documents`]
       : table === "tao_usd_index"
         ? []
-        : [table],
+        : table === "subnet_snapshots"
+          ? ["subnet_registry_days"]
+          : [table],
   );
   if (
     source.schema !== "app" ||
@@ -316,13 +319,17 @@ export function createPgStateExport(
               alias = view ? "m" : "t";
             // A view's rows change through the tables it reads, so those are
             // what is locked and what must carry the revision triggers.
+            // The daily subnet snapshot is a view of its typed tables
+            // (migration 0087), so it is typed whatever pg_class says; any
+            // other name is typed once its own migration has made it a view.
             const typed =
               Object.hasOwn(TYPED_VIEW_TABLES, table) &&
-              (
-                await scope.first<{ kind: string }>(
-                  `SELECT relkind::text AS kind FROM pg_catalog.pg_class WHERE oid=to_regclass('app.${table}')`,
-                )
-              )?.kind === "v";
+              (table === "subnet_snapshots" ||
+                (
+                  await scope.first<{ kind: string }>(
+                    `SELECT relkind::text AS kind FROM pg_catalog.pg_class WHERE oid=to_regclass('app.${table}')`,
+                  )
+                )?.kind === "v");
             const dependencies = view
               ? [`app.${table}_members`, `app.${table}_documents`]
               : typed

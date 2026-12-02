@@ -113,7 +113,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "subnet_ownership_history",
     "subnet_registry_days",
     "subnet_services",
-    "subnet_snapshots",
     "subnets",
     "surface_checks",
     "surface_failure_daily",
@@ -264,9 +263,10 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // The market schema's read-only views: the TAO/USD index in the row shape
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
-  // The app schema's read-only views: the TAO/USD index under its app name,
-  // over the typed series (migration 0088).
-  app_views: Object.freeze(["tao_usd_index"]),
+  // The app schema's read-only views, each over its typed tables: the daily
+  // subnet snapshot in the row shape its readers query (migration 0087) and
+  // the TAO/USD index under its app name, over market.tao_usd (0088).
+  app_views: Object.freeze(["subnet_snapshots", "tao_usd_index"]),
   // The runtime's own operational state (ADR 0029 phase 7, migration 0086):
   // lane verdicts, generated artifacts, the export ledger and retention.
   ops: Object.freeze([
