@@ -5,6 +5,11 @@ hyperparameter routes can use `NATIVE_READ_STORE`. Selection requires ownership
 of every table requested by the family. Once native ownership is selected,
 missing or invalid capabilities cannot fall back to D1 or Hyperdrive.
 
+A read naming one of the probe history's views (migration 0098) goes to
+`NATIVE_OPS_READ_STORE` instead, which also resolves the app relations the read
+joins beside it. It refuses a read naming an app relation that an `ops` table
+shadows.
+
 `selectedNativeRelationalSql` admits only those five relational tables. Their
 queries use ordinary comparisons, ordering, limits and keyset tuples. The
 adapter shares the existing parameter-numbering implementation and opens no

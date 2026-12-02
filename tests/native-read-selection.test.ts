@@ -100,3 +100,42 @@ test("the market store answers for the tables it owns whole, before the app stor
       /market read store is invalid/,
     );
 });
+
+test("the ops store answers a read naming a probe view, with the app relations beside it", () => {
+  const app: ReadStoreDb = { query: async () => [], first: async () => null };
+  const ops: ReadStoreDb = { query: async () => [], first: async () => null };
+  const env = {
+    NATIVE_READ_STORE: {
+      tables: ["surface_checks", "surfaces", "generated_artifacts"],
+      store: app,
+    },
+    NATIVE_OPS_READ_STORE: {
+      tables: ["surface_checks"],
+      beside: ["surfaces"],
+      store: ops,
+    },
+  };
+  // Migration 0098: a probe view and the app tables it joins read together.
+  assert.equal(readStore(env, ["surface_checks"]), ops);
+  assert.equal(readStore(env, ["surface_checks", "surfaces"]), ops);
+  // A read naming no probe view is the app store's.
+  assert.equal(readStore(env, ["surfaces", "generated_artifacts"]), app);
+  // A name an ops relation shadows never rides with a probe view.
+  assert.throws(
+    () => readStore(env, ["surface_checks", "generated_artifacts"]),
+    /does not reach every requested table/,
+  );
+  for (const value of [
+    null,
+    {},
+    { tables: ["surface_checks"], store: ops },
+    { tables: [1], beside: [], store: ops },
+    { tables: [], beside: [2], store: ops },
+    { tables: [], beside: [], store: {} },
+    { tables: [], beside: [], store: { query() {} } },
+  ])
+    assert.throws(
+      () => readStore({ ...env, NATIVE_OPS_READ_STORE: value }, ["surfaces"]),
+      /ops read store is invalid/,
+    );
+});

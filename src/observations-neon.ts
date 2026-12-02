@@ -7,12 +7,19 @@
 // boolean carry. PostgreSQL also uses boolean ok values and rounds ratios as
 // numeric before converting to float. OK_LATENCY is shared with the readers.
 //
-// Native PostgreSQL keeps the source expression index (NULL aliases -1).
-// Legacy Neon instead has a NULLS NOT DISTINCT plain-column conflict target.
-// Native batches run in one callback transaction; existing D1 delegation and
-// legacy query behavior remain available when no native capability is selected.
+// Native PostgreSQL writes the probe history to the ops schema's typed tables
+// (migration 0098, src/surface-health-pg.ts) and keeps the failure rollup's
+// source expression index (NULL aliases -1). Legacy Neon instead has a NULLS
+// NOT DISTINCT plain-column conflict target. Native batches run in one
+// callback transaction; existing D1 delegation and legacy query behavior
+// remain available when no native capability is selected.
 import { OK_LATENCY } from "./health-sql.ts";
 import { hyperdriveConnectionString } from "./read-store.ts";
+import {
+  pruneTypedProbes,
+  rollupTypedUptime,
+  writeTypedProbes,
+} from "./surface-health-pg.ts";
 import type { ProducerStore } from "./producer-store.ts";
 import {
   persistProbesD1,
@@ -26,7 +33,8 @@ import {
  * so this module depends on the SHAPE and not on another lane's file. */
 export interface ObservationsSql {
   nativeD1?: ProducerStore;
-  /** Uses the migrated source schema and its attached alias trigger. */
+  /** Writes the ops schema's typed probe tables (migration 0098), whose
+   * latest-status table carries the alias trigger. */
   nativePostgres?: true;
   transaction?(
     run: (sql: ObservationsSql) => Promise<unknown>,
@@ -171,6 +179,10 @@ export async function persistProbesToNeon(
   return attempt(
     sql,
     async (active) => {
+      if (active.nativePostgres) {
+        await writeTypedProbes(active, probed, runAt);
+        return;
+      }
       for (const row of probed) {
         await active.unsafe(
           `INSERT INTO surface_checks
@@ -194,7 +206,7 @@ export async function persistProbesToNeon(
         const keyed = Boolean(row.surface_key);
         await active.unsafe(
           `${
-            keyed && !active.nativePostgres
+            keyed
               ? `WITH alias_conflict AS (
              SELECT surface_id, surface_key FROM surface_status
              WHERE surface_id = $1 AND surface_key IS DISTINCT FROM $2
@@ -224,7 +236,7 @@ export async function persistProbesToNeon(
               consecutive_failures, updated_at)
            SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14
            ${
-             keyed && !active.nativePostgres
+             keyed
                ? `FROM (SELECT COUNT(*) FROM displaced_alias) displaced
              CROSS JOIN (SELECT COUNT(*) FROM displaced_keyless) legacy
              WHERE NOT EXISTS (
@@ -328,6 +340,10 @@ export async function rollupUptimeDailyToNeon(
   return attempt(
     sql,
     async (active) => {
+      if (active.nativePostgres) {
+        await rollupTypedUptime(active, days, runAt);
+        return;
+      }
       for (const { date, start, end } of days) {
         await active.unsafe(
           // Today and yesterday are recomputed from the retained raw window.
@@ -385,9 +401,11 @@ export async function pruneChecksNeon(
   return attempt(
     sql,
     (active) =>
-      active.unsafe(`DELETE FROM surface_checks WHERE checked_at < $1`, [
-        cutoff,
-      ]),
+      active.nativePostgres
+        ? pruneTypedProbes(active, cutoff)
+        : active.unsafe(`DELETE FROM surface_checks WHERE checked_at < $1`, [
+            cutoff,
+          ]),
     "pruneChecksNeon",
   );
 }

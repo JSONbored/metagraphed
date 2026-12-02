@@ -63,6 +63,7 @@ test("the serving profile reads everywhere and writes only the pinned user state
     "chain_views",
     "market_views",
     "app_views",
+    "ops_views",
     "retained",
     "retained_views",
     "search",

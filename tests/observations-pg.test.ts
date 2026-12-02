@@ -80,13 +80,29 @@ test("native writers use one schema-scoped lease and the source conflict target"
     ok: true,
   });
   assert.equal(f.count(), 1);
-  assert.match(f.calls[0].text, /SET LOCAL search_path/);
+  // The ops views first, so a read finds the typed tables' app shapes; the
+  // writers name the typed tables, whose own alias trigger arbitrates.
+  assert.equal(
+    f.calls[0].text,
+    "SET LOCAL search_path = pg_catalog, ops, app, pg_temp",
+  );
+  assert.ok(
+    f.calls.some((call) =>
+      call.text.includes("INSERT INTO ops.surface_probes"),
+    ),
+  );
   assert.ok(
     f.calls.some(
       (call) =>
-        call.text.includes("INSERT INTO surface_status") &&
-        !call.text.includes("WITH alias_conflict"),
+        call.text.includes("INSERT INTO ops.surface_latest") &&
+        call.text.includes("ON CONFLICT (surface_key) WHERE"),
     ),
+  );
+  assert.equal(
+    f.calls.some((call) =>
+      /INSERT INTO (app\.)?surface_(checks|status)/.test(call.text),
+    ),
+    false,
   );
   const days = [{ date: "day", start: 0, end: 2000 }];
   assert.deepEqual(await rollupFailureReasonsToNeon(f.native, days, 2000), {
@@ -97,10 +113,38 @@ test("native writers use one schema-scoped lease and the source conflict target"
       call.text.includes("ON CONFLICT(day,(COALESCE(netuid,-1))"),
     ),
   );
+  assert.ok(
+    f.calls.some((call) =>
+      call.text.startsWith(
+        "SELECT netuid,kind,classification,COUNT(*) AS checks FROM ops.surface_probes",
+      ),
+    ),
+  );
   assert.deepEqual(await rollupUptimeDailyToNeon(f.native, days, 2000), {
     ok: true,
   });
+  assert.ok(
+    f.calls.some(
+      (call) =>
+        call.text.startsWith("DELETE FROM ops.surface_days") &&
+        call.values?.[2] === "day",
+    ),
+  );
+  assert.ok(
+    f.calls.some(
+      (call) =>
+        call.text.includes("INSERT INTO ops.surface_days") &&
+        call.values?.[3] === 2000,
+    ),
+  );
   assert.deepEqual(await pruneChecksNeon(f.native, 0), { ok: true });
+  assert.ok(
+    f.calls.some(
+      (call) =>
+        call.text.startsWith("DELETE FROM ops.surface_probes") &&
+        call.values?.[0] === 0,
+    ),
+  );
   assert.deepEqual(
     await upsertSubnetSnapshotsToNeon(f.native, [
       { netuid: 1, snapshot_date: "day" },

@@ -459,10 +459,10 @@ describe("runHealthProber", () => {
       calls.some((text) => text.startsWith("SELECT * FROM surface_status")),
     );
     assert.ok(
-      calls.some((text) => text.includes("INSERT INTO surface_checks")),
+      calls.some((text) => text.includes("INSERT INTO ops.surface_probes")),
     );
     assert.ok(
-      calls.some((text) => text.includes("INSERT INTO surface_status")),
+      calls.some((text) => text.includes("INSERT INTO ops.surface_latest")),
     );
     assert.deepEqual(posted, []);
   });
