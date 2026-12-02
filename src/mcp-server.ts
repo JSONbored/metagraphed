@@ -6487,6 +6487,22 @@ async function subnetSurfaceCall(
   };
 }
 
+/** The runtime-API tools' share of RPC_RATE_LIMITER, as REST's routes take
+ * theirs: each call is a finalized-head read and a batch of state_calls
+ * against the chain node, so a caller is held to the live-read budget before
+ * the loader asks. Checked after the arguments, so a refused argument spends
+ * nothing. */
+async function runtimeApiToolRateLimit(ctx: McpCtx): Promise<void> {
+  if (!ctx.env.RPC_RATE_LIMITER?.limit) return;
+  const { success } = await ctx.env.RPC_RATE_LIMITER.limit({
+    key: `runtime-api:mcp:${ctx.clientIp}`,
+  });
+  if (!success)
+    throw toolError(
+      "rate_limited",
+      "Too many live runtime-API requests from this client; slow down.",
+    );
+}
 /** A runtime-API argument parse; its refusal is the tool's invalid-params
  * error, as REST's 400. */
 function runtimeApiToolArguments<T>(parse: () => T): T {
@@ -10048,6 +10064,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const { direction, amount } = runtimeApiToolArguments(() =>
         swapQuoteRequest(args),
       );
+      await runtimeApiToolRateLimit(ctx);
       return loadSwapQuote(ctx.env, netuid, direction, amount);
     },
   },
@@ -10064,10 +10081,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "a failed read. Mirrors GET /api/v1/chain/stake-fee.",
     inputSchema: inputJsonSchema(GetStakeFeeInputSchema),
     async handler(args: z.infer<typeof GetStakeFeeInputSchema>, ctx: McpCtx) {
-      return loadStakeFee(
-        ctx.env,
-        runtimeApiToolArguments(() => stakeFeeRequest(args)),
-      );
+      const request = runtimeApiToolArguments(() => stakeFeeRequest(args));
+      await runtimeApiToolRateLimit(ctx);
+      return loadStakeFee(ctx.env, request);
     },
   },
   {
@@ -10084,10 +10100,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetAccountBasketsInputSchema>,
       ctx: McpCtx,
     ) {
-      return loadAccountBaskets(
-        ctx.env,
-        runtimeApiToolArguments(() => runtimeApiAccount(args.ss58, "ss58")),
+      const ss58 = runtimeApiToolArguments(() =>
+        runtimeApiAccount(args.ss58, "ss58"),
       );
+      await runtimeApiToolRateLimit(ctx);
+      return loadAccountBaskets(ctx.env, ss58);
     },
   },
   {
@@ -10104,10 +10121,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetValidatorBasketLiveInputSchema>,
       ctx: McpCtx,
     ) {
-      return loadValidatorBasketLive(
-        ctx.env,
-        runtimeApiToolArguments(() => runtimeApiAccount(args.hotkey, "hotkey")),
+      const hotkey = runtimeApiToolArguments(() =>
+        runtimeApiAccount(args.hotkey, "hotkey"),
       );
+      await runtimeApiToolRateLimit(ctx);
+      return loadValidatorBasketLive(ctx.env, hotkey);
     },
   },
   {

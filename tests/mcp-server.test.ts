@@ -15852,6 +15852,64 @@ describe("MCP account tools (get_account + events + subnets)", () => {
     }
   });
 
+  test("the runtime-API tools apply the RPC rate limiter before any chain read", async () => {
+    const orig = globalThis.fetch;
+    let fetchCalled = false;
+    globalThis.fetch = async () => {
+      fetchCalled = true;
+      throw new Error("should not fetch");
+    };
+    const keys: string[] = [];
+    const env = {
+      MCP_RATE_LIMITER: {
+        async limit() {
+          return { success: true };
+        },
+      },
+      RPC_RATE_LIMITER: {
+        async limit({ key }: { key: string }) {
+          keys.push(key);
+          return { success: false };
+        },
+      },
+    };
+    try {
+      for (const [tool, args] of [
+        [
+          "get_swap_quote",
+          { netuid: 1, direction: "tao_for_alpha", amount: "1" },
+        ],
+        [
+          "get_stake_fee",
+          {
+            amount: "1",
+            origin_coldkey: SS58,
+            destination_hotkey: SS58,
+            destination_netuid: 1,
+          },
+        ],
+        ["get_account_baskets", { ss58: SS58 }],
+        ["get_validator_basket_live", { hotkey: SS58 }],
+      ] as const) {
+        const res = await callTool(tool, args, { env });
+        assert.equal(res.body.result.isError, true, tool);
+        assert.match(res.body.result.content[0].text, /rate_limited/, tool);
+      }
+      assert.deepEqual(keys, Array(4).fill("runtime-api:mcp:anonymous"));
+      assert.equal(fetchCalled, false);
+      // A refused argument spends nothing from the budget.
+      const res = await callTool(
+        "get_swap_quote",
+        { netuid: 1, direction: "tao_for_alpha", amount: "-1" },
+        { env },
+      );
+      assert.equal(res.body.result.isError, true);
+      assert.equal(keys.length, 4);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  });
+
   test("get_account_root_claim returns null fields on RPC failure", async () => {
     const orig = globalThis.fetch;
     globalThis.fetch = async () => {
