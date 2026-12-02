@@ -526,11 +526,15 @@ describe("data-api's bundle boundary", () => {
     // with the alert, push, RPC-usage, webhook and OAuth stores' dispatch:
     // +7,663 source bytes over main (measured 5,321,393 there, 5,329,056
     // here). Same margin.
+    // The snapshot sync's typed day rows (migration 0085): +6,071 source
+    // bytes in src/observations-neon.ts, whose writes go through the store
+    // it is handed, so no new module enters the graph: 5,335,127 bytes. Same
+    // margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_332_056,
+      firstParty < 5_338_127,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -43,6 +43,9 @@ type Options = {
   document?: Uint8Array | null;
   columns?: (columns: Column[]) => Column[];
   triggers?: (triggers: Trigger[]) => Trigger[];
+  /** pg_class.relkind of app.subnet_snapshots: a view once its typed tables
+   * replace it. */
+  relkind?: string;
 };
 const projection: Readonly<
   Record<string, readonly (readonly [string, string, number, number])[]>
@@ -52,9 +55,12 @@ function fixture(options: Options = {}) {
   const sources = Object.keys(D1_EXPORT_TABLES).flatMap((name) =>
     views.has(name) ? [name + "_members", name + "_documents"] : [name],
   );
+  const typedDays = table === "subnet_snapshots" && options.relkind === "v";
   const required = views.has(table)
-    ? [table + "_members", table + "_documents"]
-    : [table];
+    ? ["app." + table + "_members", "app." + table + "_documents"]
+    : typedDays
+      ? ["app.subnet_registry_days", "state.subnet_days", "market.pool_days"]
+      : ["app." + table];
   const triggers = required.flatMap((name) => [
     {
       table: name,
@@ -75,7 +81,9 @@ function fixture(options: Options = {}) {
             args: Buffer.from(
               table +
                 "\0" +
-                (name.endsWith("_documents") ? "day" : "snapshot_date") +
+                (typedDays || name.endsWith("_documents")
+                  ? "day"
+                  : "snapshot_date") +
                 "\0",
             ).toString("hex"),
           },
@@ -147,6 +155,8 @@ function fixture(options: Options = {}) {
       values: unknown[] = [],
     ): Promise<Row | null> {
       calls.push({ text, values });
+      if (text.includes("to_regclass('app.subnet_snapshots')"))
+        return { kind: options.relkind ?? "r" } as Row;
       if (text.includes("native_export_revisions"))
         return options.missingRevision
           ? null
@@ -273,7 +283,7 @@ describe("native export protocol boundaries", () => {
       ["value"],
     ]);
     expect(f.calls[0]!.text).toContain(
-      'LOCK TABLE app."account_balances" IN SHARE MODE',
+      'LOCK TABLE "app"."account_balances" IN SHARE MODE',
     );
     expect(
       (
@@ -327,6 +337,58 @@ describe("native export protocol boundaries", () => {
         }).request()
       ).status,
     ).toBe(503);
+  });
+
+  it("follows the daily subnet snapshot's typed tables once it is a view", async () => {
+    const f = fixture({ table: "subnet_snapshots", relkind: "v" });
+    expect((await f.request()).status).toBe(200);
+    expect(f.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "app"."subnet_registry_days","state"."subnet_days","market"."pool_days" IN SHARE MODE',
+    );
+    expect(
+      f.calls.find((call) => call.text.includes("FROM pg_trigger"))!.values,
+    ).toEqual([
+      ["app.subnet_registry_days", "state.subnet_days", "market.pool_days"],
+    ]);
+    // Each typed table must carry both triggers, its day read from `day`.
+    for (const name of [
+      "app.subnet_registry_days",
+      "state.subnet_days",
+      "market.pool_days",
+    ])
+      for (const trigger of [
+        "native_export_revision",
+        "native_export_closed_day",
+      ])
+        expect(
+          (
+            await fixture({
+              table: "subnet_snapshots",
+              relkind: "v",
+              triggers: (rows) =>
+                rows.filter(
+                  (row) => !(row.table === name && row.name === trigger),
+                ),
+            }).request()
+          ).status,
+        ).toBe(503);
+    // The app table's own triggers do not stand in for the typed tables'.
+    expect(
+      (
+        await fixture({
+          table: "subnet_snapshots",
+          relkind: "v",
+          triggers: (rows) =>
+            rows.map((row) => ({ ...row, table: "app.subnet_snapshots" })),
+        }).request()
+      ).status,
+    ).toBe(503);
+    // A table keeps its own triggers, its day read from `snapshot_date`.
+    const table = fixture({ table: "subnet_snapshots" });
+    expect((await table.request()).status).toBe(200);
+    expect(table.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "app"."subnet_snapshots" IN SHARE MODE',
+    );
   });
 
   it("rejects additions, missing columns and incompatible physical types", async () => {
