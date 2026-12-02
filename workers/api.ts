@@ -441,6 +441,10 @@ import {
   handleChainEmissionSplits,
   handleSubnetPool,
   handleChainEconomics,
+  handleSwapQuote,
+  handleStakeFee,
+  handleAccountBaskets,
+  handleValidatorBasketLive,
   handleSubnetWeightDelegates,
   handleSubnetCommitments,
   handleSubnetHotkeyCommitment,
@@ -908,6 +912,10 @@ import {
   CHAIN_EMISSION_SPLITS_PATH,
   SUBNET_POOL_PATH_PATTERN,
   CHAIN_ECONOMICS_PATH,
+  SUBNET_SWAP_QUOTE_PATH_PATTERN,
+  CHAIN_STAKE_FEE_PATH,
+  ACCOUNT_BASKETS_PATH_PATTERN,
+  VALIDATOR_BASKET_LIVE_PATH_PATTERN,
   SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
@@ -7590,6 +7598,38 @@ async function dispatchRequest(
       // The chain's sampled economics, through the same seam.
       return handleChainEconomics(request, env);
     }
+    // The runtime's own answers at the finalized head, live from the chain
+    // endpoint (src/runtime-api-reads.ts).
+    const swapQuoteMatch = SUBNET_SWAP_QUOTE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (swapQuoteMatch) {
+      return handleSwapQuote(
+        request,
+        env,
+        Number(swapQuoteMatch[1]),
+        resolved.url,
+      );
+    }
+    if (resolved.url.pathname === CHAIN_STAKE_FEE_PATH) {
+      return handleStakeFee(request, env, resolved.url);
+    }
+    const accountBasketsMatch = ACCOUNT_BASKETS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountBasketsMatch) {
+      return handleAccountBaskets(request, env, accountBasketsMatch[1]);
+    }
+    const validatorBasketLiveMatch = VALIDATOR_BASKET_LIVE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (validatorBasketLiveMatch) {
+      return handleValidatorBasketLive(
+        request,
+        env,
+        validatorBasketLiveMatch[1],
+      );
+    }
     const delegatesMatch = SUBNET_WEIGHT_DELEGATES_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8734,6 +8774,12 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_POOL_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_ECONOMICS_PATH ||
     SUBNET_WEIGHT_DELEGATES_PATH_PATTERN.test(pathname) ||
+    // The runtime-API reads ask the deployment's mainnet endpoint
+    // (CHAIN_HEAD_RPC_URL) only.
+    SUBNET_SWAP_QUOTE_PATH_PATTERN.test(pathname) ||
+    pathname === CHAIN_STAKE_FEE_PATH ||
+    ACCOUNT_BASKETS_PATH_PATTERN.test(pathname) ||
+    VALIDATOR_BASKET_LIVE_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||

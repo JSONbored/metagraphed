@@ -117,7 +117,9 @@ describe("checkQueryArguments", () => {
     // gamma_spends and account_gamma add two more, the same way.
     // subnet_pool, chain_economics and subnet_weight_delegates add three
     // more, the same way.
-    assert.equal(report.exact, 230);
+    // swap_quote, stake_fee, account_baskets and validator_basket_live add
+    // four more, the same way.
+    assert.equal(report.exact, 234);
     assert.equal(report.skipped, 0);
   });
 

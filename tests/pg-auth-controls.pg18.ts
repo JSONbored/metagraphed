@@ -18,6 +18,7 @@ import { AI_TIERED_RATE_LIMIT } from "../src/ai-search.ts";
 import { validateApiKey } from "../src/api-key-validation.ts";
 import { resolveOAuthAccountTier } from "../src/oauth-account-tier.ts";
 import { createNativeAuthControls } from "../src/native-auth-controls.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -91,7 +92,7 @@ function frontEnvironment() {
   const calls: { path: string; body?: Record<string, unknown> }[] = [];
   let state = "active",
     modelCalls = 0;
-  const env = {
+  const env = withAiCapabilities({
     ...controls.bindings,
     METAGRAPH_CONTROL: {
       get() {
@@ -100,13 +101,13 @@ function frontEnvironment() {
     },
     API_KEY_LOOKUP_INTERNAL_TOKEN: internalToken,
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
+    MODEL_STUB: {
       async run() {
         modelCalls += 1;
         throw new Error("model must not run");
       },
     },
-    VECTORIZE: {},
+    INDEX_STUB: {},
     DATA_API: {
       async fetch(request: Request) {
         const path = new URL(request.url).pathname;
@@ -135,7 +136,7 @@ function frontEnvironment() {
         throw new Error(`Unexpected data request ${path}`);
       },
     },
-  } as unknown as Env;
+  }) as unknown as Env;
   controls.assertEnvironment(env);
   return {
     env,

@@ -14,22 +14,26 @@ import {
 } from "../workers/request-handlers/a2a.ts";
 import { MCP_SERVER_VERSION } from "../src/mcp-server.ts";
 import { mockEnv, type Row } from "./row-type.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 import { handleRequest } from "../workers/api.ts";
 
 const CARD_URL = `https://api.metagraph.sh${A2A_CARD_PATH}`;
 const RPC_URL = `https://api.metagraph.sh${A2A_ENDPOINT_PATH}`;
 
 /** An env the AI gate accepts; the ask itself is injected per test. The gate
- * needs the kill-switch AND the bindings (aiEnabled = flag && configured);
+ * needs the kill-switch AND the capabilities (aiEnabled = flag && configured);
  * the limiter binding stays absent, which fails open like every limiter. */
 const aiEnv = () =>
-  mockEnv({
-    METAGRAPH_ENABLE_AI: "true",
-    // aiConfigured demands a callable AI.run and a truthy VECTORIZE; the run
-    // itself is never reached because askQuestionImpl is injected.
-    AI: { run: async () => ({}) } as never,
-    VECTORIZE: {} as never,
-  });
+  mockEnv(
+    withAiCapabilities({
+      METAGRAPH_ENABLE_AI: "true",
+      // aiConfigured demands an inference client and a semantic index; the
+      // model is never reached because askQuestionImpl is injected, and the
+      // index has no query, so the real pipeline fails inside retrieval.
+      MODEL_STUB: { run: async () => ({}) },
+      INDEX_STUB: {},
+    }),
+  );
 
 const askResult = {
   question: "q",
@@ -191,8 +195,8 @@ describe("message/send", () => {
   });
 
   test("without an injected ask, the real askQuestion runs and its failure is contained", async () => {
-    // The stub env has a callable AI.run and an empty VECTORIZE, so the real
-    // pipeline fails inside retrieval -- proving the production arm of the
+    // The stub env's index has no query, so the real pipeline fails inside
+    // retrieval -- proving the production arm of the
     // dependency seam is wired and that its failure is a JSON-RPC error
     // rather than an unhandled throw.
     const res = await handleA2ARequest(

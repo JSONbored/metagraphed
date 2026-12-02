@@ -502,6 +502,34 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.",
   },
   {
+    field: "swap_quote",
+    operation: "subnet-swap-quote",
+    returns: "SwapQuoteResult!",
+    description:
+      "A simulated swap on one subnet's pool at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/swap-quote.",
+  },
+  {
+    field: "stake_fee",
+    operation: "chain-stake-fee",
+    returns: "StakeFee!",
+    description:
+      "The fee the runtime would charge one stake move at the finalized head, from StakeInfoRuntimeApi.get_stake_fee: an add (no origin position), a remove (no destination position), or a move or transfer, in rao as a decimal string. A failed read is the decline: block_number null and fee null. Mirrors GET /api/v1/chain/stake-fee.",
+  },
+  {
+    field: "account_baskets",
+    operation: "account-baskets",
+    returns: "AccountBaskets!",
+    description:
+      "One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets.",
+  },
+  {
+    field: "validator_basket_live",
+    operation: "validator-basket-live",
+    returns: "ValidatorBasketLive!",
+    description:
+      "One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: the fund summary and holdings, its trading status and its beta pricing (null with the block set is the runtime's None). GET /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Mirrors GET /api/v1/validators/{hotkey}/basket/live.",
+  },
+  {
     field: "subnet_services",
     operation: "subnet-services",
     returns: "SubnetServices!",

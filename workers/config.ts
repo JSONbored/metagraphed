@@ -741,6 +741,17 @@ export const CHAIN_EMISSION_SPLITS_PATH = "/api/v1/chain/emission-splits";
 export const SUBNET_POOL_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/pool$/;
 // The chain's sampled economics, live from the market store.
 export const CHAIN_ECONOMICS_PATH = "/api/v1/chain/economics";
+// The runtime's own answers at the finalized head (src/runtime-api-reads.ts),
+// live from the chain endpoint, no static file: a simulated swap on one
+// subnet's pool, the fee of one stake move, one account's basket positions
+// and one validator's basket. The handlers validate the ss58 themselves.
+export const SUBNET_SWAP_QUOTE_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/swap-quote$/;
+export const CHAIN_STAKE_FEE_PATH = "/api/v1/chain/stake-fee";
+export const ACCOUNT_BASKETS_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/baskets$/;
+export const VALIDATOR_BASKET_LIVE_PATH_PATTERN =
+  /^\/api\/v1\/validators\/([^/]+)\/basket\/live$/;
 // One subnet's mechanism weight delegates, live from the state store.
 export const SUBNET_WEIGHT_DELEGATES_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/weight-delegates$/;

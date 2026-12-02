@@ -522,6 +522,22 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-commitments.ts", symbol: "FROM commitments" },
     ],
   },
+  // The WeightsSet events by (span, subnet, uid) beside the columnstore, kept
+  // by 0092's trigger, and the record of the writer's fill of the rows held
+  // before it: the weights projections read them first.
+  "0092_chain_core_weight_spans.sql": {
+    tables: ["chain.weight_set_spans", "chain.weight_set_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-weight-sets.ts",
+        symbol: "FROM chain.weight_set_spans",
+      },
+      {
+        file: "src/chain-core-weight-sets.ts",
+        symbol: "FROM chain.weight_set_fill",
+      },
+    ],
+  },
   // The semantic index's vectors as pgvector's type (0029's tables, ALTERed):
   // ranked by the reader behind semantic search and /ask.
   "0069_search_pgvector.sql": {

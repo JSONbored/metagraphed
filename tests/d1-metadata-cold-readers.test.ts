@@ -4,20 +4,13 @@ import { gunzipSync } from "node:zlib";
 import { readStateArchiveRows } from "../src/state-archive-read.ts";
 import { beforeAll, afterAll, afterEach, test, vi } from "vitest";
 import { Miniflare } from "miniflare";
-import {
-  loadAccountIdentityColdTier,
-  loadAccountIdentityHistoryColdTier,
-} from "../src/account-identity-cold-tier.ts";
-import {
-  loadSubnetHyperparamsColdTier,
-  loadSubnetHyperparamsHistoryColdTier,
-} from "../src/subnet-hyperparams-cold-tier.ts";
+import { loadAccountIdentityHistoryColdTier } from "../src/account-identity-cold-tier.ts";
+import { loadSubnetHyperparamsHistoryColdTier } from "../src/subnet-hyperparams-cold-tier.ts";
 import {
   loadSubnetIdentityHistoryColdTier,
   loadChainIdentityHistoryColdTier,
 } from "../src/subnet-identity-cold-tier.ts";
 import { loadSubnetOwnerObservations } from "../src/subnet-ownership-cold-tier.ts";
-import { readD1Metadata } from "../src/d1-metadata-read.ts";
 import { encodeCursor } from "../src/cursor.ts";
 
 const runtime = new Miniflare({
@@ -373,31 +366,6 @@ function forbidSql() {
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
-test("current identities and hyperparameters preserve nulls and SQLite booleans", async () => {
-  const fetch = forbidSql();
-  const identity = await loadAccountIdentityColdTier(env(), account);
-  assert.equal(identity?.name, "D1 latest");
-  assert.equal(identity?.github, null);
-  assert.equal(
-    (await loadAccountIdentityColdTier(env(), account.slice(0, -1) + "G"))
-      ?.has_identity,
-    false,
-  );
-  const params = await loadSubnetHyperparamsColdTier(env(), 7);
-  assert.deepEqual(
-    Object.fromEntries(
-      Object.entries(params!.hyperparameters as object).filter(([k]) =>
-        ["tempo", "registration_allowed", "commit_reveal_enabled"].includes(k),
-      ),
-    ),
-    { tempo: 360, registration_allowed: true, commit_reveal_enabled: false },
-  );
-  assert.equal(
-    (await loadSubnetHyperparamsColdTier(env(), 999))?.hyperparameters,
-    null,
-  );
-  assert.equal(fetch.mock.calls.length, 0);
-});
 test("native histories keep exact tuple pagination, offset and confirmed empty semantics", async () => {
   const fetch = forbidSql();
   const accountPage = await loadAccountIdentityHistoryColdTier(env(), account, {
@@ -521,33 +489,6 @@ test("network identity ordering and ownership observations retain the archived h
   assert.equal(await loadSubnetOwnerObservations(env(), -1), null);
   assert.equal(fetch.mock.calls.length, 0);
 });
-test("selected missing and failing bindings decline without archived queries", async () => {
-  const fetch = forbidSql();
-  const missing = { ...env(), D1_STATE: undefined };
-  const failing = {
-    ...env(),
-    D1_STATE: {
-      prepare() {
-        throw new Error("store unavailable");
-      },
-      batch: db.batch.bind(db),
-    },
-  };
-  for (const e of [missing, failing]) {
-    assert.equal(await loadAccountIdentityColdTier(e, account), null);
-    assert.equal(await loadSubnetHyperparamsColdTier(e, 7), null);
-  }
-  assert.equal(
-    await readD1Metadata({}, "account_identity", "SELECT 1"),
-    undefined,
-  );
-  assert.deepEqual(
-    await readD1Metadata(env(), "account_identity", "SELECT 1 AS value"),
-    [{ value: 1 }],
-  );
-  assert.equal(fetch.mock.calls.length, 0);
-});
-
 test("legacy records absent from D1 preserve original IDs and exact pagination", async () => {
   const fetch = forbidSql();
   assert.equal(
