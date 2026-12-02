@@ -18,9 +18,7 @@ import {
 import { createPgSubnetEnrichmentStore } from "./pg-subnet-enrichment.ts";
 import { createPgSubnetMechanismsStore } from "./pg-subnet-mechanisms.ts";
 import { createPgSubnetAlphaDividendsStore } from "./pg-subnet-alpha-dividends.ts";
-import { createPgAccountLocksStore } from "./pg-stake-locks.ts";
 import { createPgColdkeySwapsStore } from "./pg-coldkey-swaps.ts";
-import { createPgChildKeysStore } from "./pg-child-keys.ts";
 import { createPgAccountProxiesStore } from "./pg-proxies.ts";
 import { createPgAccountMultisigsStore } from "./pg-multisigs.ts";
 import { createPgSubnetGammaStore } from "./pg-subnet-gamma.ts";
@@ -204,16 +202,9 @@ export function createNativeStateBindings(
       state.read,
       createPgSubnetAlphaDividendsStore(app),
     ),
-    ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(
-      state.read,
-      createPgAccountLocksStore(app),
-    ),
+    ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore(app),
-    CHILD_KEYS_STORE: createStateChildKeysStore(
-      state.read,
-      chain.read,
-      createPgChildKeysStore(app),
-    ),
+    CHILD_KEYS_STORE: createStateChildKeysStore(state.read, chain.read),
     ACCOUNT_PROXIES_STORE: createPgAccountProxiesStore(app),
     ACCOUNT_MULTISIGS_STORE: createPgAccountMultisigsStore(app),
     SUBNET_GAMMA_STORE: economics.gamma,

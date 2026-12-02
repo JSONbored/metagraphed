@@ -200,7 +200,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "schemas-src/routes/account-child-delegation.ts",
         symbol: "Child",
       },
-      { file: "src/pg-child-keys.ts", symbol: "child" },
+      { file: "src/db/state-child-keys.ts", symbol: "child" },
     ],
   },
   "0055_proxies_multisigs.sql": {
@@ -689,6 +689,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The child-key detail's and the locks' app tables, never written, dropped
+  // once their reads moved to the state schema (ADR 0029 phase 3).
+  "0087_child_keys_and_locks_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -1,8 +1,8 @@
 // The stake-v2 PostgreSQL schema (#13163) against the real engine: migration
-// 0045's nominator_positions v2 columns, app.subnet_alpha_dividends read
-// through createPgSubnetAlphaDividendsStore and app.stake_locks read through
-// createPgAccountLocksStore, proving the column spellings, the CHECK
-// constraints and the bigint-to-text crossings the unit tests fake.
+// 0045's nominator_positions v2 columns and app.subnet_alpha_dividends read
+// through createPgSubnetAlphaDividendsStore, proving the column spellings,
+// the CHECK constraints and the bigint-to-text crossings the unit tests fake.
+// (0045's app.stake_locks is dropped by 0087.)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
@@ -10,9 +10,6 @@ import { Client, Pool } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgSubnetAlphaDividendsStore } from "../src/pg-subnet-alpha-dividends.ts";
-import { createPgAccountLocksStore } from "../src/pg-stake-locks.ts";
-
-const COLDKEY = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
 
 const url = pg18FixtureUrl();
 const control = new Client({
@@ -62,13 +59,6 @@ describe("pg stake v2 schema and stores", { concurrency: false }, () => {
         "(64, 'hk-large', '12500', '300', 1763000000000), " +
         "(64, 'hk-tie', '900', '0', 1763000000000), " +
         "(65, 'hk-other', NULL, NULL, 1763000000000)",
-    );
-    await control.query(
-      "INSERT INTO app.stake_locks(coldkey, hotkey, netuid, kind, amount, maturity_block, captured_at) VALUES " +
-        `('${COLDKEY}', 'hk-b', 7, 'Lock', '5000000000', 9000000, 1763000000000), ` +
-        `('${COLDKEY}', 'hk-a', 7, 'DecayingLock', '1', NULL, 1763000000001), ` +
-        `('${COLDKEY}', 'hk-a', 3, 'OwnerLock', '0', NULL, 1763000000000), ` +
-        "('5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty', 'hk-a', 7, 'Lock', '2', NULL, 1763000000000)",
     );
   });
   after(async () => {
@@ -151,58 +141,6 @@ describe("pg stake v2 schema and stores", { concurrency: false }, () => {
             insert,
         ),
         /check constraint/,
-      );
-    }
-  });
-
-  it("reads one coldkey's locks ordered by (netuid, hotkey, kind), bigints as text", async () => {
-    const store = createPgAccountLocksStore(runtime);
-    assert.deepEqual(await store.rows(COLDKEY), [
-      {
-        hotkey: "hk-a",
-        netuid: 3,
-        kind: "OwnerLock",
-        amount: "0",
-        maturity_block: null,
-        captured_at: "1763000000000",
-      },
-      {
-        hotkey: "hk-a",
-        netuid: 7,
-        kind: "DecayingLock",
-        amount: "1",
-        maturity_block: null,
-        captured_at: "1763000000001",
-      },
-      {
-        hotkey: "hk-b",
-        netuid: 7,
-        kind: "Lock",
-        amount: "5000000000",
-        maturity_block: "9000000",
-        captured_at: "1763000000000",
-      },
-    ]);
-    await assert.rejects(
-      store.rows("not-an-address"),
-      /Invalid native account locks identity/,
-    );
-  });
-
-  it("refuses a lock row without an amount, kind or sane maturity", async () => {
-    for (const insert of [
-      "('ck-bad', 'hk', 7, 'Lock', NULL, NULL, 1763000000000)",
-      "('ck-bad', 'hk', 7, 'Lock', '01', NULL, 1763000000000)",
-      "('ck-bad', 'hk', 7, '', '1', NULL, 1763000000000)",
-      "('ck-bad', 'hk', 7, 'Lock', '1', -1, 1763000000000)",
-      "('ck-bad', 'hk', 70000, 'Lock', '1', NULL, 1763000000000)",
-    ]) {
-      await assert.rejects(
-        control.query(
-          "INSERT INTO app.stake_locks(coldkey, hotkey, netuid, kind, amount, maturity_block, captured_at) VALUES " +
-            insert,
-        ),
-        /check constraint|not-null constraint/,
       );
     }
   });

@@ -68,9 +68,15 @@ describe("the census-backed stores", () => {
     await db.exec("SET search_path TO state");
   });
 
-  test("locks answer from the old table until the first pass, then from the state", async () => {
-    const store = createStateAccountLocksStore(state(), fallback("old"));
-    assert.deepEqual(await store.rows(ss58(1)), ["old"]);
+  test("locks answer no rows until the first pass, then from the state", async () => {
+    // The app table these replaced was never written: no rows is what it
+    // served, and the identity bound it enforced still refuses first.
+    const store = createStateAccountLocksStore(state());
+    assert.deepEqual(await store.rows(ss58(1)), []);
+    await assert.rejects(
+      store.rows("not-an-address"),
+      /Invalid native account locks identity/,
+    );
     const lock = { locked_mass: "5", conviction: "1", last_update: 7 };
     await write({
       family: "stake-locks",

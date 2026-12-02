@@ -2,9 +2,9 @@
 // 0070 and 0073) behind the store /accounts/{ss58}/children and /parents read
 // it through (src/child-keys-store.ts): each childkey's take, the pending
 // relation queue, the threshold bookkeeping and the relation history. Each
-// read answers in the app tables' row shape once the producer has observed its
-// family, and from the app tables until then, so a deployment ahead of its
-// first pass serves what it served before.
+// read answers in the row shape the app tables (migration 0054, dropped by
+// 0087) served once the producer has observed its family, and no rows until
+// then: nothing ever wrote those tables, so no rows is what they served.
 //
 // A current row's captured_at is its family's newest whole pass, the stamp
 // the app tables refreshed every capture with. The history is the relation's
@@ -14,8 +14,11 @@
 
 import type { ChildKeysStore } from "../child-keys-store.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
-import { CHILD_KEYS_HISTORY_ROW_CAP } from "../pg-child-keys.ts";
 import { encodeAccountId32 } from "../ss58.ts";
+
+/** The history bound: the newest changes answer "how did this relation
+ * move" without an unbounded walk. */
+export const CHILD_KEYS_HISTORY_ROW_CAP = 512;
 
 interface Query {
   query<T = Record<string, unknown>>(
@@ -64,7 +67,6 @@ type RangeRow = {
 export function createStateChildKeysStore(
   state: Query,
   chain: Query,
-  fallback: ChildKeysStore,
 ): ChildKeysStore {
   /** One key's relation history, newest change first, with each change's
    * block time. */
@@ -111,7 +113,7 @@ export function createStateChildKeysStore(
     async takes(hotkey: string) {
       const hex = keyHex(hotkey, "childkey take");
       const at = await observedMs(state, "takes");
-      if (at === null) return fallback.takes(hotkey);
+      if (at === null) return [];
       const rows = await state.query<{ netuid: number; take: number }>(
         "SELECT netuid, take FROM childkey_takes " +
           "WHERE hotkey = decode(?, 'hex') AND valid_to IS NULL ORDER BY netuid",
@@ -122,7 +124,7 @@ export function createStateChildKeysStore(
     async pending(parent: string) {
       const hex = keyHex(parent, "pending child keys");
       const at = await observedMs(state, "child_keys");
-      if (at === null) return fallback.pending(parent);
+      if (at === null) return [];
       const rows = await state.query<{
         netuid: number;
         child: string;
@@ -141,7 +143,7 @@ export function createStateChildKeysStore(
     async threshold(parent: string) {
       const hex = keyHex(parent, "childkey threshold");
       const at = await observedMs(state, "childkey_thresholds");
-      if (at === null) return fallback.threshold(parent);
+      if (at === null) return [];
       // A parent in neither map holds no row.
       const rows = await state.query<{
         pending_check: boolean;
@@ -155,14 +157,12 @@ export function createStateChildKeysStore(
     },
     async historyByParent(parent: string) {
       const hex = keyHex(parent, "child keys history");
-      if ((await observedMs(state, "child_keys")) === null)
-        return fallback.historyByParent(parent);
+      if ((await observedMs(state, "child_keys")) === null) return [];
       return history("parent", hex);
     },
     async historyByChild(child: string) {
       const hex = keyHex(child, "child keys history");
-      if ((await observedMs(state, "child_keys")) === null)
-        return fallback.historyByChild(child);
+      if ((await observedMs(state, "child_keys")) === null) return [];
       return history("child", hex);
     },
   });
