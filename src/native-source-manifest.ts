@@ -37,7 +37,6 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "emission_gate_param_history",
     "evm_associations",
     "gamma_deposits",
-    "gamma_events",
     "generated_artifacts",
     "github_accounts",
     "hotkey_alpha",
