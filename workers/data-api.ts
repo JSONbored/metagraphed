@@ -11084,7 +11084,7 @@ export async function ingestTaoUsdIndex(
     if (!row) return { ok: false, reason: "observation_unusable" };
 
     // The typed series is the whole write wherever a market store is bound:
-    // app.tao_usd_index is its view (migration 0087), which takes no insert,
+    // app.tao_usd_index is its view (migration 0088), which takes no insert,
     // so the typed write's failure is the tick's. A deployment without the
     // market schema keeps the legacy table.
     const market = selectedMarketStore(env);

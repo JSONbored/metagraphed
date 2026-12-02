@@ -159,7 +159,7 @@ export function createPgStateExport(
   },
 ): NativeStateExport {
   // The TAO/USD index is the app schema's view of market.tao_usd (migration
-  // 0087): the app source owns no table of it, and each export checks the
+  // 0088): the app source owns no table of it, and each export checks the
   // typed series' own revision trigger.
   const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((table) =>
     VIEWS.has(table)

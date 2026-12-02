@@ -48,7 +48,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-// The TAO/USD index is a view of market.tao_usd (migration 0087), which
+// The TAO/USD index is a view of market.tao_usd (migration 0088), which
 // carries its revision trigger.
 const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((family) =>
   ["neurons", "neuron_daily", "account_position_daily"].includes(family)
@@ -184,13 +184,13 @@ describe(
       await db.query("BEGIN");
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
-      // The TAO/USD index's typed series, then its view (0087).
+      // The TAO/USD index's typed series, then its view (0088).
       for (const name of [
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",
         "0074_market.sql",
         "0079_tao_usd_typed_reads.sql",
-        "0087_tao_usd_index_view.sql",
+        "0088_tao_usd_index_view.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));

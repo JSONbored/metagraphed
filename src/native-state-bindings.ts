@@ -266,7 +266,7 @@ export function createNativeStateBindings(
     RPC_USAGE_STORE: rpcUsage,
     WEBHOOK_STORE: createPgWebhookStore(app),
     // The app schema's views are read through the app store, by the same
-    // search path (migration 0087's TAO/USD index).
+    // search path (migration 0088's TAO/USD index).
     NATIVE_READ_STORE: Object.freeze({
       tables: Object.freeze([...app.relations, ...appViews.relations]),
       store: app.read,

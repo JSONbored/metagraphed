@@ -336,7 +336,7 @@ describe("the ingestion tick", () => {
   });
 
   it("writes only the typed series where a market store is bound, and fails on it", async () => {
-    // Migration 0087: app.tao_usd_index is the view of market.tao_usd, which
+    // Migration 0088: app.tao_usd_index is the view of market.tao_usd, which
     // takes no insert, so the typed write is the whole write and its failure
     // is the tick's.
     const written: Array<Record<string, unknown>> = [];

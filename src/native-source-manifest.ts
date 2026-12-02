@@ -265,7 +265,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
   // The app schema's read-only views: the TAO/USD index under its app name,
-  // over the typed series (migration 0087).
+  // over the typed series (migration 0088).
   app_views: Object.freeze(["tao_usd_index"]),
   // The runtime's own operational state (ADR 0029 phase 7, migration 0086):
   // lane verdicts, generated artifacts, the export ledger and retention.
