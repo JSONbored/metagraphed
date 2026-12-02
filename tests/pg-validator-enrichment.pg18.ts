@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronViewStore } from "../src/pg-neuron-view.ts";
 import { createPgNeuronLiveStore } from "../src/pg-neuron-live.ts";
@@ -15,6 +14,7 @@ import worker, {
 } from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 import {
   openRelationStateDatabase,
   type RelationStateDatabase,
@@ -42,13 +42,7 @@ const runtime = createPgStoreRuntime({
 });
 const codec = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const binary = new DatabaseSync(":memory:");
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+const reference = pg18Reference("pg-validator-enrichment");
 let ownApp = false;
 const stamp = 1793491200000;
 const relational = [
@@ -70,14 +64,13 @@ const docTables = [
   "neurons_passes",
   "neuron_document_projections",
 ];
-const tables =
-  "neurons,neurons_passes,neuron_daily,account_position_daily,subnet_snapshots,subnet_ownership,subnet_hyperparams,validator_nominator_counts,nominator_positions,tao_usd_index,treasury_readings,account_identity";
 const view = createPgNeuronViewStore(runtime, codec);
 const live = createPgNeuronLiveStore(runtime, codec);
 const summary = createPgNeuronSummaryStore(runtime, codec);
 // The coldkey identities come from the state schema (ADR 0029 phase 5): the
 // relation state fixture's database holds ALICE's current IdentitiesV2 row,
-// and the D1 side is seeded with the same identity, so the joins agree.
+// and app.account_identity is seeded with the same identity, so the joins
+// agree with the recorded answers.
 let identityState: RelationStateDatabase;
 let enrichment: ReturnType<typeof createPgValidatorEnrichmentStore>;
 const COLDKEY = ALICE;
@@ -103,9 +96,6 @@ function nativeEnv(extra = {}) {
     VALIDATOR_ENRICHMENT_STORE: enrichment,
     ...extra,
   };
-}
-function sourceEnv(extra = {}) {
-  return dataApiEnv({ D1_STATE: db, D1_STATE_TABLES: tables, ...extra });
 }
 const paths = [
   "validators/key-1",
@@ -134,10 +124,9 @@ async function compare() {
       },
     };
     const request = new Request(`https://example.com/api/v1/${path}`);
-    const expected = await worker.fetch(request.clone(), sourceEnv(), ctx);
     const actual = await worker.fetch(request.clone(), nativeEnv(), ctx);
-    assert.equal(actual.status, expected.status, path);
-    assert.equal(await actual.text(), await expected.text(), path);
+    assert.equal(actual.status, reference.next(path), path);
+    assert.equal(await actual.text(), reference.next(path), path);
     await Promise.all(pending);
   }
 }
@@ -148,20 +137,12 @@ async function insert(
   uids: number[],
 ) {
   const payload = binary.prepare("SELECT jsonb(?) AS value").get(json)!.value;
-  await db
-    .prepare("INSERT INTO neurons_documents VALUES(?,'',?,?,jsonb(?))")
-    .bind(netuid, shard, stamp, json)
-    .run();
   await control.query(
     "INSERT INTO app.neurons_documents VALUES($1,'',$2,$3,$4)",
     [netuid, shard, stamp, payload],
   );
   for (const uid of uids) {
     const hotkey = `key-${uid}`;
-    await db
-      .prepare("INSERT INTO neurons_members VALUES(?,?,?,?,?)")
-      .bind(netuid, uid, hotkey, COLDKEY, shard)
-      .run();
     await control.query(
       "INSERT INTO app.neurons_members VALUES($1,$2,$3,$4,$5)",
       [netuid, uid, hotkey, COLDKEY, shard],
@@ -181,30 +162,21 @@ async function seed() {
     `{"1":{"validator_permit":1,"stake_tao":2,"emission_tao":1,"captured_at":${stamp},"block_number":99}}`,
     [1],
   );
-  for (const prefix of ["", "app."]) {
-    const query = async (text: string, args: unknown[] = []) =>
-      prefix
-        ? control.query(text, args)
-        : db
-            .prepare(text)
-            .bind(...args)
-            .run();
-    await query(
-      `INSERT INTO ${prefix}subnet_snapshots(netuid,snapshot_date,tao_in_pool_tao,alpha_in_pool) VALUES(7,'2026-10-01',20,5),(7,'2026-11-01',30,5),(0,'2026-11-01',0,0)`,
-    );
-    await query(
-      `INSERT INTO ${prefix}subnet_hyperparams(netuid,tempo,captured_at) VALUES(7,360,${stamp}),(0,100,${stamp})`,
-    );
-    await query(
-      `INSERT INTO ${prefix}account_identity(account,name,url,github,image,discord,description,additional,captured_at) VALUES(${IDENTITY_VALUES})`,
-    );
-    await query(
-      `INSERT INTO ${prefix}validator_nominator_counts(hotkey,nominator_count,captured_at) VALUES('key-1',3,${stamp})`,
-    );
-    await query(
-      `INSERT INTO ${prefix}neurons_passes(captured_at,expected_rows,received_rows,completed_at) VALUES(${stamp},3,3,${stamp})`,
-    );
-  }
+  await control.query(
+    "INSERT INTO app.subnet_snapshots(netuid,snapshot_date,tao_in_pool_tao,alpha_in_pool) VALUES(7,'2026-10-01',20,5),(7,'2026-11-01',30,5),(0,'2026-11-01',0,0)",
+  );
+  await control.query(
+    `INSERT INTO app.subnet_hyperparams(netuid,tempo,captured_at) VALUES(7,360,${stamp}),(0,100,${stamp})`,
+  );
+  await control.query(
+    `INSERT INTO app.account_identity(account,name,url,github,image,discord,description,additional,captured_at) VALUES(${IDENTITY_VALUES})`,
+  );
+  await control.query(
+    `INSERT INTO app.validator_nominator_counts(hotkey,nominator_count,captured_at) VALUES('key-1',3,${stamp})`,
+  );
+  await control.query(
+    `INSERT INTO app.neurons_passes(captured_at,expected_rows,received_rows,completed_at) VALUES(${stamp},3,3,${stamp})`,
+  );
 }
 function kv() {
   const values = new Map<string, string>();
@@ -224,7 +196,7 @@ function kv() {
 }
 
 describe(
-  "native enriched validators and portfolios on PostgreSQL18 and actual D1",
+  "native enriched validators and portfolios on PostgreSQL18",
   { concurrency: false },
   () => {
     before(async () => {
@@ -267,47 +239,15 @@ describe(
         assert.ok(definition, name);
         await control.query(definition[0]);
       }
-      db = await source.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; name: string; sql: string }[];
-      for (const object of objects.filter(
-        (row) =>
-          row.type === "table" &&
-          [
-            "neurons_documents",
-            "neurons_members",
-            "neurons_passes",
-            ...relational,
-          ].includes(row.name),
-      ))
-        await db.prepare(object.sql).run();
-      await db
-        .prepare(
-          objects.find((row) => row.type === "view" && row.name === "neurons")!
-            .sql,
-        )
-        .run();
     });
     beforeEach(async () => {
       await control.query(
         `TRUNCATE ${["neurons_documents", "neurons_members", "neurons_passes", ...relational].map((name) => `app.${name}`).join(",")}`,
       );
-      for (const name of [
-        "neurons_documents",
-        "neurons_members",
-        "neurons_passes",
-        ...relational,
-      ])
-        await db.prepare(`DELETE FROM ${name}`).run();
     });
     after(async () => {
       mock.timers.reset();
       await identityState.close();
-      await source.dispose();
       codec.close();
       binary.close();
       await runtime.close();
@@ -316,6 +256,7 @@ describe(
         for (const name of [...relational, ...docTables])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("matches cold enriched routes", compare);
     it("matches first-key detail and duplicate-preserving directory rows with enrichments", async () => {
@@ -333,14 +274,7 @@ describe(
             { column: "uid" },
           ],
         }),
-        (
-          await db
-            .prepare(
-              "SELECT uid,hotkey FROM neurons WHERE (hotkey=? OR hotkey=? OR hotkey=? OR hotkey=?) AND validator_permit=TRUE ORDER BY hotkey,netuid,uid",
-            )
-            .bind(...keys)
-            .all()
-        ).results,
+        reference.next("hotkey-rows"),
       );
       const counts = await summary.nominatorCounts(keys);
       assert.deepEqual(
@@ -355,8 +289,7 @@ describe(
     });
     it("matches directory publication and preserves prior materialization during incomplete capture", async () => {
       await seed();
-      const nativeKv = kv(),
-        sourceKv = kv();
+      const nativeKv = kv();
       const ctx = { waitUntil() {} };
       assert.equal(
         await refreshExplorerDirectoryMaterialization(
@@ -366,15 +299,7 @@ describe(
         ),
         true,
       );
-      assert.equal(
-        await refreshExplorerDirectoryMaterialization(
-          sourceEnv({ METAGRAPH_CONTROL: sourceKv }),
-          ctx,
-          stamp,
-        ),
-        true,
-      );
-      assert.deepEqual([...nativeKv.values], [...sourceKv.values]);
+      assert.deepEqual([...nativeKv.values], reference.next("directory-kv"));
       for (const path of [
         "validators/operators",
         "accounts/directory",
@@ -387,18 +312,13 @@ describe(
             pending.push(p);
           },
         };
-        const expected = await worker.fetch(
-          request.clone(),
-          sourceEnv({ METAGRAPH_CONTROL: sourceKv }),
-          context,
-        );
         const actual = await worker.fetch(
           request,
           nativeEnv({ METAGRAPH_CONTROL: nativeKv }),
           context,
         );
-        assert.equal(actual.status, expected.status);
-        assert.equal(await actual.text(), await expected.text());
+        assert.equal(actual.status, reference.next(path));
+        assert.equal(await actual.text(), reference.next(path));
         await Promise.all(pending);
       }
       await control.query(

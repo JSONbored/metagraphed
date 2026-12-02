@@ -1,0 +1,320 @@
+[
+  {
+    "label": "validators/key-1",
+    "value": 200
+  },
+  {
+    "label": "validators/key-1",
+    "value": "{\"schema_version\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"coldkey_identity\":null,\"coldkey_count\":0,\"subnet_count\":0,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"total_emission_tao\":0,\"nominator_count\":null,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"captured_at\":null,\"block_number\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "validators/missing",
+    "value": 200
+  },
+  {
+    "label": "validators/missing",
+    "value": "{\"schema_version\":1,\"hotkey\":\"missing\",\"coldkey\":null,\"coldkey_identity\":null,\"coldkey_count\":0,\"subnet_count\":0,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"total_emission_tao\":0,\"nominator_count\":null,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"captured_at\":null,\"block_number\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "validators/key-1%00suffix",
+    "value": 200
+  },
+  {
+    "label": "validators/key-1%00suffix",
+    "value": "{\"schema_version\":1,\"hotkey\":\"key-1\\u0000suffix\",\"coldkey\":null,\"coldkey_identity\":null,\"coldkey_count\":0,\"subnet_count\":0,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"total_emission_tao\":0,\"nominator_count\":null,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"captured_at\":null,\"block_number\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "validators/%ED%A0%80",
+    "value": 502
+  },
+  {
+    "label": "validators/%ED%A0%80",
+    "value": "{\"error\":\"data query failed\"}"
+  },
+  {
+    "label": "validators",
+    "value": 200
+  },
+  {
+    "label": "validators",
+    "value": "{\"schema_version\":1,\"sort\":\"subnet_count\",\"limit\":20,\"captured_at\":null,\"block_number\":null,\"validator_count\":0,\"validators\":[]}"
+  },
+  {
+    "label": "validators?sort=emission&limit=1",
+    "value": 200
+  },
+  {
+    "label": "validators?sort=emission&limit=1",
+    "value": "{\"schema_version\":1,\"sort\":\"subnet_count\",\"limit\":1,\"captured_at\":null,\"block_number\":null,\"validator_count\":0,\"validators\":[]}"
+  },
+  {
+    "label": "validators?sort=bad&limit=-1",
+    "value": 200
+  },
+  {
+    "label": "validators?sort=bad&limit=-1",
+    "value": "{\"schema_version\":1,\"sort\":\"subnet_count\",\"limit\":20,\"captured_at\":null,\"block_number\":null,\"validator_count\":0,\"validators\":[]}"
+  },
+  {
+    "label": "validators/operators",
+    "value": 200
+  },
+  {
+    "label": "validators/operators",
+    "value": "{\"schema_version\":1,\"captured_at\":null,\"block_number\":null,\"validator_count\":0,\"operator_count\":0,\"operators\":[]}"
+  },
+  {
+    "label": "accounts",
+    "value": 200
+  },
+  {
+    "label": "accounts",
+    "value": "{\"schema_version\":1,\"sort\":\"total_stake\",\"limit\":20,\"captured_at\":null,\"block_number\":null,\"account_count\":0,\"accounts\":[]}"
+  },
+  {
+    "label": "accounts?sort=reach&limit=2",
+    "value": 200
+  },
+  {
+    "label": "accounts?sort=reach&limit=2",
+    "value": "{\"schema_version\":1,\"sort\":\"total_stake\",\"limit\":2,\"captured_at\":null,\"block_number\":null,\"account_count\":0,\"accounts\":[]}"
+  },
+  {
+    "label": "accounts/directory",
+    "value": 200
+  },
+  {
+    "label": "accounts/directory",
+    "value": "{\"schema_version\":1,\"captured_at\":null,\"block_number\":null,\"account_count\":0,\"limit\":20,\"priced_registered_stake_tao\":null,\"rankings\":{\"stake\":[],\"emission\":[],\"reach\":[]}}"
+  },
+  {
+    "label": "accounts/key-1/portfolio",
+    "value": 200
+  },
+  {
+    "label": "accounts/key-1/portfolio",
+    "value": "{\"schema_version\":1,\"ss58\":\"key-1\",\"captured_at\":null,\"subnet_count\":0,\"position_count\":0,\"validator_count\":0,\"miner_count\":0,\"total_stake_tao\":null,\"overall_yield\":null,\"stake_concentration\":null,\"total_emission_tao\":0,\"positions\":[]}"
+  },
+  {
+    "label": "accounts/missing/portfolio",
+    "value": 200
+  },
+  {
+    "label": "accounts/missing/portfolio",
+    "value": "{\"schema_version\":1,\"ss58\":\"missing\",\"captured_at\":null,\"subnet_count\":0,\"position_count\":0,\"validator_count\":0,\"miner_count\":0,\"total_stake_tao\":null,\"overall_yield\":null,\"stake_concentration\":null,\"total_emission_tao\":0,\"positions\":[]}"
+  },
+  {
+    "label": "accounts/key-1%00suffix/portfolio",
+    "value": 200
+  },
+  {
+    "label": "accounts/key-1%00suffix/portfolio",
+    "value": "{\"schema_version\":1,\"ss58\":\"key-1\\u0000suffix\",\"captured_at\":null,\"subnet_count\":0,\"position_count\":0,\"validator_count\":0,\"miner_count\":0,\"total_stake_tao\":null,\"overall_yield\":null,\"stake_concentration\":null,\"total_emission_tao\":0,\"positions\":[]}"
+  },
+  {
+    "label": "internal/validator-details",
+    "value": 400
+  },
+  {
+    "label": "internal/validator-details",
+    "value": "{\"error\":\"Invalid bounded validator address list\"}"
+  },
+  {
+    "label": "internal/neurons-snapshot-stamp",
+    "value": 200
+  },
+  {
+    "label": "internal/neurons-snapshot-stamp",
+    "value": "{\"captured_at\":null}"
+  },
+  {
+    "label": "validators/key-1",
+    "value": 200
+  },
+  {
+    "label": "validators/key-1",
+    "value": "{\"schema_version\":1,\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_identity\":{\"has_identity\":true,\"name\":\"Alice Two\",\"url\":\"https://alice.example/\",\"github\":\"https://github.com/alice/repo\",\"image\":null,\"discord\":\"alice#1\",\"description\":\"first\",\"additional\":\"\",\"captured_at\":\"2026-11-30T00:58:20.000Z\"},\"coldkey_count\":1,\"subnet_count\":2,\"take\":0.1,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"total_emission_tao\":13,\"nominator_count\":3,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":0.5,\"max_validator_trust\":0.5,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"subnets\":[{\"netuid\":0,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"active\":false,\"validator_permit\":true,\"rank\":null,\"trust\":null,\"validator_trust\":null,\"consensus\":null,\"incentive\":null,\"dividends\":null,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":null,\"stake_alpha\":2,\"emission_alpha\":1},{\"netuid\":7,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"active\":false,\"validator_permit\":true,\"rank\":null,\"trust\":null,\"validator_trust\":0.5,\"consensus\":null,\"incentive\":null,\"dividends\":null,\"registered_at_block\":null,\"is_immunity_period\":false,\"axon\":null,\"axon_routable\":null,\"take\":0.1,\"stake_alpha\":5,\"emission_alpha\":2}]}"
+  },
+  {
+    "label": "validators/missing",
+    "value": 200
+  },
+  {
+    "label": "validators/missing",
+    "value": "{\"schema_version\":1,\"hotkey\":\"missing\",\"coldkey\":null,\"coldkey_identity\":null,\"coldkey_count\":0,\"subnet_count\":0,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"total_emission_tao\":0,\"nominator_count\":0,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"captured_at\":null,\"block_number\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "validators/key-1%00suffix",
+    "value": 200
+  },
+  {
+    "label": "validators/key-1%00suffix",
+    "value": "{\"schema_version\":1,\"hotkey\":\"key-1\\u0000suffix\",\"coldkey\":null,\"coldkey_identity\":null,\"coldkey_count\":0,\"subnet_count\":0,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"total_emission_tao\":0,\"nominator_count\":0,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"captured_at\":null,\"block_number\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "validators/%ED%A0%80",
+    "value": 502
+  },
+  {
+    "label": "validators/%ED%A0%80",
+    "value": "{\"error\":\"data query failed\"}"
+  },
+  {
+    "label": "validators",
+    "value": 200
+  },
+  {
+    "label": "validators",
+    "value": "{\"schema_version\":1,\"sort\":\"subnet_count\",\"limit\":20,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"validators\":[{\"hotkey\":\"key-1\",\"featured\":false,\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_identity\":{\"has_identity\":true,\"name\":\"Alice Two\",\"url\":\"https://alice.example/\",\"github\":\"https://github.com/alice/repo\",\"image\":null,\"discord\":\"alice#1\",\"description\":\"first\",\"additional\":\"\",\"captured_at\":\"2026-11-30T00:58:20.000Z\"},\"coldkey_count\":1,\"subnet_count\":2,\"uid_count\":4,\"take\":0.1,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"stake_dominance\":null,\"total_emission_tao\":31,\"nominator_count\":3,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":0.5,\"max_validator_trust\":0.5,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_alpha\":2,\"emission_alpha\":1,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":999,\"emission_alpha\":3,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":888,\"emission_alpha\":0,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":5,\"emission_alpha\":2,\"validator_trust\":0.5}]},{\"hotkey\":\"key-2\",\"featured\":false,\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_identity\":{\"has_identity\":true,\"name\":\"Alice Two\",\"url\":\"https://alice.example/\",\"github\":\"https://github.com/alice/repo\",\"image\":null,\"discord\":\"alice#1\",\"description\":\"first\",\"additional\":\"\",\"captured_at\":\"2026-11-30T00:58:20.000Z\"},\"coldkey_count\":1,\"subnet_count\":1,\"uid_count\":1,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"stake_dominance\":null,\"total_emission_tao\":6,\"nominator_count\":0,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":7,\"uid\":2,\"stake_alpha\":2,\"emission_alpha\":1,\"validator_trust\":null}]}]}"
+  },
+  {
+    "label": "validators?sort=emission&limit=1",
+    "value": 200
+  },
+  {
+    "label": "validators?sort=emission&limit=1",
+    "value": "{\"schema_version\":1,\"sort\":\"subnet_count\",\"limit\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"validators\":[{\"hotkey\":\"key-1\",\"featured\":false,\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_identity\":{\"has_identity\":true,\"name\":\"Alice Two\",\"url\":\"https://alice.example/\",\"github\":\"https://github.com/alice/repo\",\"image\":null,\"discord\":\"alice#1\",\"description\":\"first\",\"additional\":\"\",\"captured_at\":\"2026-11-30T00:58:20.000Z\"},\"coldkey_count\":1,\"subnet_count\":2,\"uid_count\":4,\"take\":0.1,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"stake_dominance\":null,\"total_emission_tao\":31,\"nominator_count\":3,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":0.5,\"max_validator_trust\":0.5,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_alpha\":2,\"emission_alpha\":1,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":999,\"emission_alpha\":3,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":888,\"emission_alpha\":0,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":5,\"emission_alpha\":2,\"validator_trust\":0.5}]}]}"
+  },
+  {
+    "label": "validators?sort=bad&limit=-1",
+    "value": 200
+  },
+  {
+    "label": "validators?sort=bad&limit=-1",
+    "value": "{\"schema_version\":1,\"sort\":\"subnet_count\",\"limit\":20,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"validators\":[{\"hotkey\":\"key-1\",\"featured\":false,\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_identity\":{\"has_identity\":true,\"name\":\"Alice Two\",\"url\":\"https://alice.example/\",\"github\":\"https://github.com/alice/repo\",\"image\":null,\"discord\":\"alice#1\",\"description\":\"first\",\"additional\":\"\",\"captured_at\":\"2026-11-30T00:58:20.000Z\"},\"coldkey_count\":1,\"subnet_count\":2,\"uid_count\":4,\"take\":0.1,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"stake_dominance\":null,\"total_emission_tao\":31,\"nominator_count\":3,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":0.5,\"max_validator_trust\":0.5,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_alpha\":2,\"emission_alpha\":1,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":999,\"emission_alpha\":3,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":888,\"emission_alpha\":0,\"validator_trust\":null},{\"netuid\":7,\"uid\":1,\"stake_alpha\":5,\"emission_alpha\":2,\"validator_trust\":0.5}]},{\"hotkey\":\"key-2\",\"featured\":false,\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_identity\":{\"has_identity\":true,\"name\":\"Alice Two\",\"url\":\"https://alice.example/\",\"github\":\"https://github.com/alice/repo\",\"image\":null,\"discord\":\"alice#1\",\"description\":\"first\",\"additional\":\"\",\"captured_at\":\"2026-11-30T00:58:20.000Z\"},\"coldkey_count\":1,\"subnet_count\":1,\"uid_count\":1,\"take\":null,\"total_stake_tao\":null,\"root_stake_tao\":null,\"alpha_stake_tao\":null,\"apy_estimate\":null,\"apy_estimate_eligible_subnet_count\":0,\"stake_dominance\":null,\"total_emission_tao\":6,\"nominator_count\":0,\"realized_return_1d\":null,\"realized_return_1d_as_of\":null,\"realized_return_1w\":null,\"realized_return_1w_as_of\":null,\"realized_return_1m\":null,\"realized_return_1m_as_of\":null,\"avg_validator_trust\":null,\"max_validator_trust\":null,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":7,\"uid\":2,\"stake_alpha\":2,\"emission_alpha\":1,\"validator_trust\":null}]}]}"
+  },
+  {
+    "label": "validators/operators",
+    "value": 200
+  },
+  {
+    "label": "validators/operators",
+    "value": "{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"operator_count\":1,\"operators\":[{\"operator_id\":\"coldkey:5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"ownership_basis\":\"single_coldkey\",\"identity_name\":\"Alice Two\",\"hotkeys\":[{\"hotkey\":\"key-1\",\"total_stake_tao\":null,\"take\":0.1},{\"hotkey\":\"key-2\",\"total_stake_tao\":null,\"take\":null}],\"hotkey_count\":2,\"primary_hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"total_stake_tao\":null,\"total_emission_tao\":37,\"nominator_count\":null,\"membership_count\":3,\"uid_count\":5,\"take_min\":0.1,\"take_max\":0.1,\"apy_estimate\":null,\"stake_dominance\":null}]}"
+  },
+  {
+    "label": "accounts",
+    "value": 200
+  },
+  {
+    "label": "accounts",
+    "value": "{\"schema_version\":1,\"sort\":\"total_stake\",\"limit\":20,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"account_count\":2,\"accounts\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_count\":1,\"subnet_count\":2,\"uid_count\":4,\"validator_count\":4,\"miner_count\":0,\"total_stake_tao\":null,\"stake_dominance\":null,\"total_emission_tao\":31,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":1},{\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":3},{\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":0},{\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":2}]},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_count\":1,\"subnet_count\":1,\"uid_count\":1,\"validator_count\":1,\"miner_count\":0,\"total_stake_tao\":null,\"stake_dominance\":null,\"total_emission_tao\":6,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":7,\"uid\":2,\"stake_alpha\":null,\"emission_alpha\":1}]}]}"
+  },
+  {
+    "label": "accounts?sort=reach&limit=2",
+    "value": 200
+  },
+  {
+    "label": "accounts?sort=reach&limit=2",
+    "value": "{\"schema_version\":1,\"sort\":\"total_stake\",\"limit\":2,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"account_count\":2,\"accounts\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_count\":1,\"subnet_count\":2,\"uid_count\":4,\"validator_count\":4,\"miner_count\":0,\"total_stake_tao\":null,\"stake_dominance\":null,\"total_emission_tao\":31,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":0,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":1},{\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":3},{\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":0},{\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":2}]},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"coldkey_count\":1,\"subnet_count\":1,\"uid_count\":1,\"validator_count\":1,\"miner_count\":0,\"total_stake_tao\":null,\"stake_dominance\":null,\"total_emission_tao\":6,\"latest_captured_at\":\"2026-11-01T00:00:00.000Z\",\"latest_block_number\":100,\"subnets\":[{\"netuid\":7,\"uid\":2,\"stake_alpha\":null,\"emission_alpha\":1}]}]}"
+  },
+  {
+    "label": "accounts/directory",
+    "value": 200
+  },
+  {
+    "label": "accounts/directory",
+    "value": "{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"account_count\":2,\"limit\":20,\"priced_registered_stake_tao\":null,\"rankings\":{\"stake\":[],\"emission\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}],\"reach\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}]}}"
+  },
+  {
+    "label": "accounts/key-1/portfolio",
+    "value": 200
+  },
+  {
+    "label": "accounts/key-1/portfolio",
+    "value": "{\"schema_version\":1,\"ss58\":\"key-1\",\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"subnet_count\":2,\"position_count\":2,\"validator_count\":2,\"miner_count\":0,\"total_stake_tao\":null,\"overall_yield\":null,\"stake_concentration\":null,\"total_emission_tao\":13,\"positions\":[{\"netuid\":0,\"uid\":1,\"role\":\"validator\",\"active\":false,\"stake_alpha\":null,\"emission_alpha\":1,\"rank\":null,\"trust\":null,\"incentive\":null,\"dividends\":null,\"yield\":null},{\"netuid\":7,\"uid\":1,\"role\":\"validator\",\"active\":false,\"stake_alpha\":null,\"emission_alpha\":2,\"rank\":null,\"trust\":null,\"incentive\":null,\"dividends\":null,\"yield\":null}]}"
+  },
+  {
+    "label": "accounts/missing/portfolio",
+    "value": 200
+  },
+  {
+    "label": "accounts/missing/portfolio",
+    "value": "{\"schema_version\":1,\"ss58\":\"missing\",\"captured_at\":null,\"subnet_count\":0,\"position_count\":0,\"validator_count\":0,\"miner_count\":0,\"total_stake_tao\":null,\"overall_yield\":null,\"stake_concentration\":null,\"total_emission_tao\":0,\"positions\":[]}"
+  },
+  {
+    "label": "accounts/key-1%00suffix/portfolio",
+    "value": 200
+  },
+  {
+    "label": "accounts/key-1%00suffix/portfolio",
+    "value": "{\"schema_version\":1,\"ss58\":\"key-1\\u0000suffix\",\"captured_at\":null,\"subnet_count\":0,\"position_count\":0,\"validator_count\":0,\"miner_count\":0,\"total_stake_tao\":null,\"overall_yield\":null,\"stake_concentration\":null,\"total_emission_tao\":0,\"positions\":[]}"
+  },
+  {
+    "label": "internal/validator-details",
+    "value": 400
+  },
+  {
+    "label": "internal/validator-details",
+    "value": "{\"error\":\"Invalid bounded validator address list\"}"
+  },
+  {
+    "label": "internal/neurons-snapshot-stamp",
+    "value": 200
+  },
+  {
+    "label": "internal/neurons-snapshot-stamp",
+    "value": "{\"captured_at\":1793491200000}"
+  },
+  {
+    "label": "hotkey-rows",
+    "value": [
+      {
+        "uid": 1,
+        "hotkey": "key-1"
+      },
+      {
+        "uid": 1,
+        "hotkey": "key-1"
+      },
+      {
+        "uid": 2,
+        "hotkey": "key-2"
+      }
+    ]
+  },
+  {
+    "label": "directory-kv",
+    "value": [
+      [
+        "explorer-directories:v1:snapshot:1793491200000",
+        "{\"schema_version\":1,\"captured_at\":1793491200000,\"accounts\":{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"account_count\":2,\"limit\":20,\"priced_registered_stake_tao\":null,\"rankings\":{\"stake\":[],\"emission\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}],\"reach\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}]}},\"validators\":{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"operator_count\":1,\"operators\":[{\"operator_id\":\"coldkey:5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"ownership_basis\":\"single_coldkey\",\"identity_name\":\"Alice Two\",\"hotkeys\":[{\"hotkey\":\"key-1\",\"total_stake_tao\":null,\"take\":0.1},{\"hotkey\":\"key-2\",\"total_stake_tao\":null,\"take\":null}],\"hotkey_count\":2,\"primary_hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"total_stake_tao\":null,\"total_emission_tao\":37,\"nominator_count\":null,\"membership_count\":3,\"uid_count\":5,\"take_min\":0.1,\"take_max\":0.1,\"apy_estimate\":null,\"stake_dominance\":null}]}}"
+      ],
+      [
+        "explorer-directories:v1:accounts:current",
+        "{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"account_count\":2,\"limit\":20,\"priced_registered_stake_tao\":null,\"rankings\":{\"stake\":[],\"emission\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}],\"reach\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}]}}"
+      ],
+      [
+        "explorer-directories:v1:validators:current",
+        "{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"operator_count\":1,\"operators\":[{\"operator_id\":\"coldkey:5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"ownership_basis\":\"single_coldkey\",\"identity_name\":\"Alice Two\",\"hotkeys\":[{\"hotkey\":\"key-1\",\"total_stake_tao\":null,\"take\":0.1},{\"hotkey\":\"key-2\",\"total_stake_tao\":null,\"take\":null}],\"hotkey_count\":2,\"primary_hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"total_stake_tao\":null,\"total_emission_tao\":37,\"nominator_count\":null,\"membership_count\":3,\"uid_count\":5,\"take_min\":0.1,\"take_max\":0.1,\"apy_estimate\":null,\"stake_dominance\":null}]}"
+      ],
+      [
+        "explorer-directories:v1:current",
+        "{\"schema_version\":1,\"captured_at\":1793491200000,\"route_values_ready\":true}"
+      ]
+    ]
+  },
+  {
+    "label": "validators/operators",
+    "value": 200
+  },
+  {
+    "label": "validators/operators",
+    "value": "{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"validator_count\":2,\"operator_count\":1,\"operators\":[{\"operator_id\":\"coldkey:5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"ownership_basis\":\"single_coldkey\",\"identity_name\":\"Alice Two\",\"hotkeys\":[{\"hotkey\":\"key-1\",\"total_stake_tao\":null,\"take\":0.1},{\"hotkey\":\"key-2\",\"total_stake_tao\":null,\"take\":null}],\"hotkey_count\":2,\"primary_hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"total_stake_tao\":null,\"total_emission_tao\":37,\"nominator_count\":null,\"membership_count\":3,\"uid_count\":5,\"take_min\":0.1,\"take_max\":0.1,\"apy_estimate\":null,\"stake_dominance\":null}]}"
+  },
+  {
+    "label": "accounts/directory",
+    "value": 200
+  },
+  {
+    "label": "accounts/directory",
+    "value": "{\"schema_version\":1,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":100,\"account_count\":2,\"limit\":20,\"priced_registered_stake_tao\":null,\"rankings\":{\"stake\":[],\"emission\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}],\"reach\":[{\"hotkey\":\"key-1\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":2,\"uid_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":31,\"stake_dominance\":null},{\"hotkey\":\"key-2\",\"coldkey\":\"5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT\",\"subnet_count\":1,\"uid_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":6,\"stake_dominance\":null}]}}"
+  },
+  {
+    "label": "internal/neurons-snapshot-stamp",
+    "value": 200
+  },
+  {
+    "label": "internal/neurons-snapshot-stamp",
+    "value": "{\"captured_at\":1793491200000}"
+  }
+]

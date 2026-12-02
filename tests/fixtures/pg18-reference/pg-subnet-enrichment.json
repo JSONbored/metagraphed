@@ -1,0 +1,192 @@
+[
+  {
+    "label": "concentration/history",
+    "value": 200
+  },
+  {
+    "label": "concentration/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "miner-fairness",
+    "value": 200
+  },
+  {
+    "label": "miner-fairness",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"days_covered\":0,\"point_count\":0,\"points\":[],\"miner_uid_count\":0,\"persistence\":{\"never_earned_count\":0,\"earned_every_day_count\":0,\"median_earning_days\":null,\"max_earning_days\":null},\"entity_count\":0,\"uids_per_entity\":null,\"concentration\":{\"entity\":null,\"uid\":null},\"live\":null,\"burn_uid\":null,\"field_sources\":{\"days_covered\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.miner_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.earning_miner_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.zero_emission_pct\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"persistence.never_earned_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"persistence.median_earning_days\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"concentration.entity\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"concentration.uid\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"live.entity\":{\"kind\":\"measured\",\"storage\":\"neurons\"},\"live.uid\":{\"kind\":\"measured\",\"storage\":\"neurons\"},\"burn_uid\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.SubnetOwnerHotkey\"},\"uids_per_entity\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"}}}"
+  },
+  {
+    "label": "emission-split/history",
+    "value": 200
+  },
+  {
+    "label": "emission-split/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":0,\"points\":[],\"miner_earnings\":null,\"field_sources\":{\"points.validator_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily.emission_tao\"},\"points.burned_alpha\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.SubnetOwnerHotkey\"},\"points.burned_share_of_uid\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.tao_usd\":{\"kind\":\"measured\",\"storage\":\"tao_usd_index\"},\"points.total_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.validator_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.miner_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.burned_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"miner_earnings.earning_miner_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"miner_earnings.p50_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"miner_earnings.top_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.miner_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily.emission_tao\"},\"points.uid_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily.emission_tao\"},\"points.validator_share_of_uid\":{\"kind\":\"measured\",\"storage\":null},\"points.miner_share_of_uid\":{\"kind\":\"measured\",\"storage\":null},\"points.owner_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.removed_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.gamma_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.removed_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.gamma_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.removed_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.gamma_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.total_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.validator_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.miner_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.total_tao\":{\"kind\":\"reconstructed\",\"storage\":null}}}"
+  },
+  {
+    "label": "owner-capture",
+    "value": 200
+  },
+  {
+    "label": "owner-capture",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"owner_coldkey\":null,\"point_count\":0,\"points\":[],\"owner_uid_count\":null,\"owner_uids\":[],\"attribution\":[],\"attribution_vocabulary\":[\"unresolved\",\"third-party\",\"affiliated\",\"owner\"],\"blind_spots\":[{\"layer\":\"L3\",\"summary\":\"Whether the stake behind an owner-held validator belongs to the team. `nominator_share` is published as a measured fraction; who those nominators are is not resolved here.\"},{\"layer\":\"L4\",\"summary\":\"Application-layer treasury allocations \u2014 a cut taken in the subnet's own codebase before or after emission. Not observable on chain at all.\"},{\"layer\":\"L5\",\"summary\":\"Root delegation. Stake the owner holds on netuid 0 is not visible to this subnet's metagraph, so emission reaching them that way is out of frame.\"}],\"field_sources\":{\"owner_coldkey\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.SubnetOwner\"},\"points.owner_cut_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_uid_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.owner_uid_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.uid_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.owner_attributed_share_of_uid\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.total_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_attributed_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_combined_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"owner_uids.emission_tao\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"owner_uids.take\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.Delegates\"},\"owner_uids.owner_stake_share\":{\"kind\":\"measured\",\"storage\":\"nominator_positions\"},\"owner_uids.nominator_share\":{\"kind\":\"measured\",\"storage\":\"nominator_positions\"},\"attribution.verdict\":{\"kind\":\"measured\",\"storage\":null}}}"
+  },
+  {
+    "label": "cost-to-participate",
+    "value": 200
+  },
+  {
+    "label": "cost-to-participate",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_cost\":{\"registration_cost_tao\":null,\"validator_permit_floor_tao\":null,\"validator_earning_floor_tao\":null},\"declarations_read\":0,\"declared_compute\":{\"miner\":null,\"validator\":null,\"unscoped\":null,\"evidence\":null},\"declarations\":[],\"earnings\":{\"days_covered\":0,\"miner_uid_count\":0,\"zero_emission_pct\":null,\"never_earned_count\":0,\"median_earning_days\":null},\"not_modelled\":[\"A declared minimum is the floor to RUN, not the spec to EARN. On a subnet where most miners earn nothing, the minimum spec is precisely the configuration that does not win.\",\"No hardware pricing. Rental rates, ownership cost, depreciation and the difference between them are a separate decision (#10932 phase 2) and are not modelled here.\",\"No electricity, bandwidth, colocation or engineering time.\",\"No data, API or model-inference costs, which on several subnets exceed the hardware.\",\"The registration burn is the price of ONE entry at the moment it was read; it moves with demand and a deregistered UID does not get it back.\"],\"field_sources\":{\"entry_cost.registration_cost_tao\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.Burn\"},\"entry_cost.validator_permit_floor_tao\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.Alpha\"},\"declared_compute.miner\":{\"kind\":\"measured\",\"storage\":\"compute_declarations\"},\"declared_compute.validator\":{\"kind\":\"measured\",\"storage\":\"compute_declarations\"},\"declared_compute.unscoped\":{\"kind\":\"measured\",\"storage\":\"compute_declarations\"},\"declared_compute.miner.gpu.requirement\":{\"kind\":\"reconstructed\",\"storage\":null},\"earnings.zero_emission_pct\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"}}}"
+  },
+  {
+    "label": "treasury",
+    "value": 200
+  },
+  {
+    "label": "treasury",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"repos_read\":0,\"reviewed_count\":0,\"pending_review_count\":0,\"declared_share\":null,\"observed_share\":null,\"declared_matches_observed\":null,\"readings\":[],\"field_sources\":{\"readings.found\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"},\"readings.declared_share\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"},\"readings.evidence.read_at_sha\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"},\"observed_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"declared_matches_observed\":{\"kind\":\"reconstructed\",\"storage\":null},\"repos_read\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"}}}"
+  },
+  {
+    "label": "owner-positions",
+    "value": [
+      {
+        "coldkey": "foreign",
+        "hotkey": "hot-1",
+        "share_fraction": 0.5
+      },
+      {
+        "coldkey": "owner",
+        "hotkey": "hot-1",
+        "share_fraction": 0.5
+      }
+    ]
+  },
+  {
+    "label": "concentration/history",
+    "value": 200
+  },
+  {
+    "label": "concentration/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":2,\"stake_gini\":null,\"stake_nakamoto_coefficient\":null,\"stake_top_10pct_share\":null,\"emission_gini\":0.166667,\"emission_nakamoto_coefficient\":1,\"emission_top_10pct_share\":0.666667},{\"snapshot_date\":\"2026-10-15\",\"neuron_count\":2,\"stake_gini\":null,\"stake_nakamoto_coefficient\":null,\"stake_top_10pct_share\":null,\"emission_gini\":0.166667,\"emission_nakamoto_coefficient\":1,\"emission_top_10pct_share\":0.666667}]}"
+  },
+  {
+    "label": "miner-fairness",
+    "value": 200
+  },
+  {
+    "label": "miner-fairness",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"days_covered\":2,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"miner_count\":0,\"earning_miner_count\":0,\"zero_emission_pct\":null},{\"snapshot_date\":\"2026-10-15\",\"miner_count\":0,\"earning_miner_count\":0,\"zero_emission_pct\":null}],\"miner_uid_count\":0,\"persistence\":{\"never_earned_count\":0,\"earned_every_day_count\":0,\"median_earning_days\":null,\"max_earning_days\":null},\"entity_count\":0,\"uids_per_entity\":null,\"concentration\":{\"entity\":null,\"uid\":null},\"live\":null,\"burn_uid\":2,\"field_sources\":{\"days_covered\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.miner_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.earning_miner_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.zero_emission_pct\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"persistence.never_earned_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"persistence.median_earning_days\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"concentration.entity\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"concentration.uid\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"live.entity\":{\"kind\":\"measured\",\"storage\":\"neurons\"},\"live.uid\":{\"kind\":\"measured\",\"storage\":\"neurons\"},\"burn_uid\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.SubnetOwnerHotkey\"},\"uids_per_entity\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"}}}"
+  },
+  {
+    "label": "emission-split/history",
+    "value": 200
+  },
+  {
+    "label": "emission-split/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":1,\"validator_count\":1,\"miner_count\":0,\"earning_validator_count\":1,\"earning_miner_count\":0,\"validator_alpha\":2,\"miner_alpha\":0,\"burned_alpha\":1,\"uid_alpha\":3,\"validator_share_of_uid\":0.666666667,\"miner_share_of_uid\":0,\"burned_share_of_uid\":0.333333333,\"owner_cut\":0.179995422,\"split_source\":\"runtime_default\",\"total_alpha\":720000,\"owner_alpha\":129596.70405127,\"removed_alpha\":0,\"gamma_alpha\":0,\"owner_share\":0.179995422,\"removed_share\":0,\"gamma_share\":0,\"validator_share\":0.546669719,\"miner_share\":0,\"tao_usd\":340,\"total_usd_day\":489600000,\"owner_usd_day\":88125758.75486381,\"removed_usd_day\":0,\"gamma_usd_day\":0,\"validator_usd_day\":267649494.29724884,\"miner_usd_day\":0,\"burned_usd_day\":133824746.9478873,\"alpha_price_tao\":2,\"total_tao\":1440000},{\"snapshot_date\":\"2026-10-15\",\"neuron_count\":1,\"validator_count\":1,\"miner_count\":0,\"earning_validator_count\":1,\"earning_miner_count\":0,\"validator_alpha\":2,\"miner_alpha\":0,\"burned_alpha\":1,\"uid_alpha\":3,\"validator_share_of_uid\":0.666666667,\"miner_share_of_uid\":0,\"burned_share_of_uid\":0.333333333,\"owner_cut\":0.179995422,\"split_source\":\"runtime_default\",\"total_alpha\":null,\"owner_alpha\":null,\"removed_alpha\":null,\"gamma_alpha\":null,\"owner_share\":null,\"removed_share\":null,\"gamma_share\":null,\"validator_share\":null,\"miner_share\":null,\"tao_usd\":null,\"total_usd_day\":null,\"owner_usd_day\":null,\"removed_usd_day\":null,\"gamma_usd_day\":null,\"validator_usd_day\":null,\"miner_usd_day\":null,\"burned_usd_day\":null,\"alpha_price_tao\":null,\"total_tao\":null}],\"miner_earnings\":null,\"field_sources\":{\"points.validator_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily.emission_tao\"},\"points.burned_alpha\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.SubnetOwnerHotkey\"},\"points.burned_share_of_uid\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.tao_usd\":{\"kind\":\"measured\",\"storage\":\"tao_usd_index\"},\"points.total_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.validator_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.miner_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.burned_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"miner_earnings.earning_miner_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"miner_earnings.p50_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"miner_earnings.top_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.miner_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily.emission_tao\"},\"points.uid_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily.emission_tao\"},\"points.validator_share_of_uid\":{\"kind\":\"measured\",\"storage\":null},\"points.miner_share_of_uid\":{\"kind\":\"measured\",\"storage\":null},\"points.owner_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.removed_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.gamma_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.removed_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.gamma_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.removed_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.gamma_usd_day\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.total_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.validator_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.miner_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.total_tao\":{\"kind\":\"reconstructed\",\"storage\":null}}}"
+  },
+  {
+    "label": "owner-capture",
+    "value": 200
+  },
+  {
+    "label": "owner-capture",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"owner_coldkey\":\"owner\",\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":2,\"split_source\":\"runtime_default\",\"owner_cut_share\":0.179995422,\"owner_cut_alpha\":129596.70405127,\"owner_uid_count\":1,\"owner_uid_alpha\":2,\"uid_alpha\":3,\"total_alpha\":720000,\"owner_attributed_share_of_uid\":0.666666667,\"owner_attributed_share\":0.546669719,\"owner_combined_share\":0.726665141},{\"snapshot_date\":\"2026-10-15\",\"neuron_count\":2,\"split_source\":\"runtime_default\",\"owner_cut_share\":0.179995422,\"owner_cut_alpha\":null,\"owner_uid_count\":1,\"owner_uid_alpha\":2,\"uid_alpha\":3,\"total_alpha\":null,\"owner_attributed_share_of_uid\":0.666666667,\"owner_attributed_share\":0.546669719,\"owner_combined_share\":0.726665141}],\"owner_uid_count\":1,\"owner_uids\":[{\"uid\":1,\"hotkey\":\"hot-1\",\"validator_permit\":true,\"emission_tao\":2,\"take\":0.1,\"owner_stake_share\":0.5,\"nominator_share\":0.5,\"stake_split_reason\":null}],\"attribution\":[{\"coldkey\":\"foreign\",\"stake_share\":0.5,\"verdict\":\"unresolved\",\"evidence\":[]},{\"coldkey\":\"owner\",\"stake_share\":0.5,\"verdict\":\"owner\",\"evidence\":[]}],\"attribution_vocabulary\":[\"unresolved\",\"third-party\",\"affiliated\",\"owner\"],\"blind_spots\":[{\"layer\":\"L3\",\"summary\":\"Whether the stake behind an owner-held validator belongs to the team. `nominator_share` is published as a measured fraction; who those nominators are is not resolved here.\"},{\"layer\":\"L4\",\"summary\":\"Application-layer treasury allocations \u2014 a cut taken in the subnet's own codebase before or after emission. Not observable on chain at all.\"},{\"layer\":\"L5\",\"summary\":\"Root delegation. Stake the owner holds on netuid 0 is not visible to this subnet's metagraph, so emission reaching them that way is out of frame.\"}],\"field_sources\":{\"owner_coldkey\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.SubnetOwner\"},\"points.owner_cut_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_uid_count\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.owner_uid_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.uid_alpha\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.owner_attributed_share_of_uid\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"points.total_alpha\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_attributed_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"points.owner_combined_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"owner_uids.emission_tao\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"},\"owner_uids.take\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.Delegates\"},\"owner_uids.owner_stake_share\":{\"kind\":\"measured\",\"storage\":\"nominator_positions\"},\"owner_uids.nominator_share\":{\"kind\":\"measured\",\"storage\":\"nominator_positions\"},\"attribution.verdict\":{\"kind\":\"measured\",\"storage\":null}}}"
+  },
+  {
+    "label": "cost-to-participate",
+    "value": 200
+  },
+  {
+    "label": "cost-to-participate",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_cost\":{\"registration_cost_tao\":null,\"validator_permit_floor_tao\":null,\"validator_earning_floor_tao\":null},\"declarations_read\":1,\"declared_compute\":{\"miner\":null,\"validator\":null,\"unscoped\":null,\"evidence\":null},\"declarations\":[{\"evidence\":{\"source_url\":\"https://example.com/source\",\"read_at_sha\":\"revision\",\"spec_version\":\"1\",\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"first_seen\":\"2026-11-01T00:00:00.000Z\"},\"found\":false,\"miner\":null,\"validator\":null,\"unscoped\":null}],\"earnings\":{\"days_covered\":2,\"miner_uid_count\":2,\"zero_emission_pct\":0,\"never_earned_count\":0,\"median_earning_days\":2},\"not_modelled\":[\"A declared minimum is the floor to RUN, not the spec to EARN. On a subnet where most miners earn nothing, the minimum spec is precisely the configuration that does not win.\",\"No hardware pricing. Rental rates, ownership cost, depreciation and the difference between them are a separate decision (#10932 phase 2) and are not modelled here.\",\"No electricity, bandwidth, colocation or engineering time.\",\"No data, API or model-inference costs, which on several subnets exceed the hardware.\",\"The registration burn is the price of ONE entry at the moment it was read; it moves with demand and a deregistered UID does not get it back.\"],\"field_sources\":{\"entry_cost.registration_cost_tao\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.Burn\"},\"entry_cost.validator_permit_floor_tao\":{\"kind\":\"measured\",\"storage\":\"SubtensorModule.Alpha\"},\"declared_compute.miner\":{\"kind\":\"measured\",\"storage\":\"compute_declarations\"},\"declared_compute.validator\":{\"kind\":\"measured\",\"storage\":\"compute_declarations\"},\"declared_compute.unscoped\":{\"kind\":\"measured\",\"storage\":\"compute_declarations\"},\"declared_compute.miner.gpu.requirement\":{\"kind\":\"reconstructed\",\"storage\":null},\"earnings.zero_emission_pct\":{\"kind\":\"measured\",\"storage\":\"neuron_daily\"}}}"
+  },
+  {
+    "label": "treasury",
+    "value": 200
+  },
+  {
+    "label": "treasury",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"repos_read\":1,\"reviewed_count\":1,\"pending_review_count\":0,\"declared_share\":null,\"observed_share\":null,\"declared_matches_observed\":null,\"readings\":[{\"review_state\":\"reviewed\",\"evidence\":{\"source_url\":\"https://example.com/source\",\"read_at_sha\":\"revision\",\"evidence_path\":null,\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"first_seen\":\"2026-11-01T00:00:00.000Z\"},\"found\":true,\"declared_share\":0.1,\"treasury_address\":null,\"applies_to\":null}],\"field_sources\":{\"readings.found\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"},\"readings.declared_share\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"},\"readings.evidence.read_at_sha\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"},\"observed_share\":{\"kind\":\"reconstructed\",\"storage\":null},\"declared_matches_observed\":{\"kind\":\"reconstructed\",\"storage\":null},\"repos_read\":{\"kind\":\"measured\",\"storage\":\"treasury_readings\"}}}"
+  },
+  {
+    "label": "daily-rows",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 1,
+        "hotkey": "hot-1",
+        "validator_permit": 1,
+        "emission_tao": 2,
+        "alpha_out_emission": 100,
+        "alpha_price_tao": 2
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 2,
+        "hotkey": "hot-2",
+        "validator_permit": 0,
+        "emission_tao": 1,
+        "alpha_out_emission": 100,
+        "alpha_price_tao": 2
+      }
+    ]
+  },
+  {
+    "label": "concentration",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "stake_tao": null,
+        "emission_tao": 2
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "stake_tao": null,
+        "emission_tao": 1
+      }
+    ]
+  },
+  {
+    "label": "daily-rows-isolated",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 1,
+        "hotkey": "hot-1",
+        "validator_permit": 1,
+        "emission_tao": 2,
+        "alpha_out_emission": 100,
+        "alpha_price_tao": 2
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 2,
+        "hotkey": "hot-2",
+        "validator_permit": 0,
+        "emission_tao": 1,
+        "alpha_out_emission": 100,
+        "alpha_price_tao": 2
+      },
+      {
+        "snapshot_date": "2026-10-15",
+        "uid": 1,
+        "hotkey": "hot-1",
+        "validator_permit": 1,
+        "emission_tao": 2,
+        "alpha_out_emission": null,
+        "alpha_price_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-15",
+        "uid": 2,
+        "hotkey": "hot-2",
+        "validator_permit": 0,
+        "emission_tao": 1,
+        "alpha_out_emission": null,
+        "alpha_price_tao": null
+      }
+    ]
+  }
+]

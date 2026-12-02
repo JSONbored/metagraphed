@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { getPublicKey, secretFromSeed, sign } from "@scure/sr25519";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
@@ -12,8 +11,9 @@ import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgKv } from "../src/pg-kv.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
-test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the typed tables answer the D1 bytes", async () => {
+test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the typed tables answer the recorded bytes", async () => {
   const connectionString = pg18FixtureUrl().toString();
   const control = new Client({
     connectionString,
@@ -28,14 +28,10 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     statementTimeoutMillis: 5000,
     onIdleError() {},
   });
-  const source = new Miniflare({
-    modules: true,
-    script: "export default {fetch(){return new Response('fixture')}}",
-    d1Databases: ["DB"],
-    compatibilityDate: "2026-06-06",
-  });
-  const now = Date.now(),
-    originalNow = Date.now,
+  const reference = pg18Reference("pg-account-http");
+  // The clock the D1 answers were recorded at: sessions, quota resets, usage
+  // windows and block stamps are all read from it.
+  const now = 1796249843667,
     originalFetch = globalThis.fetch;
   let ownApp = false,
     ownAuth = false;
@@ -83,67 +79,12 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
           "utf8",
         ),
       );
-    const db = await source.getD1Database("DB");
-    const tables = new Set([
-      "rpc_accounts",
-      "github_accounts",
-      "api_keys",
-      "api_key_blocks",
-      "api_key_usage_daily",
-      "api_quota_daily",
-      "api_usage_rollup",
-      "api_usage_rollup_batches",
-    ]);
-    const objects = JSON.parse(
-      readFileSync(
-        new URL("../generated/db/d1-schema.json", import.meta.url),
-        "utf8",
-      ),
-    ) as { type: string; tbl_name: string; sql: string }[];
-    for (const type of ["table", "index"])
-      for (const object of objects.filter(
-        (entry) => entry.type === type && tables.has(entry.tbl_name),
-      ))
-        await db.prepare(object.sql).run();
-    Date.now = () => now;
-    let failRevocation = false;
-    let nativeRequest = false;
-    let fixtureKey = "key_fixture";
-    globalThis.fetch = async (input, init) => {
-      const url = new URL(String(input));
-      assert.equal(url.origin, "https://api.unkey.com");
-      const body = JSON.parse(String(init?.body)) as { enabled?: boolean };
-      if (nativeRequest) {
-        assert.equal(
-          (
-            await control.query(
-              "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND state='idle in transaction'",
-            )
-          ).rows[0].n,
-          0,
-          "provider work must not hold a database transaction",
-        );
-        if (body.enabled === false)
-          assert.equal(
-            (
-              await control.query(
-                "SELECT count(*)::int AS n FROM app.api_keys WHERE unkey_key_id='key_fixture' AND revocation_requested_at IS NOT NULL",
-              )
-            ).rows[0].n,
-            1,
-            "revocation intent must commit before provider mutation",
-          );
-      }
-      if (body.enabled === false && failRevocation)
-        throw new Error("fixture unavailable");
-      return new Response(
-        JSON.stringify({
-          data: url.pathname.endsWith("keys.createKey")
-            ? { keyId: fixtureKey, key: "mg_fixture_only" }
-            : {},
-        }),
-        { headers: { "content-type": "application/json" } },
-      );
+    mock.timers.enable({ apis: ["Date"], now });
+    // The native key store (migration 0066) calls no provider at all.
+    let providerCalls = 0;
+    globalThis.fetch = async () => {
+      providerCalls++;
+      throw new Error("the native key store calls no provider");
     };
     const key = secretFromSeed(
       Uint8Array.from({ length: 32 }, (_, index) => index + 1),
@@ -157,27 +98,6 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       API_KEY_BLOCK_INTERNAL_TOKEN: "fixture-block",
       ACCOUNT_TIER_PROMOTE_INTERNAL_TOKEN: "fixture-tier",
     };
-    const sourceKv = new Map<string, string>();
-    const sourceEnv = {
-      ...dataApiEnv(),
-      ...common,
-      D1_STATE: db,
-      D1_STATE_TABLES: [...tables].join(",") as DataApiEnv["D1_STATE_TABLES"],
-      METAGRAPH_CONTROL: {
-        async get(name: string, options?: { type?: string }) {
-          const value = sourceKv.get(name) ?? null;
-          return options?.type === "json" && value !== null
-            ? JSON.parse(value)
-            : value;
-        },
-        async put(name: string, value: string) {
-          sourceKv.set(name, value);
-        },
-        async delete(name: string) {
-          sourceKv.delete(name);
-        },
-      },
-    } as unknown as DataApiEnv;
     const nativeEnv = {
       ...dataApiEnv(common),
       ACCOUNT_STATE_STORE: createNativeAccountState(runtime),
@@ -196,7 +116,6 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       headers: Record<string, string> = {},
       method = body ? "POST" : "GET",
     ) => {
-      nativeRequest = env === nativeEnv;
       const response = await worker.fetch(
         new Request(`https://fixture.test/api/v1/${path}`, {
           method,
@@ -212,64 +131,39 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       await Promise.all(pending.splice(0));
       return { status: response.status, text: await response.text() };
     };
-    const both = async (
+    // Each answer is the one the retired D1 path gave for the same request.
+    const same = async (
       path: string,
       body?: object,
       headers: Record<string, string> = {},
       method = body ? "POST" : "GET",
     ) => {
-      const expected = await call(sourceEnv, path, body, headers, method);
       const actual = await call(nativeEnv, path, body, headers, method);
-      assert.deepEqual(actual, expected, path);
+      assert.deepEqual(actual, reference.next(path), path);
       return actual;
     };
-    // Key management parts here by design: the source keeps its Unkey
-    // lifecycle, and the native selection runs on its own key store
-    // (migration 0066) -- no provider call at all, which the fetch stub above
-    // would see. Each leg asserts its own side.
-    const sourceStatus = async (
-      expectedStatus: number,
-      path: string,
-      body?: object,
-      headers: Record<string, string> = {},
-      method = body ? "POST" : "GET",
-    ) => {
-      const expected = await call(sourceEnv, path, body, headers, method);
-      assert.equal(expected.status, expectedStatus, path);
-      return expected;
-    };
-    let providerCalls = 0;
-    const countedFetch = globalThis.fetch;
-    globalThis.fetch = async (input, init) => {
-      if (nativeRequest) providerCalls++;
-      return countedFetch(input, init);
-    };
-    const sessions = [];
-    for (const env of [sourceEnv, nativeEnv]) {
-      const challenge = await call(env, "auth/wallet/challenge", {
-        ss58: address,
-      });
-      assert.equal(challenge.status, 200);
-      const { message } = JSON.parse(challenge.text) as { message: string };
-      const signature = Buffer.from(
-        sign(key, new TextEncoder().encode(message)),
-      ).toString("hex");
-      const verified = await call(env, "auth/wallet/verify", {
-        ss58: address,
-        signature,
-      });
-      assert.equal(verified.status, 200);
-      sessions.push(verified);
-    }
-    assert.deepEqual(sessions[1], sessions[0]);
-    const token = (JSON.parse(sessions[0].text) as { session_token: string })
+    const challenge = await call(nativeEnv, "auth/wallet/challenge", {
+      ss58: address,
+    });
+    assert.equal(challenge.status, 200);
+    const { message } = JSON.parse(challenge.text) as { message: string };
+    const signature = Buffer.from(
+      sign(key, new TextEncoder().encode(message)),
+    ).toString("hex");
+    const verified = await call(nativeEnv, "auth/wallet/verify", {
+      ss58: address,
+      signature,
+    });
+    assert.equal(verified.status, 200);
+    assert.deepEqual(verified, reference.next("session"));
+    const token = (JSON.parse(verified.text) as { session_token: string })
       .session_token;
     const session = { authorization: `Bearer ${token}` };
     const internal = { "x-api-key-lookup-token": "fixture-internal" };
     const block = { "x-api-key-block-token": "fixture-block" };
     assert.equal(
       (
-        await both(
+        await same(
           "auth/github/upsert-account",
           { github_user_id: 9001, github_login: "fixture" },
           internal,
@@ -277,11 +171,8 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       ).status,
       200,
     );
-    await sourceStatus(201, "keys", {}, session);
     const nativeKeys: { key: string; key_id: string; tier: string }[] = [];
-    for (const name of ["key_fixture", "key_second"]) {
-      fixtureKey = name;
-      if (name !== "key_fixture") await sourceStatus(201, "keys", {}, session);
+    for (let count = 0; count < 2; count++) {
       const minted = await call(nativeEnv, "keys", {}, session);
       assert.equal(minted.status, 201, minted.text);
       nativeKeys.push(JSON.parse(minted.text));
@@ -305,7 +196,6 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
         createHash("sha256").update(minted.key.slice(20)).digest("hex"),
       );
     }
-    await sourceStatus(200, "keys", undefined, session);
     const nativeList = await call(nativeEnv, "keys", undefined, session);
     assert.equal(nativeList.status, 200);
     assert.equal(
@@ -313,14 +203,8 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       2,
     );
     const promote = { "x-account-tier-promote-token": "fixture-tier" };
-    await sourceStatus(
-      200,
-      "internal/accounts/tier",
-      { ss58: address, tier: "paid" },
-      promote,
-    );
     // The native promotion moves the account, and every key reads its tier
-    // live, so the two stores agree again without any reconciliation.
+    // live, so no key needs any reconciliation.
     assert.deepEqual(
       await call(
         nativeEnv,
@@ -340,7 +224,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     );
     assert.equal(
       (
-        await both(
+        await same(
           "internal/keys/usage",
           { account_id: 1, route: "/fixture", source_row_id: -99 },
           internal,
@@ -359,7 +243,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     );
     assert.equal(
       (
-        await both(
+        await same(
           "internal/keys/quota",
           { account_id: 1, cost: 1, limit: 10 },
           internal,
@@ -367,10 +251,10 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       ).status,
       200,
     );
-    const day = new Date().toISOString().slice(0, 10);
+    const day = new Date(now).toISOString().slice(0, 10);
     assert.equal(
       (
-        await both(
+        await same(
           "internal/usage-rollup",
           {
             buckets: [
@@ -389,14 +273,14 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       200,
     );
     assert.equal(
-      (await both("internal/usage-rollup?group_by=shape", undefined, internal))
+      (await same("internal/usage-rollup?group_by=shape", undefined, internal))
         .status,
       200,
     );
-    assert.equal((await both("keys/usage", undefined, session)).status, 200);
+    assert.equal((await same("keys/usage", undefined, session)).status, 200);
     assert.equal(
       (
-        await both(
+        await same(
           "internal/keys/block",
           { account_id: 1, reason_code: "abuse_manual", note: "fixture" },
           block,
@@ -404,7 +288,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       ).status,
       200,
     );
-    assert.equal((await both("keys/status", undefined, session)).status, 200);
+    assert.equal((await same("keys/status", undefined, session)).status, 200);
     // The native block path wrote the blocklist snapshot into the control KV
     // (auth.kv_entries) with the bounded TTL -- the durable stored effect,
     // not just the handler's response bytes. Asserted here, between block and
@@ -425,21 +309,13 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     );
     assert.equal(
       (
-        await both(
+        await same(
           "internal/keys/unblock",
           { account_id: 1, note: "fixture cleared" },
           block,
         )
       ).status,
       200,
-    );
-    failRevocation = true;
-    await sourceStatus(502, "keys/key_fixture", undefined, session, "DELETE");
-    await sourceStatus(
-      200,
-      "internal/keys/state",
-      { keyId: "key_fixture", accountId: 1 },
-      internal,
     );
     // The native database holds no Unkey ledger, and says so before anything.
     assert.deepEqual(
@@ -454,9 +330,6 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
         text: '{"error":"the Unkey key ledger does not exist on this deployment; its keys are the account key store\'s"}',
       },
     );
-    failRevocation = false;
-    await sourceStatus(200, "keys/key_fixture", undefined, session, "DELETE");
-    await sourceStatus(200, "keys", undefined, session);
     const nativeRevoked = await call(
       nativeEnv,
       `keys/${nativeKeys[0]!.key_id}`,
@@ -534,12 +407,12 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     );
     assert.equal(recovered.status, 200);
   } finally {
-    Date.now = originalNow;
+    mock.timers.reset();
     globalThis.fetch = originalFetch;
-    await source.dispose();
     await runtime.close();
     if (ownApp) await control.query("DROP SCHEMA app CASCADE");
     if (ownAuth) await control.query("DROP SCHEMA auth CASCADE");
     await control.end();
   }
+  reference.done();
 });

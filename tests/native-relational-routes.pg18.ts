@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { before, after, beforeEach, describe, it } from "node:test";
 import { Client, Pool } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 import { openRelationStateDatabase } from "./helpers/pg18-relation-state.ts";
 import {
   ALICE,
@@ -40,13 +40,7 @@ const tables = [
   "account_identity",
   "account_identity_history",
 ];
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+const reference = pg18Reference("native-relational-routes");
 let ownsSchema = false;
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 const paths = [
@@ -76,16 +70,6 @@ async function insert(
 ) {
   const names = Object.keys(row);
   const values = Object.values(row);
-  await db
-    .prepare(
-      `INSERT INTO ${table} (${names.join(",")}) VALUES (${names.map(() => "?").join(",")})`,
-    )
-    .bind(
-      ...values.map((value) =>
-        typeof value === "boolean" ? Number(value) : value,
-      ),
-    )
-    .run();
   await control.query(
     `INSERT INTO ${schema}.${table} (${names.join(",")}) VALUES (${names.map((_, index) => `$${index + 1}`).join(",")})`,
     values,
@@ -94,20 +78,15 @@ async function insert(
 
 async function compare(path: string) {
   const request = new Request(`https://example.com/api/v1/${path}`);
-  const sourceEnv = dataApiEnv({
-    D1_STATE: db,
-    D1_STATE_TABLES: tables.join(","),
-  });
   const nativeEnv = {
     ...dataApiEnv(),
     NATIVE_READ_STORE: { tables, store: runtime.read },
   };
-  const expected = await worker.fetch(request.clone(), sourceEnv, ctx);
   const actual = await worker.fetch(request.clone(), nativeEnv, ctx);
-  assert.equal(actual.status, expected.status, path);
-  const expectedBody = await expected.text();
-  assert.equal(await actual.text(), expectedBody, path);
-  return JSON.parse(expectedBody);
+  assert.equal(actual.status, reference.next(path), path);
+  const body = await actual.text();
+  assert.equal(body, reference.next(path), path);
+  return JSON.parse(body);
 }
 
 describe("native relational data API parity", { concurrency: false }, () => {
@@ -139,30 +118,18 @@ describe("native relational data API parity", { concurrency: false }, () => {
       );
       await control.query(sql.replace(/\bapp\b/g, schema));
     }
-    db = await source.getD1Database("DB");
-    const objects = JSON.parse(
-      readFileSync(
-        new URL("../generated/db/d1-schema.json", import.meta.url),
-        "utf8",
-      ),
-    ) as { type: string; name: string; sql: string }[];
-    for (const object of objects.filter(
-      (row) => row.type === "table" && tables.includes(row.name),
-    ))
-      await db.prepare(object.sql).run();
   });
   beforeEach(async () => {
     await control.query(
       `TRUNCATE ${tables.map((table) => `${schema}.${table}`).join(",")}`,
     );
-    for (const table of tables) await db.prepare(`DELETE FROM ${table}`).run();
   });
   after(async () => {
-    await source.dispose();
     await runtime.close();
     if (ownsSchema)
       await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await control.end();
+    reference.done();
   });
   it("retains each empty-family cold response", async () => {
     for (const path of paths) await compare(path);
@@ -196,19 +163,9 @@ describe("native relational data API parity", { concurrency: false }, () => {
       url: "https://example.com",
       captured_at: 1793491200000,
     });
-    await db
-      .prepare(
-        "INSERT INTO surface_status(surface_id,netuid,last_checked) VALUES('wide',9007199254740993,9007199254740993)",
-      )
-      .run();
     await control.query(
       `INSERT INTO ${schema}.surface_status(surface_id,netuid,last_checked) VALUES('wide',9007199254740993,9007199254740993)`,
     );
-    await db
-      .prepare(
-        "INSERT INTO subnet_hyperparams(netuid,captured_at,tempo) VALUES(1111111111111111168,1793491200000,99)",
-      )
-      .run();
     await control.query(
       `INSERT INTO ${schema}.subnet_hyperparams(netuid,captured_at,tempo) VALUES(1111111111111111168,1793491200000,99)`,
     );

@@ -1,0 +1,573 @@
+[
+  {
+    "label": "validators/validator/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":0,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":999,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"missing\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\\u0000suffix\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":2.75,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-30\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":5,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"all\",\"take_u16\":6554,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1.75,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":3.5,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":0.1,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":10,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":4,\"emission_alpha\":2,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":false,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":0,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":4,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":0,\"stake_alpha\":999999,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":false,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":1,\"stake_alpha\":9007199254740992,\"emission_alpha\":1,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-30\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":1,\"stake_alpha\":2,\"emission_alpha\":1,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":5,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":1,\"stake_alpha\":5,\"emission_alpha\":5,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":2.75,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-30\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"7d\",\"take_u16\":6554,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1.75,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":3.5,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":0.1,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":10,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":4,\"emission_alpha\":2,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":false,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":999,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"missing\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\\u0000suffix\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":4,\"total_stake_tao\":null,\"total_emission_tao\":2.75,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-30\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":5,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "aggregate",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "subnet_count": 4,
+        "total_stake_tao": 9007199254740994,
+        "total_emission_tao": 2.75
+      },
+      {
+        "snapshot_date": "2026-10-30",
+        "subnet_count": 1,
+        "total_stake_tao": 2,
+        "total_emission_tao": 1
+      },
+      {
+        "snapshot_date": "2026-10-01",
+        "subnet_count": 1,
+        "total_stake_tao": 5,
+        "total_emission_tao": 5
+      }
+    ]
+  },
+  {
+    "label": "scoped",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "subnet_count": 1,
+        "netuid": 7,
+        "uid": 1,
+        "stake_alpha": 1,
+        "emission_alpha": 1,
+        "validator_trust": null,
+        "consensus": null,
+        "dividends": null,
+        "take": null,
+        "validator_permit": 0,
+        "subnet_total_stake": 100,
+        "total_stake_tao": 2,
+        "total_emission_tao": 2
+      }
+    ]
+  },
+  {
+    "label": "overflow-aggregate",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "subnet_count": 2,
+        "total_stake_tao": 2,
+        "total_emission_tao": 3
+      }
+    ]
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":2,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":3,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":1,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":100000000000000000000,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":0,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":1,\"stake_alpha\":9223372036854776000,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":2,\"stake_alpha\":9223372036854776000,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":1,\"stake_alpha\":1,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":2,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":3,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":1,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null,\"netuid\":7,\"uid\":1,\"stake_alpha\":100000000000000000000,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":999,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"missing\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\\u0000suffix\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":2,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":3,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "7 * 2",
+    "value": {
+      "storage": "integer",
+      "value": 14
+    }
+  },
+  {
+    "label": "7 / 2",
+    "value": {
+      "storage": "integer",
+      "value": 3
+    }
+  },
+  {
+    "label": "7 * 2.0",
+    "value": {
+      "storage": "real",
+      "value": 14
+    }
+  },
+  {
+    "label": "7 / 2.0",
+    "value": {
+      "storage": "real",
+      "value": 3.5
+    }
+  },
+  {
+    "label": "-9223372036854775808 * -1",
+    "value": {
+      "storage": "real",
+      "value": 9223372036854776000
+    }
+  },
+  {
+    "label": "-9223372036854775808 / -1",
+    "value": {
+      "storage": "real",
+      "value": 9223372036854776000
+    }
+  },
+  {
+    "label": "9223372036854775807 * 2",
+    "value": {
+      "storage": "real",
+      "value": 18446744073709552000
+    }
+  },
+  {
+    "label": "9223372036854775807 / 2",
+    "value": {
+      "storage": "integer",
+      "value": 4611686018427388000
+    }
+  },
+  {
+    "label": "1e-308 * 0.1",
+    "value": {
+      "storage": "real",
+      "value": 1e-309
+    }
+  },
+  {
+    "label": "1e-308 / 0.1",
+    "value": {
+      "storage": "real",
+      "value": 1e-307
+    }
+  },
+  {
+    "label": "1e308 * 1e308",
+    "value": {
+      "storage": "real",
+      "value": null
+    }
+  },
+  {
+    "label": "1e308 / 1e308",
+    "value": {
+      "storage": "real",
+      "value": 1
+    }
+  },
+  {
+    "label": "0 * 0",
+    "value": {
+      "storage": "integer",
+      "value": 0
+    }
+  },
+  {
+    "label": "0 / 0",
+    "value": {
+      "storage": "null",
+      "value": null
+    }
+  },
+  {
+    "label": "null * 2",
+    "value": {
+      "storage": "null",
+      "value": null
+    }
+  },
+  {
+    "label": "null / 2",
+    "value": {
+      "storage": "null",
+      "value": null
+    }
+  },
+  {
+    "label": "\"2x\" * 2",
+    "value": {
+      "storage": "integer",
+      "value": 4
+    }
+  },
+  {
+    "label": "\"2x\" / 2",
+    "value": {
+      "storage": "integer",
+      "value": 1
+    }
+  },
+  {
+    "label": "\"2\\u00003\" * 2",
+    "value": {
+      "storage": "integer",
+      "value": 4
+    }
+  },
+  {
+    "label": "\"2\\u00003\" / 2",
+    "value": {
+      "storage": "integer",
+      "value": 1
+    }
+  },
+  {
+    "label": "\"7\\u00003\" * 2",
+    "value": {
+      "storage": "integer",
+      "value": 14
+    }
+  },
+  {
+    "label": "\"7\\u00003\" / 2",
+    "value": {
+      "storage": "integer",
+      "value": 3
+    }
+  },
+  {
+    "label": "\"9223372036854775807\\u0000x\" * 1",
+    "value": {
+      "storage": "integer",
+      "value": 9223372036854776000
+    }
+  },
+  {
+    "label": "\"9223372036854775807\\u0000x\" / 1",
+    "value": {
+      "storage": "integer",
+      "value": 9223372036854776000
+    }
+  },
+  {
+    "label": "7 * \"2\\u0000x\"",
+    "value": {
+      "storage": "integer",
+      "value": 14
+    }
+  },
+  {
+    "label": "7 / \"2\\u0000x\"",
+    "value": {
+      "storage": "integer",
+      "value": 3
+    }
+  },
+  {
+    "label": "sum-overflow",
+    "value": "{\"error\":\"data query failed\"}"
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":1,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":9007199254740994,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=all&netuid=0",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":0,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":9007199254740992,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":1,\"stake_alpha\":null,\"emission_alpha\":null,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null},{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":1,\"rewards_per_1000_tao\":null,\"netuid\":0,\"uid\":2,\"stake_alpha\":null,\"emission_alpha\":1,\"validator_trust\":null,\"consensus\":null,\"dividends\":null,\"take\":null,\"validator_permit\":true,\"rewards_per_1000_alpha\":null,\"stake_share\":null,\"dividend_efficiency\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":1,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":9007199254740994,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?window=7d&netuid=7",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":7,\"window\":\"7d\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=999&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":999,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/missing/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"missing\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator%00suffix/history?window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\\u0000suffix\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": 200
+  },
+  {
+    "label": "validators/validator/history?netuid=1.5&window=all",
+    "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":1,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":1,\"total_stake_tao\":null,\"total_emission_tao\":9007199254740994,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "\"7\\u0000tail\"",
+    "value": {
+      "storage": "real",
+      "value": 7
+    }
+  },
+  {
+    "label": "\"2.5\\u0000tail\"",
+    "value": {
+      "storage": "real",
+      "value": 2.5
+    }
+  },
+  {
+    "label": "\"9007199254740993\\u0000tail\"",
+    "value": {
+      "storage": "real",
+      "value": 9007199254740992
+    }
+  },
+  {
+    "label": "\"9223372036854775807\\u0000tail\"",
+    "value": {
+      "storage": "real",
+      "value": 9223372036854776000
+    }
+  },
+  {
+    "label": "\"7\"",
+    "value": {
+      "storage": "integer",
+      "value": 7
+    }
+  },
+  {
+    "label": "\"7x\"",
+    "value": {
+      "storage": "real",
+      "value": 7
+    }
+  }
+]
