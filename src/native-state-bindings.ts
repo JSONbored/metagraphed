@@ -38,6 +38,12 @@ import {
   withStateOwnerPositions,
 } from "./db/state-stake-reads.ts";
 import {
+  createStateAccountLocksStore,
+  createStateEmissionChangesStore,
+  createStateSubnetAlphaDividendsStore,
+  createStateSubnetMechanismsStore,
+} from "./db/state-census-reads.ts";
+import {
   createPgSubnetStateStore,
   withStateBurnHotkey,
   withStateOwnerColdkey,
@@ -147,9 +153,18 @@ export function createNativeStateBindings(
         subnets,
       ),
     ),
-    SUBNET_MECHANISMS_STORE: createPgSubnetMechanismsStore(app),
-    SUBNET_ALPHA_DIVIDENDS_STORE: createPgSubnetAlphaDividendsStore(app),
-    ACCOUNT_LOCKS_STORE: createPgAccountLocksStore(app),
+    SUBNET_MECHANISMS_STORE: createStateSubnetMechanismsStore(
+      state.read,
+      createPgSubnetMechanismsStore(app),
+    ),
+    SUBNET_ALPHA_DIVIDENDS_STORE: createStateSubnetAlphaDividendsStore(
+      state.read,
+      createPgSubnetAlphaDividendsStore(app),
+    ),
+    ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(
+      state.read,
+      createPgAccountLocksStore(app),
+    ),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore(app),
     CHILD_KEYS_STORE: createPgChildKeysStore(app),
     ACCOUNT_PROXIES_STORE: createPgAccountProxiesStore(app),
@@ -161,6 +176,10 @@ export function createNativeStateBindings(
     GAMMA_STATE_STORE: createPgGammaStateStore(state),
     MARKET_STORE: createPgMarketStore(market),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
+    EMISSION_CHANGES_STATE_STORE: createStateEmissionChangesStore(
+      state.read,
+      chain.read,
+    ),
     STATE_SYNC_STORE: createPgStateSyncStore(state, chain.read),
     STAKE_STATE_STORE: stake,
     SUBNET_STATE_STORE: subnets,
