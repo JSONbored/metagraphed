@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 import { persistComputeDeclaration } from "../src/compute-declarations-lane.ts";
 import {
@@ -4015,6 +4016,45 @@ test("the bulk ranking excludes each subnet's burn sink and counts its miners (#
   // With the 70-emission sink excluded, the emission lens sees the validator's
   // 20 and the miner's 10 -- two holders, not a 70% single-holder illusion.
   assert.equal(row.holders, 2);
+});
+
+test("the bulk ranking takes its burn sinks from the state schema once observed", async () => {
+  // No app ownership row at all: the sink comes from state.subnets and
+  // MinerBurned (ADR 0029 phase 2).
+  await insertNeuron({
+    uid: 162,
+    hotkey: "5OwnerHot",
+    coldkey: "5OwnerCold",
+    validator_permit: 0,
+    emission_tao: 70,
+  });
+  await insertNeuron({
+    uid: 1,
+    hotkey: "5HotM1",
+    coldkey: "5ColdM1",
+    validator_permit: 0,
+    emission_tao: 10,
+  });
+  pg.control.queries.length = 0;
+  const res = await call(
+    req("/api/v1/chain/concentration/subnets?lens=emission&limit=200"),
+    env({
+      SUBNET_STATE_STORE: subnetStateStub({
+        burnHotkeys: async () => [{ netuid: 7, hotkey: "5OwnerHot" }],
+      }),
+    }),
+  );
+  assert.equal(res.status, 200);
+  const row = (((await res.json()) as Row).subnets as Row[]).find(
+    (r) => r.netuid === 7,
+  ) as Row;
+  assert.equal(row.miner_uid_count, 1, "the sink is not a miner");
+  assert.ok(pg.control.queries.some((q) => /FROM neurons/.test(q.text)));
+  assert.ok(
+    !pg.control.queries.some((q) =>
+      /subnet_ownership|subnet_snapshots/.test(q.text),
+    ),
+  );
 });
 
 test("internal comparison batch uses five PostgreSQL reads and preserves single-detail order", async () => {
