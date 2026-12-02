@@ -411,7 +411,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   },
   // The x402 payment-attempt journal: the REST payment gate binds a verified
   // payment before settlement and claims the paid work once through it.
-  "0095_x402_payment_attempts.sql": {
+  "0096_x402_payment_attempts.sql": {
     tables: ["app.x402_payment_attempts"],
     anchors: [
       {
