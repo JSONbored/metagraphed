@@ -14,12 +14,10 @@
 // makes the claim checkable -- a lane can only be retired if the thing that wrote it
 // is genuinely gone, and resurrecting a producer fails here until its name is removed.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { describe, test } from "vitest";
 import { PRODUCER_CADENCE_SECS } from "../src/producer-cadence.ts";
-// The string-aware stripper, not a regex: wrangler.jsonc holds `"*/2 * * * *"`
-// and `"/api/*"`, which a naive comment regex splices together.
-import { stripJsonComments } from "../scripts/lib.ts";
+import { NATIVE_ROLE_DEFAULTS } from "../src/native-runtime-settings.ts";
 import {
   RETIRED_LANES,
   RETIRED_LANE_PREFIXES,
@@ -63,28 +61,22 @@ const PRODUCERS: Record<string, string | null> = {
 
 /**
  * The lanes whose Neon writes go through the write-behind buffer, read from the
- * DEPLOYED configs rather than hand-copied into this file.
+ * DEPLOYED settings rather than hand-copied into this file: the native role
+ * defaults, which replaced the retired Worker configs' vars.
  *
- * The UNION across the three Workers, not one of them and not an equality
- * assertion between them. Each Worker sets its own `NEON_WRITE_BUFFER_LANES`
+ * The UNION across the three owners, not one of them and not an equality
+ * assertion between them. Each owner sets its own `NEON_WRITE_BUFFER_LANES`
  * and they are free to differ -- but `RETIRED_LANES` is global, so a lane
  * buffered by any one of them is a lane whose bare spelling this rule must
- * classify. Reading a single config would sample the set that the rule below
+ * classify. Reading a single owner would sample the set that the rule below
  * exists to stop anyone sampling.
  */
 function bufferedLanes(): string[] {
   const lanes = new Set<string>();
-  for (const config of [
-    "../wrangler.jsonc",
-    "../wrangler.data.jsonc",
-    "../wrangler.registry.jsonc",
-  ]) {
-    const parsed = JSON.parse(
-      stripJsonComments(readFileSync(new URL(config, import.meta.url), "utf8")),
-    ) as { vars?: { NEON_WRITE_BUFFER_LANES?: string } };
-    for (const lane of (parsed.vars?.NEON_WRITE_BUFFER_LANES ?? "").split(
-      ",",
-    )) {
+  for (const settings of Object.values(NATIVE_ROLE_DEFAULTS)) {
+    const configured = (settings as Record<string, string | undefined>)
+      .NEON_WRITE_BUFFER_LANES;
+    for (const lane of (configured ?? "").split(",")) {
       if (lane.trim()) lanes.add(lane.trim());
     }
   }
@@ -244,40 +236,13 @@ describe("retired lanes (#10222)", () => {
     ]);
   });
 
-  test("retired flush verdicts have no configured buffer and TAO/USD is selected in D1", () => {
-    for (const file of [
-      "wrangler.jsonc",
-      "wrangler.data.jsonc",
-      "wrangler.registry.jsonc",
-    ]) {
-      const config = JSON.parse(
-        stripJsonComments(
-          readFileSync(new URL(`../${file}`, import.meta.url), "utf8"),
-        ),
-      ) as {
-        vars: { NEON_WRITE_BUFFER_LANES?: string; D1_STATE_TABLES?: string };
-        durable_objects?: { bindings: Array<{ name: string }> };
-        d1_databases?: Array<{ binding: string }>;
-        hyperdrive?: Array<{ binding: string }>;
-      };
-      assert.equal(config.vars.NEON_WRITE_BUFFER_LANES ?? "", "");
+  test("retired flush verdicts have no configured buffer", () => {
+    for (const settings of Object.values(NATIVE_ROLE_DEFAULTS))
       assert.equal(
-        config.durable_objects?.bindings.some(
-          (b) => b.name === "NEON_WRITE_BUFFER",
-        ) ?? false,
-        false,
+        (settings as Record<string, string | undefined>)
+          .NEON_WRITE_BUFFER_LANES ?? "",
+        "",
       );
-      if (file === "wrangler.data.jsonc") {
-        assert(config.d1_databases?.some((b) => b.binding === "D1_STATE"));
-        assert.equal(
-          config.hyperdrive?.some((b) => b.binding === "HYPERDRIVE") ?? false,
-          false,
-        );
-        assert(
-          config.vars.D1_STATE_TABLES?.split(",").includes("tao_usd_index"),
-        );
-      }
-    }
     assert(isRetiredLane("neon:buffer-flush"));
     assert(isRetiredLane("neon:tao-usd-index"));
     assert.equal(isRetiredLane("watchdog:tao-usd-index"), false);

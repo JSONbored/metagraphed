@@ -18,6 +18,8 @@ import { FlowSection } from "@/components/metagraphed/account-detail/flow";
 import { CounterpartiesSection } from "@/components/metagraphed/account-detail/counterparties";
 import { ActivitySection } from "@/components/metagraphed/account-detail/activity";
 import { KeysSection } from "@/components/metagraphed/account-detail/keys";
+import { GammaSection } from "@/components/metagraphed/account-detail/gamma";
+import { BasketsSection } from "@/components/metagraphed/account-detail/baskets";
 import {
   EVENT_SCAN_CAP,
   fmtSignedTao,
@@ -40,7 +42,7 @@ import { API_BASE } from "@/lib/metagraphed/config";
 import { Route } from "./accounts.$ss58";
 
 /**
- * Five sections, and Counterparties stands where the issue drafted History.
+ * Seven sections, and Counterparties stands where the issue drafted History.
  *
  * `/accounts/{ss58}/history` answers `day_count: 0` for every account probed
  * (the fixture account, a whale and an active validator coldkey), and
@@ -54,6 +56,8 @@ const SECTIONS = [
   { id: "counterparties", name: "Counterparties" },
   { id: "activity", name: "Activity" },
   { id: "keys", name: "Keys" },
+  { id: "gamma", name: "Gamma" },
+  { id: "baskets", name: "Baskets" },
 ] as const;
 
 // Account detail only needs the display name for position and flow labels.
@@ -71,6 +75,8 @@ const apiPaths = (ss58: string) => [
   `/api/v1/accounts/${ss58}/children`,
   `/api/v1/accounts/${ss58}/parents`,
   `/api/v1/accounts/${ss58}/identity`,
+  `/api/v1/accounts/${ss58}/gamma`,
+  `/api/v1/accounts/${ss58}/baskets`,
 ];
 
 /** Registers this page's reads with the ⌘J drawer, from inside AppShell's provider. */
@@ -247,6 +253,8 @@ export function AccountDetailPage() {
           scanCapped={scanCapped}
         />
         <KeysSection ss58={ss58} />
+        <GammaSection ss58={ss58} nameOf={nameOf} />
+        <BasketsSection ss58={ss58} />
         <Raw rows={rawRows} title="Account identifiers, identity and API" />
       </AnalyticsPage>
     </AppShell>

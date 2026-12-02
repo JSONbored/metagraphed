@@ -93,7 +93,14 @@ import { readFileSync } from "node:fs";
 // their ss58 PATH parameters, same class again.
 // 183 -> 184 (MET-7365): subnet_hotkey_commitment hand-checks its hotkey
 // PATH parameter, same class again.
-const CEILING = 184;
+// 184 -> 185: account_gamma hand-checks its ss58 PATH parameter, same class
+// as account_locks above.
+// 185 -> 186: the runtime-API reads (swap_quote, stake_fee, account_baskets,
+// validator_basket_live) share one refusal for the rules relating two
+// arguments that src/runtime-api-reads.ts holds for REST and MCP alike: a
+// position's hotkey and netuid go together, a stake move names at least one
+// position, and an amount is a u64, which a GraphQL String cannot bound.
+const CEILING = 186;
 
 const SOURCE = "src/graphql.ts";
 

@@ -65,9 +65,20 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // #13164: the chain's Gamma deposits, computed live from the deposits
   // store, same reasoning.
   /^gamma\/deposits\.json$/,
+  // The chain's gamma spend totals, computed live from the state store.
+  /^gamma\/spends\.json$/,
   // MET-7365: every subnet's emission split, computed live from the state
   // store -- a baked copy would freeze a split the chain moves.
   /^chain\/emission-splits\.json$/,
+  // The chain's sampled economics, computed live from the market store.
+  /^chain\/economics\.json$/,
+  // The runtime's own answers at the finalized head (src/runtime-api-reads.ts),
+  // read live from the chain per request -- a quote or a fee is a function of
+  // its arguments and the block, so there is nothing to bake.
+  /^chain\/stake-fee\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/swap-quote\.json$/,
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/baskets\.json$/,
+  /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket-live\.json$/,
   /^endpoints\.json$/,
   /^endpoints\/(?:\d+|\{netuid\})\.json$/,
   /^evidence\/(?:\d+|\{netuid\})\.json$/,
@@ -197,6 +208,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // MET-7365: one subnet's emission split and lifecycle state, computed live
   // from the state store, same reasoning.
   /^subnets\/(?:\d+|\{netuid\})\/emission-split\.json$/,
+  // One subnet's sampled pool storage and weight delegations, computed live
+  // from the market and state stores.
+  /^subnets\/(?:\d+|\{netuid\})\/pool\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/weight-delegates\.json$/,
   // MET-7365: a subnet's on-chain commitments and one hotkey's, computed live
   // from the state store -- a baked copy would freeze what miners re-commit.
   /^subnets\/(?:\d+|\{netuid\})\/commitments\.json$/,
@@ -309,6 +324,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // copy would freeze a state the engine has yet to fill.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/proxies\.json$/,
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/multisigs\.json$/,
+  // One account's gamma deposits and spend totals, computed live from the
+  // state store -- a baked copy would freeze balances the chain moves.
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/gamma\.json$/,
   // Live child-hotkey delegation graph (#6723): computed from RPC at request
   // time, never a static file.
   /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/children\.json$/,

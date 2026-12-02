@@ -7,18 +7,8 @@
 // never 200-with-an-empty-list -- because an empty list and a block that
 // genuinely had no extrinsics are the same bytes, and that is the bug.
 import assert from "node:assert/strict";
-import { beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
-
-// The store is Postgres now (#10179), reached through `new Client(...)` inside
-// src/read-store.ts. A route test cannot inject into that -- the caller is
-// `handleRequest(request, env, ctx)` -- so the `pg` module is the seam. See
-// tests/helpers/pg-mock.ts for why it is a module mock, and why the controller
-// has to be built inside vi.hoisted.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
+import { beforeEach, describe, test } from "vitest";
+import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 
 import { handleRequest } from "../workers/api.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
@@ -33,11 +23,6 @@ const XT_HASH = `0x${"cd".repeat(32)}`;
 
 beforeEach(() => {
   resetDecodeWatermarkCache();
-  pg.control.queries.length = 0;
-  pg.control.answers = [];
-  pg.control.rows = null;
-  pg.control.failNext = null;
-  pg.control.onQuery = null;
 });
 
 function extrinsicRow(index = 0) {
@@ -86,16 +71,11 @@ function chainEventRow(index = 0) {
 }
 
 /**
- * An env whose store holds the hot tier for `covered` blocks.
+ * An env whose chain core holds every detail family whole for `covered`
+ * blocks.
  *
- * `covered: []` is the GAP: the lane holds a window somewhere else (or nothing
- * at all) and this block is not in it.
- *
- * The per-statement answers are installed on the pg double's `onQuery`, which
- * fires before it consults its canned-answer list -- so assigning
- * `control.rows` from there is what makes one double answer a whole route's
- * worth of different statements. `onQuery` rather than a read-back because the
- * subscription is the only live view; see tests/helpers/pg-mock.ts.
+ * `covered: []` is the GAP: the core holds a window somewhere else (or
+ * nothing at all) and this block is not in it.
  */
 function envWith({
   covered,
@@ -104,37 +84,33 @@ function envWith({
   covered: number[];
   window?: { floor: number; head: number } | null;
 }) {
-  const registerWindow =
+  const coreWindow =
     window ??
     (covered.length
       ? { floor: Math.min(...covered), head: Math.max(...covered) }
       : null);
-  pg.control.queries.length = 0;
-  pg.control.answers = [];
-  pg.control.rows = null;
-  pg.control.onQuery = ({ text, values }) => {
+  const query = async (text: string, values: unknown[] = []) => {
     const sql = text.replace(/\s+/g, " ").trim();
-    pg.control.rows = ((): Record<string, unknown>[] => {
-      if (sql.startsWith("SELECT MIN(block_number)"))
-        return [
-          registerWindow
-            ? { ...registerWindow, observed: 1_785_800_000_000 }
-            : { floor: null, head: null, observed: null },
-        ];
-      if (sql.includes("FROM chain_detail_blocks WHERE block_number"))
-        return covered.includes(values[0] as number)
-          ? [{ block_number: values[0] }]
-          : [];
-      if (sql.includes("FROM chain_detail_extrinsics"))
-        return [extrinsicRow(), extrinsicRow(1)];
-      if (sql.includes("FROM chain_detail_account_events"))
-        return [accountEventRow()];
-      if (sql.includes("FROM chain_detail_chain_events"))
-        return [chainEventRow()];
-      return [];
-    })();
+    if (sql === CHAIN_CORE_DETAIL.coverage)
+      return coreWindow ? [{ ...coreWindow, observed: 1_785_800_000_000 }] : [];
+    if (sql === CHAIN_CORE_DETAIL.coveredHeight)
+      return covered.includes(values[1] as number)
+        ? [{ block_number: values[1] }]
+        : [];
+    if (sql === CHAIN_CORE_DETAIL.blockAccountEventCount)
+      return [{ account_event_count: 1 }];
+    if (sql.includes("chain.extrinsic_hashes"))
+      return [{ block_number: RECENT, extrinsic_index: 0 }];
+    if (
+      sql.includes("chain.extrinsic_rows") ||
+      sql.includes("x.extrinsic_index = ?")
+    )
+      return [extrinsicRow(), extrinsicRow(1)];
+    if (sql.includes("chain.account_event_rows")) return [accountEventRow()];
+    if (sql.includes("chain.chain_event_rows")) return [chainEventRow()];
+    return [];
   };
-  return { ...pgMockEnv() } as never;
+  return { NATIVE_CHAIN_READ_STORE: { store: { query } } } as never;
 }
 
 function req(path: string) {

@@ -32,6 +32,7 @@ import {
   type GithubRepoRef,
   type GithubSignalsArtifact,
 } from "./github-signals-core.ts";
+import { githubSignalsToken } from "./link-status-core.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 
 type Row = Record<string, unknown>;
@@ -146,42 +147,49 @@ export interface GithubSignalsSyncResult {
  * when the content actually moved (timestamps excluded — the same
  * content-only gate the retired workflow got from git-diff).
  *
- * WITHOUT env.GITHUB_SIGNALS_TOKEN this no-ops LOUDLY — console.error plus
- * one recordExceptionEvent — and never runs unauthenticated: Cloudflare's
- * shared egress IPs burn through GitHub's 60/hr anonymous budget instantly,
- * which would mass-`unreachable` the artifact. Publishing that would be the
+ * WITHOUT a token this no-ops LOUDLY — console.error plus one
+ * recordExceptionEvent — and never runs unauthenticated: GitHub's anonymous
+ * budget is 60 requests an hour per address, which a ~476-call capture burns
+ * at once, mass-`unreachable`-ing the artifact. Publishing that would be the
  * exact silent-staleness failure this lane exists to end, so refusing to run
  * (visibly) is the correct degraded mode.
+ *
+ * The token is resolved at every tick (githubSignalsToken): from the file
+ * GITHUB_SIGNALS_TOKEN_FILE names, re-read each time so a short-lived token
+ * replaced in place is the one sent, else from GITHUB_SIGNALS_TOKEN.
  */
 export async function runGithubSignalsSync(
   env: Env,
   ctx?: Ctx,
   deps: GithubSignalsSyncDeps = {},
 ): Promise<GithubSignalsSyncResult> {
-  const token =
-    typeof env.GITHUB_SIGNALS_TOKEN === "string"
-      ? env.GITHUB_SIGNALS_TOKEN.trim()
-      : "";
+  const token = await githubSignalsToken(env);
   if (!token) {
+    // A named file that yields no token is its own fault: the setting is
+    // there, the credential behind it is not.
+    const fromFile =
+      typeof env.GITHUB_SIGNALS_TOKEN_FILE === "string" &&
+      env.GITHUB_SIGNALS_TOKEN_FILE.trim() !== "";
+    const reason = fromFile
+      ? "GITHUB_SIGNALS_TOKEN_FILE holds no readable token"
+      : "GITHUB_SIGNALS_TOKEN not configured";
     console.error(
-      "[github-signals-sync] GITHUB_SIGNALS_TOKEN is not configured; " +
-        "skipping the capture entirely (an unauthenticated run would " +
-        "mass-unreachable the artifact). Set it with " +
-        "`wrangler secret put GITHUB_SIGNALS_TOKEN`.",
+      `[github-signals-sync] ${reason}; skipping the capture entirely ` +
+        "(an unauthenticated run would mass-unreachable the artifact). Set " +
+        "GITHUB_SIGNALS_TOKEN, or GITHUB_SIGNALS_TOKEN_FILE to a file " +
+        "holding it.",
     );
     const pending = Promise.resolve(
       (deps.recordException ?? recordExceptionEvent)(env, {
-        error: new Error("GITHUB_SIGNALS_TOKEN not configured"),
+        error: new Error(reason),
         route: "cron:github-signals-sync",
-        errorCode: "github_signals_token_missing",
+        errorCode: fromFile
+          ? "github_signals_token_file_unreadable"
+          : "github_signals_token_missing",
       }),
     ).catch(() => false);
     ctx?.waitUntil?.(pending);
-    return {
-      ok: false,
-      skipped: true,
-      reason: "GITHUB_SIGNALS_TOKEN not configured",
-    };
+    return { ok: false, skipped: true, reason };
   }
   if (typeof deps.readArtifact !== "function") {
     return { ok: false, reason: "reader_unavailable" };

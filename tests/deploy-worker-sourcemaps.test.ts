@@ -1,7 +1,7 @@
 // The Worker deploy script's FAILURE POSTURE (#11421).
 //
-// `scripts/deploy-worker-with-sourcemaps.sh` ships three production Workers,
-// and it had no test. On 2026-08-17 every Workers Build in the account failed
+// `scripts/deploy-worker-with-sourcemaps.sh` ships the production Worker, and
+// it had no test. On 2026-08-17 every Workers Build in the account failed
 // at `posthog-cli sourcemap inject` -- a 30s network timeout to
 // `us.i.posthog.com` -- on three Workers and unrelated branches, identically on
 // retrigger. The wrangler build had SUCCEEDED in every one; the bytes were

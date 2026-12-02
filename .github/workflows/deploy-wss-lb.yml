@@ -1,0 +1,75 @@
+name: Deploy wss-lb
+
+# The one Worker this repository deploys: metagraphed-wss-lb, the WebSocket
+# load balancer behind wss.metagraph.sh (wrangler.wss-lb.jsonc), on Workers
+# Free. It deploys from here, once, when a merge changes a file its bundle is
+# built from; a merge that changes anything else leaves the deployed Worker as
+# it is. Nothing else deploys it.
+#
+# The paths below are the bundle's own repository sources, its config, its
+# deploy script and this file. `npm run worker:bundle:budget`
+# (scripts/worker-bundle-budget.ts) builds the bundle on every pull request
+# and fails one whose Worker is built from a file this list does not name, or
+# whose list names a file the bundle no longer reads. A dependency bump alone
+# does not redeploy: dispatch this workflow on main to ship one.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-wss-lb.yml"
+      - "wrangler.wss-lb.jsonc"
+      - "scripts/deploy-worker-with-sourcemaps.sh"
+      - "schemas-src/artifact-sections.ts"
+      - "schemas-src/internal-wire.ts"
+      - "schemas-src/json-request.ts"
+      - "schemas-src/query-enums.ts"
+      - "schemas-src/query-params.ts"
+      - "src/iso-date-window.ts"
+      - "src/mcp-conversation.ts"
+      - "src/module-state-registry.ts"
+      - "src/route-limits.ts"
+      - "src/sha256-hex.ts"
+      - "src/usage-telemetry.ts"
+      - "workers/config.ts"
+      - "workers/request-params.ts"
+      - "workers/wss-lb-select.ts"
+      - "workers/wss-lb.ts"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-wss-lb
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy metagraphed-wss-lb
+    # From main alone: a dispatch can name any branch, and the Worker serves
+    # production, so nothing but main's reviewed code deploys it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22.23.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Deploy the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy:wss-lb

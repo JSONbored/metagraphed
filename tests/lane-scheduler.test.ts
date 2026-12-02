@@ -21,6 +21,7 @@ import {
   LANE_HEARTBEAT_EXTRA_CRON,
 } from "../workers/config.ts";
 import { LANE_PRODUCERS } from "../workers/api.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -287,14 +288,10 @@ describe("the registry — every lane keeps a path to run", () => {
 
 describe("the wiring — the grid is registered and dispatch matches all of it", () => {
   test("every heartbeat expression is a registered trigger", async () => {
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
-      "utf8",
-    );
     for (const cron of LANE_HEARTBEAT_CRONS) {
       assert.ok(
-        wrangler.includes(`"${cron}"`),
-        `${cron} is not in wrangler.jsonc triggers.crons — it will never fire`,
+        scheduledCrons().includes(cron),
+        `${cron} is not in the native schedule — it will never fire`,
       );
     }
   });

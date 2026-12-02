@@ -1,7 +1,7 @@
-# Native inference preparation
+# Native inference
 
-`AI_INFERENCE` explicitly selects embedding and completion operations for registry
-synchronization, semantic search and grounded answers. `createNativeAiInference`
+`AI_INFERENCE` is the only provider of embedding and completion operations for
+registry synchronization, semantic search and grounded answers. `createNativeAiInference`
 implements that capability for operator-supplied OpenAI-compatible HTTP servers.
 The embedding and completion endpoints may be separate. It creates no server,
 model installation, account or external subscription.
@@ -9,10 +9,9 @@ model installation, account or external subscription.
 Each capability declares its embedding provider, model and dimensions, plus its
 completion provider and model. Prices per million input/output tokens are
 optional declarations; unknown prices remain absent. Native results and product
-telemetry use these declared identities rather than the Workers AI names or
-Cloudflare prices. Existing Worker inference and gateway configuration remain
-the default only when no native capability is supplied. A malformed selected
-capability fails instead of using a different provider.
+telemetry use these declared identities. A deployment without the capability,
+or whose capability names provider `unconfigured`, answers `503 ai_unavailable`;
+a malformed selected capability fails instead of using a different provider.
 
 Native semantic indexes expose their immutable name, model and dimensions.
 Inference must agree with the selected index before it can run. Synchronization
@@ -42,8 +41,8 @@ does not alter global fetch, close a shared dispatcher or own the database pool.
 Its `state` reports local admission/drain status; it does not certify a remote
 model server's health or loaded weights.
 
-This prepares the application boundary. Production still requires pinned model
-weights, an accepted model-serving process, endpoint credentials where needed,
-capacity and answer-quality qualification, completed embedding synchronization
-and recovery/cutover verification. No production inference endpoint is selected
-by this code or these tests.
+An embedding model may expect a task prefix on what it embeds;
+`embeddingTaskText` (src/ai-search.ts) adds it by model name (nomic-embed-text's
+`search_document: ` and `search_query: `), and a model with no entry embeds its
+text unchanged. The deployment selects the endpoint and models in its own
+configuration; nothing in this code or its tests selects one.

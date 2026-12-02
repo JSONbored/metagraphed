@@ -32,8 +32,6 @@ import { Client } from "pg";
 import { toPositionalPlaceholders } from "./pg-sql.ts";
 import type { LaneHealthDb } from "./lane-health.ts";
 import { hyperdriveConnectionString } from "./read-store.ts";
-import { selectedD1Store } from "./d1-store.ts";
-import { laneHealthRetentionReady } from "./lane-health-retention-ready.ts";
 
 /** The minimal pg client this needs, so a test can hand it a fake. */
 export interface LaneHealthPgClient {
@@ -113,41 +111,6 @@ export function laneHealthStore(
       ? (env as LaneHealthStoreEnv).LANE_HEALTH_STORE
       : undefined;
   if (native) return native;
-  const d1 = selectedD1Store(env, ["lane_health"]);
-  if (d1) {
-    let readiness: Promise<boolean> | undefined;
-    return {
-      ...d1,
-      retentionReady: () => (readiness ??= laneHealthRetentionReady(d1.query)),
-      latest: () =>
-        d1.query(
-          "SELECT lane, verdict, age_ms, detail, checked_at FROM lane_health_current",
-        ),
-      maxGaps: (sinceMs, minimumSamples) =>
-        d1.query(
-          `SELECT lane, sampled - 1 AS n, max_gap FROM (
-            SELECT c.lane,
-              (SELECT COUNT(*) FROM (SELECT 1 FROM lane_health h
-                WHERE h.lane = c.lane AND h.checked_at > ? LIMIT ?)) AS sampled,
-              (SELECT gap FROM lane_health_clocks g WHERE g.lane = c.lane
-                AND g.previous_at > ? ORDER BY gap DESC, checked_at DESC LIMIT 1) AS max_gap
-            FROM lane_health_current c
-          ) WHERE sampled > 1`,
-          [sinceMs, minimumSamples, sinceMs],
-        ),
-      verdictRuns: (verdict) =>
-        d1.query(
-          `SELECT h.lane, MIN(h.checked_at) AS since, COUNT(*) AS ticks
-            FROM lane_health_verdict_latest c CROSS JOIN lane_health h INDEXED BY idx_lane_health_verdict
-              ON h.lane = c.lane AND h.verdict = c.verdict
-              AND h.checked_at > COALESCE((SELECT MAX(x.checked_at)
-                FROM lane_health_verdict_latest x
-                WHERE x.lane = c.lane AND x.verdict <> c.verdict), 0)
-            WHERE c.verdict = ? GROUP BY h.lane`,
-          [verdict],
-        ),
-    };
-  }
   const connectionString = hyperdriveConnectionString(env);
   return connectionString ? pgLaneHealthDb(connectionString, deps) : undefined;
 }

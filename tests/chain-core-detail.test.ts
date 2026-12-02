@@ -17,7 +17,7 @@ import {
   loadChainEventsStatsHotTier,
   loadExtrinsicHotTier,
   loadExtrinsicsHeadHotTier,
-} from "../src/chain-detail-hot-tier.ts";
+} from "../src/chain-core-detail.ts";
 import type { ChainDetailSyncRows } from "../src/chain-detail-sync-payload.ts";
 import {
   loadAccountExtrinsicsColdTier,
@@ -171,6 +171,8 @@ beforeAll(async () => {
     "0059_chain_core_block_time.sql",
     "0064_chain_core_extrinsic_keys.sql",
     "0065_chain_core_extrinsic_keys_fill.sql",
+    "0067_chain_core_block_headers.sql",
+    "0068_chain_core_account_keys.sql",
   ])
     await db.exec(sql(file));
   const core = createPgChainCore({

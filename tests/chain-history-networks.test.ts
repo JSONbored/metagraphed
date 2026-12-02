@@ -264,12 +264,24 @@ describe("the hot tier is mainnet's alone", () => {
   /** An env whose hot tier is reachable, plus a live view of the statements it
    * was asked. Subscribed rather than read back so the array the caller holds
    * stays live across the loader call. */
+  /** The hot tier is the chain core's read store; record what it is asked. */
   function hotTierEnv() {
     const queries: string[] = [];
     pg.control.queries.length = 0;
     pg.control.rows = [];
     pg.control.onQuery = (q) => queries.push(q.text);
-    return { env: mockEnv({ ...TOKEN, ...pgMockEnv() }), queries };
+    const query = async (text: string) => {
+      queries.push(text);
+      return [];
+    };
+    return {
+      env: mockEnv({
+        ...TOKEN,
+        ...pgMockEnv(),
+        NATIVE_CHAIN_READ_STORE: { store: { query } },
+      }),
+      queries,
+    };
   }
 
   test("the seam is 0 off mainnet, so nothing is 'above' it", async () => {
@@ -306,7 +318,7 @@ describe("the hot tier is mainnet's alone", () => {
       await loadBlockFeedColdTier(env, { limit: 5, offset: 0 });
     });
     assert.ok(
-      queries.some((q) => q.includes("blocks_head")),
+      queries.some((q) => q.includes("chain.block_rows")),
       "the mainnet feed stopped consulting its hot tier",
     );
   });
@@ -498,7 +510,6 @@ const NAMESPACE_HARDCODED_READERS: Readonly<Record<string, readonly string[]>> =
     "src/nominator-positions-cold-tier.ts": [
       "/api/v1/validators/{hotkey}/nominators",
     ],
-    "src/self-health-cold-tier.ts": ["/api/v1/self-health"],
     "src/subnet-ohlc-cold-tier.ts": ["/api/v1/subnets/{netuid}/ohlc"],
   };
 
@@ -519,9 +530,25 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   "src/chain-core-read.ts",
   // The account feeds' read of one of those views, filtered by network_id.
   "src/chain-core-account-feed.ts",
+  // An account's events through its spans, and a hotkey's day rollup
+  // (migration 0068), each filtered by network_id.
+  "src/chain-core-account-spans.ts",
+  "src/chain-core-account-days.ts",
   // The projection lanes' derived tables over the same schema, each filtered
   // by network_id, standing in for the lakehouse tables chainTable() names.
   "src/chain-core-projection.ts",
+  // The weights lanes' WeightsSet spans (migration 0092) and their window's
+  // edge, each filtered by network_id.
+  "src/chain-core-weight-sets.ts",
+  // The ownership lane's SubnetOwnerChanged stream, read by its event kind
+  // over the same schema and filtered by network_id.
+  "src/chain-core-ownership.ts",
+  // The market build's reads of the same schema (ADR 0029 phase 4, migration
+  // 0070): the trades its candles and the events its oracle feeds are built
+  // from, and the block times the typed stores render, each filtered by
+  // network_id.
+  "src/pg-market.ts",
+  "src/typed-economics-stores.ts",
 ];
 
 describe("readers that hardcode the mainnet namespace", () => {

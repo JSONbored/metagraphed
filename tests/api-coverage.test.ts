@@ -60,6 +60,7 @@ import {
 import { GapsArtifactSchema } from "../schemas-src/routes/curation-gaps.ts";
 import { SubnetGapsArtifactSchema } from "../schemas-src/routes/review-gaps-profile.ts";
 import { EconomicsArtifactSchema } from "../schemas-src/routes/economics.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 
 const req = (path: string, init?: RequestInit) =>
   new Request(`https://api.metagraph.sh${path}`, init);
@@ -825,12 +826,19 @@ describe("/health readiness", () => {
    * rather than a store binding, and that flag is what gates the whole
    * chain_events block -- so arming the answers and binding the store are one
    * step here, or a test would arm rows nothing ever reads. */
+  /** The heartbeat is the chain core's newest block; the pg double stays
+   * bound for the rest of /health. */
   function healthDb(row: { head: unknown; latest: unknown } | null) {
     pg.control.db = null;
     pg.control.failNext = null;
     pg.control.onQuery = null;
     pg.control.rows = row ? [row] : [];
-    return pgMockEnv();
+    return {
+      ...pgMockEnv(),
+      NATIVE_CHAIN_READ_STORE: {
+        store: { query: async () => (row ? [row] : []) },
+      },
+    };
   }
 
   test("reports chain-event index freshness (#1361, #5357)", async () => {
@@ -3911,9 +3919,10 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
     assert.ok(
       !puts.includes("metagraph/projections/chain-transfer-pairs.json"),
     );
-    // The Transfer filter is network-agnostic, so BOTH chains' copies of those
-    // two lanes fail: two per network, plus the two extra objects the
-    // chain-deregistrations split writes beyond its own lane key on each.
+    // The Transfer filter is network-agnostic, so every projected chain's
+    // copies of those two lanes fail: two per network, plus the two extra
+    // objects the chain-deregistrations split writes beyond its own lane key
+    // on each.
     const failedPerNetwork = 2;
     const splitExtraPerNetwork = 2;
     assert.equal(
@@ -3923,9 +3932,9 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
         splitExtraPerNetwork * PROJECTION_NETWORKS.length,
     );
     assert.ok(puts.includes("metagraph/projections/chain-stake-flow.json"));
-    // And mainnet's verdict is what set ok:false -- the testnet copies of the
-    // same two lanes failed too, but they never decide the tick.
-    assert.equal(lanes["chain-transfers:testnet"], null);
+    // And mainnet's verdict is what set ok:false. Testnet is not projected at
+    // all: nothing ingests it, so it has no lanes to fail.
+    assert.equal("chain-transfers:testnet" in lanes, false);
   });
 });
 
@@ -4064,12 +4073,12 @@ describe("overlay edge-cache", () => {
 // --- HEAD probe on an AI route -------------------------------------------------
 describe("semantic-search HEAD probe", () => {
   test("HEAD returns a headers-only 200 without running inference", async () => {
-    const env = {
+    const env = withAiCapabilities({
       ...createLocalArtifactEnv(),
       METAGRAPH_ENABLE_AI: "true",
-      AI: { run: async () => ({}) },
-      VECTORIZE: { query: async () => ({ matches: [] }) },
-    };
+      MODEL_STUB: { run: async () => ({}) },
+      INDEX_STUB: { query: async () => ({ matches: [] }) },
+    });
     const res = await handleRequest(
       req("/api/v1/search/semantic?q=x", { method: "HEAD" }),
       env as unknown as Env,

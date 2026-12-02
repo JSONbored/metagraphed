@@ -906,6 +906,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/baskets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's basket positions, live
+         * @description Fetch one account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.
+         */
+        get: operations["accountBaskets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/children": {
         parameters: {
             query?: never;
@@ -1020,6 +1040,26 @@ export interface paths {
         };
         /** @description Fetch the extrinsics this account signed (matched by signer), newest first, computed live from the extrinsics tier. Optional ?block_start/?block_end (block-height range); ?limit (<=1000) / ?offset, or ?cursor= for stable keyset paging. Pass ?format=csv to download the page as CSV. */
         get: operations["accountExtrinsics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{ss58}/gamma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's gamma deposits and spends
+         * @description Fetch one account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Returns 400 on invalid ss58.
+         */
+        get: operations["accountGamma"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1879,6 +1919,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/economics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the chain's sampled economics
+         * @description Fetch the chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.
+         */
+        get: operations["chainEconomics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/emission-pipeline": {
         parameters: {
             query?: never;
@@ -2132,6 +2192,26 @@ export interface paths {
         };
         /** @description Fetch the windowed most-active-account leaderboard (signers ranked by ?sort=tx_count or ?sort=total_fee_tao, with total fees/tips + newest signed block) over a 7d or 30d window, optionally scoped to one pallet with ?call_module=. Computed live from the first-party extrinsics tier (#1990); schema-stable signer_count:0/signers:[] when cold. */
         get: operations["chainSigners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chain/stake-fee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the runtime's fee for one stake move
+         * @description Fetch the fee the runtime would charge one stake move at the finalized head, from StakeInfoRuntimeApi.get_stake_fee: an add (no origin position), a remove (no destination position), or a move or transfer between positions and coldkeys, in rao as a decimal string. A failed read is the decline: block_number null and fee null. ?amount= and ?origin_coldkey= are required, each position's hotkey and netuid go together, and at least one position is needed; an invalid argument is a 400.
+         */
+        get: operations["chainStakeFee"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3451,6 +3531,26 @@ export interface paths {
          * @description Fetch the chain's Gamma deposit state (#13164): each deposit's owning account and hotkey, subnet, balance (SubtensorModule.GammaDeposits; u64 atomic units as a decimal string), authorized spender, daily spend cap and closed-at block with its capture stamp, largest balance first and store-capped. Served live from the deposits store; until a GammaDeposits capture is observed the state holds no rows and the response is the schema-stable decline — an empty deposits array with deposit_count null, never 0, because an empty list is not a measured deposit-free chain.
          */
         get: operations["gammaDeposits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gamma/spends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the chain's gamma spend totals
+         * @description Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements.
+         */
+        get: operations["gammaSpends"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5037,6 +5137,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one subnet's sampled pool and emission storage
+         * @description Fetch one subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty.
+         */
+        get: operations["subnetPool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/profile": {
         parameters: {
             query?: never;
@@ -5284,6 +5404,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/swap-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a simulated swap on one subnet's pool
+         * @description Fetch one subnet's simulated swap at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): for `amount` rao of TAO staked in, or raw alpha unstaked, the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. ?direction=tao_for_alpha|alpha_for_tao and ?amount= are required; an invalid one is a 400.
+         */
+        get: operations["subnetSwapQuote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/trajectory": {
         parameters: {
             query?: never;
@@ -5429,6 +5569,26 @@ export interface paths {
         };
         /** @description Fetch one subnet's declared wallets: the chain-derived owner keys, plus any treasury, burn, payment-collector or multisig address the team has published and somebody has evidenced. EVERY DECLARED WALLET CARRIES ITS source_urls HERE -- reporting an attribution without the evidence is an unsourced allegation, so the proof travels with the claim. `owner` is flagged chain_derived so a consumer can tell a chain read from a human attribution without knowing our schema. Activity is per denomination and never summed across TAO and alpha. An empty list means nothing has been attributed, not that nothing exists. */
         get: operations["subnetWallets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/weight-delegates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one subnet's mechanism weight delegates
+         * @description Fetch every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement.
+         */
+        get: operations["subnetWeightDelegates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5650,6 +5810,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/validators/{hotkey}/basket/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one validator's basket, live
+         * @description Fetch one validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: get_validator_basket_summary (NAV, shares, deposits, redemptions and every holding), get_basket_trading_status and get_beta_pricing, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal; pricing null with the block set is the runtime's None. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. A failed read is the decline: block_number null and every value null. Returns 400 on an invalid ss58 hotkey.
+         */
+        get: operations["validatorBasketLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/validators/{hotkey}/history": {
         parameters: {
             query?: never;
@@ -5770,6 +5950,26 @@ export interface components {
             };
             queried_at?: string | null;
             schema_version: number;
+            ss58: string;
+        };
+        /** @description One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
+        AccountBasketsArtifact: {
+            /** @description get_beta_portfolio: every beta position the account holds. */
+            beta_positions: components["schemas"]["BetaPosition"][] | null;
+            /** @description That block's hash; null with block_number. */
+            block_hash: string | null;
+            /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+            block_number: number | null;
+            /** @description get_root_basket_claim_previews: what claiming each would do now. */
+            claim_previews: components["schemas"]["BasketClaimPreview"][] | null;
+            owed_tao: string | null;
+            /** @description get_root_basket_portfolio: every basket position the account holds. */
+            positions: components["schemas"]["BasketPosition"][] | null;
+            /** @description When the chain was asked (ISO 8601). */
+            queried_at: string;
+            /** @constant */
+            schema_version: 1;
+            /** @description The account asked about. */
             ss58: string;
         };
         /** @description Live child-hotkey delegation graph (#6723) for one Finney ss58 account, read directly from chain via RPC (KV-cached). subnets is null on RPC failure, distinct from a confirmed-empty [] (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/children. */
@@ -5948,6 +6148,60 @@ export interface components {
             offset: number | null;
             schema_version: number;
             ss58: string;
+        };
+        /** @description One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+        AccountGammaArtifact: {
+            captured_at: string | null;
+            /** @description The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            deposited: string | null;
+            /** @description Largest balance first, at most 1,024. */
+            deposits: components["schemas"]["AccountGammaDeposit"][];
+            /** @description The block GammaDeposits was last read whole at. Null before its first capture. */
+            deposits_observed_block: number | null;
+            /** @description Every total spent at this account as a service, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            received: string | null;
+            schema_version: number;
+            /** @description Largest total first, at most 1,024. */
+            spends: components["schemas"]["AccountGammaSpend"][];
+            /** @description The block GammaSpent was last read whole at. Null before its first capture. */
+            spends_observed_block: number | null;
+            /** @description Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            spent: string | null;
+            ss58: string;
+        };
+        /** @description One gamma deposit this account owns or is the hotkey of. */
+        AccountGammaDeposit: {
+            /** @description The deposit's balance -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string. */
+            balance: string;
+            /** @description The deposit's owning account (ss58). */
+            coldkey: string;
+            /** @description The deposit's daily spend cap in the same units. Null when the deposit sets none. */
+            daily_cap: string | null;
+            /** @description The hotkey (ss58) the deposit is keyed by. */
+            hotkey: string;
+            /** @description This account is the deposit's hotkey. */
+            is_hotkey: boolean;
+            /** @description This account owns the deposit. */
+            is_owner: boolean;
+            netuid: number;
+            /** @description The capture block this state was first observed at. */
+            since_block: number;
+        };
+        /** @description One spend total this account made as the hotkey or received as the service. */
+        AccountGammaSpend: {
+            /** @description The total spent by this hotkey at this service -- gamma in u64 atomic units as a decimal string. */
+            amount: string;
+            /** @description The spending hotkey (ss58). */
+            hotkey: string;
+            /** @description This account is the service. */
+            is_service: boolean;
+            /** @description This account is the spending hotkey. */
+            is_spender: boolean;
+            netuid: number;
+            /** @description The service's hotkey (ss58). */
+            service: string;
+            /** @description The capture block this total was first observed at. */
+            since_block: number;
         };
         /** @description One account's durable per-day activity series (hotkey-keyed, newest day first), keyset-paginated. day_count is the page count, not a grand total. Mirrors GET /api/v1/accounts/{ss58}/history' data envelope. Each item is an AccountDay. */
         AccountHistoryArtifact: {
@@ -7025,6 +7279,23 @@ export interface components {
             /** @description The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder). */
             runtime_spec_version: number;
         };
+        /** @description What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted. */
+        BasketClaimPreview: {
+            /** @description TAO accrued, in rao. */
+            accrued_tao: string;
+            dust_rows: number;
+            flushed_credits: number;
+            /** @description TAO estimated forfeited, in rao. */
+            forfeited_tao_est: string;
+            hotkey: string;
+            /** @description Shares owed to the account. */
+            owed_shares: string;
+            /** @description TAO a claim would redeem now, in rao. */
+            redeemable_tao: string;
+            rows: number;
+            rows_to_sell: number;
+            swept: number;
+        };
         /** @description One holding leg of a validator's basket at the served capture. */
         BasketHolding: {
             netuid: number;
@@ -7034,10 +7305,52 @@ export interface components {
             realizable_value_rao: string | null;
             spot_value_rao: string | null;
         };
+        /** @description One Root basket position (BetaBasketRuntimeApi BasketPosition). */
+        BasketPosition: {
+            /** @description The account's basket shares. */
+            beta: string;
+            /** @description The basket's total shares. */
+            beta_total: string;
+            /** @description The validator whose basket the position is in. */
+            hotkey: string;
+            /** @description The basket's NAV, in rao. */
+            nav_tao: string;
+            /** @description The position's value at spot, in rao. */
+            spot_value_tao: string;
+            /** @description The position's value at NAV, in rao. */
+            value_tao: string;
+        };
         /** @description One target-allocation entry of a validator's basket. */
         BasketTarget: {
             netuid: number;
             weight: number;
+        };
+        /** @description get_basket_trading_status: whether and how much the basket may trade. */
+        BasketTradingStatus: {
+            /** @description The trading budget, in rao. */
+            budget_tao: string;
+            enabled: boolean;
+            frozen: boolean;
+            /** @description Blocks over which the trading budget refills. */
+            refill_blocks: string;
+            /** @description TAO the basket may trade now, in rao. */
+            tao_available: string;
+        };
+        /** @description One beta position (BetaBasketRuntimeApi BetaPosition). */
+        BetaPosition: {
+            /** @description The account's beta shares. */
+            beta: string;
+            /** @description The shares at display scale (U64F64), exact. */
+            display_beta: string;
+            /** @description The display price per share (U64F64), exact. */
+            display_price: string;
+            hotkey: string;
+            /** @description Whether the basket's pricing is still provisional. */
+            provisional: boolean;
+            /** @description The position's value at spot, in rao. */
+            spot_value_tao: string;
+            /** @description The position's value, in rao. */
+            value_tao: string;
         };
         /** @enum {string} */
         BittensorNetwork: "finney" | "test" | "local";
@@ -7627,6 +7940,14 @@ export interface components {
             }[];
             window: ("7d" | "30d") | null;
         };
+        /** @description The chain's issuance, stake, block emission, TAO weight, moving alpha and beta basket index as sampled at chain blocks. Mirrors GET /api/v1/chain/economics. */
+        ChainEconomicsArtifact: {
+            /** @description One sample an hour, the newest of each hour, newest first, at most 168 (a week). */
+            history: components["schemas"]["ChainSample"][];
+            /** @description The newest sample. Null until one is held. */
+            latest: components["schemas"]["ChainSample"] | null;
+            schema_version: number;
+        };
         /** @description One subnet's current split, with its current lifecycle state beside it. */
         ChainEmissionSplitEntry: {
             /** @description Alpha destroyed outright (it still counts toward issuance) as a fraction of the subnet's emission, rounded to nine places; `parts` holds the exact value. */
@@ -8014,6 +8335,58 @@ export interface components {
                 window_days: number;
             }[];
             window_days: number;
+        };
+        /** @description The chain's economics at one block. */
+        ChainSample: {
+            /** @description The beta index's bag level (get_beta_index), exact. */
+            bag_index: string | null;
+            /** @description BasketTradeMaxSlippageBps: the most a basket trade may slip, in basis points. */
+            basket_trade_max_slippage_bps: string | null;
+            /** @description BasketTradePriceReferenceMode: the price a basket trade is checked against. */
+            basket_trade_price_reference_mode: ("SpotOnly" | "StrictestEmaAndSpot") | null;
+            /** @description BasketTradeRefillBlocks: the blocks over which a basket's trading budget refills. */
+            basket_trade_refill_blocks: string | null;
+            /** @description BasketTradingEnabled. */
+            basket_trading_enabled: boolean | null;
+            /** @description BlockEmission, in rao. */
+            block_emission: string | null;
+            block_number: number;
+            /** @description EmissionBarRank: the flow rank a subnet must reach to receive emission. */
+            emission_bar_rank: string | null;
+            /** @description FlowEmaSmoothingFactor: the smoothing of the subnets' TAO-flow EMAs (u64). */
+            flow_ema_smoothing_factor: string | null;
+            /** @description FlowNormExponent (U64F64), exact: the exponent the subnets' flow shares are normalised with. */
+            flow_norm_exponent: string | null;
+            /** @description SubnetMovingAlpha (I96F32), exact. */
+            moving_alpha: string | null;
+            /** @description NetworkLastLockCost, the last registration's lock, in rao. */
+            network_last_lock_cost: string | null;
+            /** @description NetworkLockReductionInterval, the blocks over which the last lock decays. */
+            network_lock_reduction_interval: string | null;
+            /** @description NetworkMinLockCost, the floor the registration lock decays to, in rao. */
+            network_min_lock_cost: string | null;
+            /** @description What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao. */
+            network_registration_cost: string | null;
+            /** @description NextSubnetLeaseId: the id the next subnet lease takes, so the leases ever opened. */
+            next_subnet_lease_id: string | null;
+            observed_at: string;
+            /** @description The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
+            root_basket_nav: string | null;
+            spec_version: number | null;
+            /** @description The beta index's stake level (get_beta_index), exact. */
+            stake_index: string | null;
+            /** @description SubnetEmissionWeightsRateLimit: the blocks between an owner's emission-split changes. */
+            subnet_emission_weights_rate_limit: string | null;
+            /** @description TaoFlowCutoff (I64F64), exact: the net TAO flow below which a subnet's flow share is cut to zero. */
+            tao_flow_cutoff: string | null;
+            /** @description TaoInRefundDeploymentBlock: the block the TAO-in refund was deployed at. */
+            tao_in_refund_deployment_block: string | null;
+            /** @description TaoWeight, in parts of u64::MAX. */
+            tao_weight: string | null;
+            /** @description TotalIssuance, in rao. */
+            total_issuance: string | null;
+            /** @description TotalStake, in rao. */
+            total_stake: string | null;
         };
         /** @description Network-wide axon-serving announcement leaderboard (#5873). The network-wide counterpart of subnet_serving. Mirrors GET /api/v1/chain/serving's data envelope. */
         ChainServingArtifact: {
@@ -9879,6 +10252,31 @@ export interface components {
             /** @description The subnet whose gamma this share converts into each epoch. */
             target_netuid: number;
         };
+        /** @description One hotkey's total gamma spent at one service on one subnet. */
+        GammaSpend: {
+            /** @description The total spent by this hotkey at this service -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string. */
+            amount: string;
+            /** @description The hotkey (ss58) whose gamma deposit on this subnet the spends came from. */
+            hotkey: string;
+            netuid: number;
+            /** @description The service the gamma was spent at: its hotkey (ss58). */
+            service: string;
+            /** @description The capture block this total was first observed at, so its newest spend is at or before it. */
+            since_block: number;
+        };
+        /** @description The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet. Empty with null counts until the gamma capture has observed the map. Mirrors GET /api/v1/gamma/spends. */
+        GammaSpendsArtifact: {
+            captured_at: string | null;
+            /** @description The block the gamma capture last read GammaSpent whole at. Null before its first capture. */
+            observed_block: number | null;
+            schema_version: number;
+            /** @description How many (subnet, service, hotkey) totals the chain holds, all of them, even past the answer's row cap. Null before the first capture; after it, 0 is a measurement. */
+            spend_count: number | null;
+            /** @description The totals, largest first, at most 1,024. */
+            spends: components["schemas"]["GammaSpend"][];
+            /** @description Every total summed: all the gamma ever spent, exact, as a decimal string (it may exceed u64). Null before the first capture. */
+            total_amount: string | null;
+        };
         Gaps: {
             gap_notes: string[];
             missing_kinds: components["schemas"]["SurfaceKind"][];
@@ -10428,6 +10826,55 @@ export interface components {
             target_network: string;
             testnet_only_count?: number;
         };
+        LiveBasketHolding: {
+            /** @description Alpha held, in raw units (TAO in rao on netuid 0). */
+            alpha: string;
+            netuid: number;
+            /** @description What selling it would fetch, in rao. */
+            realizable_tao: string;
+            /** @description Its value at spot, in rao. */
+            spot_tao: string;
+        };
+        /** @description get_validator_basket_summary: the fund and its holdings. */
+        LiveBasketSummary: {
+            /** @description TAO deposited in all, in rao. */
+            deposited_tao: string;
+            holdings: components["schemas"]["LiveBasketHolding"][];
+            /** @description The basket's NAV, in rao. */
+            nav_tao: string;
+            /** @description TAO redeemed in all, in rao. */
+            redeemed_tao: string;
+            /** @description Shares outstanding. */
+            shares: string;
+            /** @description Its NAV at spot, in rao. */
+            spot_nav_tao: string;
+        };
+        /** @description get_beta_pricing: the basket's beta marks. */
+        LiveBetaPricing: {
+            /** @description U64F64, exact. */
+            bag_index: string;
+            /** @description U64F64, exact. */
+            display_price: string;
+            /** @description U64F64, exact. */
+            display_shares: string;
+            /** @description The block the pricing baseline starts at. */
+            first_block: string;
+            provisional: boolean;
+            /** @description Shares outstanding. */
+            shares: string;
+            /** @description NAV at spot, in rao. */
+            spot_nav_tao: string;
+            /** @description U64F64, exact. */
+            spot_price: string;
+            /** @description U64F64, exact. */
+            stake_index: string;
+            /** @description U64F64, exact. */
+            stake_price: string;
+            /** @description The stakers' time-weighted return (U64F64), exact. */
+            staker_twr: string;
+            /** @description U64F64, exact. */
+            staker_yield: string;
+        };
         NetworkCapabilitiesArtifact: {
             default_network: string;
             network_count: number;
@@ -10797,6 +11244,93 @@ export interface components {
             /** @description Pool liquidity injection. */
             tao_in_emission_tao: number | null;
             tao_in_pool_tao: number | null;
+        };
+        /** @description One subnet's pool and emission storage at one block. */
+        PoolSample: {
+            /** @description AlphaAssets.AlphaBurned, in raw alpha. */
+            alpha_burned: string | null;
+            /** @description SubnetAlphaIn: the pool's alpha reserve, in raw alpha (10^9 to one alpha). */
+            alpha_in: string | null;
+            /** @description SubnetAlphaInEmission: the alpha injected into the pool per block, in raw alpha. */
+            alpha_in_emission: string | null;
+            /** @description AlphaAssets.TotalAlphaIssuance, in raw alpha. */
+            alpha_issuance: string | null;
+            /** @description SubnetAlphaOut: the alpha outstanding outside the pool, in raw alpha. */
+            alpha_out: string | null;
+            /** @description SubnetAlphaOutEmission: the alpha emitted to participants per block, in raw alpha. */
+            alpha_out_emission: string | null;
+            /** @description AlphaAssets.AlphaRecycled, in raw alpha. */
+            alpha_recycled: string | null;
+            /** @description Swap.BalancerAlphaReservoir, in raw alpha. */
+            balancer_alpha: string | null;
+            /** @description Swap.SwapBalancer's quote weight, in Perquintill parts of 10^18 (one half by default). */
+            balancer_quote: string | null;
+            /** @description Swap.BalancerTaoReservoir, in rao. */
+            balancer_tao: string | null;
+            block_number: number;
+            /** @description SubnetEmaProtocolFlow's average (I64F64), exact, in rao. */
+            ema_protocol_flow: string | null;
+            /** @description The block SubnetEmaProtocolFlow's average was last updated at. */
+            ema_protocol_flow_block: string | null;
+            /** @description SubnetEmaTaoFlow's average (I64F64), exact, in rao. */
+            ema_tao_flow: string | null;
+            /** @description The block SubnetEmaTaoFlow's average was last updated at. */
+            ema_tao_flow_block: string | null;
+            /** @description SubnetExcessTao, in rao. */
+            excess_tao: string | null;
+            /** @description SubnetFastMovingPrice (U64F64), exact. Null where the runtime holds none. */
+            fast_moving_price: string | null;
+            /** @description Swap.FeeRate, in parts of 65,535. */
+            fee_rate: number | null;
+            /** @description SubnetGammaEnabled. */
+            gamma_enabled: boolean | null;
+            /** @description PendingGammaEmission, in raw alpha. */
+            gamma_pending: string | null;
+            /** @description SubnetGammaPrice's raw U64F64 bits, as a decimal string. */
+            gamma_price: string | null;
+            /** @description The subnet's UnconvertedGammaEmission across its targets, in raw alpha. */
+            gamma_unconverted: string | null;
+            /** @description SubnetGammaEmissionWhitelisted. */
+            gamma_whitelisted: boolean | null;
+            /** @description SubnetLocked: the TAO locked at registration, in rao. */
+            locked: string | null;
+            /** @description MinerBurned (U96F32), exact. */
+            miner_burned: string | null;
+            /** @description SubnetMovingPrice (I96F32), exact, in TAO per alpha. */
+            moving_price: string | null;
+            observed_at: string;
+            /** @description SubnetOwnerCutAccrued, in raw alpha. */
+            owner_cut_accrued: string | null;
+            /** @description PendingOwnerCut, in raw alpha. */
+            pending_owner_cut: string | null;
+            /** @description PendingRootAlphaDivs, in raw alpha. */
+            pending_root_alpha_divs: string | null;
+            /** @description PendingServerEmission: the miners' emission accrued toward the next epoch, in raw alpha. */
+            pending_server_emission: string | null;
+            /** @description PendingValidatorEmission, in raw alpha. */
+            pending_validator_emission: string | null;
+            /** @description The swap's spot price at the block (SwapRuntimeApi), in rao per alpha. */
+            price: string | null;
+            /** @description SubnetProtocolAlpha, in raw alpha. */
+            protocol_alpha: string | null;
+            /** @description SubnetProtocolFlow, in rao (signed). */
+            protocol_flow: string | null;
+            /** @description RAORecycledForRegistration, in rao. */
+            recycled_for_registration: string | null;
+            /** @description RootProp (U96F32), exact: the root proportion of the subnet's validator emission. */
+            root_prop: string | null;
+            /** @description SubnetRootSellTao, in rao. */
+            root_sell_tao: string | null;
+            /** @description Swap.ScrapReservoirAlpha, in raw alpha. */
+            scrap_alpha: string | null;
+            /** @description SubnetTaoFlow: the net TAO staked into the subnet since the last epoch, in rao (signed). */
+            tao_flow: string | null;
+            /** @description SubnetTAO: the pool's TAO reserve, in rao. */
+            tao_in: string | null;
+            /** @description SubnetTaoInEmission: the TAO injected into the pool per block, in rao. */
+            tao_in_emission: string | null;
+            /** @description SubnetVolume: the TAO traded through the pool in all, in rao (u128). */
+            volume: string | null;
         };
         ProbeConfig: {
             enabled: boolean;
@@ -12014,6 +12548,31 @@ export interface components {
         };
         /** @enum {string} */
         SourceTier: "native-chain" | "provider-claimed" | "third-party-index" | "community-docs";
+        /** @description A stake position: the hotkey staked to and the subnet. */
+        StakeEndpoint: {
+            hotkey: string;
+            netuid: number;
+        };
+        /** @description The fee the runtime would charge one stake move (add, remove, move or transfer) at the finalized head, from StakeInfoRuntimeApi.get_stake_fee (runtime spec 497). Read-only. Mainnet only. */
+        StakeFeeArtifact: {
+            /** @description The amount moved, in rao (or raw alpha when it leaves a subnet). */
+            amount: string;
+            /** @description That block's hash; null with block_number. */
+            block_hash: string | null;
+            /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+            block_number: number | null;
+            /** @description Where the stake goes; null when it is unstaked to the account's free TAO. */
+            destination: components["schemas"]["StakeEndpoint"] | null;
+            destination_coldkey: string;
+            fee: string | null;
+            /** @description Where the stake comes from; null when it is new stake from the account's free TAO. */
+            origin: components["schemas"]["StakeEndpoint"] | null;
+            origin_coldkey: string;
+            /** @description When the chain was asked (ISO 8601). */
+            queried_at: string;
+            /** @constant */
+            schema_version: 1;
+        };
         /** @description One conviction lock of an account: the hotkey and subnet it binds, its variant, the locked amount, its maturity and the capture stamp. */
         StakeLock: {
             /** @description The locked quantity -- u64 atomic units as a decimal string. */
@@ -13978,6 +14537,15 @@ export interface components {
             /** @description The resolved window label (7d/30d/90d). */
             window?: string | null;
         };
+        /** @description One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool. */
+        SubnetPoolArtifact: {
+            /** @description One sample an hour, the newest of each hour, newest first, at most 168 (a week). */
+            history: components["schemas"]["PoolSample"][];
+            /** @description The newest sample. Null until one is held. */
+            latest: components["schemas"]["PoolSample"] | null;
+            netuid: number;
+            schema_version: number;
+        };
         SubnetPriceShareCompositionArtifact: {
             /** @constant */
             cohort_limit: 6;
@@ -14795,6 +15363,18 @@ export interface components {
             }[];
             window_days: number;
         };
+        /** @description Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate). Mirrors GET /api/v1/subnets/{netuid}/weight-delegates. */
+        SubnetWeightDelegatesArtifact: {
+            captured_at: string | null;
+            /** @description How many delegations the subnet holds. Null before the first capture; after it, 0 is a measurement. */
+            delegate_count: number | null;
+            /** @description Ordered by mechanism, then validator. */
+            delegates: components["schemas"]["WeightDelegate"][];
+            netuid: number;
+            /** @description The block MechWeightDelegate was last read whole at. Null before its first capture. */
+            observed_block: number | null;
+            schema_version: number;
+        };
         SubnetWeightsArtifact: {
             degraded?: components["schemas"]["DegradedInfo"] | null;
             distinct_setters: number;
@@ -15131,6 +15711,42 @@ export interface components {
             surface_key: string;
             url: string;
         };
+        /** @description SwapRuntimeApi's SimSwapResult: what the swap would fetch and cost at the block, simulated, never submitted. */
+        SwapQuote: {
+            /** @description Alpha in raw units (10^9 to one alpha) on its alpha side. */
+            alpha_amount: string;
+            /** @description The fee taken in alpha, in raw units. */
+            alpha_fee: string;
+            /** @description Alpha slippage against the spot price, in raw units. */
+            alpha_slippage: string;
+            /** @description TAO in rao on the swap's TAO side. */
+            tao_amount: string;
+            /** @description The fee taken in TAO, in rao. */
+            tao_fee: string;
+            /** @description TAO slippage against the spot price, in rao. */
+            tao_slippage: string;
+        };
+        /** @description A simulated swap on one subnet's pool at the finalized head, from SwapRuntimeApi (runtime spec 497). Read-only; nothing is submitted. Mainnet only. */
+        SwapQuoteArtifact: {
+            /** @description The input amount: rao of TAO, or raw alpha. */
+            amount: string;
+            /** @description That block's hash; null with block_number. */
+            block_hash: string | null;
+            /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+            block_number: number | null;
+            /**
+             * @description tao_for_alpha stakes `amount` rao of TAO into the pool (sim_swap_tao_for_alpha); alpha_for_tao unstakes `amount` raw alpha (sim_swap_alpha_for_tao).
+             * @enum {string}
+             */
+            direction: "tao_for_alpha" | "alpha_for_tao";
+            netuid: number;
+            /** @description When the chain was asked (ISO 8601). */
+            queried_at: string;
+            quote: components["schemas"]["SwapQuote"] | null;
+            /** @constant */
+            schema_version: 1;
+            spot_price: string | null;
+        };
         TaoUsdArtifact: {
             /** @description How old the newest reading is, so a caller can render 'N minutes ago' without re-deriving it. Null when there is no reading. */
             age_ms: components["schemas"]["DurationMillis"] | null;
@@ -15330,6 +15946,23 @@ export interface components {
             schema_version: number;
             /** @description The basket's target allocations, ordered by netuid. */
             targets: components["schemas"]["BasketTarget"][];
+        };
+        /** @description One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi (runtime spec 497): the fund, its trading status and its beta pricing. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Read-only. Mainnet only. */
+        ValidatorBasketLiveArtifact: {
+            /** @description That block's hash; null with block_number. */
+            block_hash: string | null;
+            /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
+            block_number: number | null;
+            /** @description The validator asked about. */
+            hotkey: string;
+            /** @description get_beta_pricing: null with the block set is the runtime's None (no pricing yet). */
+            pricing: components["schemas"]["LiveBetaPricing"] | null;
+            /** @description When the chain was asked (ISO 8601). */
+            queried_at: string;
+            /** @constant */
+            schema_version: 1;
+            summary: components["schemas"]["LiveBasketSummary"] | null;
+            trading: components["schemas"]["BasketTradingStatus"] | null;
         };
         /** @description Every validator's Root basket fund at the newest completed capture (#13163). Empty with a null capture until the capture lane has completed one. Mirrors GET /api/v1/chain/baskets. */
         ValidatorBasketsArtifact: {
@@ -15729,6 +16362,17 @@ export interface components {
             };
             id: string;
             url: string;
+        };
+        /** @description One validator's weight delegate on one mechanism (MechWeightDelegate). */
+        WeightDelegate: {
+            /** @description The hotkey (ss58) that sets the validator's weights on this mechanism. */
+            delegate: string;
+            /** @description The validator (ss58) whose weights are delegated. */
+            hotkey: string;
+            /** @description The subnet's mechanism, 0 for its first. */
+            mechanism: number;
+            /** @description The capture block this delegation was first observed at. */
+            since_block: number;
         };
     };
     responses: never;
@@ -23518,6 +24162,156 @@ export interface operations {
             };
         };
     };
+    accountBaskets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "beta_positions": [
+                     *           {
+                     *             "beta": "example",
+                     *             "display_beta": "example",
+                     *             "display_price": "example",
+                     *             "hotkey": "example",
+                     *             "provisional": false,
+                     *             "spot_value_tao": "example",
+                     *             "value_tao": "example"
+                     *           }
+                     *         ],
+                     *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
+                     *         "claim_previews": [
+                     *           {
+                     *             "accrued_tao": "example",
+                     *             "dust_rows": 1,
+                     *             "flushed_credits": 1,
+                     *             "forfeited_tao_est": "example",
+                     *             "hotkey": "example",
+                     *             "owed_shares": "example",
+                     *             "redeemable_tao": "example",
+                     *             "rows": 1,
+                     *             "rows_to_sell": 1,
+                     *             "swept": 1
+                     *           }
+                     *         ],
+                     *         "owed_tao": "example",
+                     *         "positions": [
+                     *           {
+                     *             "beta": "example",
+                     *             "beta_total": "example",
+                     *             "hotkey": "example",
+                     *             "nav_tao": "example",
+                     *             "spot_value_tao": "example",
+                     *             "value_tao": "example"
+                     *           }
+                     *         ],
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1,
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountBasketsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     accountChildren: {
         parameters: {
             query?: never;
@@ -24509,6 +25303,146 @@ export interface operations {
                      *     6702485-2,6702485,2,0xhash_sample,5F_sample,SubtensorModule,add_stake,true,0.000123,0,2026-06-02T00:00:00.000Z
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountGamma: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "deposited": "example",
+                     *         "deposits": [
+                     *           {
+                     *             "balance": "example",
+                     *             "coldkey": "example",
+                     *             "daily_cap": "example",
+                     *             "hotkey": "example",
+                     *             "is_hotkey": false,
+                     *             "is_owner": false,
+                     *             "netuid": 7,
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "deposits_observed_block": 5000000,
+                     *         "received": "example",
+                     *         "schema_version": 1,
+                     *         "spends": [
+                     *           {
+                     *             "amount": "example",
+                     *             "hotkey": "example",
+                     *             "is_service": false,
+                     *             "is_spender": false,
+                     *             "netuid": 7,
+                     *             "service": "example",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "spends_observed_block": 5000000,
+                     *         "spent": "example",
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountGammaArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */
@@ -31515,6 +32449,168 @@ export interface operations {
             };
         };
     };
+    chainEconomics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "history": [
+                     *           {
+                     *             "bag_index": "example",
+                     *             "basket_trade_max_slippage_bps": "example",
+                     *             "basket_trade_price_reference_mode": "SpotOnly",
+                     *             "basket_trade_refill_blocks": "example",
+                     *             "basket_trading_enabled": false,
+                     *             "block_emission": "example",
+                     *             "block_number": 5000000,
+                     *             "emission_bar_rank": "example",
+                     *             "flow_ema_smoothing_factor": "example",
+                     *             "flow_norm_exponent": "example",
+                     *             "moving_alpha": "example",
+                     *             "network_last_lock_cost": "example",
+                     *             "network_lock_reduction_interval": "example",
+                     *             "network_min_lock_cost": "example",
+                     *             "network_registration_cost": "example",
+                     *             "next_subnet_lease_id": "example",
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "root_basket_nav": "example",
+                     *             "spec_version": 1,
+                     *             "stake_index": "example",
+                     *             "subnet_emission_weights_rate_limit": "example",
+                     *             "tao_flow_cutoff": "example",
+                     *             "tao_in_refund_deployment_block": "example",
+                     *             "tao_weight": "example",
+                     *             "total_issuance": "example",
+                     *             "total_stake": "example"
+                     *           }
+                     *         ],
+                     *         "latest": {
+                     *           "bag_index": "example",
+                     *           "basket_trade_max_slippage_bps": "example",
+                     *           "basket_trade_price_reference_mode": "SpotOnly",
+                     *           "basket_trade_refill_blocks": "example",
+                     *           "basket_trading_enabled": false,
+                     *           "block_emission": "example",
+                     *           "block_number": 5000000,
+                     *           "emission_bar_rank": "example",
+                     *           "flow_ema_smoothing_factor": "example",
+                     *           "flow_norm_exponent": "example",
+                     *           "moving_alpha": "example",
+                     *           "network_last_lock_cost": "example",
+                     *           "network_lock_reduction_interval": "example",
+                     *           "network_min_lock_cost": "example",
+                     *           "network_registration_cost": "example",
+                     *           "next_subnet_lease_id": "example",
+                     *           "observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "root_basket_nav": "example",
+                     *           "spec_version": 1,
+                     *           "stake_index": "example",
+                     *           "subnet_emission_weights_rate_limit": "example",
+                     *           "tao_flow_cutoff": "example",
+                     *           "tao_in_refund_deployment_block": "example",
+                     *           "tao_weight": "example",
+                     *           "total_issuance": "example",
+                     *           "total_stake": "example"
+                     *         },
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["ChainEconomicsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     emissionPipeline: {
         parameters: {
             query?: {
@@ -33589,6 +34685,140 @@ export interface operations {
                      *     5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY,1200,3.42,0,8454388
                      */
                     "text/csv": string;
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    chainStakeFee: {
+        parameters: {
+            query: {
+                /** @description The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw alpha (10^9 to one alpha), at most 18446744073709551615. */
+                amount: string;
+                /** @description The account the stake moves from (SS58). */
+                origin_coldkey: string;
+                /** @description The hotkey the stake moves from (SS58); omit for new stake from free TAO. */
+                origin_hotkey?: string;
+                /** @description The subnet the stake moves from; required with origin_hotkey. */
+                origin_netuid?: number;
+                /** @description The account the stake moves to (SS58); origin_coldkey when omitted. */
+                destination_coldkey?: string;
+                /** @description The hotkey the stake moves to (SS58); omit for an unstake to free TAO. */
+                destination_hotkey?: string;
+                /** @description The subnet the stake moves to; required with destination_hotkey. */
+                destination_netuid?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "amount": "example",
+                     *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
+                     *         "destination": {
+                     *           "hotkey": "example",
+                     *           "netuid": 7
+                     *         },
+                     *         "destination_coldkey": "example",
+                     *         "fee": "example",
+                     *         "origin": {
+                     *           "hotkey": "example",
+                     *           "netuid": 7
+                     *         },
+                     *         "origin_coldkey": "example",
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["StakeFeeArtifact"];
+                    };
                 };
             };
             /** @description ETag matched and the cached response is still valid. */
@@ -40455,6 +41685,123 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["GammaDepositsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    gammaSpends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "spend_count": 1,
+                     *         "spends": [
+                     *           {
+                     *             "amount": "example",
+                     *             "hotkey": "example",
+                     *             "netuid": 7,
+                     *             "service": "example",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "total_amount": "example"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["GammaSpendsArtifact"];
                     };
                 };
             };
@@ -54310,6 +55657,209 @@ export interface operations {
             };
         };
     };
+    subnetPool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "history": [
+                     *           {
+                     *             "alpha_burned": "example",
+                     *             "alpha_in": "example",
+                     *             "alpha_in_emission": "example",
+                     *             "alpha_issuance": "example",
+                     *             "alpha_out": "example",
+                     *             "alpha_out_emission": "example",
+                     *             "alpha_recycled": "example",
+                     *             "balancer_alpha": "example",
+                     *             "balancer_quote": "example",
+                     *             "balancer_tao": "example",
+                     *             "block_number": 5000000,
+                     *             "ema_protocol_flow": "example",
+                     *             "ema_protocol_flow_block": "example",
+                     *             "ema_tao_flow": "example",
+                     *             "ema_tao_flow_block": "example",
+                     *             "excess_tao": "example",
+                     *             "fast_moving_price": "example",
+                     *             "fee_rate": 1,
+                     *             "gamma_enabled": false,
+                     *             "gamma_pending": "example",
+                     *             "gamma_price": "example",
+                     *             "gamma_unconverted": "example",
+                     *             "gamma_whitelisted": false,
+                     *             "locked": "example",
+                     *             "miner_burned": "example",
+                     *             "moving_price": "example",
+                     *             "observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "owner_cut_accrued": "example",
+                     *             "pending_owner_cut": "example",
+                     *             "pending_root_alpha_divs": "example",
+                     *             "pending_server_emission": "example",
+                     *             "pending_validator_emission": "example",
+                     *             "price": "example",
+                     *             "protocol_alpha": "example",
+                     *             "protocol_flow": "example",
+                     *             "recycled_for_registration": "example",
+                     *             "root_prop": "example",
+                     *             "root_sell_tao": "example",
+                     *             "scrap_alpha": "example",
+                     *             "tao_flow": "example",
+                     *             "tao_in": "example",
+                     *             "tao_in_emission": "example",
+                     *             "volume": "example"
+                     *           }
+                     *         ],
+                     *         "latest": {
+                     *           "alpha_burned": "example",
+                     *           "alpha_in": "example",
+                     *           "alpha_in_emission": "example",
+                     *           "alpha_issuance": "example",
+                     *           "alpha_out": "example",
+                     *           "alpha_out_emission": "example",
+                     *           "alpha_recycled": "example",
+                     *           "balancer_alpha": "example",
+                     *           "balancer_quote": "example",
+                     *           "balancer_tao": "example",
+                     *           "block_number": 5000000,
+                     *           "ema_protocol_flow": "example",
+                     *           "ema_protocol_flow_block": "example",
+                     *           "ema_tao_flow": "example",
+                     *           "ema_tao_flow_block": "example",
+                     *           "excess_tao": "example",
+                     *           "fast_moving_price": "example",
+                     *           "fee_rate": 1,
+                     *           "gamma_enabled": false,
+                     *           "gamma_pending": "example",
+                     *           "gamma_price": "example",
+                     *           "gamma_unconverted": "example",
+                     *           "gamma_whitelisted": false,
+                     *           "locked": "example",
+                     *           "miner_burned": "example",
+                     *           "moving_price": "example",
+                     *           "observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "owner_cut_accrued": "example",
+                     *           "pending_owner_cut": "example",
+                     *           "pending_root_alpha_divs": "example",
+                     *           "pending_server_emission": "example",
+                     *           "pending_validator_emission": "example",
+                     *           "price": "example",
+                     *           "protocol_alpha": "example",
+                     *           "protocol_flow": "example",
+                     *           "recycled_for_registration": "example",
+                     *           "root_prop": "example",
+                     *           "root_sell_tao": "example",
+                     *           "scrap_alpha": "example",
+                     *           "tao_flow": "example",
+                     *           "tao_in": "example",
+                     *           "tao_in_emission": "example",
+                     *           "volume": "example"
+                     *         },
+                     *         "netuid": 7,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetPoolArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     subnetProfile: {
         parameters: {
             query?: {
@@ -56435,6 +57985,136 @@ export interface operations {
             };
         };
     };
+    subnetSwapQuote: {
+        parameters: {
+            query: {
+                /** @description tao_for_alpha simulates staking `amount` rao of TAO into the pool; alpha_for_tao simulates unstaking `amount` raw alpha (10^9 to one alpha). */
+                direction: "tao_for_alpha" | "alpha_for_tao";
+                /** @description The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw alpha (10^9 to one alpha), at most 18446744073709551615. */
+                amount: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "amount": "example",
+                     *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
+                     *         "direction": "tao_for_alpha",
+                     *         "netuid": 7,
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "quote": {
+                     *           "alpha_amount": "example",
+                     *           "alpha_fee": "example",
+                     *           "alpha_slippage": "example",
+                     *           "tao_amount": "example",
+                     *           "tao_fee": "example",
+                     *           "tao_slippage": "example"
+                     *         },
+                     *         "schema_version": 1,
+                     *         "spot_price": "example"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SwapQuoteArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     subnetTrajectory: {
         parameters: {
             query?: {
@@ -57702,6 +59382,128 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetWalletsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetWeightDelegates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "delegate_count": 1,
+                     *         "delegates": [
+                     *           {
+                     *             "delegate": "example",
+                     *             "hotkey": "example",
+                     *             "mechanism": 1,
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetWeightDelegatesArtifact"];
                     };
                 };
             };
@@ -59428,6 +61230,156 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["ValidatorBasketArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    validatorBasketLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded hotkey address identifying one validator identity.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                hotkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
+                     *         "hotkey": "example",
+                     *         "pricing": {
+                     *           "bag_index": "example",
+                     *           "display_price": "example",
+                     *           "display_shares": "example",
+                     *           "first_block": "example",
+                     *           "provisional": false,
+                     *           "shares": "example",
+                     *           "spot_nav_tao": "example",
+                     *           "spot_price": "example",
+                     *           "stake_index": "example",
+                     *           "stake_price": "example",
+                     *           "staker_twr": "example",
+                     *           "staker_yield": "example"
+                     *         },
+                     *         "queried_at": "2026-06-01T00:00:00.000Z",
+                     *         "schema_version": 1,
+                     *         "summary": {
+                     *           "deposited_tao": "example",
+                     *           "holdings": [
+                     *             {
+                     *               "alpha": "example",
+                     *               "netuid": 7,
+                     *               "realizable_tao": "example",
+                     *               "spot_tao": "example"
+                     *             }
+                     *           ],
+                     *           "nav_tao": "example",
+                     *           "redeemed_tao": "example",
+                     *           "shares": "example",
+                     *           "spot_nav_tao": "example"
+                     *         },
+                     *         "trading": {
+                     *           "budget_tao": "example",
+                     *           "enabled": true,
+                     *           "frozen": false,
+                     *           "refill_blocks": "example",
+                     *           "tao_available": "example"
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["ValidatorBasketLiveArtifact"];
                     };
                 };
             };

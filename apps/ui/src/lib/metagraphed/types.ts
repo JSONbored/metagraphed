@@ -3431,6 +3431,207 @@ export interface SubnetServices {
 }
 
 /**
+ * One captured gamma state of a subnet. Every chain integer stays the decimal
+ * string the API serves, because a u64 does not survive a JSON number; null
+ * is "not captured", never zero or false.
+ */
+export interface SubnetGammaState {
+  enabled: boolean | null;
+  /** `SubnetGammaPrice`'s raw U64F64 bits: TAO per alpha is bits / 2^64. */
+  price: string | null;
+  emission: string | null;
+  /** Alpha accrued for gamma and not yet minted, in raw alpha units. */
+  pending_emission: string | null;
+  /** Alpha minted for gamma and not yet converted, in raw alpha units. */
+  unconverted_emission: string | null;
+  whitelisted: boolean | null;
+  captured_at: string | null;
+}
+
+export interface SubnetGamma {
+  netuid: number;
+  /** Null is the decline: no capture observed for this subnet. */
+  gamma: SubnetGammaState | null;
+  captured_at: string | null;
+}
+
+export interface SubnetGammaHistory {
+  netuid: number;
+  /** Null is the decline; the API never publishes a zero count. */
+  point_count: number | null;
+  captured_at: string | null;
+  /** Newest first, as served. */
+  points: SubnetGammaState[];
+}
+
+export interface ChainGammaSubnet extends SubnetGammaState {
+  netuid: number;
+}
+
+export interface ChainGamma {
+  /** The global switch; null is the decline, never a measured off. */
+  enabled: boolean | null;
+  enabled_captured_at: string | null;
+  subnet_count: number | null;
+  captured_at: string | null;
+  /** Ordered by netuid. */
+  subnets: ChainGammaSubnet[];
+}
+
+/** One gamma deposit. Balances are gamma units: 10^9 of them are one US dollar. */
+export interface GammaDeposit {
+  coldkey: string;
+  hotkey: string;
+  netuid: number;
+  balance: string;
+  spender: string | null;
+  /** Null is "no cap"; "0" is a measured zero ceiling. */
+  daily_cap: string | null;
+  /** The block the deposit closed at; null while it is open. */
+  closed_at: number | null;
+  captured_at: string | null;
+}
+
+export interface GammaDeposits {
+  /** Null is the decline; the API never publishes a zero count. */
+  deposit_count: number | null;
+  captured_at: string | null;
+  /** Largest balance first, as served. */
+  deposits: GammaDeposit[];
+}
+
+/** One hotkey's total gamma spent at one service on one subnet, in gamma
+ * units (10^9 to the US dollar). */
+export interface GammaSpend {
+  netuid: number;
+  service: string;
+  hotkey: string;
+  amount: string;
+  /** The capture block this total was first observed at. */
+  since_block: number;
+}
+
+export interface GammaSpends {
+  /** Null is the decline: the capture has not observed GammaSpent yet. */
+  observed_block: number | null;
+  captured_at: string | null;
+  /** Every total the chain holds, past the row cap; 0 is a measurement. */
+  spend_count: number | null;
+  total_amount: string | null;
+  /** Largest first, as served. */
+  spends: GammaSpend[];
+}
+
+/** A deposit an account owns or is the hotkey of. */
+export interface AccountGammaDeposit {
+  netuid: number;
+  hotkey: string;
+  coldkey: string;
+  balance: string;
+  daily_cap: string | null;
+  since_block: number;
+  is_owner: boolean;
+  is_hotkey: boolean;
+}
+
+/** A spend total an account made as the hotkey or received as the service. */
+export interface AccountGammaSpend {
+  netuid: number;
+  service: string;
+  hotkey: string;
+  amount: string;
+  since_block: number;
+  is_spender: boolean;
+  is_service: boolean;
+}
+
+export interface AccountGamma {
+  deposits_observed_block: number | null;
+  spends_observed_block: number | null;
+  captured_at: string | null;
+  /** Null until the capture has observed the map behind it. */
+  deposited: string | null;
+  spent: string | null;
+  received: string | null;
+  deposits: AccountGammaDeposit[];
+  spends: AccountGammaSpend[];
+}
+
+/** One subnet's pool and emission storage at one block. Every amount is the
+ * runtime's integer (rao or raw alpha) or exact decimal as served; null where
+ * the block held none. */
+export interface SubnetPoolSample {
+  block_number: number;
+  observed_at: string;
+  values: Readonly<Record<string, string | null>>;
+  fee_rate: number | null;
+}
+
+export interface SubnetPool {
+  latest: SubnetPoolSample | null;
+  /** One an hour for a week, newest first. */
+  history: SubnetPoolSample[];
+}
+
+/** The chain's economics at one block, as served. */
+export interface ChainEconomicsSample {
+  block_number: number;
+  observed_at: string;
+  values: Readonly<Record<string, string | null>>;
+  basket_trading_enabled: boolean | null;
+}
+
+export interface ChainEconomics {
+  latest: ChainEconomicsSample | null;
+  history: ChainEconomicsSample[];
+}
+
+export interface WeightDelegate {
+  mechanism: number;
+  hotkey: string;
+  delegate: string;
+  since_block: number;
+}
+
+export interface SubnetWeightDelegates {
+  /** Null is the decline: the capture has not read the map yet. */
+  observed_block: number | null;
+  delegate_count: number | null;
+  delegates: WeightDelegate[];
+}
+
+/** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
+export interface SubnetSwapState {
+  tao_reservoir: string | null;
+  alpha_reservoir: string | null;
+  /** `Swap.FeeRate` in parts of 65,535. */
+  fee_rate: number | null;
+  captured_at: string | null;
+}
+
+export interface SubnetSwap {
+  netuid: number;
+  /** Null is the decline: no balancer capture observed. */
+  swap: SubnetSwapState | null;
+  captured_at: string | null;
+}
+
+/** A subnet's alpha accounting, in raw alpha units. */
+export interface SubnetAlphaAssetsState {
+  total_issuance: string | null;
+  burned: string | null;
+  recycled: string | null;
+  captured_at: string | null;
+}
+
+export interface SubnetAlphaAssets {
+  netuid: number;
+  /** Null is the decline: no alpha-assets capture observed. */
+  alpha_assets: SubnetAlphaAssetsState | null;
+  captured_at: string | null;
+}
+
+/**
  * Miner fairness (#10931). DESCRIPTIVE ONLY — there is no score field here and
  * the render must not invent one.
  */
@@ -5203,4 +5404,61 @@ export interface SubnetValidatorEconomicsPoint {
   validators_permitted: number | null;
   validators_earning: number | null;
   emission_gate_open: boolean | null;
+}
+
+/** A simulated swap on one subnet's pool at the finalized head
+ * (`/subnets/{netuid}/swap-quote`). Amounts are rao or raw alpha as integer
+ * text; a null block is the decline. */
+export interface SwapQuote {
+  block_number: number | null;
+  /** Rao of TAO per alpha. */
+  spot_price: string | null;
+  quote: {
+    tao_amount: string;
+    alpha_amount: string;
+    tao_fee: string;
+    alpha_fee: string;
+    tao_slippage: string;
+    alpha_slippage: string;
+  } | null;
+}
+
+/** One account's Root basket position, with what claiming it would redeem. */
+export interface AccountBasketPosition {
+  hotkey: string;
+  shares: string;
+  total_shares: string;
+  value_tao: string;
+  spot_value_tao: string;
+  /** Null where the runtime previews no claim for this basket. */
+  redeemable_tao: string | null;
+}
+
+/** One account's baskets, live (`/accounts/{ss58}/baskets`); a null block is
+ * the decline. */
+export interface AccountBaskets {
+  block_number: number | null;
+  owed_tao: string | null;
+  positions: AccountBasketPosition[];
+}
+
+/** One validator's basket, live (`/validators/{hotkey}/basket/live`). */
+export interface ValidatorBasketLive {
+  block_number: number | null;
+  nav_tao: string | null;
+  shares: string | null;
+  holdings: { netuid: number; alpha: string; spot_tao: string; realizable_tao: string }[];
+  trading_enabled: boolean | null;
+  trading_frozen: boolean | null;
+  tao_available: string | null;
+  budget_tao: string | null;
+  stake_price: string | null;
+  provisional: boolean | null;
+}
+
+/** The hourly capture's target allocations for one validator's basket
+ * (`/validators/{hotkey}/basket`). */
+export interface ValidatorBasketTargets {
+  accepted_at: string | null;
+  targets: { netuid: number; weight: number }[];
 }

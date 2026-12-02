@@ -114,6 +114,11 @@ interface RuntimeSecretEnv {
    * unauthenticated capture would mass-`unreachable` the published artifact,
    * so an unset token here is a loud no-op, never a degraded run. */
   GITHUB_SIGNALS_TOKEN?: string;
+  /** A file holding the GITHUB_SIGNALS_TOKEN value instead, re-read at every
+   * use (src/link-status-core.ts githubSignalsToken), for a deployment whose
+   * token is short-lived and replaced in place. When set it wins, and a file
+   * that yields no token means no token. */
+  GITHUB_SIGNALS_TOKEN_FILE?: string;
   /** #8702: authenticates the upgrade radar's twice-hourly GitHub reads
    * (releases + BITs). Unauthenticated GitHub allows 60 requests/hour per IP
    * against Cloudflare's SHARED egress addresses -- a budget we neither
@@ -181,13 +186,6 @@ interface RuntimeSecretEnv {
   POLLER_LANE_HEALTH_SYNC_SECRET?: string;
   /** The sync-batches producer binding (metagraphed-infra#346). Absent means
    * every lane writes D1 inline, exactly as before. */
-  /** The AI Gateway the Workers AI embedding calls route through
-   * (metagraphed-infra#362). Declared here as well as in wrangler.jsonc's
-   * `vars`, the same way SYNC_QUEUE_LANES is: regenerating the whole
-   * worker-configuration.d.ts to pick it up drags in an unrelated
-   * literal-typing change from a newer wrangler, which breaks four existing
-   * tier-flag comparisons. */
-  METAGRAPH_AI_GATEWAY?: string;
   SYNC_BATCHES?: Queue<unknown>;
   /** Comma-separated lanes routed through the queue. One place decides, and it
    * is deploy-time so a cutover and its rollback are both a setting rather than
@@ -201,6 +199,10 @@ interface RuntimeSecretEnv {
    * secret; unset means the route 503s rather than accepting unauthenticated
    * dispatch of arbitrary events to subscribers. */
   WEBHOOK_DISPATCH_SECRET?: string;
+  /** Webhook subscriptions and delivery outcomes on typed tables (migration
+   * 0084), bound by the native composition; without it they stay in the
+   * METAGRAPH_CONTROL namespace (src/webhook-store.ts). */
+  WEBHOOK_STORE?: import("../src/webhook-store.ts").WebhookStore;
   METAGRAPH_ALLOW_R2_STATIC_FALLBACK?: string;
   METAGRAPH_DISABLE_REQUEST_LOGS?: string;
   METAGRAPH_HEALTH_MAX_AGE_HOURS?: string;
@@ -229,7 +231,8 @@ interface RuntimeSecretEnv {
   /** Authentication for the fixed-table native D1 archive export. */
   STATE_EXPORT_SECRET?: string;
   /** Authentication for the producer's state-family snapshots
-   * (src/state-snapshot-sync.ts); the route is unprovisioned without it. */
+   * (src/state-snapshot-sync.ts) and its state-sync passes
+   * (src/state-sync-route.ts); each route is unprovisioned without it. */
   STATE_SNAPSHOT_SYNC_SECRET?: string;
   /** The archive tier's producer route (src/archive-history-sync.ts):
    * unprovisioned unless all four are set. */
@@ -242,6 +245,8 @@ interface RuntimeSecretEnv {
   ARCHIVE_HISTORY_HOSTNAME?: string;
   /** The native state-family writer (src/pg-state-snapshot.ts). */
   STATE_SNAPSHOT_STORE?: unknown;
+  /** The state schema's pass writer (src/db/state-sync.ts). */
+  STATE_SYNC_STORE?: unknown;
   /** Separate credential and database for retained block source ingestion. */
   RETAINED_BLOCKS_SYNC_SECRET?: string;
   RETAINED_BLOCKS_NETWORKS?: string;

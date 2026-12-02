@@ -4,10 +4,6 @@ import { FAMILY_MIRROR_PLANS } from "./hyperparams-identity-neon-write.ts";
 import { LEDGER_MIRROR_PLANS } from "./ledger-neon-write.ts";
 import { PASS_TABLES } from "./pass-completeness.ts";
 import {
-  chainDetailTables,
-  CHAIN_DETAIL_NEON_LANE,
-} from "./chain-detail-neon-write.ts";
-import {
   BLOCKS_HEAD_NEON_LANE,
   RAW_CAPTURE_STATE_NEON_LANE,
 } from "./capture-state-neon-write.ts";
@@ -15,7 +11,6 @@ import {
   NOMINATOR_POSITIONS_NEON_LANE,
   SELF_STAKE_NEON_LANE,
 } from "./nominator-positions-neon-write.ts";
-import { TAO_USD_INDEX_NEON_LANE } from "./tao-usd-index.ts";
 
 const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
   ...Object.fromEntries(
@@ -34,7 +29,6 @@ const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
       ],
     ]),
   ),
-  [CHAIN_DETAIL_NEON_LANE]: chainDetailTables(),
   [BLOCKS_HEAD_NEON_LANE]: ["blocks_head"],
   [RAW_CAPTURE_STATE_NEON_LANE]: ["raw_capture_state"],
   [NOMINATOR_POSITIONS_NEON_LANE]: [
@@ -47,7 +41,6 @@ const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
     "nominator_positions_passes",
     "nominator_scan_receipts",
   ],
-  [TAO_USD_INDEX_NEON_LANE]: ["tao_usd_index"],
   // The daily deregistration ranking's append-only archive. Named by its
   // literals rather than the lane module's constants so this inventory does
   // not import a lane; tests/subnet-deregistration-daily.test.ts holds the two

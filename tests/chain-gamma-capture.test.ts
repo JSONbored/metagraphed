@@ -18,7 +18,10 @@ import {
   mechanismShares,
   netuidAccountFromKey,
   type ChainGammaSnapshot,
+  gammaStateObservation,
 } from "../src/chain-gamma-capture.ts";
+import type { MarketSample } from "../src/pg-market.ts";
+import type { GammaStateObservation } from "../src/pg-gamma-state.ts";
 import {
   bytesToHex,
   storageMapPrefix,
@@ -151,6 +154,9 @@ function chain(storage: Map<string, string>, opts: { pageCap?: number } = {}) {
         },
       ];
     }
+    if (method === "state_call")
+      return storage.get(`state_call:${String(params[0])}`) ?? "0x00";
+    if (method === "state_getRuntimeVersion") return { specVersion: 497 };
     if (method === "state_getKeysPaged") {
       const [itemPrefix, count, start] = params as [string, number, string];
       const keys = [...storage.keys()]
@@ -197,8 +203,76 @@ function storageFixture(): Map<string, string> {
   s.set(mechanismKey("MechanismCountCurrent", 3), REAL.mechanismCount);
   s.set(mechanismKey("MechanismEmissionSplit", 3), REAL.mechanismSplit);
   s.set(prefix("SubnetEpochConsensus") + "0200", "0x01");
+  // The pool of subnet 3 (SN19's at finney block 9,626,000), and the runtime's
+  // spot prices for 0 and 3: a Vec of (u16 netuid, u64 rao per alpha).
+  s.set(prefix("SubnetTAO") + "0300", POOL.taoIn);
+  s.set(prefix("SubnetAlphaIn") + "0300", POOL.alphaIn);
+  s.set(prefix("SubnetMovingPrice") + "0300", POOL.movingPrice);
+  s.set(twoxKey("Swap", "FeeRate", 3), "0x2100");
+  s.set(twoxKey("AlphaAssets", "TotalAlphaIssuance", 3), POOL.alphaIn);
+  // The beta baskets' chain-wide marks: a NAV, the two index levels, and an
+  // empty pricing page with no cursor.
+  s.set(
+    "state_call:BetaBasketRuntimeApi_get_root_basket_total_nav",
+    "0x080dc4dd78270000",
+  );
+  s.set(
+    "state_call:BetaBasketRuntimeApi_get_beta_index",
+    "0x" + "00".repeat(32),
+  );
+  s.set("state_call:BetaBasketRuntimeApi_get_all_beta_pricing", "0x0000");
+  // What registering a subnet would lock: 157.023008329 TAO.
+  s.set(
+    "state_call:SubnetRegistrationRuntimeApi_get_network_registration_cost",
+    "0x49f64c8f24000000",
+  );
+  s.set(
+    "state_call:SwapRuntimeApi_current_alpha_price_all",
+    "0x08" + "0000" + "00ca9a3b00000000" + "0300" + "3174740000000000",
+  );
   return s;
 }
+
+/** Twox64Concat(NetUid) keys, lower case as the reads compare them. */
+const twoxKey = (pallet: string, item: string, netuid: number) =>
+  twox64ConcatU16StorageKey(pallet, item, netuid).toLowerCase();
+const POOL = {
+  // 5,000.5 TAO and 655,000 alpha, in rao; a moving price of 0.0075 exactly
+  // representable as an I96F32 (0.0075 * 2^32 is not, so 0.5 + 2^-32).
+  taoIn: "0x" + "00b506458c040000",
+  alphaIn: "0x" + "00f05312b8530200",
+  movingPrice: "0x" + "0100008000000000" + "0000000000000000",
+};
+
+/** Migration 0078's pool items as the runtime defaults them where the
+ * block holds no key; an OptionQuery's absence is no value. */
+const ECONOMIC_DEFAULTS = {
+  volume: "0",
+  tao_in_emission: "0",
+  alpha_in_emission: "0",
+  alpha_out_emission: "0",
+  excess_tao: "0",
+  root_sell_tao: "0",
+  protocol_alpha: "0",
+  tao_flow: "0",
+  protocol_flow: "0",
+  pending_server_emission: "0",
+  pending_validator_emission: "0",
+  pending_root_alpha_divs: "0",
+  pending_owner_cut: "0",
+  owner_cut_accrued: "0",
+  miner_burned: "0",
+  root_prop: "0",
+  fast_moving_price: null,
+  locked: "0",
+  recycled_for_registration: "0",
+  balancer_quote: "500000000000000000",
+  scrap_alpha: "0",
+  ema_tao_flow: null,
+  ema_tao_flow_block: null,
+  ema_protocol_flow: null,
+  ema_protocol_flow_block: null,
+};
 
 test("one finalized block's state, read whole and decoded", async () => {
   const { rpc } = chain(storageFixture());
@@ -234,6 +308,45 @@ test("one finalized block's state, read whole and decoded", async () => {
   ]);
   assert.equal(snapshot.deposits?.length, 2);
   assert.equal(snapshot.oracle?.oracle, account(REAL.oracle.slice(2)));
+  // Every listed subnet's pool, its ValueQuery defaults where the block holds
+  // no key, and the runtime's price only where the runtime names one.
+  assert.deepEqual(snapshot.pools[0], {
+    netuid: 0,
+    tao_in: "0",
+    alpha_in: "0",
+    alpha_out: "0",
+    price: "1000000000",
+    moving_price: "0",
+    fee_rate: 33,
+    balancer_tao: "0",
+    balancer_alpha: "0",
+    alpha_issuance: "0",
+    alpha_burned: "0",
+    alpha_recycled: "0",
+    ...ECONOMIC_DEFAULTS,
+  });
+  assert.equal(snapshot.pools[1].price, null);
+  assert.deepEqual(snapshot.pools[3], {
+    netuid: 3,
+    tao_in: "5000500000000",
+    alpha_in: "655000000000000",
+    alpha_out: "0",
+    price: "7631921",
+    moving_price: "0.50000000023283064365386962890625",
+    fee_rate: 33,
+    balancer_tao: "0",
+    balancer_alpha: "0",
+    alpha_issuance: "655000000000000",
+    alpha_burned: "0",
+    alpha_recycled: "0",
+    ...ECONOMIC_DEFAULTS,
+  });
+  // The chain-wide sample and the (empty) baskets and delegates, read at the
+  // same block.
+  assert.equal(snapshot.chain?.root_basket_nav, "43400070171912");
+  assert.equal(snapshot.chain?.spec_version, 497);
+  assert.deepEqual(snapshot.baskets, { funds: [], holdings: [] });
+  assert.deepEqual(snapshot.delegates, []);
   // Every listed subnet has mechanism 0; subnet 3 has a second, on its split.
   assert.deepEqual(
     snapshot.mechanisms?.map((m) => [m.netuid, m.mechid, m.consensus]),
@@ -342,7 +455,12 @@ describe("the capture lands in the serving tables", () => {
       now: () => T1,
       load: async () => first,
     });
-    assert.deepEqual(one, { ok: true, captured: 14, undecoded: 0 });
+    assert.deepEqual(one, {
+      ok: true,
+      captured: 14,
+      undecoded: 0,
+      typed: 0,
+    });
     const rows = async (sql: string) => (await db.query(sql)).rows;
     assert.deepEqual(await rows("SELECT enabled FROM chain_gamma"), [
       { enabled: true },
@@ -428,6 +546,8 @@ describe("the capture lands in the serving tables", () => {
         services: null,
         mechanisms: null,
         deposits: null,
+        spent: null,
+        pools: [],
         oracle: null,
         undecoded: 0,
       },
@@ -468,6 +588,8 @@ describe("the capture never throws, and says why it did nothing", () => {
     services: [],
     mechanisms: [],
     deposits: [],
+    spent: null,
+    pools: [],
     oracle: null,
     undecoded: 2,
   };
@@ -514,6 +636,7 @@ describe("the capture never throws, and says why it did nothing", () => {
       ok: false,
       captured: 4,
       undecoded: 2,
+      typed: 0,
       reason: "undecoded: 2",
     });
   });
@@ -673,6 +796,8 @@ describe("every edge the reads can meet", () => {
         services: null,
         mechanisms: null,
         deposits: null,
+        spent: null,
+        pools: [],
         oracle: { accepted: "0", feed: "0", fedAt: 5, oracle: null },
         undecoded: 0,
       },
@@ -704,6 +829,8 @@ describe("every edge the reads can meet", () => {
             services: null,
             mechanisms: null,
             deposits: null,
+            spent: null,
+            pools: [],
             oracle: null,
             undecoded: 0,
           }),
@@ -711,5 +838,288 @@ describe("every edge the reads can meet", () => {
       ).reason,
       "write_failed: pool gone",
     );
+  });
+});
+
+describe("the typed writes beside the capture (migration 0074)", () => {
+  const ok = {
+    run: async () => ({ changes: 0 }),
+    transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),
+  };
+
+  test("pool samples carry each subnet's gamma values, and the state store gets the capture", async () => {
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      chain(storageFixture()).rpc,
+    );
+    const samples: unknown[][] = [];
+    const anchors: unknown[] = [];
+    const observations: GammaStateObservation[] = [];
+    const result = await captureChainGamma(null, {
+      db: ok,
+      now: () => 1_795_900_000_000,
+      load: async () => snapshot,
+      market: {
+        writePoolSamples: async (...args: unknown[]) => {
+          samples.push(args);
+          return 4;
+        },
+        anchorTaoUsdFeed: async (state: unknown) => {
+          anchors.push(state);
+          return { disagreed: false };
+        },
+      },
+      gammaState: {
+        write: async (observation: GammaStateObservation) => {
+          observations.push(observation);
+          return { written: 4, opened: 6, closed: 1 };
+        },
+      },
+    });
+    assert.equal(result.ok, true);
+    // 4 samples, 1 anchor, 7 changed ranges.
+    assert.equal(result.typed, 12);
+    const [block, at, rows] = samples[0] as [number, number, MarketSample[]];
+    assert.equal(block, snapshot.block);
+    assert.equal(at, 1_795_900_000_000);
+    const three = rows.find((row) => row.netuid === 3)!;
+    assert.equal(three.gamma_enabled, true);
+    assert.equal(three.gamma_unconverted, "15");
+    assert.equal(three.tao_in, "5000500000000");
+    assert.deepEqual(anchors, [
+      {
+        fedAt: snapshot.oracle!.fedAt,
+        feed: snapshot.oracle!.feed,
+        accepted: snapshot.oracle!.accepted,
+      },
+    ]);
+    assert.equal(observations[0].block, snapshot.block);
+    assert.equal(observations[0].deposits?.length, 2);
+    assert.equal(observations[0].network?.enabled, true);
+    assert.equal(
+      observations[0].network?.oracle,
+      account(REAL.oracle.slice(2)),
+    );
+  });
+
+  test("a typed write that fails or disagrees names itself, and never stops the others", async () => {
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      chain(storageFixture()).rpc,
+    );
+    const wrote: string[] = [];
+    const result = await captureChainGamma(null, {
+      db: ok,
+      load: async () => snapshot,
+      market: {
+        writePoolSamples: async () => {
+          throw new Error("relation market.pool_samples does not exist");
+        },
+        anchorTaoUsdFeed: async () => ({ disagreed: true }),
+      },
+      gammaState: {
+        write: async () => {
+          wrote.push("gamma");
+          return { written: 1, opened: 0, closed: 0 };
+        },
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(wrote, ["gamma"]);
+    assert.match(
+      result.reason ?? "",
+      /pool_samples: relation market\.pool_samples does not exist/,
+    );
+    assert.match(
+      result.reason ?? "",
+      /tao_usd_feeds: the folded accepted price at \d+ differs from storage/,
+    );
+    // The capture's own tables were still written.
+    assert.equal(result.captured > 0, true);
+  });
+
+  test("no gamma switch read is no network family", () => {
+    const observation = gammaStateObservation(
+      {
+        block: 7,
+        enabled: null,
+        subnets: [],
+        services: null,
+        mechanisms: null,
+        deposits: null,
+        spent: null,
+        pools: [],
+        oracle: null,
+        undecoded: 1,
+      },
+      5,
+    );
+    assert.equal(observation.network, null);
+    assert.equal(observation.services, null);
+  });
+});
+
+describe("the spends listing and the typed writes' edges", () => {
+  test("a GammaSpent key it cannot parse and a total that does not decode are counted; an unbounded listing is unknown", async () => {
+    const storage = storageFixture();
+    const spentPrefix = prefix("GammaSpent");
+    const service = "55".repeat(32);
+    storage.set(
+      spentPrefix + "0300" + "ab".repeat(16) + service + "cd".repeat(16) + HOT,
+      "0x0a00000000000000",
+    );
+    // A total that is no u64, and a key too short to name its accounts.
+    storage.set(
+      spentPrefix + "0300" + "ab".repeat(16) + service + "ef".repeat(16) + HOT2,
+      "0x0a",
+    );
+    storage.set(spentPrefix + "0300", "0x0a00000000000000");
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      chain(storage).rpc,
+    );
+    assert.deepEqual(snapshot.spent, [
+      {
+        netuid: 3,
+        service: account(service),
+        hotkey: account(HOT),
+        amount: "10",
+      },
+    ]);
+    assert.equal(snapshot.undecoded, 2);
+    const unbounded = await loadChainGammaSnapshot(
+      "mainnet",
+      async (method, params) =>
+        method === "state_getKeysPaged" && params[0] === spentPrefix
+          ? Array.from(
+              { length: 1000 },
+              (_, i) => spentPrefix + String(i).padStart(4, "0"),
+            )
+          : chain(storageFixture()).rpc(method, params),
+    );
+    assert.equal(unbounded.spent, null);
+  });
+
+  test("a non-Error rejection keeps its text, and no oracle means no anchor", async () => {
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      chain(storageFixture()).rpc,
+    );
+    const anchors: unknown[] = [];
+    const result = await captureChainGamma(null, {
+      db: {
+        run: async () => ({ changes: 0 }),
+        transaction: async (s: readonly unknown[]) =>
+          s.map(() => ({ changes: 1 })),
+      },
+      load: async () => ({ ...snapshot, oracle: null }),
+      market: {
+        writePoolSamples: async () => Promise.reject("pool gone"),
+        anchorTaoUsdFeed: async (state: unknown) => {
+          anchors.push(state);
+          return { disagreed: false };
+        },
+      },
+    });
+    assert.equal(result.reason, "pool_samples: pool gone");
+    assert.deepEqual(anchors, []);
+    // With gamma on and no oracle account, the network row carries none.
+    assert.deepEqual(
+      gammaStateObservation({ ...snapshot, oracle: null }, 1).network,
+      { enabled: true, oracle: null },
+    );
+  });
+});
+
+describe("migration 0078's writes beside the capture", () => {
+  const ok = {
+    run: async () => ({ changes: 0 }),
+    transaction: async (s: readonly unknown[]) => s.map(() => ({ changes: 1 })),
+  };
+  const writers = (sampled: number, calls: string[]) => ({
+    writePoolSamples: async () => 0,
+    anchorTaoUsdFeed: async () => ({ disagreed: false }),
+    writeChainSample: async () => {
+      calls.push("chain");
+      return true;
+    },
+    writeBasketSamples: async () => {
+      calls.push("baskets");
+      return sampled;
+    },
+    replaceBasketHoldings: async () => {
+      calls.push("holdings");
+      return 7;
+    },
+  });
+
+  test("the chain sample is written, and the holdings only with a basket sample", async () => {
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      chain(storageFixture()).rpc,
+    );
+    for (const [sampled, expected] of [
+      [0, ["chain", "baskets"]],
+      [2, ["chain", "baskets", "holdings"]],
+    ] as const) {
+      const calls: string[] = [];
+      const result = await captureChainGamma(null, {
+        db: ok,
+        load: async () => snapshot,
+        market: writers(sampled, calls),
+      });
+      assert.deepEqual(calls, expected);
+      assert.equal(result.ok, true);
+    }
+    // A capture whose chain sample did not read writes none, and a sample
+    // already held counts nothing.
+    const calls: string[] = [];
+    const held = await captureChainGamma(null, {
+      db: ok,
+      load: async () => ({ ...snapshot, chain: null, baskets: null }),
+      market: writers(0, calls),
+    });
+    assert.deepEqual(calls, []);
+    assert.equal(held.ok, true);
+    const again = await captureChainGamma(null, {
+      db: ok,
+      load: async () => ({ ...snapshot, baskets: null }),
+      market: { ...writers(0, calls), writeChainSample: async () => false },
+    });
+    assert.equal(again.ok, true);
+  });
+
+  test("a basket, chain or delegate read that throws is left null and counted", async () => {
+    const storage = storageFixture();
+    const { rpc } = chain(storage);
+    const snapshot = await loadChainGammaSnapshot(
+      "mainnet",
+      async (method, params) => {
+        if (method === "state_getRuntimeVersion") throw new Error("gone");
+        if (
+          method === "state_call" &&
+          params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+        )
+          throw new Error("too large");
+        if (
+          method === "state_getKeysPaged" &&
+          String(params[0]) ===
+            bytesToHex(
+              storageMapPrefix("SubtensorModule", "MechWeightDelegate"),
+            )
+        )
+          throw new Error("work limit");
+        return rpc(method, params);
+      },
+    );
+    assert.equal(snapshot.chain, null);
+    assert.equal(snapshot.baskets, null);
+    assert.equal(snapshot.delegates, null);
+    assert.equal(snapshot.undecoded, 3);
+    // The gamma state keeps its capture.
+    assert.equal(snapshot.services?.length, 1);
+    const observation = gammaStateObservation(snapshot, 1);
+    assert.equal(observation.basketHoldings, null);
+    assert.equal(observation.weightDelegates, null);
   });
 });

@@ -4,7 +4,7 @@ on:
   pull_request:
     # Explicit list because the default (opened/synchronize/reopened) omits ready_for_review -- the
     # heavy jobs below skip draft PRs, so marking a PR ready must itself trigger a real run, not wait
-    # for the next push. Mirrors ui-preview.yml's own types list.
+    # for the next push.
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
@@ -274,12 +274,12 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Check source formatting
         id: format
-        run: npx prettier --check scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts docs/d1-maintenance.md .github/workflows/validate.yml
+        run: npx prettier --check scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts .github/workflows/validate.yml
       - name: Retain native formatting diff on failure
         if: failure() && steps.format.outcome == 'failure'
         run: |
-          npx prettier --write scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts docs/d1-maintenance.md .github/workflows/validate.yml
-          git diff -- scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts docs/d1-maintenance.md .github/workflows/validate.yml
+          npx prettier --write scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts .github/workflows/validate.yml
+          git diff -- scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts .github/workflows/validate.yml
       - name: Lint source support
         run: npx eslint scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts
       - name: Typecheck source support and regression fixtures
@@ -296,14 +296,13 @@ jobs:
               'tests/archive-policy-bundles.test.ts',
               'tests/archive-policy-d1-source.test.ts',
               'tests/archive-policy.test.ts',
-              'tests/d1-schema-snapshot.test.ts',
               'workers/**/*.d.ts'
             ]
           }));
           NODE
           npx tsc --project .bundle-source.tsconfig.json --noEmit
       - name: Test snapshot extraction and archive-policy wiring
-        run: npx vitest run tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts tests/archive-policy.test.ts tests/d1-schema-snapshot.test.ts
+        run: npx vitest run tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts tests/archive-policy.test.ts
       - name: Audit committed snapshots and workflow rules
         run: |
           npm run validate:archive-policy
@@ -314,7 +313,7 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 45 # one npm ci + one build now serves BOTH the suite and the ~20 validators (see the merge note above jobs:)
-    # Skip draft PRs (anti-abuse, mirrors ui-preview.yml): a draft consumed the full heavy fan-out on
+    # Skip draft PRs (anti-abuse): a draft consumed the full heavy fan-out on
     # every push before anyone marked it ready. Job-level skip is safe here: this repo has ZERO
     # required status contexts on main (verified via branches/main/protection), and the review
     # pipeline's fetchLiveCiAggregate buckets skipped identically to success.
@@ -512,7 +511,6 @@ jobs:
           run_step npm run validate:featured-validators-drift
           run_step npm run validate:rpc-usage-slots-drift
           run_step npm run validate:retired-storage
-          run_step npm run validate:d1-retirement
           run_step npm run validate:archive-policy
           run_step npm run validate:schema-enums
           run_step npm run validate:openapi-examples
@@ -821,16 +819,12 @@ jobs:
           npm run r2:download:dry-run
           npm run kv:publish:dry-run
 
-      - name: Worker deploy dry-run
-        if: env.DOCS_ONLY != 'true'
-        run: npm run worker:deploy:dry-run
-
       - name: Worker bundle-size budget
         if: env.DOCS_ONLY != 'true'
         run: npm run worker:bundle:budget
 
       # Always runs, docs fast lane or not: a plain regex scan over
-      # README/docs/registry/schemas/public/.github/workers/wrangler.jsonc for
+      # README/docs/registry/schemas/public/.github/workers/wrangler configs for
       # secrets, private paths, and localhost URLs (scripts/scan-public-
       # safety.mjs) — no build, no network, and the exact gate a docs edit
       # could most plausibly trip (a pasted local path or token in a doc).
@@ -1334,7 +1328,7 @@ jobs:
       # #8610 asks that "every enforced limit on the page matches tier config as
       # code". content/docs/limits.mdx is generated from the five live
       # *_TIERED_RATE_LIMIT objects, and tests/api-tiers.test.ts already binds
-      # those to the Cloudflare bindings in wrangler.jsonc -- so this step
+      # those to the native rate policies -- so this step
       # closes the chain page -> config -> binding. A ceiling raised without
       # regenerating would leave callers planning against a number we no longer
       # enforce.
@@ -1421,27 +1415,20 @@ jobs:
       - name: Test
         run: npm test --workspace=apps/ui
 
-      # LOVABLE_SANDBOX force-enables Nitro's cloudflare-module preset outside
-      # Lovable's own environment (the preset otherwise emits a static-only
-      # client build with no Worker entry) -- matches the exact env Cloudflare
-      # Workers Builds sets in production (see apps/ui/DEPLOY.md).
       - name: Build
-        # build:worker owns LOVABLE_SANDBOX + NITRO_PRESET: they decide whether
-        # Nitro emits a Worker entry at all, and WHERE (dist/, not .output/).
-        # Named so the e2e server below and this step cannot drift apart.
+        # The native node-server build the image ships (NITRO_PRESET=node-server
+        # via build:native), twice: first as published and checked by
+        # test:native, then rebuilt with VITE_METAGRAPH_API_BASE pinned at the
+        # local stub (apps/ui/tests/e2e/api-stub.ts) for the e2e server below.
+        # That value is baked in at build time, and it is the only lever that
+        # reaches the app's SSR fetches -- which `page.routeFromHAR` cannot
+        # intercept, because it sees the browser and not the server. Without it
+        # the overflow sweep reads live production on every run, and a
+        # production wobble fails a PR that touched nothing (#10938).
         #
-        # `:e2e` additionally pins VITE_METAGRAPH_API_BASE at the local stub
-        # (apps/ui/tests/e2e/api-stub.ts). That value is baked in at build time,
-        # and it is the only lever that reaches the app's SSR fetches -- which
-        # `page.routeFromHAR` cannot intercept, because it sees the browser and
-        # not the server. Without it the overflow sweep reads live production on
-        # every run, and a production wobble fails a PR that touched nothing
-        # (#10938: main went red three times on a backend-only commit).
-        #
-        # This build is for TESTING ONLY. The bundle deployed to production is
-        # built by Cloudflare Workers Builds from the same `build:worker`
-        # without this env, so pinning the API base here cannot reach a user.
-        run: npm run build:worker:e2e --workspace=apps/ui
+        # The stubbed build is for TESTING ONLY: the image builds its own
+        # bundle from the source pin without this env.
+        run: npm run build:e2e --workspace=apps/ui
 
       # Cache the downloaded browser binary across runs (#8910): the install
       # step below measured 65s (11% of this job), and re-downloading the same
@@ -1558,7 +1545,7 @@ jobs:
       # excluding lazily-loaded route chunks (dynamic import()), which the
       # browser never fetches on first paint. Source of truth is TanStack
       # Start's per-route preload manifest
-      # (dist/server/_tanstack-start-manifest_v-*.mjs): each route's
+      # (dist/native/server/_tanstack-start-manifest_v-*.mjs): each route's
       # `preloads` is its static module graph, so the cold first-load set is
       # __root__ (the entry) ∪ the "/" route's preloads. Raised deliberately
       # here (metagraphed#7760/#7759, 300 -> 320) for PostHog's client-side
@@ -1598,11 +1585,9 @@ jobs:
       # tracked separately (#8267); this bump deliberately does not close
       # that out either.
       #
-      # dist/, not Nitro's library-default .output/ -- this project's
-      # vite.config.ts (@lovable.dev/vite-tanstack-config) is customized to
-      # output there instead (confirmed against a real local + CI build; the
-      # standalone repo's own now-removed ci.yml had this as `.output/...`,
-      # which never actually matched this project's real build output).
+      # dist/native/, the node-server build's output (vite.config.ts sets it
+      # for METAGRAPHED_UI_BUILD_TARGET=node), not Nitro's library-default
+      # .output/. Both gates below measure the build the e2e job served.
       - name: SSR content isolation
         run: npm run check:ssr-content-isolation --workspace=apps/ui
 
@@ -1625,8 +1610,8 @@ jobs:
           import { gzipSync } from "node:zlib";
           import path from "node:path";
 
-          const PUBLIC_DIR = "dist/client";
-          const SERVER_DIR = "dist/server";
+          const PUBLIC_DIR = "dist/native/public";
+          const SERVER_DIR = "dist/native/server";
 
           const manifestFile = readdirSync(SERVER_DIR).find((f) =>
             /^_tanstack-start-manifest_v-.*\.mjs$/.test(f),

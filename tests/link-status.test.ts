@@ -8,13 +8,24 @@ import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
 // fails here instead of passing on a canned answer.
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import {
   checkLink,
   checkLinks,
   collectLinkTargets,
   githubApiUrl,
+  githubAuthHeader,
+  githubSignalsToken,
+  GITHUB_TOKEN_FILE_MAX_BYTES,
   isConfirmedDeadLink,
   isSelfHostedUrl,
   linkCheckStrategy,
@@ -864,19 +875,78 @@ describe("runLinkStatusSync", () => {
 
 // --- registration ------------------------------------------------------------
 
+describe("githubSignalsToken", () => {
+  test("without a file setting, GITHUB_SIGNALS_TOKEN trimmed, as before", async () => {
+    assert.equal(
+      await githubSignalsToken({ GITHUB_SIGNALS_TOKEN: " t " }),
+      "t",
+    );
+    assert.equal(await githubSignalsToken({}), "");
+    assert.equal(await githubSignalsToken({ GITHUB_SIGNALS_TOKEN: 7 }), "");
+    assert.equal(await githubAuthHeader({}), null);
+  });
+
+  test("a named file is read at every call, and wins over GITHUB_SIGNALS_TOKEN", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "github-token-"));
+    try {
+      const file = join(dir, "token");
+      const env = {
+        GITHUB_SIGNALS_TOKEN_FILE: file,
+        GITHUB_SIGNALS_TOKEN: "s",
+      };
+      writeFileSync(file, "one\n");
+      assert.equal(await githubAuthHeader(env), "Bearer one");
+      writeFileSync(file, "two");
+      assert.equal(await githubAuthHeader(env), "Bearer two");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a named file that is missing, empty, oversized or not one token is no token", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "github-token-"));
+    try {
+      const cases: Record<string, string | null> = {
+        missing: null,
+        empty: " \n",
+        split: "one\ntwo",
+        spaced: "one two",
+        oversized: "t".repeat(GITHUB_TOKEN_FILE_MAX_BYTES + 1),
+      };
+      for (const [name, body] of Object.entries(cases)) {
+        const file = join(dir, name);
+        if (body !== null) writeFileSync(file, body);
+        assert.equal(
+          await githubSignalsToken({
+            GITHUB_SIGNALS_TOKEN_FILE: file,
+            GITHUB_SIGNALS_TOKEN: "s",
+          }),
+          "",
+          name,
+        );
+      }
+      // A file of exactly the bound is still read.
+      const bound = join(dir, "bound");
+      writeFileSync(bound, "t".repeat(GITHUB_TOKEN_FILE_MAX_BYTES));
+      assert.equal(
+        (await githubSignalsToken({ GITHUB_SIGNALS_TOKEN_FILE: bound })).length,
+        GITHUB_TOKEN_FILE_MAX_BYTES,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("cron registration", () => {
-  test("the registered cron matches the wrangler trigger", async () => {
-    // A constant that drifts from wrangler.jsonc means the branch is dead in
+  test("the registered cron is in the native schedule", async () => {
+    // A constant missing from the native schedule means the branch is dead in
     // production while every test here still passes.
     const { LINK_STATUS_SYNC_CRON } = await import("../workers/config.ts");
-    const { readFileSync } = await import("node:fs");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${LINK_STATUS_SYNC_CRON}"`),
-      `wrangler.jsonc has no trigger for ${LINK_STATUS_SYNC_CRON}`,
+      scheduledCrons().includes(LINK_STATUS_SYNC_CRON),
+      `the native schedule has no trigger for ${LINK_STATUS_SYNC_CRON}`,
     );
   });
 
@@ -894,7 +964,7 @@ describe("cron registration", () => {
   });
 
   test("the daily cron dispatches to it end-to-end through the Worker entry point", async () => {
-    // Registering the trigger in wrangler.jsonc without wiring the branch
+    // Registering the trigger without wiring the branch
     // would fire a cron into a silent no-op forever.
     const { default: worker } = await import("../workers/api.ts");
     const { LINK_STATUS_SYNC_CRON } = await import("../workers/config.ts");

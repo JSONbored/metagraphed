@@ -132,6 +132,29 @@ import {
   loadGammaDeposits,
 } from "../../src/gamma-deposits.ts";
 import {
+  loadAccountBaskets,
+  loadStakeFee,
+  loadSwapQuote,
+  loadValidatorBasketLive,
+  RuntimeApiArgumentError,
+  stakeFeeRequest,
+  swapQuoteRequest,
+} from "../../src/runtime-api-reads.ts";
+import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "../../src/market-economics.ts";
+import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "../../src/gamma-ledger.ts";
+import {
   buildSubnetServices,
   loadSubnetServices,
 } from "../../src/subnet-services.ts";
@@ -273,6 +296,7 @@ import { loadSubnetBurn } from "../../src/subnet-burn.ts";
 import { loadChainBurn } from "../../src/chain-burn.ts";
 import { readLatestSubnetBurns } from "../../src/subnet-burn-read.ts";
 import { selectedNeuronLiveStore } from "../../src/neuron-live-store.ts";
+import { selectedSubnetStateStore } from "../../src/subnet-state-store.ts";
 import { selectedNeuronMetricStore } from "../../src/neuron-metric-store.ts";
 import {
   BURN_HISTORY_WINDOWS,
@@ -374,7 +398,7 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
-} from "../../src/chain-detail-hot-tier.ts";
+} from "../../src/chain-core-detail.ts";
 import {
   loadAccountRegistrationsColdTier,
   loadAccountPrometheusColdTier,
@@ -389,16 +413,9 @@ import {
 } from "../../src/account-feeds-cold-tier.ts";
 import { loadAccountPositionsColdTier } from "../../src/nominator-positions-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "../../src/nominator-positions-hot-tier.ts";
-import {
-  loadSubnetHyperparamsColdTier,
-  loadSubnetHyperparamsHistoryColdTier,
-} from "../../src/subnet-hyperparams-cold-tier.ts";
-import {
-  loadAccountIdentityColdTier,
-  loadAccountIdentityHistoryColdTier,
-} from "../../src/account-identity-cold-tier.ts";
+import { loadSubnetHyperparamsHistoryColdTier } from "../../src/subnet-hyperparams-cold-tier.ts";
+import { loadAccountIdentityHistoryColdTier } from "../../src/account-identity-cold-tier.ts";
 import { answerAccountEntities } from "../../src/account-entities-answer.ts";
-import { loadSelfHealthColdTier } from "../../src/self-health-cold-tier.ts";
 import { loadLatestLaneHealth } from "../../src/lane-health.ts";
 import { withLaneHealth } from "../../src/self-health.ts";
 import {
@@ -559,7 +576,11 @@ import { withAlphaVolumeUsd } from "../../src/alpha-usd-overlay.ts";
 import { withUsdAtTx } from "../../src/price-at-tx.ts";
 import { readTaoUsdCurrentKv } from "../tao-usd-current.ts";
 import { buildAccountStakeFlow } from "../../src/account-stake-flow.ts";
-import { loadSubnetStakeFlowFromArtifact } from "../../src/subnet-stake-flow-artifact.ts";
+import {
+  loadSubnetStakeFlowFromArtifact,
+  loadSubnetStakeFlowFromMarket,
+} from "../../src/subnet-stake-flow-artifact.ts";
+import { selectedMarketStore } from "../../src/market-store.ts";
 import {
   buildValidatorNominators,
   NOMINATOR_WINDOWS,
@@ -622,7 +643,6 @@ import {
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
-  INDEXER_LAG_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
   REVENUE_OBSERVATION_TABLES,
   SUBNET_DEREGISTRATION_DAILY_TABLES,
@@ -1212,10 +1232,6 @@ export async function handleSubnetHyperparams(
       request,
       "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
     )) as ReturnType<typeof buildSubnetHyperparams> | null) ??
-    // Lakehouse cold tier (src/subnet-hyperparams-cold-tier.ts): the frozen
-    // verified snapshot through the SAME formatter, so the payload is
-    // identical whichever tier answered.
-    (await loadSubnetHyperparamsColdTier(env, netuid)) ??
     buildSubnetHyperparams(null, netuid);
   (data as Record<string, unknown>).subnet_status = await loadSubnetStatus(
     env,
@@ -1713,6 +1729,7 @@ export async function handleValidatorNominators(
     const read = await loadNominatorPositions(
       readStore(env, ALPHA_PRICING_TABLES),
       hotkey,
+      env,
     );
     const positionsData = buildNominatorPositions(read, hotkey, {
       limit: positionsLimit,
@@ -2272,11 +2289,6 @@ export async function handleSelfHealth(
     // the cold tier can only ever answer current_ok:null, and once the probe
     // lane is running there is a current reading to give.
     (await loadSelfHealthNeon(selfHealthSql(env, ctx))) ??
-    // Lakehouse cold tier (src/self-health-cold-tier.ts): the preserved daily
-    // rollup, ending 2026-08-02, with NO current readings. Kept because those
-    // 90 days are real history nothing else holds -- but second, because it
-    // cannot answer "are we up right now".
-    (await loadSelfHealthColdTier(env)) ??
     buildSelfHealth([], []);
   // #9330/#9340: the lane verdicts ride alongside whichever tier answered above.
   // They come from the store rather than from that tier, because the point of the change is
@@ -3540,6 +3552,132 @@ export async function handleGammaDeposits(request: Request, env: Env) {
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
+// GET /api/v1/gamma/spends: the chain's gamma spend totals, largest first
+// and store-capped, read through the native gamma ledger seam. No store bound,
+// a failed read and no capture yet are the same schema-stable decline, marked
+// as a tier fallback.
+export async function handleGammaSpends(request: Request, env: Env) {
+  const read = await loadGammaSpends(env);
+  const data = buildGammaSpends(read);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/gamma/spends.json",
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/gamma: one account's gamma deposits and spend
+// totals, through the same seam, with the sibling account routes' ss58
+// validation.
+export async function handleAccountGamma(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const read = await loadAccountGamma(env, ss58);
+  const data = buildAccountGamma(read, ss58);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/gamma.json`,
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/pool: one subnet's sampled pool and emission
+// storage, the newest sample and one an hour for a week, read through the
+// native market economics seam. No store bound or a failed read is the
+// schema-stable decline (no latest, an empty history), marked as a tier
+// fallback.
+export async function handleSubnetPool(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const rows = await loadSubnetPool(env, netuid);
+  const data = buildSubnetPool(rows, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/pool.json`,
+        (data.latest?.observed_at as string | undefined) ?? null,
+      ),
+    },
+    "short",
+  );
+  return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/chain/economics: the chain's sampled economics, through the same
+// seam and with the same decline.
+export async function handleChainEconomics(request: Request, env: Env) {
+  const rows = await loadChainEconomics(env);
+  const data = buildChainEconomics(rows);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/chain/economics.json",
+        (data.latest?.observed_at as string | undefined) ?? null,
+      ),
+    },
+    "short",
+  );
+  return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weight-delegates: one subnet's mechanism weight
+// delegates, through the same seam. Before the map is observed, the count is
+// null over an empty list.
+export async function handleSubnetWeightDelegates(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetWeightDelegates(env, netuid);
+  const data = buildSubnetWeightDelegates(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weight-delegates.json`,
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
 // GET /api/v1/subnets/{netuid}/services (#13164): one subnet's on-chain
 // service-URL registry, read through the native services store seam. A
 // subnet with no binding at an observed whole read is a measured 0. No store
@@ -4236,10 +4374,25 @@ export async function handleSubnetStakeFlow(
   // (netuid, event_kind), so the numbers exist and were simply unread. The
   // reader declines (null) when it cannot answer faithfully, which keeps the
   // zeroed card as the floor.
-  const projected = await loadSubnetStakeFlowFromArtifact(env, netuid, {
-    window: windowParam,
-    direction,
-  });
+  //
+  // The typed table first (migration 0074): the buy and sell legs of the
+  // market build's hourly candles, wherever its coverage holds the window
+  // whole; the projection slice otherwise.
+  let market: ReturnType<typeof selectedMarketStore>;
+  try {
+    market = selectedMarketStore(env);
+  } catch {
+    market = null;
+  }
+  const projected =
+    (await loadSubnetStakeFlowFromMarket(market, netuid, {
+      window: windowParam,
+      direction,
+    })) ??
+    (await loadSubnetStakeFlowFromArtifact(env, netuid, {
+      window: windowParam,
+      direction,
+    }));
   const { data, generatedAt } = projected ?? {
     data: buildStakeFlow([], netuid, { window: windowParam }),
     generatedAt: null,
@@ -4517,6 +4670,20 @@ function toValidatorNeurons(
   }));
 }
 
+/** Every subnet's MinChildkeyTake: the state schema's hyperparameters once
+ * the producer has observed them (ADR 0029 phase 2), the app table's until
+ * then. */
+async function readMinChildkeyTakes(
+  env: Env,
+  db: ReadStoreDb | undefined,
+): Promise<Array<Record<string, unknown>>> {
+  const held = await selectedSubnetStateStore(env)?.allHyperparams();
+  if (held) return held;
+  return db
+    ? db.query("SELECT netuid, min_childkey_take_ratio FROM subnet_hyperparams")
+    : [];
+}
+
 // GET /api/v1/subnets/{netuid}/validator-economics (#9323, #9327): what a validator
 // permit costs on this subnet, whether holding one earns, and what the field charges.
 //
@@ -4562,12 +4729,17 @@ export async function buildSubnetValidatorEconomicsPayload(
       ? await readNeuronEconomicsRows(db, env, netuid)
       : [];
 
-  const hyperRow = db
-    ? await db.first(
-        "SELECT max_validators, min_childkey_take_ratio FROM subnet_hyperparams WHERE netuid = ? LIMIT 1",
-        [netuid],
-      )
-    : null;
+  // The state schema's hyperparameters once the producer has observed them
+  // (ADR 0029 phase 2); the app table's until then.
+  const stateHyper = await selectedSubnetStateStore(env)?.hyperparams(netuid);
+  const hyperRow = stateHyper
+    ? stateHyper.row
+    : db
+      ? await db.first(
+          "SELECT max_validators, min_childkey_take_ratio FROM subnet_hyperparams WHERE netuid = ? LIMIT 1",
+          [netuid],
+        )
+      : null;
 
   const { row: economics, generatedAt } = await readEconomicsRow(env, netuid);
   const params = await readParams(env);
@@ -4826,13 +4998,28 @@ export async function buildSubnetValidatorEconomicsHistoryPayload(
   // live value: applying today's cap to an old snapshot manufactures a transition that
   // never happened. Rows before the window still matter — the cap in force on day one is
   // whatever the last change before it set — so this is not bounded by the cutoff.
-  const capHistory = db
-    ? await db.query<HistoryCapRow>(
-        "SELECT observed_at, max_validators FROM subnet_hyperparams_history " +
-          "WHERE netuid = ? AND max_validators IS NOT NULL ORDER BY observed_at ASC",
-        [netuid],
-      )
-    : [];
+  // From the state schema once the producer has observed the hyperparameters
+  // (ADR 0029 phase 2): the cap from each block it changed at, timed by that
+  // block. A change whose block the chain core does not hold has no time to
+  // place it at, so it is left out rather than read as the epoch.
+  const stateCaps = await selectedSubnetStateStore(env)?.hyperparamChanges(
+    netuid,
+    "max_validators",
+  );
+  const capHistory: HistoryCapRow[] = stateCaps
+    ? stateCaps
+        .filter((row) => row.observed_at !== null)
+        .map((row) => ({
+          observed_at: row.observed_at,
+          max_validators: row.value,
+        }))
+    : db
+      ? await db.query<HistoryCapRow>(
+          "SELECT observed_at, max_validators FROM subnet_hyperparams_history " +
+            "WHERE netuid = ? AND max_validators IS NOT NULL ORDER BY observed_at ASC",
+          [netuid],
+        )
+      : [];
 
   const { row: economics } = await readEconomicsRow(env, netuid);
 
@@ -4959,20 +5146,8 @@ export async function buildValidatorEconomicsRankingPayload(
     params,
   ] = await Promise.all([
     neuronRead,
-    neuronRead.then((rows) =>
-      db
-        ? readLatestSubnetBurns(
-            db,
-            env,
-            rows.map((row) => Number(row.netuid)),
-          )
-        : [],
-    ),
-    db
-      ? db.query(
-          "SELECT netuid, min_childkey_take_ratio FROM subnet_hyperparams",
-        )
-      : [],
+    readLatestSubnetBurns(db, env),
+    readMinChildkeyTakes(env, db),
     readEconomics(env),
     readParams(env),
   ]);
@@ -6348,10 +6523,6 @@ export async function handleAccountIdentity(
       request,
       "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
     )) as ReturnType<typeof buildAccountIdentity> | null) ??
-    // Lakehouse cold tier (src/account-identity-cold-tier.ts): the frozen
-    // verified snapshot through the SAME formatter, so the payload is
-    // identical whichever tier answered.
-    (await loadAccountIdentityColdTier(env, ss58)) ??
     buildAccountIdentity(null, ss58);
   return envelopeResponse(
     request,
@@ -6865,6 +7036,7 @@ export async function handleSubnetBurnHistory(
     readStore(env, SUBNET_BURN_HISTORY_TABLES),
     netuid,
     { windowDays },
+    env,
   );
   // A cold or unwritten table yields an EMPTY series, not a 404: "we have not been
   // recording this subnet" is a real state, and the same convention every sibling
@@ -6910,6 +7082,7 @@ export async function handleSubnetHolders(
     readStore(env, ALPHA_PRICING_TABLES),
     netuid,
     { limit: limit },
+    env,
   );
   const data = buildSubnetHolders(read, netuid, { limit: limit });
   return envelopeResponse(
@@ -7028,6 +7201,7 @@ export async function handleEmissionChanges(
   const rows = await loadEmissionChanges(
     readStore(env, EMISSION_CHANGES_TABLES),
     { limit: limit, kind: kindParam ?? undefined },
+    env,
   );
   // These tables gain a row only when a value MOVED, so an empty feed is the
   // steady state -- never a 404.
@@ -7174,7 +7348,7 @@ export async function handleIndexerLag(request: Request, env: Env, url: URL) {
   const validationError = validateResponseFormat(url);
   if (validationError) return analyticsQueryError(validationError);
 
-  const row = await loadIndexerLag(readStore(env, INDEXER_LAG_TABLES));
+  const row = await loadIndexerLag(chainViewsStore(env));
   // The handler owns the clock, so the module whose subject is two clocks does
   // not quietly introduce a third of its own.
   const data = buildIndexerLag(row, Date.now());
@@ -7288,6 +7462,7 @@ export async function handleSubnetDeregistrationHistory(
   const rows = await loadDeregistrationHistory(
     readStore(env, SUBNET_DEREGISTRATION_DAILY_TABLES),
     { window },
+    env,
   );
   // An empty series is a MEASUREMENT -- a subnet registered after the lane
   // began returns one legitimately -- so only a failed read declines.
@@ -8748,4 +8923,118 @@ async function subnetSurfacesFor(
  */
 async function usdPerTaoOrNull(env: Env): Promise<number | null> {
   return sharedUsdPerTaoOrNull(readStore(env, TAO_USD_TABLES));
+}
+
+// The runtime's own answers at the finalized head (src/runtime-api-reads.ts):
+// GET /api/v1/subnets/{netuid}/swap-quote, /api/v1/chain/stake-fee,
+// /api/v1/accounts/{ss58}/baskets and /api/v1/validators/{hotkey}/basket/live.
+// Live chain reads with the same per-client limit and short KV cache as the
+// balance and root-claim reads; a failed read is the schema-stable decline
+// (block_number null), marked as a tier fallback.
+async function runtimeApiRateLimited(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  if (!env.RPC_RATE_LIMITER?.limit) return null;
+  const { success } = await env.RPC_RATE_LIMITER.limit({
+    key: `runtime-api:${resolveClientIp(request)}`,
+  });
+  if (success) return null;
+  return errorResponse(
+    "runtime_api_rate_limited",
+    "Too many live runtime-API requests from this client; slow down.",
+    429,
+    {},
+    {
+      "retry-after": String(BALANCE_RATE_LIMIT.windowSeconds),
+      "x-ratelimit-limit": String(BALANCE_RATE_LIMIT.limit),
+      "x-ratelimit-policy": `${BALANCE_RATE_LIMIT.limit};w=${BALANCE_RATE_LIMIT.windowSeconds}`,
+      "x-ratelimit-remaining": "0",
+    },
+  );
+}
+
+async function runtimeApiResponse(
+  request: Request,
+  env: Env,
+  load: () => Promise<{ block_number: number | null }>,
+) {
+  let data: { block_number: number | null };
+  try {
+    data = await load();
+  } catch (error) {
+    if (error instanceof RuntimeApiArgumentError)
+      return errorResponse("invalid_runtime_api_argument", error.message, 400);
+    throw error;
+  }
+  const response = await envelopeResponse(
+    request,
+    { data, meta: { contract_version: contractVersion(env) } },
+    "short",
+  );
+  return data.block_number === null
+    ? markDataApiTierFallbackResponse(response)
+    : response;
+}
+
+export async function handleSwapQuote(
+  request: Request,
+  env: Env,
+  netuid: number,
+  url: URL,
+) {
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () => {
+    if (netuid > 65_535)
+      throw new RuntimeApiArgumentError("netuid must be 0-65535.");
+    const { direction, amount } = swapQuoteRequest(routeQuery(url));
+    return loadSwapQuote(env, netuid, direction, amount);
+  });
+}
+
+export async function handleStakeFee(request: Request, env: Env, url: URL) {
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadStakeFee(env, stakeFeeRequest(routeQuery(url))),
+  );
+}
+
+export async function handleAccountBaskets(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadAccountBaskets(env, ss58),
+  );
+}
+
+export async function handleValidatorBasketLive(
+  request: Request,
+  env: Env,
+  hotkey: string,
+) {
+  if (!isFinneySs58Address(hotkey)) {
+    return errorResponse(
+      "invalid_ss58",
+      "hotkey must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const limited = await runtimeApiRateLimited(request, env);
+  if (limited) return limited;
+  return runtimeApiResponse(request, env, async () =>
+    loadValidatorBasketLive(env, hotkey),
+  );
 }

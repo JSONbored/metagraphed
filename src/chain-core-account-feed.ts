@@ -57,6 +57,10 @@ import type { AccountFeedGroup } from "./history-account-feed-groups.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
 import { numberOrNull } from "./read-store.ts";
+import {
+  readAccountRowsThroughSpans,
+  spanSelectors,
+} from "./chain-core-account-spans.ts";
 
 /** The most rows an aggregate reads whole from the core. One more is the
  * sentinel that says the fold would not have been whole. */
@@ -71,14 +75,48 @@ async function accountWindow(env: unknown, network: ChainNetworkId) {
   const store = chainViewsStore(env);
   if (!store) return null;
   const core = chainCoreNetwork(network);
-  const [coverage] = await store.query<{ floor?: unknown; head?: unknown }>(
-    CHAIN_CORE_DETAIL.accountEventsCoverage,
-    [core],
-  );
+  const [coverage] = await store.query<{
+    floor?: unknown;
+    head?: unknown;
+    keyed?: unknown;
+  }>(CHAIN_CORE_DETAIL.accountEventsCoverage, [core]);
   const floor = safeBlockNumber(coverage?.floor);
   const head = safeBlockNumber(coverage?.head);
   if (floor === null || head === null || floor > head) return null;
-  return { store, core, floor, head };
+  return { store, core, floor, head, keyed: coverage?.keyed === true };
+}
+
+/**
+ * The selectors' rows in blocks `from` to `through`, newest first, at most
+ * `limit`. One named account's side each reads through its own spans
+ * (migration 0068) once the keys hold the whole window, so a sparse account
+ * costs its rows and never the window; anything else, or an aggregate over
+ * an account busy across the window, is one ordered walk of each selector.
+ */
+async function readAccountRows(
+  window: NonNullable<Awaited<ReturnType<typeof accountWindow>>>,
+  selectors: readonly AccountFeedSelector[],
+  from: number,
+  through: number,
+  limit: number,
+  aggregate: boolean,
+): Promise<ChainCoreAccountEventRecord[]> {
+  const { store, core, keyed } = window;
+  const spans = keyed ? spanSelectors(selectors) : null;
+  if (spans) {
+    const rows = await readAccountRowsThroughSpans(
+      store,
+      core,
+      spans,
+      from,
+      through,
+      limit,
+      aggregate,
+    );
+    if (rows !== undefined) return rows;
+  }
+  const read = accountRowsQuery(selectors, core, from, through, limit);
+  return store.query<ChainCoreAccountEventRecord>(read.text, read.values);
 }
 
 /** The block range the core's account index holds whole, or null: below its
@@ -258,16 +296,13 @@ export async function loadChainCoreAccountFeed<T>(
   const limit = aggregate
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
     : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
-  const read = accountRowsQuery(
+  const rows = await readAccountRows(
+    window,
     selectors,
-    core,
     floor,
     requestedEnd,
     aggregate ? limit + 1 : limit,
-  );
-  const rows = await store.query<ChainCoreAccountEventRecord>(
-    read.text,
-    read.values,
+    aggregate,
   );
   if (aggregate && rows.length > limit) return undefined;
   // A short page for a request reaching below the floor: the newest rows the
@@ -302,7 +337,7 @@ export async function loadChainCoreAccountTail(
 ): Promise<IndexedAccountFeedEntry[] | undefined> {
   const window = await accountWindow(env, network);
   if (!window || window.floor > above + 1) return undefined;
-  const { store, core, head } = window;
+  const { head } = window;
   const requestedEnd = Math.min(
     head,
     Math.max(...selectors.map((selector) => selector.blockEnd ?? head)),
@@ -311,16 +346,13 @@ export async function loadChainCoreAccountTail(
   const limit = aggregate
     ? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS
     : (pageSize ?? CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS);
-  const read = accountRowsQuery(
+  const rows = await readAccountRows(
+    window,
     selectors,
-    core,
     above + 1,
     requestedEnd,
     aggregate ? limit + 1 : limit,
-  );
-  const rows = await store.query<ChainCoreAccountEventRecord>(
-    read.text,
-    read.values,
+    aggregate,
   );
   if (aggregate && rows.length > limit) return undefined;
   return rows.map((record) => entry({ ...record }));

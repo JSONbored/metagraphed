@@ -17,20 +17,16 @@ import {
 import { readStore } from "./read-store.ts";
 import { AXON_LOSS_SQL, axonSequenceSql } from "./axon-transition.ts";
 import {
-  axonSequenceD1Sql,
-  axonProjectionReady,
-} from "./axon-transition-d1.ts";
-import { axonSequencePgSql } from "./axon-transition-pg.ts";
+  axonHotkeySlotsPgSql,
+  axonSequencePgSql,
+} from "./axon-transition-pg.ts";
+import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
+import { encodeAccountId32 } from "./ss58.ts";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
   selectedAxonTransitionStore,
   type AxonTransitionStore,
 } from "./axon-transition-store.ts";
-import { selectedD1Store } from "./d1-store.ts";
-import {
-  readAxonRemovalProjection,
-  writeAxonRemovalProjection,
-  AXON_PROJECTION_LOOKBACK_DAYS,
-} from "./axon-removals-projection.ts";
 export { isoDaysAgo } from "./axon-removal-derivation.ts";
 
 /** Baseline history to retain as transition context for shorter windows. */
@@ -116,14 +112,6 @@ export async function loadAxonRemovals(
     deps.windowDays === undefined
       ? undefined
       : isoDaysAgo(nowMs, deps.windowDays);
-  const projected =
-    !deps.query &&
-    deps.windowDays !== undefined &&
-    deps.netuid === undefined &&
-    deps.hotkey === undefined
-      ? await readAxonRemovalProjection(env, deps.windowDays, nowMs)
-      : null;
-  if (projected) return rollupAxonRemovals(projected);
   const rows = await loadAxonRemovalRows(env, deps, cutoff);
   if (rows === null) return null;
   return rollupAxonRemovals(
@@ -144,15 +132,12 @@ export async function loadAxonRemovalRows(
   if (deps.query) {
     rows = await deps.query(CANDIDATE_SLOTS_SQL, [cutoff]);
   } else {
-    // Composed tree first, then D1, then the portable reader.
+    // Composed tree first, then the portable reader.
     const composed = selectedAxonTransitionStore(env);
     if (composed) return loadComposedAxonRemovalRows(composed, deps, cutoff);
-    const native = selectedD1Store(env, ["neuron_daily"]);
-    const db = native ?? readStore(env, ["neuron_daily"]);
+    const db = readStore(env, ["neuron_daily"]);
     if (!db) return null;
-    rows = native
-      ? await loadNativeAxonRemovalRows(native, deps, cutoff)
-      : await db.query(CANDIDATE_SLOTS_SQL, [cutoff]);
+    rows = await db.query(CANDIDATE_SLOTS_SQL, [cutoff]);
   }
 
   return rows as NeuronAxonDayRow[] | null;
@@ -177,8 +162,10 @@ async function loadComposedAxonRemovalRows(
   deps: AxonRemovalsLoadDeps,
   cutoff: string,
 ): Promise<NeuronAxonDayRow[]> {
-  const indexed = await store.projectionReady();
+  const indexed = await store.readings();
   await store.assertReadable(indexed);
+  // The state readings carry each hotkey as its key's hex.
+  const state = indexed === "state";
   const scope: string[] = [];
   const values: unknown[] = [cutoff];
   if (deps.netuid !== undefined) {
@@ -189,65 +176,27 @@ async function loadComposedAxonRemovalRows(
     // The whole slot history, including a replacement operator's readings:
     // narrowing to the hotkey's own rows could manufacture a removal by
     // hiding the reading that confirms the slot kept serving.
-    scope.push(
-      "(netuid, uid) IN (SELECT netuid, uid FROM app.neuron_daily_members" +
-        " WHERE mechid = 0 AND hotkey = ? AND snapshot_date >= ?)",
-    );
-    values.push(deps.hotkey, cutoff);
+    scope.push(axonHotkeySlotsPgSql(indexed));
+    values.push(state ? hotkeyHex(deps.hotkey) : deps.hotkey, cutoff);
   }
-  return store.query<NeuronAxonDayRow>(
+  const rows = await store.query<NeuronAxonDayRow>(
     candidateSlotsSql(axonSequencePgSql(scope.join(" AND "), indexed)),
     values,
   );
+  return state
+    ? rows.map((row) => ({
+        ...row,
+        hotkey: encodeAccountId32(hexToBytes(row.hotkey as string)) as string,
+      }))
+    : rows;
 }
 
-/** A configured native source always returns a complete array or throws. */
-async function loadNativeAxonRemovalRows(
-  native: NonNullable<ReturnType<typeof selectedD1Store>>,
-  deps: AxonRemovalsLoadDeps,
-  cutoff: string,
-): Promise<NeuronAxonDayRow[]> {
-  const indexed = await axonProjectionReady(native.query);
-  const subnets =
-    deps.netuid !== undefined
-      ? [{ netuid: deps.netuid }]
-      : deps.hotkey !== undefined
-        ? await native.query<{ netuid: number }>(
-            "SELECT DISTINCT netuid FROM neuron_daily_members WHERE hotkey=? AND snapshot_date>=? ORDER BY netuid",
-            [deps.hotkey, cutoff],
-          )
-        : await native.query<{ netuid: number }>(
-            "SELECT DISTINCT netuid FROM neuron_daily_documents WHERE day>=? ORDER BY netuid",
-            [cutoff],
-          );
-  const collected: NeuronAxonDayRow[] = [];
-  // Windows partition by (netuid, uid), so grouping whole subnets keeps
-  // exactly the same sequences. Four at a time cuts network-wide request
-  // round trips by 75% while yielding D1 between bounded sorts. Account
-  // reads remain one subnet at a time to preserve their UID narrowing.
-  const groupSize = deps.hotkey === undefined ? 4 : 1;
-  for (let start = 0; start < subnets.length; start += groupSize) {
-    const group = subnets
-      .slice(start, start + groupSize)
-      .map(({ netuid }) => netuid);
-    const statement = candidateSlotsSql(
-      axonSequenceD1Sql(
-        `AND d.netuid IN (${group.map(() => "?").join(",")})` +
-          (deps.hotkey === undefined
-            ? ""
-            : " AND m.uid IN (SELECT uid FROM neuron_daily_members WHERE hotkey=? AND netuid=? AND snapshot_date>=?)"),
-        indexed,
-      ),
-    );
-    collected.push(
-      ...(await native.query<NeuronAxonDayRow>(statement, [
-        cutoff,
-        ...group,
-        ...(deps.hotkey === undefined ? [] : [deps.hotkey, group[0], cutoff]),
-      ])),
-    );
-  }
-  return collected;
+/** A finney SS58 as its key's hex; an address that is none matches no
+ * slot. */
+function hotkeyHex(ss58: string): string | null {
+  return isFinneySs58Address(ss58)
+    ? bytesToHex(accountIdFromSs58(ss58)!)
+    : null;
 }
 
 /** Roll up already classified transitions without scanning neuron history. */
@@ -360,28 +309,4 @@ export function accountAxonRemovalRows(
     first_observed: bucket.first,
     last_observed: bucket.last,
   }));
-}
-
-/** Reuse the existing projection tick; public reads never write or refresh. */
-export async function refreshAxonRemovalProjection(
-  env: unknown,
-  nowMs = Date.now(),
-): Promise<void> {
-  const cutoff = isoDaysAgo(nowMs, AXON_PROJECTION_LOOKBACK_DAYS);
-  // Same precedence as the read path. Without the composed arm this tick
-  // would quietly stop refreshing after the cutover, leaving the public
-  // projection frozen at its last D1-era contents -- served as current.
-  const composed = selectedAxonTransitionStore(env);
-  if (composed) {
-    await writeAxonRemovalProjection(
-      env,
-      await loadComposedAxonRemovalRows(composed, {}, cutoff),
-      nowMs,
-    );
-    return;
-  }
-  const native = selectedD1Store(env, ["neuron_daily"]);
-  if (!native) return;
-  const rows = await loadNativeAxonRemovalRows(native, {}, cutoff);
-  await writeAxonRemovalProjection(env, rows, nowMs);
 }

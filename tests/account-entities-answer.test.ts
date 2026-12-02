@@ -28,8 +28,12 @@ vi.mock("../workers/storage.ts", () => ({
   },
 }));
 
-import { answerAccountEntities } from "../src/account-entities-answer.ts";
+import {
+  answerAccountEntities,
+  readStoredSubnetOwners,
+} from "../src/account-entities-answer.ts";
 import type { SubnetOwnerSnapshot } from "../src/entity-labels.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 
 // Chutes' REAL owner coldkey, and it resolves: the address #9313 quoted
 // (5FRYKhbmT3ij…, same eight-char prefix) fails SS58 checksum validation,
@@ -218,5 +222,126 @@ describe("a tier answering something malformed (#11339)", () => {
     );
     const labels = data.labels as Record<string, unknown>[];
     assert.equal(labels[0]?.label, "exchange", "the sparse tier was served");
+  });
+});
+
+describe("current ownership is read from storage where the store holds it", () => {
+  const store = (rows: Record<string, unknown>[] | Error) => ({
+    NATIVE_READ_STORE: {
+      tables: ["subnet_ownership"],
+      store: {
+        async query() {
+          if (rows instanceof Error) throw rows;
+          return rows;
+        },
+        async first() {
+          return null;
+        },
+      },
+    },
+  });
+
+  test("the poller's owner rows answer, stamped with the oldest capture", async () => {
+    const snapshot = await readStoredSubnetOwners(
+      store([
+        { netuid: "64", owner_coldkey: OWNER, captured_at: "1796126000000" },
+        {
+          netuid: 7,
+          owner_coldkey: "someone-else",
+          captured_at: 1796125700000,
+        },
+      ]),
+    );
+    assert.deepEqual(snapshot, {
+      rows: [
+        { netuid: 64, owner_coldkey: OWNER },
+        { netuid: 7, owner_coldkey: "someone-else" },
+      ],
+      // No owns tie is fresher than this: the older of the two rows.
+      captured_at: new Date(1_796_125_700_000).toISOString(),
+    });
+  });
+
+  test("the composer uses the stored owners over the economics artifact", async () => {
+    storage.behaviour = { kind: "throws", data: undefined };
+    const data = await answerAccountEntities(
+      store([
+        { netuid: 64, owner_coldkey: OWNER, captured_at: 1796126000000 },
+      ]) as never,
+      OWNER,
+      null,
+      { coldTier: declines },
+    );
+    assert.deepEqual(
+      data.ownership_ties?.map((tie) => [tie.netuid, tie.role]),
+      [[64, "owns"]],
+    );
+    assert.equal(
+      data.owners_observed_at,
+      new Date(1_796_126_000_000).toISOString(),
+    );
+    storage.behaviour = { kind: "ok", data: undefined };
+  });
+
+  test("no store, or an empty one, leaves the economics artifact to answer", async () => {
+    assert.equal(await readStoredSubnetOwners({}), undefined);
+    assert.equal(await readStoredSubnetOwners(store([])), undefined);
+  });
+
+  test("the state schema's owners answer first once observed (ADR 0029 phase 2)", async () => {
+    const snapshot = {
+      rows: [{ netuid: 64, owner_coldkey: OWNER }],
+      captured_at: new Date(1_796_126_000_000).toISOString(),
+    };
+    const app = store(new Error("the app table is not read"));
+    assert.deepEqual(
+      await readStoredSubnetOwners({
+        ...app,
+        SUBNET_STATE_STORE: subnetStateStub({ owners: async () => snapshot }),
+      }),
+      snapshot,
+    );
+    // Before its first pass the app table answers; a failing one declines.
+    assert.deepEqual(
+      await readStoredSubnetOwners({
+        ...store([
+          { netuid: 7, owner_coldkey: OWNER, captured_at: 1796125700000 },
+        ]),
+        SUBNET_STATE_STORE: subnetStateStub(),
+      }),
+      {
+        rows: [{ netuid: 7, owner_coldkey: OWNER }],
+        captured_at: new Date(1_796_125_700_000).toISOString(),
+      },
+    );
+    assert.equal(
+      await readStoredSubnetOwners({
+        SUBNET_STATE_STORE: subnetStateStub({
+          owners: async () => {
+            throw new Error("state unavailable");
+          },
+        }),
+      }),
+      null,
+    );
+  });
+
+  test("a bound store that cannot answer, or answers an unstamped row, declines", async () => {
+    assert.equal(await readStoredSubnetOwners(store(new Error("down"))), null);
+    assert.equal(
+      await readStoredSubnetOwners(
+        store([{ netuid: 1, owner_coldkey: OWNER, captured_at: null }]),
+      ),
+      null,
+    );
+    assert.equal(
+      await readStoredSubnetOwners({
+        NATIVE_READ_STORE: {
+          tables: ["subnets"],
+          store: { query: async () => [], first: async () => null },
+        },
+      }),
+      null,
+    );
   });
 });

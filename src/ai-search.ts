@@ -1,10 +1,13 @@
 // AI-native search layer: semantic search + grounded `/ask` (RAG) over the
-// registry, plus the embedding-sync cron that keeps the Vectorize index warm.
+// registry, plus the embedding-sync cron that keeps the semantic index filled.
 //
-// Bindings (Workers AI `AI`, `VECTORIZE` index) are absent in CI/local, so every
-// entry point degrades cleanly: the request handlers return `503 ai_unavailable`
-// and the cron no-ops. Functions are env-injected and pure of I/O beyond the
-// bindings, so they unit-test with stubs.
+// The deployment supplies an inference client (`AI_INFERENCE`, an
+// OpenAI-compatible model server) and a semantic index (`SEMANTIC_INDEX`, its
+// PostgreSQL table on pgvector). Where either is absent, or the inference
+// client names no model, every entry point degrades cleanly: the request
+// handlers return `503 ai_unavailable` and the cron no-ops. Functions are
+// env-injected and pure of I/O beyond those capabilities, so they unit-test
+// with stubs.
 //
 // Cost/abuse controls: a kill-switch (`METAGRAPH_ENABLE_AI`), an optional native
 // rate-limit binding (`AI_RATE_LIMITER`), and hard caps on result/context size
@@ -28,8 +31,8 @@ import {
 import { EmbedManifestSchema } from "../schemas-src/internal-wire.ts";
 import { recordOrNull, recordsOrEmpty } from "./read-store.ts";
 import type { overlayCatalogIndex } from "./health-serving.ts";
-import { selectedSemanticIndex } from "./semantic-index.ts";
-import { selectedAiInference } from "./ai-inference.ts";
+import { selectedSemanticIndex, type SemanticIndex } from "./semantic-index.ts";
+import { selectedAiInference, type AiInference } from "./ai-inference.ts";
 import { appKv } from "./app-kv.ts";
 import { sha256Hex } from "./sha256-hex.ts";
 import type {
@@ -37,120 +40,55 @@ import type {
   InferenceMessage,
 } from "../schemas-src/native-inference.ts";
 
-// Best free Workers AI models (verified available on the account):
-// - Embedding: Qwen3-Embedding-0.6B (1024-dim) — tops MTEB English; the
-//   Vectorize index `metagraphed-registry-v2` is created at 1024 dims to match.
-// - Answer: Llama 4 Scout (131k ctx, non-reasoning) — returns a clean string in
-//   completion.response, so the cite-only RAG path is unchanged.
-export const EMBED_MODEL = "@cf/qwen/qwen3-embedding-0.6b"; // 1024-dim
-export const EMBED_DIMENSIONS = 1024;
-export const ASK_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
-// PostHog's $ai_generation cost auto-computation only recognizes well-known
-// hosted-provider model names, not Workers AI catalog ids, so recordAiGeneration
-// below supplies cost itself. Confirmed unit pricing per
-// https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/
-// (checked 2026-07-24) -- update alongside ASK_MODEL if the model ever changes.
-const ASK_PROVIDER = "cloudflare_workers_ai";
-
-/**
- * How long a gatewayed embedding stays cached, in seconds.
- *
- * ONE HOUR, and it is a cache of the MODEL CALL, not of the search result. The
- * same query string always produces the same vector from a fixed model, so this
- * cannot go stale in the way a response cache can: what changes between two
- * searches for "speech to text" is the Vectorize index, and that is queried
- * fresh every time regardless. Ranking is untouched.
- */
-export const AI_GATEWAY_CACHE_TTL_SECONDS = 60 * 60;
-
-/**
- * The Workers AI gateway options, when one is configured.
- *
- * OFF UNLESS NAMED. A blank var means no gateway argument at all, so a
- * deployment that has not opted in behaves exactly as before -- and the
- * rollback is deleting one word, the same shape SYNC_QUEUE_LANES uses.
- *
- * The shipped value is `default`, which Cloudflare CREATES on the first
- * authenticated request naming it. That is why this could be turned on in the
- * same change that added it, rather than waiting on a gateway somebody has to
- * provision by hand first.
- *
- * WHAT IT BUYS, precisely: `/api/v1/search/semantic` embeds EVERY request, so
- * two users searching the same phrase pay for two model calls and a hot query
- * pays on every hit (metagraphed-infra#362). A gateway caches the embedding and
- * adds per-model analytics and cost visibility, without touching ranking.
- *
- * NOT the same thing as the response's `cache-control: no-store`. That header
- * is about the SEARCH RESULT, which depends on the live index; this caches the
- * vector the query is turned into. They are independent, and only the second is
- * safe to cache.
- */
-export function aiGatewayOptions(
-  env: { METAGRAPH_AI_GATEWAY?: string },
-  cacheTtlSeconds: number = AI_GATEWAY_CACHE_TTL_SECONDS,
-): { gateway: { id: string; cacheTtl: number } } | null {
-  const id = env.METAGRAPH_AI_GATEWAY?.trim();
-  if (!id) return null;
-  return { gateway: { id, cacheTtl: cacheTtlSeconds } };
-}
-
 const ASK_TRACE_NAME = "ask";
 // #8965: distinct trace names so the three AI entry points are separable in
 // PostHog. semantic_search embeds but never completes; embedding_sync is the
 // daily cron.
 const SEMANTIC_TRACE_NAME = "semantic_search";
 const EMBED_SYNC_TRACE_NAME = "embedding_sync";
-const ASK_MODEL_INPUT_USD_PER_MILLION = 0.27;
-const ASK_MODEL_OUTPUT_USD_PER_MILLION = 0.85;
-export const VECTORIZE_INDEX_NAME = "metagraphed-registry-v2";
-export const EMBED_MANIFEST_KEY = [
-  "ai:embed-manifest",
-  VECTORIZE_INDEX_NAME,
-  EMBED_MODEL,
-  EMBED_DIMENSIONS,
-].join(":");
 
-const DEFAULT_INFERENCE_IDENTITY: InferenceIdentity = {
-  embedding: {
-    provider: ASK_PROVIDER,
-    model: EMBED_MODEL,
-    dimensions: EMBED_DIMENSIONS,
-  },
-  completion: {
-    provider: ASK_PROVIDER,
-    model: ASK_MODEL,
-    inputUsdPerMillion: ASK_MODEL_INPUT_USD_PER_MILLION,
-    outputUsdPerMillion: ASK_MODEL_OUTPUT_USD_PER_MILLION,
-  },
-};
+interface AiCapability {
+  inference: AiInference;
+  index: SemanticIndex & {
+    identity: NonNullable<SemanticIndex["identity"]>;
+  };
+  identity: InferenceIdentity;
+}
 
-function inferenceIdentity(env: Env): InferenceIdentity {
-  const native = selectedAiInference(env);
-  const identity = native?.identity ?? DEFAULT_INFERENCE_IDENTITY;
+/**
+ * The deployment's inference client and semantic index, which must describe
+ * the same embedding model: a query embedded by one model and ranked against
+ * vectors of another returns confident nonsense. Throws when either is absent
+ * or they disagree; callers reach here only after `aiConfigured`.
+ */
+function aiCapability(env: Env): AiCapability {
+  const inference = selectedAiInference(env);
   const index = selectedSemanticIndex(env);
-  const expected =
-    index?.identity ??
-    (native && index ? undefined : DEFAULT_INFERENCE_IDENTITY.embedding);
+  if (!inference || !index)
+    throw new Error("AI inference and a semantic index are required");
+  const identity = inference.identity;
   if (
-    !expected ||
-    (index?.identity &&
-      (typeof index.identity.name !== "string" || !index.identity.name)) ||
-    expected.model !== identity.embedding.model ||
-    expected.dimensions !== identity.embedding.dimensions
+    !index.identity ||
+    typeof index.identity.name !== "string" ||
+    !index.identity.name ||
+    index.identity.model !== identity.embedding.model ||
+    index.identity.dimensions !== identity.embedding.dimensions
   )
     throw new Error(
       "Inference embedding identity differs from its semantic index",
     );
-  return identity;
+  return {
+    inference,
+    index: index as AiCapability["index"],
+    identity,
+  };
 }
 
-async function embeddingManifestKey(env: Env): Promise<string> {
-  const native = selectedAiInference(env);
-  const index = selectedSemanticIndex(env);
-  if (!native && !index?.identity) return EMBED_MANIFEST_KEY;
-  const { provider, model, dimensions } = inferenceIdentity(env).embedding;
-  const scope = index?.identity?.name ?? VECTORIZE_INDEX_NAME;
-  return `ai:embed-manifest:native:${await sha256Hex(JSON.stringify([scope, provider, model, dimensions]))}`;
+// The manifest is scoped by the index and the model that filled it, so a
+// renamed index or another model starts from an empty manifest.
+async function embeddingManifestKey(capability: AiCapability): Promise<string> {
+  const { provider, model, dimensions } = capability.identity.embedding;
+  return `ai:embed-manifest:native:${await sha256Hex(JSON.stringify([capability.index.identity.name, provider, model, dimensions]))}`;
 }
 
 // The ceilings live in route-limits.ts so the published parameter and the
@@ -163,11 +101,8 @@ export const SEMANTIC_MAX_LIMIT = SEMANTIC_LIMIT_MAX;
 // subset. Single source of truth for the tool schemas and the validator.
 // The scope vocabulary now lives in the zero-import leaf src/route-limits.ts,
 // so schemas-src/route-queries.ts can publish it without importing this module
-// (and its AI/Vectorize graph) into the contract layer. Re-exported unchanged.
+// (and its AI graph) into the contract layer. Re-exported unchanged.
 export { SEMANTIC_TYPES };
-// `returnMetadata: "all"` caps Vectorize at topK 20. A scoped query over-fetches
-// to this cap, then post-filters and slices, so `limit` holds after filtering.
-const FILTERED_RETRIEVE_TOPK = SEMANTIC_MAX_LIMIT;
 export const ASK_CONTEXT_COUNT = 6;
 export const ASK_MAX_QUESTION_LENGTH = 1000;
 export const SEMANTIC_MAX_QUERY_LENGTH = SEMANTIC_QUERY_MAX_LENGTH;
@@ -196,25 +131,24 @@ export function aiInputError(message: string): AiInputError {
   return error;
 }
 
-// The AI bindings exist (independent of the kill-switch). Used by the cron,
-// which should run whenever the bindings are present.
+// The AI capabilities exist (independent of the kill-switch). Used by the
+// cron, which should run whenever they are present.
 export function aiConfigured(env: Env): boolean {
   const native = selectedAiInference(env);
-  // A native deployment with no model to call states provider "unconfigured"
-  // (the native application binds an inference client whatever it is given).
+  // A deployment with no model to call states provider "unconfigured" (the
+  // native application binds an inference client whatever it is given).
   // Treated as present, every search and ask tried the placeholder endpoint
   // and answered 502; treated as absent, they answer 503 ai_unavailable, the
-  // honest "not on this deployment" a Worker without its AI binding answers.
+  // honest "not on this deployment".
   if (
-    native &&
-    (native.identity.embedding.provider === "unconfigured" ||
-      native.identity.completion.provider === "unconfigured")
+    !native ||
+    native.identity.embedding.provider === "unconfigured" ||
+    native.identity.completion.provider === "unconfigured" ||
+    !selectedSemanticIndex(env)
   )
     return false;
-  const available = Boolean(native) || typeof env?.AI?.run === "function";
-  if (available && (selectedSemanticIndex(env) || env?.VECTORIZE))
-    inferenceIdentity(env);
-  return available && Boolean(selectedSemanticIndex(env) ?? env?.VECTORIZE);
+  aiCapability(env);
+  return true;
 }
 
 // AI request handling is permitted: bindings present AND the kill-switch is on.
@@ -370,7 +304,37 @@ export function embeddingText(doc: EmbeddableDoc): string {
   return truncateByCodePoints(joined, EMBED_TEXT_MAX_CODE_POINTS);
 }
 
-// Vectorize ids are capped at 64 bytes; long surface ids are folded to a stable
+/**
+ * What a model is trained to see before the text it embeds, by task.
+ *
+ * Some retrieval models are asymmetric: nomic-embed-text places a short
+ * question near the documents that answer it only when the question carries
+ * `search_query: ` and each document `search_document: `; without them the two
+ * kinds of text drift apart and ranking degrades. That is a property of the
+ * model, not of a deployment, so it is code keyed by the model's name (an
+ * Ollama tag after the colon names the same weights). A model with no entry
+ * embeds its text unchanged, as every model did before.
+ */
+const EMBEDDING_TASK_PREFIXES: ReadonlyMap<
+  string,
+  Readonly<Record<"query" | "document", string>>
+> = new Map([
+  [
+    "nomic-embed-text",
+    { query: "search_query: ", document: "search_document: " },
+  ],
+]);
+
+export function embeddingTaskText(
+  model: string,
+  task: "query" | "document",
+  text: string,
+): string {
+  const prefixes = EMBEDDING_TASK_PREFIXES.get(model.split(":")[0]!);
+  return prefixes ? prefixes[task] + text : text;
+}
+
+// Index ids are capped at 64 bytes; long surface ids are folded to a stable
 // hashed id. The real identity lives in metadata, so query results are unaffected.
 // Measure UTF-8 BYTES, not UTF-16 `.length`: a multi-byte id can be <=64 chars
 // yet >64 bytes, which would slip past the cap and be rejected on upsert.
@@ -425,13 +389,21 @@ async function readManifest(
   }
 }
 
-// A valid embedding is an array of exactly EMBED_DIMENSIONS finite numbers.
-// Workers AI batch embedding can return fewer rows than requested, an
-// error-shaped body (so `data` is `[]`), or a malformed row — none of which may
-// be upserted into Vectorize or recorded as "embedded" in the manifest.
+async function writeManifest(
+  env: Env,
+  key: string,
+  manifest: Record<string, string>,
+): Promise<void> {
+  const control = appKv(env);
+  if (control?.put) await control.put(key, JSON.stringify(manifest));
+}
+
+// A valid embedding is an array of exactly the index's dimensions of finite
+// numbers. A batch may come back with fewer rows than requested or a malformed
+// row; none of those may be upserted or recorded as "embedded" in the manifest.
 function isValidEmbeddingVector(
   values: unknown,
-  dimensions = EMBED_DIMENSIONS,
+  dimensions: number,
 ): values is number[] {
   return (
     Array.isArray(values) &&
@@ -453,10 +425,9 @@ interface EmbeddingSyncDeps {
   signal?: AbortSignal;
 }
 
-// Embedding-sync cron: diff the search index against a deployment-scoped
-// content-hash manifest in KV, (re)embed only the deltas, upsert to Vectorize,
-// drop removed ids. Runs in
-// the Worker runtime (CI has no AI bindings). `deps.readArtifact` is injected.
+// Embedding-sync cron: diff the search index against a content-hash manifest
+// scoped to the index and its model, (re)embed only the deltas, upsert them to
+// the semantic index, drop removed ids. `deps.readArtifact` is injected.
 export async function runEmbeddingSync(
   env: Env,
   deps: EmbeddingSyncDeps = {},
@@ -472,17 +443,21 @@ export async function runEmbeddingSync(
   const docs: EmbeddableDoc[] = Array.isArray(indexData?.documents)
     ? indexData.documents
     : [];
-  const native = selectedAiInference(env);
-  const identity = inferenceIdentity(env);
-  const manifestKey = await embeddingManifestKey(env);
+  const capability = aiCapability(env);
+  const { identity } = capability;
+  const manifestKey = await embeddingManifestKey(capability);
   const previous = await readManifest(env, manifestKey);
   const next: Record<string, string> = {};
   const pending: Array<{ id: string; doc: EmbeddableDoc; hash: string }> = [];
   const currentIds = new Set<string>();
+  // The exact text the model embeds, task prefix included, so the content
+  // hash moves whenever what the model sees does.
+  const documentText = (doc: EmbeddableDoc) =>
+    embeddingTaskText(identity.embedding.model, "document", embeddingText(doc));
   for (const doc of docs) {
     if (!doc?.id) continue;
     const id = vectorId(doc.id);
-    const hash = contentHash(embeddingText(doc));
+    const hash = contentHash(documentText(doc));
     currentIds.add(id);
     if (previous[id] === hash) {
       // Already embedded under this exact content — carry the hash forward so it
@@ -502,41 +477,30 @@ export async function runEmbeddingSync(
   const removed = Object.keys(previous).filter((id) => !currentIds.has(id));
 
   let embedded = 0;
-  // #8965: one trace per sync run, one $ai_embedding per batch. Workers AI
-  // bills per call, so `inputCount` (the batch size) is what makes the daily
-  // cron's cost comparable to a single query-time embedding.
+  // #8965: one trace per sync run, one $ai_embedding per batch, so
+  // `inputCount` (the batch size) makes the cron's model work comparable to a
+  // single query-time embedding.
   const syncTraceId = crypto.randomUUID();
-  const gateway = native ? null : aiGatewayOptions(env);
   for (const batch of chunk(pending, EMBED_BATCH_SIZE)) {
     const batchStartedAt = Date.now();
-    const response = await (
-      native
-        ? native.embed(
-            batch.map((entry) => embeddingText(entry.doc)),
-            deps.signal,
-          )
-        : env.AI.run(
-            EMBED_MODEL,
-            { text: batch.map((entry) => embeddingText(entry.doc)) },
-            // Gatewayed too, though this lane's hit rate is near zero -- a daily sync
-            // re-embeds only documents whose content hash CHANGED. It is here for the
-            // per-model cost analytics, which is the half of metagraphed-infra#362's
-            // ask that applies to a cron rather than to a repeated query.
-            ...(gateway ? [gateway] : []),
-          )
-    ).catch(async (error: unknown) => {
-      await recordAiEmbeddingEvent(env, {
-        provider: identity.embedding.provider,
-        model: identity.embedding.model,
-        traceId: syncTraceId,
-        traceName: EMBED_SYNC_TRACE_NAME,
-        latencyMs: Date.now() - batchStartedAt,
-        isError: true,
-        inputCount: batch.length,
-        error,
+    const response = await capability.inference
+      .embed(
+        batch.map((entry) => documentText(entry.doc)),
+        deps.signal,
+      )
+      .catch(async (error: unknown) => {
+        await recordAiEmbeddingEvent(env, {
+          provider: identity.embedding.provider,
+          model: identity.embedding.model,
+          traceId: syncTraceId,
+          traceName: EMBED_SYNC_TRACE_NAME,
+          latencyMs: Date.now() - batchStartedAt,
+          isError: true,
+          inputCount: batch.length,
+          error,
+        });
+        throw error;
       });
-      throw error;
-    });
     await recordAiEmbeddingEvent(env, {
       provider: identity.embedding.provider,
       model: identity.embedding.model,
@@ -548,7 +512,7 @@ export async function runEmbeddingSync(
     });
     const data = Array.isArray(response?.data) ? response.data : [];
     // Upsert (and record the new hash for) ONLY entries that produced a valid
-    // vector. If Workers AI returns fewer/empty/malformed rows, keep any
+    // vector. If the model returns fewer/empty/malformed rows, keep any
     // existing manifest hash so a later removal still deletes the stale vector,
     // while the changed content remains a delta and is retried next run. New
     // docs with no previous vector stay absent from the manifest until they
@@ -565,13 +529,13 @@ export async function runEmbeddingSync(
       }
     }
     if (valid.length === 0) continue;
-    await (selectedSemanticIndex(env) ?? env.VECTORIZE).upsert(
+    await capability.index.upsert(
       valid.map(({ entry, values }) => ({
         id: entry.id,
         values,
         // embeddingMetadata's fields fall back to `null` for absent doc values,
-        // which VectorizeVectorMetadata's type doesn't model (Vectorize accepts
-        // and stores null metadata values in practice).
+        // which VectorizeVectorMetadata's type doesn't model (the index stores
+        // the metadata as JSON, nulls included).
         metadata: embeddingMetadata(entry.doc) as Record<
           string,
           VectorizeVectorMetadata
@@ -580,28 +544,20 @@ export async function runEmbeddingSync(
     );
     for (const { entry } of valid) next[entry.id] = entry.hash;
     embedded += valid.length;
+    // A checkpoint after every stored batch. A first fill embeds the whole
+    // registry, and a run cut short (its deadline, a model outage) would
+    // otherwise record nothing and start over next time. Ids not reached yet
+    // keep their previous hashes, so they are still re-embedded, and ids
+    // removed from the registry stay listed until their delete below runs.
+    await writeManifest(env, manifestKey, { ...previous, ...next });
   }
-  const indexStore = selectedSemanticIndex(env) ?? env.VECTORIZE;
-  if (removed.length && typeof indexStore.deleteByIds === "function") {
-    // CHUNKED, like the upsert above. Vectorize caps deleteByIds at 100 ids and
-    // rejects the whole call past it -- observed in production as
-    // `VECTOR_DELETE_ERROR (code = 40007): too many ids in payload; max id
-    // count is 100, got 173`.
-    //
-    // The upsert was chunked from the start because embedding is batched
-    // anyway; the delete was not, because `removed` is usually small. It only
-    // fails on a large prune, which is exactly when it matters -- a rejected
-    // call leaves every stale vector in the index, so `semantic_search` keeps
-    // returning documents the registry no longer has, and the manifest is
-    // written as though the delete succeeded.
-    for (const ids of chunk(removed, EMBED_BATCH_SIZE)) {
-      await indexStore.deleteByIds(ids);
-    }
-  }
-  const control = appKv(env);
-  if (control?.put) {
-    await control.put(manifestKey, JSON.stringify(next));
-  }
+  // CHUNKED, like the upsert above: the index takes at most 100 ids a call and
+  // refuses the whole call past it. A refused delete would leave every stale
+  // vector in the index, so `semantic_search` would keep returning documents
+  // the registry no longer has while the manifest records them as gone.
+  for (const ids of chunk(removed, EMBED_BATCH_SIZE))
+    await capability.index.deleteByIds(ids);
+  await writeManifest(env, manifestKey, next);
   return {
     ok: true,
     total: docs.length,
@@ -616,11 +572,11 @@ export async function runEmbeddingSync(
 // shows embedding → completion as one pipeline instead of two unrelated events.
 async function embedQuery(
   env: Env,
+  capability: AiCapability,
   text: string,
   telemetry: AiRequestDeps & { traceId?: string; traceName?: string } = {},
 ): Promise<number[]> {
-  const native = selectedAiInference(env);
-  const identity = inferenceIdentity(env);
+  const { identity } = capability;
   const startedAt = Date.now();
   const record = (isError: boolean, error?: unknown) =>
     recordAiEmbeddingEvent(
@@ -638,22 +594,15 @@ async function embedQuery(
       { distinctId: telemetry.distinctId },
     );
 
-  // THE ONE THAT REPEATS. Two users searching the same phrase used to pay for
-  // two identical model calls, and a hot query paid on every hit.
-  const gateway = native ? null : aiGatewayOptions(env);
-  const response = await (
-    native
-      ? native.embed([text], telemetry.executionCtx?.signal)
-      : env.AI.run(EMBED_MODEL, { text: [text] }, ...(gateway ? [gateway] : []))
-  ).catch(async (error: unknown) => {
-    await finishAiCapture(record(true, error), telemetry.executionCtx);
-    throw error;
-  });
+  const input = embeddingTaskText(identity.embedding.model, "query", text);
+  const response = await capability.inference
+    .embed([input], telemetry.executionCtx?.signal)
+    .catch(async (error: unknown) => {
+      await finishAiCapture(record(true, error), telemetry.executionCtx);
+      throw error;
+    });
   const vector = response?.data?.[0];
-  if (
-    !Array.isArray(vector) ||
-    (native && !isValidEmbeddingVector(vector, identity.embedding.dimensions))
-  ) {
+  if (!isValidEmbeddingVector(vector, identity.embedding.dimensions)) {
     const error = new Error("embedding model returned no vector");
     // A malformed response is a failed embedding, not a successful one — the
     // caller throws either way, and the event must agree.
@@ -711,59 +660,24 @@ export function normalizeSemanticTypes(type: unknown): string[] | null {
   return allow.length ? allow : null;
 }
 
-// Vectorize metadata filter for a non-empty type allow-list: equality for one,
-// `$in` for many. Honored server-side only when a metadata index exists on `type`.
-function typeMetadataFilter(types: string[]): VectorizeVectorMetadataFilter {
-  return { type: types.length === 1 ? types[0] : { $in: types } };
-}
-
-async function queryVectorize(
-  env: Env,
-  vector: number[],
-  topK: number,
-  filter?: VectorizeVectorMetadataFilter,
-): Promise<VectorizeMatch[]> {
-  const result = await (selectedSemanticIndex(env) ?? env.VECTORIZE).query(
-    vector,
-    {
-      topK,
-      returnMetadata: "all",
-      returnValues: false,
-      ...(filter ? { filter } : {}),
-    },
-  );
-  return result?.matches || [];
-}
-
-// Shared retrieval for semanticSearch + askQuestion. Unscoped: a plain top-`limit`
-// query. Scoped: try the server-side filter, but since Vectorize rejects a filter
-// on a non-indexed field, fall back to an unfiltered fetch; the post-filter scopes
-// either way. Over-fetches to the cap so `limit` survives the filter.
+// Shared retrieval for semanticSearch + askQuestion. The index ranks exactly
+// and applies the type scope itself (equality for one type, `$in` for many),
+// so `limit` holds after scoping with no over-fetch.
 async function retrieveMatches(
-  env: Env,
+  capability: AiCapability,
   vector: number[],
   limit: number,
   types: string[] | null,
 ): Promise<VectorizeMatch[]> {
-  if (!types) return queryVectorize(env, vector, limit);
-  const filter = typeMetadataFilter(types);
-  let matches: VectorizeMatch[];
-  try {
-    matches = await queryVectorize(env, vector, FILTERED_RETRIEVE_TOPK, filter);
-  } catch {
-    // Filter rejected (no metadata index): refetch unscoped and lean on the
-    // post-filter. A genuine outage re-throws here and propagates.
-    matches = await queryVectorize(env, vector, FILTERED_RETRIEVE_TOPK);
-  }
-  const allow = new Set(types);
-  return matches
-    .filter((match) =>
-      allow.has(
-        (match?.metadata as Record<string, unknown> | undefined)
-          ?.type as string,
-      ),
-    )
-    .slice(0, limit);
+  const result = await capability.index.query(vector, {
+    topK: limit,
+    returnMetadata: "all",
+    returnValues: false,
+    ...(types
+      ? { filter: { type: types.length === 1 ? types[0]! : { $in: types } } }
+      : {}),
+  });
+  return result?.matches ?? [];
 }
 
 export interface SemanticSearchResult {
@@ -773,7 +687,7 @@ export interface SemanticSearchResult {
   model: string;
 }
 
-// Semantic search: embed the query, query Vectorize, project metadata. Optionally
+// Semantic search: embed the query, rank the index, project metadata. Optionally
 // scopes results to one or more record kinds (`options.type`). Throws aiInputError
 // for a blank query or an unknown type.
 export async function semanticSearch(
@@ -794,17 +708,18 @@ export async function semanticSearch(
     SEMANTIC_MAX_LIMIT,
   );
   const types = normalizeSemanticTypes(options.type);
-  const vector = await embedQuery(env, q, {
+  const capability = aiCapability(env);
+  const vector = await embedQuery(env, capability, q, {
     traceName: SEMANTIC_TRACE_NAME,
     ...deps,
   });
-  const matches = await retrieveMatches(env, vector, limit, types);
+  const matches = await retrieveMatches(capability, vector, limit, types);
   const results = matches.map(mapMatch);
   return {
     query: q,
     count: results.length,
     results,
-    model: inferenceIdentity(env).embedding.model,
+    model: capability.identity.embedding.model,
   };
 }
 
@@ -945,8 +860,6 @@ export async function askQuestion(
   options: { topK?: unknown; type?: unknown } = {},
   deps: AskDeps = {},
 ): Promise<AskQuestionResult> {
-  const native = selectedAiInference(env);
-  const identity = inferenceIdentity(env);
   const q = typeof question === "string" ? question.trim() : "";
   if (!q) throw aiInputError("Field `question` is required.");
   if (q.length > ASK_MAX_QUESTION_LENGTH) {
@@ -956,18 +869,20 @@ export async function askQuestion(
   }
   const topK = clampLimit(options.topK, ASK_CONTEXT_COUNT, ASK_CONTEXT_COUNT);
   const types = normalizeSemanticTypes(options.type);
+  const capability = aiCapability(env);
+  const { identity } = capability;
   // #8965: one trace id spans the whole ask pipeline -- query embedding,
-  // Vectorize retrieval, and the completion below -- so PostHog renders it as
-  // the pipeline it is. Previously each $ai_generation minted its own id and
-  // the embedding emitted nothing at all.
+  // retrieval, and the completion below -- so PostHog renders it as the
+  // pipeline it is. Previously each $ai_generation minted its own id and the
+  // embedding emitted nothing at all.
   const traceId = crypto.randomUUID();
-  const vector = await embedQuery(env, q, {
+  const vector = await embedQuery(env, capability, q, {
     traceId,
     traceName: ASK_TRACE_NAME,
     distinctId: deps.distinctId,
     executionCtx: deps.executionCtx,
   });
-  const matches = await retrieveMatches(env, vector, topK, types);
+  const matches = await retrieveMatches(capability, vector, topK, types);
   const citations: AskCitation[] = matches.map((match, i) => {
     const metadata = (match?.metadata || {}) as Record<string, unknown>;
     return {
@@ -995,34 +910,29 @@ export async function askQuestion(
   ];
   const modelParameters = { max_tokens: ASK_MAX_TOKENS };
   const generationStart = Date.now();
-  const completion = await (
-    native
-      ? native.complete(messages, ASK_MAX_TOKENS, deps.executionCtx?.signal)
-      : env.AI.run(ASK_MODEL, {
-          messages,
-          max_tokens: ASK_MAX_TOKENS,
-        })
-  ).catch(async (error) => {
-    await finishAiCapture(
-      recordAiGenerationEvent(
-        env,
-        {
-          provider: identity.completion.provider,
-          model: identity.completion.model,
-          traceId,
-          traceName: ASK_TRACE_NAME,
-          latencyMs: Date.now() - generationStart,
-          isError: true,
-          error,
-          modelParameters,
-          input: messages,
-        },
-        { distinctId: deps.distinctId },
-      ),
-      deps.executionCtx,
-    );
-    throw error;
-  });
+  const completion = await capability.inference
+    .complete(messages, ASK_MAX_TOKENS, deps.executionCtx?.signal)
+    .catch(async (error) => {
+      await finishAiCapture(
+        recordAiGenerationEvent(
+          env,
+          {
+            provider: identity.completion.provider,
+            model: identity.completion.model,
+            traceId,
+            traceName: ASK_TRACE_NAME,
+            latencyMs: Date.now() - generationStart,
+            isError: true,
+            error,
+            modelParameters,
+            input: messages,
+          },
+          { distinctId: deps.distinctId },
+        ),
+        deps.executionCtx,
+      );
+      throw error;
+    });
   const inputTokens = completion?.usage?.prompt_tokens;
   const outputTokens = completion?.usage?.completion_tokens;
   const answer = (completion?.response || "").trim();

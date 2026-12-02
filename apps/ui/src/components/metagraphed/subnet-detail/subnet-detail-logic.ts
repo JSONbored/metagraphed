@@ -5,6 +5,7 @@
  * sections stay declarative and the arithmetic that decides what a reader
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
+import type { FactCells } from "@jsonbored/ui-kit";
 import type {
   CommitmentField,
   CommitmentReveal,
@@ -14,12 +15,25 @@ import type {
   SubnetEconomics,
   SubnetHistoryPoint,
   SubnetOhlcCandle,
+  SubnetAlphaAssetsState,
+  SubnetGammaState,
   SubnetMechanisms,
   SubnetServices,
+  SubnetSwapState,
+  SubnetPoolSample,
+  SubnetWeightDelegates,
+  SwapQuote,
   Surface,
   Uptime,
 } from "@/lib/metagraphed/types";
-import { formatDecimal, formatNumber } from "@/lib/metagraphed/format";
+import {
+  formatAmount,
+  formatDecimal,
+  formatNumber,
+  formatPct,
+  formatSignedAmount,
+} from "@/lib/metagraphed/format";
+import { parseUnsignedDecimal, u64f64ToNumber, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
 
 export type Window = "7d" | "30d" | "90d";
 
@@ -474,4 +488,164 @@ export function servicesNote(registry: SubnetServices | null | undefined): strin
   if (count === null) return "No capture observed yet · chain-direct";
   if (count === 0) return "No service bound at the last whole read · chain-direct";
   return `${formatNumber(count)} ${count === 1 ? "service" : "services"} bound · chain-direct`;
+}
+
+/**
+ * The gamma price series as a line, oldest first (the history serves newest
+ * first). A capture whose price or stamp does not read is left out rather
+ * than drawn at zero: a missing reading is not a price of nothing.
+ */
+export function gammaPricePoints(
+  points: readonly Pick<SubnetGammaState, "price" | "captured_at">[],
+): { t: number; v: number }[] {
+  const line: { t: number; v: number }[] = [];
+  for (const point of points) {
+    const t = point.captured_at ? Date.parse(point.captured_at) : Number.NaN;
+    const v = u64f64ToNumber(point.price);
+    if (Number.isFinite(t) && v !== null) line.push({ t, v });
+  }
+  return line.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * What a subnet's gamma state says beside its numbers, in a line. The price's
+ * raw U64F64 bits are stated, because they are the field's contract and the
+ * TAO-per-alpha reading is derived from them. A flag the capture did not carry
+ * is "not captured", never "off".
+ */
+export function gammaNote(
+  gamma: SubnetGammaState | null | undefined,
+  captures: number | null,
+  historyFailed = false,
+): string {
+  if (!gamma) return "No gamma capture observed yet · chain-direct";
+  const parts = [
+    gamma.enabled === null ? "Gamma switch not captured" : gamma.enabled ? "Gamma on" : "Gamma off",
+    gamma.whitelisted === null
+      ? "emission whitelist not captured"
+      : gamma.whitelisted
+        ? "whitelisted for gamma emission"
+        : "not whitelisted for gamma emission",
+    gamma.price === null ? "price not captured" : `raw price ${gamma.price} (U64F64 bits)`,
+  ];
+  if (historyFailed) parts.push("price history unavailable");
+  else if (captures !== null)
+    parts.push(`${formatNumber(captures)} ${captures === 1 ? "capture" : "captures"}`);
+  return `${parts.join(" · ")} · chain-direct`;
+}
+
+/** `Swap.FeeRate` is in parts of 65,535: 33 is about 0.05% of a swap. */
+export function swapFeeShare(feeRate: number | null): number | null {
+  return feeRate === null ? null : feeRate / 65_535;
+}
+
+/**
+ * What the pool evidence holds, in a line. Each capture declines on its own,
+ * so a subnet with alpha accounting and no balancer reading says exactly that
+ * rather than showing an empty pool.
+ */
+export function poolNote(
+  swap: SubnetSwapState | null | undefined,
+  assets: SubnetAlphaAssetsState | null | undefined,
+): string {
+  if (!swap && !assets) return "No pool or alpha accounting capture observed yet · chain-direct";
+  const pool = swap ? "Pool reservoirs at their last capture" : "Pool reservoirs not captured yet";
+  const accounting = assets
+    ? "alpha accounting at its last capture"
+    : "alpha accounting not captured yet";
+  return `${pool} · ${accounting} · chain-direct`;
+}
+
+/** An unsigned amount of up to 128 bits in atomic units (10^9 to one whole),
+ * as whole units. */
+function wholeUnits(text: string | null | undefined): number | null {
+  const parsed = parseUnsignedDecimal(text, 128);
+  if (parsed === null) return null;
+  return Number(parsed / UNITS_PER_WHOLE) + Number(parsed % UNITS_PER_WHOLE) / 1e9;
+}
+
+/** A signed integer or exact decimal in rao, as signed TAO. */
+function signedTao(text: string | null | undefined): string {
+  if (text == null || !/^-?[0-9]+(\.[0-9]+)?$/.test(text)) return "—";
+  return formatSignedAmount(Number(text) / 1e9, "τ");
+}
+
+/** What the subnet's pool emits and takes in per block, and where its flow
+ * stands, from its newest sample, as two strips of four. Empty before a sample
+ * is held. */
+export function poolFlowFacts(sample: SubnetPoolSample | null | undefined): FactCells[] {
+  if (!sample) return [];
+  const v = sample.values;
+  const amount = (field: string, unit: string) => formatAmount(wholeUnits(v[field]), unit);
+  return [
+    [
+      { label: "TAO in / block", value: amount("tao_in_emission", "τ") },
+      { label: "Alpha in / block", value: amount("alpha_in_emission", "α") },
+      { label: "Alpha out / block", value: amount("alpha_out_emission", "α") },
+      { label: "Volume", value: amount("volume", "τ") },
+    ],
+    [
+      { label: "Net TAO flow", value: signedTao(v.tao_flow) },
+      { label: "TAO flow EMA", value: signedTao(v.ema_tao_flow) },
+      { label: "Pending to validators", value: amount("pending_validator_emission", "α") },
+      { label: "Owner cut accrued", value: amount("owner_cut_accrued", "α") },
+    ],
+  ];
+}
+
+/** One TAO, and one alpha, in the runtime's raw units: the size every quote
+ * on the subnet page is asked for. */
+export const ONE_WHOLE_RAW = "1000000000";
+
+/** What staking one TAO into the pool and unstaking one alpha out of it would
+ * fetch at the finalized head, as the runtime simulates them: the amount out,
+ * the fee, and the slippage against spot as a share of the amount out. Empty
+ * until either quote answers. */
+export function swapQuoteFacts(
+  stake: SwapQuote | null | undefined,
+  unstake: SwapQuote | null | undefined,
+): FactCells | null {
+  const buy = stake?.quote ?? null;
+  const sell = unstake?.quote ?? null;
+  if (!buy && !sell) return null;
+  const share = (slip: string | undefined, out: string | undefined) => {
+    const s = wholeUnits(slip);
+    const o = wholeUnits(out);
+    return s === null || o === null || o + s === 0 ? null : s / (o + s);
+  };
+  return [
+    { label: "1τ stakes to", value: formatAmount(wholeUnits(buy?.alpha_amount), "α") },
+    {
+      label: "Stake slippage",
+      value: formatPct(share(buy?.alpha_slippage, buy?.alpha_amount), 2),
+    },
+    { label: "1α unstakes to", value: formatAmount(wholeUnits(sell?.tao_amount), "τ") },
+    {
+      label: "Swap fee on 1τ",
+      value: formatAmount(wholeUnits(buy?.tao_fee), "τ"),
+    },
+  ];
+}
+
+/** Where the quotes were read, in a line. */
+export function swapQuoteNote(quote: SwapQuote | null | undefined): string {
+  return quote?.block_number != null
+    ? `Quoted by the runtime at block ${formatNumber(quote.block_number)}`
+    : "No quote from the runtime";
+}
+
+/** What the flow sample says, in a line. */
+export function poolFlowNote(sample: SubnetPoolSample | null | undefined): string {
+  if (!sample) return "No pool sample held yet · chain-direct";
+  return `Sampled at block ${formatNumber(sample.block_number)} · chain-direct`;
+}
+
+/** What the weight-delegate capture says, in a line. */
+export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefined): string {
+  if (!data || data.observed_block === null)
+    return "No weight-delegate capture observed yet · chain-direct";
+  const count = data.delegate_count ?? data.delegates.length;
+  return `${formatNumber(count)} ${count === 1 ? "delegation" : "delegations"} · block ${formatNumber(
+    data.observed_block,
+  )} · chain-direct`;
 }

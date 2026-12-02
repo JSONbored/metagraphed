@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { validateApiKey } from "../src/api-key-validation.ts";
+import {
+  API_KEY_REFUSAL_MESSAGES,
+  apiKeyChallengeHeaders,
+  presentsApiKey,
+  validateApiKey,
+  validateRequestApiKey,
+} from "../src/api-key-validation.ts";
+import { createNativeAccountState } from "../src/native-account-state.ts";
+import type {
+  AccountApiKeyParts,
+  AccountApiKeyStore,
+  AccountApiKeyVerdict,
+} from "../src/account-api-keys.ts";
+import { resetModuleState } from "../src/module-state-registry.ts";
 import { mockEnv, type AnyFn } from "./row-type.ts";
 
 const RAW_KEY = "mg_aVeryOpaqueUnkeyGeneratedSuffixHere";
@@ -100,10 +113,10 @@ describe("validateApiKey", () => {
     assert.deepEqual(result, { ok: true, tier: "free", accountId: "1" });
   });
 
-  test("fails closed when DATA_API/token are unbound and KV is cold", async () => {
+  test("fails closed as unconfigured when DATA_API/token are unbound and KV is cold", async () => {
     const env = { METAGRAPH_CONTROL: createFakeKv() };
     const result = await validateApiKey(mockEnv(env), RAW_KEY);
-    assert.deepEqual(result, { ok: false, code: "invalid_key" });
+    assert.deepEqual(result, { ok: false, code: "key_verifier_unconfigured" });
   });
 
   test("returns invalid_key when Unkey reports NOT_FOUND", async () => {
@@ -121,17 +134,44 @@ describe("validateApiKey", () => {
     assert.deepEqual(result, { ok: false, code: "invalid_key" });
   });
 
-  test("returns invalid_key when the upstream responds non-ok", async () => {
+  test("refuses as unavailable, never as invalid, when the upstream responds non-ok, and caches nothing", async () => {
+    let calls = 0;
+    const kv = createFakeKv();
     const env = {
-      METAGRAPH_CONTROL: createFakeKv(),
+      METAGRAPH_CONTROL: kv,
       API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
-      DATA_API: fakeDataApi(async () => new Response("{}", { status: 503 })),
+      DATA_API: fakeDataApi(async () => {
+        calls += 1;
+        return new Response("{}", { status: 503 });
+      }),
     };
-    const result = await validateApiKey(mockEnv(env), RAW_KEY);
-    assert.deepEqual(result, { ok: false, code: "invalid_key" });
+    for (let attempt = 0; attempt < 2; attempt += 1)
+      assert.deepEqual(await validateApiKey(mockEnv(env), RAW_KEY), {
+        ok: false,
+        code: "key_verifier_unavailable",
+      });
+    // An outage is asked again on the next request, never remembered.
+    assert.equal(calls, 2);
+    assert.equal(kv._store.size, 0);
   });
 
-  test("is resilient to the upstream fetch throwing (treated as not found)", async () => {
+  test("refuses as unconfigured when the verify route says no verifier is configured", async () => {
+    const kv = createFakeKv();
+    const env = {
+      METAGRAPH_CONTROL: kv,
+      API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
+      DATA_API: fakeDataApi(async () =>
+        Response.json({ valid: false, code: "UNCONFIGURED" }),
+      ),
+    };
+    assert.deepEqual(await validateApiKey(mockEnv(env), RAW_KEY), {
+      ok: false,
+      code: "key_verifier_unconfigured",
+    });
+    assert.equal(kv._store.size, 0);
+  });
+
+  test("is resilient to the upstream fetch throwing (refused as unavailable)", async () => {
     const env = {
       METAGRAPH_CONTROL: createFakeKv(),
       API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
@@ -140,7 +180,7 @@ describe("validateApiKey", () => {
       }),
     };
     const result = await validateApiKey(mockEnv(env), RAW_KEY);
-    assert.deepEqual(result, { ok: false, code: "invalid_key" });
+    assert.deepEqual(result, { ok: false, code: "key_verifier_unavailable" });
   });
 
   test("returns key_revoked when Unkey reports DISABLED", async () => {
@@ -440,5 +480,185 @@ describe("validateApiKey", () => {
     };
     const result = await validateApiKey(mockEnv(env), RAW_KEY);
     assert.deepEqual(result, { ok: true, tier: "keyed", accountId: null });
+  });
+});
+
+// A key of the application's own store: mg_<16 hex>_<64 hex>.
+const STORE_KEY = `mg_${"a1".repeat(8)}_${"b2".repeat(32)}`;
+
+/** A complete native account store whose key verifier is `authenticate`. */
+function storeEnv(
+  authenticate: (key: AccountApiKeyParts) => Promise<AccountApiKeyVerdict>,
+  extra: Record<string, unknown> = {},
+) {
+  const calls: AccountApiKeyParts[] = [];
+  const base = createNativeAccountState({
+    async transaction() {
+      throw new Error("not used");
+    },
+  });
+  const keys: AccountApiKeyStore = {
+    ...base.keys,
+    async authenticate(key) {
+      calls.push(key);
+      return authenticate(key);
+    },
+  };
+  return {
+    calls,
+    env: mockEnv({ ACCOUNT_STATE_STORE: { ...base, keys }, ...extra }),
+  };
+}
+
+describe("validateApiKey on the application's own key store", () => {
+  test("a live key verifies against the store with its account and tier, and never reaches the legacy verifier", async () => {
+    let legacy = 0;
+    const { env, calls } = storeEnv(
+      async () => ({
+        status: "valid",
+        keyId: "a1".repeat(8),
+        accountId: 7,
+        tier: "pro",
+      }),
+      {
+        API_KEY_LOOKUP_INTERNAL_TOKEN: "test-token",
+        DATA_API: {
+          fetch: async () => {
+            legacy += 1;
+            return Response.json({ valid: false, code: "NOT_FOUND" });
+          },
+        },
+      },
+    );
+    assert.deepEqual(await validateApiKey(env, `Bearer ${STORE_KEY}`), {
+      ok: true,
+      tier: "pro",
+      accountId: "7",
+    });
+    assert.deepEqual(calls, [
+      { keyId: "a1".repeat(8), secret: "b2".repeat(32) },
+    ]);
+    assert.equal(legacy, 0);
+  });
+
+  test("a revoked key refuses as revoked and an unknown one as invalid, asked again every time", async () => {
+    const verdicts: AccountApiKeyVerdict[] = [
+      { status: "revoked" },
+      { status: "invalid" },
+      { status: "revoked" },
+    ];
+    const { env, calls } = storeEnv(async () => verdicts.shift()!);
+    assert.deepEqual(await validateApiKey(env, STORE_KEY), {
+      ok: false,
+      code: "key_revoked",
+    });
+    assert.deepEqual(await validateApiKey(env, STORE_KEY), {
+      ok: false,
+      code: "invalid_key",
+    });
+    assert.deepEqual(await validateApiKey(env, STORE_KEY), {
+      ok: false,
+      code: "key_revoked",
+    });
+    assert.equal(calls.length, 3);
+  });
+
+  test("a store that cannot answer refuses as unavailable, never as a key that verified", async () => {
+    const { env } = storeEnv(async () => {
+      throw new Error("PostgreSQL runtime is at capacity");
+    });
+    assert.deepEqual(await validateApiKey(env, STORE_KEY), {
+      ok: false,
+      code: "key_verifier_unavailable",
+    });
+  });
+
+  test("no store, or an incomplete one, refuses as unconfigured", async () => {
+    assert.deepEqual(await validateApiKey(mockEnv({}), STORE_KEY), {
+      ok: false,
+      code: "key_verifier_unconfigured",
+    });
+    assert.deepEqual(
+      await validateApiKey(
+        mockEnv({ ACCOUNT_STATE_STORE: { sql: null } }),
+        STORE_KEY,
+      ),
+      { ok: false, code: "key_verifier_unconfigured" },
+    );
+  });
+});
+
+describe("the refusal vocabulary", () => {
+  test("presentsApiKey names exactly the values that carry an mg_ key", () => {
+    for (const value of [`Bearer ${STORE_KEY}`, STORE_KEY, "Bearer mg_x"])
+      assert.equal(presentsApiKey(value), true, value);
+    for (const value of [
+      null,
+      undefined,
+      "",
+      "Bearer session-token",
+      "Basic mg_x",
+      "bearer mg_x",
+      42,
+    ])
+      assert.equal(presentsApiKey(value), false, String(value));
+  });
+
+  test("every refusal has one message and an RFC 6750 challenge carrying it", () => {
+    for (const code of [
+      "invalid_key",
+      "key_revoked",
+      "key_verifier_unavailable",
+      "key_verifier_unconfigured",
+    ] as const) {
+      const message = API_KEY_REFUSAL_MESSAGES[code];
+      assert.ok(message && !message.includes('"'), code);
+      assert.deepEqual(apiKeyChallengeHeaders(code), {
+        "www-authenticate": `Bearer error="invalid_token", error_description="${message}"`,
+        "x-api-key-refusal": code,
+      });
+    }
+  });
+});
+
+describe("validateRequestApiKey", () => {
+  test("verifies a request's key once, and again only when its header changes", async () => {
+    const { env, calls } = storeEnv(async () => ({ status: "revoked" }));
+    const request = new Request("https://api.metagraph.sh/api/v1/health", {
+      headers: { authorization: `Bearer ${STORE_KEY}` },
+    });
+    const first = await validateRequestApiKey(request, env);
+    assert.deepEqual(first, { ok: false, code: "key_revoked" });
+    assert.equal(await validateRequestApiKey(request, env), first);
+    assert.equal(calls.length, 1);
+    request.headers.set(
+      "authorization",
+      `Bearer ${STORE_KEY.replace("b2", "c3")}`,
+    );
+    await validateRequestApiKey(request, env);
+    assert.equal(calls.length, 2);
+    // Another request is its own verdict, and a reset forgets them all.
+    await validateRequestApiKey(
+      new Request("https://api.metagraph.sh/", {
+        headers: { authorization: STORE_KEY },
+      }),
+      env,
+    );
+    assert.equal(calls.length, 3);
+    resetModuleState();
+    await validateRequestApiKey(request, env);
+    assert.equal(calls.length, 4);
+  });
+
+  test("a request with no Authorization header is an invalid key, asked of no store", async () => {
+    const { env, calls } = storeEnv(async () => ({ status: "invalid" }));
+    assert.deepEqual(
+      await validateRequestApiKey(
+        new Request("https://api.metagraph.sh/"),
+        env,
+      ),
+      { ok: false, code: "invalid_key" },
+    );
+    assert.equal(calls.length, 0);
   });
 });

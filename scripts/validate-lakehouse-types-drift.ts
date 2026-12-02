@@ -3,8 +3,8 @@
 //
 // The same guarantee validate-db-types-drift.ts gives, and the same limit: it
 // CANNOT catch the lakehouse having moved. Nothing readable from a pull request
-// can. `scripts/refresh-lakehouse-schema.ts` is that check and it runs out of
-// band against the real catalog with R2_CATALOG_TOKEN.
+// can, and the catalog the snapshot was taken from (the decoder's D1 metadata
+// registry) is retired with D1, so the committed snapshot is the declaration.
 //
 // What this does catch is either artifact being hand-edited or left stale after
 // a re-snapshot -- which for these four tables means a producer building rows

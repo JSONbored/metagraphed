@@ -4,6 +4,7 @@ import { parseNativeCron } from "./native-cron.ts";
 import { createNativeWorkGroup } from "./native-work-group.ts";
 import type { PgTransaction } from "./pg-pool.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
+import { boundLockWaits } from "./pg-lock-bounds.ts";
 
 export type NativeCronOwner = "api" | "data" | "registry";
 export interface NativeCronDefinition {
@@ -115,7 +116,7 @@ export async function createPgCronScheduler(
       execution_ms: number;
       max_attempts: number;
       history_limit: number;
-    }>("SELECT * FROM jobs.cron_policy WHERE singleton FOR UPDATE");
+    }>("SELECT * FROM jobs.cron_policy WHERE singleton");
     if (
       !policy ||
       JSON.stringify([
@@ -128,9 +129,16 @@ export async function createPgCronScheduler(
     )
       throw new Error("Native cron policy differs");
   };
+  // The policy is read, never locked: it is written once and compared, and
+  // locking it FOR UPDATE made every cron transaction -- a claim, a plan, a
+  // run's completion -- wait behind whichever was slowest (2026-12-01). A
+  // claim, a plan and a registration take turns on the schedule rows they
+  // lock; a completion touches its own run only. Every lock wait is bounded
+  // (src/pg-lock-bounds.ts), so a waiter frees its pool slot in seconds.
   const transact = <T>(operation: (tx: PgTransaction) => Promise<T>) =>
     runtime.transaction(
       async (tx) => {
+        await boundLockWaits(tx);
         await checkPolicy(tx);
         return operation(tx);
       },
@@ -259,6 +267,20 @@ export async function createPgCronScheduler(
         );
       return work.track(() =>
         transact(async (tx) => {
+          // A schedule this inventory no longer names is retired here, at the
+          // one start-time write, with the run and skip history that
+          // references it. Every other read still refuses a stored inventory
+          // that differs, so a process built for the retired schedule stops
+          // planning instead of running it again.
+          for (const row of await tx.query<NativeCronDefinition>(
+            "SELECT owner,cron FROM jobs.cron_schedules ORDER BY owner,cron FOR UPDATE",
+          ))
+            if (!inventory.has(key(row)))
+              for (const table of ["cron_skips", "cron_runs", "cron_schedules"])
+                await tx.run(
+                  `DELETE FROM jobs.${table} WHERE owner=? AND cron=?`,
+                  [row.owner, row.cron],
+                );
           for (const definition of definitions)
             await tx.run(
               "INSERT INTO jobs.cron_schedules(owner,cron,start_at_ms,cursor_ms) VALUES(?,?,?,?) ON CONFLICT(owner,cron) DO NOTHING",

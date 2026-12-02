@@ -13,10 +13,8 @@ import * as syncBatchQueue from "../src/sync-batch-queue.ts";
 const { SYNC_BATCH_MAX_ROWS, syncBatchRowCount, validSyncBatchMessage } =
   syncBatchQueue;
 
-// One store since #10179. Both halves of this route -- the batch write through
-// mirrorChainDetailToNeon and the head read through readStore -- build their
-// own `new Client(...)`, so the `pg` module is the only seam a route test has.
-// See tests/helpers/pg-mock.ts for why it is a module mock built in vi.hoisted.
+// The pg double carries the lane verdict the write records; the batch itself
+// goes to the chain core, which these tests bind as a recording stand-in.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -24,59 +22,82 @@ vi.mock("pg", () => pg.module);
 
 import dataApi from "../workers/data-api.ts";
 import { handleRequest } from "../workers/api.ts";
+import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
 
 const SECRET = "test-chain-detail-sync-secret";
 const HEADER = "x-chain-detail-sync-token";
-/** A real ExecutionContext stand-in. Not optional any more: createPgSql parks
- * its connection teardown in `ctx.waitUntil`, so an empty object throws inside
- * the write's own `finally` and every table reports as failed. */
+/** A real ExecutionContext stand-in. */
 const CTX = { waitUntil: () => undefined } as never;
 const HASH = `0x${"ab".repeat(32)}`;
 const XT_HASH = `0x${"cd".repeat(32)}`;
 const BLOCK = 8_762_600;
 
-let statements: { sql: string; params: unknown[] }[] = [];
-let failure: Error | null = null;
+type CoreWrite = {
+  network: string;
+  blocks: number;
+  extrinsics: number;
+  chainEvents: number;
+  accountEvents: number;
+};
+let coreWrites: CoreWrite[] = [];
+let failure: unknown = null;
 let head: number | null = BLOCK;
 
 beforeEach(() => {
-  statements = [];
+  coreWrites = [];
   failure = null;
   head = BLOCK;
   pg.control.queries.length = 0;
   pg.control.answers = [];
   pg.control.rows = null;
   pg.control.failNext = null;
-  // A subscription rather than a read-back: `statements` is destructured-in-
-  // spirit here too -- every assertion below reads it after the handler has
-  // already returned. See tests/helpers/pg-mock.ts.
-  pg.control.onQuery = ({ text, values }) => {
-    const sql = text.replace(/\s+/g, " ").trim();
-    statements.push({ sql, params: values });
-    // Re-armed on every statement: a store that is refusing writes is refusing
-    // them for the whole batch, not only for its first table.
-    pg.control.failNext = failure;
-    pg.control.rows = sql.startsWith("SELECT MIN(block_number)")
-      ? [{ floor: head, head, observed: 1_785_800_000_000 }]
-      : [];
-  };
+  pg.control.onQuery = null;
 });
 
-/** Only the chain-detail INSERTs, in issue order. The mirror also records a
- * lane verdict, which is a different lane's write and not what these assert. */
-function insertedTables() {
-  return statements
-    .map((s) => /INSERT INTO (chain_detail_\w+)/.exec(s.sql)?.[1])
-    .filter((t): t is string => Boolean(t));
-}
+/** The chain core the lane writes, and its read views for the resume head. */
+const chainCore = {
+  CHAIN_CORE_STORE: {
+    async write(
+      network: string,
+      rows: {
+        blockRows: unknown[];
+        extrinsicRows: unknown[];
+        chainEventRows: unknown[];
+        accountEventRows: unknown[];
+      },
+    ) {
+      if (failure !== null) throw failure;
+      coreWrites.push({
+        network,
+        blocks: rows.blockRows.length,
+        extrinsics: rows.extrinsicRows.length,
+        chainEvents: rows.chainEventRows.length,
+        accountEvents: rows.accountEventRows.length,
+      });
+      return {
+        blocks: rows.blockRows.length,
+        extrinsics: rows.extrinsicRows.length,
+        events: rows.chainEventRows.length,
+        accountEvents: rows.accountEventRows.length,
+        accounts: 0,
+        coverage: null,
+      };
+    },
+  },
+  NATIVE_CHAIN_READ_STORE: {
+    store: {
+      async query(text: string) {
+        if (text === CHAIN_CORE_DETAIL.head) return [{ head }];
+        return [];
+      },
+    },
+  },
+};
 
-// pgMockEnv carries NEON_SOLE_STORE_TABLES, without which the ack cannot
-// claim the blocks are durable -- what wrangler.data.jsonc declares for this
-// lane today. (The dual-write flag rode beside it until #10051; the write is
-// unconditional now.)
 const env = {
   CHAIN_DETAIL_SYNC_SECRET: SECRET,
   ...pgMockEnv(),
+  ...chainCore,
 } as never;
 
 function body(over: Record<string, unknown> = {}) {
@@ -150,7 +171,7 @@ function getHead(opts: { secret?: string; env?: unknown } = {}) {
 }
 
 describe("POST /api/v1/internal/chain-detail-sync", () => {
-  test("an authorised batch lands in the store and acks per family", async () => {
+  test("an authorised batch lands in the chain core, as finney, and acks per family", async () => {
     const res = await post(body(), { secret: SECRET });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
@@ -160,19 +181,17 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
       chain_events_written: 1,
       account_events_written: 0,
       head: BLOCK,
-      // One store: the `["d1"]` / `["d1","neon"]` acks the producer used to see
-      // are unreachable now that a batch is refused outright unless Neon owns
-      // all four tables, and `d1_statements` went with them -- a count of
-      // statements against a store that no longer exists.
-      stores: ["neon"],
+      stores: ["chain"],
     });
-    assert.deepEqual(insertedTables(), [
-      "chain_detail_extrinsics",
-      "chain_detail_chain_events",
-      // account_events is empty in this batch, so no statement is issued for
-      // it. The coverage register goes LAST, and only after the detail tables
-      // it vouches for have landed.
-      "chain_detail_blocks",
+    // The four families in one write, so their coverage moves together.
+    assert.deepEqual(coreWrites, [
+      {
+        network: "finney",
+        blocks: 1,
+        extrinsics: 1,
+        chainEvents: 1,
+        accountEvents: 0,
+      },
     ]);
   });
 
@@ -205,6 +224,7 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
     return {
       CHAIN_DETAIL_SYNC_SECRET: SECRET,
       ...pgMockEnv(),
+      ...chainCore,
       SYNC_QUEUE_LANES: "chain-detail",
       SYNC_BATCHES: {
         send: async (message: unknown) => void sent.push(message),
@@ -249,15 +269,11 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
       stores: string[];
       head: number;
     };
-    assert.deepEqual(result.stores, ["neon"]);
+    assert.deepEqual(result.stores, ["chain"]);
     assert.equal(result.head, BLOCK);
     assert.equal(sent.length, 0);
-    assert.deepEqual([...new Set(insertedTables())].sort(), [
-      "chain_detail_account_events",
-      "chain_detail_blocks",
-      "chain_detail_chain_events",
-      "chain_detail_extrinsics",
-    ]);
+    assert.equal(coreWrites.length, 1);
+    assert.equal(coreWrites[0]!.accountEvents, 1);
   });
 
   test("qualified queue refusal cannot acknowledge a batch above its row ceiling", async () => {
@@ -269,7 +285,7 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), { error: "enqueue failed" });
     assert.equal(sent.length, 0, "consumer-rejected rows reached the queue");
-    assert.equal(insertedTables().length, 0, "refusal wrote a partial family");
+    assert.equal(coreWrites.length, 0, "refusal wrote a partial family");
   });
 
   test("the qualified row boundary reaches the queue consumer intact", async () => {
@@ -292,7 +308,7 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
     const decoded = await decompressSyncBatchMessage(sent[0]);
     assert.ok(validSyncBatchMessage(decoded));
     assert.equal(syncBatchRowCount(decoded), SYNC_BATCH_MAX_ROWS);
-    assert.equal(insertedTables().length, 0, "enqueue also wrote directly");
+    assert.equal(coreWrites.length, 0, "enqueue also wrote directly");
     let acknowledged = 0;
     let retried = 0;
     await dataApi.queue(
@@ -311,12 +327,41 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
     );
     assert.equal(acknowledged, 1);
     assert.equal(retried, 0);
-    assert.deepEqual([...new Set(insertedTables())].sort(), [
-      "chain_detail_account_events",
-      "chain_detail_blocks",
-      "chain_detail_chain_events",
-      "chain_detail_extrinsics",
-    ]);
+    assert.equal(coreWrites.length, 1);
+    assert.equal(coreWrites[0]!.accountEvents, 1);
+  });
+
+  test("a queued batch whose chain core write fails is retried, never acknowledged", async () => {
+    const sent: unknown[] = [];
+    assert.equal(
+      (await queuedPost(rowBoundaryBody(SYNC_BATCH_MAX_ROWS), sent)).status,
+      200,
+    );
+    failure = new Error("chain core unavailable");
+    let acknowledged = 0;
+    let retried = 0;
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await dataApi.queue(
+        {
+          queue: "metagraphed-sync-batches",
+          messages: [
+            {
+              body: sent[0],
+              ack: () => acknowledged++,
+              retry: () => retried++,
+            },
+          ],
+        } as never,
+        env,
+        CTX,
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    assert.equal(acknowledged, 0);
+    assert.equal(retried, 1);
+    assert.deepEqual(coreWrites, []);
   });
 
   test("direct writes keep their existing larger HTTP row admission", async () => {
@@ -328,14 +373,10 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
       stores: string[];
       head: number;
     };
-    assert.deepEqual(result.stores, ["neon"]);
+    assert.deepEqual(result.stores, ["chain"]);
     assert.equal(result.head, BLOCK);
-    assert.deepEqual([...new Set(insertedTables())].sort(), [
-      "chain_detail_account_events",
-      "chain_detail_blocks",
-      "chain_detail_chain_events",
-      "chain_detail_extrinsics",
-    ]);
+    assert.equal(coreWrites.length, 1);
+    assert.equal(coreWrites[0]!.accountEvents, 1);
   });
 
   test("an unprovisioned deployment is 503, a bad token is 401", async () => {
@@ -422,7 +463,7 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
     assert.equal(reads, 1, "admission read past the oversized prefix");
     assert.equal(cancelled, true);
     assert.equal(stream.locked, false);
-    assert.equal(insertedTables().length, 0);
+    assert.equal(coreWrites.length, 0);
   });
 
   test("keeps authorization before streaming body admission", async () => {
@@ -449,7 +490,7 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
     assert.equal(response.status, 401);
     assert.equal(reads, 0);
     assert.equal(stream.locked, false);
-    assert.equal(insertedTables().length, 0);
+    assert.equal(coreWrites.length, 0);
   });
 
   test("a valid batch with no store bound is 503, not a silent success", async () => {
@@ -473,53 +514,36 @@ describe("POST /api/v1/internal/chain-detail-sync", () => {
   // exist. "A reader names a table no migration creates" is owned by
   // tests/neon-sole-store-tables-exist.test.ts, derived from the code.
 
-  test("a store write failure is a 502 with a capture label, never a 200", async () => {
+  test("a chain core write failure is a 502 and a logged reason, never a 200", async () => {
     // The producer advances its resume head on `ok`, so a false 200 does not
     // just lose this batch -- it skips those blocks forever.
-    failure = new Error("neon exploded");
-    const res = await post(body(), { secret: SECRET });
-    assert.equal(res.status, 502);
-    assert.deepEqual(await res.json(), { error: "neon write failed" });
-  });
-
-  test("a write that throws PAST its own boundary is a 502 too, not a 500", async () => {
-    // The test above drives the write's REPORTED failure (every table comes
-    // back ok:false). This drives the other one: mirrorChainDetailToNeon has
-    // no top-level try, so anything raised before its per-table loop escapes
-    // it entirely -- and the route has to answer the producer either way,
-    // because a 500 and a 200 are equally wrong here. The producer advances
-    // its resume head on ok, so the only safe answer to "we do not know
-    // whether it landed" is the same 502 as "it did not".
-    //
-    // Raised from the binding rather than a module mock so the real
-    // neonWriteRunner -> createPgSql path is the thing that throws.
-    let reads = 0;
-    const exploding = {
-      CHAIN_DETAIL_SYNC_SECRET: SECRET,
-      ...pgMockEnv(),
-      HYPERDRIVE: {
-        // Read once by neonOwnsChainDetail's guard BEFORE the handler's try,
-        // and again by neonWriteRunner INSIDE it. Answering the guard and
-        // failing the write is what puts the throw where the catch can see it
-        // -- failing both would escape the handler entirely and prove nothing.
-        get connectionString(): string {
-          reads += 1;
-          if (reads === 1) return "postgres://stub/db";
-          throw new Error("hyperdrive binding exploded");
-        },
-      },
-    } as never;
-    const res = await dataApi.fetch(
-      new Request("https://d/api/v1/internal/chain-detail-sync", {
-        method: "POST",
-        headers: { "content-type": "application/json", [HEADER]: SECRET },
-        body: JSON.stringify(body()),
-      }),
-      exploding,
-      CTX,
-    );
-    assert.equal(res.status, 502);
-    assert.deepEqual(await res.json(), { error: "store write failed" });
+    for (const [thrown, reason] of [
+      [new Error("chain core unavailable"), "chain core unavailable"],
+      ["chain core offline", "chain core offline"],
+    ] as const) {
+      failure = thrown;
+      const logged: string[] = [];
+      const spy = vi
+        .spyOn(console, "error")
+        .mockImplementation((line: unknown) => void logged.push(String(line)));
+      try {
+        const res = await post(body(), { secret: SECRET });
+        assert.equal(res.status, 502);
+        assert.deepEqual(await res.json(), { error: "store write failed" });
+      } finally {
+        spy.mockRestore();
+      }
+      assert.ok(
+        logged.some(
+          (line) =>
+            line.includes('"event":"chain-core-write"') &&
+            line.includes('"ok":false') &&
+            line.includes(`"reason":"${reason}"`),
+        ),
+        logged.join("\n"),
+      );
+    }
+    assert.deepEqual(coreWrites, []);
   });
 });
 
@@ -527,7 +551,11 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
   test("reports the highest synced block, behind the same token", async () => {
     const res = await getHead({ secret: SECRET });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { head: BLOCK });
+    assert.deepEqual(await res.json(), {
+      head: BLOCK,
+      coverage: null,
+      block_parts: true,
+    });
 
     assert.equal((await getHead({})).status, 401);
     // No secret provisioned at all, and a provisioned secret with no store
@@ -554,43 +582,58 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
     // A backfill walks down from the floor (a batch ending at `from - 1`
     // extends it), so it needs the floor, and resumes from it after a restart.
     const queries: unknown[][] = [];
-    const core = (answer: () => unknown[]) => ({
+    const core = (answer: (text: string) => unknown[]) => ({
       CHAIN_DETAIL_SYNC_SECRET: SECRET,
       ...pgMockEnv(),
+      CHAIN_CORE_STORE: chainCore.CHAIN_CORE_STORE,
       NATIVE_CHAIN_READ_STORE: {
         tables: [],
         store: {
-          query: async (_text: string, values: unknown[] = []) => {
+          query: async (text: string, values: unknown[] = []) => {
             queries.push(values);
-            return answer();
+            return answer(text);
           },
         },
       },
     });
     const held = await getHead({
       secret: SECRET,
-      env: core(() => [{ floor: "9601447", head: String(BLOCK) }]),
+      env: core((text) =>
+        text === CHAIN_CORE_DETAIL.head
+          ? [{ head: String(BLOCK) }]
+          : [{ floor: "9601447", head: String(BLOCK) }],
+      ),
     });
     assert.deepEqual(await held.json(), {
       head: BLOCK,
       coverage: { from: 9_601_447, through: BLOCK },
+      block_parts: true,
     });
-    assert.deepEqual(queries[0], ["finney", "finney"]);
+    assert.deepEqual(queries, [["finney"], ["finney", "finney"]]);
     // No whole window yet: a real null, beside the head.
-    const empty = await getHead({ secret: SECRET, env: core(() => []) });
+    const empty = await getHead({
+      secret: SECRET,
+      env: core((text) =>
+        text === CHAIN_CORE_DETAIL.head ? [{ head: String(BLOCK) }] : [],
+      ),
+    });
     assert.equal(empty.status, 200);
     const none = (await empty.json()) as { coverage: unknown };
     assert.equal(none.coverage, null);
-    // A failed read leaves the head the follower resumes from untouched.
-    const failing = await getHead({
-      secret: SECRET,
-      env: core(() => {
+    // A head the core cannot read, or reads as nonsense, is a 503: the
+    // follower retries rather than restarting from the finalized head.
+    for (const answer of [
+      () => {
         throw new Error("down");
-      }),
-    });
-    assert.equal(failing.status, 200);
-    const answer = (await failing.json()) as Record<string, unknown>;
-    assert.ok("head" in answer && !("coverage" in answer));
+      },
+      () => [{ head: "not-a-block" }],
+    ]) {
+      const failing = await getHead({ secret: SECRET, env: core(answer) });
+      assert.equal(failing.status, 503);
+      assert.deepEqual(await failing.json(), {
+        error: "chain detail resume read failed",
+      });
+    }
   });
 
   test("an empty tier answers head:null -- a real answer, not an error", async () => {
@@ -599,7 +642,11 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
     head = null;
     const res = await getHead({ secret: SECRET });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { head: null });
+    assert.deepEqual(await res.json(), {
+      head: null,
+      coverage: null,
+      block_parts: true,
+    });
   });
 });
 
@@ -636,6 +683,57 @@ describe("the workers/api.ts proxy", () => {
     assert.equal(res.status, 200);
     assert.equal(seen.path, "/api/v1/internal/chain-detail-sync");
     assert.equal(seen.method, "POST");
+  });
+
+  test("the POST and the head GET share a speed-bump bucket of their own", async () => {
+    // Shared with every other lane of the poller, the internal-sync bucket
+    // answered the backfill 429 every two minutes (2026-12-01); its own bucket
+    // still bounds a leaked secret.
+    const keys: string[] = [];
+    let allow = true;
+    const seen: { path?: string; method?: string } = {};
+    const env = {
+      ...(proxyEnv(seen) as object),
+      INTERNAL_SYNC_RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          keys.push(key);
+          return { success: allow };
+        },
+      },
+    } as never;
+    const post = () =>
+      handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
+          {
+            method: "POST",
+            headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" },
+            body: JSON.stringify(body()),
+          },
+        ),
+        env,
+        {} as never,
+      );
+    assert.equal((await post()).status, 200);
+    const read = await handleRequest(
+      new Request(
+        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync/head",
+        { headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" } },
+      ),
+      env,
+      {} as never,
+    );
+    assert.equal(read.status, 200);
+    assert.deepEqual(keys, [
+      "chain-detail-sync:203.0.113.7",
+      "chain-detail-sync:203.0.113.7",
+    ]);
+    // Over its own budget, the route is still refused before the data role.
+    allow = false;
+    seen.path = undefined;
+    const refused = await post();
+    assert.equal(refused.status, 429);
+    assert.equal(seen.path, undefined);
   });
 
   test("forwards the head GET, and refuses the wrong method on each route", async () => {
@@ -695,77 +793,38 @@ describe("the workers/api.ts proxy", () => {
   });
 });
 
-describe("the chain core's shadow write (ADR 0029 phase 1a)", () => {
-  function postWith(store: unknown) {
-    return dataApi.fetch(
+describe("block parts (a block too large for one request)", () => {
+  const part = {
+    index: 0,
+    count: 2,
+    extrinsic_count: 1,
+    chain_event_count: 2,
+    account_event_count: 0,
+  };
+
+  test("a part is written to the chain core with its share of the block", async () => {
+    const res = await post(body({ part }), { secret: SECRET });
+    assert.equal(res.status, 200);
+    assert.equal(coreWrites.length, 1);
+    // Refused without a chain core, like any batch: nothing else holds it.
+    const unbound = await dataApi.fetch(
       new Request("https://d/api/v1/internal/chain-detail-sync", {
         method: "POST",
         headers: { "content-type": "application/json", [HEADER]: SECRET },
-        body: JSON.stringify(body()),
+        body: JSON.stringify(body({ part })),
       }),
-      { ...(env as object), CHAIN_CORE_STORE: store } as never,
+      { CHAIN_DETAIL_SYNC_SECRET: SECRET, ...pgMockEnv() } as never,
       CTX,
     );
-  }
-
-  test("a stored batch is also written to the chain core, as finney", async () => {
-    const writes: { network: string; blocks: number }[] = [];
-    const res = await postWith({
-      write: async (network: string, rows: { blockRows: unknown[] }) => {
-        writes.push({ network, blocks: rows.blockRows.length });
-        return { blocks: rows.blockRows.length };
-      },
-    });
-    assert.equal(res.status, 200);
-    assert.deepEqual(writes, [{ network: "finney", blocks: 1 }]);
+    assert.equal(unbound.status, 503);
+    assert.equal(coreWrites.length, 1);
   });
 
-  test("a failing chain core write is reported and never fails the lane", async () => {
-    const logged: string[] = [];
-    const spy = vi
-      .spyOn(console, "error")
-      .mockImplementation((line: unknown) => void logged.push(String(line)));
-    try {
-      const res = await postWith({
-        write: async () => {
-          throw new Error("chain core unavailable");
-        },
-      });
-      // The store that serves today still acks its producer.
-      assert.equal(res.status, 200);
-      assert.equal(((await res.json()) as { ok: boolean }).ok, true);
-    } finally {
-      spy.mockRestore();
-    }
-    assert.ok(
-      logged.some(
-        (line) =>
-          line.includes('"event":"chain-core-write"') &&
-          line.includes('"ok":false') &&
-          line.includes("chain core unavailable"),
-      ),
-      logged.join("\n"),
-    );
-  });
-
-  test("a chain core that throws a non-Error is reported by its value", async () => {
-    const logged: string[] = [];
-    const spy = vi
-      .spyOn(console, "error")
-      .mockImplementation((line: unknown) => void logged.push(String(line)));
-    try {
-      const res = await postWith({
-        write: async () => {
-          throw "chain core offline";
-        },
-      });
-      assert.equal(res.status, 200);
-    } finally {
-      spy.mockRestore();
-    }
-    assert.ok(
-      logged.some((line) => line.includes('"reason":"chain core offline"')),
-      logged.join("\n"),
+  test("the head read says the deployment takes block parts", async () => {
+    const res = await getHead({ secret: SECRET });
+    assert.equal(
+      ((await res.json()) as { block_parts?: boolean }).block_parts,
+      true,
     );
   });
 });

@@ -56,13 +56,11 @@
 
 import { readStore, type StoreEnv } from "./read-store.ts";
 import { ROUTABLE_AXON_SQL } from "./axon-routable.ts";
-import { selectedD1Store } from "./d1-store.ts";
 import {
-  axonSequenceD1Sql,
-  readAxonDayCountsD1,
-  axonProjectionReady,
-} from "./axon-transition-d1.ts";
-import { axonSequencePgSql, axonDayCountsPgSql } from "./axon-transition-pg.ts";
+  axonSequencePgSql,
+  axonDayCountsPgSql,
+  type AxonReadings,
+} from "./axon-transition-pg.ts";
 import { selectedAxonTransitionStore } from "./axon-transition-store.ts";
 import {
   AXON_LOSS_SQL,
@@ -535,14 +533,13 @@ export async function runAxonAnnouncementWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  // Composed tree first, then D1, then the portable reader -- the same
-  // precedence every converted consumer uses (src/neuron-snapshot-read.ts).
+  // Composed tree first, then the portable reader -- the same precedence
+  // every converted consumer uses (src/neuron-snapshot-read.ts).
   const composed = selectedAxonTransitionStore(env);
-  const native = composed ? null : selectedD1Store(env, ["neuron_daily"]);
-  const portable = composed || native ? null : readStore(env, ["neuron_daily"]);
+  const portable = composed ? null : readStore(env, ["neuron_daily"]);
   // The mechanism read takes whichever one was selected; its own SQL comes
   // from `sequence` below, so it needs only a runner.
-  const db = composed ?? native ?? portable;
+  const db = composed ?? portable;
   if (!db?.query) return { ok: false, reason: "no store bound" };
 
   // Readiness is resolved ONCE per tick and used by both reads below. Asking
@@ -550,31 +547,23 @@ export async function runAxonAnnouncementWatchdog(
   // INSIDE the try, because on the composed store it is itself a query and a
   // readiness read that fails is a store failure like any other -- it has to
   // reach the stale verdict below, not escape the tick.
-  let indexed = false;
+  let indexed: AxonReadings = false;
   const sequence = composed
     ? (ids: readonly number[]) =>
         axonSequencePgSql(
           `netuid IN (${ids.map(() => "?").join(",")})`,
           indexed,
         )
-    : native
-      ? (ids: readonly number[]) =>
-          axonSequenceD1Sql(
-            `AND d.netuid IN (${ids.map(() => "?").join(",")})`,
-            indexed,
-          )
-      : (ids: readonly number[]) =>
-          axonSequenceSql(`netuid IN (${ids.map(() => "?").join(",")})`);
+    : (ids: readonly number[]) =>
+        axonSequenceSql(`netuid IN (${ids.map(() => "?").join(",")})`);
 
   let bySubnet: Map<number, AxonDay[]>;
   try {
     if (composed) {
-      indexed = await composed.projectionReady();
+      indexed = await composed.readings();
       // Refuse rather than coerce: a reading the text unwrap cannot represent
       // would otherwise be silently rendered into a count.
       await composed.assertReadable(indexed);
-    } else if (native) {
-      indexed = await axonProjectionReady(native.query);
     }
     // Aggregated in the store: the raw window is ~129 subnets x 256 neurons x 8
     // days, and the answer is two integers per subnet-day.
@@ -583,9 +572,7 @@ export async function runAxonAnnouncementWatchdog(
       ? await composed.query<AxonDayCountRow>(axonDayCountsPgSql(indexed), [
           since,
         ])
-      : native
-        ? await readAxonDayCountsD1(native.query, since)
-        : await readPortableAxonDayCounts(portable, since);
+      : await readPortableAxonDayCounts(portable, since);
     bySubnet = groupAxonDays(rows);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);

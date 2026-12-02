@@ -1,0 +1,1404 @@
+// The state-sync writer (src/db/state-sync.ts) against a real PostgreSQL
+// engine (PGlite) holding migrations 0060, 0061, 0070, 0073 and 0089: passes, chunks,
+// validity ranges, per-epoch rows and balance days, plus the route
+// (src/state-sync-route.ts) and the contract (schemas-src/state-sync.ts).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+import { StateSyncSchema, type StateSync } from "../schemas-src/state-sync.ts";
+import { createPgStateSyncStore } from "../src/db/state-sync.ts";
+import {
+  selectedStateSyncStore,
+  type StateSyncQuery,
+  type StateSyncStore,
+} from "../src/state-sync-store.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import {
+  STATE_SYNC_MAX_BYTES,
+  handleStateSync,
+  stateSyncFamily,
+} from "../src/state-sync-route.ts";
+
+const k = (n: number | string) =>
+  `0x${(typeof n === "number" ? n.toString(16) : n).padStart(64, "0")}`;
+const HASH = `0x${"ab".repeat(32)}`;
+const OTHER_HASH = `0x${"cd".repeat(32)}`;
+const T0 = Date.UTC(2026, 11, 1, 23, 0, 0);
+const DAY = 86_400_000;
+
+const read = (block: number, time = T0) => ({
+  block_number: block,
+  block_hash: HASH,
+  block_time: time,
+  chunk: { index: 0, count: 1 },
+});
+const whole = { from: null, to: null };
+
+const parse = (body: unknown): StateSync => StateSyncSchema.parse(body);
+
+describe("the state-sync contract", () => {
+  test("every family's minimal body parses", () => {
+    for (const body of [
+      { family: "subnets", ...read(1), range: whole, rows: [] },
+      { family: "subnet-identities", ...read(1), range: whole, rows: [] },
+      { family: "subnet-hyperparams", ...read(1), range: whole, rows: [] },
+      { family: "chain-params", ...read(1), rows: [] },
+      { family: "metagraph", ...read(1), range: whole, subnets: [] },
+      { family: "stake-shares", ...read(1), range: whole, rows: [] },
+      { family: "hotkey-alpha", ...read(1), range: whole, subnets: [] },
+      { family: "balances", ...read(1), range: whole, rows: [] },
+      { family: "child-keys", ...read(1), children: [], pending: [] },
+      { family: "takes", ...read(1), delegates: [], childkeys: [] },
+    ])
+      assert.equal(StateSyncSchema.safeParse(body).success, true, body.family);
+  });
+
+  test("a body that contradicts itself is refused", () => {
+    const refused = (body: unknown) =>
+      assert.equal(StateSyncSchema.safeParse(body).success, false);
+    refused({
+      family: "subnets",
+      ...read(1),
+      chunk: { index: 1, count: 1 },
+      range: whole,
+      rows: [],
+    });
+    refused({
+      family: "subnets",
+      ...read(1),
+      range: { from: 5, to: 4 },
+      rows: [],
+    });
+    refused({
+      family: "stake-shares",
+      ...read(1),
+      range: { from: k(2), to: k(1) },
+      rows: [],
+    });
+    refused({
+      family: "subnet-identities",
+      ...read(1),
+      range: whole,
+      rows: [{ ...identity(1), subnet_name: "a\u0000b" }],
+    });
+    refused({
+      family: "subnet-hyperparams",
+      ...read(1),
+      range: whole,
+      rows: [{ netuid: 1, name: "tempo", kind: "u16", value: "65536" }],
+    });
+    refused({
+      family: "subnet-hyperparams",
+      ...read(1),
+      range: whole,
+      rows: [{ netuid: 1, name: "tempo", kind: "u16", value: "-1" }],
+    });
+    refused({
+      family: "metagraph",
+      ...read(10),
+      range: whole,
+      subnets: [{ ...subnet(1, 2), hotkeys: [k(1)] }],
+    });
+    refused({
+      family: "metagraph",
+      ...read(10),
+      range: whole,
+      subnets: [{ ...subnet(1, 1), axons: [axon(1)] }],
+    });
+    refused({
+      family: "hotkey-alpha",
+      ...read(1),
+      range: whole,
+      subnets: [
+        {
+          netuid: 1,
+          epoch_block: 1,
+          hotkeys: [k(1)],
+          total_alpha: [],
+          total_shares: ["1"],
+        },
+      ],
+    });
+    refused({
+      family: "stake-shares",
+      ...read(1),
+      range: whole,
+      rows: [{ coldkey: k(1), hotkey: k(2), netuid: 1, shares: "0.000" }],
+    });
+    refused({
+      family: "balances",
+      ...read(1),
+      range: whole,
+      rows: [
+        {
+          account: k(1),
+          free: "9223372036854775808",
+          reserved: "0",
+          frozen: "0",
+        },
+      ],
+    });
+  });
+});
+
+function identity(netuid: number, name: string | null = `sn${netuid}`) {
+  return {
+    netuid,
+    subnet_name: name,
+    github_repo: null,
+    subnet_contact: null,
+    subnet_url: null,
+    discord: null,
+    description: null,
+    logo_url: null,
+    additional: null,
+  };
+}
+
+function axon(uid: number, port = 8091) {
+  return {
+    uid,
+    ip: "10.0.0.1",
+    ip_type: 4 as const,
+    port,
+    protocol: 4,
+    version: 1,
+    block: 5,
+  };
+}
+
+/** A subnet of `uids` neurons, UID u held by hotkey 100*netuid + u. */
+function subnet(netuid: number, uids: number, epoch = 9) {
+  const each = <T>(value: (uid: number) => T) =>
+    Array.from({ length: uids }, (_, uid) => value(uid));
+  return {
+    netuid,
+    epoch_block: epoch,
+    burn: "500000000",
+    moving_price: "0.012345678901234567890123456789",
+    hotkeys: each((uid) => k(100 * netuid + uid)),
+    coldkeys: each((uid) => k(10_000 + uid)),
+    registered_at_block: each((uid) => uid + 1),
+    active: each((uid) => uid % 2 === 0),
+    validator_permit: each((uid) => uid === 0),
+    consensus: each((uid) => uid * 10),
+    incentive: each((uid) => 65_535 - uid),
+    dividends: each(() => 0),
+    validator_trust: each(() => 7),
+    emission: each((uid) => String(1_000_000_000 * (uid + 1))),
+    alpha_stake: each(() => "9007199254740993"),
+    tao_stake: each(() => "0"),
+    total_stake: each(() => "12"),
+    last_update: each(() => 8),
+    axons: [] as ReturnType<typeof axon>[],
+  };
+}
+
+describe("the writer lands passes in the state schema", () => {
+  let db: PGlite;
+  let chainRows: { block_hash: string }[];
+  const run =
+    (runner: PGlite | { query: PGlite["query"] }) =>
+    async <T>(text: string, values: unknown[] = []) =>
+      (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
+  const chain: StateSyncQuery = {
+    query: async <T>() => chainRows as T[],
+  };
+  let store: StateSyncStore;
+  const sql = <T = Record<string, unknown>>(text: string) => run(db)<T>(text);
+  const migration = (name: string) =>
+    readFileSync(
+      new URL(`../migrations/postgres/${name}`, import.meta.url),
+      "utf8",
+    );
+
+  beforeEach(async () => {
+    db = new PGlite();
+    await db.exec(migration("0060_subnet_emission_state.sql"));
+    await db.exec(migration("0061_subnet_commitments.sql"));
+    await db.exec(migration("0070_state_subnets_and_stake.sql"));
+    await db.exec(migration("0073_state_chain_census.sql"));
+    await db.exec(migration("0089_state_param_scopes.sql"));
+    await db.exec("SET search_path TO state");
+    chainRows = [];
+    store = createPgStateSyncStore(
+      {
+        read: { query: run(db) },
+        transaction: (callback) =>
+          db.transaction((tx) =>
+            callback({ query: run(tx as unknown as PGlite) }),
+          ),
+      },
+      chain,
+    );
+  });
+
+  const write = (body: unknown) => store.write(parse(body));
+
+  test("subnets open, hold, change and close as validity ranges", async () => {
+    const row = (netuid: number, owner = 1) => ({
+      netuid,
+      registered_at_block: 3,
+      owner_hotkey: k(owner),
+      owner_coldkey: k(owner + 1),
+      token_name: "alpha",
+      token_symbol: null,
+    });
+    assert.deepEqual(
+      await write({
+        family: "subnets",
+        ...read(100),
+        range: whole,
+        rows: [row(1), row(2)],
+      }),
+      {
+        family: "subnets",
+        block_number: 100,
+        chunk: 0,
+        applied: true,
+        complete: true,
+        opened: 2,
+        closed: 0,
+        written: 0,
+      },
+    );
+    const again = await write({
+      family: "subnets",
+      ...read(200),
+      range: whole,
+      rows: [row(1), row(2)],
+    });
+    assert.deepEqual([again.opened, again.closed], [0, 0]);
+    const moved = await write({
+      family: "subnets",
+      ...read(300),
+      range: whole,
+      rows: [row(1, 7)],
+    });
+    assert.deepEqual([moved.opened, moved.closed], [1, 2]);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, valid_from::text AS f, valid_to::text AS t, " +
+          "encode(owner_hotkey, 'hex') = lpad('7', 64, '0') AS moved " +
+          "FROM subnets ORDER BY netuid, valid_from",
+      ),
+      [
+        { netuid: 1, f: "100", t: "300", moved: false },
+        { netuid: 1, f: "300", t: null, moved: true },
+        { netuid: 2, f: "100", t: "300", moved: false },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT family, block_number::text AS block, observed_at = to_timestamp(" +
+          `${T0 / 1000}) AS at FROM observations`,
+      ),
+      [{ family: "subnets", block: "300", at: true }],
+    );
+  });
+
+  test("a chunk answers only for its range", async () => {
+    await write({
+      family: "subnet-identities",
+      ...read(100),
+      range: whole,
+      rows: [identity(1), identity(5), identity(9)],
+    });
+    // Two chunks at 200: [0, 4] drops netuid 1; [5, null] keeps 5 and 9.
+    const first = await write({
+      family: "subnet-identities",
+      ...read(200),
+      chunk: { index: 0, count: 2 },
+      range: { from: 0, to: 4 },
+      rows: [],
+    });
+    assert.deepEqual(
+      [first.closed, first.complete],
+      [1, false],
+      "a pass is not observed until every chunk lands",
+    );
+    assert.deepEqual(
+      await sql("SELECT block_number::text AS b FROM observations"),
+      [{ b: "100" }],
+    );
+    const replay = await write({
+      family: "subnet-identities",
+      ...read(200),
+      chunk: { index: 0, count: 2 },
+      range: { from: 0, to: 4 },
+      rows: [],
+    });
+    assert.deepEqual([replay.applied, replay.complete], [false, false]);
+    const second = await write({
+      family: "subnet-identities",
+      ...read(200),
+      chunk: { index: 1, count: 2 },
+      range: { from: 5, to: null },
+      rows: [identity(5), identity(9, null)],
+    });
+    // Netuid 9 now declares nothing, so its identity closes.
+    assert.deepEqual([second.closed, second.complete], [1, true]);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid FROM subnet_identities WHERE valid_to IS NULL ORDER BY netuid",
+      ),
+      [{ netuid: 5 }],
+    );
+    assert.deepEqual(
+      await sql("SELECT block_number::text AS b FROM observations"),
+      [{ b: "200" }],
+    );
+    const done = await write({
+      family: "subnet-identities",
+      ...read(200),
+      chunk: { index: 1, count: 2 },
+      range: { from: 5, to: null },
+      rows: [],
+    });
+    assert.deepEqual([done.applied, done.complete], [false, true]);
+  });
+
+  test("an older block, or a pass declared otherwise, is refused", async () => {
+    const body = (block: number, extra: object = {}) => ({
+      family: "takes",
+      ...read(block),
+      delegates: [{ hotkey: k(1), take: 11_796 }],
+      childkeys: [],
+      ...extra,
+    });
+    await write(body(100, { chunk: { index: 0, count: 2 } }));
+    await assert.rejects(write(body(99)), /^Error: STATE_SYNC_STALE: /);
+    await assert.rejects(
+      write(
+        body(100, { block_hash: OTHER_HASH, chunk: { index: 1, count: 2 } }),
+      ),
+      /^Error: STATE_SYNC_CONFLICT: takes pass at 100/,
+    );
+    await assert.rejects(
+      write(body(100, { chunk: { index: 1, count: 3 } })),
+      /^Error: STATE_SYNC_CONFLICT: /,
+    );
+    await write(body(100, { chunk: { index: 1, count: 2 } }));
+    // A completed pass's block is refused by its observation as well.
+    await db.exec("DELETE FROM walks");
+    await assert.rejects(
+      write(body(100)),
+      /STATE_SYNC_STALE: takes was observed at 100/,
+    );
+    chainRows = [{ block_hash: "cd".repeat(32) }];
+    await assert.rejects(
+      write(body(101)),
+      /STATE_SYNC_CONFLICT: block 101 is cdcd/,
+    );
+    chainRows = [{ block_hash: "ab".repeat(32) }];
+    assert.equal((await write(body(101))).applied, true);
+  });
+
+  test("rows outside their range or named twice are refused", async () => {
+    await assert.rejects(
+      write({
+        family: "subnets",
+        ...read(1),
+        range: { from: 2, to: 3 },
+        rows: [
+          {
+            netuid: 1,
+            registered_at_block: 1,
+            owner_hotkey: k(1),
+            owner_coldkey: k(1),
+            token_name: null,
+            token_symbol: null,
+          },
+        ],
+      }),
+      /STATE_SYNC_INVALID: subnets row 0 is outside its range/,
+    );
+    await assert.rejects(
+      write({
+        family: "balances",
+        ...read(1),
+        range: whole,
+        rows: [
+          { account: k(1), free: "1", reserved: "0", frozen: "0" },
+          { account: k(1), free: "2", reserved: "0", frozen: "0" },
+        ],
+      }),
+      /STATE_SYNC_INVALID: balances names 0x0+1 twice/,
+    );
+    await assert.rejects(
+      write({
+        family: "metagraph",
+        ...read(5),
+        range: whole,
+        subnets: [subnet(1, 1, 6)],
+      }),
+      /subnet 1 epoch is after its block/,
+    );
+    await assert.rejects(
+      write({
+        family: "metagraph",
+        ...read(10),
+        range: whole,
+        subnets: [{ ...subnet(1, 2), hotkeys: [k(3), k(3)] }],
+      }),
+      /subnet 1 holds 0x0+3 twice/,
+    );
+    await assert.rejects(
+      write({
+        family: "metagraph",
+        ...read(10),
+        range: whole,
+        subnets: [{ ...subnet(1, 1), axons: [axon(0), axon(0)] }],
+      }),
+      /subnet 1 serves UID 0 twice/,
+    );
+    await assert.rejects(
+      write({
+        family: "hotkey-alpha",
+        ...read(10),
+        range: whole,
+        subnets: [
+          {
+            netuid: 1,
+            epoch_block: 11,
+            hotkeys: [],
+            total_alpha: [],
+            total_shares: [],
+          },
+        ],
+      }),
+      /subnet 1 epoch is after its block/,
+    );
+    await assert.rejects(
+      write({
+        family: "hotkey-alpha",
+        ...read(10),
+        range: whole,
+        subnets: [
+          {
+            netuid: 1,
+            epoch_block: 9,
+            hotkeys: [k(2), k(2)],
+            total_alpha: ["1", "1"],
+            total_shares: ["1", "1"],
+          },
+        ],
+      }),
+      /subnet 1 holds 0x0+2 twice/,
+    );
+    await assert.rejects(
+      write({
+        family: "subnet-hyperparams",
+        ...read(1),
+        range: whole,
+        rows: [
+          { netuid: 1, name: "flag", kind: "bool", value: "1" },
+          { netuid: 2, name: "flag", kind: "u16", value: "1" },
+        ],
+      }),
+      /parameter flag carries two kinds/,
+    );
+    // Nothing a refused chunk touched stays.
+    assert.deepEqual(await sql("SELECT * FROM walks"), []);
+  });
+
+  test("hyperparameters keep a change log bounded by the previous observation", async () => {
+    const rows = (tempo: string, extra: object[] = []) => [
+      { netuid: 1, name: "tempo", kind: "u16", value: tempo },
+      { netuid: 1, name: "kappa", kind: "u16", value: "32767" },
+      ...extra,
+    ];
+    await write({
+      family: "subnet-hyperparams",
+      ...read(100),
+      range: whole,
+      rows: rows("360"),
+    });
+    const changed = await write({
+      family: "subnet-hyperparams",
+      ...read(200),
+      range: whole,
+      rows: rows("99", [
+        {
+          netuid: 1,
+          name: "alpha_sigmoid_steepness",
+          kind: "i32f32",
+          value: "-4294967296",
+        },
+      ]),
+    });
+    assert.deepEqual([changed.opened, changed.closed], [2, 1]);
+    assert.deepEqual(
+      await sql(
+        "SELECT h.name, h.kind, p.value::text AS value, p.valid_from::text AS f, " +
+          "p.valid_to::text AS t, p.changed_after::text AS after " +
+          "FROM subnet_hyperparams p JOIN hyperparams h ON h.id = p.param " +
+          "ORDER BY h.name, p.valid_from",
+      ),
+      [
+        {
+          name: "alpha_sigmoid_steepness",
+          kind: "i32f32",
+          value: "-4294967296",
+          f: "200",
+          t: null,
+          after: "100",
+        },
+        {
+          name: "kappa",
+          kind: "u16",
+          value: "32767",
+          f: "100",
+          t: null,
+          after: null,
+        },
+        {
+          name: "tempo",
+          kind: "u16",
+          value: "360",
+          f: "100",
+          t: "200",
+          after: null,
+        },
+        {
+          name: "tempo",
+          kind: "u16",
+          value: "99",
+          f: "200",
+          t: null,
+          after: "100",
+        },
+      ],
+    );
+    assert.deepEqual(
+      await sql("SELECT id, name FROM hyperparams ORDER BY id"),
+      [
+        { id: 1, name: "kappa" },
+        { id: 2, name: "tempo" },
+        { id: 3, name: "alpha_sigmoid_steepness" },
+      ],
+    );
+    await assert.rejects(
+      write({
+        family: "subnet-hyperparams",
+        ...read(300),
+        range: whole,
+        rows: [{ netuid: 1, name: "tempo", kind: "u32", value: "99" }],
+      }),
+      /STATE_SYNC_CONFLICT: parameter tempo changed kind/,
+    );
+  });
+
+  test("chain parameters keep their own log beside the subnets'", async () => {
+    const body = (block: number, bar: string) => ({
+      family: "chain-params",
+      ...read(block),
+      rows: [
+        { name: "emission_gate_bar", kind: "u64f64", value: bar },
+        { name: "block_emission_halvings", kind: "u16", value: "1" },
+      ],
+    });
+    await write(body(100, "18446744073709551616"));
+    const changed = await write(body(200, "9223372036854775808"));
+    assert.deepEqual([changed.opened, changed.closed], [1, 1]);
+    assert.deepEqual(
+      await sql(
+        "SELECT h.name, p.value::text AS value, p.changed_after::text AS after " +
+          "FROM chain_params p JOIN hyperparams h ON h.id = p.param " +
+          "WHERE p.valid_to IS NULL ORDER BY h.name",
+      ),
+      [
+        { name: "block_emission_halvings", value: "1", after: null },
+        {
+          name: "emission_gate_bar",
+          value: "9223372036854775808",
+          after: "100",
+        },
+      ],
+    );
+    await assert.rejects(
+      write({
+        family: "chain-params",
+        ...read(300),
+        rows: [
+          { name: "x", kind: "u16", value: "1" },
+          { name: "x", kind: "u16", value: "2" },
+        ],
+      }),
+      /chain-params names x twice/,
+    );
+  });
+
+  test("a hyperparameter and a storage item spelled alike are two parameters", async () => {
+    // get_subnet_hyperparams_v3 answers min_childkey_take as a subnet's
+    // effective U16 take and gamma_enabled as SubnetGammaEnabled; the storage
+    // items of those names are the chain-wide PerU16 and switch. Posted in
+    // the order the producer's pass posts them, each lands under its own id.
+    await write({
+      family: "subnet-hyperparams",
+      ...read(100),
+      range: whole,
+      rows: [
+        { netuid: 1, name: "min_childkey_take", kind: "u16", value: "0" },
+        { netuid: 1, name: "gamma_enabled", kind: "bool", value: "0" },
+      ],
+    });
+    await write({
+      family: "chain-params",
+      ...read(100),
+      rows: [
+        { name: "min_childkey_take", kind: "peru16", value: "0" },
+        { name: "gamma_enabled", kind: "bool", value: "1" },
+      ],
+    });
+    assert.deepEqual(
+      await sql(
+        "SELECT h.scope, h.name, h.kind, p.value::text AS value FROM subnet_hyperparams p " +
+          "JOIN hyperparams h ON h.id = p.param UNION ALL " +
+          "SELECT h.scope, h.name, h.kind, p.value::text FROM chain_params p " +
+          "JOIN hyperparams h ON h.id = p.param ORDER BY 1, 2",
+      ),
+      [
+        {
+          scope: "hyperparameter",
+          name: "gamma_enabled",
+          kind: "bool",
+          value: "0",
+        },
+        {
+          scope: "hyperparameter",
+          name: "min_childkey_take",
+          kind: "u16",
+          value: "0",
+        },
+        { scope: "storage", name: "gamma_enabled", kind: "bool", value: "1" },
+        {
+          scope: "storage",
+          name: "min_childkey_take",
+          kind: "peru16",
+          value: "0",
+        },
+      ],
+    );
+    assert.deepEqual(
+      await sql("SELECT count(DISTINCT id)::integer AS n FROM hyperparams"),
+      [{ n: 4 }],
+    );
+    // Within its scope a name still keeps its kind, whichever family posts it.
+    await assert.rejects(
+      write({
+        family: "chain-params",
+        ...read(200),
+        rows: [{ name: "min_childkey_take", kind: "u16", value: "0" }],
+      }),
+      /STATE_SYNC_CONFLICT: parameter min_childkey_take changed kind/,
+    );
+    await assert.rejects(
+      write({
+        family: "subnet-hyperparams",
+        ...read(200),
+        range: whole,
+        rows: [
+          { netuid: 1, name: "min_childkey_take", kind: "peru16", value: "0" },
+        ],
+      }),
+      /STATE_SYNC_CONFLICT: parameter min_childkey_take changed kind/,
+    );
+  });
+
+  test("the metagraph keeps registrations and axons as ranges and one row an epoch", async () => {
+    const first = subnet(1, 3);
+    first.hotkeys[2] = k(0);
+    first.axons = [axon(0), axon(2)];
+    const opened = await write({
+      family: "metagraph",
+      ...read(100),
+      range: whole,
+      subnets: [first, subnet(2, 1, 50)],
+    });
+    // UID 2 holds the zero account: no registration, and its axon is skipped.
+    assert.deepEqual([opened.opened, opened.written], [4, 2]);
+    // Same epoch, a re-registered UID 1 and a moved axon.
+    const next = subnet(1, 2);
+    next.hotkeys[1] = k(999);
+    next.axons = [axon(0, 9000)];
+    const later = await write({
+      family: "metagraph",
+      ...read(150),
+      range: whole,
+      subnets: [next, subnet(2, 1, 50)],
+    });
+    assert.deepEqual(
+      [later.opened, later.closed, later.written],
+      [2, 2, 0],
+      "one row per epoch; the same epoch writes none",
+    );
+    const epoch = await write({
+      family: "metagraph",
+      ...read(200),
+      range: { from: 1, to: 1 },
+      subnets: [{ ...next, epoch_block: 190 }],
+    });
+    assert.deepEqual([epoch.opened, epoch.closed, epoch.written], [0, 0, 1]);
+    // The current row moved with the pass inside the epoch (its UIDs
+    // shrank) and again with the next epoch; subnet 2 never changed.
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, block_number::text AS b, epoch_block::text AS e, uids FROM metagraph_current ORDER BY netuid",
+      ),
+      [
+        { netuid: 1, b: "200", e: "190", uids: 2 },
+        { netuid: 2, b: "100", e: "50", uids: 1 },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, uid, encode(hotkey, 'hex') = lpad('3e7', 64, '0') AS reregistered, " +
+          "valid_from::text AS f, valid_to::text AS t FROM neuron_registrations " +
+          "ORDER BY netuid, uid, valid_from",
+      ),
+      [
+        { netuid: 1, uid: 0, reregistered: false, f: "100", t: null },
+        { netuid: 1, uid: 1, reregistered: false, f: "100", t: "150" },
+        { netuid: 1, uid: 1, reregistered: true, f: "150", t: null },
+        { netuid: 2, uid: 0, reregistered: false, f: "100", t: null },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT host(ip) AS ip, port, valid_from::text AS f, valid_to::text AS t FROM axons ORDER BY valid_from",
+      ),
+      [
+        { ip: "10.0.0.1", port: 8091, f: "100", t: "150" },
+        { ip: "10.0.0.1", port: 9000, f: "150", t: null },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, block_number::text AS b, epoch_block::text AS e, uids, " +
+          "burn::text AS burn, moving_price::text AS price, active, " +
+          "incentive, emission::text[] AS emission, alpha_stake::text[] AS alpha " +
+          "FROM metagraph_epochs WHERE netuid = 1 ORDER BY block_number",
+      ),
+      [
+        {
+          netuid: 1,
+          b: "100",
+          e: "9",
+          uids: 3,
+          burn: "500000000",
+          price: "0.012345678901234567890123456789",
+          active: [true, false, true],
+          incentive: [65_535, 65_534, 65_533],
+          emission: ["1000000000", "2000000000", "3000000000"],
+          alpha: ["9007199254740993", "9007199254740993", "9007199254740993"],
+        },
+        {
+          netuid: 1,
+          b: "200",
+          e: "190",
+          uids: 2,
+          burn: "500000000",
+          price: "0.012345678901234567890123456789",
+          active: [true, false],
+          incentive: [65_535, 65_534],
+          emission: ["1000000000", "2000000000"],
+          alpha: ["9007199254740993", "9007199254740993"],
+        },
+      ],
+    );
+    // A subnet gone from its range leaves the current table.
+    await write({
+      family: "metagraph",
+      ...read(300),
+      range: { from: 2, to: 2 },
+      subnets: [],
+    });
+    assert.deepEqual(
+      await sql("SELECT netuid FROM metagraph_current ORDER BY netuid"),
+      [{ netuid: 1 }],
+    );
+  });
+
+  test("stake shares are ranges over a coldkey range, exact to the share", async () => {
+    const share = (coldkey: number, shares: string, netuid = 1) => ({
+      coldkey: k(coldkey),
+      hotkey: k(50),
+      netuid,
+      shares,
+    });
+    await write({
+      family: "stake-shares",
+      ...read(100),
+      range: whole,
+      rows: [
+        share(1, "1.5"),
+        share(2, "340282366920938463463374607431768211455"),
+      ],
+    });
+    const unchanged = await write({
+      family: "stake-shares",
+      ...read(200),
+      range: { from: k(1), to: k(1) },
+      rows: [share(1, "1.50")],
+    });
+    assert.deepEqual(
+      [unchanged.opened, unchanged.closed],
+      [0, 0],
+      "numeric equality ignores trailing zeros",
+    );
+    const moved = await write({
+      family: "stake-shares",
+      ...read(300),
+      range: { from: k(2), to: null },
+      rows: [share(2, "7", 3)],
+    });
+    assert.deepEqual([moved.opened, moved.closed], [1, 1]);
+    assert.deepEqual(
+      await sql(
+        "SELECT netuid, shares::text AS shares, valid_to::text AS t FROM stake_shares ORDER BY coldkey, netuid",
+      ),
+      [
+        { netuid: 1, shares: "1.5", t: null },
+        {
+          netuid: 1,
+          shares: "340282366920938463463374607431768211455",
+          t: "300",
+        },
+        { netuid: 3, shares: "7", t: null },
+      ],
+    );
+  });
+
+  test("hotkey alpha keeps one sorted row per subnet and epoch", async () => {
+    const body = (block: number, epoch: number) => ({
+      family: "hotkey-alpha",
+      ...read(block),
+      range: whole,
+      subnets: [
+        {
+          netuid: 4,
+          epoch_block: epoch,
+          hotkeys: [k(9), k(3)],
+          total_alpha: ["90", "9223372036854775807"],
+          total_shares: ["9.25", "0"],
+        },
+      ],
+    });
+    assert.equal((await write(body(100, 90))).written, 1);
+    assert.equal((await write(body(110, 90))).written, 0);
+    assert.equal((await write(body(500, 450))).written, 1);
+    assert.deepEqual(
+      await sql(
+        "SELECT block_number::text AS b, hotkeys[1] = decode(lpad('3', 64, '0'), 'hex') AS sorted, " +
+          "total_alpha::text[] AS alpha, total_shares::text[] AS shares " +
+          "FROM hotkey_alpha_epochs ORDER BY block_number",
+      ),
+      [
+        {
+          b: "100",
+          sorted: true,
+          alpha: ["9223372036854775807", "90"],
+          shares: ["0", "9.25"],
+        },
+        {
+          b: "500",
+          sorted: true,
+          alpha: ["9223372036854775807", "90"],
+          shares: ["0", "9.25"],
+        },
+      ],
+    );
+  });
+
+  test("balances update in place and close one row per changed day", async () => {
+    const balance = (account: number, free: string) => ({
+      account: k(account),
+      free,
+      reserved: "0",
+      frozen: "0",
+    });
+    const day1 = await write({
+      family: "balances",
+      ...read(100),
+      range: whole,
+      rows: [balance(1, "10"), balance(2, "20")],
+    });
+    assert.deepEqual([day1.opened, day1.closed, day1.written], [2, 0, 2]);
+    // Later the same day: account 1 changes again, 2 is reaped.
+    const sameDay = await write({
+      family: "balances",
+      ...read(150, T0 + 1_000),
+      range: whole,
+      rows: [balance(1, "11")],
+    });
+    assert.deepEqual(
+      [sameDay.opened, sameDay.closed, sameDay.written],
+      [1, 1, 2],
+    );
+    // The next day: nothing changed for 1, and 3 appears.
+    const nextDay = await write({
+      family: "balances",
+      ...read(200, T0 + DAY),
+      range: whole,
+      rows: [balance(1, "11"), balance(3, "30")],
+    });
+    assert.deepEqual(
+      [nextDay.opened, nextDay.closed, nextDay.written],
+      [1, 0, 1],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT right(encode(account, 'hex'), 1) AS a, free::text AS free, block_number::text AS b " +
+          "FROM balances ORDER BY account",
+      ),
+      [
+        { a: "1", free: "11", b: "150" },
+        { a: "3", free: "30", b: "200" },
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT right(encode(account, 'hex'), 1) AS a, day::text AS day, free::text AS free, " +
+          "block_number::text AS b FROM balance_days ORDER BY account, day",
+      ),
+      [
+        { a: "1", day: "2026-12-01", free: "11", b: "150" },
+        { a: "2", day: "2026-12-01", free: "0", b: "150" },
+        { a: "3", day: "2026-12-02", free: "30", b: "200" },
+      ],
+    );
+  });
+
+  test("child keys, pending children and takes are whole-set ranges", async () => {
+    const children = (proportion: string) => [
+      { parent: k(1), netuid: 2, child: k(3), proportion },
+    ];
+    await write({
+      family: "child-keys",
+      ...read(100),
+      children: children("18446744073709551615"),
+      pending: [
+        {
+          parent: k(1),
+          netuid: 2,
+          child: k(4),
+          proportion: "5",
+          cool_down_block: 7_200,
+        },
+      ],
+    });
+    const applied = await write({
+      family: "child-keys",
+      ...read(200),
+      children: children("9"),
+      pending: [],
+    });
+    assert.deepEqual([applied.opened, applied.closed], [1, 2]);
+    await write({
+      family: "takes",
+      ...read(100),
+      delegates: [{ hotkey: k(1), take: 11_796 }],
+      childkeys: [{ hotkey: k(3), netuid: 2, take: 0 }],
+    });
+    const takes = await write({
+      family: "takes",
+      ...read(200),
+      delegates: [{ hotkey: k(1), take: 9_000 }],
+      childkeys: [{ hotkey: k(3), netuid: 2, take: 0 }],
+    });
+    assert.deepEqual([takes.opened, takes.closed], [1, 1]);
+    assert.deepEqual(
+      await sql(
+        "SELECT (SELECT count(*)::integer FROM child_keys) AS children, " +
+          "(SELECT count(*)::integer FROM pending_child_keys WHERE valid_to IS NULL) AS pending, " +
+          "(SELECT take FROM delegate_takes WHERE valid_to IS NULL) AS take",
+      ),
+      [{ children: 2, pending: 0, take: 9_000 }],
+    );
+  });
+});
+
+describe("0089 gives each parameter name its scope", () => {
+  const migration = (name: string) =>
+    readFileSync(
+      new URL(`../migrations/postgres/${name}`, import.meta.url),
+      "utf8",
+    );
+  const before = async () => {
+    const db = new PGlite();
+    for (const name of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+    ])
+      await db.exec(migration(name));
+    // The rows the pre-0089 writers left: a hyperparameter, a chain
+    // parameter, a (subnet, account) item, and a name nothing logs.
+    await db.exec(
+      "INSERT INTO state.hyperparams (id, name, kind) VALUES " +
+        "(1, 'tempo', 'u16'), (2, 'emission_gate_bar', 'u64f64'), " +
+        "(3, 'voting_power', 'u64'), (4, 'unlogged', 'u32');" +
+        "INSERT INTO state.subnet_hyperparams (netuid, param, valid_from, value) VALUES (1, 1, 10, 360);" +
+        "INSERT INTO state.chain_params (param, valid_from, value) VALUES (2, 10, 1);" +
+        "INSERT INTO state.subnet_account_epochs " +
+        '(netuid, item, block_number, block_time, epoch_block, accounts, "values") ' +
+        "VALUES (1, 3, 10, now(), 10, '{}', '{}');",
+    );
+    return db;
+  };
+
+  test("held rows are classified by the log that names them, and nothing else moves", async () => {
+    const db = await before();
+    await db.exec(migration("0089_state_param_scopes.sql"));
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT id, scope, name, kind FROM state.hyperparams ORDER BY id",
+        )
+      ).rows,
+      [
+        { id: 1, scope: "hyperparameter", name: "tempo", kind: "u16" },
+        { id: 2, scope: "storage", name: "emission_gate_bar", kind: "u64f64" },
+        { id: 3, scope: "storage", name: "voting_power", kind: "u64" },
+        { id: 4, scope: "storage", name: "unlogged", kind: "u32" },
+      ],
+    );
+    // A spelling may now repeat across scopes, never within one.
+    await db.exec(
+      "INSERT INTO state.hyperparams (id, scope, name, kind) VALUES (5, 'storage', 'tempo', 'u16')",
+    );
+    await assert.rejects(
+      db.exec(
+        "INSERT INTO state.hyperparams (id, scope, name, kind) VALUES (6, 'storage', 'tempo', 'u64')",
+      ),
+      /hyperparams_scope_name_key/,
+    );
+    await assert.rejects(
+      db.exec(
+        "INSERT INTO state.hyperparams (id, name, kind) VALUES (7, 'scopeless', 'u16')",
+      ),
+      /null value in column "scope"/,
+    );
+  });
+
+  test("a row both a hyperparameter log and a storage log name stops the migration", async () => {
+    const db = await before();
+    await db.exec(
+      "INSERT INTO state.chain_params (param, valid_from, value) VALUES (1, 10, 360)",
+    );
+    await assert.rejects(
+      db.exec(migration("0089_state_param_scopes.sql")),
+      /parameter tempo is named by both the subnet hyperparameter log and a storage log/,
+    );
+  });
+});
+
+describe("the writer's edges", () => {
+  const body = parse({
+    family: "takes",
+    ...read(5),
+    delegates: [],
+    childkeys: [],
+  });
+  const halfOf = (family: object) =>
+    parse({ ...family, ...read(5), chunk: { index: 0, count: 2 } });
+
+  test("a walk rendered as text is read, and a statement with no answer wrote nothing", async () => {
+    const calls: string[] = [];
+    const tx: StateSyncQuery = {
+      async query<T>(text: string) {
+        calls.push(text);
+        if (text.includes("FROM walks"))
+          return [
+            {
+              block_number: "5",
+              block_hash: "ab".repeat(32),
+              chunks: 2,
+              received: "{1}",
+            },
+          ] as T[];
+        return [] as T[];
+      },
+    };
+    const store = createPgStateSyncStore(
+      { read: tx, transaction: (callback) => callback(tx) },
+      { query: async <T>() => [] as T[] },
+    );
+    assert.deepEqual(
+      await store.write(
+        halfOf({ family: "takes", delegates: [], childkeys: [] }),
+      ),
+      {
+        family: "takes",
+        block_number: 5,
+        chunk: 0,
+        applied: true,
+        complete: false,
+        opened: 0,
+        closed: 0,
+        written: 0,
+      },
+    );
+    const balances = await store.write(
+      halfOf({ family: "balances", range: whole, rows: [] }),
+    );
+    assert.deepEqual([balances.opened, balances.written], [0, 0]);
+    // A walk already holding the chunk returns before any write.
+    const held = createPgStateSyncStore(
+      {
+        read: tx,
+        transaction: (callback) =>
+          callback({
+            query: async <T>(text: string) =>
+              (text.includes("FROM walks")
+                ? [
+                    {
+                      block_number: "5",
+                      block_hash: "ab".repeat(32),
+                      chunks: 1,
+                      received: [0],
+                    },
+                  ]
+                : []) as T[],
+          }),
+      },
+      { query: async <T>() => [] as T[] },
+    );
+    assert.deepEqual(
+      [(await held.write(body)).applied, (await held.write(body)).complete],
+      [false, true],
+    );
+  });
+
+  test("the binding is absent, malformed or a store", () => {
+    assert.equal(selectedStateSyncStore(undefined), null);
+    assert.equal(selectedStateSyncStore({}), null);
+    for (const value of [null, {}, { write: 1 }])
+      assert.throws(
+        () => selectedStateSyncStore({ STATE_SYNC_STORE: value }),
+        /Invalid native state sync store/,
+      );
+    const store = { write: async () => ({}) };
+    assert.equal(selectedStateSyncStore({ STATE_SYNC_STORE: store }), store);
+  });
+});
+
+describe("POST /api/v1/internal/state-sync/{family}", () => {
+  const SECRET = "state-secret";
+  const URL_BASE = "https://api.test/api/v1/internal/state-sync/";
+  const TAKES = {
+    family: "takes",
+    ...read(5),
+    delegates: [],
+    childkeys: [],
+  };
+  const request = (
+    body: string | null,
+    headers: Record<string, string> = {
+      "x-state-snapshot-sync-token": SECRET,
+    },
+    family = "takes",
+  ) =>
+    new Request(`${URL_BASE}${family}`, {
+      method: "POST",
+      headers,
+      ...(body === null ? {} : { body }),
+    });
+  const receipt = {
+    family: "takes",
+    block_number: 5,
+    chunk: 0,
+    applied: true,
+    complete: true,
+    opened: 0,
+    closed: 0,
+    written: 0,
+  };
+  const env = (store: unknown = { write: async () => receipt }) => ({
+    STATE_SNAPSHOT_SYNC_SECRET: SECRET,
+    STATE_SYNC_STORE: store,
+  });
+  const answer = async (response: Response) => [
+    response.status,
+    await response.json(),
+  ];
+
+  test("the path names a family", () => {
+    assert.equal(
+      stateSyncFamily(`/api/v1/internal/state-sync/balances`),
+      "balances",
+    );
+    assert.equal(stateSyncFamily(`/api/v1/internal/state-sync/`), null);
+    assert.equal(
+      stateSyncFamily(`/api/v1/internal/state-snapshot-sync/x`),
+      null,
+    );
+  });
+
+  test("an authenticated chunk is written and its receipt answered", async () => {
+    assert.deepEqual(
+      await answer(
+        await handleStateSync(request(JSON.stringify(TAKES)), env(), "takes"),
+      ),
+      [200, { ok: true, ...receipt }],
+    );
+  });
+
+  test("every refusal names its reason", async () => {
+    const cases: [Promise<Response>, number, RegExp][] = [
+      [handleStateSync(request("{}"), env(), "nope"), 404, /unknown/],
+      [
+        handleStateSync(request("{}"), { STATE_SYNC_STORE: {} }, "takes"),
+        503,
+        /not provisioned/,
+      ],
+      [handleStateSync(request("{}", {}), env(), "takes"), 401, /valid/],
+      [
+        handleStateSync(
+          request("{}", {
+            "x-state-snapshot-sync-token": SECRET,
+            "content-length": String(STATE_SYNC_MAX_BYTES + 1),
+          }),
+          env(),
+          "takes",
+        ),
+        413,
+        /byte limit/,
+      ],
+      [
+        handleStateSync(
+          request("{}", {
+            "x-state-snapshot-sync-token": SECRET,
+            "content-length": "12abc",
+          }),
+          env(),
+          "takes",
+        ),
+        413,
+        /byte limit/,
+      ],
+      [handleStateSync(request(null), env(), "takes"), 400, /one complete/],
+      [handleStateSync(request("{nope"), env(), "takes"), 400, /JSON/],
+      [
+        handleStateSync(request(JSON.stringify(TAKES)), env(), "balances"),
+        400,
+        /complete balances chunk/,
+      ],
+      [
+        handleStateSync(
+          request(JSON.stringify(TAKES)),
+          env({ write: 1 }),
+          "takes",
+        ),
+        503,
+        /misconfigured/,
+      ],
+      [
+        handleStateSync(
+          request(JSON.stringify(TAKES)),
+          { STATE_SNAPSHOT_SYNC_SECRET: SECRET },
+          "takes",
+        ),
+        503,
+        /unavailable/,
+      ],
+    ];
+    for (const [response, status, error] of cases) {
+      const [got, json] = await answer(await response);
+      assert.equal(got, status);
+      assert.match((json as { error: string }).error, error);
+    }
+  });
+
+  test("a body past the byte limit is cut off while it streams", async () => {
+    const big = "x".repeat(STATE_SYNC_MAX_BYTES + 1);
+    const response = await handleStateSync(
+      new Request(`${URL_BASE}takes`, {
+        method: "POST",
+        headers: { "x-state-snapshot-sync-token": SECRET },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(big));
+            controller.close();
+          },
+        }),
+        duplex: "half",
+      } as RequestInit),
+      env(),
+      "takes",
+    );
+    assert.equal(response.status, 413);
+    const invalid = await handleStateSync(
+      new Request(`${URL_BASE}takes`, {
+        method: "POST",
+        headers: { "x-state-snapshot-sync-token": SECRET },
+        body: new Uint8Array([0xff, 0xfe]),
+      }),
+      env(),
+      "takes",
+    );
+    assert.equal(invalid.status, 400);
+  });
+
+  test("a store's refusal maps to its status, and a fault is reported", async () => {
+    const errors: unknown[] = [];
+    const failing = (message: unknown) => ({
+      write: async () => {
+        throw message;
+      },
+    });
+    for (const [thrown, status, error] of [
+      [
+        new Error("STATE_SYNC_INVALID: row 0 is outside"),
+        400,
+        "row 0 is outside",
+      ],
+      [
+        new Error("STATE_SYNC_STALE: takes holds a pass at 9"),
+        409,
+        "takes holds a pass at 9",
+      ],
+      [new Error("STATE_SYNC_CONFLICT: block 5 is ff"), 409, "block 5 is ff"],
+      [
+        new Error("connection reset"),
+        503,
+        "state sync chunk was not written; retry the same chunk",
+      ],
+      [
+        "not an error",
+        503,
+        "state sync chunk was not written; retry the same chunk",
+      ],
+    ] as const) {
+      const response = await handleStateSync(
+        request(JSON.stringify(TAKES)),
+        env(failing(thrown)),
+        "takes",
+        { onError: async (error) => errors.push(error) },
+      );
+      assert.deepEqual(await answer(response), [status, { error }]);
+    }
+    assert.equal(errors.length, 2);
+    // A malformed binding is reported too, and a failing reporter is ignored.
+    const misconfigured = await handleStateSync(
+      request(JSON.stringify(TAKES)),
+      env({}),
+      "takes",
+      {
+        onError: async () => {
+          throw new Error("reporter down");
+        },
+      },
+    );
+    assert.equal(misconfigured.status, 503);
+    const fault = await handleStateSync(
+      request(JSON.stringify(TAKES)),
+      env(failing(new Error("boom"))),
+      "takes",
+    );
+    assert.equal(fault.status, 503);
+  });
+});

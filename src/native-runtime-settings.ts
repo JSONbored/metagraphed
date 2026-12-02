@@ -31,8 +31,12 @@ export const NATIVE_ROLE_DEFAULTS = Object.freeze({
     METAGRAPH_ACCOUNT_IDENTITY_SOURCE: "data-api",
     METAGRAPH_SUBNET_IDENTITY_SOURCE: "retired",
     METAGRAPH_HEALTH_SOURCE: "data-api",
-    // "false" since #13187 -- see RAW_CAPTURE_ENABLED above.
-    CHAIN_HEAD_POLL_ENABLED: "false",
+    // On again: #13187 paused it while every blocks_head write failed against
+    // D1's cap, and said re-enabling after the PostgreSQL cutover resumes
+    // where it stopped. Off, the serving chain owner never polls the head, so
+    // the chain stream (SSE, WebSocket, GraphQL subscriptions, MCP chain
+    // notifications) stays connected and delivers no block at all.
+    CHAIN_HEAD_POLL_ENABLED: "true",
     CHAIN_HEAD_RPC_URL: "https://archive.chain.opentensor.ai",
     CHAIN_HEAD_POLL_INTERVAL_MS: "6000",
     CHAIN_HEAD_EVENT_COUNT_ENABLED: "true",
@@ -96,6 +100,7 @@ export const NATIVE_SETTING_KEYS = Object.freeze([
   "GITHUB_OAUTH_CLIENT_ID",
   "GITHUB_OAUTH_CLIENT_SECRET",
   "GITHUB_SIGNALS_TOKEN",
+  "GITHUB_SIGNALS_TOKEN_FILE",
   "GITHUB_TOKEN",
   "HEALTH_CHECKS_SYNC_SECRET",
   "HOTKEY_ALPHA_SYNC_SECRET",
@@ -229,7 +234,8 @@ export const NATIVE_REQUIRED_SECRETS = Object.freeze({
     "RPC_USAGE_SYNC_SECRET",
     "WEBHOOK_DISPATCH_SECRET",
     "METAGRAPH_WEBHOOK_SUBSCRIPTION_TOKEN",
-    // GITHUB_TOKEN and GITHUB_SIGNALS_TOKEN are deliberately NOT required.
+    // GITHUB_TOKEN and GITHUB_SIGNALS_TOKEN (or its _FILE form) are
+    // deliberately NOT required.
     // Every reader of them treats a missing token as "read unauthenticated"
     // (the registry lanes, the upgrade radar, link status), which works for
     // the public repositories they read. Requiring them forced a deployment

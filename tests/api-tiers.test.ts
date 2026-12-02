@@ -8,13 +8,13 @@
 // advertised `limit` is now checked against the binding that actually enforces
 // it, so config and infrastructure cannot drift apart silently again.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import {
   API_TIERS,
   TIER_DAILY_UNITS,
   TIER_RATE_MULTIPLIER,
   buildTierPolicies,
+  isApiTier,
 } from "../src/api-tiers.ts";
 import type {
   RateLimitTierPolicy,
@@ -30,20 +30,16 @@ import {
   WEBHOOK_SUBSCRIPTION_TIERED_RATE_LIMIT,
 } from "../workers/api.ts";
 import { FULLNODE_RPC_TIER_RATE_LIMITS } from "../workers/request-handlers/fullnode-rpc-proxy.ts";
+import { NATIVE_RATE_POLICIES } from "../src/native-rate-policies.ts";
 
-/** wrangler.jsonc's `ratelimits`, by binding name. */
+/** The native rate policies, by binding name. They replaced the retired
+ * Worker configs' `ratelimits`, and the native authentication enforces them. */
 function limiterBindings(): Map<string, { limit: number; period: number }> {
-  const raw = readFileSync(
-    new URL("../wrangler.jsonc", import.meta.url),
-    "utf8",
-  )
-    .replace(/^\s*\/\/.*$/gm, "")
-    .replace(/,(\s*[}\]])/g, "$1");
-  const parsed = JSON.parse(raw) as {
-    ratelimits?: { name: string; simple: { limit: number; period: number } }[];
-  };
   return new Map(
-    (parsed.ratelimits ?? []).map((entry) => [entry.name, entry.simple]),
+    NATIVE_RATE_POLICIES.map((policy) => [
+      policy.binding,
+      { limit: policy.limit, period: policy.period },
+    ]),
   );
 }
 
@@ -69,7 +65,7 @@ describe("tier ceilings are backed by real bindings (#8608)", () => {
         const binding = bindings.get(policy.envVar);
         assert.ok(
           binding,
-          `${policy.envVar} exists in wrangler.jsonc (${name}.${tier})`,
+          `${policy.envVar} has a native rate policy (${name}.${tier})`,
         );
         // The header number and the enforced number must be the SAME number.
         assert.equal(
@@ -202,13 +198,26 @@ const UNADVERTISED_BINDINGS = new Set([
   "FULLNODE_RPC_GUESS_RATE_LIMITER",
 ]);
 
+/**
+ * Policies the data and registry owners enforce. This suite pins the API
+ * owner's ceilings; when those owners' Workers retired, their policies joined
+ * the one native list it reads, so they are named here rather than read as
+ * orphans of the API owner.
+ */
+const OTHER_OWNER_BINDINGS = new Set([
+  "ALERT_TRIGGER_CREATE_RATE_LIMITER",
+  "WALLET_AUTH_RATE_LIMITER",
+  "ACCOUNT_KEYS_MINT_RATE_LIMITER",
+  "REGISTRY_SYNC_RATE_LIMITER",
+]);
+
 describe("untiered ceilings are backed by real bindings (#10180)", () => {
   const bindings = limiterBindings();
 
   for (const [name, policy, envVar] of FLAT_LIMITERS) {
     test(`${name}: enforces the ${policy.limit}/${policy.windowSeconds}s it advertises`, () => {
       const binding = bindings.get(envVar);
-      assert.ok(binding, `${envVar} exists in wrangler.jsonc`);
+      assert.ok(binding, `${envVar} has a native rate policy`);
       assert.equal(
         binding.limit,
         policy.limit,
@@ -221,22 +230,25 @@ describe("untiered ceilings are backed by real bindings (#10180)", () => {
   for (const [tier, policy] of Object.entries(FULLNODE_RPC_TIER_RATE_LIMITS)) {
     test(`fullnode-rpc ${tier}: enforces the ${policy.limit}/min it advertises`, () => {
       const binding = bindings.get(policy.envVar);
-      assert.ok(binding, `${policy.envVar} exists in wrangler.jsonc`);
+      assert.ok(binding, `${policy.envVar} has a native rate policy`);
       assert.equal(binding.limit, policy.limit);
       assert.equal(binding.period, policy.windowSeconds);
     });
   }
 
-  test("every binding in wrangler.jsonc is claimed by some config", () => {
+  test("every native rate policy is claimed by some config", () => {
     // The hole this closes is the one that produced #10180: a binding nothing
     // compares against drifts silently, and drift is invisible in the
     // direction that matters -- the enforced number is the low one.
     // Not vacuous: an empty parse would make `orphans` empty and pass.
     assert.ok(
       bindings.size >= 20,
-      `limiterBindings() parsed ${bindings.size} bindings -- it reads wrangler.jsonc`,
+      `limiterBindings() read ${bindings.size} bindings -- it reads NATIVE_RATE_POLICIES`,
     );
-    const claimed = new Set<string>(UNADVERTISED_BINDINGS);
+    const claimed = new Set<string>([
+      ...UNADVERTISED_BINDINGS,
+      ...OTHER_OWNER_BINDINGS,
+    ]);
     for (const [, config] of SURFACES) {
       for (const policy of [config.anonymous, config.keyed]) {
         claimed.add(policy.envVar);
@@ -258,4 +270,10 @@ describe("untiered ceilings are backed by real bindings (#10180)", () => {
         "config, to FLAT_LIMITERS, or to UNADVERTISED_BINDINGS",
     );
   });
+});
+
+test("a tier is one the limiter prices, and nothing else is (the users table's vocabulary)", () => {
+  for (const tier of API_TIERS) assert.ok(isApiTier(tier));
+  for (const value of ["pro", "keyed", "", "constructor", null, 1])
+    assert.ok(!isApiTier(value));
 });

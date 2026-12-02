@@ -12,12 +12,11 @@ import { captureSubnetBurnHistory } from "../src/subnet-burn-history.ts";
 import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
 import { mirrorNominatorPositionsToNeon } from "../src/nominator-positions-neon-write.ts";
-import { mirrorChainDetailToNeon } from "../src/chain-detail-neon-write.ts";
 import {
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
 } from "../src/capture-state-neon-write.ts";
-import dataApi, { writeTaoUsdIndexRow } from "../workers/data-api.ts";
+import dataApi from "../workers/data-api.ts";
 import { mockEnv } from "./row-type.ts";
 import { dataApiEnv } from "../scripts/lib/worker-env.ts";
 
@@ -43,7 +42,6 @@ const stamp = 1790000000000;
 const lanes = [
   "blocks-head",
   "raw-capture-state",
-  "chain-detail",
   "account-balances",
   "hotkey-alpha",
   "validator-nominator-counts",
@@ -53,7 +51,6 @@ const lanes = [
   "subnet-ownership",
   "nominator-positions",
   "self-stake",
-  "tao-usd-index",
 ];
 let relations: string[];
 let bindings: ReturnType<typeof createPgProducerBindings>;
@@ -363,7 +360,7 @@ describe(
       );
     });
 
-    it("preserves chain coverage order, head coalescing, raw watermark monotonicity and TAO JSON text", async () => {
+    it("preserves chain coverage order, head coalescing, and raw watermark monotonicity", async () => {
       const head = {
         block_number: 1,
         block_hash: "0x1",
@@ -402,57 +399,6 @@ describe(
           ).result?.ok,
           true,
         );
-      const detail = await mirrorChainDetailToNeon(
-        bindings,
-        null,
-        {
-          blockRows: [
-            {
-              block_number: 1,
-              block_hash: "0x1",
-              extrinsic_count: 1,
-              chain_event_count: 0,
-              account_event_count: 0,
-              observed_at: stamp,
-              synced_at: stamp,
-              subnet_ids: "[]",
-              economics_complete: 1,
-            },
-          ],
-          extrinsicRows: [
-            {
-              block_number: 1,
-              extrinsic_index: 0,
-              success: 1,
-              observed_at: stamp,
-            },
-          ],
-          chainEventRows: [],
-          accountEventRows: [],
-        },
-        deps,
-      );
-      assert.ok(
-        Object.values(detail.results).every((row) => row.ok),
-        JSON.stringify(detail),
-      );
-      const pools = [
-        { address: "pool", included: true, eth_per_tao: 1, liquidity_usd: 2 },
-      ];
-      assert.equal(
-        (
-          await writeTaoUsdIndexRow(dataApiEnv(bindings), {
-            block_number: 1,
-            observed_at: stamp,
-            usd_per_tao: 2,
-            price_basis: "wrapped_onchain_median",
-            eth_usd: 2,
-            pool_count: 2,
-            pools,
-          })
-        ).written,
-        true,
-      );
       assert.deepEqual(
         await runtime.read.first(
           "SELECT event_count,author FROM blocks_head WHERE block_number=1",
@@ -467,32 +413,6 @@ describe(
         )?.last_contiguous_block,
         10,
       );
-      assert.equal(
-        (
-          await runtime.read.first<{ success: boolean }>(
-            "SELECT success FROM chain_detail_extrinsics WHERE block_number=1",
-          )
-        )?.success,
-        true,
-      );
-      assert.equal(
-        (
-          await runtime.read.first<{ pools: string }>(
-            "SELECT pools FROM tao_usd_index WHERE block_number=1",
-          )
-        )?.pools,
-        JSON.stringify(pools),
-      );
-      const response = await dataApi.fetch(
-        new Request(
-          "https://fixture.invalid/api/v1/internal/chain-detail-sync/head",
-          { headers: { "x-chain-detail-sync-token": "fixture" } },
-        ),
-        dataApiEnv({ ...bindings, CHAIN_DETAIL_SYNC_SECRET: "fixture" }),
-        { waitUntil() {} },
-      );
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { head: 1 });
     });
 
     it("performs capture diff reads and writes through the native HTTP producer", async () => {

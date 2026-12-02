@@ -1,5 +1,11 @@
 import { decodeSs58 } from "./ss58.ts";
 import type { ChainDetailSyncRows } from "./chain-detail-sync-payload.ts";
+import {
+  CHAIN_CORE_HEADER_BATCH,
+  type ChainCoreHeader,
+  type ChainCoreHeaderRepair,
+  type ChainCoreHeadersPending,
+} from "./chain-core-headers.ts";
 
 /**
  * The chain core's writer (ADR 0029, phase 1; migration 0057).
@@ -38,6 +44,9 @@ export interface ChainCoreWriteOutcome {
   accountEvents: number;
   accounts: number;
   coverage: { from: number; through: number } | null;
+  /** Every block of the batch lay below the window the core held when the
+   * batch began: history the backfill writes downward. */
+  below: boolean;
 }
 
 /** The four families of one chain-detail batch. */
@@ -48,6 +57,17 @@ export type ChainCoreRows = Pick<
 
 export interface ChainCoreStore {
   write(network: string, rows: ChainCoreRows): Promise<ChainCoreWriteOutcome>;
+  /** Held blocks that lack an author, newest first (migration 0067). */
+  headersPending?(
+    network: string,
+    below: number | null,
+    limit: number,
+  ): Promise<ChainCoreHeadersPending>;
+  /** Fill held blocks' missing header fields from their re-read headers. */
+  repairHeaders?(
+    network: string,
+    headers: readonly ChainCoreHeader[],
+  ): Promise<ChainCoreHeaderRepair>;
 }
 
 /** The families a batch writes together; their coverage moves together. */
@@ -167,12 +187,66 @@ function resolveAddresses(rows: ChainCoreRows) {
       pallet: PALLET_PREFIX.every((b, i) => decoded.publicKey[i] === b),
     });
   };
+  for (const row of rows.blockRows) add(row.author);
   for (const row of rows.extrinsicRows) add(row.signer);
   for (const row of rows.accountEventRows) {
     add(row.coldkey);
     add(row.hotkey);
   }
   return addresses;
+}
+
+/**
+ * Every address `addresses` names as its `chain.accounts` id, inserting the
+ * ones never seen, each first seen at the lowest block that names it.
+ */
+async function accountIds(
+  tx: ChainCoreTransaction,
+  network: string,
+  addresses: Map<string, { key: string; pallet: boolean }>,
+  firstSeen: Map<string, number>,
+): Promise<Map<string, number>> {
+  const ss58 = [...addresses.keys()];
+  const accounts = new Map<string, number>();
+  if (ss58.length === 0) return accounts;
+  await tx.query(
+    `INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
+     SELECT decode(k, 'hex'), s, ?, b FROM unnest(?::text[], ?::text[], ?::bigint[]) AS t(k, s, b)
+     WHERE NOT EXISTS (SELECT FROM chain.accounts a WHERE a.ss58 = t.s)
+     ON CONFLICT (public_key) DO NOTHING`,
+    [
+      network,
+      ss58.map((s) => addresses.get(s)!.key),
+      ss58,
+      ss58.map((s) => String(firstSeen.get(s))),
+    ],
+  );
+  const held = await tx.query<{ account: string | number; ss58: string }>(
+    "SELECT account, ss58 FROM chain.accounts WHERE ss58 = ANY(?::text[])",
+    [ss58],
+  );
+  for (const row of held) accounts.set(row.ss58, Number(row.account));
+  return accounts;
+}
+
+/**
+ * The first block among `numbers` whose stored parent hash is not the held
+ * previous block's hash, or null. Only finalized blocks are written, so a
+ * link that disagrees is a defect, never a fork: the batch is refused whole.
+ */
+async function brokenLink(
+  tx: ChainCoreTransaction,
+  network: string,
+  numbers: readonly number[],
+): Promise<number | null> {
+  const [row] = await tx.query<{ block_number: string | number }>(
+    `SELECT c.block_number FROM chain.blocks c
+     JOIN chain.blocks p ON p.network_id = c.network_id AND p.block_number = c.block_number - 1
+     WHERE c.network_id = ? AND c.block_number = ANY(?::bigint[]) AND c.parent_hash <> p.block_hash
+     ORDER BY c.block_number LIMIT 1`,
+    [network, [...new Set(numbers)].map(String)],
+  );
+  return row ? Number(row.block_number) : null;
 }
 
 function pairs(rows: readonly Row[], pallet: string, name: string) {
@@ -232,6 +306,64 @@ function required<T>(map: Map<string, T>, key: string, what: string): T {
   return value;
 }
 
+/**
+ * The first block of the held run that ends just below `from`, or `from`
+ * itself when the block below it is not held.
+ *
+ * Coverage is one run, so a batch past a gap replaces the record and forgets
+ * every block held below the gap (mergeCoverage). Once the gap is filled, the
+ * run below is found again here, so the backfill moves on from its true floor
+ * instead of posting the held blocks again (on 2026-12-01 a 20-minute write
+ * outage near the head moved the floor from 8,962,873 to 9,625,485, and the
+ * backfill re-posted every block in between, into compressed chunks).
+ *
+ * A held block is a whole one: this writer is chain.blocks' only inserter, it
+ * lands a block with its extrinsics, events and account events in one
+ * transaction, and nothing deletes a family's rows since 0063 retired
+ * retention. A family whose own window starts elsewhere is not extended. A
+ * migration that drops a family's rows and clears coverage (as 0063 did)
+ * deletes their blocks' rows too, or this would claim them.
+ *
+ * The walk reads one primary-key entry and probes the one below it per held
+ * block, and only when the block below `from` is held: never on a batch at
+ * the window's edge, once on the batch that closes a gap. It reaches at most
+ * CHAIN_CORE_HELD_RUN_WALK blocks a batch (about a second of index reads, under
+ * the coverage lock); a longer run joins over the batches after it.
+ */
+const CHAIN_CORE_HELD_RUN_WALK = 1_000_000;
+
+async function heldFloor(
+  tx: ChainCoreTransaction,
+  network: string,
+  from: number,
+): Promise<number> {
+  if (from <= 0) return from;
+  // Every block of [lowest, from) has its predecessor held unless one is
+  // found, and the block below `from` is held, so the run reaches `lowest`.
+  const lowest = String(Math.max(0, from - CHAIN_CORE_HELD_RUN_WALK));
+  const [held] = await tx.query<{ bottom: string | number | null }>(
+    `SELECT CASE WHEN NOT EXISTS (SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?) THEN NULL
+       ELSE COALESCE((SELECT b.block_number FROM chain.blocks b
+         WHERE b.network_id = ? AND b.block_number >= ? AND b.block_number < ?
+           AND NOT EXISTS (SELECT FROM chain.blocks p
+             WHERE p.network_id = b.network_id AND p.block_number = b.block_number - 1)
+         ORDER BY b.block_number DESC LIMIT 1), ?) END AS bottom`,
+    [network, String(from - 1), network, lowest, String(from), lowest],
+  );
+  return held?.bottom === null || held?.bottom === undefined
+    ? from
+    : Number(held.bottom);
+}
+
+/** The part a lone block row carries when its block came in parts (its shape
+ * checked by src/chain-detail-sync-payload.ts), or null. */
+function partOf(
+  blocks: readonly Row[],
+): { index: number; count: number } | null {
+  const part = blocks.length === 1 ? blocks[0].part : undefined;
+  return part ? (part as { index: number; count: number }) : null;
+}
+
 /** Write one batch. Throws on any refusal, leaving nothing written. */
 export async function writeChainCoreBatch(
   tx: ChainCoreTransaction,
@@ -247,6 +379,7 @@ export async function writeChainCoreBatch(
       accountEvents: 0,
       accounts: 0,
       coverage: null,
+      below: false,
     };
   const numbers = blocks.map((row) => Number(row.block_number));
   const first = Math.min(...numbers);
@@ -257,6 +390,33 @@ export async function writeChainCoreBatch(
     String(last),
   ]);
 
+  // A batch wholly below the window is the backfill's: it commits without
+  // waiting for its WAL to reach the volume. The production volume is
+  // replicated network block storage whose writes take about 40 ms, so a
+  // synchronous commit is most of a small batch's time. A crash can lose such a commit, and the batch's coverage
+  // with it in the same transaction, so the window never claims a block it
+  // lost and the producer posts it again from the window's floor.
+  const [window] = await tx.query<{ complete_from: string | number }>(
+    "SELECT complete_from FROM chain.coverage WHERE network_id = ? AND family = 'blocks'",
+    [network],
+  );
+  const below = window !== undefined && last < Number(window.complete_from);
+  if (below) await tx.query("SET LOCAL synchronous_commit = off");
+
+  // A block in parts lands its row with part 0 (extrinsic 0 among its rows,
+  // so the block's time); a later part adds rows to a block already held.
+  const part = partOf(blocks);
+  if (part && part.index > 0) {
+    const [held] = await tx.query(
+      "SELECT FROM chain.blocks WHERE network_id = ? AND block_number = ?",
+      [network, String(first)],
+    );
+    if (!held)
+      throw new Error(
+        `block ${first}'s part ${part.index} arrived before its part 0`,
+      );
+  }
+
   // Accounts, each first seen at the lowest block that names it.
   const addresses = resolveAddresses(rows);
   const firstSeen = new Map<string, number>();
@@ -265,32 +425,14 @@ export async function writeChainCoreBatch(
     const at = Number(block);
     firstSeen.set(value, Math.min(at, firstSeen.get(value) ?? at));
   };
+  for (const row of blocks) see(row.author, row.block_number);
   for (const row of rows.extrinsicRows) see(row.signer, row.block_number);
   for (const row of rows.accountEventRows) {
     see(row.coldkey, row.block_number);
     see(row.hotkey, row.block_number);
   }
   const ss58 = [...addresses.keys()];
-  const accounts = new Map<string, number>();
-  if (ss58.length > 0) {
-    await tx.query(
-      `INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
-       SELECT decode(k, 'hex'), s, ?, b FROM unnest(?::text[], ?::text[], ?::bigint[]) AS t(k, s, b)
-       WHERE NOT EXISTS (SELECT FROM chain.accounts a WHERE a.ss58 = t.s)
-       ON CONFLICT (public_key) DO NOTHING`,
-      [
-        network,
-        ss58.map((s) => addresses.get(s)!.key),
-        ss58,
-        ss58.map((s) => String(firstSeen.get(s))),
-      ],
-    );
-    const held = await tx.query<{ account: string | number; ss58: string }>(
-      "SELECT account, ss58 FROM chain.accounts WHERE ss58 = ANY(?::text[])",
-      [ss58],
-    );
-    for (const row of held) accounts.set(row.ss58, Number(row.account));
-  }
+  const accounts = await accountIds(tx, network, addresses, firstSeen);
   const account = (value: unknown) =>
     typeof value === "string" ? required(accounts, value, "account") : null;
 
@@ -330,26 +472,39 @@ export async function writeChainCoreBatch(
   const blockHashes = blocks.map((row) => hexBytes(row.block_hash));
   const of = (row: Row) =>
     extrinsicsByBlock.get(Number(row.block_number)) ?? [];
+  // A re-sent block fills a header field it lacks (migration 0067) and
+  // changes nothing else; a block held under another hash keeps its row, and
+  // the check below refuses the batch.
   await tx.query(
-    `INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version, produced_at,
+    `INSERT INTO chain.blocks AS held (network_id, block_number, block_hash, spec_version, produced_at,
        extrinsic_count, event_count, fee_rao, tip_rao, observed_at, account_event_count,
-       native_transfer_rao, stake_flow_rao, issuance_rao, subnet_ids, economics_complete, synced_at)
+       native_transfer_rao, stake_flow_rao, issuance_rao, subnet_ids, economics_complete, synced_at,
+       parent_hash, author)
      SELECT ?, n, decode(h, 'hex'), v, to_timestamp(p::numeric / 1000), x, e, f, tp, to_timestamp(o::numeric / 1000),
        ae, nt, sf, iss, CASE WHEN s IS NULL THEN NULL ELSE ARRAY(SELECT jsonb_array_elements_text(s::jsonb)::integer) END,
-       ec, to_timestamp(sy::numeric / 1000)
+       ec, to_timestamp(sy::numeric / 1000), decode(ph, 'hex'), au
      FROM unnest(?::bigint[], ?::text[], ?::integer[], ?::bigint[], ?::integer[], ?::integer[],
        ?::bigint[], ?::bigint[], ?::bigint[], ?::integer[], ?::bigint[], ?::bigint[], ?::bigint[], ?::text[],
-       ?::boolean[], ?::bigint[]) AS t(n, h, v, p, x, e, f, tp, o, ae, nt, sf, iss, s, ec, sy)
-     ON CONFLICT (network_id, block_number) DO NOTHING`,
+       ?::boolean[], ?::bigint[], ?::text[], ?::bigint[]) AS t(n, h, v, p, x, e, f, tp, o, ae, nt, sf, iss, s, ec, sy, ph, au)
+     ON CONFLICT (network_id, block_number) DO UPDATE
+     SET parent_hash = COALESCE(held.parent_hash, excluded.parent_hash),
+       author = COALESCE(held.author, excluded.author)
+     WHERE held.block_hash = excluded.block_hash
+       AND ((held.parent_hash IS NULL AND excluded.parent_hash IS NOT NULL)
+         OR (held.author IS NULL AND excluded.author IS NOT NULL))`,
     [
       network,
       numbers.map(String),
       blockHashes,
       blocks.map((row) => String(row.spec_version)),
       blocks.map((row) => producedAtMs(of(row))),
-      blocks.map((row) => String(of(row).length)),
+      blocks.map((row) => String(part ? row.extrinsic_count : of(row).length)),
       blocks.map((row) =>
-        String(eventCount.get(Number(row.block_number)) ?? 0),
+        String(
+          part
+            ? row.chain_event_count
+            : (eventCount.get(Number(row.block_number)) ?? 0),
+        ),
       ),
       blocks.map((row) => total(of(row), "fee_tao")),
       blocks.map((row) => total(of(row), "tip_tao")),
@@ -363,6 +518,8 @@ export async function writeChainCoreBatch(
       blocks.map((row) => jsonText(row.subnet_ids)),
       blocks.map((row) => flag(row.economics_complete)),
       blocks.map((row) => text(row.synced_at)),
+      blocks.map((row) => hexBytes(row.parent_hash)),
+      blocks.map((row) => text(account(row.author))),
     ],
   );
   const disagreeing = await tx.query<{ block_number: string | number }>(
@@ -374,6 +531,15 @@ export async function writeChainCoreBatch(
   if (disagreeing.length > 0)
     throw new Error(
       `block ${disagreeing[0].block_number} is already held with a different hash`,
+    );
+  // Each block's link to the one before it, and the next block's to it.
+  const broken = await brokenLink(tx, network, [
+    ...numbers,
+    ...numbers.map((n) => n + 1),
+  ]);
+  if (broken !== null)
+    throw new Error(
+      `block ${broken}'s parent hash is not block ${broken - 1}'s hash`,
     );
 
   // Extrinsics.
@@ -477,6 +643,48 @@ export async function writeChainCoreBatch(
       ],
     );
 
+  // A block in parts is claimed by its last part, once every extrinsic and
+  // event the parts declared is held; until then it stays below the window,
+  // where no read answers from the core.
+  if (part && part.index < part.count - 1)
+    return {
+      blocks: blocks.length,
+      extrinsics: xt.length,
+      events: ev.length,
+      accountEvents: indexed.length,
+      accounts: ss58.length,
+      coverage: null,
+      below,
+    };
+  if (part) {
+    const [held] = await tx.query<{
+      extrinsics: string | number;
+      events: string | number;
+      x: string | number;
+      e: string | number;
+    }>(
+      `SELECT (SELECT count(*) FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) AS extrinsics,
+         (SELECT count(*) FROM chain.events WHERE network_id = ? AND block_number = ?) AS events,
+         b.extrinsic_count AS x, b.event_count AS e
+       FROM chain.blocks b WHERE b.network_id = ? AND b.block_number = ?`,
+      [network, String(first), network, String(first), network, String(first)],
+    );
+    // The block's row is held: this batch upserted it above.
+    const { extrinsics, events, x, e } = held!;
+    if (Number(extrinsics) !== Number(x) || Number(events) !== Number(e))
+      throw new Error(
+        `block ${first} holds ${extrinsics} of ${x} extrinsics and ${events} of ${e} events: its parts are sent again from part 0`,
+      );
+    // Its fees and tips, totalled as a whole batch's are, from every part.
+    await tx.query(
+      `UPDATE chain.blocks b SET fee_rao = t.f, tip_rao = t.tp
+       FROM (SELECT COALESCE(sum(fee_rao), 0) AS f, COALESCE(sum(tip_rao), 0) AS tp
+         FROM chain.extrinsics WHERE network_id = ? AND block_number = ?) t
+       WHERE b.network_id = ? AND b.block_number = ?`,
+      [network, String(first), network, String(first)],
+    );
+  }
+
   // Coverage: the newest contiguous range each family holds completely.
   const held = await tx.query<{
     family: string;
@@ -496,13 +704,21 @@ export async function writeChainCoreBatch(
       },
     ]),
   );
-  const coverage = mergeCoverage(existing.get("blocks") ?? null, numbers)!;
+  const merge = mergeCoverage(existing.get("blocks") ?? null, numbers)!;
+  // The run held below a gap this batch closed joins the window.
+  const coverage = {
+    from: await heldFloor(tx, network, merge.from),
+    through: merge.through,
+  };
   for (const family of CHAIN_CORE_FAMILIES) {
-    // Retention moves a family's start on its own; a batch extends each.
-    const merged =
+    // Retention moves a family's start on its own; a batch extends each, and
+    // a family whose window starts where the blocks' did reaches as far down.
+    const own =
       family === "blocks"
-        ? coverage
+        ? merge
         : mergeCoverage(existing.get(family) ?? null, numbers)!;
+    const merged =
+      own.from === merge.from ? { ...own, from: coverage.from } : own;
     await tx.query(
       `INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
        VALUES (?, ?, ?, ?)
@@ -520,6 +736,134 @@ export async function writeChainCoreBatch(
     accountEvents: indexed.length,
     accounts: ss58.length,
     coverage,
+    below,
+  };
+}
+
+/** The most blocks one pending read walks: a page's cost is bounded by this
+ * many index entries whatever the share of them already repaired. */
+export const CHAIN_CORE_HEADER_SCAN_BLOCKS = 50_000;
+
+/**
+ * A page of held blocks without an author, newest first, from blocks below
+ * `below` (the newest held block when null) down at most
+ * CHAIN_CORE_HEADER_SCAN_BLOCKS. Genesis has no Aura slot and is never
+ * pending. `next` continues below this page, and is null once the walk has
+ * passed the lowest block the core holds.
+ */
+export async function chainCoreHeadersPending(
+  tx: ChainCoreTransaction,
+  network: string,
+  below: number | null,
+  limit: number,
+): Promise<ChainCoreHeadersPending> {
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > CHAIN_CORE_HEADER_BATCH
+  )
+    throw new RangeError("header page size out of range");
+  const [held] = await tx.query<{ low: unknown; high: unknown }>(
+    `SELECT (SELECT min(block_number) FROM chain.blocks WHERE network_id = ?) AS low,
+       (SELECT max(block_number) FROM chain.blocks WHERE network_id = ?) AS high`,
+    [network, network],
+  );
+  if (held?.low == null || held.high == null) return { blocks: [], next: null };
+  const low = Number(held.low);
+  const top = Math.min(below ?? Number(held.high) + 1, Number(held.high) + 1);
+  const floor = Math.max(low, top - CHAIN_CORE_HEADER_SCAN_BLOCKS, 1);
+  if (top <= floor) return { blocks: [], next: null };
+  const rows = await tx.query<{ block_number: unknown; block_hash: string }>(
+    `SELECT block_number, '0x' || encode(block_hash, 'hex') AS block_hash FROM chain.blocks
+     WHERE network_id = ? AND block_number >= ? AND block_number < ? AND author IS NULL
+     ORDER BY block_number DESC LIMIT ?`,
+    [network, floor, top, limit],
+  );
+  const blocks = rows.map((row) => ({
+    block_number: Number(row.block_number),
+    block_hash: row.block_hash,
+  }));
+  const next =
+    blocks.length === limit ? blocks[blocks.length - 1]!.block_number : floor;
+  return { blocks, next: next > Math.max(low, 1) ? next : null };
+}
+
+/**
+ * Fill the missing parent hash and author of held blocks from their re-read
+ * headers, in one transaction. A field already held is never rewritten. The
+ * request is refused whole when a posted block is held under another hash,
+ * when its parent hash disagrees with the one held or with the held previous
+ * block's hash, or when its author disagrees with the one held: the core
+ * holds finalized blocks only, so each is a defect to look at, never a fork.
+ * A block the core does not hold is left for the writer.
+ */
+export async function repairChainCoreHeaders(
+  tx: ChainCoreTransaction,
+  network: string,
+  headers: readonly ChainCoreHeader[],
+): Promise<ChainCoreHeaderRepair> {
+  if (headers.length === 0) return { repaired: 0, unheld: 0 };
+  if (headers.length > CHAIN_CORE_HEADER_BATCH)
+    throw new RangeError("too many headers in one repair");
+  const addresses = resolveAddresses({
+    blockRows: headers.map((header) => ({ ...header })),
+    extrinsicRows: [],
+    chainEventRows: [],
+    accountEventRows: [],
+  });
+  const firstSeen = new Map<string, number>();
+  for (const header of headers)
+    if (header.author !== null)
+      firstSeen.set(
+        header.author,
+        Math.min(
+          header.block_number,
+          firstSeen.get(header.author) ?? header.block_number,
+        ),
+      );
+  const accounts = await accountIds(tx, network, addresses, firstSeen);
+  const numbers = headers.map((header) => String(header.block_number));
+  const hashes = headers.map((header) => hexBytes(header.block_hash));
+  const parents = headers.map((header) => hexBytes(header.parent_hash));
+  const authors = headers.map((header) =>
+    header.author === null
+      ? null
+      : String(required(accounts, header.author, "account")),
+  );
+  const [conflict] = await tx.query<{ block_number: unknown; reason: string }>(
+    `SELECT t.n AS block_number,
+       CASE WHEN b.block_hash <> decode(t.h, 'hex') THEN 'is held with a different hash'
+         WHEN b.parent_hash <> decode(t.p, 'hex') THEN 'is held with a different parent hash'
+         WHEN p.block_hash <> decode(t.p, 'hex') THEN 'names a parent other than the held previous block'
+         ELSE 'is held with a different author' END AS reason
+     FROM unnest(?::bigint[], ?::text[], ?::text[], ?::bigint[]) AS t(n, h, p, a)
+     JOIN chain.blocks b ON b.network_id = ? AND b.block_number = t.n
+     LEFT JOIN chain.blocks p ON p.network_id = b.network_id AND p.block_number = t.n - 1
+     WHERE b.block_hash <> decode(t.h, 'hex') OR b.parent_hash <> decode(t.p, 'hex')
+       OR p.block_hash <> decode(t.p, 'hex') OR b.author <> t.a
+     ORDER BY t.n LIMIT 1`,
+    [numbers, hashes, parents, authors, network],
+  );
+  if (conflict)
+    throw new Error(
+      `block ${String(conflict.block_number)} ${conflict.reason}`,
+    );
+  const repaired = await tx.query<{ block_number: unknown }>(
+    `UPDATE chain.blocks b
+     SET parent_hash = COALESCE(b.parent_hash, decode(t.p, 'hex')), author = COALESCE(b.author, t.a)
+     FROM unnest(?::bigint[], ?::text[], ?::text[], ?::bigint[]) AS t(n, h, p, a)
+     WHERE b.network_id = ? AND b.block_number = t.n AND b.block_hash = decode(t.h, 'hex')
+       AND (b.parent_hash IS NULL OR (b.author IS NULL AND t.a IS NOT NULL))
+     RETURNING b.block_number`,
+    [numbers, hashes, parents, authors, network],
+  );
+  const [held] = await tx.query<{ n: unknown }>(
+    "SELECT count(*)::integer AS n FROM chain.blocks WHERE network_id = ? AND block_number = ANY(?::bigint[])",
+    [network, numbers],
+  );
+  return {
+    repaired: repaired.length,
+    unheld: new Set(numbers).size - Number(held!.n),
   };
 }
 
@@ -528,5 +872,13 @@ export function createPgChainCore(database: ChainCoreDatabase): ChainCoreStore {
   return Object.freeze({
     write: (network: string, rows: ChainCoreRows) =>
       database.transaction((tx) => writeChainCoreBatch(tx, network, rows)),
+    headersPending: (network: string, below: number | null, limit: number) =>
+      database.transaction((tx) =>
+        chainCoreHeadersPending(tx, network, below, limit),
+      ),
+    repairHeaders: (network: string, headers: readonly ChainCoreHeader[]) =>
+      database.transaction((tx) =>
+        repairChainCoreHeaders(tx, network, headers),
+      ),
   });
 }

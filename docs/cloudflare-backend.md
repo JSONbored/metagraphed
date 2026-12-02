@@ -65,7 +65,7 @@ Production registry publication requires the existing KV namespace and a verifie
 ## Local Commands
 
 - `npm run validate:api`: validate Worker API routes against local artifacts.
-- `npm run worker:deploy:dry-run`: validate `wrangler.jsonc` and Worker entrypoint shape.
+- `npm run worker:bundle:budget`: bundle the wss-lb Worker (`wrangler.wss-lb.jsonc`) and hold it under its size budget.
 - `npm run r2:manifest`: regenerate the publication manifest from compact `public/metagraph` artifacts plus the ignored staging tree. The legacy command name is retained for existing build callers.
 - `npm run r2:manifest:dry-run`: validate and summarize the current manifest.
 - `npm run r2:upload`: verify every staged artifact's size and SHA-256 locally; writes no Cloudflare data. This compatibility command is the existing workflow's staging gate.

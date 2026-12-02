@@ -20,7 +20,12 @@ import { resolveClientIp } from "./config.ts";
 import { appKv } from "../src/app-kv.ts";
 import {
   API_KEY_LOOKUP_TOKEN_HEADER,
-  validateApiKey,
+  API_KEY_REFUSAL_MESSAGES,
+  apiKeyChallengeHeaders,
+  presentsApiKey,
+  validateRequestApiKey,
+  type ApiKeyRefusalCode,
+  type ApiKeyValidationResult,
 } from "../src/api-key-validation.ts";
 import { routeCost } from "../src/route-cost-weights.ts";
 import { evaluateBlock, type BlockVerdict } from "../src/api-key-abuse.ts";
@@ -154,6 +159,12 @@ export interface TieredRateLimitResult {
    * that a blocklist exists at all.
    */
   block?: BlockVerdict;
+  /**
+   * Set when the request presented an `mg_` key that did not verify. Present
+   * ONLY on a rejection: a key that fails is refused with its reason, never
+   * metered as anonymous (src/api-key-validation.ts).
+   */
+  keyRefusal?: ApiKeyRefusalCode;
 }
 
 /**
@@ -301,9 +312,12 @@ async function spendDailyQuota(
 /**
  * Resolves which tier applies (valid `mg_...` key -> keyed, else anonymous)
  * and checks that tier's Cloudflare Rate Limiting binding. Never throws on
- * attacker-controlled input -- an invalid/malformed key silently falls back
- * to the anonymous tier rather than rejecting the request outright (a bad
- * key is not itself abuse; the anonymous ceiling still applies to it).
+ * attacker-controlled input. A presented `mg_` key that does not verify is
+ * refused (`keyRefusal`, a 401 through tieredRejectionResponse), never metered
+ * as anonymous: a caller holding a dead key must learn so, not be served
+ * quietly at another tier. The router refuses such a request before any
+ * family is reached (workers/api.ts); this is the same verdict for any family
+ * reached another way.
  */
 /**
  * A settled x402 payment, attached to the request it paid for (infra#629).
@@ -414,10 +428,20 @@ export async function applyTieredRateLimit(
   // An explicitly-passed identity wins; otherwise honour a payment the router
   // already settled for this exact request.
   const settledPayment = paidIdentity ?? paidCalls.get(request) ?? null;
-  const authHeader = request.headers.get("authorization");
-  const auth = authHeader
-    ? await validateApiKey(env, authHeader)
-    : { ok: false as const };
+  const auth: ApiKeyValidationResult | { ok: false; code?: undefined } =
+    presentsApiKey(request.headers.get("authorization"))
+      ? await validateRequestApiKey(request, env)
+      : { ok: false };
+  if (!auth.ok && auth.code) {
+    return {
+      allowed: false,
+      policy: config.anonymous,
+      tier: "anonymous",
+      accountId: null,
+      accountKind: DEFAULT_ACCOUNT_KIND,
+      keyRefusal: auth.code,
+    };
+  }
 
   // #11573: ONE identity, from either system, so the blocklist, the per-minute
   // ceiling and the daily quota all apply to an OAuth caller exactly as they do
@@ -620,6 +644,16 @@ export function tieredRejectionResponse(
   headers: Record<string, string>;
 } | null {
   if (result.allowed) return null;
+  // A key that did not verify is a credential problem, not a rate: 401 with
+  // its reason, and a challenge naming it.
+  if (result.keyRefusal) {
+    return {
+      status: 401,
+      code: result.keyRefusal,
+      message: API_KEY_REFUSAL_MESSAGES[result.keyRefusal],
+      headers: apiKeyChallengeHeaders(result.keyRefusal),
+    };
+  }
   if (result.block?.blocked) {
     return {
       status: 403,

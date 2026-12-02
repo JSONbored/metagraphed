@@ -134,26 +134,15 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // check enforces.
   "/api/v1/subnets/{netuid}/alpha-dividends",
   "/api/v1/accounts/{ss58}/locks",
-  // #13163 serves the stored Root basket captures; no UI consumes them yet.
-  // Remove the entries when a real consumer lands, which the stale-entry
-  // check enforces.
-  "/api/v1/chain/baskets",
-  "/api/v1/validators/{hotkey}/basket",
-  // #13164 publishes the Gamma subsystem, which the burn tick's Gamma capture
-  // now fills; no UI consumes it yet, because its price crosses as the
-  // chain's raw encoding and the page has no reading of it to show. Remove
-  // the entries when a real consumer lands, which the stale-entry check
+  // #13163 serves the stored Root basket captures; no UI consumes the
+  // chain-wide list yet (the validator page reads one fund's targets). Remove
+  // the entry when a real consumer lands, which the stale-entry check
   // enforces.
-  "/api/v1/subnets/{netuid}/gamma",
-  "/api/v1/subnets/{netuid}/gamma/history",
-  "/api/v1/chain/gamma",
-  "/api/v1/gamma/deposits",
-  // #13165 publishes the v490 balancer Swap state and AlphaAssets
-  // accounting; both tables behind them are empty until the engine's capture
-  // lands, so no UI consumes them yet. Remove the entries when a real
-  // consumer lands, which the stale-entry check enforces.
-  "/api/v1/subnets/{netuid}/swap",
-  "/api/v1/subnets/{netuid}/alpha-assets",
+  "/api/v1/chain/baskets",
+  // The runtime's stake fee is a calculator over a caller's own account,
+  // hotkeys and subnets: no explorer page holds those arguments. Remove the
+  // entry when one does, which the stale-entry check enforces.
+  "/api/v1/chain/stake-fee",
   // #13165 publishes the LimitOrders order book; its table is empty until
   // the engine's order-book capture lands, so no UI consumes it yet. Remove
   // the entry when a real consumer lands, which the stale-entry check

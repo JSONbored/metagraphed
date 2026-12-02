@@ -107,7 +107,17 @@ test("native writers use one schema-scoped lease and the source conflict target"
     ]),
     { ok: true },
   );
+  // The typed tables in one transaction; the app table is their view.
   assert.equal(f.count(), 5);
+  for (const table of ["app.subnet_registry_days", "state.subnet_days"])
+    assert.ok(
+      f.calls.some((call) => call.text.includes(table)),
+      table,
+    );
+  assert.equal(
+    f.calls.some((call) => call.text.includes("INTO subnet_snapshots")),
+    false,
+  );
   await f.native.unsafe("SELECT 1");
   assert.equal(f.count(), 6);
   const reader = observationsReadDb({ OBSERVATIONS_STORE: f.native });

@@ -121,9 +121,14 @@ test.each([
           status: failure === "status" ? 503 : 200,
         });
       });
+    // A state check that cannot run is no verdict on the key: refused with
+    // the reason, never reported as an invalid key.
     assert.deepEqual(await validateApiKey(failedEnv, RAW_KEY), {
       ok: false,
-      code: "invalid_key",
+      code:
+        failure === "missing-binding" || failure === "missing-token"
+          ? "key_verifier_unconfigured"
+          : "key_verifier_unavailable",
     });
     assert.deepEqual(await validateApiKey(env, RAW_KEY), ACCEPTED);
     assert.equal(verify.mock.calls.length, 1);
@@ -165,19 +170,27 @@ test("a missing ledger row forces provider verification even with a cached manag
 });
 
 test.each([
-  { ...VALID, keyId: undefined },
-  { ...VALID, keyId: "mg_raw_credential" },
-  { ...VALID, managed: undefined },
-  { ...VALID, managed: "true" },
-  { ...VALID, valid: "true" },
-])("malformed verified identity cannot authorize (%#)", async (body) => {
-  const { env, verify } = harness();
-  verify.mockImplementation(async () => Response.json(body));
-  assert.deepEqual(await validateApiKey(env, RAW_KEY), {
-    ok: false,
-    code: "invalid_key",
-  });
-});
+  [{ ...VALID, keyId: undefined }, "key_verifier_unavailable"],
+  [{ ...VALID, keyId: "mg_raw_credential" }, "key_verifier_unavailable"],
+  [{ ...VALID, managed: undefined }, "key_verifier_unavailable"],
+  [{ ...VALID, managed: "true" }, "key_verifier_unavailable"],
+  [{ ...VALID, valid: "true" }, "invalid_key"],
+] as const)(
+  "malformed verified identity cannot authorize (%#)",
+  async (body, code) => {
+    // A positive answer the validator cannot hold to the ledger is the
+    // verifier answering malformed, so the key is refused as unverified; an
+    // answer that is not a positive at all is a rejection.
+    const { env, verify, kv } = harness();
+    verify.mockImplementation(async () => Response.json(body));
+    assert.deepEqual(await validateApiKey(env, RAW_KEY), { ok: false, code });
+    assert.equal(
+      kv.put.mock.calls.length,
+      code === "invalid_key" ? 1 : 0,
+      "only a definitive answer is cached",
+    );
+  },
+);
 
 test.each([
   {

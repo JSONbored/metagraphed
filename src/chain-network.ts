@@ -100,6 +100,26 @@ export const LAKEHOUSE_NAMESPACES: Readonly<Record<ChainNetworkId, string>> = {
 };
 
 /**
+ * The chains written into the chain core: the networks the chain-detail sync
+ * route ingests, and so the only chains whose projection lanes can compute and
+ * whose staleness the watchdog can expect.
+ *
+ * ONE. The route carries no network, so every block posted to it is written as
+ * mainnet (`CHAIN_DETAIL_NETWORK` in src/chain-core-detail-write.ts, pinned to
+ * this list by tests/projection-lanes.test.ts). Testnet's tables were filled
+ * by its lakehouse decode lane, which retired with the lakehouse; nothing
+ * ingests testnet since, so its eighteen lanes declined on every tick and the
+ * watchdog reported each one absent. A chain joins this list in the same change
+ * that gives the route a way to ingest it.
+ *
+ * Distinct from LAKEHOUSE_NAMESPACES, which maps a network to its table names
+ * for any reader asked about it, and still names testnet.
+ */
+export const INGESTED_CHAIN_NETWORKS: readonly ChainNetworkId[] = [
+  DEFAULT_CHAIN_NETWORK,
+];
+
+/**
  * A fully-qualified lakehouse table for one network, e.g. `chain.blocks` or
  * `chain_testnet.extrinsics`.
  *

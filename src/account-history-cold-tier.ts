@@ -11,6 +11,9 @@ import { safeBlockNumber, safeSs58Literal } from "./history-readers.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 import { loadIndexedAccountHistoryRows } from "./account-history-indexed.ts";
 import { isIsoDay } from "./iso-date-window.ts";
+import { loadChainCoreAccountDays } from "./chain-core-account-days.ts";
+import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
+import { RetainedHistoryUnavailableError } from "./retained-history-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -40,6 +43,60 @@ function dayStartMs(day: string): number | null {
   if (!isIsoDay(day)) return null;
   const ms = Date.parse(`${day}T00:00:00.000Z`);
   return Number.isSafeInteger(ms) ? ms : null;
+}
+
+/**
+ * The day groups a page needs, newest first: from the chain core's day
+ * rollup (migration 0068) for the days it holds whole, and from the rows, as
+ * before, for any older day the page still needs. The rows' path keeps the
+ * advertised mainnet retention floor for an unbounded request; the rollup
+ * holds only the hotkey's own days, so it needs no floor. When the older days
+ * cannot be read, the page is the rollup's groups, labelled as the window's.
+ */
+async function loadAccountHistoryRows(
+  env: HistoryReadEnv | null | undefined,
+  addr: string,
+  ss58: string,
+  bounds: { netuid?: number; observedStart: number; observedEnd?: number },
+  want: number,
+): Promise<Record<string, unknown>[] | null | undefined> {
+  const days = await loadChainCoreAccountDays(env, addr, {
+    netuid: bounds.netuid,
+    startMs: bounds.observedStart,
+    endMs: bounds.observedEnd,
+    need: want,
+  });
+  if (days && days.olderThanMs === null) return days.rows;
+  const historyFloorMs = await accountHistoryFloorMs(env, ss58);
+  let older: Record<string, unknown>[] | null | undefined;
+  try {
+    older = await loadIndexedAccountHistoryRows(
+      env,
+      addr,
+      {
+        netuid: bounds.netuid,
+        observedStart: Math.max(historyFloorMs ?? 0, bounds.observedStart),
+        observedEnd: days
+          ? Math.min(bounds.observedEnd ?? Infinity, days.olderThanMs! - 1)
+          : bounds.observedEnd,
+      },
+      want - (days?.rows.length ?? 0),
+    );
+  } catch (error) {
+    // Older days the retained copy cannot answer: the rollup's groups stand,
+    // even none. A hotkey with no event in the days the rollup holds (a
+    // coldkey, or an account quiet since its floor) is an empty window,
+    // labelled, as the event feed answers it, never a 503.
+    if (!(error instanceof RetainedHistoryUnavailableError) || !days)
+      throw error;
+    older = null;
+  }
+  if (older == null) {
+    if (!days) return older;
+    recordChainCoreWindowAnswer();
+    return days.rows;
+  }
+  return [...(days?.rows ?? []), ...older];
 }
 
 export interface AccountHistoryQuery {
@@ -83,9 +140,7 @@ export async function loadAccountHistoryColdTier(
 
   // `netuid IS NOT NULL` mirrors the retired writer's own WHERE clause: a row
   // with no subnet has no (hotkey, netuid, day) key and was never rolled up.
-  // Preserve the advertised mainnet retention floor for unbounded requests.
-  const historyFloorMs = await accountHistoryFloorMs(env, ss58);
-  let observedStart = historyFloorMs ?? 0;
+  let observedStart = 0;
   let observedEnd: number | undefined;
   let nativeNetuid: number | undefined;
 
@@ -97,7 +152,7 @@ export async function loadAccountHistoryColdTier(
   if (query.from != null) {
     const ms = dayStartMs(query.from);
     if (ms === null) return null;
-    observedStart = Math.max(observedStart, ms);
+    observedStart = ms;
   }
   if (query.to != null) {
     // `?to` is INCLUSIVE of its day, so the bound is that day's END.
@@ -125,14 +180,14 @@ export async function loadAccountHistoryColdTier(
   const paged = cursorStart !== null ? 0 : offset;
   const want = limit + paged + (cursorStart !== null ? CURSOR_DAY_SLACK : 0);
 
-  const indexed = await loadIndexedAccountHistoryRows(
+  const rows = await loadAccountHistoryRows(
     env,
     addr,
+    ss58,
     { netuid: nativeNetuid, observedStart, observedEnd },
     want,
   );
-  if (indexed == null) return null;
-  const rows = indexed;
+  if (rows == null) return null;
 
   // Normalise the day to its published string form before anything compares it.
   const dated = rows

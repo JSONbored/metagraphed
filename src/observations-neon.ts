@@ -392,6 +392,125 @@ export async function pruneChecksNeon(
   );
 }
 
+/** A whole-unit number as atomic units (10^9 to one), or null. */
+function atomic(value: unknown): string | null {
+  // Below 9.2e9 whole units, so the rao fits the bigint columns.
+  if (typeof value !== "number" || !(value >= 0 && value < 9.2e9)) return null;
+  return BigInt(Math.round(value * 1e9)).toString();
+}
+
+/** A finite number in [lo, hi], or null. */
+function within(value: unknown, lo: number, hi: number): number | null {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= lo &&
+    value <= hi
+    ? value
+    : null;
+}
+
+/** One snapshot row's typed writes: the registry half, the chain-derived
+ * half, and the pool half as the day's unsampled market.pool_days row. */
+async function writeTypedSnapshot(
+  active: ObservationsSql,
+  row: Row,
+  toBool: (v: unknown) => boolean | null,
+): Promise<void> {
+  const day = row.snapshot_date;
+  const at = within(row.captured_at, 1, Number.MAX_SAFE_INTEGER);
+  const count = (v: unknown) => within(v, 0, Number.MAX_SAFE_INTEGER);
+  await active.unsafe(
+    `INSERT INTO app.subnet_registry_days (netuid, day, captured_at,
+       completeness_score, surface_count, endpoint_count, monitored_count,
+       candidate_count)
+     VALUES ($1, $2::date, to_timestamp($3::double precision / 1000), $4, $5, $6, $7, $8)
+     ON CONFLICT (netuid, day) DO UPDATE SET captured_at = excluded.captured_at,
+       completeness_score = excluded.completeness_score,
+       surface_count = excluded.surface_count,
+       endpoint_count = excluded.endpoint_count,
+       monitored_count = excluded.monitored_count,
+       candidate_count = excluded.candidate_count`,
+    [
+      row.netuid,
+      day,
+      at,
+      row.completeness_score ?? null,
+      count(row.surface_count),
+      count(row.endpoint_count),
+      count(row.monitored_count),
+      count(row.candidate_count),
+    ],
+  );
+  const hash =
+    typeof row.pipeline_block_hash === "string" &&
+    /^0x[0-9a-f]{64}$/.test(row.pipeline_block_hash) &&
+    count(row.pipeline_block) !== null
+      ? row.pipeline_block_hash
+      : null;
+  await active.unsafe(
+    `INSERT INTO state.subnet_days (netuid, day, observed_at, validator_count,
+       miner_count, total_stake, miner_burned_fraction, emission_enabled,
+       subtoken_enabled, first_emission_block, pipeline_block, pipeline_block_hash)
+     VALUES ($1, $2::date, to_timestamp($3::double precision / 1000), $4, $5,
+       $6::bigint, $7, $8, $9, $10, $11, $12)
+     ON CONFLICT (netuid, day) DO UPDATE SET observed_at = excluded.observed_at,
+       validator_count = excluded.validator_count,
+       miner_count = excluded.miner_count, total_stake = excluded.total_stake,
+       miner_burned_fraction = excluded.miner_burned_fraction,
+       emission_enabled = excluded.emission_enabled,
+       subtoken_enabled = excluded.subtoken_enabled,
+       first_emission_block = excluded.first_emission_block,
+       pipeline_block = excluded.pipeline_block,
+       pipeline_block_hash = excluded.pipeline_block_hash`,
+    [
+      row.netuid,
+      day,
+      at,
+      within(row.validator_count, 0, 2147483647),
+      within(row.miner_count, 0, 2147483647),
+      atomic(row.total_stake_tao),
+      within(row.miner_burned_fraction, 0, 1),
+      toBool(row.emission_enabled),
+      toBool(row.subtoken_enabled),
+      count(row.first_emission_block),
+      hash === null ? null : row.pipeline_block,
+      hash,
+    ],
+  );
+  const pool = [
+    within(row.alpha_price_tao, 0, Number.MAX_VALUE),
+    within(row.emission_share, 0, 1),
+    atomic(row.tao_in_pool_tao),
+    atomic(row.alpha_in_pool),
+    atomic(row.alpha_out_pool),
+    atomic(row.subnet_volume_tao),
+    atomic(row.tao_in_emission_tao),
+    atomic(row.excess_tao),
+    atomic(row.alpha_in_emission),
+    atomic(row.alpha_out_emission),
+  ];
+  if (pool.every((value) => value === null)) return;
+  await active.unsafe(
+    `INSERT INTO market.pool_days (netuid, day, block_number, sampled,
+       observed_at, alpha_price, emission_share, tao_in, alpha_in, alpha_out,
+       volume, tao_in_emission, excess_tao, alpha_in_emission, alpha_out_emission)
+     VALUES ($1, $2::date, $3, false,
+       COALESCE(to_timestamp($4::double precision / 1000), $2::date::timestamp AT TIME ZONE 'UTC'),
+       $5, $6, $7::bigint, $8::bigint, $9::bigint, $10::numeric, $11::bigint,
+       $12::bigint, $13::bigint, $14::bigint)
+     ON CONFLICT (netuid, day) DO UPDATE SET block_number = excluded.block_number,
+       observed_at = excluded.observed_at, alpha_price = excluded.alpha_price,
+       emission_share = excluded.emission_share, tao_in = excluded.tao_in,
+       alpha_in = excluded.alpha_in, alpha_out = excluded.alpha_out,
+       volume = excluded.volume, tao_in_emission = excluded.tao_in_emission,
+       excess_tao = excluded.excess_tao,
+       alpha_in_emission = excluded.alpha_in_emission,
+       alpha_out_emission = excluded.alpha_out_emission
+     WHERE NOT pool_days.sampled`,
+    [row.netuid, day, hash === null ? null : row.pipeline_block, at, ...pool],
+  );
+}
+
 /** The completeness/economics trajectory upsert: one row per (netuid, day).
  *
  * The only member of this family that could have moved on its own -- a plain
@@ -406,81 +525,15 @@ export async function upsertSubnetSnapshotsToNeon(
   if (!rows.length) return { ok: false, reason: "no_rows" };
   if (sql.nativeD1) return upsertSnapshotsD1(sql.nativeD1, rows);
   const toBool = (v: unknown) => (v == null ? null : Boolean(v));
+  // The typed tables (migrations 0080 and 0085) are the whole write:
+  // app.subnet_snapshots is the view of them its readers query (0087), and
+  // the day's pool half is its unsampled row, which a sample replaces.
   return attempt(
     sql,
     async (active) => {
-      for (const row of rows) {
-        await active.unsafe(
-          `INSERT INTO subnet_snapshots
-             (netuid, snapshot_date, completeness_score, surface_count,
-              endpoint_count, monitored_count, candidate_count, captured_at,
-              validator_count, miner_count, total_stake_tao, alpha_price_tao,
-              emission_share, tao_in_pool_tao, alpha_in_pool, alpha_out_pool,
-              subnet_volume_tao, tao_in_emission_tao, excess_tao,
-              alpha_in_emission, alpha_out_emission, miner_burned_fraction,
-              emission_enabled, subtoken_enabled, first_emission_block,
-              pipeline_block, pipeline_block_hash)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
-                   $18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
-           ON CONFLICT (netuid, snapshot_date) DO UPDATE SET
-             completeness_score=excluded.completeness_score,
-             surface_count=excluded.surface_count,
-             endpoint_count=excluded.endpoint_count,
-             monitored_count=excluded.monitored_count,
-             candidate_count=excluded.candidate_count,
-             captured_at=excluded.captured_at,
-             validator_count=excluded.validator_count,
-             miner_count=excluded.miner_count,
-             total_stake_tao=excluded.total_stake_tao,
-             alpha_price_tao=excluded.alpha_price_tao,
-             emission_share=excluded.emission_share,
-             tao_in_pool_tao=excluded.tao_in_pool_tao,
-             alpha_in_pool=excluded.alpha_in_pool,
-             alpha_out_pool=excluded.alpha_out_pool,
-             subnet_volume_tao=excluded.subnet_volume_tao,
-             tao_in_emission_tao=excluded.tao_in_emission_tao,
-             excess_tao=excluded.excess_tao,
-             alpha_in_emission=excluded.alpha_in_emission,
-             alpha_out_emission=excluded.alpha_out_emission,
-             miner_burned_fraction=excluded.miner_burned_fraction,
-             emission_enabled=excluded.emission_enabled,
-             subtoken_enabled=excluded.subtoken_enabled,
-             first_emission_block=excluded.first_emission_block,
-             pipeline_block=excluded.pipeline_block,
-             pipeline_block_hash=excluded.pipeline_block_hash`,
-          [
-            row.netuid,
-            row.snapshot_date,
-            row.completeness_score ?? null,
-            row.surface_count ?? null,
-            row.endpoint_count ?? null,
-            row.monitored_count ?? null,
-            row.candidate_count ?? null,
-            row.captured_at ?? null,
-            row.validator_count ?? null,
-            row.miner_count ?? null,
-            row.total_stake_tao ?? null,
-            row.alpha_price_tao ?? null,
-            row.emission_share ?? null,
-            row.tao_in_pool_tao ?? null,
-            row.alpha_in_pool ?? null,
-            row.alpha_out_pool ?? null,
-            row.subnet_volume_tao ?? null,
-            row.tao_in_emission_tao ?? null,
-            row.excess_tao ?? null,
-            row.alpha_in_emission ?? null,
-            row.alpha_out_emission ?? null,
-            row.miner_burned_fraction ?? null,
-            toBool(row.emission_enabled),
-            toBool(row.subtoken_enabled),
-            row.first_emission_block ?? null,
-            row.pipeline_block ?? null,
-            row.pipeline_block_hash ?? null,
-          ],
-        );
-      }
+      for (const row of rows) await writeTypedSnapshot(active, row, toBool);
     },
-    "upsertSubnetSnapshotsToNeon",
+    "upsertSubnetDaysToNeon",
   );
 }
 

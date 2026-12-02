@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { repoRoot } from "./lib.ts";
-import type { SchemaObject } from "./snapshot-d1-schema.ts";
+import type { SchemaObject } from "./archive-policy-d1-source.ts";
 
 /** `CREATE TABLE/VIEW [IF NOT EXISTS] <name>` across D1 migrations. */
 export function tablesInMigrations(dir: string): Map<string, string> {

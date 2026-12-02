@@ -32,8 +32,11 @@
 
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import { nativeReadTables, readStore } from "./read-store.ts";
-import { partitionStoreTables, selectedD1Store } from "./d1-store.ts";
+import {
+  nativeMarketReadTables,
+  nativeReadTables,
+  readStore,
+} from "./read-store.ts";
 import { missedTicksMs, type ProducerLane } from "./producer-cadence.ts";
 // DERIVED, not quoted. This read "RAW_CAPTURE_CRON every 5 min" until #11402
 // moved the lane to */1 and left the prose behind -- the drift
@@ -41,6 +44,7 @@ import { missedTicksMs, type ProducerLane } from "./producer-cadence.ts";
 // the cron itself means the sentence cannot outlive the schedule it describes.
 import { RAW_CAPTURE_CRON } from "../workers/config.ts";
 import { cronStepMinutes } from "./raw-capture-contract.ts";
+import { CHAIN_DETAIL_STALENESS_LANE } from "./chain-detail-staleness-watchdog.ts";
 
 /** This watchdog's own lane. */
 export const TABLE_FRESHNESS_LANE = "table-freshness";
@@ -154,29 +158,37 @@ export interface FreshnessExpectation {
  */
 export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   // --- live capture: minutes old in steady state -------------------------
+  // The chain-detail lane writes the chain core; these four were its D1-era
+  // copies, dropped by migration 0071. Nothing is read for them (no column);
+  // the lane's liveness is its own watchdog's, from the chain core's newest
+  // block.
   chain_detail_blocks: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_extrinsics: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_chain_events: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   chain_detail_account_events: {
-    column: "observed_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: 2 * HOUR,
-    reason: "firehose poller, continuous",
+    maxAgeMs: null,
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
   },
   blocks_head: {
     column: "observed_at",
@@ -831,20 +843,7 @@ export function freshnessSql(
 function actualStampSql(
   table: string,
   expectation: FreshnessExpectation,
-  env?: unknown,
 ): string {
-  if (
-    expectation.column === "captured_at" &&
-    ["neurons", "neuron_daily", "account_position_daily"].includes(table) &&
-    selectedD1Store(env, [table])
-  ) {
-    // The producer writes JSONB objects and updates each document's maximum in
-    // the same transaction as its members. Pruning removes older rows only, so
-    // the maximum survives unless the entire document becomes empty. Blob
-    // length excludes those empty objects without decoding retained payloads.
-    // Expanding the row views here exceeded D1's CPU limit in production.
-    return `SELECT MAX(stamp) FROM ${table}_documents WHERE length(payload) > length(jsonb('{}'))`;
-  }
   return `SELECT MAX(${expectation.column}) FROM ${table}`;
 }
 
@@ -880,7 +879,6 @@ function actualStampSql(
  */
 export function crossCheckSql(
   spec: Readonly<Record<string, FreshnessExpectation>> = TABLE_FRESHNESS,
-  env?: unknown,
 ): string {
   return Object.entries(spec)
     .filter(([, e]) => e.stampFrom && e.column !== "")
@@ -888,7 +886,7 @@ export function crossCheckSql(
       ([t, e]) =>
         `SELECT '${t}' AS t, ` +
         `(SELECT MAX(${e.column}) FROM ${e.stampFrom}) AS cheap, ` +
-        `(${actualStampSql(t, e, env)}) AS actual`,
+        `(${actualStampSql(t, e)}) AS actual`,
     )
     .sort()
     .join(" UNION ALL ");
@@ -1068,7 +1066,7 @@ export async function confirmRedirectedStale(
       tables
         .map(
           (table) =>
-            `SELECT '${table}' AS t, (${actualStampSql(table, spec[table], env)}) AS mx`,
+            `SELECT '${table}' AS t, (${actualStampSql(table, spec[table])}) AS mx`,
         )
         .join(" UNION ALL "),
     );
@@ -1101,7 +1099,7 @@ export async function crossCheckStamps(
   try {
     const db = deps.db ?? (readStore(env, involved) as FreshnessDb | undefined);
     if (!db?.query) throw new Error("no store");
-    const rows = await db.query(crossCheckSql(spec, env));
+    const rows = await db.query(crossCheckSql(spec));
     return {
       divergences: stampDivergences(rows, spec),
       failed: false,
@@ -1166,13 +1164,22 @@ export async function runTableFreshnessWatchdog(
   // the verdict "no table could be read", on every tick. The owned tables are
   // read; the rest are reported unreadable by name, like any other table the
   // sweep cannot reach.
+  //
+  // The market schema's views are their own partition, read through the market
+  // store ahead of the app's: the TAO/USD index's readers read the typed
+  // series (migration 0079), which a batch on the app store does not reach.
   const nativeOwned = nativeReadTables(env);
+  const marketOwned = nativeOwned === null ? null : nativeMarketReadTables(env);
+  const inMarket = (table: string) => marketOwned?.includes(table) ?? false;
   const partitions =
     nativeOwned === null
-      ? partitionStoreTables(env, tables)
-      : [tables.filter((table) => nativeOwned.includes(table))].filter(
-          (partition) => partition.length > 0,
-        );
+      ? [tables]
+      : [
+          tables.filter(
+            (table) => nativeOwned.includes(table) && !inMarket(table),
+          ),
+          tables.filter(inMarket),
+        ].filter((partition) => partition.length > 0);
 
   const newest = new Map<string, number>();
   const readBatch = async (
@@ -1197,7 +1204,9 @@ export async function runTableFreshnessWatchdog(
   const unreadable: string[] =
     nativeOwned === null
       ? []
-      : tables.filter((table) => !nativeOwned.includes(table));
+      : tables.filter(
+          (table) => !nativeOwned.includes(table) && !inMarket(table),
+        );
   for (const partition of partitions) {
     let db = deps.db;
     try {

@@ -20,7 +20,7 @@ interface MatchRow {
   id: string;
   score: number;
   metadata: string;
-  embedding: number[];
+  embedding: number[] | null;
 }
 const encoder = new TextEncoder();
 function text(value: string, max: number, label: string): string {
@@ -84,8 +84,11 @@ function typeFilter(
 }
 
 /** A bounded exact index for registry vectors, owned by the application's pool.
- * Float32 storage matches the embedding index representation; no model calls,
- * service registration, extensions or pool lifecycle are hidden here. */
+ * Vectors are pgvector's float32 `vector` (migration 0069), ranked by its
+ * cosine distance over the whole capped index, so retrieval is exact. The
+ * extension lives in schema public, which no source search_path names, so
+ * every use is schema-qualified. No model calls, service registration,
+ * extension creation or pool lifecycle are hidden here. */
 export async function createPgSemanticIndex(
   runtime: Pick<PgStoreRuntime, "transaction">,
   options: SemanticIndexOptions,
@@ -175,7 +178,7 @@ export async function createPgSemanticIndex(
       await use(true, async (tx) => {
         for (const row of rows)
           await tx.run(
-            "INSERT INTO search.vectors(index_name,id,embedding,metadata,type_value) VALUES (?,?,?::real[],?,?) ON CONFLICT(index_name,id) DO UPDATE SET embedding=excluded.embedding,metadata=excluded.metadata,type_value=excluded.type_value",
+            "INSERT INTO search.vectors(index_name,id,embedding,metadata,type_value) VALUES (?,?,?::real[]::public.vector,?,?) ON CONFLICT(index_name,id) DO UPDATE SET embedding=excluded.embedding,metadata=excluded.metadata,type_value=excluded.type_value",
             [name, row.id, row.values, row.json, row.type],
           );
       });
@@ -205,25 +208,25 @@ export async function createPgSemanticIndex(
       if (query.returnMetadata === "indexed")
         throw new TypeError("Native semantic metadata supports all or none");
       const types = typeFilter(query.filter);
-      const norm = Math.sqrt(
-        values.reduce((sum, value) => sum + value * value, 0),
-      );
+      const withValues = query.returnValues === true;
+      // Cosine similarity is 1 - pgvector's cosine distance, already held to
+      // [-1, 1]; a zero vector on either side has no direction, and its NaN
+      // distance scores 0, as it did before 0069.
       const rows = await use(false, (tx) =>
         tx.query<MatchRow>(
-          `SELECT v.id,v.embedding,v.metadata,CASE WHEN v.norm=0 OR ?::double precision=0 THEN 0 ELSE
-          greatest(-1::double precision,least(1::double precision,
-            (SELECT sum(a.value::double precision*b.value::double precision)
-             FROM unnest(v.embedding) WITH ORDINALITY AS a(value,ordinal)
-             JOIN unnest(?::real[]) WITH ORDINALITY AS b(value,ordinal) USING(ordinal)) / (v.norm*?::double precision))) END AS score
-         FROM search.vectors v WHERE v.index_name=? AND (?::text[] IS NULL OR v.type_value=ANY(?::text[]))
+          `SELECT v.id,v.metadata,CASE WHEN ? THEN v.embedding::real[] END AS embedding,
+          CASE WHEN d.distance='NaN'::double precision THEN 0::double precision ELSE 1-d.distance END AS score
+         FROM search.vectors v
+         CROSS JOIN LATERAL (SELECT public.cosine_distance(v.embedding,?::real[]::public.vector) AS distance) d
+         WHERE v.index_name=? AND (?::text[] IS NULL OR v.type_value=ANY(?::text[]))
          ORDER BY score DESC,v.id COLLATE "C" LIMIT ?`,
-          [norm, values, norm, name, types, types, topK],
+          [withValues, values, name, types, types, topK],
         ),
       );
       const result: VectorizeMatch[] = rows.map((row) => ({
         id: row.id,
         score: row.score,
-        ...(query.returnValues ? { values: row.embedding } : {}),
+        ...(withValues ? { values: row.embedding! } : {}),
         ...(query.returnMetadata === true || query.returnMetadata === "all"
           ? {
               metadata: SemanticIndexMetadataSchema.parse(

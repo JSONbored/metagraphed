@@ -9,7 +9,6 @@
 //   * THE CEILING. A buffer that grows without bound turns a stalled flush into
 //     an outage nobody can see.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import {
   chunkKey,
@@ -35,6 +34,7 @@ import {
   STATEMENT_PREFIX,
   SEQ_WIDTH,
 } from "../src/neon-write-buffer.ts";
+import { NATIVE_ROLE_DEFAULTS } from "../src/native-runtime-settings.ts";
 
 describe("chunkKey", () => {
   test("pads so LEXICAL order is INSERTION order", () => {
@@ -472,23 +472,16 @@ describe("blocks-head can never be buffered", () => {
     // makes re-adding it a no-op rather than a regression -- but a config that
     // still NAMES it would read as though buffering were in effect, and the
     // next person to debug this lane would start from a false premise.
-    // ALL THREE CONFIGS, because the flag is per Worker: `raw-capture-state`
-    // was declared in wrangler.jsonc, wrangler.data.jsonc AND
-    // wrangler.registry.jsonc, so a guard reading one of them would have
-    // passed while two still named it.
+    // ALL THREE OWNERS, because the flag is per owner: `raw-capture-state`
+    // was declared for the api, data AND registry Workers, so a guard reading
+    // one of them would have passed while two still named it. The native role
+    // defaults replaced those Workers' configs.
     let checked = 0;
-    for (const file of [
-      "../wrangler.jsonc",
-      "../wrangler.data.jsonc",
-      "../wrangler.registry.jsonc",
-    ]) {
-      const raw = readFileSync(new URL(file, import.meta.url), "utf8")
-        .replace(/^\s*\/\/.*$/gm, "")
-        .replace(/,(\s*[}\]])/g, "$1");
-      const parsed = JSON.parse(raw) as {
-        vars?: { NEON_WRITE_BUFFER_LANES?: string };
-      };
-      const declared = (parsed.vars?.NEON_WRITE_BUFFER_LANES ?? "")
+    for (const [file, settings] of Object.entries(NATIVE_ROLE_DEFAULTS)) {
+      const declared = (
+        (settings as Record<string, string | undefined>)
+          .NEON_WRITE_BUFFER_LANES ?? ""
+      )
         .split(",")
         .map((lane) => lane.trim())
         .filter(Boolean);
@@ -507,7 +500,7 @@ describe("blocks-head can never be buffered", () => {
         `${file} buffers ${contradictions.join(", ")}, which NEVER_BUFFER_LANES refuses`,
       );
     }
-    assert.equal(checked, 3, "every config that declares the flag was read");
+    assert.equal(checked, 3, "every owner that declares the flag was read");
   });
 
   test("the never-buffer set names every excluded lane explicitly", () => {

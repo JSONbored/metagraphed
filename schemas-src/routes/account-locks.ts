@@ -1,10 +1,8 @@
 // GET /api/v1/accounts/{ss58}/locks (#13163; #13161, epic #13142). One
-// coldkey's conviction-lock state, served live from app.stake_locks
-// (migration 0045) through the native store seam. The table's writers -- the
-// engine's SubtensorModule.Lock / HotkeyLock / DecayingLock / OwnerLock
-// decode -- land separately, so until a store is bound and filled this route
-// serves the schema-stable decline below, never a fabricated lock-free
-// account.
+// coldkey's conviction-lock state, served from state.stake_locks (migration
+// 0073) through the native store seam once the producer has observed it.
+// Until a store is bound this route serves the schema-stable decline below,
+// never a fabricated lock-free account.
 import { z } from "zod";
 
 export const StakeLockSchema = z

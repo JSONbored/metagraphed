@@ -6,7 +6,9 @@
  * testable without a DOM.
  */
 import type {
+  AccountBaskets,
   AccountCounterparty,
+  AccountGamma,
   AccountDelegationEdge,
   AccountEvent,
   AccountPosition,
@@ -15,9 +17,13 @@ import type {
 import {
   formatAmount,
   formatAmountFixed,
+  formatAtomicAmount,
+  formatGammaUsd,
   formatNumber,
   formatSignedAmount,
+  formatUsd,
 } from "@/lib/metagraphed/format";
+import { parseUnsignedDecimal, UNITS_PER_WHOLE } from "@/lib/metagraphed/units";
 
 export type FlowWindow = "7d" | "30d" | "90d";
 
@@ -257,4 +263,70 @@ export function relatedKeys(
     }
   }
   return rows;
+}
+
+/** One line of an account's gamma: a deposit or a spend total, named by the
+ * account's part in it and the other party. */
+export interface GammaRow {
+  key: string;
+  role: string;
+  /** The other party, or the account itself where it holds both parts. */
+  counterpart: string;
+  netuid: number;
+  /** Gamma units, 10^9 to the US dollar. */
+  amount: string;
+}
+
+/** Deposits first, then spend totals, each in the order served. */
+export function accountGammaRows(data: AccountGamma | null | undefined): GammaRow[] {
+  if (!data) return [];
+  const deposits = data.deposits.map((deposit) => ({
+    key: `deposit:${deposit.netuid}:${deposit.hotkey}`,
+    role: deposit.is_owner ? "Deposit it owns" : "Deposit on its hotkey",
+    counterpart: deposit.is_owner ? deposit.hotkey : deposit.coldkey,
+    netuid: deposit.netuid,
+    amount: deposit.balance,
+  }));
+  const spends = data.spends.map((spend) => ({
+    key: `spend:${spend.netuid}:${spend.service}:${spend.hotkey}`,
+    role: spend.is_spender ? "Spent at a service" : "Spent at it as a service",
+    counterpart: spend.is_spender ? spend.service : spend.hotkey,
+    netuid: spend.netuid,
+    amount: spend.amount,
+  }));
+  return [...deposits, ...spends];
+}
+
+/** An exact gamma sum, which may pass u64, as US dollars. */
+function sumUsd(units: string | null): string {
+  const total = parseUnsignedDecimal(units, 128);
+  if (total === null) return "—";
+  return formatUsd(Number(total / UNITS_PER_WHOLE) + Number(total % UNITS_PER_WHOLE) / 1e9);
+}
+
+/** The account's gamma in a line: what it holds, spent and was paid, or why
+ * nothing can be said yet. */
+export function accountGammaNote(data: AccountGamma | null | undefined): string {
+  if (!data || (data.deposits_observed_block === null && data.spends_observed_block === null))
+    return "No gamma capture observed yet · chain-direct";
+  const parts: string[] = [];
+  if (data.deposited !== null) parts.push(`${sumUsd(data.deposited)} on deposit`);
+  if (data.spent !== null) parts.push(`${sumUsd(data.spent)} spent`);
+  if (data.received !== null) parts.push(`${sumUsd(data.received)} received as a service`);
+  parts.push("10^9 gamma units are one US dollar", "chain-direct");
+  return parts.join(" · ");
+}
+
+/** A row's amount as dollars. */
+export const gammaRowAmount = (row: GammaRow): string => formatGammaUsd(row.amount);
+
+/** What one account's baskets come to, in a line: the block the runtime
+ * answered at and what the baskets owe it. */
+export function accountBasketsNote(data: AccountBaskets | null | undefined): string {
+  if (!data || data.block_number === null) return "No answer from the runtime yet · chain-direct";
+  const parts = [`Read from the runtime at block ${formatNumber(data.block_number)}`];
+  if (data.owed_tao !== null && data.owed_tao !== "0")
+    parts.push(`${formatAtomicAmount(data.owed_tao, "τ")} owed by the baskets`);
+  parts.push("chain-direct");
+  return parts.join(" · ");
 }

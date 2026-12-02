@@ -8,7 +8,7 @@
 //
 // It reads the five live `*_TIERED_RATE_LIMIT` objects directly, not a parallel
 // registry describing them. tests/api-tiers.test.ts already binds those objects
-// to the Cloudflare bindings in wrangler.jsonc, so the chain runs
+// to the native rate policies (src/native-rate-policies.ts), so the chain runs
 // page -> config -> binding with nothing restating anything.
 //
 // Committed generated output, same convention as content/docs/catalog.mdx
@@ -111,7 +111,7 @@ function dailyTable(): string {
 function body(): string {
   return `All numbers on this page are generated from the configuration that enforces them. If a ceiling here disagrees with what you observe, that is a bug — please [open an issue](https://github.com/JSONbored/metagraphed/issues/new).
 
-Public REST API reads retain their existing access policy. MCP requires free sign-in through OAuth or an API key. The MCP \`No key\` ceiling below limits unauthenticated attempts; those requests receive HTTP 401 before tool dispatch. An authenticated free account can use the full catalog, subject to existing permissions and history-depth limits. A tier above \`free\` raises the per-minute ceiling further.
+Public REST API reads retain their existing access policy. MCP requires free sign-in through OAuth or an API key. The MCP \`No key\` ceiling below limits unauthenticated attempts; those requests receive HTTP 401 before tool dispatch. An authenticated free account can use the full catalog, subject to existing permissions and history-depth limits. A tier above \`free\` raises the per-minute ceiling further. A request that presents an API key which does not verify — unknown, revoked, or one the server could not check — receives HTTP 401 with the reason in \`x-api-key-refusal\`; it is never served as if it had no key.
 
 ## Per-minute ceilings
 

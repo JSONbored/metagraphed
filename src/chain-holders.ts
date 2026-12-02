@@ -41,8 +41,8 @@ import {
   CHAIN_HOLDERS_LIMIT_MAX,
 } from "./route-limits.ts";
 import { median } from "./lib/stats.ts";
+import { selectedStakeStateStore } from "./stake-state-store.ts";
 import { round9 } from "./lib/rao.ts";
-import { readRevisionedChainHolders } from "./chain-holders-cache.ts";
 
 export { CHAIN_HOLDERS_LIMIT_DEFAULT, CHAIN_HOLDERS_LIMIT_MAX };
 
@@ -126,6 +126,17 @@ export async function loadChainHolders(
     capturedAt: null,
     decline,
   });
+  // The state tables answer once the producer has observed stake (ADR 0029
+  // phase 3); their failure is this route's, not a reason to read the ledger.
+  const state = selectedStakeStateStore(env);
+  if (state) {
+    try {
+      const held = await state.chainHolders();
+      if (held) return { ...held, decline: null };
+    } catch {
+      return declined("unavailable");
+    }
+  }
   if (!db?.query) return declined("unavailable");
 
   const alpha = await latestCompleteHotkeyAlphaPass(db);
@@ -135,9 +146,7 @@ export async function loadChainHolders(
     );
   }
   try {
-    const rows = await readRevisionedChainHolders(env, alpha.capturedAt, () =>
-      db.query!<Row>(chainHoldersSql(alpha.capturedAt)),
-    );
+    const rows = await db.query!<Row>(chainHoldersSql(alpha.capturedAt));
     return {
       rows,
       capturedAt: alpha.capturedAt,

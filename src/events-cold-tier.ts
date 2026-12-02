@@ -5,10 +5,7 @@ import {
   buildBlockEvents,
   buildSubnetEvents,
 } from "./account-events.ts";
-import {
-  formatChainEvent,
-  type ChainEventApi,
-} from "./chain-detail-hot-tier.ts";
+import { formatChainEvent, type ChainEventApi } from "./chain-core-detail.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { type ChainNetworkId } from "./chain-network.ts";
 interface FeedKeyed {
@@ -291,7 +288,7 @@ async function resolveBlockHeight(
 }
 
 /** The payload `/api/v1/blocks/{n}/chain-events` has always published, built
- * here from lakehouse rows and by src/chain-detail-hot-tier.ts from store rows. */
+ * here from lakehouse rows and by src/chain-core-detail.ts from store rows. */
 export interface BlockChainEventsColdResult {
   block_number: number;
   count: number;
@@ -310,8 +307,8 @@ export interface BlockChainEventsColdResult {
  * time: `chain.chain_events`, verified row-for-row during the migration.
  *
  * NO LIMIT, deliberately, and matching the hot tier exactly. A block is a
- * bounded unit -- the largest observed carries 667 chain events
- * (src/chain-detail-prune.ts's measured per-block maxima) -- so there is no
+ * bounded unit -- the largest observed carried 667 chain events when the
+ * per-block maxima were measured -- so there is no
  * page to serve, and a cap chosen "for safety" would silently truncate the one
  * block that exceeded it into a shorter feed that still looked complete.
  *

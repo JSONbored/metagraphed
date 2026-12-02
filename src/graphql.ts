@@ -64,6 +64,30 @@ import {
 } from "./account-multisigs.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
+import {
+  loadAccountBaskets,
+  loadStakeFee,
+  loadSwapQuote,
+  loadValidatorBasketLive,
+  RuntimeApiArgumentError,
+  runtimeApiAccount,
+  stakeFeeRequest,
+  swapQuoteRequest,
+} from "./runtime-api-reads.ts";
+import {
+  buildChainEconomics,
+  buildSubnetPool,
+  buildSubnetWeightDelegates,
+  loadChainEconomics,
+  loadSubnetPool,
+  loadSubnetWeightDelegates,
+} from "./market-economics.ts";
+import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "./gamma-ledger.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -134,7 +158,7 @@ import {
   loadBlockEventsHotTier,
   loadBlockExtrinsicsHotTier,
   type ChainDetailAnswer,
-} from "./chain-detail-hot-tier.ts";
+} from "./chain-core-detail.ts";
 // #7881: the same list-query helper the REST pipeline and the list_* MCP
 // loaders use, so subnet_health's filter/sort/page allowlists cannot drift
 // from GET /api/v1/subnets/{netuid}/health.
@@ -420,6 +444,7 @@ import {
   DEFAULT_CHAIN_HOLDERS_SORT,
 } from "./chain-holders.ts";
 import { buildIndexerLag, loadIndexerLag } from "./indexer-lag.ts";
+import { chainViewsStore } from "./chain-core-read.ts";
 import {
   buildChainConcentrationHistory,
   declineChainConcentrationHistory,
@@ -1017,7 +1042,6 @@ import {
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
-  INDEXER_LAG_TABLES,
   SUBNET_BURN_HISTORY_TABLES,
   SUBNET_SNAPSHOT_TABLES,
   SURFACE_HISTORY_TABLES,
@@ -2349,6 +2373,19 @@ function gapAwareBlockDetail<T>(
   return empty();
 }
 
+/** A runtime-API argument parse, its refusal a user-input error. */
+function runtimeApiArguments<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof RuntimeApiArgumentError)
+      throw new GraphQLError(error.message, {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    throw error;
+  }
+}
+
 const rootValue = {
   subnets(args: QuerySubnetsArgs, context: GqlContext) {
     // #8423: full parity with the list_subnets MCP tool over the same static
@@ -3124,6 +3161,7 @@ const rootValue = {
     const rows = await loadEmissionChanges(
       readStore(context.env, EMISSION_CHANGES_TABLES),
       { limit: safeLimit, kind: safeKind },
+      context.env,
     );
     return buildEmissionChanges(rows, { limit: safeLimit, kind: safeKind });
   },
@@ -3187,9 +3225,7 @@ const rootValue = {
 
   async indexer_lag(_args: Record<string, never>, context: GqlContext) {
     // #9620. Shares the REST/MCP loader for #9540's reason.
-    const row = await loadIndexerLag(
-      readStore(context.env, INDEXER_LAG_TABLES),
-    );
+    const row = await loadIndexerLag(chainViewsStore(context.env));
     return buildIndexerLag(row, Date.now());
   },
 
@@ -3270,6 +3306,7 @@ const rootValue = {
       readStore(context.env, ALPHA_PRICING_TABLES),
       netuid,
       { limit: safeLimit },
+      context.env,
     );
     // buildSubnetHolders already returns the decline shape (empty holders, a
     // degraded block, null counts), so there is nothing to translate here -- and
@@ -3815,6 +3852,66 @@ const rootValue = {
 
   async chain_emission_splits(_args: unknown, context: GqlContext) {
     return buildChainEmissionSplits(await loadChainEmissionSplits(context.env));
+  },
+
+  async subnet_pool({ netuid }: { netuid: number }, context: GqlContext) {
+    assertNetuidArgument(netuid);
+    // Same loadSubnetPool -> buildSubnetPool decline contract the REST
+    // handler and the MCP tool share.
+    return buildSubnetPool(await loadSubnetPool(context.env, netuid), netuid);
+  },
+
+  async chain_economics(_args: unknown, context: GqlContext) {
+    return buildChainEconomics(await loadChainEconomics(context.env));
+  },
+
+  // The runtime's own answers at the finalized head: the same loaders, cache
+  // and decline (block_number null) as REST and MCP. An argument the runtime
+  // cannot be asked about is a user-input error, as REST's 400.
+  async swap_quote(
+    args: { netuid: number; direction: string; amount: string },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(args.netuid);
+    const { direction, amount } = runtimeApiArguments(() =>
+      swapQuoteRequest(args),
+    );
+    return loadSwapQuote(context.env, args.netuid, direction, amount);
+  },
+
+  async stake_fee(args: Record<string, unknown>, context: GqlContext) {
+    return loadStakeFee(
+      context.env,
+      runtimeApiArguments(() => stakeFeeRequest(args)),
+    );
+  },
+
+  async account_baskets({ ss58 }: { ss58: string }, context: GqlContext) {
+    return loadAccountBaskets(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(ss58, "ss58")),
+    );
+  },
+
+  async validator_basket_live(
+    { hotkey }: { hotkey: string },
+    context: GqlContext,
+  ) {
+    return loadValidatorBasketLive(
+      context.env,
+      runtimeApiArguments(() => runtimeApiAccount(hotkey, "hotkey")),
+    );
+  },
+
+  async subnet_weight_delegates(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    return buildSubnetWeightDelegates(
+      await loadSubnetWeightDelegates(context.env, netuid),
+      netuid,
+    );
   },
 
   async subnet_commitments(
@@ -6342,6 +6439,7 @@ const rootValue = {
       const positions = await loadNominatorPositions(
         readStore(context.env, ALPHA_PRICING_TABLES),
         hotkey,
+        context.env,
       );
       return buildNominatorPositions(positions, hotkey, {
         limit: limit ?? GLOBAL_VALIDATOR_LIMIT_DEFAULT,
@@ -9514,6 +9612,7 @@ const rootValue = {
       readStore(context.env, SUBNET_BURN_HISTORY_TABLES),
       netuid,
       { windowDays },
+      context.env,
     );
     return buildSubnetBurnHistory(rows, netuid, { window: label });
   },
@@ -9796,6 +9895,21 @@ const rootValue = {
       await loadAccountProxies(context.env, ss58),
       ss58,
     );
+  },
+
+  async account_gamma({ ss58 }: { ss58: string }, context: GqlContext) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // Same loadAccountGamma -> buildAccountGamma decline contract the REST
+    // handler and the MCP tool share.
+    return buildAccountGamma(await loadAccountGamma(context.env, ss58), ss58);
+  },
+
+  async gamma_spends(_args: unknown, context: GqlContext) {
+    return buildGammaSpends(await loadGammaSpends(context.env));
   },
 
   async account_multisigs({ ss58 }: { ss58: string }, context: GqlContext) {

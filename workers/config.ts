@@ -313,15 +313,6 @@ export const EMISSION_DRIFT_CHECK_CRON = "9,39 * * * *";
  * workers/api.ts, not here. Must match a wrangler.jsonc cron entry.
  */
 export const WATCHDOG_HEARTBEAT_CRON = "6,21,36,51 * * * *";
-// #9208 retention for the chain-detail hot tier. The window only has to cover
-// the gap between chain tip and the decoded seam, so everything the lakehouse
-// has already absorbed is dropped -- see src/chain-detail-prune.ts for the
-// measured sizing and for why the retained depth follows the seam instead of
-// being a fixed number of hours. Four times an hour against the chain's ~300
-// blocks/hour, with a per-run block cap, so no single run tries to delete a
-// whole backlog in one D1 transaction. Minutes 12/27/42/57 tick on none of the
-// crons in this file and stay off the */5 raw-capture and */15 probe grids.
-export const CHAIN_DETAIL_PRUNE_CRON = "12,27,42,57 * * * *";
 // The registry writer (#9779). Four times an hour: registry changes arrive on
 // merges, so the only cost of a slower tick is how stale surface_history is,
 // and the only cost of a faster one is GitHub API calls against a 5,000/hour
@@ -729,6 +720,12 @@ export const SUBNET_GAMMA_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/gamma$/;
 export const CHAIN_GAMMA_PATH = "/api/v1/chain/gamma";
 // The chain's Gamma deposits (#13164), live from the deposits store.
 export const GAMMA_DEPOSITS_PATH = "/api/v1/gamma/deposits";
+// The chain's gamma spend totals, live from the state store.
+export const GAMMA_SPENDS_PATH = "/api/v1/gamma/spends";
+// One account's gamma deposits and spend totals, live from the state store.
+// The handler validates the ss58 itself.
+export const ACCOUNT_GAMMA_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/gamma$/;
 // One subnet's on-chain service-URL registry (#13164), live from the
 // services store.
 export const SUBNET_SERVICES_PATH_PATTERN =
@@ -740,6 +737,24 @@ export const SUBNET_EMISSION_SPLIT_PATH_PATTERN =
 // Every subnet's emission split and lifecycle state (MET-7365), live from the
 // state store.
 export const CHAIN_EMISSION_SPLITS_PATH = "/api/v1/chain/emission-splits";
+// One subnet's sampled pool and emission storage, live from the market store.
+export const SUBNET_POOL_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/pool$/;
+// The chain's sampled economics, live from the market store.
+export const CHAIN_ECONOMICS_PATH = "/api/v1/chain/economics";
+// The runtime's own answers at the finalized head (src/runtime-api-reads.ts),
+// live from the chain endpoint, no static file: a simulated swap on one
+// subnet's pool, the fee of one stake move, one account's basket positions
+// and one validator's basket. The handlers validate the ss58 themselves.
+export const SUBNET_SWAP_QUOTE_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/swap-quote$/;
+export const CHAIN_STAKE_FEE_PATH = "/api/v1/chain/stake-fee";
+export const ACCOUNT_BASKETS_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/baskets$/;
+export const VALIDATOR_BASKET_LIVE_PATH_PATTERN =
+  /^\/api\/v1\/validators\/([^/]+)\/basket\/live$/;
+// One subnet's mechanism weight delegates, live from the state store.
+export const SUBNET_WEIGHT_DELEGATES_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/weight-delegates$/;
 // A subnet's current on-chain commitments (MET-7365), live from the state
 // store.
 export const SUBNET_COMMITMENTS_PATH_PATTERN =

@@ -54,12 +54,14 @@ export function chainCoreNetwork(network: ChainNetworkId): string {
 }
 
 /** The block store leg's row (blocks-cold-tier.ts), from the chain core's
- * view (ADR 0029 phase 1b). The core holds no parent hash or author yet, so
- * both read as unknown; every block it holds is fully decoded, so its status
- * is its economics' completeness. */
+ * view (ADR 0029 phase 1b). The parent hash and author are the header's
+ * (migration 0067): a block stored before them renders its previous block's
+ * hash, and its author once the producer's header repair has posted it.
+ * Every block the core holds is fully decoded, so its status is its
+ * economics' completeness. */
 const BLOCK_SELECT =
-  "block_number, block_hash, NULL AS parent_hash, extrinsic_count, " +
-  "observed_at, NULL AS author, spec_version, chain_event_count AS event_count, " +
+  "block_number, block_hash, parent_hash, extrinsic_count, " +
+  "observed_at, author, spec_version, chain_event_count AS event_count, " +
   "CASE WHEN economics_complete THEN 'complete' ELSE 'unavailable' END AS decode_status, " +
   "native_transfer_tao, stake_flow_tao, economic_activity_tao, fee_tao, tip_tao, " +
   "issuance_tao, subnet_ids";
@@ -111,7 +113,7 @@ function qualified(columns: string, alias: string): string {
 
 /**
  * The block-detail hot tier's statements over the chain core (ADR 0029 phase
- * 1b), one per D1-era statement in src/chain-detail-hot-tier.ts, which binds
+ * 1b), one per D1-era statement in src/chain-core-detail.ts, which binds
  * them. Every one takes the network first. `columns` is the caller's own
  * column list, so both stores hand the formatters the identical shape.
  *
@@ -122,7 +124,7 @@ function qualified(columns: string, alias: string): string {
 /** One row of `CHAIN_CORE_DETAIL.newestBlocks`. */
 export type ChainCoreNewestBlockRow = {
   block_number: unknown;
-  author: null;
+  author: unknown;
   extrinsic_count: unknown;
   event_count: unknown;
   spec_version: unknown;
@@ -130,6 +132,9 @@ export type ChainCoreNewestBlockRow = {
 };
 
 export const CHAIN_CORE_DETAIL = Object.freeze({
+  /** (network): the newest block the core holds, through the base table's
+   * primary key -- the chain-detail lane's resume point. */
+  head: "SELECT MAX(block_number) AS head FROM chain.blocks WHERE network_id = ?",
   /** (network, network): the window every detail family holds, and its head's time. */
   coverage:
     "SELECT w.floor, w.head, (SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) " +
@@ -144,17 +149,21 @@ export const CHAIN_CORE_DETAIL = Object.freeze({
   coveredHash: `SELECT b.block_number, ${COVERED} AS covered FROM chain.blocks b WHERE b.network_id = ? AND b.block_hash = decode(?, 'hex') LIMIT 1`,
   /** (network, limit): the newest blocks, newest first, in the read shape of
    * the blocks-summary card (src/blocks-summary.ts), through the base table's
-   * primary key. The core keeps no author yet, so the column is a null. */
+   * primary key, each with its author (migration 0067). */
   newestBlocks:
-    "SELECT block_number, NULL AS author, extrinsic_count, " +
+    "SELECT block_number, author, extrinsic_count, " +
     "chain_event_count AS event_count, spec_version, observed_at " +
     "FROM chain.block_rows WHERE network_id = ? " +
     "ORDER BY block_number DESC LIMIT ?",
   /** (network): the block range the account index holds completely -- the
    * window an account timeline read may answer from (src/chain-core-account-feed.ts). */
   accountEventsCoverage:
-    "SELECT complete_from AS floor, complete_through AS head FROM chain.coverage " +
-    "WHERE network_id = ? AND family = 'account_events'",
+    "SELECT c.complete_from AS floor, c.complete_through AS head, " +
+    // Whether migration 0068's keys hold every row the window does: its fill
+    // has passed the first block of the range held before its trigger.
+    "NOT EXISTS (SELECT FROM chain.account_event_fill f WHERE f.network_id = c.network_id " +
+    "AND f.pending_through >= f.first_block) AS keyed " +
+    "FROM chain.coverage c WHERE c.network_id = ? AND c.family = 'account_events'",
   /** (network): the time of the first block the account index holds completely. */
   accountEventsFloor:
     "SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) AS floor_ms FROM chain.coverage c " +
@@ -646,3 +655,46 @@ export const CHAIN_CORE_EXTRINSIC_HASH_KEYS =
   "SELECT block_number, extrinsic_index FROM chain.extrinsic_hashes " +
   "WHERE network_id = ? AND hash_prefix = chain.hash_prefix(decode(?, 'hex')) " +
   "ORDER BY block_number DESC, extrinsic_index DESC LIMIT 8";
+
+/** (network): the newest block the chain core holds and its own time, through
+ * the base table's primary key -- the chain-detail lane's heartbeat
+ * (src/chain-detail-staleness-watchdog.ts). */
+export const CHAIN_CORE_NEWEST_BLOCK_SQL =
+  "SELECT block_number AS head, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS latest " +
+  "FROM chain.blocks WHERE network_id = ? ORDER BY block_number DESC LIMIT 1";
+
+/**
+ * The indexer-lag card (src/indexer-lag.ts) in one statement, over the newest
+ * blocks the chain core holds (network, window), read newest first through
+ * the primary key.
+ *
+ * Percentiles come from a ROW_NUMBER window rather than a sort-and-offset per
+ * quantile: three `LIMIT 1 OFFSET n` subqueries would scan the window three
+ * more times for numbers that all fall out of a single ranking. `MAX(CASE WHEN
+ * rn <= k THEN l END)` is the value at rank k -- the largest lag among the k
+ * smallest, which is the nearest-rank definition.
+ *
+ * The `(n * 95 + 99) / 100` form is integer arithmetic that rounds UP, so p95
+ * on a short window names a real row rather than truncating toward p94. On a
+ * single-row window every quantile is that row, which is correct.
+ */
+export const CHAIN_CORE_INDEXER_LAG_SQL =
+  "WITH recent AS (" +
+  "SELECT block_number, chain.epoch_ms(COALESCE(produced_at, observed_at)) AS observed, " +
+  "chain.epoch_ms(synced_at) AS synced FROM chain.blocks " +
+  "WHERE network_id = ? ORDER BY block_number DESC LIMIT ?" +
+  "), lag AS (" +
+  "SELECT synced - observed AS l FROM recent WHERE synced IS NOT NULL" +
+  "), ranked AS (" +
+  "SELECT l, ROW_NUMBER() OVER (ORDER BY l) AS rn, COUNT(*) OVER () AS n" +
+  " FROM lag" +
+  ") SELECT n AS block_count," +
+  " MIN(l) AS min_ms, MAX(l) AS max_ms, AVG(l) AS mean_ms," +
+  " MAX(CASE WHEN rn <= (n + 1) / 2 THEN l END) AS p50_ms," +
+  " MAX(CASE WHEN rn <= (n * 95 + 99) / 100 THEN l END) AS p95_ms," +
+  " MAX(CASE WHEN rn <= (n * 99 + 99) / 100 THEN l END) AS p99_ms," +
+  " (SELECT MIN(block_number) FROM recent) AS oldest_block," +
+  " (SELECT MAX(block_number) FROM recent) AS newest_block," +
+  " (SELECT MIN(observed) FROM recent) AS oldest_observed_at," +
+  " (SELECT MAX(observed) FROM recent) AS newest_observed_at" +
+  " FROM ranked GROUP BY n";

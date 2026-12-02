@@ -352,19 +352,15 @@ describe("the watchdog tick", () => {
 });
 
 describe("the lane is actually scheduled", () => {
-  test("wrangler.jsonc declares the trigger", async () => {
+  test("the native schedule declares the trigger", async () => {
     // Without this the code merges, the dispatcher branch exists, every test
     // above passes -- and the check never runs, which is the same shape as the
     // gap it exists to find.
     const { DAILY_SERIES_COVERAGE_CRON } = await import("../workers/config.ts");
-    const { readFileSync } = await import("node:fs");
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    );
+    const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(
-      raw.includes(`"${DAILY_SERIES_COVERAGE_CRON}"`),
-      `wrangler.jsonc has no trigger for ${DAILY_SERIES_COVERAGE_CRON}`,
+      scheduledCrons().includes(DAILY_SERIES_COVERAGE_CRON),
+      `the native schedule has no trigger for ${DAILY_SERIES_COVERAGE_CRON}`,
     );
   });
 

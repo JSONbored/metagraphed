@@ -245,9 +245,15 @@ describe(
       const clientId = ((await client.json()) as { client_id: string })
         .client_id;
       assert.equal(typeof clientId, "string");
-      assert(
-        (await control.query("SELECT count(*)::int n FROM auth.kv_entries"))
-          .rows[0].n > 0,
+      // The registration is the provider's own typed row (migration 0084).
+      assert.equal(
+        (
+          await control.query(
+            "SELECT count(*)::int n FROM app.oauth_provider_clients WHERE client_id = $1",
+            [clientId],
+          )
+        ).rows[0].n,
+        1,
       );
 
       const initialize = (token?: string) =>
@@ -289,7 +295,7 @@ describe(
         authorizeRequest(clientId, "https://fixture.example/mcp"),
       );
       const account = await control.query(
-        "INSERT INTO app.github_accounts(github_user_id,github_login,created_at) VALUES(7,'fixture',1) RETURNING id",
+        "INSERT INTO app.users(kind,id,github_user_id,github_login,created_at) VALUES('github',nextval('app.github_accounts_id_seq'),7,'fixture',now()) RETURNING id",
       );
       const grant = await grants.completeAuthorization({
         request: authRequest,
@@ -439,7 +445,7 @@ describe(
 
     it("refuses to drop an existing alert channel's required credentials", async () => {
       await control.query(
-        "INSERT INTO app.chain_alert_triggers(owner_token,channel,destination,created_at,updated_at) VALUES('fixture','telegram','fixture',1,1)",
+        "INSERT INTO app.alert_triggers(owner_token_sha256,channel,destination,created_at,updated_at) VALUES(sha256('fixture'),'telegram','fixture',now(),now())",
       );
       const count = pools.length;
       try {
@@ -450,7 +456,7 @@ describe(
         assert.equal(pools[count]!.ended, 1);
       } finally {
         await control.query(
-          "DELETE FROM app.chain_alert_triggers WHERE owner_token='fixture'",
+          "DELETE FROM app.alert_triggers WHERE owner_token_sha256=sha256('fixture')",
         );
       }
       assert.equal(outbound, 0);
@@ -506,6 +512,8 @@ describe(
         retained: url.username,
         search: url.username,
         state: url.username,
+        market: url.username,
+        ops: url.username,
       };
       const roles: Partial<Record<NativeProcessProfile, string>> = {};
       for (const profile of ["serving", "producer"] as const) {

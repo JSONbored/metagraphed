@@ -15,6 +15,7 @@ import { selfHealthSql } from "../src/self-health-store.ts";
 import { loadSelfHealthNeon } from "../src/self-health-neon.ts";
 import type { RegistrySyncPayload } from "../src/registry-sync-neon.ts";
 import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -48,6 +49,7 @@ const source = new Miniflare({
 });
 let db: D1Database;
 let ownApp = false;
+let cleanupOps: (() => Promise<void>) | undefined;
 const tables: string[] = [];
 const functions: string[] = [];
 const stamp = Date.UTC(2026, 10, 4, 12);
@@ -101,6 +103,11 @@ describe(
           ),
         );
       }
+      // The generated snapshots live in ops (0086), which also needs the app
+      // tables it forwards from.
+      cleanupOps = await applyOpsSchema({
+        query: (text, values) => control.query(text, values),
+      });
       db = await source.getD1Database("DB");
       const root = new URL("../migrations/d1/", import.meta.url);
       for (const file of readdirSync(root).filter(pg18Applies).sort())
@@ -122,11 +129,13 @@ describe(
         await control.query(`DELETE FROM app.${table}`);
         await db.prepare(`DELETE FROM ${table}`).run();
       }
+      await control.query("DELETE FROM ops.generated_artifacts");
     });
     after(async () => {
       await runtime.close();
       await source.dispose();
       try {
+        await cleanupOps?.();
         for (const table of tables.reverse())
           await control.query(`DROP TABLE app.${table}`);
         for (const name of functions.reverse())
@@ -289,10 +298,6 @@ describe(
     });
 
     it("retains atomic duplicate ticks, daily counters and self-health reader bytes", async () => {
-      const original = {
-        D1_STATE: db,
-        D1_STATE_TABLES: "self_health_checks,self_health_daily",
-      };
       const native = { SELF_HEALTH_STORE: health, HYPERDRIVE: undefined };
       const laneHealthDb = {
         async query() {
@@ -302,33 +307,39 @@ describe(
           return { changes: 1 };
         },
       };
-      for (const env of [original, native]) {
-        for (const [time, status] of [
-          [stamp, 200],
-          [stamp, 503],
-          [stamp + 60000, 503],
-        ]) {
-          await runSelfHealthProbe(env, null, {
-            now: () => time!,
-            fetch: async () => new Response(null, { status }),
-            wait: () => new Promise<void>(() => {}),
-            laneHealthDb,
-          });
-        }
+      for (const [time, status] of [
+        [stamp, 200],
+        [stamp, 503],
+        [stamp + 60000, 503],
+      ]) {
+        await runSelfHealthProbe(native, null, {
+          now: () => time!,
+          fetch: async () => new Response(null, { status }),
+          wait: () => new Promise<void>(() => {}),
+          laneHealthDb,
+        });
       }
+      // A duplicate tick at one stamp counts once: two checks a day, one ok.
       assert.deepEqual(
         (
           await control.query(
             "SELECT day,component,checks::int,ok_count::int FROM app.self_health_daily ORDER BY component",
           )
         ).rows,
-        await createD1Store(db).query(
-          "SELECT day,component,checks,ok_count FROM self_health_daily ORDER BY component",
-        ),
+        ["api", "publish", "site"].map((component) => ({
+          day: "2026-11-04",
+          component,
+          checks: 2,
+          ok_count: 1,
+        })),
+      );
+      const loaded = await loadSelfHealthNeon(
+        selfHealthSql(native),
+        () => stamp + 60000,
       );
       assert.deepEqual(
-        await loadSelfHealthNeon(selfHealthSql(native), () => stamp + 60000),
-        await loadSelfHealthNeon(selfHealthSql(original), () => stamp + 60000),
+        loaded?.components.map((item) => item.component).sort(),
+        ["api", "publish", "site"],
       );
       await control.query(
         "ALTER TABLE app.self_health_daily ADD CONSTRAINT fixture_daily CHECK(checks<3)",

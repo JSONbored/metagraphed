@@ -64,6 +64,20 @@ import {
 import { decodeEpochConsensus } from "./subnet-emission-capture.ts";
 import { encodeAccountId32 } from "./ss58.ts";
 import {
+  type BasketSnapshot,
+  type ChainSample,
+  loadBaskets,
+  loadChainSample,
+  loadMechWeightDelegates,
+  loadPoolSamples,
+  type PoolSample,
+} from "./market-capture.ts";
+import type { MarketSample, MarketStore } from "./pg-market.ts";
+import type {
+  GammaStateObservation,
+  GammaStateStore,
+} from "./pg-gamma-state.ts";
+import {
   decode,
   decoded,
   enumerate,
@@ -106,6 +120,7 @@ const KEY = Object.freeze({
   whitelisted: prefix("SubnetGammaEmissionWhitelisted"),
   unconverted: prefix("UnconvertedGammaEmission"),
   deposits: prefix("GammaDeposits"),
+  spent: prefix("GammaSpent"),
   services: prefix("Services"),
   taoUsd: prefix("TaoUsdPrice"),
   oracle: prefix("TaoUsdPriceOracle"),
@@ -241,6 +256,20 @@ export interface ChainGammaSnapshot {
         dailyCap: string | null;
       }[]
     | null;
+  /** GammaSpent whole, or null when the map could not be read whole. */
+  spent:
+    | { netuid: number; service: string; hotkey: string; amount: string }[]
+    | null;
+  /** Every listed subnet's pool, balancer and alpha ledger
+   * (src/market-capture.ts), read at the same block. */
+  pools: PoolSample[];
+  /** The chain-wide economics at the same block (migration 0078). */
+  chain?: ChainSample | null;
+  /** Every validator's beta basket, or null when they did not read whole. */
+  baskets?: BasketSnapshot | null;
+  /** MechWeightDelegate whole, or null when it was not listed whole. */
+  delegates?:
+    { mechanismIndex: number; hotkey: string; delegate: string }[] | null;
   oracle: {
     accepted: string;
     feed: string;
@@ -249,6 +278,22 @@ export interface ChainGammaSnapshot {
   } | null;
   /** Values that did not decode, counted rather than guessed at. */
   undecoded: number;
+}
+
+/** The (netuid, service, hotkey) of a GammaSpent key: (Identity NetUid,
+ * Blake2_128Concat service, Blake2_128Concat hotkey), so each account follows
+ * its 16-byte hash. */
+export function gammaSpentKey(
+  key: string,
+): { netuid: number; service: string; hotkey: string } | null {
+  if (!key.startsWith(KEY.spent)) return null;
+  const rest = key.slice(KEY.spent.length);
+  if (!/^[0-9a-fA-F]{196}$/.test(rest)) return null;
+  return {
+    netuid: netuidAt(rest, 0),
+    service: encodeAccountId32(hexBytes("0x" + rest.slice(36, 100)))!,
+    hotkey: encodeAccountId32(hexBytes("0x" + rest.slice(132)))!,
+  };
 }
 
 /** One finalized block's Gamma, service and oracle state. Throws on an RPC
@@ -288,20 +333,38 @@ export async function loadChainGammaSnapshot(
     at,
   );
 
-  const [unconvertedKeys, depositKeys, serviceKeys] = await Promise.all([
-    enumerate(rpc, KEY.unconverted, at),
-    enumerate(rpc, KEY.deposits, at),
-    enumerate(rpc, KEY.services, at),
-  ]);
+  const [unconvertedKeys, depositKeys, serviceKeys, spentKeys] =
+    await Promise.all([
+      enumerate(rpc, KEY.unconverted, at),
+      enumerate(rpc, KEY.deposits, at),
+      enumerate(rpc, KEY.services, at),
+      enumerate(rpc, KEY.spent, at),
+    ]);
   const listed = await storageAt(
     rpc,
     [
       ...(unconvertedKeys ?? []),
       ...(depositKeys ?? []),
       ...(serviceKeys ?? []),
+      ...(spentKeys ?? []),
     ],
     at,
   );
+  const pools = await loadPoolSamples(rpc, at, netuids, miss);
+  // The chain-wide sample, the baskets and the weight delegates read at the
+  // same block, each on its own: one that fails is counted and left null, and
+  // never costs the gamma state its capture.
+  const own = async <T>(read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch {
+      miss.undecoded += 1;
+      return null;
+    }
+  };
+  const chainSample = await own(() => loadChainSample(rpc, at, miss));
+  const baskets = await own(() => loadBaskets(rpc, at, miss));
+  const delegates = await own(() => loadMechWeightDelegates(rpc, at, miss));
 
   // The subnet's unconverted total across its targets.
   const unconverted = new Map<number, bigint>();
@@ -370,6 +433,21 @@ export async function loadChainGammaSnapshot(
       ...d.value,
     })) ?? null;
 
+  let spent: ChainGammaSnapshot["spent"] = null;
+  if (spentKeys !== null) {
+    spent = [];
+    for (const key of spentKeys) {
+      const id = gammaSpentKey(key);
+      const raw = listed.get(key);
+      if (!id || raw === undefined) {
+        miss.undecoded += 1;
+        continue;
+      }
+      const amount = decoded(raw, decodeU64, miss);
+      if (amount !== null) spent.push({ ...id, amount });
+    }
+  }
+
   const price = decoded(singles.get(KEY.taoUsd), decodeTaoUsdPrice, miss);
   return {
     block,
@@ -378,6 +456,11 @@ export async function loadChainGammaSnapshot(
     services,
     mechanisms,
     deposits,
+    spent,
+    pools,
+    chain: chainSample,
+    baskets,
+    delegates,
     oracle: price
       ? {
           ...price,
@@ -548,6 +631,141 @@ export interface ChainGammaDb {
   ): Promise<{ changes: number }[]>;
 }
 
+/** The typed writers one capture also feeds (migration 0074): the market
+ * store's pool samples and oracle anchor, and the gamma state store's
+ * validity ranges. Structural, so tests inject plain objects. */
+export interface ChainGammaTypedWriters {
+  market?:
+    | (Pick<MarketStore, "writePoolSamples" | "anchorTaoUsdFeed"> &
+        Partial<
+          Pick<
+            MarketStore,
+            "writeChainSample" | "writeBasketSamples" | "replaceBasketHoldings"
+          >
+        >)
+    | null;
+  gammaState?: Pick<GammaStateStore, "write"> | null;
+}
+
+/** Each listed subnet's pool sample with its gamma values from the same
+ * block, as market.pool_samples holds them. Pure. */
+export function marketSamples(snapshot: ChainGammaSnapshot): MarketSample[] {
+  const gamma = new Map(snapshot.subnets.map((s) => [s.netuid, s]));
+  return snapshot.pools.map((pool) => {
+    // The pools and the gamma rows are read for the same listed subnets.
+    const g = gamma.get(pool.netuid)!;
+    return {
+      ...pool,
+      gamma_enabled: g.enabled,
+      gamma_price: g.price,
+      gamma_pending: g.pending,
+      gamma_unconverted: g.unconverted,
+      gamma_whitelisted: g.whitelisted,
+    };
+  });
+}
+
+/** One capture's gamma state as the gamma state store takes it. Pure. */
+export function gammaStateObservation(
+  snapshot: ChainGammaSnapshot,
+  observedAtMs: number,
+): GammaStateObservation {
+  return {
+    block: snapshot.block,
+    observedAtMs,
+    network:
+      snapshot.enabled === null
+        ? null
+        : {
+            enabled: snapshot.enabled,
+            oracle: snapshot.oracle?.oracle ?? null,
+          },
+    deposits: snapshot.deposits,
+    spent: snapshot.spent,
+    services: snapshot.services,
+    basketHoldings: snapshot.baskets?.holdings ?? null,
+    weightDelegates: snapshot.delegates ?? null,
+  };
+}
+
+/** Write the typed families, each on its own: one that fails names itself in
+ * the returned problems and never stops the others or the capture. */
+async function writeTyped(
+  snapshot: ChainGammaSnapshot,
+  capturedAt: number,
+  { market, gammaState }: ChainGammaTypedWriters,
+): Promise<{ written: number; problems: string[] }> {
+  const problems: string[] = [];
+  let written = 0;
+  const attempt = async (name: string, write: () => Promise<number>) => {
+    try {
+      written += await write();
+    } catch (error) {
+      problems.push(`${name}: ${String((error as Error)?.message ?? error)}`);
+    }
+  };
+  if (market) {
+    await attempt("pool_samples", () =>
+      market.writePoolSamples(
+        snapshot.block,
+        capturedAt,
+        marketSamples(snapshot),
+      ),
+    );
+    const chainSample = snapshot.chain;
+    if (chainSample && market.writeChainSample)
+      await attempt("chain_samples", async () =>
+        (await market.writeChainSample!(
+          snapshot.block,
+          capturedAt,
+          chainSample,
+        ))
+          ? 1
+          : 0,
+      );
+    const baskets = snapshot.baskets;
+    // The holdings' values move with the fund sample, so the route reads
+    // both at one block: they are replaced only when a sample was taken.
+    if (baskets && market.writeBasketSamples && market.replaceBasketHoldings)
+      await attempt("basket_samples", async () => {
+        const sampled = await market.writeBasketSamples!(
+          snapshot.block,
+          capturedAt,
+          baskets.funds,
+        );
+        return sampled === 0
+          ? 0
+          : sampled +
+              (await market.replaceBasketHoldings!(
+                snapshot.block,
+                baskets.holdings,
+              ));
+      });
+    const oracle = snapshot.oracle;
+    if (oracle)
+      await attempt("tao_usd_feeds", async () => {
+        const { disagreed } = await market.anchorTaoUsdFeed({
+          fedAt: oracle.fedAt,
+          feed: oracle.feed,
+          accepted: oracle.accepted,
+        });
+        if (disagreed)
+          problems.push(
+            `tao_usd_feeds: the folded accepted price at ${oracle.fedAt} differs from storage`,
+          );
+        return 1;
+      });
+  }
+  if (gammaState)
+    await attempt("gamma_state", async () => {
+      const outcome = await gammaState.write(
+        gammaStateObservation(snapshot, capturedAt),
+      );
+      return outcome.opened + outcome.closed;
+    });
+  return { written, problems };
+}
+
 /**
  * Persist one capture, and keep the series bounded. Never throws: a capture
  * that could take down the cron it rides would be worse than a gap. Returns
@@ -560,16 +778,19 @@ export async function captureChainGamma(
     now = Date.now,
     network,
     load = loadChainGammaSnapshot,
+    market = null,
+    gammaState = null,
   }: {
     db?: ChainGammaDb | null;
     now?: () => number;
     network?: ChainNetworkId;
     load?: typeof loadChainGammaSnapshot;
-  } = {},
+  } & ChainGammaTypedWriters = {},
 ): Promise<{
   ok: boolean;
   captured: number;
   undecoded: number;
+  typed?: number;
   reason?: string;
 }> {
   if (!db?.transaction || !db?.run)
@@ -610,12 +831,16 @@ export async function captureChainGamma(
   } catch {
     // Retention is housekeeping; the capture is what matters.
   }
+  const typed = await writeTyped(snapshot, capturedAt, { market, gammaState });
+  const problems = [
+    ...(snapshot.undecoded === 0 ? [] : [`undecoded: ${snapshot.undecoded}`]),
+    ...typed.problems,
+  ];
   return {
-    ok: snapshot.undecoded === 0,
+    ok: problems.length === 0,
     captured,
     undecoded: snapshot.undecoded,
-    ...(snapshot.undecoded === 0
-      ? {}
-      : { reason: `undecoded: ${snapshot.undecoded}` }),
+    typed: typed.written,
+    ...(problems.length === 0 ? {} : { reason: problems.join("; ") }),
   };
 }

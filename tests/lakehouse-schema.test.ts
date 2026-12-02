@@ -265,9 +265,8 @@ describe("emitTypes", () => {
 describe("the snapshot boundary", () => {
   test("the snapshot path is committed, so a PR is judged against a file", () => {
     // Deliberate: the drift validator needs no credential and therefore runs on
-    // every PR. Whether the LAKEHOUSE has moved is a different question, and
-    // scripts/refresh-lakehouse-schema.ts answers it out of band with
-    // R2_CATALOG_TOKEN -- the same split generate-db-types.ts uses for Neon.
+    // every PR. The catalog the snapshot was taken from retired with D1, so the
+    // committed snapshot is the declaration.
     assert.ok(
       readFileSync(path.join(repoRoot, SNAPSHOT_PATH), "utf8").length > 0,
     );

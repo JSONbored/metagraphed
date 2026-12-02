@@ -1,5 +1,6 @@
 import { Pool, type PoolConfig } from "pg";
 import { toPositionalPlaceholders } from "./pg-sql.ts";
+import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
 import type { ProducerStatement, ProducerStore } from "./producer-store.ts";
 
 type QueryResult = { rows?: unknown[]; rowCount?: number | null };
@@ -83,7 +84,7 @@ export function createPooledPgRuntime(
     if (closing)
       return Promise.reject(new Error("PostgreSQL runtime is closed"));
     if (active.size >= capacity) {
-      return Promise.reject(new Error("PostgreSQL runtime is at capacity"));
+      return Promise.reject(new PgRuntimeAtCapacityError());
     }
     const pending = (async () => operation())();
     active.add(pending);

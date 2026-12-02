@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import { STALENESS_WATCHDOGS } from "../workers/api.ts";
 import * as workerConfig from "../workers/config.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 
 /** The heartbeat's tick interval, derived from the cron rather than restated. */
 function tickMinutes(cron: string): number {
@@ -19,7 +19,7 @@ function tickMinutes(cron: string): number {
 
 // The eight per-lane cron tests these replace asserted the same three things
 // about eight expressions. There is one expression now, so they are asserted
-// once -- but they are still asserted: a heartbeat that wrangler never fires is
+// once -- but they are still asserted: a heartbeat the scheduler never fires is
 // eight silent alarms, not one.
 describe("the watchdog heartbeat's own cron (#10849)", () => {
   test("no other cron in workers/config.ts shares the literal string", () => {
@@ -36,20 +36,13 @@ describe("the watchdog heartbeat's own cron (#10849)", () => {
     );
   });
 
-  test("wrangler.jsonc declares the trigger", () => {
-    // A cron the Worker dispatches on but wrangler never fires is dead code,
-    // and the failure is silent: the branch simply never runs. With eight lanes
-    // behind it, that is the whole staleness family going quiet.
-    const raw = readFileSync(
-      new URL("../wrangler.jsonc", import.meta.url),
-      "utf8",
-    )
-      .replace(/^\s*\/\/.*$/gm, "")
-      .replace(/,(\s*[}\]])/g, "$1");
-    const parsed = JSON.parse(raw) as { triggers?: { crons?: string[] } };
+  test("the native schedule declares the trigger", () => {
+    // A cron the Worker dispatches on but the scheduler never fires is dead
+    // code, and the failure is silent: the branch simply never runs. With eight
+    // lanes behind it, that is the whole staleness family going quiet.
     assert.ok(
-      parsed.triggers?.crons?.includes(workerConfig.WATCHDOG_HEARTBEAT_CRON),
-      "the heartbeat is not in wrangler.jsonc",
+      scheduledCrons().includes(workerConfig.WATCHDOG_HEARTBEAT_CRON),
+      "the heartbeat is not in the native schedule",
     );
   });
 

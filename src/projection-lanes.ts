@@ -17,8 +17,8 @@
 // (one lane's throw never skips the next) and each failure records exactly
 // one exception under `projection:<name>` so a silently dead lane is visible.
 
-import { refreshAxonRemovalProjection } from "./axon-removals-loader.ts";
 import {
+  projectionFloor,
   projectionNow,
   projectionQuery,
   projectionWindowed,
@@ -32,9 +32,17 @@ import {
   NATIVE_PROJECTION_STALE_MS,
 } from "./native-projection-store.ts";
 import { chainCoreProjectionEnv } from "./chain-core-projection.ts";
+import {
+  loadChainCoreWeightIdentityRollup,
+  loadChainCoreWeightRollup,
+} from "./chain-core-weight-sets.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
-import { fetchOwnershipChangeRows } from "./subnet-ownership-cold-tier.ts";
+import {
+  fetchOwnershipChangeRows,
+  restoreOwnershipArgs,
+} from "./subnet-ownership-cold-tier.ts";
+import { loadChainCoreOwnershipRows } from "./chain-core-ownership.ts";
 
 import {
   artifactWriteBucket,
@@ -45,7 +53,7 @@ import {
   type ChainNetworkId,
   chainTable,
   DEFAULT_CHAIN_NETWORK,
-  LAKEHOUSE_NAMESPACES,
+  INGESTED_CHAIN_NETWORKS,
   projectionKey,
 } from "./chain-network.ts";
 import { HISTORY_READ_TIMEOUT_MS } from "./history-readers.ts";
@@ -1025,18 +1033,31 @@ async function computeChainWeights(
 }
 
 /**
- * The SubnetOwnerChanged stream, whole (#11421).
+ * The SubnetOwnerChanged stream, from the first block its source holds whole
+ * (#11421).
  *
  * NOT WINDOWED, unlike every lane above it. Those serve routes that ask about a
  * window; this serves two routes that ask about a HISTORY -- who has ever
  * traded a subnet -- so a window would be the wrong shape and the artifact
- * holds the entire stream. It can afford to: the 895M-row event table holds one
- * such event, and a chain-wide ownership transfer does not arrive in volume.
+ * holds the entire stream it can read. It can afford to: the 895M-row event
+ * table holds one such event, and a chain-wide ownership transfer does not
+ * arrive in volume.
  *
- * Reads through `fetchOwnershipChangeRows`, the SAME function the request path
- * falls back to, so the stored rows are byte-for-byte what a live read would
- * have produced -- including the `args` restoration from Iceberg's JSON string,
- * which `decodeChainEventArgs` requires and would silently drop a row without.
+ * FROM THE EVENTS FLOOR, NOT FROM GENESIS. Where the producer keeps a window
+ * (the chain core), the stream is read from the first block whose events it
+ * holds whole and the artifact says so in `events_from`. Reading it unbounded
+ * was refused until the core held every block from genesis, so the lane wrote
+ * nothing and both routes declined. Neither route needs genesis to answer:
+ * current ownership is a storage read (the poller's subnet-ownership lane),
+ * and a transfer before the floor is either in the owner-observation ledger
+ * or stated as outside what the stream covers. A producer with all history
+ * reads the whole stream, and `events_from` is null.
+ *
+ * Where the chain core is bound, reads the stream by its event kind
+ * (src/chain-core-ownership.ts) in the derived table's columns; elsewhere
+ * through `fetchOwnershipChangeRows`. Both restore `args` from its JSON string
+ * (`restoreOwnershipArgs`), which `decodeChainEventArgs` requires and would
+ * silently drop a row without.
  *
  * An EMPTY stream is a measured answer and stores as one. A chain on which
  * nothing has been traded is the honest state for 127 of 128 subnets, so
@@ -1047,8 +1068,33 @@ async function computeChainOwnership(
   env: Env,
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
-  const rows = await fetchOwnershipChangeRows(env, network, (_env, sql) =>
-    laneQuery(env, sql),
+  // The chain core reads the stream by its event kind
+  // (src/chain-core-ownership.ts): through the derived events table every
+  // event it holds was joined before the kind filtered them, and the read
+  // ran into the statement timeout on every tick.
+  const core = await loadChainCoreOwnershipRows(env, network);
+  if (core !== undefined) {
+    const rows = restoreOwnershipArgs(core?.rows ?? null);
+    if (core === null || rows === null) return null;
+    return {
+      schema_version: 1,
+      generated_at: new Date(projectionNow(env)).toISOString(),
+      row_count: rows.length,
+      rows,
+      ...(core.fromMs === null
+        ? {}
+        : { events_from: new Date(core.fromMs).toISOString() }),
+    };
+  }
+  // A windowed producer with no whole span of the events family has nothing
+  // honest to publish: declining keeps the previous artifact.
+  const from = projectionFloor(env, network, "chain_events");
+  if (from === null) return null;
+  const rows = await fetchOwnershipChangeRows(
+    env,
+    network,
+    (_env, sql) => laneQuery(env, sql),
+    from,
   );
   if (rows === null) return null;
   return {
@@ -1056,6 +1102,11 @@ async function computeChainOwnership(
     generated_at: new Date(projectionNow(env)).toISOString(),
     row_count: rows.length,
     rows,
+    // Only a stream that starts at a floor says so; one read from genesis
+    // keeps the artifact's shape exactly as it was.
+    ...(from === undefined
+      ? {}
+      : { events_from: new Date(from).toISOString() }),
   };
 }
 
@@ -1085,10 +1136,17 @@ async function computeChainWeightSetters(
     ACCOUNT_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
-    const outcome = await loadChainEventIdentityRollup(
-      env,
-      CHAIN_WEIGHTS_ROLLUP,
-      {
+    // The chain core's spans where they are whole (src/chain-core-weight-sets.ts),
+    // otherwise the rows as before.
+    const outcome =
+      (await loadChainCoreWeightIdentityRollup(
+        env,
+        network,
+        CHAIN_WEIGHTS_ROLLUP,
+        generatedAt - days * DAY_MS,
+        ROLLUP_POPULATION_CAP,
+      )) ??
+      (await loadChainEventIdentityRollup(env, CHAIN_WEIGHTS_ROLLUP, {
         windowDays: days,
         now: generatedAt,
         // The POPULATION, not a page: the route's ceiling is 100, and a lane
@@ -1097,8 +1155,7 @@ async function computeChainWeightSetters(
         limit: ROLLUP_POPULATION_CAP,
         network,
         query: (_env, sql) => laneQuery(env, sql),
-      },
-    );
+      }));
     // `empty` is a MEASURED quiet window and stores as one. Only a `gap` or a
     // `miss` fails the lane, because the runner writes only on a non-null body
     // -- which is what keeps the previous tick rather than overwriting it.
@@ -1176,12 +1233,22 @@ async function computeAnalyticsDistinctLanes(
     ACCOUNT_TABLES,
     ANALYTICS_WINDOW_DAYS,
   )) {
-    const outcome = await loadChainEventRollup(env, spec, {
-      windowDays: days,
-      now: generatedAt,
-      network,
-      query: (_env, sql) => laneQuery(env, sql),
-    });
+    // WeightsSet windows from the chain core's spans where they are whole
+    // (src/chain-core-weight-sets.ts); every other spec, and a window the
+    // spans cannot answer, from the rows as before.
+    const outcome =
+      (await loadChainCoreWeightRollup(
+        env,
+        network,
+        spec,
+        generatedAt - days * DAY_MS,
+      )) ??
+      (await loadChainEventRollup(env, spec, {
+        windowDays: days,
+        now: generatedAt,
+        network,
+        query: (_env, sql) => laneQuery(env, sql),
+      }));
     if (outcome.kind === "empty") {
       windows[label] = {
         days,
@@ -1524,9 +1591,19 @@ async function computeChainDeregistrations(
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
   const generatedAt = projectionNow(env);
-  const lookbackDays = Math.max(
-    ...Object.values(CHAIN_DEREGISTRATIONS_WINDOWS),
+  // Only the windows the source holds whole, the widest of them the pull: a
+  // windowed producer (the chain core) refuses a read reaching past its floor,
+  // so pulling the widest DECLARED window declined every tick while the core
+  // held less than thirty days. A window left out is absent, and its reader
+  // declines it.
+  const held = projectionWindows(
+    env,
+    network,
+    ACCOUNT_TABLES,
+    CHAIN_DEREGISTRATIONS_WINDOWS,
   );
+  if (held.length === 0) return null;
+  const lookbackDays = Math.max(...held.map(([, days]) => days));
   const rows = await laneQuery(
     env,
     `SELECT ${DEREGISTRATION_READ_COLUMNS} FROM ${chainTable("account_events", network)} ` +
@@ -1538,7 +1615,7 @@ async function computeChainDeregistrations(
   const windows: Record<string, unknown> = {};
   const hotkeyWindows: Record<string, unknown> = {};
   let rowCount = 0;
-  for (const [label, days] of Object.entries(CHAIN_DEREGISTRATIONS_WINDOWS)) {
+  for (const [label, days] of held) {
     const derived = deriveDeregistrations(rows, {
       since: generatedAt - days * DAY_MS,
     });
@@ -1725,20 +1802,27 @@ export const PROJECTION_LANES: ProjectionLane[] = [
     // Not a chain-scope route: the stream is read by the ENTITIES and
     // OWNERSHIP-HISTORY cold tiers, which narrow it per address and per subnet.
     servedBy: "loadOwnershipChangeRows",
+    // One SubnetOwnerChanged event in the whole chain's history, so a stream
+    // read from the events floor is empty almost always, and that empty is a
+    // measured answer. Freshness and query failure still fault.
+    emptyIsExpected: true,
   },
 ];
 
 /**
- * Which chains the lanes run for.
+ * Which chains the lanes run for, and so which the staleness watchdog expects.
  *
- * DERIVED from the lakehouse namespace map rather than listed again: a network
- * that has a namespace has decoded tables, and a network that has decoded
- * tables is exactly one these lanes can project. A second hand-written list
- * would let a chain gain a decode lane and silently never get its artifacts.
+ * DERIVED from the chains the chain core ingests rather than listed again: a
+ * lane computes from the chain core, so a chain nothing ingests has no rows to
+ * project, and a lane for it declines on every tick. It was derived from the
+ * lakehouse namespace map, which still names testnet after its decode lane
+ * retired: the runner computed eighteen testnet lanes that could never answer,
+ * and the watchdog reported every one absent. A chain gains lanes the moment
+ * it gains an ingest (INGESTED_CHAIN_NETWORKS), never before.
  */
-export const PROJECTION_NETWORKS = Object.keys(
-  LAKEHOUSE_NAMESPACES,
-) as ChainNetworkId[];
+export const PROJECTION_NETWORKS: ChainNetworkId[] = [
+  ...INGESTED_CHAIN_NETWORKS,
+];
 
 /** Re-exported from its home in chain-network.ts, where it sits beside
  * `networkKvKey` and `chainTable` -- the same scoping rule for the third
@@ -1874,16 +1958,6 @@ export async function runProjectionLanes(
   reason?: string;
   lanes: Record<string, number | null>;
 }> {
-  let axonOk = true;
-  try {
-    await refreshAxonRemovalProjection(bound);
-  } catch (error) {
-    axonOk = false;
-    await (deps.recordException ?? recordExceptionEvent)(bound, {
-      error: error instanceof Error ? error : new Error(String(error)),
-      route: "projection:axon-removals",
-    });
-  }
   // Where the chain core is bound, the lanes compute from it and write their
   // own keys (src/chain-core-projection.ts); the native manifest, which no
   // producer writes there, owns nothing.
@@ -1920,7 +1994,7 @@ export async function runProjectionLanes(
       }
       if (network === DEFAULT_CHAIN_NETWORK) ok = current;
     }
-    return { ok: ok && axonOk, lanes };
+    return { ok, lanes };
   }
   if (!projectionQuery(env)) {
     // Unconfigured is a deliberate deployment state (local/CI/self-hosters
@@ -1948,5 +2022,5 @@ export async function runProjectionLanes(
       if (network === DEFAULT_CHAIN_NETWORK) ok = ok && result.ok;
     }
   }
-  return { ok: ok && axonOk, lanes };
+  return { ok, lanes };
 }

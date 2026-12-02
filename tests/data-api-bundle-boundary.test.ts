@@ -108,7 +108,7 @@ describe("data-api's bundle boundary", () => {
     "src/pg-rate-limits.ts",
     "src/pg-daily-quota.ts",
     "src/account-block-pg.ts",
-    "src/account-identity-pg.ts",
+    "src/account-users-pg.ts",
     "src/account-usage-pg.ts",
     "src/account-usage-read-pg.ts",
     "src/native-account-state.ts",
@@ -358,7 +358,7 @@ describe("data-api's bundle boundary", () => {
     // graph. Same 2,512 bytes of margin.
     // The block-detail hot tier reads the chain core (ADR 0029 phase 1b,
     // #13287): +14,975 source bytes, for 4,976,456 -- every statement in
-    // src/chain-detail-hot-tier.ts gains its chain-core twin, kept with its
+    // src/chain-core-detail.ts gains its chain-core twin, kept with its
     // documentation in src/chain-core-read.ts (CHAIN_CORE_DETAIL: the views,
     // the coverage window, the account index's two ordered scans), which holds
     // no dependency of its own and enters the graph with it. Same 2,512 bytes
@@ -489,11 +489,75 @@ describe("data-api's bundle boundary", () => {
     // core read is timed: 5,224,200 bytes. Same margin.
     // A signer's page from its own keys, a call's from its spans and a hash
     // from its keys (migration 0064): 5,231,522 bytes. Same margin.
+    // API keys in the application's own database (src/account-api-keys.ts
+    // and its PostgreSQL store, migration 0066): the native key routes, and
+    // the verify route's plane-then-Unkey order with its refusal reasons:
+    // 5,249,438 bytes. Same margin.
+    // The chain core's header repair route and a block's header fields
+    // (migration 0067): 5,259,365 bytes. Same margin.
+    // An account's events through its spans and a hotkey's days from the
+    // rollup (migration 0068): 5,281,823 bytes. Same margin.
+    // One prune key's group over the queue's message cap sent whole and
+    // compressed, and the consumer's bound for a single key's message:
+    // 5,285,999 bytes. Same margin.
+    // The chain core is the chain-detail write's verdict, a backfilled batch
+    // writes only the core, and coverage finds the run held below a closed
+    // gap: 5,292,354 bytes. Same margin.
+    // A block too large for one request posted in parts, claimed by its last
+    // part: 5,298,867 bytes. Same margin.
+    // The state-sync route for the producer's state passes (ADR 0029 phases
+    // 2 and 3, migration 0070): its contract in schemas-src/state-sync.ts
+    // (+11,309), the route in src/state-sync-route.ts (+4,485), the store
+    // seam in src/state-sync-store.ts (+2,238) and its dispatch in
+    // workers/data-api.ts. The PostgreSQL writer (src/db/state-sync.ts)
+    // stays outside the graph: 5,311,551 bytes. Same margin.
+    // The market tables (ADR 0029 phase 4, migration 0074): +2,064 source
+    // bytes, for 5,313,615 -- the store seam src/market-store.ts (+1,514),
+    // whose PostgreSQL stores stay outside the graph, and the index tick's
+    // typed write beside its app row in workers/data-api.ts (+550). Same
+    // margin.
+    // The producer's archive samples (migration 0078): +8,266 source bytes
+    // -- the market-sync route in src/market-sync.ts (+4,035), its contract
+    // in schemas-src/market-sync.ts (+3,711), the store seam's new methods in
+    // src/market-store.ts (+128) and its dispatch in workers/data-api.ts
+    // (+392). The PostgreSQL writer stays outside the graph. Same margin.
+    // ADR 0029 phase 6 (migrations 0082-0084): users, usage, quotas and
+    // blocks through the typed account store and the tier vocabulary check,
+    // with the alert, push, RPC-usage, webhook and OAuth stores' dispatch:
+    // +7,663 source bytes over main (measured 5,321,393 there, 5,329,056
+    // here). Same margin.
+    // The snapshot sync's typed day rows (migration 0085): +6,071 source
+    // bytes in src/observations-neon.ts, whose writes go through the store
+    // it is handed, so no new module enters the graph: 5,335,127 bytes. Same
+    // margin.
+    // The TAO/USD index ready for its view (market.tao_usd): the tick's
+    // legacy write skips once the app name is a view, the emission-split
+    // route's USD days read through the index's own store, and the freshness
+    // sweep reads the market store's tables from it: +3,278 source bytes in
+    // workers/data-api.ts, src/read-store.ts and
+    // src/table-freshness-watchdog.ts, no new module: 5,338,405 bytes. Same
+    // margin.
+    // The axon watchdog and removals over the metagraph state: the state
+    // readings in src/axon-transition-pg.ts and the loader's SS58/hex
+    // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
+    // main (measured 5,340,780 there, 5,345,080 here). Same margin.
+    // The runtime's own answers at the finalized head (the swap quote, the
+    // stake fee, an account's baskets and a validator's live basket): four
+    // routes' registry entries in src/contracts.ts, workers/config.ts,
+    // src/artifact-storage.ts and their query schemas in
+    // schemas-src/route-queries.ts, which holds the swap directions itself so
+    // the route's artifact schemas stay out: +9,823 source bytes, no new
+    // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
+    // /validators' memberships read once per freshness window: the memo's
+    // stale-while-revalidate window in src/coalesced-read-memo.ts, the shared
+    // read in workers/data-api.ts and the declared window's constant in
+    // src/contract-constants.ts, about +5,100 source bytes over main and no
+    // new module. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_234_034,
+      firstParty < 5_363_950,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

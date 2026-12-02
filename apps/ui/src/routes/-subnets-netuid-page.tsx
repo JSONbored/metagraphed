@@ -30,6 +30,9 @@ import { ValidatorsSection } from "@/components/metagraphed/subnet-detail/valida
 import { SurfacesSection } from "@/components/metagraphed/subnet-detail/surfaces";
 import { CommitmentsEvidence } from "@/components/metagraphed/subnet-detail/commitments";
 import { MechanismsEvidence } from "@/components/metagraphed/subnet-detail/mechanisms";
+import { WeightDelegatesEvidence } from "@/components/metagraphed/subnet-detail/weight-delegates";
+import { GammaEvidence } from "@/components/metagraphed/subnet-detail/gamma";
+import { PoolEvidence } from "@/components/metagraphed/subnet-detail/pool";
 import { ServicesEvidence } from "@/components/metagraphed/subnet-detail/services";
 import { ActivitySection } from "@/components/metagraphed/subnet-detail/activity";
 import { ParticipationSection } from "@/components/metagraphed/subnet-detail/participation";
@@ -324,9 +327,13 @@ export function SubnetDetailPage() {
           netuid={netuid}
           window={window}
           onWindow={(next: Window) => void navigate({ search: { window: next }, replace: true })}
-        />
+        >
+          <PoolEvidence netuid={netuid} />
+        </MomentumSection>
         <EmissionSplitSection netuid={netuid} window={window}>
           <MechanismsEvidence netuid={netuid} />
+          <WeightDelegatesEvidence netuid={netuid} />
+          <GammaEvidence netuid={netuid} />
           <RevenueSection netuid={netuid} />
         </EmissionSplitSection>
         <ValidatorsSection netuid={netuid} />

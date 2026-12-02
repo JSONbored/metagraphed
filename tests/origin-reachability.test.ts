@@ -42,6 +42,7 @@ import {
   surfacesByOrigin,
   type OriginSample,
 } from "../src/origin-reachability.ts";
+import { scheduledCrons } from "./helpers/native-schedule.ts";
 
 /** The Railway placeholder, as observed. */
 const PLACEHOLDER = "0683635521b9";
@@ -409,13 +410,9 @@ describe("the store", () => {
 
 describe("the wiring — a correct lane nobody calls is the defect", () => {
   test("the cron is registered as a trigger and collides with nothing", async () => {
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
-      "utf8",
-    );
     assert.ok(
-      wrangler.includes(`"${LANE_HEARTBEAT_CRON}"`),
-      `${LANE_HEARTBEAT_CRON} is not in wrangler.jsonc triggers.crons`,
+      scheduledCrons().includes(LANE_HEARTBEAT_CRON),
+      `${LANE_HEARTBEAT_CRON} is not in the native schedule`,
     );
     assert.equal(LANE_HEARTBEAT_CRON, "26 * * * *");
   });
@@ -775,13 +772,13 @@ describe("the origin queue wiring", () => {
   });
 
   test("both queues are declared, with a dead letter", async () => {
-    const wrangler = await fs.readFile(
-      path.join(repoRoot, "wrangler.jsonc"),
+    // The native queue's own declaration: the queue exists and dead-letters.
+    const queues = await fs.readFile(
+      path.join(repoRoot, "src/pg-queue.ts"),
       "utf8",
     );
-    assert.match(wrangler, /"binding": "PROBE_JOBS"/);
-    assert.match(wrangler, /"queue": "probe-jobs"/);
-    assert.match(wrangler, /"dead_letter_queue": "probe-jobs-dlq"/);
+    assert.match(queues, /"probe-jobs": \[[^\]]*"probe-jobs-dlq"\]/);
+    assert.match(queues, /"probe-jobs-dlq": \[[^\]]*null\]/);
   });
 
   test("the consumer branches on the queue name", async () => {

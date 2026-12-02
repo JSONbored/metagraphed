@@ -1,0 +1,448 @@
+// The storage families of the state-sync writer (src/db/state-sync-storage.ts)
+// against a real PostgreSQL engine (PGlite) holding migrations 0060, 0061,
+// 0070, 0073, 0074 and 0077, and their contract (schemas-src/state-sync.ts).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, test } from "vitest";
+import { StateSyncSchema } from "../schemas-src/state-sync.ts";
+import { createPgStateSyncStore } from "../src/db/state-sync.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import type { StateSyncStore } from "../src/state-sync-store.ts";
+
+const k = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
+const read = (block: number, index = 0, count = 1) => ({
+  block_number: block,
+  block_hash: `0x${"ab".repeat(32)}`,
+  block_time: T0 + block * 12_000,
+  chunk: { index, count },
+});
+const whole = { from: null, to: null };
+
+/** One storage-values chunk: an item's entries, keyed by their own bytes. */
+const storage = (
+  block: number,
+  pallet: string,
+  item: string,
+  entries: object[],
+  options: {
+    range?: { from: string | null; to: string | null };
+    total?: number;
+    index?: number;
+    count?: number;
+  } = {},
+) => ({
+  family: "storage-values",
+  ...read(block, options.index, options.count),
+  pallet,
+  item,
+  total: options.total ?? entries.length,
+  range: options.range ?? whole,
+  entries,
+});
+const entry = (
+  key: string,
+  value: unknown,
+  extra: { netuid?: number; accounts?: string[]; key_parts?: unknown[] } = {},
+) => ({
+  key,
+  netuid: extra.netuid ?? null,
+  accounts: extra.accounts ?? [],
+  key_parts: extra.key_parts ?? [],
+  value,
+});
+const info = (account: string, nonce: number, flags = "0") => ({
+  account,
+  nonce,
+  consumers: 1,
+  providers: 1,
+  sufficients: 0,
+  flags,
+});
+
+describe("the storage contract", () => {
+  test("each new family's minimal body parses and a contradiction is refused", () => {
+    for (const body of [
+      storage(1, "Aura", "Authorities", []),
+      storage(1, "Grandpa", "CurrentSetId", [entry("0x", "7")]),
+      { family: "account-info", ...read(1), range: whole, rows: [] },
+      {
+        family: "account-info",
+        ...read(1),
+        range: whole,
+        rows: [
+          info(k(1), 4_294_967_295, "340282366920938463463374607431768211455"),
+        ],
+      },
+    ])
+      assert.equal(StateSyncSchema.safeParse(body).success, true, body.family);
+    for (const [body, why] of [
+      [storage(1, "aura", "Authorities", []), "a pallet is its runtime name"],
+      [
+        storage(1, "Aura", "Authorities", [], { total: -1 }),
+        "total is a count",
+      ],
+      [
+        storage(1, "Aura", "Authorities", [entry("0x", "1")], { total: 0 }),
+        "total counts the chunk's entries",
+      ],
+      [
+        storage(1, "Aura", "Authorities", [], {
+          range: { from: "0x02", to: "0x02" },
+        }),
+        "an empty range",
+      ],
+      [storage(1, "Aura", "Authorities", [entry("0x0", "1")]), "half a byte"],
+      [
+        storage(1, "Aura", "Authorities", [entry("0xAB", "1")]),
+        "uppercase hex",
+      ],
+      [
+        storage(1, "Aura", "Authorities", [
+          entry("0x01", "1", { accounts: ["0x01"] }),
+        ]),
+        "an account is 32 bytes",
+      ],
+      [
+        {
+          family: "account-info",
+          ...read(1),
+          range: whole,
+          rows: [info(k(1), 4_294_967_296)],
+        },
+        "a nonce is a u32",
+      ],
+      [
+        {
+          family: "account-info",
+          ...read(1),
+          range: whole,
+          rows: [info(k(1), 1, "340282366920938463463374607431768211456")],
+        },
+        "flags are a u128",
+      ],
+    ] as const)
+      assert.equal(StateSyncSchema.safeParse(body).success, false, why);
+  });
+});
+
+describe("the storage writer lands passes in the state schema", () => {
+  let db: PGlite;
+  let store: StateSyncStore;
+  const run =
+    (runner: PGlite | { query: PGlite["query"] }) =>
+    async <T>(text: string, values: unknown[] = []) =>
+      (await runner.query(toPositionalPlaceholders(text), values)).rows as T[];
+  const sql = <T = Record<string, unknown>>(text: string) => run(db)<T>(text);
+  const migration = (name: string) =>
+    readFileSync(
+      new URL(`../migrations/postgres/${name}`, import.meta.url),
+      "utf8",
+    );
+
+  beforeEach(async () => {
+    db = new PGlite();
+    for (const name of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+      "0089_state_param_scopes.sql",
+      "0074_market.sql",
+      "0077_state_storage_values.sql",
+    ])
+      await db.exec(migration(name));
+    await db.exec("SET search_path TO state");
+    store = createPgStateSyncStore(
+      {
+        read: { query: run(db) },
+        transaction: (callback) =>
+          db.transaction((tx) =>
+            callback({ query: run(tx as unknown as PGlite) }),
+          ),
+      },
+      { query: async <T>() => [] as T[] },
+    );
+  });
+  const write = (body: unknown) => store.write(StateSyncSchema.parse(body));
+
+  test("the walk and observation checks keep every family before them and admit the new ones", async () => {
+    for (const family of [
+      "storage_values",
+      "account_info",
+      "gamma_spent",
+      "hotkey_owners",
+      "subnet_emission_splits",
+    ])
+      await sql(
+        `INSERT INTO observations (family, block_number, observed_at) VALUES ('${family}', 1, now())`,
+      );
+    for (const family of [
+      "storage_values",
+      "account_info",
+      "weights",
+      "subnets",
+    ])
+      await sql(
+        "INSERT INTO walks (family, block_number, block_hash, chunks, started_at) " +
+          `VALUES ('${family}', 1, decode(repeat('ab', 32), 'hex'), 1, now())`,
+      );
+    for (const [table, columns] of [
+      [
+        "observations",
+        "family, block_number, observed_at) VALUES ('nothing', 1, now())",
+      ],
+      [
+        "walks",
+        "family, block_number, block_hash, chunks, started_at) " +
+          "VALUES ('gamma_spent', 1, decode(repeat('ab', 32), 'hex'), 1, now())",
+      ],
+    ])
+      await assert.rejects(
+        sql(`INSERT INTO ${table} (${columns}`),
+        /check constraint/,
+      );
+  });
+
+  test("an item's entries are ranges, cut by key and closed when they leave", async () => {
+    const authorities = [entry("0x", ["0x01", "0x02"])];
+    const locks = (block: number, amount: string, count = 2, index = 0) => [
+      storage(
+        block,
+        "Balances",
+        "Locks",
+        [
+          entry(
+            `0x01${"aa".repeat(32)}`,
+            [{ id: "0x7374616b696e6720", amount }],
+            {
+              accounts: [k(1)],
+              key_parts: [k(1)],
+            },
+          ),
+        ],
+        { range: { from: null, to: "0x02" }, total: 2, index, count },
+      ),
+      storage(
+        block,
+        "Balances",
+        "Locks",
+        [
+          entry(
+            `0x02${"bb".repeat(32)}`,
+            [{ id: "0x7374616b696e6720", amount: "9" }],
+            {
+              accounts: [k(2)],
+              key_parts: [k(2)],
+            },
+          ),
+        ],
+        {
+          range: { from: "0x02", to: null },
+          total: 2,
+          index: index + 1,
+          count,
+        },
+      ),
+    ];
+    const first = [
+      storage(100, "Aura", "Authorities", authorities, { count: 4 }),
+      ...locks(100, "5", 4, 1),
+      storage(
+        100,
+        "SubtensorModule",
+        "Incentive",
+        [entry("0x0110", ["65535", "0"], { netuid: 1, key_parts: ["4097"] })],
+        { index: 3, count: 4 },
+      ),
+    ];
+    const receipts = [];
+    for (const body of first) receipts.push(await write(body));
+    assert.deepEqual(
+      receipts.map((r) => [r.opened, r.closed, r.complete]),
+      [
+        [1, 0, false],
+        [1, 0, false],
+        [1, 0, false],
+        [1, 0, true],
+      ],
+    );
+    assert.equal((await write(first[1])).applied, false, "a chunk lands once");
+    assert.deepEqual(
+      await sql(
+        "SELECT i.pallet, i.item, i.entries, i.block_number::text AS b, " +
+          "encode(v.key, 'hex') AS key, v.netuid, " +
+          "array_length(v.accounts, 1) AS accounts, v.key_parts, v.value " +
+          "FROM storage_values v JOIN storage_items i ON i.id = v.item " +
+          "WHERE v.valid_to IS NULL ORDER BY i.id, v.key",
+      ),
+      [
+        {
+          pallet: "Aura",
+          item: "Authorities",
+          entries: 1,
+          b: "100",
+          key: "",
+          netuid: null,
+          accounts: null,
+          key_parts: [],
+          value: ["0x01", "0x02"],
+        },
+        {
+          pallet: "Balances",
+          item: "Locks",
+          entries: 2,
+          b: "100",
+          key: `01${"aa".repeat(32)}`,
+          netuid: null,
+          accounts: 1,
+          key_parts: [k(1)],
+          value: [{ id: "0x7374616b696e6720", amount: "5" }],
+        },
+        {
+          pallet: "Balances",
+          item: "Locks",
+          entries: 2,
+          b: "100",
+          key: `02${"bb".repeat(32)}`,
+          netuid: null,
+          accounts: 1,
+          key_parts: [k(2)],
+          value: [{ id: "0x7374616b696e6720", amount: "9" }],
+        },
+        {
+          pallet: "SubtensorModule",
+          item: "Incentive",
+          entries: 1,
+          b: "100",
+          key: "0110",
+          netuid: 1,
+          accounts: null,
+          key_parts: ["4097"],
+          value: ["65535", "0"],
+        },
+      ],
+    );
+    // The next pass reads Aura unchanged and one lock changed, and the
+    // runtime no longer holds Incentive: its entry closes once the pass is
+    // whole, not before.
+    const second = [
+      storage(200, "Aura", "Authorities", authorities, { count: 3 }),
+      ...locks(200, "6", 3, 1),
+    ];
+    const changed = [];
+    for (const body of second) changed.push(await write(body));
+    assert.deepEqual(
+      changed.map((r) => [r.opened, r.closed, r.complete]),
+      [
+        [0, 0, false],
+        [1, 1, false],
+        [0, 1, true],
+      ],
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT i.item, v.valid_from::text AS f, v.valid_to::text AS t FROM storage_values v " +
+          "JOIN storage_items i ON i.id = v.item ORDER BY i.id, v.key, v.valid_from",
+      ),
+      [
+        { item: "Authorities", f: "100", t: null },
+        { item: "Locks", f: "100", t: "200" },
+        { item: "Locks", f: "200", t: null },
+        { item: "Locks", f: "100", t: null },
+        { item: "Incentive", f: "100", t: "200" },
+      ],
+    );
+    // An item with no entries left closes what it held.
+    const emptied = await write(storage(300, "Aura", "Authorities", []));
+    assert.deepEqual([emptied.opened, emptied.closed], [0, 3]);
+    assert.deepEqual(
+      await sql(
+        "SELECT count(*)::integer AS n FROM storage_values WHERE valid_to IS NULL",
+      ),
+      [{ n: 0 }],
+      "the pass read Aura alone, so the locks left too",
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT block_number::text AS observed FROM observations WHERE family = 'storage_values'",
+      ),
+      [{ observed: "300" }],
+    );
+  });
+
+  test("a chunk's entries lie in its range, each once", async () => {
+    for (const [body, error] of [
+      [
+        storage(1, "Balances", "Locks", [entry("0x01", "1")], {
+          range: { from: "0x02", to: null },
+        }),
+        /storage-values Balances.Locks row 0 is outside its range/,
+      ],
+      [
+        storage(1, "Balances", "Locks", [entry("0x02", "1")], {
+          range: { from: null, to: "0x02" },
+        }),
+        /row 0 is outside its range/,
+      ],
+      [
+        storage(1, "Balances", "Locks", [
+          entry("0x01", "1"),
+          entry("0x01", "2"),
+        ]),
+        /storage-values Balances.Locks names 0x01 twice/,
+      ],
+    ] as const)
+      await assert.rejects(write(body), error);
+  });
+
+  test("an account's nonce, reference counts and flags are ranges", async () => {
+    await write({
+      family: "account-info",
+      ...read(100),
+      range: whole,
+      rows: [
+        info(k(1), 3),
+        info(k(2), 0, "170141183460469231731687303715884105728"),
+      ],
+    });
+    const moved = await write({
+      family: "account-info",
+      ...read(200),
+      range: { from: k(1), to: k(2) },
+      rows: [info(k(1), 4)],
+    });
+    assert.deepEqual(
+      [moved.opened, moved.closed],
+      [1, 2],
+      "a nonce moved and an account was reaped",
+    );
+    assert.deepEqual(
+      await sql(
+        "SELECT right(encode(account, 'hex'), 1) AS a, nonce::text, flags::text, " +
+          "valid_from::text AS f, valid_to::text AS t FROM account_info ORDER BY account, valid_from",
+      ),
+      [
+        { a: "1", nonce: "3", flags: "0", f: "100", t: "200" },
+        { a: "1", nonce: "4", flags: "0", f: "200", t: null },
+        {
+          a: "2",
+          nonce: "0",
+          flags: "170141183460469231731687303715884105728",
+          f: "100",
+          t: "200",
+        },
+      ],
+    );
+    await assert.rejects(
+      write({
+        family: "account-info",
+        ...read(300),
+        range: { from: k(2), to: null },
+        rows: [info(k(1), 5)],
+      }),
+      /account-info row 0 is outside its range/,
+    );
+  });
+});

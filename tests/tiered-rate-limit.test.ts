@@ -14,6 +14,7 @@ import { MCP_TIERED_RATE_LIMIT } from "../src/mcp-server.ts";
 import { AI_TIERED_RATE_LIMIT } from "../src/ai-search.ts";
 import { STATE_QUERY_TIERED_RATE_LIMIT } from "../workers/request-handlers/rpc-proxy.ts";
 import { WEBHOOK_SUBSCRIPTION_TIERED_RATE_LIMIT } from "../workers/api.ts";
+import { API_KEY_REFUSAL_MESSAGES } from "../src/api-key-validation.ts";
 import type { Row } from "./row-type.ts";
 
 const ANONYMOUS = { envVar: "TEST_ANON_LIMITER", limit: 60, windowSeconds: 60 };
@@ -149,10 +150,16 @@ describe("applyTieredRateLimit", () => {
     assert.equal(result.accountId, null);
   });
 
-  test("a revoked key falls back to the anonymous tier", async () => {
+  test("a presented key that does not verify is refused with its reason, never metered as anonymous", async () => {
+    let anonymous = 0;
     const env = {
       ...envWithKeyVerify({ revoked_at: 1 }),
-      TEST_ANON_LIMITER: { limit: async () => ({ success: true }) },
+      TEST_ANON_LIMITER: {
+        limit: async () => {
+          anonymous += 1;
+          return { success: true };
+        },
+      },
     } as unknown as Env;
     const request = new Request(
       "https://api.metagraph.sh/api/v1/chain-events",
@@ -161,7 +168,26 @@ describe("applyTieredRateLimit", () => {
       },
     );
     const result = await applyTieredRateLimit(request, env, CONFIG);
-    assert.equal(result.policy, ANONYMOUS);
+    assert.equal(result.allowed, false);
+    assert.equal(result.accountId, null);
+    assert.equal(result.tier, "anonymous");
+    assert.equal(result.keyRefusal, "key_revoked");
+    assert.equal(anonymous, 0, "a refused key spends no anonymous budget");
+    const rejection = tieredRejectionResponse(result, {
+      code: "rate_limited",
+      message: "slow down",
+    })!;
+    assert.equal(rejection.status, 401);
+    assert.equal(rejection.code, result.keyRefusal);
+    assert.equal(
+      rejection.message,
+      API_KEY_REFUSAL_MESSAGES[result.keyRefusal!],
+    );
+    assert.equal(rejection.headers["x-api-key-refusal"], result.keyRefusal);
+    assert.match(
+      rejection.headers["www-authenticate"]!,
+      /^Bearer error="invalid_token"/,
+    );
   });
 
   test("reports allowed:false when the tier's binding rejects", async () => {
@@ -932,21 +958,25 @@ describe("daily quotas (#8608)", () => {
     });
   }
 
-  test("a DATA_API binding that disappears after the key is cached fails OPEN", async () => {
-    // Realistic shape of the missing-binding case: the key lookup is cached in
-    // KV (API_KEY_LOOKUP_KV_TTL), so a later request still authenticates as
-    // `paid` even with no service binding left to ask about quota. The gate
-    // must let it through rather than 429 a paying caller over a config gap.
-    const { env } = envWith(
+  test("a DATA_API binding that disappears after the key is cached refuses the key as unverifiable, never serves it anonymously", async () => {
+    // The cached identity still needs its fresh ledger check on every request
+    // (src/api-key-validation.ts), and with no service binding left there is
+    // no verifier to ask. This used to read as an invalid key, which the gate
+    // then served at the ANONYMOUS tier with a 200 -- quota-free and silent.
+    // The key is refused instead, with the reason, and nothing is spent.
+    const { env, spends } = envWith(
       "paid",
       ok({ allowed: false, used: 1e9, remaining: 0 }),
     );
     // Prime the cache while the binding is still there.
     await applyTieredRateLimit(req(), env, CONFIG);
+    const primed = spends.length;
     delete (env as unknown as Record<string, unknown>).DATA_API;
     const result = await applyTieredRateLimit(req(), env, CONFIG);
-    assert.equal(result.allowed, true);
+    assert.equal(result.allowed, false);
+    assert.equal(result.keyRefusal, "key_verifier_unconfigured");
     assert.equal(result.quota, undefined);
+    assert.equal(spends.length, primed);
   });
 
   test("a valid key with NO tier falls back to `keyed` rather than going unlimited", async () => {
@@ -972,15 +1002,16 @@ describe("daily quotas (#8608)", () => {
     assert.deepEqual(limiterKeys, ["t:keyed:42"]);
   });
 
-  test("a missing internal token skips the spend rather than sending it unauthenticated", async () => {
-    // The binding is present but the shared secret is not, so the spend could
-    // not be authenticated. Sending it anyway would only earn a 401; not
-    // sending it is the same fail-open trade every case above makes.
+  test("a missing internal token refuses the key as unverifiable and sends nothing unauthenticated", async () => {
+    // The binding is present but the shared secret is not, so neither the key
+    // lookup nor the spend could be authenticated. Neither is sent, and the
+    // key is refused with the reason rather than served as anonymous.
     const { env, spends } = envWith("paid", ok({ allowed: false, used: 1e9 }));
     delete (env as unknown as Record<string, unknown>)
       .API_KEY_LOOKUP_INTERNAL_TOKEN;
     const result = await applyTieredRateLimit(req(), env, CONFIG);
-    assert.equal(result.allowed, true);
+    assert.equal(result.allowed, false);
+    assert.equal(result.keyRefusal, "key_verifier_unconfigured");
     assert.deepEqual(spends, [], "no unauthenticated spend was attempted");
   });
 

@@ -10,12 +10,12 @@
 // the chain core answers every block, extrinsic, event and account read
 // wherever it holds the block (#13361), and each of those routes answered 200
 // across the 2026-11-30 publishes, tripping the stale-declaration check.
-export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map([
-  // Declared 2026-11-27: the fleet deployment has no inference model yet
-  // (provider "unconfigured"), so semantic search answers 503 ai_unavailable.
-  // Expires when a model is configured: a 200 fails the publish as stale.
-  ["/api/v1/search/semantic", "ai_unavailable"],
-]);
+//
+// Semantic search's ai_unavailable row expired on 2026-12-02: the fleet's
+// model service answers it (200 with nomic-embed-text rankings).
+export const DECLARED_LIVE_DEGRADATIONS: ReadonlyMap<string, string> = new Map(
+  [],
+);
 
 // Routes the fleet backfill is ACTIVELY converging: they oscillate between
 // recovered (200) and their declared degradation as backfill waves land --

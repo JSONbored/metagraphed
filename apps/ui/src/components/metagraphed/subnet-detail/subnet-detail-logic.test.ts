@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import type {
   EmissionSplitPoint,
   SubnetEconomics,
+  SubnetGammaState,
   SubnetMechanisms,
   SubnetServices,
+  SwapQuote,
 } from "@/lib/metagraphed/types";
 import {
   commitmentSummary,
+  gammaNote,
+  gammaPricePoints,
+  poolNote,
+  swapFeeShare,
+  swapQuoteFacts,
+  swapQuoteNote,
   mechanismShareRows,
   mechanismsNote,
   servicesNote,
@@ -29,6 +37,9 @@ import {
   volumeOver,
   windowDays,
   withoutSubnetPrefix,
+  poolFlowFacts,
+  poolFlowNote,
+  weightDelegatesNote,
 } from "./subnet-detail-logic";
 
 const econ = (netuid: number, emission_share: number | undefined): SubnetEconomics => ({
@@ -479,5 +490,185 @@ describe("servicesNote", () => {
   it("counts the bindings", () => {
     expect(servicesNote(registry(1))).toBe("1 service bound · chain-direct");
     expect(servicesNote(registry(3))).toBe("3 services bound · chain-direct");
+  });
+});
+
+describe("gamma evidence", () => {
+  const state = (overrides: Partial<SubnetGammaState> = {}): SubnetGammaState => ({
+    enabled: true,
+    price: "140774116426904167",
+    emission: null,
+    pending_emission: "0",
+    unconverted_emission: "0",
+    whitelisted: true,
+    captured_at: "2026-12-01T11:16:08.608Z",
+    ...overrides,
+  });
+
+  it("draws the served series oldest first, from the raw U64F64 bits", () => {
+    const points = gammaPricePoints([
+      state({ price: "140777253876209913", captured_at: "2026-12-01T12:01:16.953Z" }),
+      state({ price: "140774116426904167", captured_at: "2026-12-01T11:16:08.608Z" }),
+    ]);
+    expect(points.map((point) => point.t)).toEqual([
+      Date.parse("2026-12-01T11:16:08.608Z"),
+      Date.parse("2026-12-01T12:01:16.953Z"),
+    ]);
+    expect(points[0]!.v).toBeCloseTo(0.007_631_380_142_988_841, 15);
+    expect(points[1]!.v).toBeGreaterThan(points[0]!.v);
+  });
+
+  it("leaves out a capture whose price or stamp does not read, rather than drawing zero", () => {
+    expect(
+      gammaPricePoints([
+        state({ price: null }),
+        state({ captured_at: null }),
+        state({ captured_at: "not a time" }),
+        state({ price: "0", captured_at: "2026-12-01T10:00:00.000Z" }),
+      ]),
+    ).toEqual([{ t: Date.parse("2026-12-01T10:00:00.000Z"), v: 0 }]);
+  });
+
+  it("declines before a capture is observed", () => {
+    expect(gammaNote(null, null)).toBe("No gamma capture observed yet · chain-direct");
+    expect(gammaNote(undefined, 3)).toBe("No gamma capture observed yet · chain-direct");
+  });
+
+  it("states the flags, the raw bits and the capture count", () => {
+    expect(gammaNote(state(), 322)).toBe(
+      "Gamma on · whitelisted for gamma emission · raw price 140774116426904167 (U64F64 bits) · 322 captures · chain-direct",
+    );
+    expect(gammaNote(state({ enabled: false, whitelisted: false }), 1)).toBe(
+      "Gamma off · not whitelisted for gamma emission · raw price 140774116426904167 (U64F64 bits) · 1 capture · chain-direct",
+    );
+  });
+
+  it("calls a flag the capture did not carry not captured, never off", () => {
+    expect(gammaNote(state({ enabled: null, whitelisted: null, price: null }), null)).toBe(
+      "Gamma switch not captured · emission whitelist not captured · price not captured · chain-direct",
+    );
+  });
+
+  it("says when the price history did not load", () => {
+    expect(gammaNote(state(), 322, true)).toContain("· price history unavailable · chain-direct");
+  });
+});
+
+describe("pool evidence", () => {
+  it("reads the fee rate in parts of 65,535", () => {
+    expect(swapFeeShare(33)).toBeCloseTo(0.000_503_5, 7);
+    expect(swapFeeShare(65_535)).toBe(1);
+    expect(swapFeeShare(0)).toBe(0);
+    expect(swapFeeShare(null)).toBeNull();
+  });
+
+  it("keeps each capture's decline apart from the other's reading", () => {
+    const swap = {
+      tao_reservoir: "1",
+      alpha_reservoir: "1",
+      fee_rate: 33,
+      captured_at: "2026-12-01T11:50:48.111Z",
+    };
+    const assets = {
+      total_issuance: "1461002018928818",
+      burned: "1021892529866405",
+      recycled: "34430037",
+      captured_at: "2026-12-01T11:50:48.111Z",
+    };
+    expect(poolNote(null, null)).toBe(
+      "No pool or alpha accounting capture observed yet · chain-direct",
+    );
+    expect(poolNote(null, assets)).toBe(
+      "Pool reservoirs not captured yet · alpha accounting at its last capture · chain-direct",
+    );
+    expect(poolNote(swap, null)).toBe(
+      "Pool reservoirs at their last capture · alpha accounting not captured yet · chain-direct",
+    );
+    expect(poolNote(swap, assets)).toBe(
+      "Pool reservoirs at their last capture · alpha accounting at its last capture · chain-direct",
+    );
+  });
+});
+
+describe("pool flow", () => {
+  const sample = {
+    block_number: 9_000_300,
+    observed_at: "2026-12-01T00:00:00.000Z",
+    values: {
+      tao_in_emission: "500000000",
+      tao_flow: "-7000000000",
+      ema_tao_flow: "2500000000.5",
+      volume: "340282366920938463463374607431768211455",
+      alpha_in_emission: "x",
+    },
+    fee_rate: 33,
+  };
+
+  it("reads per-block emissions, signed flows and a volume past u64", () => {
+    expect(poolFlowFacts(null)).toEqual([]);
+    const facts = Object.fromEntries(
+      poolFlowFacts(sample)
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
+    expect(facts["TAO in / block"]).toMatch(/^0\.50*τ$/);
+    expect(facts["Net TAO flow"]).toMatch(/^−7\.00*τ$/);
+    expect(facts["TAO flow EMA"]).toMatch(/^\+2\.50*τ$/);
+    expect(facts["Alpha in / block"]).toBe("—");
+    expect(facts["Volume"]).not.toBe("—");
+    expect(facts["Owner cut accrued"]).toBe("—");
+  });
+
+  it("says where the sample stands", () => {
+    expect(poolFlowNote(undefined)).toBe("No pool sample held yet · chain-direct");
+    expect(poolFlowNote(sample)).toBe("Sampled at block 9,000,300 · chain-direct");
+  });
+
+  it("says what the delegate capture holds", () => {
+    expect(weightDelegatesNote(null)).toBe(
+      "No weight-delegate capture observed yet · chain-direct",
+    );
+    expect(weightDelegatesNote({ observed_block: 12, delegate_count: 1, delegates: [] })).toBe(
+      "1 delegation · block 12 · chain-direct",
+    );
+    expect(weightDelegatesNote({ observed_block: 12, delegate_count: null, delegates: [] })).toBe(
+      "0 delegations · block 12 · chain-direct",
+    );
+  });
+});
+
+describe("swap quotes", () => {
+  const stake: SwapQuote = {
+    block_number: 7_000_000,
+    spot_price: "5291014",
+    quote: {
+      tao_amount: "999496453",
+      alpha_amount: "188895382933",
+      tao_fee: "503547",
+      alpha_fee: "0",
+      tao_slippage: "0",
+      alpha_slippage: "104288290",
+    },
+  };
+
+  it("is nothing when neither direction quoted", () => {
+    expect(swapQuoteFacts(null, { ...stake, block_number: null, quote: null })).toBeNull();
+  });
+
+  it("reads slippage as a share of what the swap would have fetched at spot", () => {
+    const facts = swapQuoteFacts(stake, null)!;
+    expect(facts.map((fact) => fact.label)).toEqual([
+      "1τ stakes to",
+      "Stake slippage",
+      "1α unstakes to",
+      "Swap fee on 1τ",
+    ]);
+    expect(facts[1].value).toBe("0.06%");
+    expect(facts[2]?.value).toBe("—");
+  });
+
+  it("names the block, or says the runtime gave no quote", () => {
+    expect(swapQuoteNote(stake)).toBe("Quoted by the runtime at block 7,000,000");
+    expect(swapQuoteNote({ ...stake, block_number: null })).toBe("No quote from the runtime");
   });
 });

@@ -258,14 +258,9 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     why: "The native branch has an explicit neurons owner check; the portable branch is exercised by the PostgreSQL route suite.",
   },
   {
-    file: "src/subnet-burn-read.ts",
-    why: "Latest burn seeks require explicit subnet_burn_history ownership. D1 parity tests reject calls to the portable runner in that branch.",
-  },
-  {
     file: "src/chain-concentration-rollup.ts",
     why: "The document branch requires explicit neuron_daily D1 ownership; native parity tests also execute the portable rollup branch.",
   },
-  { file: "src/axon-transition-d1.ts", why: "D1-dialect axon SQL builders." },
   { file: "src/observations-d1.ts", why: "D1-dialect observations SQL." },
   { file: "src/capture-family-d1.ts", why: "D1-dialect capture-family SQL." },
   { file: "src/ledger-d1.ts", why: "D1-dialect ledger SQL." },
@@ -302,17 +297,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     // it -- its watermark persists so re-enabling resumes where it stopped. So
     // this line retires with the D1 plane at cutover, not with that pause.
     retiresWith: 'the D1 plane at cutover (RAW_CAPTURE_STORAGE leaves "d1")',
-  },
-  {
-    file: "scripts/review-treasury-readings.ts",
-    why: "Runs through `d1AdminBatch` on a maintainer's D1 management credential -- the same posture as the native D1 migration runner, as its own header says. Its `changes()` was the derivation's other find.",
-    premise: [
-      {
-        marker: "d1AdminBatch",
-        means:
-          "the script still executes through the D1 management credential rather than a store runner",
-      },
-    ],
   },
 ];
 

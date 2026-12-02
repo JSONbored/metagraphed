@@ -1159,6 +1159,83 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. Served live from the market store at /api/v1/subnets/{netuid}/pool (no static file).",
+      "id": "subnet-pool",
+      "path": "/metagraph/subnets/{netuid}/pool.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetPoolArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. Served live from the market store at /api/v1/chain/economics (no static file).",
+      "id": "chain-economics",
+      "path": "/metagraph/chain/economics.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ChainEconomicsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One subnet's simulated swap at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): for `amount` rao of TAO staked in, or raw alpha unstaked, the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. Served live from the chain at /api/v1/subnets/{netuid}/swap-quote (no static file).",
+      "id": "subnet-swap-quote",
+      "path": "/metagraph/subnets/{netuid}/swap-quote.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SwapQuoteArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "The fee the runtime would charge one stake move at the finalized head, from StakeInfoRuntimeApi.get_stake_fee: an add (no origin position), a remove (no destination position), or a move or transfer between positions and coldkeys, in rao as a decimal string. A failed read is the decline: block_number null and fee null. Served live from the chain at /api/v1/chain/stake-fee (no static file).",
+      "id": "chain-stake-fee",
+      "path": "/metagraph/chain/stake-fee.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/StakeFeeArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Served live from the chain at /api/v1/accounts/{ss58}/baskets (no static file).",
+      "id": "account-baskets",
+      "path": "/metagraph/accounts/{ss58}/baskets.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountBasketsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: get_validator_basket_summary (NAV, shares, deposits, redemptions and every holding), get_basket_trading_status and get_beta_pricing, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal; pricing null with the block set is the runtime's None. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. A failed read is the decline: block_number null and every value null. Served live from the chain at /api/v1/validators/{hotkey}/basket/live (no static file).",
+      "id": "validator-basket-live",
+      "path": "/metagraph/validators/{hotkey}/basket-live.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ValidatorBasketLiveArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Served live from the state store at /api/v1/subnets/{netuid}/weight-delegates (no static file).",
+      "id": "subnet-weight-delegates",
+      "path": "/metagraph/subnets/{netuid}/weight-delegates.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightDelegatesArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "The chain-wide Gamma state (#13164) — the global GammaEnabled switch beside every subnet's newest captured Gamma state, ordered by netuid and store-capped — served live from the Gamma store at /api/v1/chain/gamma (no static file). enabled: null with an empty subnet list and a null subnet_count until a Gamma capture is observed: an unfilled store is never served as a measured Gamma-less chain.",
       "id": "chain-gamma",
       "path": "/metagraph/chain/gamma.json",
@@ -1175,6 +1252,17 @@
       "path": "/metagraph/gamma/deposits.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/GammaDepositsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Served live from the state store at /api/v1/gamma/spends (no static file).",
+      "id": "gamma-spends",
+      "path": "/metagraph/gamma/spends.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/GammaSpendsArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -1681,6 +1769,17 @@
       "path": "/metagraph/accounts/{ss58}/coldkey-swap.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/AccountColdkeySwapArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Served live from the state store at /api/v1/accounts/{ss58}/gamma (no static file).",
+      "id": "account-gamma",
+      "path": "/metagraph/accounts/{ss58}/gamma.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountGammaArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -3310,7 +3409,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 195,
+    "mainnet_only_route_count": 204,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

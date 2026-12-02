@@ -174,7 +174,7 @@ vi.mock("../src/native-alerter.ts", () => ({
   }),
 }));
 vi.mock("../src/native-chain-firehose.ts", () => ({
-  createNativeChainFirehose: async () => ({
+  createNativeChainOwner: async () => ({
     fetch: async () => new Response("chain"),
     runDueAlarm: async () => 1,
     openSocket: async () => null,
@@ -463,6 +463,71 @@ test("every refusal surface rejects by name, and the chain guard narrows only a 
     /registry scheduled owner is not composed/,
   );
   await serving.close();
+});
+
+test("a trusted process that hands off its scheduled work keeps its writes and enqueues, and runs no cron or queue", async () => {
+  const application = await createNativeEnvironment({
+    ...options(),
+    profile: "trusted",
+    scheduledWork: false,
+  });
+  assert.equal(state.loops!.role, "serving");
+  assert.equal(state.loops!.cron, undefined);
+  assert.equal(state.loops!.queues, undefined);
+  assert.equal(state.loops!.owners, undefined);
+  // The serving-side loops stay: MCP alarms, the chain alarm, the RPC flush.
+  assert.ok(state.loops!.mcp);
+  assert.ok(state.loops!.rpc);
+  // Requests are served, and a request may still enqueue for the producer.
+  assert.equal(
+    await (
+      await application.fetch(new Request("https://fixture.example"))
+    ).text(),
+    "main",
+  );
+  for (const binding of ["PROBE_JOBS", "WEBHOOK_DELIVERIES", "SYNC_BATCHES"])
+    assert.ok(binding in state.environments!.api!);
+  await application.close();
+});
+
+test("only a trusted process may hand off or take on its scheduled work", async () => {
+  await assert.rejects(
+    createNativeEnvironment({
+      ...options(),
+      profile: "serving",
+      scheduledWork: true,
+    }),
+    /serving process cannot hand off or take on scheduled work/,
+  );
+  await assert.rejects(
+    createNativeEnvironment({
+      ...options(),
+      profile: "producer",
+      scheduledWork: false,
+    }),
+    /producer process cannot hand off or take on scheduled work/,
+  );
+  await assert.rejects(
+    createNativeEnvironment({
+      ...options(),
+      scheduledWork: "no" as unknown as boolean,
+    }),
+    /scheduledWork must be a boolean/,
+  );
+  // The defaults agree with each profile.
+  for (const [profile, role] of [
+    ["serving", "serving"],
+    ["producer", "producer"],
+    ["trusted", "all"],
+  ] as const) {
+    const application = await createNativeEnvironment({
+      ...options(),
+      profile,
+      scheduledWork: profile !== "serving",
+    });
+    assert.equal(state.loops!.role, role);
+    await application.close();
+  }
 });
 
 test("the explicit trusted profile is the default composition", async () => {

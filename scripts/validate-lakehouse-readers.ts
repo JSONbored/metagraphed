@@ -1,6 +1,6 @@
 // Every lakehouse table this repo READS must be snapshotted (#11008).
 //
-// `scripts/refresh-lakehouse-schema.ts` snapshots "every `chain.*` table this
+// `LAKEHOUSE_TABLES` (scripts/generate-lakehouse-types.ts) names "every `chain.*` table this
 // repo READS, not every table the catalog holds", and its own list carries the
 // rule: "add one here the moment a reader does". `subnet_snapshots` was named
 // among the tables nothing reads while `src/neuron-daily-cold-tier.ts` was
@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./lib.ts";
 import { sourceFiles } from "./validate-untyped-db-reads.ts";
-import { TABLES } from "./refresh-lakehouse-schema.ts";
+import { LAKEHOUSE_TABLES } from "./generate-lakehouse-types.ts";
 
 /**
  * Every `chain.<table>` a statement in this repo names.
@@ -56,22 +56,25 @@ export function tablesReadInSql(files: readonly string[]): Map<string, string> {
 
 /** The PostgreSQL `chain` schema's own modules (ADR 0029): their `chain.`
  * names a database schema, not the lakehouse namespace, so they hold no
- * lakehouse snapshot to check. The prefix is the declaration; the lakehouse
- * readers, and this check with them, retire in the ADR's phase 8. */
-const CHAIN_CORE_MODULE = /(^|\/)src\/chain-core-[a-z0-9-]+\.ts$/;
+ * lakehouse snapshot to check. The prefix is the declaration, with the two
+ * market modules that build from and render through the same schema (phase
+ * 4); the lakehouse readers, and this check with them, retire in the ADR's
+ * phase 8. */
+const CHAIN_CORE_MODULE =
+  /(^|\/)src\/(chain-core-[a-z0-9-]+|pg-market|typed-economics-stores)\.ts$/;
 
 function main(): void {
   const files = sourceFiles(["src", "workers"], repoRoot).filter(
     (file) => !CHAIN_CORE_MODULE.test(file.split(path.sep).join("/")),
   );
   const read = tablesReadInSql(files);
-  const declared = new Set<string>(TABLES);
+  const declared = new Set<string>(LAKEHOUSE_TABLES);
   const missing = [...read.entries()].filter(([t]) => !declared.has(t));
   if (missing.length > 0) {
     process.stderr.write(
       `lakehouse-readers: ${missing.length} table(s) read but not snapshotted:\n` +
         missing.map(([t, f]) => `  chain.${t} — read by ${f}`).join("\n") +
-        `\n\nAdd them to TABLES in scripts/refresh-lakehouse-schema.ts and re-run\n` +
+        `\n\nAdd them to LAKEHOUSE_TABLES in scripts/generate-lakehouse-types.ts and re-run\n` +
         `\`npm run refresh:lakehouse-schema\`. A table read without a snapshot has\n` +
         `no generated type, no Zod schema and no drift coverage.\n`,
     );

@@ -57,6 +57,11 @@ import { lazySchemaMap } from "./lazy-schema-map.ts";
 // worth guessing now. The gate compares `properties`, so this does not affect
 // what 3/5 publishes either way.
 import { z } from "zod";
+
+/** A swap quote's two directions: SwapRuntimeApi's sim_swap_tao_for_alpha and
+ * sim_swap_alpha_for_tao. Held here, not with the route's schema, so the query
+ * registry's readers do not import the route's artifact schemas. */
+export const SWAP_DIRECTIONS = ["tao_for_alpha", "alpha_for_tao"] as const;
 import { SUBNET_DETAIL_SECTIONS } from "./routes/subnet-detail.ts";
 import { SUBNET_OVERVIEW_SECTIONS } from "./routes/subnet-overview.ts";
 import { SUBNET_PROFILE_SECTIONS } from "./routes/subnet-profiles.ts";
@@ -238,6 +243,18 @@ import {
   windowSchema,
 } from "./query-params.ts";
 
+/** An amount in the runtime's u64, as a decimal integer string: rao of TAO
+ * or raw alpha, which can exceed a JSON number's exact range. */
+const u64AmountSchema = () =>
+  z
+    .string()
+    .regex(/^\d{1,20}$/)
+    .describe(
+      "The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw " +
+        "alpha (10^9 to one alpha), at most 18446744073709551615.",
+    )
+    .meta({ examples: ["1000000000"] });
+
 /**
  * `offset` on the two routes that genuinely enforce NO ceiling.
  *
@@ -301,6 +318,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // #13164: the chain-wide deposit card -- largest-first and store-capped
   // (GAMMA_DEPOSITS_ROW_CAP), not a query parameter a caller could widen.
   "/api/v1/gamma/deposits",
+  // The chain-wide spend totals -- largest first and store-capped
+  // (GAMMA_LEDGER_ROW_CAP), not a query parameter a caller could widen.
+  "/api/v1/gamma/spends",
   // #13164: per-netuid service registry -- a subnet carries a handful of
   // service bindings, not a series.
   "/api/v1/subnets/{netuid}/services",
@@ -311,6 +331,14 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: every subnet's current split -- one row per subnet the chain
   // holds, a set the chain itself bounds.
   "/api/v1/chain/emission-splits",
+  // A subnet's and the chain's sampled economics: the newest sample and one
+  // an hour for a week, bounded in the store (MARKET_HISTORY_POINTS), not by a
+  // query parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/pool",
+  "/api/v1/chain/economics",
+  // A subnet's weight delegations: one row per delegating validator and
+  // mechanism, a set the chain itself bounds.
+  "/api/v1/subnets/{netuid}/weight-delegates",
   // MET-7365: one hotkey's commitment on one subnet -- its current state and
   // its validity ranges, bounded in the store (COMMITMENT_HISTORY_LIMIT).
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
@@ -336,11 +364,17 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // store-capped, not a query parameter a caller could widen).
   "/api/v1/accounts/{ss58}/proxies",
   "/api/v1/accounts/{ss58}/multisigs",
+  // One account's gamma deposits and spend totals, each store-capped.
+  "/api/v1/accounts/{ss58}/gamma",
   // #13163: the newest completed basket capture is one capture -- the row
   // bound lives in the capture receiver's own fund ceiling, not in a query
   // parameter a caller could widen; the per-validator card takes none either.
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  // One account's basket positions and one validator's basket, live from
+  // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
+  "/api/v1/accounts/{ss58}/baskets",
+  "/api/v1/validators/{hotkey}/basket/live",
   // #10932: per-netuid card. The earnings block it carries is projected from
   // miner-fairness at that route's own default window, so exposing a window
   // here would be a second place to set one.
@@ -472,6 +506,53 @@ export const FEED_QUERY_SCHEMAS = {
 } as const;
 
 export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
+  // The runtime's own swap simulation at the finalized head. Both are
+  // required: a quote is meaningless without its side and size.
+  "/api/v1/subnets/{netuid}/swap-quote": () =>
+    z.object({
+      direction: z
+        .enum(SWAP_DIRECTIONS)
+        .describe(
+          "tao_for_alpha simulates staking `amount` rao of TAO into the pool; " +
+            "alpha_for_tao simulates unstaking `amount` raw alpha (10^9 to one alpha).",
+        )
+        .meta({ examples: ["tao_for_alpha"] }),
+      amount: u64AmountSchema(),
+    }),
+  // The runtime's stake fee for one move. A side with no hotkey is free TAO:
+  // no origin is new stake, no destination is an unstake.
+  "/api/v1/chain/stake-fee": () =>
+    z.object({
+      amount: u64AmountSchema(),
+      origin_coldkey: ss58Schema().describe(
+        "The account the stake moves from (SS58).",
+      ),
+      origin_hotkey: ss58Schema()
+        .describe(
+          "The hotkey the stake moves from (SS58); omit for new stake from free TAO.",
+        )
+        .optional(),
+      origin_netuid: netuidSchema()
+        .describe(
+          "The subnet the stake moves from; required with origin_hotkey.",
+        )
+        .optional(),
+      destination_coldkey: ss58Schema()
+        .describe(
+          "The account the stake moves to (SS58); origin_coldkey when omitted.",
+        )
+        .optional(),
+      destination_hotkey: ss58Schema()
+        .describe(
+          "The hotkey the stake moves to (SS58); omit for an unstake to free TAO.",
+        )
+        .optional(),
+      destination_netuid: netuidSchema()
+        .describe(
+          "The subnet the stake moves to; required with destination_hotkey.",
+        )
+        .optional(),
+    }),
   // #10600: the two composite subnet routes. They took NO parameters until
   // now -- not for want of size (272,825 B and 202,948 B) but because the
   // ordinary lever does not fit: a query collection pages ONE data_key, and

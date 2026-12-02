@@ -5,32 +5,18 @@ import { cloudflareObservabilityErrors } from "../scripts/cloudflare-observabili
 import { stripJsonComments } from "../scripts/lib.ts";
 
 function mainConfig() {
-  return JSON.parse(stripJsonComments(readFileSync("wrangler.jsonc", "utf8")));
+  return JSON.parse(
+    stripJsonComments(readFileSync("wrangler.wss-lb.jsonc", "utf8")),
+  );
 }
 
 describe("Cloudflare telemetry ingestion stays disabled", () => {
-  for (const file of [
-    "wrangler.jsonc",
-    "wrangler.data.jsonc",
-    "wrangler.registry.jsonc",
-    "wrangler.wss-lb.jsonc",
-    "apps/ui/wrangler.jsonc",
-  ]) {
+  for (const file of ["wrangler.wss-lb.jsonc"]) {
     test(file, () => {
       const config = JSON.parse(stripJsonComments(readFileSync(file, "utf8")));
       assert.deepEqual(cloudflareObservabilityErrors(config), []);
     });
   }
-
-  test("the trusted preview generator has the same disabled policy", () => {
-    const action = readFileSync(
-      ".github/actions/deploy-ui-preview/action.yml",
-      "utf8",
-    );
-    const match = action.match(/<<'JSON'\n([\s\S]*?)\n\s*JSON\n/);
-    assert.ok(match, "trusted preview JSON must exist");
-    assert.deepEqual(cloudflareObservabilityErrors(JSON.parse(match[1]!)), []);
-  });
 
   test("omitted defaults and a retained export destination fail the policy", () => {
     assert.equal(cloudflareObservabilityErrors({}).length, 13);

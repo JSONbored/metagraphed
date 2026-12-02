@@ -15,10 +15,10 @@ import {
 import { readArtifactObject } from "../src/projection-store.ts";
 import {
   PROJECTION_LANES,
+  PROJECTION_NETWORKS,
   runProjectionLanes,
   projectionKey,
 } from "../src/projection-lanes.ts";
-import * as axonProjection from "../src/axon-removals-loader.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import type { ChainNetworkId } from "../src/chain-network.ts";
 import type { NativeProjectionManifest } from "../src/native-projection-store.ts";
@@ -384,13 +384,24 @@ test("scheduled native ownership never issues SQL, writes artifacts, or hides a 
     recordException,
   });
   assert.equal(result.ok, true);
-  assert.equal(Object.keys(result.lanes).length, PROJECTION_LANES.length * 2);
+  assert.equal(
+    Object.keys(result.lanes).length,
+    PROJECTION_LANES.length * PROJECTION_NETWORKS.length,
+  );
   assert.equal(errors.length, 0);
+  // A chain nothing ingests is not projected, so its manifest is never read.
   records[currentKey("testnet")].raw = "{}";
   result = await runProjectionLanes(env as unknown as Env, { recordException });
   assert.equal(result.ok, true);
-  assert.equal(result.lanes["chain-fees:testnet"], null);
+  assert.equal("chain-fees:testnet" in result.lanes, false);
+  assert.equal(errors.length, 0);
+  // The ingested chain's unreadable manifest is reported and fails the tick.
+  records[currentKey("mainnet")].raw = "{}";
+  result = await runProjectionLanes(env as unknown as Env, { recordException });
+  assert.equal(result.ok, false);
+  assert.equal(result.lanes["chain-fees"], null);
   assert.equal(errors.length, 1);
+  records[currentKey("mainnet")].raw = objects[currentKey("mainnet")].raw;
   vi.mocked(Date.now).mockReturnValue(now + NATIVE_PROJECTION_STALE_MS + 1);
   result = await runProjectionLanes(env as unknown as Env, { recordException });
   assert.equal(result.ok, false);
@@ -403,29 +414,4 @@ test("scheduled native ownership never issues SQL, writes artifacts, or hides a 
   // Exercise the production recorder too; with no telemetry binding it must remain quiet.
   assert.equal((await runProjectionLanes(env as unknown as Env)).ok, false);
   assert.equal(request.mock.calls.length, 0);
-});
-
-test("a failed axon refresh reports failure while existing native lanes remain readable", async () => {
-  vi.spyOn(Date, "now").mockReturnValue(now);
-  const { env } = fixture();
-  const baseline = await runProjectionLanes(env as unknown as Env);
-  const refresh = vi.spyOn(axonProjection, "refreshAxonRemovalProjection");
-  const recordException = vi.fn(async () => true);
-  for (const failure of [
-    new Error("source read failed"),
-    "storage unavailable",
-  ]) {
-    refresh.mockRejectedValueOnce(failure);
-    const result = await runProjectionLanes(env as unknown as Env, {
-      recordException,
-    });
-    assert.equal(result.ok, false);
-    assert.deepEqual(result.lanes, baseline.lanes);
-    assert.equal(
-      recordException.mock.calls.length,
-      failure instanceof Error ? 1 : 2,
-    );
-  }
-  refresh.mockRejectedValueOnce(new Error("source read failed"));
-  assert.equal((await runProjectionLanes(env as unknown as Env)).ok, false);
 });

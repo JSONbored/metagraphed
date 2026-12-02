@@ -1,46 +1,15 @@
 import type { ArtifactStoreEnv } from "./projection-store.ts";
 import { readStateArchiveRows } from "./state-archive-read.ts";
-import { readD1Metadata } from "./d1-metadata-read.ts";
 // Subnet hyperparameter readers prefer the current D1 owner, preserving the
 // canonical parameter format, nullable values, filters, and timeline cursor.
 
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { safeBlockNumber } from "./history-readers.ts";
-import {
-  buildSubnetHyperparams,
-  SUBNET_HYPERPARAMS_INSERT_COLUMNS,
-} from "./subnet-hyperparams.ts";
 import { buildSubnetHyperparamsHistory } from "./subnet-hyperparams-history.ts";
 import type { HistoryReadEnv } from "./history-readers.ts";
 
-// Keep the current-state read aligned with the canonical write columns.
-const LATEST_COLUMNS = SUBNET_HYPERPARAMS_INSERT_COLUMNS.slice(1).join(", ");
-
 /** The (observed_at, id) pair the history feed pages on, mirroring data-api. */
 const CURSOR_ARITY = 2;
-
-/**
- * One subnet's latest hyperparameters. Returns null when the lakehouse cannot
- * answer, so the caller keeps its existing schema-stable fallback.
- */
-export async function loadSubnetHyperparamsColdTier(
-  env: (HistoryReadEnv & ArtifactStoreEnv) | null | undefined,
-  netuid: unknown,
-): Promise<ReturnType<typeof buildSubnetHyperparams> | null> {
-  // Keep the published integer-input contract before issuing a bound read.
-  const n = safeBlockNumber(netuid);
-  if (n === null) return null;
-  const rows = await readD1Metadata(
-    env,
-    "subnet_hyperparams",
-    `SELECT ${LATEST_COLUMNS} FROM subnet_hyperparams WHERE netuid = ? LIMIT 1`,
-    [n],
-  );
-  if (rows == null) return null;
-  // A confirmed absence is an ANSWER: hyperparameters:null is the same payload
-  // the Postgres tier produces for an unknown netuid, not a tier failure.
-  return buildSubnetHyperparams(rows[0] ?? null, n);
-}
 
 /**
  * One subnet's hyperparameter-change timeline, newest first -- data-api's

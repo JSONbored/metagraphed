@@ -130,13 +130,33 @@ function positionMessage(overrides: Record<string, unknown> = {}) {
   });
 }
 
+/** Every chain-detail batch the chain core was handed, by family. */
+let coreWrites: Record<string, Record<string, unknown>[]>[] = [];
+const CHAIN_CORE_STORE = {
+  async write(
+    _network: string,
+    rows: Record<string, Record<string, unknown>[]>,
+  ) {
+    coreWrites.push(rows);
+    return {
+      blocks: rows.blockRows!.length,
+      extrinsics: rows.extrinsicRows!.length,
+      events: rows.chainEventRows!.length,
+      accountEvents: rows.accountEventRows!.length,
+      accounts: 0,
+      coverage: null,
+    };
+  },
+};
+
 async function consume(
   messages: ReturnType<typeof message>[],
   envOverrides: Record<string, unknown> = {},
 ) {
+  coreWrites = [];
   await worker.queue!(
     { messages } as never,
-    { ...pgMockEnv(), ...envOverrides } as never,
+    { ...pgMockEnv(), CHAIN_CORE_STORE, ...envOverrides } as never,
     { waitUntil: () => {} } as never,
   );
 }
@@ -330,11 +350,11 @@ describe("the sync queue consumer", () => {
 
     assert.deepEqual(m.calls, ["ack"]);
     assert.deepEqual(neighbour.calls, ["ack"], "and its batch-mate is fine");
-    const blocks = inserts("chain_detail_blocks");
-    assert.equal(blocks.length, 1, "written, not acked into the void");
-    assert.ok(
-      blocks[0]!.values.includes(6_100_001),
-      `the decompressed block did not reach the write: ${JSON.stringify(blocks[0]!.values)}`,
+    assert.equal(coreWrites.length, 1, "written, not acked into the void");
+    assert.equal(
+      coreWrites[0]!.blockRows![0]!.block_number,
+      6_100_001,
+      "the decompressed block reached the write",
     );
   });
 
@@ -419,7 +439,7 @@ describe("the sync queue consumer", () => {
     );
   });
 
-  test("a dead-letter batch preserves observed bytes in KV while D1 is full", async () => {
+  test("a dead-letter batch preserves observed bytes in KV while the lane-health store is full", async () => {
     for (const compressed of [false, true]) {
       const f = syncDeadLetterKv();
       const original = positionMessage();
@@ -432,28 +452,28 @@ describe("the sync queue consumer", () => {
         attempts: 7,
         body,
       };
-      let failedD1Writes = 0;
+      let failedWrites = 0;
       await worker.queue!(
         { queue: "sync-batches-dlq", messages: [m] } as never,
         {
           ...pgMockEnv(),
-          D1_STATE_TABLES: "lane_health",
-          D1_STATE: {
-            prepare() {
-              failedD1Writes++;
-              throw new Error("SQLITE_FULL");
+          // Every lane-health call fails, as a full store does.
+          LANE_HEALTH_STORE: new Proxy(
+            {},
+            {
+              get: () => () => {
+                failedWrites++;
+                throw new Error("store full");
+              },
             },
-            async batch() {
-              throw new Error("SQLITE_FULL");
-            },
-          },
+          ),
           METAGRAPH_CONTROL: f.kv,
         } as never,
         { waitUntil: () => {} } as never,
       );
       assert.deepEqual(m.calls, ["ack"]);
       assert.equal(rows().length, 0);
-      assert.ok(failedD1Writes > 0, "the failed alarm write was attempted");
+      assert.ok(failedWrites > 0, "the failed alarm write was attempted");
       assert.equal(f.values.size, 2);
       const records = [...f.values.values()].map((value) => JSON.parse(value));
       const envelope = records.find((value) => value.kind === "custody");
@@ -575,16 +595,12 @@ describe("the sync queue consumer", () => {
     assert.deepEqual(chainDetail.calls, ["ack"]);
     assert.deepEqual(neighbour.calls, ["ack"], "the batch-mate still landed");
     assert.equal(rows().length, 1, "and its rows were written");
-    const blocks = inserts("chain_detail_blocks");
-    assert.equal(blocks.length, 1);
-    assert.ok(
-      blocks[0]!.values.includes(6_100_000),
-      `the block did not reach the write: ${JSON.stringify(blocks[0]!.values)}`,
-    );
+    assert.equal(coreWrites.length, 1);
+    assert.equal(coreWrites[0]!.blockRows![0]!.block_number, 6_100_000);
     assert.equal(
-      inserts("chain_detail_extrinsics").length,
+      coreWrites[0]!.extrinsicRows!.length,
       1,
-      "both families landed, which is why they travel together",
+      "both families landed in one write, which is why they travel together",
     );
   });
 });

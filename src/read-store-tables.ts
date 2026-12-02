@@ -118,16 +118,15 @@ export const ATTRIBUTION_SWEEP_TABLES = [
  */
 export const COMPUTE_DECLARATIONS_TABLES = ["compute_declarations"] as const;
 
-/** loadRevenueFeedItems (#10480). The observation pair plus the two tables the
- * coverage-ratio item's denominator is built from -- a ratio priced from one of
- * them would compare a dollar figure to a TAO figure. All four are Neon
- * sole-store, so declaring them together costs no availability and buys the
- * SQL-vs-declaration check. */
+/** loadRevenueFeedItems (#10480). The observation pair plus the snapshot table
+ * the coverage-ratio item's denominator is built from. The denominator's price
+ * leg, the TAO/USD index, is read through its own TAO_USD_TABLES handle: its
+ * readers read the typed series in the market schema (migration 0079), which
+ * a handle on these app tables does not reach. */
 export const REVENUE_FEED_TABLES = [
   "revenue_observations",
   "revenue_probe_failures",
   "subnet_snapshots",
-  "tao_usd_index",
 ] as const;
 
 /** loadSurfaceHistory.
@@ -152,9 +151,6 @@ export const EMISSION_CHANGES_TABLES = [
 
 /** loadFailureReasons */
 export const FAILURE_REASONS_TABLES = ["surface_failure_daily"] as const;
-
-/** loadIndexerLag */
-export const INDEXER_LAG_TABLES = ["chain_detail_blocks"] as const;
 
 /** loadChainConcentrationHistory */
 export const CHAIN_CONCENTRATION_HISTORY_TABLES = [

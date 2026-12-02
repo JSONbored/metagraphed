@@ -6,8 +6,7 @@ import type { PgStoreRuntime } from "../src/pg-store-runtime.ts";
 function fixture(rows: object[]) {
   const queries: { text: string; values: unknown[] }[] = [];
   const runtime: Pick<PgStoreRuntime, "transaction"> = {
-    async transaction(callback, options) {
-      assert.deepEqual(options, { isolation: "read committed" });
+    async transaction(callback) {
       return callback({
         async query<Row>(text: string, values: unknown[] = []) {
           queries.push({ text, values });
@@ -25,128 +24,84 @@ function fixture(rows: object[]) {
   return { queries, readers: createPgAccountUsageReaders(runtime) };
 }
 
-test("account and anomaly reads keep source row ordering and wire numbers", async () => {
+test("a user's days are read by kind and id, newest first and by route within a day", async () => {
   const f = fixture([
     {
       day: "2026-11-04",
       route: "/z",
-      requests: "9007199254740993",
-      rejected: "Infinity",
-      account: "42",
-      kind: "rpc",
+      requests: "9007199254740991",
+      rejected: "2",
     },
   ]);
-  assert.deepEqual(await f.readers.accountRows(0.1, "2026-11-01", "rpc"), [
+  assert.deepEqual(await f.readers.accountRows(42, "2026-11-01", "github"), [
     {
       day: "2026-11-04",
       route: "/z",
-      request_count: 9007199254740992,
-      rejected_count: null,
+      request_count: 9007199254740991,
+      rejected_count: 2,
     },
   ]);
-  assert.match(f.queries[0].text, /ORDER BY day DESC,source_row_id/);
-  assert.equal(f.queries[0].values[0], "rpc");
-  assert.equal(
-    f.queries[0].values[1],
-    "0.1000000000000000055511151231257827021181583404541015625",
+  assert.match(
+    f.queries[0]!.text,
+    /FROM app\.usage_daily WHERE user_kind = \? AND user_id = \? AND day >= \?::date ORDER BY day DESC, route$/,
   );
+  assert.match(f.queries[0]!.text, /to_char\(day, 'YYYY-MM-DD'\) AS day/);
+  assert.deepEqual(f.queries[0]!.values, ["github", 42, "2026-11-01"]);
+});
+
+test("the review queue reads every user's days from a day on, in key order", async () => {
+  const f = fixture([
+    {
+      account: "42",
+      kind: "rpc",
+      day: "2026-11-04",
+      route: "/z",
+      requests: "7",
+    },
+  ]);
   assert.deepEqual(await f.readers.anomalyRows("2026-11-01"), [
     {
       account_id: 42,
       account_kind: "rpc",
       day: "2026-11-04",
       route: "/z",
-      request_count: 9007199254740992,
+      request_count: 7,
     },
   ]);
   assert.match(
-    f.queries[1].text,
-    /ORDER BY account_kind,account_id,day,source_row_id/,
+    f.queries[0]!.text,
+    /WHERE day >= \?::date ORDER BY user_kind, user_id, day, route$/,
   );
 });
 
-test("rollup sorting compares exact values before the JSON number boundary", async () => {
-  const f = fixture([
+test("the rollup readout sums in the database, largest first with ties in key order", async () => {
+  const shape = fixture([{ cost_shape: "edge", requests: "12", keyed: "3" }]);
+  assert.deepEqual(await shape.readers.rollupRows("2026-11-01", "shape"), [
+    { cost_shape: "edge", request_count: 12, keyed_count: 3 },
+  ]);
+  assert.match(
+    shape.queries[0]!.text,
+    /GROUP BY cost_shape ORDER BY sum\(request_count\) DESC, cost_shape$/,
+  );
+  const family = fixture([
     {
-      route_family: "a",
-      cost_shape: "small",
-      requests: "9007199254740992",
-      keyed: "0",
-    },
-    {
-      route_family: "b",
-      cost_shape: "great",
-      requests: "9007199254740993",
-      keyed: "0",
-    },
-    { route_family: "c", cost_shape: "inf", requests: "Infinity", keyed: "0" },
-    {
-      route_family: "d",
-      cost_shape: "null",
-      requests: "Infinity",
-      keyed: "Infinity",
-    },
-    {
-      route_family: "d",
-      cost_shape: "null",
-      requests: "-Infinity",
-      keyed: "-Infinity",
-    },
-    { route_family: "e", cost_shape: "tie", requests: "1", keyed: "0" },
-    { route_family: "f", cost_shape: "tie", requests: "1", keyed: "0" },
-    { route_family: "g", cost_shape: "null", requests: "Infinity", keyed: "0" },
-    {
-      route_family: "g",
-      cost_shape: "null",
-      requests: "-Infinity",
+      route_family: "blocks",
+      cost_shape: "edge",
+      requests: "12",
       keyed: "0",
     },
   ]);
-  const rows = await f.readers.rollupRows("2026-11-01", "family");
-  assert.deepEqual(
-    rows.map((row) => row.route_family),
-    ["c", "b", "a", "e", "f", "d", "g"],
-  );
-  assert.equal(rows[3].request_count, 1);
-  assert.equal(rows[5].request_count, null);
-  assert.equal(rows[5].keyed_count, null);
-  assert.match(f.queries[0].text, /ORDER BY route_family,cost_shape,day DESC/);
-});
-
-test("shape grouping retains source order and only family output is capped", async () => {
-  const f = fixture([
+  assert.deepEqual(await family.readers.rollupRows("2026-11-01", "family"), [
     {
-      route_family: "a",
-      cost_shape: "one",
-      requests: "1",
-      keyed: "10000000000000000",
-    },
-    { route_family: "b", cost_shape: "one", requests: "1", keyed: "0.1" },
-    {
-      route_family: "c",
-      cost_shape: "one",
-      requests: "1",
-      keyed: "-10000000000000000",
+      route_family: "blocks",
+      cost_shape: "edge",
+      request_count: 12,
+      keyed_count: 0,
     },
   ]);
-  assert.deepEqual(await f.readers.rollupRows("2026-11-01", "shape"), [
-    { cost_shape: "one", request_count: 3, keyed_count: 0.1 },
-  ]);
-  assert.match(f.queries[0].text, /ORDER BY cost_shape,day DESC,source_row_id/);
-  const many = fixture(
-    Array.from({ length: 501 }, (_, index) => ({
-      route_family: `f${index}`,
-      cost_shape: `s${index}`,
-      requests: "1",
-      keyed: "0",
-    })),
+  assert.match(
+    family.queries[0]!.text,
+    /GROUP BY route_family, cost_shape ORDER BY sum\(request_count\) DESC, route_family, cost_shape LIMIT 500$/,
   );
-  assert.equal(
-    (await many.readers.rollupRows("2026-11-01", "family")).length,
-    500,
-  );
-  assert.equal(
-    (await many.readers.rollupRows("2026-11-01", "shape")).length,
-    501,
-  );
+  assert.deepEqual(family.queries[0]!.values, ["2026-11-01"]);
 });

@@ -216,8 +216,13 @@ describe("the named prose-only exemption (#10517)", () => {
     // (/search and subnets/{netuid}/burn) that were passing as the prefix of
     // routes it does. Written down rather than hidden; the emission split
     // routes that change added are rendered, not listed.
+    //
+    // 21 -> 13: the subnet page renders mechanisms, services, gamma (with its
+    // history) and the pool (swap, alpha-assets), and /chain renders the
+    // chain-wide gamma state and the gamma deposits. The ceiling follows the
+    // list down, so a rendered route's slot cannot be reused by a new gap.
     assert.ok(
-      PROSE_ONLY_ROUTES.length <= 21,
+      PROSE_ONLY_ROUTES.length <= 13,
       `${PROSE_ONLY_ROUTES.length} prose-only routes: past a handful this has ` +
         "become the allowlist MAX_UNREFERENCED_ROUTES refuses to be. Render one.",
     );

@@ -437,7 +437,7 @@ describe("workers/api.ts fails the request on drift", () => {
   });
 
   test("flag on: a real route still answers 200", async () => {
-    // The whole suite runs with the flag ON now (wrangler.jsonc), so this is
+    // The deployment runs with the flag ON (the native API defaults), so this is
     // the case that matters: validation is in the response path and must not
     // fail a route whose schema is right.
     const env = createLocalArtifactEnv() as Row;

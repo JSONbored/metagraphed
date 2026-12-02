@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
@@ -663,4 +664,102 @@ test("identity family write failure reports driver class and keeps commitment un
     warn.mockRestore();
     clock.mockRestore();
   }
+});
+
+// --- the state schema's answer (ADR 0029 phase 2) ---------------------------
+
+test("the hyperparameter routes answer from the state schema once observed", async () => {
+  // The app table holds a different snapshot; the state schema wins.
+  await postHyperparams([hyperparamsSyncRow()]);
+  const pages: unknown[] = [];
+  const stateEnv = env({
+    SUBNET_STATE_STORE: subnetStateStub({
+      hyperparams: async (netuid) => ({
+        row:
+          netuid === 8
+            ? {
+                ...hyperparamsSyncRow({ tempo: 99 }),
+                block_number: 7_000_000,
+                captured_at: 1_790_000_000_000,
+              }
+            : null,
+      }),
+      hyperparamsHistory: async (_netuid, page) => {
+        pages.push(page);
+        return [
+          {
+            ...hyperparamsSyncRow({ tempo: 99 }),
+            block_number: 7_000_000,
+            observed_at: 1_790_000_000_000,
+            hyperparams_hash: "h2",
+          },
+          {
+            ...hyperparamsSyncRow(),
+            block_number: 6_000_000,
+            observed_at: 1_789_000_000_000,
+            hyperparams_hash: "h1",
+          },
+        ];
+      },
+    }),
+  });
+
+  const current = (await (
+    await call(req("/api/v1/subnets/8/hyperparameters"), stateEnv)
+  ).json()) as Row;
+  assert.equal(current.block_number, 7_000_000);
+  assert.equal((current.hyperparameters as Row).tempo, 99);
+  const absent = (await (
+    await call(req("/api/v1/subnets/42/hyperparameters"), stateEnv)
+  ).json()) as Row;
+  assert.equal(absent.hyperparameters, null);
+
+  const full = (await (
+    await call(
+      req("/api/v1/subnets/8/hyperparameters/history?limit=2&offset=3"),
+      stateEnv,
+    )
+  ).json()) as Row;
+  assert.deepEqual(
+    (full.entries as Row[]).map((entry) => entry.block_number),
+    [7_000_000, 6_000_000],
+  );
+  assert.equal(full.next_cursor, "6000000.8", "keyset on the block");
+  assert.equal(full.offset, 3);
+  const short = (await (
+    await call(
+      req("/api/v1/subnets/8/hyperparameters/history?limit=5&cursor=6000000.8"),
+      stateEnv,
+    )
+  ).json()) as Row;
+  assert.equal(short.next_cursor, null, "a short page ends the feed");
+  assert.deepEqual(pages, [
+    { limit: 2, offset: 3, before: null },
+    { limit: 5, offset: 0, before: 6_000_000 },
+  ]);
+});
+
+test("before the state schema's first pass the store routes answer, and a state failure is an opaque 502", async () => {
+  await postHyperparams([hyperparamsSyncRow()]);
+  const unobserved = env({ SUBNET_STATE_STORE: subnetStateStub() });
+  const current = (await (
+    await call(req("/api/v1/subnets/8/hyperparameters"), unobserved)
+  ).json()) as Row;
+  assert.equal(current.block_number, 5_000_000);
+  const history = await call(
+    req("/api/v1/subnets/8/hyperparameters/history"),
+    unobserved,
+  );
+  assert.equal(((await history.json()) as Row).entry_count, 1);
+
+  const broken = env({
+    SUBNET_STATE_STORE: subnetStateStub({
+      hyperparams: async () => {
+        throw new Error("state unavailable");
+      },
+    }),
+  });
+  const failed = await call(req("/api/v1/subnets/8/hyperparameters"), broken);
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), { error: "data query failed" });
 });

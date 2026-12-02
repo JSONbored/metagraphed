@@ -7,8 +7,7 @@
 // the same reason it exists.
 //
 // It CANNOT catch production having moved. Nothing readable from a pull request
-// can. `scripts/snapshot-d1-schema.ts` checks physical D1 drift separately
-// against the production D1 database.
+// can.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { repoRoot } from "./lib.ts";

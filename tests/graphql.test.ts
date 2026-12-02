@@ -22246,93 +22246,6 @@ describe("graphql — chain_axon_removals (#5875, Postgres-tier + D1-live fallba
     } }`;
   }
 
-  test("stored transitions expose their derivation for measured activity and measured zero", async () => {
-    const generatedAt = Date.now();
-    const date = new Date(generatedAt - 86400000).toISOString().slice(0, 10);
-    for (const measured of [true, false]) {
-      const payload = JSON.stringify({
-        version: 1,
-        generatedAt,
-        removals: measured
-          ? [
-              {
-                netuid: 7,
-                uid: 1,
-                hotkey: "fixture-hotkey",
-                removed_on: date,
-                previous_axon: "1.2.3.4:8091",
-                kind: "stopped-announcing",
-                current_axon: null,
-              },
-            ]
-          : [],
-        excluded: measured
-          ? [
-              { kind: "uid-reuse", date },
-              { kind: "pending", date },
-            ]
-          : [],
-      });
-      let reads = 0;
-      const env = {
-        D1_STATE_TABLES: "neuron_daily",
-        D1_STATE: {
-          prepare(sql: string) {
-            assert.equal(
-              sql,
-              "SELECT payload FROM generated_artifacts WHERE key=?",
-            );
-            return {
-              bind(key: string) {
-                assert.equal(key, "derived/axon-removals/v1.json");
-                return {
-                  async all() {
-                    reads += 1;
-                    return { results: [{ payload }] };
-                  },
-                };
-              },
-            };
-          },
-          async batch() {
-            throw new Error("GraphQL must only read the projection");
-          },
-        },
-      };
-      const { body } = await gql(
-        `{ chain_axon_removals {
-        observed_at network { removals distinct_removers }
-        derivation { method lookback_days excluded_uid_reuse pending_confirmation moved_unroutable }
-        degraded { reason }
-      } }`,
-        env,
-      );
-      assert.equal(body.errors, undefined);
-      assert.equal(reads, 1);
-      assert.deepEqual(body.data.chain_axon_removals, {
-        observed_at: measured ? date + "T00:00:00.000Z" : null,
-        network: {
-          removals: measured ? 1 : 0,
-          distinct_removers: measured ? 1 : 0,
-        },
-        derivation: {
-          method: "axon-state-diff",
-          lookback_days: 31,
-          excluded_uid_reuse: measured ? 1 : 0,
-          pending_confirmation: measured ? 1 : 0,
-          moved_unroutable: 0,
-        },
-        degraded: null,
-      });
-    }
-    const { body } = await gql(
-      "{ chain_axon_removals { derivation { method } degraded { reason } } }",
-    );
-    assert.equal(body.errors, undefined);
-    assert.equal(body.data.chain_axon_removals.derivation, null);
-    assert.ok(body.data.chain_axon_removals.degraded);
-  });
-
   // loadChainAxonRemovals issues the network aggregate (COUNT DISTINCT hotkey /
   // MAX(observed_at), no GROUP BY) and only then the GROUP BY netuid
   // leaderboard, and only when newest_observed is non-null.
@@ -26046,6 +25959,32 @@ describe("graphql — validator_baskets (#13163)", () => {
 // The ≥v441 basket-claim era block on account_root_claim (#13163): attached
 // by the shared loader beside field_sources, so GraphQL serves it with no
 // resolver change -- and the legacy compatibility read cannot take it down.
+describe("graphql — indexer_lag (#9620)", () => {
+  test("reads the card from the chain core's newest blocks", async () => {
+    const reads: unknown[][] = [];
+    const env = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          async query(_sql: string, values: unknown[] = []) {
+            reads.push(values);
+            return [{ block_count: "3", p50_ms: "34000" }];
+          },
+        },
+      },
+    } as unknown as Row;
+    const { status, body } = await gql(
+      "{ indexer_lag { block_count write_latency_ms { p50 } } }",
+      env,
+    );
+    assert.equal(status, 200);
+    assert.deepEqual((body.data as Row).indexer_lag, {
+      block_count: 3,
+      write_latency_ms: { p50: 34000 },
+    });
+    assert.equal(reads[0]![0], "finney");
+  });
+});
+
 describe("graphql — account_root_claim basket_claims (#13163)", () => {
   const SS58 = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
 
@@ -26059,16 +25998,10 @@ describe("graphql — account_root_claim basket_claims (#13163)", () => {
 
   test("serves the era block from the event store while legacy RPC is down", async () => {
     const env = {
-      NATIVE_READ_STORE: {
-        tables: [
-          "chain_detail_blocks",
-          "chain_detail_extrinsics",
-          "chain_detail_chain_events",
-          "chain_detail_account_events",
-        ],
+      NATIVE_CHAIN_READ_STORE: {
         store: {
           async query(sql: string) {
-            if (/MIN\(observed_at\)/.test(sql))
+            if (/AS floor_ms/.test(sql))
               return [{ floor_ms: 1_762_000_000_000 }];
             return [
               {
@@ -26085,9 +26018,6 @@ describe("graphql — account_root_claim basket_claims (#13163)", () => {
                 observed_at: 1_763_000_000_000,
               },
             ];
-          },
-          async first() {
-            return null;
           },
         },
       },

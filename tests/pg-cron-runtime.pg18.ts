@@ -11,6 +11,7 @@ import {
   type NativeCronDefinition,
 } from "../src/pg-cron.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { NATIVE_LOCK_TIMEOUT_MS } from "../src/pg-lock-bounds.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -228,5 +229,57 @@ describe("durable PostgreSQL cron scheduler", { concurrency: false }, () => {
       await assert.rejects(control.query(sql));
     await control.query("UPDATE jobs.cron_policy SET max_concurrent=1");
     await assert.rejects(scheduler.plan(), /policy differs/);
+  });
+
+  it("no cron transaction waits on the policy row, and a claim behind held schedules fails at the lock bound", async () => {
+    const holder = new Client({ connectionString, statement_timeout: 10000 });
+    await holder.connect();
+    try {
+      // Until 2026-12-01 every cron transaction locked this row first, so
+      // one slow claim, plan or completion held all of them.
+      await holder.query("BEGIN");
+      await holder.query(
+        "SELECT * FROM jobs.cron_policy WHERE singleton FOR UPDATE",
+      );
+      const started = performance.now();
+      await scheduler.register(0);
+      await scheduler.plan();
+      assert.equal(
+        (await scheduler.run(async () => ({ ok: true }))).status,
+        "completed",
+      );
+      const ms = performance.now() - started;
+      assert.ok(ms < 2000, `register, plan and a run took ${ms} ms`);
+      await holder.query("COMMIT");
+      // Claims, plans and registrations take turns on the schedules: a claim
+      // behind a held one gives up at the lock bound, not the statement
+      // timeout, and claims nothing.
+      await holder.query("BEGIN");
+      await holder.query("SELECT * FROM jobs.cron_schedules FOR UPDATE");
+      const waitStarted = performance.now();
+      const code = await scheduler
+        .run(async () => ({ ok: true }))
+        .then(
+          () => null,
+          (error: { code?: string }) => error.code,
+        );
+      const waited = performance.now() - waitStarted;
+      assert.equal(code, "55P03");
+      assert.ok(
+        waited >= NATIVE_LOCK_TIMEOUT_MS - 100 && waited < 4500,
+        `the waiting claim gave up after ${waited} ms`,
+      );
+      await holder.query("ROLLBACK");
+    } finally {
+      await holder.end();
+    }
+    assert.equal(
+      (
+        await control.query(
+          "SELECT count(*)::int AS n FROM jobs.cron_runs WHERE state='running'",
+        )
+      ).rows[0].n,
+      0,
+    );
   });
 });

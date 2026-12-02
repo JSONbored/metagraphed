@@ -270,6 +270,12 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_gamma_deposits: {
     operation: "gamma-deposits",
   },
+  get_gamma_spends: {
+    operation: "gamma-spends",
+  },
+  get_account_gamma: {
+    operation: "account-gamma",
+  },
   get_subnet_services: {
     operation: "subnet-services",
   },
@@ -278,6 +284,27 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   },
   get_chain_emission_splits: {
     operation: "chain-emission-splits",
+  },
+  get_subnet_pool: {
+    operation: "subnet-pool",
+  },
+  get_chain_economics: {
+    operation: "chain-economics",
+  },
+  get_subnet_weight_delegates: {
+    operation: "subnet-weight-delegates",
+  },
+  get_swap_quote: {
+    operation: "subnet-swap-quote",
+  },
+  get_stake_fee: {
+    operation: "chain-stake-fee",
+  },
+  get_account_baskets: {
+    operation: "account-baskets",
+  },
+  get_validator_basket_live: {
+    operation: "validator-basket-live",
   },
   get_subnet_commitments: {
     operation: "subnet-commitments",

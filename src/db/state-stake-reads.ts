@@ -1,0 +1,452 @@
+// Stake reads from the state schema (ADR 0029 phase 3, migration 0070) behind
+// the loaders and stores that read the app ledgers before it:
+// /subnets/{netuid}/holders, /chain/holders, /validators/{hotkey}/nominators
+// (positions basis), /accounts/{ss58}/positions, the nominator counts on
+// /validators and the owner's stake split on /subnets/{netuid}/owner-capture.
+// Each answers in the shape the app ledger's read gave, once the producer has
+// observed the families it rests on, and delegates (or answers null, for a
+// loader that falls back itself) until then, so a deployment ahead of its
+// first pass serves what it served before.
+//
+// The pricing. state.stake_shares holds every coldkey's AlphaV2 shares of a
+// hotkey's pool, current as of the newest stake_shares pass, and
+// state.hotkey_alpha_epochs each pool's TotalHotkeyAlpha and
+// TotalHotkeySharesV2 at the first observation after each epoch. Stake and
+// unstake move a pool's alpha and shares together, and only an epoch's
+// emission moves alpha per share, so a position's alpha is
+// shares x total_alpha / total_shares from its subnet's newest epoch row --
+// exact for the current shares. Its share fraction is shares over the pool's
+// current shares, which is TotalHotkeySharesV2 at the same pass, the
+// normalisation the app ledger's producer applied.
+//
+// The top-holder leaderboard's holdings add state.balances' free balance and
+// price each position's alpha in TAO at its subnet's newest daily price
+// (market.pool_days, the alpha_price the leaderboard read from the daily
+// snapshots), a subnet whose newest day carries no positive price left out.
+//
+// Root (netuid 0) is not in the position ledger this replaces: the producer
+// skipped it, and every holder and position read here does too. The nominator
+// count kept it, and so does its read here.
+
+import { accountIdFromSs58, isFinneySs58Address } from "../finney-ss58.ts";
+import type {
+  DirectoryNominatorRow,
+  NeuronSummaryStore,
+} from "../neuron-summary-store.ts";
+import { encodeAccountId32 } from "../ss58.ts";
+import type { StakeStateStore } from "../stake-state-store.ts";
+import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
+
+interface Query {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
+
+type Row = Record<string, unknown>;
+
+/** Each family's newest whole observation: its block and wall time (ms). */
+async function observed(
+  state: Query,
+  families: readonly string[],
+): Promise<Map<string, { block: string; ms: number }>> {
+  const rows = await state.query<{ family: string; block: string; ms: string }>(
+    "SELECT family, block_number::text AS block, " +
+      "(extract(epoch FROM observed_at) * 1000)::bigint::text AS ms " +
+      "FROM observations WHERE family = ANY(?::text[])",
+    [[...families]],
+  );
+  return new Map(
+    rows.map((row) => [row.family, { block: row.block, ms: Number(row.ms) }]),
+  );
+}
+
+/** The newest observation of both stake families, or null before either. */
+async function stakeObserved(state: Query) {
+  const seen = await observed(state, ["stake_shares", "hotkey_alpha"]);
+  const shares = seen.get("stake_shares");
+  const alpha = seen.get("hotkey_alpha");
+  return shares && alpha ? { shares, alpha } : null;
+}
+
+/** A finney SS58 as the hex of its 32-byte key, or null. */
+function keyHex(ss58: string): string | null {
+  if (!isFinneySs58Address(ss58)) return null;
+  return Buffer.from(accountIdFromSs58(ss58)!).toString("hex");
+}
+
+/** A stored key (32 bytes by the table's CHECK) as SS58. */
+const ss58 = (hex: string) =>
+  encodeAccountId32(Uint8Array.from(Buffer.from(hex, "hex"))) as string;
+
+const byText = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+/** Each subnet's newest epoch row, found by a skip scan of the primary key
+ * rather than a pass over every epoch's arrays. */
+const NEWEST_EPOCHS =
+  "n AS ((SELECT netuid FROM hotkey_alpha_epochs WHERE netuid > 0 ORDER BY netuid LIMIT 1) " +
+  "UNION ALL SELECT (SELECT x.netuid FROM hotkey_alpha_epochs x WHERE x.netuid > n.netuid " +
+  "ORDER BY x.netuid LIMIT 1) FROM n WHERE n.netuid IS NOT NULL), " +
+  "newest AS (SELECT e.* FROM n CROSS JOIN LATERAL (SELECT netuid, block_time, hotkeys, " +
+  "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = n.netuid " +
+  "ORDER BY x.block_number DESC LIMIT 1) e)";
+
+/** One subnet's newest epoch row as one pool row per hotkey. */
+const subnetPool = (netuid: string) =>
+  "pool AS (SELECT e.netuid, e.block_time, p.hotkey, p.alpha, p.shares FROM (" +
+  "SELECT netuid, block_time, hotkeys, total_alpha, total_shares FROM hotkey_alpha_epochs " +
+  `WHERE netuid = ${netuid} ORDER BY block_number DESC LIMIT 1) e ` +
+  "CROSS JOIN LATERAL unnest(e.hotkeys, e.total_alpha, e.total_shares) AS p(hotkey, alpha, shares) " +
+  "WHERE p.shares > 0)";
+
+/** Every subnet's newest epoch row as one pool row per (netuid, hotkey). */
+const ALL_POOLS =
+  "pool AS (SELECT w.netuid, w.block_time, p.hotkey, p.alpha, p.shares FROM newest w " +
+  "CROSS JOIN LATERAL unnest(w.hotkeys, w.total_alpha, w.total_shares) AS p(hotkey, alpha, shares) " +
+  "WHERE p.shares > 0)";
+
+/** A position's alpha-rao, priced against its pool. */
+const ALPHA = "s.shares * p.alpha / p.shares";
+
+const ms = (column: string) =>
+  `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
+
+/** The holder ranks /subnets/{netuid}/holders reports a share for. */
+const SUBNET_RANKS = [5, 10, 20] as const;
+/** The ranks /chain/holders reports a share for. */
+const CHAIN_RANKS = [1, 5, 10, 20] as const;
+
+const tops = (ranks: readonly number[]) =>
+  ranks
+    .map(
+      (n) =>
+        `(sum(alpha) FILTER (WHERE rn <= ${n}) / 1e9)::float8 AS top${n}_alpha`,
+    )
+    .join(", ");
+
+/** One value computed once per observation key, shared by every caller
+ * until the key moves; a failed computation is not kept. */
+function memo<T>(compute: () => Promise<T>) {
+  let held: { key: string; value: Promise<T> } | null = null;
+  return (key: string): Promise<T> => {
+    if (held?.key !== key) {
+      const value = compute();
+      held = { key, value };
+      value.catch(() => {
+        if (held?.value === value) held = null;
+      });
+    }
+    return held.value;
+  };
+}
+
+export interface StateStakeReads extends StakeStateStore {
+  /** Distinct coldkeys staked to each hotkey, or null before the first
+   * stake_shares pass. */
+  nominatorCounts(
+    hotkeys: readonly string[],
+  ): Promise<DirectoryNominatorRow[] | null>;
+  /** Every position on one subnet with its share fraction, or null before
+   * the first stake_shares pass. */
+  ownerPositions(
+    netuid: number,
+  ): Promise<
+    { coldkey: string; hotkey: string; share_fraction: number }[] | null
+  >;
+}
+
+/** The top-holder ranks: each sort's largest accounts, then their union. */
+const HOLDING_SORTS = ["free_tao", "delegated_tao", "total_tao"] as const;
+
+export function createStateStakeReads(
+  state: Query,
+  market?: Query,
+): StateStakeReads {
+  const chainHolders = memo(() =>
+    state.query<Row & { coldkey: string; pool_ms: string }>(
+      `WITH RECURSIVE ${NEWEST_EPOCHS}, ${ALL_POOLS}, holder AS (` +
+        `SELECT s.netuid, s.coldkey, sum(${ALPHA}) AS alpha, min(p.block_time) AS block_time ` +
+        "FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+        "WHERE s.valid_to IS NULL AND s.netuid > 0 GROUP BY s.netuid, s.coldkey), " +
+        "ranked AS (SELECT *, row_number() OVER (PARTITION BY netuid ORDER BY alpha DESC, coldkey) AS rn " +
+        "FROM holder) SELECT netuid, count(*)::integer AS holder_count, " +
+        `(sum(alpha) / 1e9)::float8 AS total_alpha, ${tops(CHAIN_RANKS)}, ` +
+        "encode((array_agg(coldkey) FILTER (WHERE rn = 1))[1], 'hex') AS coldkey, " +
+        `${ms("min(block_time)")} AS pool_ms FROM ranked GROUP BY netuid ORDER BY netuid`,
+    ),
+  );
+  const counts = memo(async () => {
+    const rows = await state.query<{ hotkey: string; n: number }>(
+      "SELECT encode(hotkey, 'hex') AS hotkey, count(DISTINCT coldkey)::integer AS n " +
+        "FROM stake_shares WHERE valid_to IS NULL GROUP BY hotkey",
+    );
+    return new Map(rows.map((row) => [row.hotkey, Number(row.n)]));
+  });
+
+  return Object.freeze({
+    async subnetHolders(netuid: number, limit: number) {
+      if (!Number.isInteger(netuid) || netuid < 1 || netuid > 65535)
+        throw new TypeError("Invalid native subnet holders identity");
+      if (!Number.isInteger(limit) || limit < 1)
+        throw new TypeError("Invalid native subnet holders limit");
+      const seen = await stakeObserved(state);
+      if (!seen) return null;
+      const rows = await state.query<
+        Row & { coldkey: string | null; pool_ms: string | null }
+      >(
+        `WITH ${subnetPool(String(netuid))}, holder AS (` +
+          `SELECT s.coldkey, sum(${ALPHA}) AS alpha, count(DISTINCT s.hotkey)::integer AS hotkey_count ` +
+          "FROM stake_shares s JOIN pool p ON p.hotkey = s.hotkey " +
+          "WHERE s.netuid = ? AND s.valid_to IS NULL GROUP BY s.coldkey), " +
+          "ranked AS (SELECT *, row_number() OVER (ORDER BY alpha DESC, coldkey) AS rn FROM holder), " +
+          "agg AS (SELECT count(*)::integer AS holder_count, (sum(alpha) / 1e9)::float8 AS total_alpha, " +
+          `${tops(SUBNET_RANKS)} FROM ranked) ` +
+          "SELECT agg.*, encode(r.coldkey, 'hex') AS coldkey, (r.alpha / 1e9)::float8 AS alpha, " +
+          `r.hotkey_count, (SELECT ${ms("max(block_time)")} FROM pool) AS pool_ms ` +
+          "FROM agg LEFT JOIN ranked r ON r.rn <= ? ORDER BY r.rn",
+        [netuid, limit],
+      );
+      const [first] = rows;
+      const held = first.holder_count !== 0;
+      return {
+        rows: rows
+          .filter((row) => row.coldkey !== null)
+          .map((row) => ({
+            coldkey: ss58(row.coldkey!),
+            alpha: row.alpha,
+            hotkey_count: row.hotkey_count,
+          })),
+        aggregate: {
+          holder_count: first.holder_count,
+          total_alpha: first.total_alpha,
+          positions_captured_at: held ? seen.shares.ms : null,
+          ...Object.fromEntries(
+            SUBNET_RANKS.map((n) => [`top${n}_alpha`, first[`top${n}_alpha`]]),
+          ),
+        },
+        capturedAt:
+          first.pool_ms === null ? seen.alpha.ms : Number(first.pool_ms),
+      };
+    },
+
+    async chainHolders() {
+      const seen = await stakeObserved(state);
+      if (!seen) return null;
+      const rows = await chainHolders(
+        `${seen.shares.block}:${seen.alpha.block}`,
+      );
+      const pools = rows.map((row) => Number(row.pool_ms));
+      return {
+        rows: rows.map(({ coldkey, pool_ms: _, ...row }) => ({
+          ...row,
+          top_holder: ss58(coldkey),
+          positions_captured_at: seen.shares.ms,
+        })),
+        capturedAt: pools.length ? Math.min(...pools) : seen.alpha.ms,
+      };
+    },
+
+    async validatorNominators(hotkey: string) {
+      const seen = await stakeObserved(state);
+      if (!seen) return null;
+      const hex = keyHex(hotkey);
+      if (hex === null) return { rows: [], capturedAt: seen.alpha.ms };
+      const rows = await state.query<{
+        coldkey: string;
+        netuid: number;
+        alpha: number;
+        pool_ms: string;
+      }>(
+        "WITH s AS (SELECT coldkey, netuid, shares FROM stake_shares " +
+          "WHERE hotkey = decode(?, 'hex') AND netuid > 0 AND valid_to IS NULL), " +
+          "p AS (SELECT u.netuid, e.block_time, e.total_alpha[i] AS alpha, e.total_shares[i] AS shares " +
+          "FROM (SELECT DISTINCT netuid FROM s) u CROSS JOIN LATERAL (SELECT block_time, hotkeys, " +
+          "total_alpha, total_shares FROM hotkey_alpha_epochs x WHERE x.netuid = u.netuid " +
+          "ORDER BY x.block_number DESC LIMIT 1) e " +
+          "CROSS JOIN LATERAL array_position(e.hotkeys, decode(?, 'hex')) AS i " +
+          "WHERE e.total_shares[i] > 0) " +
+          `SELECT encode(s.coldkey, 'hex') AS coldkey, s.netuid, (${ALPHA} / 1e9)::float8 AS alpha, ` +
+          `${ms("p.block_time")} AS pool_ms FROM s JOIN p ON p.netuid = s.netuid ` +
+          "ORDER BY alpha DESC, s.coldkey, s.netuid",
+        [hex, hex],
+      );
+      const pools = rows.map((row) => Number(row.pool_ms));
+      return {
+        rows: rows.map((row) => ({
+          coldkey: ss58(row.coldkey),
+          netuid: row.netuid,
+          alpha: row.alpha,
+          positions_captured_at: seen.shares.ms,
+        })),
+        capturedAt: pools.length ? Math.min(...pools) : seen.alpha.ms,
+      };
+    },
+
+    async accountPositions(coldkey: string, limit: number) {
+      if (!Number.isInteger(limit) || limit < 1)
+        throw new TypeError("Invalid native account positions limit");
+      const shares = (await observed(state, ["stake_shares"])).get(
+        "stake_shares",
+      );
+      if (!shares) return null;
+      const hex = keyHex(coldkey);
+      const rows =
+        hex === null
+          ? []
+          : await state.query<{
+              hotkey: string;
+              netuid: number;
+              share_fraction: number;
+            }>(
+              "SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, " +
+                "(s.shares / t.total)::float8 AS share_fraction FROM stake_shares s " +
+                "CROSS JOIN LATERAL (SELECT sum(x.shares) AS total FROM stake_shares x " +
+                "WHERE x.hotkey = s.hotkey AND x.netuid = s.netuid AND x.valid_to IS NULL) t " +
+                "WHERE s.coldkey = decode(?, 'hex') AND s.netuid > 0 AND s.valid_to IS NULL " +
+                "ORDER BY s.hotkey, s.netuid LIMIT ?",
+              [hex, limit],
+            );
+      return {
+        rows: rows.map((row) => ({
+          hotkey: ss58(row.hotkey),
+          netuid: row.netuid,
+          share_fraction: row.share_fraction,
+          captured_at: shares.ms,
+        })),
+        capturedAt: shares.ms,
+      };
+    },
+
+    async topHoldings(cap: number) {
+      if (!Number.isInteger(cap) || cap < 1)
+        throw new TypeError("Invalid native top holders cap");
+      const seen = await observed(state, [
+        "stake_shares",
+        "hotkey_alpha",
+        "balances",
+      ]);
+      if (seen.size < 3 || !market) return null;
+      const prices = await market.query<{ netuid: number; price: number }>(
+        "SELECT netuid, alpha_price AS price FROM (SELECT DISTINCT ON (netuid) netuid, alpha_price " +
+          "FROM pool_days WHERE netuid > 0 ORDER BY netuid, day DESC) p WHERE alpha_price > 0",
+      );
+      const picks = HOLDING_SORTS.map(
+        (sort) =>
+          `SELECT account FROM (SELECT account FROM agg ORDER BY ${sort} DESC LIMIT ${cap}) ${sort}`,
+      ).join(" UNION ");
+      const rows = await state.query<{
+        account: string;
+        free_tao: number;
+        delegated_tao: number;
+        total_tao: number;
+      }>(
+        `WITH RECURSIVE ${NEWEST_EPOCHS}, ${ALL_POOLS}, ` +
+          "price AS (SELECT * FROM unnest(?::integer[], ?::float8[]) AS x(netuid, price)), " +
+          `del AS (SELECT s.coldkey AS account, sum((${ALPHA} / 1e9)::float8 * price.price) AS delegated ` +
+          "FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+          "JOIN price ON price.netuid = s.netuid WHERE s.valid_to IS NULL AND s.netuid > 0 " +
+          "GROUP BY s.coldkey), " +
+          "bal AS (SELECT account, (free / 1e9)::float8 AS free FROM balances WHERE free > 0), " +
+          "agg AS (SELECT account, sum(free) AS free_tao, sum(delegated) AS delegated_tao, " +
+          "sum(free) + sum(delegated) AS total_tao FROM (" +
+          "SELECT account, free, 0.0::float8 AS delegated FROM bal UNION ALL " +
+          "SELECT account, 0.0::float8, delegated FROM del) c GROUP BY account) " +
+          "SELECT encode(account, 'hex') AS account, free_tao, delegated_tao, total_tao " +
+          `FROM agg WHERE account IN (${picks})`,
+        [prices.map((row) => row.netuid), prices.map((row) => row.price)],
+      );
+      return {
+        rows: rows.map(({ account, ...held }) => ({
+          ss58: ss58(account),
+          ...held,
+        })),
+        capturedAt: Math.min(...[...seen.values()].map((mark) => mark.ms)),
+      };
+    },
+
+    async nominatorCounts(hotkeys: readonly string[]) {
+      const shares = (await observed(state, ["stake_shares"])).get(
+        "stake_shares",
+      );
+      if (!shares) return null;
+      const byHotkey = await counts(shares.block);
+      // A hotkey no coldkey stakes to holds no row, as in the table this
+      // replaces: its null count is a confirmed zero only while the scan is
+      // fresh, which the caller decides.
+      return [...new Set(hotkeys)].map((hotkey) => {
+        const hex = keyHex(hotkey);
+        return {
+          hotkey,
+          nominator_count: (hex !== null && byHotkey.get(hex)) || null,
+          scan_at: shares.ms,
+        };
+      });
+    },
+
+    async ownerPositions(netuid: number) {
+      if (!Number.isInteger(netuid))
+        throw new TypeError("Invalid native subnet identity");
+      if (!(await observed(state, ["stake_shares"])).has("stake_shares"))
+        return null;
+      if (netuid < 1 || netuid > 65535) return [];
+      const rows = await state.query<{
+        coldkey: string;
+        hotkey: string;
+        share_fraction: number;
+      }>(
+        "SELECT encode(coldkey, 'hex') AS coldkey, encode(hotkey, 'hex') AS hotkey, " +
+          "(shares / sum(shares) OVER (PARTITION BY hotkey))::float8 AS share_fraction " +
+          "FROM stake_shares WHERE netuid = ? AND valid_to IS NULL LIMIT 100001",
+        [netuid],
+      );
+      if (rows.length > 100000)
+        throw new RangeError(
+          "Native subnet enrichment exceeds its complete-row budget",
+        );
+      // The order the app ledger's read gave: hotkey, then coldkey, as text.
+      return rows
+        .map((row) => ({
+          coldkey: ss58(row.coldkey),
+          hotkey: ss58(row.hotkey),
+          share_fraction: row.share_fraction,
+        }))
+        .sort(
+          (a, b) => byText(a.hotkey, b.hotkey) || byText(a.coldkey, b.coldkey),
+        );
+    },
+  });
+}
+
+/** The neuron summary store with its nominator counts read from the state
+ * once the producer has observed stake. */
+export function withStateNominatorCounts(
+  reads: Pick<StateStakeReads, "nominatorCounts">,
+  store: NeuronSummaryStore,
+): NeuronSummaryStore {
+  return Object.freeze({
+    ...store,
+    async nominatorCounts(hotkeys: readonly string[]) {
+      return (
+        (await reads.nominatorCounts(hotkeys)) ?? store.nominatorCounts(hotkeys)
+      );
+    },
+  });
+}
+
+/** The subnet enrichment store with its owner positions read from the state
+ * once the producer has observed stake. */
+export function withStateOwnerPositions(
+  reads: Pick<StateStakeReads, "ownerPositions">,
+  store: SubnetEnrichmentStore,
+): SubnetEnrichmentStore {
+  return Object.freeze({
+    ...store,
+    async ownerPositions(netuid: number) {
+      return (
+        (await reads.ownerPositions(netuid)) ?? store.ownerPositions(netuid)
+      );
+    },
+  });
+}

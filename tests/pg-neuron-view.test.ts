@@ -241,6 +241,7 @@ test("actual routes select native rows and keep failed selected reads opaque", a
     "subnets/7/idle-stake",
     "subnets/7/yield",
     "chain/concentration",
+    "chain/concentration/subnets",
     "chain/idle-stake",
     "chain/yield",
     "accounts/a/subnets",
@@ -309,4 +310,107 @@ test("actual routes select native rows and keep failed selected reads opaque", a
     expect(() => selectedNeuronViewStore({ NEURON_VIEW_STORE: value })).toThrow(
       "Invalid",
     );
+});
+
+test("the subnet concentration ranking is served from the native neuron view, with the state store's burn hotkeys", async () => {
+  // It used to be served only by the legacy neurons store, which no native
+  // deployment binds: the data tier answered 503 and the api served the
+  // empty ranking with captured_at null.
+  const ctx = { waitUntil() {} } as unknown as ExecutionContext;
+  const captured_at = "2026-12-02T08:00:00.000Z";
+  const neuron = (
+    netuid: number,
+    coldkey: string,
+    hotkey: string,
+    emission_tao: number,
+  ) => ({
+    netuid,
+    coldkey,
+    hotkey,
+    emission_tao,
+    stake_tao: emission_tao,
+    validator_permit: 0,
+    captured_at,
+  });
+  const queries: NeuronViewQuery[] = [];
+  const rows = [
+    ...Array.from({ length: 5 }, (_, i) =>
+      neuron(1, `even-${i}`, `hot-even-${i}`, 2),
+    ),
+    neuron(2, "whale", "burn-2", 100),
+    ...Array.from({ length: 4 }, (_, i) =>
+      neuron(2, `minnow-${i}`, `hot-minnow-${i}`, 1),
+    ),
+  ];
+  const burnHotkeys = vi.fn(async () => [{ netuid: 2, hotkey: "burn-2" }]);
+  const state = Object.fromEntries(
+    [
+      "hyperparams",
+      "allHyperparams",
+      "hyperparamsHistory",
+      "hyperparamChanges",
+      "identityHistory",
+      "identityChanges",
+      "owner",
+      "owners",
+      "ownerObservations",
+      "burnHotkey",
+      "burnHistory",
+      "latestBurns",
+      "lifecycle",
+      "deregistrationDays",
+    ].map((name) => [name, async () => null]),
+  );
+  const env = {
+    ...dataApiEnv(),
+    NEURON_VIEW_STORE: {
+      async rows(query: NeuronViewQuery) {
+        queries.push(query);
+        return rows.map((row) =>
+          Object.fromEntries(
+            query.columns.map((column) => [
+              column,
+              row[column as keyof typeof row],
+            ]),
+          ),
+        );
+      },
+    },
+    SUBNET_STATE_STORE: { ...state, burnHotkeys },
+  };
+  const ranked = async (search = "") =>
+    worker.fetch(
+      new Request(
+        `https://example.com/api/v1/chain/concentration/subnets${search}`,
+      ),
+      env as never,
+      ctx,
+    );
+
+  const response = await ranked();
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as {
+    captured_at: string | null;
+    subnet_count: number;
+    subnets: { netuid: number }[];
+  };
+  expect(body.captured_at).toBe(captured_at);
+  expect(body.subnet_count).toBe(2);
+  expect(body.subnets.map((subnet) => subnet.netuid).sort()).toEqual([1, 2]);
+  expect(queries[0]!.columns).toContain("hotkey");
+  expect(burnHotkeys).toHaveBeenCalledTimes(1);
+
+  // The burn hotkey leaves the emission lens: subnet 2 without its whale is
+  // four even minnows, so it ranks as even as subnet 1.
+  const withBurn = body.subnets.find((subnet) => subnet.netuid === 2);
+  burnHotkeys.mockResolvedValueOnce([]);
+  const withoutBurn = (
+    (await (await ranked()).json()) as typeof body
+  ).subnets.find((subnet) => subnet.netuid === 2);
+  expect(withBurn).not.toEqual(withoutBurn);
+
+  // A bad query is refused before any read.
+  queries.length = 0;
+  expect((await ranked("?limit=0")).status).toBe(400);
+  expect(queries).toEqual([]);
 });

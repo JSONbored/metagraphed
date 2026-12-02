@@ -435,18 +435,33 @@ describe("runProjectionStalenessWatchdog", () => {
     );
   });
 
-  test("a testnet lane is watched under its own label", async () => {
+  test("a chain nothing ingests is not watched", async () => {
+    // Testnet's lanes have no rows to compute since its decode lane retired,
+    // so its artifacts are absent for good. Expecting them reported eighteen
+    // lanes absent on every tick, which buried the ingested chain's real stalls.
     const now = Date.parse("2026-08-04T17:00:00.000Z");
+    assert.equal(PROJECTION_NETWORKS.includes("testnet"), false);
     const ages = allFresh(12, now);
-    const [nonDefault] = PROJECTION_NETWORKS.filter((n) => n !== "mainnet");
-    if (!nonDefault) return;
-    ages[projectionKey("metagraph/projections/chain-fees.json", nonDefault)] =
-      new Date(now - 9 * HOUR).toISOString();
+    assert.equal(
+      Object.keys(ages).some((key) => key.includes("/testnet/")),
+      false,
+      "the fixture holds no testnet artifact, so testnet is absent",
+    );
     const result = (await runProjectionStalenessWatchdog(bucketWith(ages), {
       now: () => now,
       recordException: (async () => true) as never,
+    })) as { stale: boolean; checked: number; stale_lanes: string[] };
+    assert.equal(result.stale, false);
+    assert.equal(result.checked, PROJECTION_LANES.length);
+    // And the ingested chain is still watched: one of its lanes going stale
+    // is reported under its own bare label.
+    ages[projectionKey("metagraph/projections/chain-fees.json", "mainnet")] =
+      new Date(now - 9 * HOUR).toISOString();
+    const stale = (await runProjectionStalenessWatchdog(bucketWith(ages), {
+      now: () => now,
+      recordException: (async () => true) as never,
     })) as { stale_lanes: string[] };
-    assert.deepEqual(result.stale_lanes, [`chain-fees:${nonDefault}`]);
+    assert.deepEqual(stale.stale_lanes, ["chain-fees"]);
   });
 
   test("an unreadable bucket is a stall, never a silent pass", async () => {
@@ -768,7 +783,15 @@ describe("a lane whose empty is DECLARED (#11484)", () => {
     const exempt = PROJECTION_LANES.filter(
       (l) => l.emptyIsExpected === true,
     ).map((l) => l.name);
-    assert.deepEqual(exempt, ["chain-prometheus"]);
+    assert.deepEqual(exempt, ["chain-prometheus", "chain-ownership"]);
+  });
+
+  test("chain-ownership is exempt from the zero-rows rule, and says why", () => {
+    // The whole chain has emitted one SubnetOwnerChanged event, so the stream
+    // read from the events floor is empty almost always, and that empty is
+    // measured. Absent, unreadable and stale still fault, as for any lane.
+    const lane = PROJECTION_LANES.find((l) => l.name === "chain-ownership");
+    assert.equal(lane?.emptyIsExpected, true);
   });
 
   test("an exempt lane still faults on absent, unreadable and stale", () => {

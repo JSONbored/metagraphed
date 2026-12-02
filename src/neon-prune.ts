@@ -44,7 +44,6 @@ import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { HISTORY_RETENTION_MS } from "./health-prober.ts";
 import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 import type { NeonWriteEnv } from "./neon-write-buffer.ts";
-import { selectedD1Store } from "./d1-store.ts";
 import { selectedNativeRetentionStore } from "./native-retention-store.ts";
 
 export const NEON_PRUNE_LANE = "neon-prune";
@@ -232,21 +231,7 @@ export async function runNeonPrune(
     const at = (deps.now ?? Date.now)();
     return recordPruneResult(env, deps, at, await native.prune(at));
   }
-  // D1 owners prune in their capture/prober lanes. Validate their binding
-  // before skipping them so configuration drift cannot revive a Neon copy.
-  const plans = Object.values(NEON_PRUNE_PLANS).filter(
-    (plan) => !selectedD1Store(env, [plan.table]),
-  );
-  if (plans.length === 0) {
-    await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
-      lane: NEON_PRUNE_LANE,
-      verdict: "ok",
-      age_ms: null,
-      detail: "retention owned by D1 capture lanes",
-      checked_at: (deps.now ?? Date.now)(),
-    });
-    return { attempted: false, outcomes: [] };
-  }
+  const plans = Object.values(NEON_PRUNE_PLANS);
   const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
   const sql = deps.sql ?? (hyperdrive ? createPgSql(hyperdrive, ctx) : null);
   const now = deps.now ?? Date.now;

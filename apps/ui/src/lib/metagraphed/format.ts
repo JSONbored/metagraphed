@@ -7,6 +7,7 @@
  * same number formatted by two people. The share of a page's numbers that
  * agree with each other is a correctness property, so it gets one home.
  */
+import { atomicToWhole } from "./units";
 
 /**
  * Format a generic number for UI display. Nullish / non-finite → fallback.
@@ -195,6 +196,34 @@ export function formatCompactUsd(value: number | null | undefined, fallback = "�
   if (amount >= 1_000_000) return `${sign}$${(amount / 1_000_000).toFixed(1)}M`;
   if (amount >= 1_000) return `${sign}$${(amount / 1_000).toFixed(1)}k`;
   return formatUsd(value, fallback);
+}
+
+/**
+ * A 1e9-scaled chain integer the API serves as a decimal string -- rao, raw
+ * alpha -- as a tiered amount with its unit. The string is split with BigInt
+ * before it meets floating point ({@link atomicToWhole}), so a u64 above 2^53
+ * keeps its leading digits. Exactly zero reads "0", not "0.0000"; a string
+ * that is not a u64 reads as the fallback, never as zero.
+ */
+export function formatAtomicAmount(units: string | null | undefined, unit: string): string {
+  const whole = atomicToWhole(units);
+  if (whole === null) return "—";
+  return whole === 0 ? joinAmountUnit("0", unit) : formatAmount(whole, unit);
+}
+
+/** Gamma units as US dollars: 10^9 gamma units are one dollar. */
+export function formatGammaUsd(units: string | null | undefined, fallback = "—"): string {
+  return formatUsd(atomicToWhole(units), fallback);
+}
+
+/**
+ * A price in TAO per alpha at four significant digits: "0.007632τ". A gamma
+ * price sits on the pool's scale, where {@link formatTao}'s four decimals
+ * would keep only two of its digits.
+ */
+export function formatTaoPerAlpha(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return joinAmountUnit(formatNumber(value), "τ");
 }
 
 /**

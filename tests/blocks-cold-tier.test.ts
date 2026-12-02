@@ -47,27 +47,31 @@ const SEAM = DEFAULT_BLOCKS_SEAM; // 8_759_336
 // first test to publish one silently moves the seam for every test after it.
 beforeEach(() => resetDecodeWatermarkCache());
 
-/** The hot-tier store, answering with `rows` and recording what it was asked.
+/** The chain core's read store, answering its block reads with `rows` and
+ * recording what it was asked. Its window reads answer nothing, so the seam
+ * is the lakehouse's own.
  *
- * `sql` and `params` are LIVE views over the mock's log rather than copies, so
- * the existing assertions -- several of which read them after the loader has
- * run -- keep working unchanged. */
+ * `sql` and `params` are LIVE views over the reads, so the assertions -- many
+ * of which read them after the loader has run -- hold them across the call. */
 function runner(
   rows: Record<string, unknown>[],
   opts: { throws?: boolean } = {},
 ) {
   const sql: string[] = [];
   const params: unknown[][] = [];
-  pg.control.queries.length = 0;
-  pg.control.rows = rows;
-  pg.control.failNext = opts.throws ? new Error("store cold") : null;
-  // Subscribed rather than read back, because every caller destructures this
-  // and holds `sql`/`params` across the loader call.
-  pg.control.onQuery = (q) => {
-    sql.push(q.text.replace(/\s+/g, " ").trim());
-    params.push(q.values);
+  const query = async (text: string, values: unknown[] = []) => {
+    const statement = text.replace(/\s+/g, " ").trim();
+    if (!/FROM chain\.block_rows/.test(statement)) return [];
+    sql.push(statement);
+    params.push(values);
+    if (opts.throws) throw new Error("store cold");
+    return rows;
   };
-  return { sql, params, db: pgMockEnv() };
+  return {
+    sql,
+    params,
+    db: { ...pgMockEnv(), NATIVE_CHAIN_READ_STORE: { store: { query } } },
+  };
 }
 
 function headRow(n: number) {
@@ -627,11 +631,9 @@ describe("loadBlockFeedColdTier", () => {
     });
     assert.equal(data!.blocks.length, 2);
     assert.equal(data!.blocks[0]!.block_number, SEAM + 3);
-    // `$n`, not `?`: the loader writes SQLite's `?` and toPositionalPlaceholders
-    // rewrites it on the way to Postgres. #9821 is what happens when it does
-    // not -- six routes served zero rows because `?` matched nothing.
-    assert.match(sql[0]!, /block_number > \$\d/);
-    assert.equal(params[0]![1], SEAM, "the seam is the D1 floor");
+    // The chain core's feed, above the seam, on mainnet's chain.
+    assert.match(sql[0]!, /block_number > \?/);
+    assert.deepEqual(params[0]!.slice(0, 2), ["finney", SEAM]);
     assert.equal(queries.length, 0, "no lakehouse query needed");
   });
 
@@ -802,21 +804,14 @@ describe("loadBlockFeedColdTier", () => {
         minExtrinsics: 2,
       } as never,
     );
-    // Qualified to `b`: these columns exist on BOTH sides of the
-    // chain_detail_blocks join, so an unqualified predicate is an ambiguous
-    // -column error in SQLite rather than a silently wrong answer.
-    assert.match(
-      sql[0]!,
-      /\(b\.observed_at, b\.block_number\) < \(\$\d, \$\d\)/,
-    );
-    assert.match(sql[0]!, /b\.block_number >= \$\d/);
-    assert.match(sql[0]!, /b\.block_number <= \$\d/);
-    assert.match(sql[0]!, /b\.observed_at >= \$\d/);
-    assert.match(sql[0]!, /b\.extrinsic_count >= \$\d/);
+    assert.match(sql[0]!, /\(observed_at, block_number\) < \(\?, \?\)/);
+    assert.match(sql[0]!, /block_number >= \?/);
+    assert.match(sql[0]!, /block_number <= \?/);
+    assert.match(sql[0]!, /observed_at >= \?/);
+    assert.match(sql[0]!, /extrinsic_count >= \?/);
     // Bound, never interpolated — order matters as much as presence.
-    const [pendingCutoff, ...queryParams] = params[0]!;
-    assert.equal(typeof pendingCutoff, "number");
-    assert.deepEqual(queryParams, [
+    assert.deepEqual(params[0]!, [
+      "finney",
       SEAM,
       1_700_000_000_000 + SEAM + 9,
       SEAM + 9,
@@ -1034,15 +1029,17 @@ describe("loadBlockColdTier", () => {
     );
   });
 
-  test("a hash is asked of D1 first, then the lakehouse", async () => {
-    const { db, sql } = runner([]);
-    const queries = lakeFetch([{ ...lakeRow(42), block_hash: "0xabcd" }]);
+  test("a hash is asked of the chain core first, then the lakehouse", async () => {
+    const hash = `0x${"ab".repeat(32)}`;
+    const { db, sql, params } = runner([]);
+    const queries = lakeFetch([{ ...lakeRow(42), block_hash: hash }]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
-      "0xABCD",
+      hash.toUpperCase().replace("0X", "0x"),
     );
-    assert.match(sql[0]!, /lower\(b\.block_hash\) = \$\d/);
-    assert.equal(queries.hash.mock.calls[0]![2], "0xabcd");
+    assert.match(sql[0]!, /block_hash = decode\(\?, 'hex'\)/);
+    assert.equal(params[0]![2], "ab".repeat(32));
+    assert.equal(queries.hash.mock.calls[0]![2], hash);
     assert.equal(data!.block!.block_number, 42);
   });
 
@@ -1082,12 +1079,12 @@ describe("loadBlockColdTier", () => {
     assert.equal(data!.block!.spec_version, null);
   });
 
-  test("a hash D1 knows is served without touching the lakehouse", async () => {
+  test("a hash the chain core holds is served without touching the lakehouse", async () => {
     const { db } = runner([headRow(SEAM + 7)]);
     const queries = lakeFetch([]);
     const data = await loadBlockColdTier(
       { ...TOKEN, ...db } as never,
-      "0xabc123",
+      `0x${"c1".repeat(32)}`,
     );
     assert.equal(data!.block!.block_number, SEAM + 7);
     assert.equal(queries.length, 0);
