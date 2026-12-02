@@ -138,8 +138,9 @@ export function createNativeStateBindings(
   const rpcUsage = createPgRpcUsageStore(app, limits.rpcUsage);
   onStartupCleanup(() => rpcUsage.close());
   // Phase 3's stake reads answer from the state tables once the producer has
-  // observed stake (src/db/state-stake-reads.ts).
-  const stake = createStateStakeReads(state.read);
+  // observed stake, the top holders pricing it at the market schema's daily
+  // price (src/db/state-stake-reads.ts).
+  const stake = createStateStakeReads(state.read, market.read);
   const bindings = Object.freeze({
     ACCOUNT_STATE_STORE: createNativeAccountState(app),
     // The metagraph's neurons read the state schema once the producer has
