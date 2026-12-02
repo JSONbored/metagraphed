@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { d1BundleSourceColumns } from "../scripts/archive-policy-d1-source.ts";
-import type { SchemaObject } from "../scripts/snapshot-d1-schema.ts";
+import type { SchemaObject } from "../scripts/archive-policy-d1-source.ts";
 
 const table = (sql = "CREATE TABLE fixture_rows(id TEXT NOT NULL)") => ({
   type: "table",

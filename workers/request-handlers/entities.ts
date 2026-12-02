@@ -413,14 +413,8 @@ import {
 } from "../../src/account-feeds-cold-tier.ts";
 import { loadAccountPositionsColdTier } from "../../src/nominator-positions-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "../../src/nominator-positions-hot-tier.ts";
-import {
-  loadSubnetHyperparamsColdTier,
-  loadSubnetHyperparamsHistoryColdTier,
-} from "../../src/subnet-hyperparams-cold-tier.ts";
-import {
-  loadAccountIdentityColdTier,
-  loadAccountIdentityHistoryColdTier,
-} from "../../src/account-identity-cold-tier.ts";
+import { loadSubnetHyperparamsHistoryColdTier } from "../../src/subnet-hyperparams-cold-tier.ts";
+import { loadAccountIdentityHistoryColdTier } from "../../src/account-identity-cold-tier.ts";
 import { answerAccountEntities } from "../../src/account-entities-answer.ts";
 import { loadLatestLaneHealth } from "../../src/lane-health.ts";
 import { withLaneHealth } from "../../src/self-health.ts";
@@ -1238,10 +1232,6 @@ export async function handleSubnetHyperparams(
       request,
       "METAGRAPH_SUBNET_HYPERPARAMS_SOURCE",
     )) as ReturnType<typeof buildSubnetHyperparams> | null) ??
-    // Lakehouse cold tier (src/subnet-hyperparams-cold-tier.ts): the frozen
-    // verified snapshot through the SAME formatter, so the payload is
-    // identical whichever tier answered.
-    (await loadSubnetHyperparamsColdTier(env, netuid)) ??
     buildSubnetHyperparams(null, netuid);
   (data as Record<string, unknown>).subnet_status = await loadSubnetStatus(
     env,
@@ -6533,10 +6523,6 @@ export async function handleAccountIdentity(
       request,
       "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
     )) as ReturnType<typeof buildAccountIdentity> | null) ??
-    // Lakehouse cold tier (src/account-identity-cold-tier.ts): the frozen
-    // verified snapshot through the SAME formatter, so the payload is
-    // identical whichever tier answered.
-    (await loadAccountIdentityColdTier(env, ss58)) ??
     buildAccountIdentity(null, ss58);
   return envelopeResponse(
     request,
