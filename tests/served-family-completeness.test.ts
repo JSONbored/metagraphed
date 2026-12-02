@@ -552,6 +552,22 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/native-source-manifest.ts", symbol: '"pool_days"' },
     ],
   },
+  // The rest of app.subnet_snapshots as typed daily tables (ADR 0029 phases
+  // 2-4): the chain-derived half in state, the registry's half in app until
+  // phase 7, both copied and then written by the snapshot sync.
+  "0082_subnet_days.sql": {
+    tables: ["state.subnet_days", "app.subnet_registry_days"],
+    anchors: [
+      {
+        file: "src/observations-neon.ts",
+        symbol: "INSERT INTO state.subnet_days",
+      },
+      {
+        file: "src/observations-neon.ts",
+        symbol: "INSERT INTO app.subnet_registry_days",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

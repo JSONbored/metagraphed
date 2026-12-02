@@ -1424,3 +1424,180 @@ describe("migration 0080: the pool half of the daily snapshots", () => {
     ]);
   });
 });
+
+describe("migration 0082: the rest of the daily snapshots, typed", () => {
+  async function withSnapshots() {
+    const fresh = new PGlite();
+    await appSnapshots(fresh);
+    await fresh.exec(`
+      INSERT INTO app.subnet_snapshots (netuid, snapshot_date, captured_at,
+        completeness_score, surface_count, validator_count, miner_count,
+        total_stake_tao, miner_burned_fraction, emission_enabled,
+        first_emission_block, pipeline_block, pipeline_block_hash, alpha_price_tao)
+      VALUES
+        (7, '2026-11-29', 1796000000000, 80, 3, 64, 192, 1234.5, 0.25, true, 100,
+          900, '0x${"ab".repeat(32)}', 0.02),
+        (7, '2026-11-30', NULL, NULL, -1, NULL, NULL, -5, 2, NULL, NULL,
+          901, 'not a hash', NULL),
+        (8, '2026-02-30', 1796000000000, 1, 1, 1, 1, 1, 0, false, 1, NULL, NULL, NULL);`);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+      "0078_market_economics.sql",
+      "0080_market_pool_days.sql",
+      "0082_subnet_days.sql",
+    ])
+      await fresh.exec(migration(file));
+    return fresh;
+  }
+
+  test("copies each half of every well-formed day, refusing what no typed column admits", async () => {
+    const fresh = await withSnapshots();
+    const state = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT netuid, day::text AS day, validator_count, miner_count, total_stake::text, " +
+          "miner_burned_fraction, emission_enabled, first_emission_block::text, " +
+          "pipeline_block::text, pipeline_block_hash FROM state.subnet_days ORDER BY day",
+      )
+    ).rows;
+    // 2026-02-30 is no day; a hash that is not one drops its block with it.
+    assert.deepEqual(state, [
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        validator_count: 64,
+        miner_count: 192,
+        total_stake: "1234500000000",
+        miner_burned_fraction: 0.25,
+        emission_enabled: true,
+        first_emission_block: "100",
+        pipeline_block: "900",
+        pipeline_block_hash: "0x" + "ab".repeat(32),
+      },
+      {
+        netuid: 7,
+        day: "2026-11-30",
+        validator_count: null,
+        miner_count: null,
+        total_stake: null,
+        miner_burned_fraction: null,
+        emission_enabled: null,
+        first_emission_block: null,
+        pipeline_block: null,
+        pipeline_block_hash: null,
+      },
+    ]);
+    const registry = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT day::text AS day, completeness_score::text, surface_count::text " +
+          "FROM app.subnet_registry_days ORDER BY day",
+      )
+    ).rows;
+    assert.deepEqual(registry, [
+      { day: "2026-11-29", completeness_score: "80", surface_count: "3" },
+      { day: "2026-11-30", completeness_score: null, surface_count: null },
+    ]);
+  });
+
+  test("the snapshot sync writes the typed halves, and its pool half never replaces a sample", async () => {
+    const fresh = await withSnapshots();
+    const { createPgObservations } = await import("../src/observations-pg.ts");
+    const { upsertSubnetSnapshotsToNeon } =
+      await import("../src/observations-neon.ts");
+    const native = createPgObservations({
+      transaction: (callback) =>
+        fresh.transaction(async (tx) =>
+          callback({
+            run: async (text: string, values?: unknown[]) => {
+              await tx.query(text, values);
+              return { changes: 0 };
+            },
+            first: async () => null,
+            query: async <Row>(text: string, values?: unknown[]) =>
+              (await tx.query<Row>(text, values)).rows,
+          } as never),
+        ),
+    } as never);
+    const market = createPgMarketStore(source(fresh, "market"));
+    await market.writePoolSamples(950, Date.UTC(2026, 10, 30, 1), [
+      {
+        netuid: 8,
+        tao_in: "5",
+        alpha_in: "6",
+        alpha_out: "7",
+        price: "1",
+        moving_price: "0.5",
+        balancer_tao: "0",
+        balancer_alpha: "0",
+        fee_rate: 33,
+        alpha_issuance: "1",
+        alpha_burned: "0",
+        alpha_recycled: "0",
+        gamma_enabled: null,
+        gamma_price: null,
+        gamma_pending: null,
+        gamma_unconverted: null,
+        gamma_whitelisted: null,
+        ...ECONOMICS,
+      },
+    ]);
+    const row = (netuid: number) => ({
+      netuid,
+      snapshot_date: "2026-11-30",
+      captured_at: 1796090000000,
+      completeness_score: 90,
+      surface_count: 4,
+      validator_count: 10,
+      miner_count: 20,
+      total_stake_tao: 2.5,
+      alpha_price_tao: 0.03,
+      tao_in_pool_tao: 1.5,
+      emission_enabled: 1,
+      pipeline_block: 960,
+      pipeline_block_hash: "0x" + "cd".repeat(32),
+    });
+    assert.deepEqual(
+      await upsertSubnetSnapshotsToNeon(native, [row(7), row(8)]),
+      { ok: true },
+    );
+    const days = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT s.netuid, s.validator_count, s.total_stake::text, s.emission_enabled, " +
+          "r.completeness_score::text, p.sampled, p.alpha_price, p.tao_in::text " +
+          "FROM state.subnet_days s JOIN app.subnet_registry_days r USING (netuid, day) " +
+          "JOIN market.pool_days p USING (netuid, day) WHERE day = '2026-11-30' ORDER BY netuid",
+      )
+    ).rows;
+    assert.deepEqual(days, [
+      {
+        netuid: 7,
+        validator_count: 10,
+        total_stake: "2500000000",
+        emission_enabled: true,
+        completeness_score: "90",
+        sampled: false,
+        alpha_price: 0.03,
+        tao_in: "1500000000",
+      },
+      // Subnet 8's day holds a sample, which the sync's reading never replaces.
+      {
+        netuid: 8,
+        validator_count: 10,
+        total_stake: "2500000000",
+        emission_enabled: true,
+        completeness_score: "90",
+        sampled: true,
+        alpha_price: 0.5,
+        tao_in: "5",
+      },
+    ]);
+    // The app table is still written beside them.
+    const [{ n }] = (
+      await fresh.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM app.subnet_snapshots WHERE snapshot_date = '2026-11-30'",
+      )
+    ).rows;
+    assert.equal(n, 2);
+  });
+});

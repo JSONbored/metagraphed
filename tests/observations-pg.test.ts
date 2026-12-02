@@ -107,12 +107,22 @@ test("native writers use one schema-scoped lease and the source conflict target"
     ]),
     { ok: true },
   );
-  assert.equal(f.count(), 5);
-  await f.native.unsafe("SELECT 1");
+  // The typed tables in their own transaction, then the app table's.
   assert.equal(f.count(), 6);
+  for (const table of [
+    "app.subnet_registry_days",
+    "state.subnet_days",
+    "INTO subnet_snapshots",
+  ])
+    assert.ok(
+      f.calls.some((call) => call.text.includes(table)),
+      table,
+    );
+  await f.native.unsafe("SELECT 1");
+  assert.equal(f.count(), 7);
   const reader = observationsReadDb({ OBSERVATIONS_STORE: f.native });
   assert.deepEqual(await reader?.query("SELECT 1"), []);
-  assert.equal(f.count(), 7);
+  assert.equal(f.count(), 8);
 });
 
 test("native transaction failure remains a failed observation result", async () => {
