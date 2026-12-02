@@ -367,28 +367,33 @@ export function createStateNeuronSummaryStore(
   };
 }
 
-const HISTORY_FIELDS = [
-  "snapshot_date",
-  "uid",
-  "hotkey",
-  "coldkey",
-  "active",
-  "validator_permit",
-  "rank",
-  "trust",
-  "validator_trust",
-  "consensus",
-  "incentive",
-  "dividends",
-  "emission_tao",
-  "stake_tao",
-  "registered_at_block",
-  "is_immunity_period",
-  "axon",
-  "block_number",
-  "captured_at",
-  "take",
-];
+/** One day of one neuron, in the cold tier's row shape (its flags as
+ * booleans and amounts as numbers, which the history formatter reads the
+ * same as the documents' 0/1 and decimal text). */
+function historyRow(neuron: StateNeuron): ColdNeuronHistoryRow {
+  return {
+    snapshot_date: neuron.snapshot_date,
+    uid: neuron.uid,
+    hotkey: neuron.hotkey,
+    coldkey: neuron.coldkey,
+    active: neuron.active === 1,
+    validator_permit: neuron.validator_permit === 1,
+    rank: neuron.rank,
+    trust: neuron.trust,
+    validator_trust: neuron.validator_trust,
+    consensus: neuron.consensus,
+    incentive: neuron.incentive,
+    dividends: neuron.dividends,
+    emission_tao: Number(neuron.emission_tao),
+    stake_tao: Number(neuron.stake_tao),
+    registered_at_block: neuron.registered_at_block,
+    is_immunity_period: neuron.is_immunity_period === 1,
+    axon: neuron.axon,
+    block_number: neuron.block_number,
+    captured_at: neuron.captured_at,
+    take: neuron.take,
+  };
+}
 
 export function createStateNeuronHistoryStore(
   state: StateQuery,
@@ -412,10 +417,7 @@ export function createStateNeuronHistoryStore(
           { fromDay: range.lo, beforeDay: range.hi },
           limit,
         )
-      ).map(
-        (neuron) =>
-          project(neuron, HISTORY_FIELDS) as unknown as ColdNeuronHistoryRow,
-      );
+      ).map(historyRow);
     },
     // An account's positions are the stake routes' read, not this one's.
     accountRows: (account, netuid, range, limit) =>
@@ -489,11 +491,31 @@ function priced(
   return Number(amountText) * (pool.tao / pool.alpha);
 }
 
+/** A read that must answer inside `millis`, or fail as the documents' did. */
+async function withinDeadline<T>(read: Promise<T>, millis: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(new RangeError("Validator history exceeded its work deadline")),
+      millis,
+    );
+  });
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createStateValidatorHistoryStore(
   state: StateQuery,
   app: StateQuery,
   fallback: ValidatorHistoryStore,
-  limits: Pick<Required<ValidatorHistoryLimits>, "maxSourceRows">,
+  limits: Pick<
+    Required<ValidatorHistoryLimits>,
+    "maxSourceRows" | "maxDurationMillis"
+  >,
 ): ValidatorHistoryStore {
   return {
     async rows(hotkey, cutoff, limit, netuid) {
@@ -512,12 +534,17 @@ export function createStateValidatorHistoryStore(
       const network = netuid === undefined ? undefined : netuidKey(netuid);
       const key = keyHex(hotkey);
       if (network === null || key === null) return [];
-      const rows = await hotkeyHistory(
-        state,
-        key,
-        { fromDay: cutoff },
-        network,
-        network === undefined ? limits.maxSourceRows + 1 : limit,
+      // A page of `limit` days needs at most that many days of each subnet,
+      // and the whole read answers inside the documents' work deadline.
+      const rows = await withinDeadline(
+        hotkeyHistory(
+          state,
+          key,
+          { fromDay: cutoff, cap: limit },
+          network,
+          network === undefined ? limits.maxSourceRows + 1 : limit,
+        ),
+        limits.maxDurationMillis,
       );
       if (rows.length > limits.maxSourceRows)
         throw new RangeError(

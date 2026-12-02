@@ -22,7 +22,7 @@ import {
   createStateValidatorEnrichmentStore,
   createStateValidatorHistoryStore,
 } from "../src/db/state-neuron-stores.ts";
-import { keyHex, raoText } from "../src/db/state-neurons.ts";
+import { keyHex, raoText, slotHistory } from "../src/db/state-neurons.ts";
 import { NEURON_COLUMNS } from "../src/metagraph-neurons.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -223,7 +223,7 @@ function stores(state: { query: PGlite["query"] | unknown }, app = state) {
       query,
       app as never,
       fallback,
-      { maxSourceRows: 5 },
+      { maxSourceRows: 5, maxDurationMillis: 20_000 },
     ),
     enrichment: createStateValidatorEnrichmentStore(query, fallback),
     concentration: createStateChainConcentrationStore(
@@ -822,11 +822,11 @@ describe("after the producer's passes", () => {
       ]),
       [
         // E, registered at 280 with an immunity of 50 at block 300.
-        ["2026-11-30", ss58(E), 2, 1, null],
+        ["2026-11-30", ss58(E), 2, true, null],
         // B at day one's last epoch: A's incentive rose, the zero-account
         // UID's 65535 counts for nobody, and B's 40 blocks of immunity ran
         // out by block 200. B's axon was 0.0.0.0, which serves nothing.
-        ["2026-11-29", ss58(B), 2, 0, null],
+        ["2026-11-29", ss58(B), 2, false, null],
       ],
     );
     assert.deepEqual(Object.keys(rows[0]), [
@@ -858,10 +858,15 @@ describe("after the producer's passes", () => {
       { lo: "2026-11-29", hi: "2026-11-30" },
       5,
     );
+    // The cold tier's row shape: flags as booleans, amounts as numbers.
     assert.deepEqual(a, {
       ...rowA,
+      active: true,
+      validator_permit: true,
+      is_immunity_period: false,
+      emission_tao: 1.5,
       snapshot_date: "2026-11-29",
-      stake_tao: "15",
+      stake_tao: 15,
       block_number: 200,
       captured_at: D1 + 20 * HOUR,
       take: 11796 / 65535,
@@ -1067,16 +1072,62 @@ describe("after the producer's passes", () => {
     assert.deepEqual(await s.validators.rows(ss58(E), null, 1, 2), []);
     await assert.rejects(s.validators.rows(ss58(A), null, 0), TypeError);
     await assert.rejects(s.validators.rows(ss58(A), null, 1, 0.5), TypeError);
-    // A's five subnet-days pass a budget of four rows.
-    await assert.rejects(
+    const budgeted = (maxSourceRows: number, maxDurationMillis = 20_000) =>
       createStateValidatorHistoryStore(
         fixture.state,
         fixture.state,
         s.validators,
-        { maxSourceRows: 4 },
-      ).rows(ss58(A), null, 1),
-      /source budget/,
+        {
+          maxSourceRows,
+          maxDurationMillis,
+        },
+      );
+    // A page of ten days reads A's five subnet-days, past a budget of four.
+    await assert.rejects(budgeted(4).rows(ss58(A), null, 10), /source budget/);
+    // A page of one day reads one day of each subnet, inside it.
+    assert.equal((await budgeted(4).rows(ss58(A), null, 1)).length, 1);
+    // A read past its deadline fails as the documents' did.
+    const slow = {
+      query: async <T>(text: string, values?: unknown[]) => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return fixture.state.query<T>(text, values);
+      },
+    };
+    await assert.rejects(
+      createStateValidatorHistoryStore(slow, slow, s.validators, {
+        maxSourceRows: 4,
+        maxDurationMillis: 1,
+      }).rows(ss58(A), null, 1),
+      /work deadline/,
     );
+  });
+
+  test("a history page walks at most its own days of each subnet", async () => {
+    // The window is never sorted whole (no DISTINCT ON over every epoch row
+    // in range): a walk steps one index probe a day and stops at the page.
+    const seen: { text: string; values: unknown[] }[] = [];
+    const spy = {
+      query: async <T>(text: string, values: unknown[] = []) => {
+        seen.push({ text, values });
+        return fixture.state.query<T>(text, values);
+      },
+    };
+    const page = await slotHistory(spy, 1, 1, {}, 1);
+    assert.equal(page.length, 1);
+    const [statement] = seen.filter(({ text }) => text.includes("picked"));
+    assert.ok(!statement.text.includes("DISTINCT ON"));
+    assert.match(statement.text, /WITH RECURSIVE w\(day, k\)/);
+    assert.match(statement.text, /w\.k < \?/);
+    // Days held: every UTC day subnet 1 has an epoch on; a page of one
+    // picks one, a page of all picks them all.
+    const [{ days }] = await fixture.state.query<{ days: number }>(
+      "SELECT count(DISTINCT (block_time AT TIME ZONE 'UTC')::date)::integer AS days " +
+        "FROM metagraph_epochs WHERE netuid = 1",
+    );
+    assert.ok(days > 1);
+    // UID 0 is held on every day the subnet has an epoch.
+    assert.equal((await slotHistory(spy, 1, 0, {}, 1)).length, 1);
+    assert.equal((await slotHistory(spy, 1, 0, {}, days + 5)).length, days);
   });
 
   test("enrichment's completed capture and the concentration days", async () => {

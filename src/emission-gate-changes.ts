@@ -41,6 +41,7 @@ import {
   EMISSION_CHANGES_LIMIT_MAX,
 } from "./route-limits.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
+import { selectedEmissionChangesStateStore } from "./emission-changes-state-store.ts";
 
 export { EMISSION_CHANGES_LIMIT_DEFAULT, EMISSION_CHANGES_LIMIT_MAX };
 
@@ -101,6 +102,9 @@ export function emissionChangesSql(limit: number, kind?: string): string {
   return `${legs.join(" UNION ALL ")} ORDER BY observed_at DESC LIMIT ${limit}`;
 }
 
+/** A row's observation time for ordering; one without one sorts last. */
+const observedAt = (row: Row) => Number(row.observed_at ?? 0);
+
 /** The feed, newest first across all three tables. Null when the read fails. */
 export async function loadEmissionChanges(
   db: EmissionChangesDb | null | undefined,
@@ -108,22 +112,30 @@ export async function loadEmissionChanges(
     limit = EMISSION_CHANGES_LIMIT_DEFAULT,
     kind,
   }: { limit?: number; kind?: string } = {},
+  env?: unknown,
 ): Promise<Row[] | null> {
-  if (!db?.query) return null;
+  // The parameter and subnet legs come from the state schema once its
+  // producer observed them (ADR 0029 phase 2); the flow leg is the flow
+  // watch's own table.
+  const state = selectedEmissionChangesStateStore(env);
   try {
-    return await db.query<Row>(emissionChangesSql(limit, kind));
+    const held = state ? await state.rows(limit, kind) : null;
+    if (held === null)
+      return db?.query
+        ? await db.query<Row>(emissionChangesSql(limit, kind))
+        : null;
+    const flow =
+      (kind === undefined || kind === "flow") && db?.query
+        ? await db.query<Row>(emissionChangesSql(limit, "flow"))
+        : [];
+    return [...held, ...flow]
+      .sort((a, b) => observedAt(b) - observedAt(a))
+      .slice(0, limit);
   } catch {
     return null;
   }
 }
 
-/**
- * Shape the card. Pure, so the same rows produce the same payload wherever they
- * came from.
- *
- * An empty feed is a real answer: these tables only gain a row when a value
- * moves, so "nothing has changed" is the steady state and the common case.
- */
 export function buildEmissionChanges(
   rows: Row[] | null | undefined,
   { limit, kind }: { limit?: number; kind?: string } = {},

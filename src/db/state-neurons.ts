@@ -137,6 +137,10 @@ export interface DayRange {
   fromDay?: string | null;
   beforeDay?: string | null;
   days?: readonly string[];
+  /** The most days a read can need from one subnet (its page), walked
+   * newest first, or oldest first when `oldest`; unbounded when absent. */
+  cap?: number;
+  oldest?: boolean;
 }
 
 export type NeuronOrder = "subnet" | "newest" | "oldest";
@@ -195,7 +199,10 @@ function columns(element: (name: string) => string, rank: string) {
 }
 
 /** Each subnet's last epoch row of each UTC day in the range, through the
- * (netuid, block_time) index, one subnet at a time. */
+ * (netuid, block_time) index, one subnet at a time. Named days probe each
+ * day; otherwise a walk steps from day to day by one index probe each, so a
+ * read with a page (`cap`) touches that many days of a subnet and no more,
+ * whatever the window. */
 function pickedDays(netuids: string, range: DayRange, values: unknown[]) {
   const named = range.days?.map(dayStart);
   const bounds = [
@@ -206,17 +213,44 @@ function pickedDays(netuids: string, range: DayRange, values: unknown[]) {
         : "-infinity",
     range.beforeDay != null ? dayStart(range.beforeDay) : "infinity",
   ];
-  values.push(...bounds);
-  if (named) values.push(range.days);
+  // The newest epoch row of one UTC day inside the bounds.
+  const lastOf = (day: string) =>
+    "(SELECT e.block_number FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+    `AND e.block_time >= greatest(${day}, ?::timestamptz) ` +
+    `AND e.block_time < least(${day} + interval '1 day', ?::timestamptz) ` +
+    "ORDER BY e.block_time DESC LIMIT 1)";
+  if (named) {
+    values.push(...bounds, range.days);
+    return (
+      "picked AS (SELECT n.netuid, d.block_number FROM (" +
+      `${netuids}) n CROSS JOIN LATERAL (SELECT ${lastOf("w.day")} AS block_number ` +
+      "FROM unnest(?::date[]) AS u(day) CROSS JOIN LATERAL " +
+      "(SELECT (u.day::timestamp AT TIME ZONE 'UTC') AS day) w) d " +
+      "WHERE d.block_number IS NOT NULL)"
+    );
+  }
+  // One probe finds the next day holding an epoch row in the walk's
+  // direction; the walk stops at the cap.
+  const step = (after: string) =>
+    range.oldest
+      ? "date_trunc('day', (SELECT e.block_time FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+        `AND e.block_time >= greatest(${after}, ?::timestamptz) AND e.block_time < ?::timestamptz ` +
+        "ORDER BY e.block_time LIMIT 1), 'UTC')"
+      : "date_trunc('day', (SELECT e.block_time FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
+        `AND e.block_time >= ?::timestamptz AND e.block_time < least(${after}, ?::timestamptz) ` +
+        "ORDER BY e.block_time DESC LIMIT 1), 'UTC')";
+  const cap = range.cap ?? 2_147_483_647;
+  values.push(...bounds, ...bounds, cap, ...bounds);
+  const first = range.oldest
+    ? "'-infinity'::timestamptz"
+    : "'infinity'::timestamptz";
+  const next = range.oldest ? "w.day + interval '1 day'" : "w.day";
   return (
-    `picked AS (SELECT n.netuid, d.block_number FROM (${netuids}) n CROSS JOIN LATERAL (` +
-    "SELECT DISTINCT ON (day) e.block_number, (e.block_time AT TIME ZONE 'UTC')::date AS day " +
-    "FROM metagraph_epochs e WHERE e.netuid = n.netuid " +
-    "AND e.block_time >= ?::timestamptz AND e.block_time < ?::timestamptz" +
-    (named
-      ? " AND (e.block_time AT TIME ZONE 'UTC')::date = ANY(?::date[])"
-      : "") +
-    " ORDER BY day DESC, e.block_time DESC) d)"
+    "picked AS (SELECT n.netuid, d.block_number FROM (" +
+    `${netuids}) n CROSS JOIN LATERAL (WITH RECURSIVE w(day, k) AS (` +
+    `SELECT ${step(first)}, 1 UNION ALL SELECT ${step(next)}, w.k + 1 FROM w ` +
+    "WHERE w.day IS NOT NULL AND w.k < ?) " +
+    `SELECT ${lastOf("w.day")} AS block_number FROM w WHERE w.day IS NOT NULL) d)`
   );
 }
 
@@ -428,7 +462,17 @@ export function dailyNeurons(
   order: "newest" | "oldest" = "newest",
   limit?: number,
 ): Promise<StateNeuron[]> {
-  return render(state, wholeSubnets(selection, range), order, limit);
+  // A page of rows needs at most as many days of each subnet.
+  return render(
+    state,
+    wholeSubnets(selection, {
+      ...range,
+      cap: limit,
+      oldest: order === "oldest",
+    }),
+    order,
+    limit,
+  );
 }
 
 /** One UID's days on one subnet, whichever neuron held it, newest first. */
@@ -439,7 +483,12 @@ export function slotHistory(
   range: DayRange,
   limit: number,
 ): Promise<StateNeuron[]> {
-  return render(state, slotDays({ netuid, uid }, range, true), "newest", limit);
+  return render(
+    state,
+    slotDays({ netuid, uid }, { ...range, cap: limit }, true),
+    "newest",
+    limit,
+  );
 }
 
 /** One hotkey's days on every subnet it held a UID on (or one), newest first,
@@ -453,7 +502,7 @@ export function hotkeyHistory(
 ): Promise<StateNeuron[]> {
   return render(
     state,
-    slotDays({ hotkey, netuid }, range, false),
+    slotDays({ hotkey, netuid }, { cap: limit, ...range }, false),
     "newest",
     limit,
   );
