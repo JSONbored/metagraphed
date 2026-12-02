@@ -49,7 +49,8 @@ const sql = (name: string) =>
     "utf8",
   );
 // The daily subnet snapshot is a view of three typed tables (migration
-// 0087), which carry its revision triggers.
+// 0087), which carry its revision triggers; the TAO/USD index is a view of
+// market.tao_usd (0090), which carries its own.
 const SNAPSHOT_TABLES = [
   "app.subnet_registry_days",
   "state.subnet_days",
@@ -61,9 +62,11 @@ const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((family) =>
         family,
         table: `app.${table}`,
       }))
-    : family === "subnet_snapshots"
-      ? SNAPSHOT_TABLES.map((table) => ({ family, table }))
-      : [{ family, table: `app.${family}` }],
+    : family === "tao_usd_index"
+      ? [{ family, table: "market.tao_usd" }]
+      : family === "subnet_snapshots"
+        ? SNAPSHOT_TABLES.map((table) => ({ family, table }))
+        : [{ family, table: `app.${family}` }],
 );
 const appRelations = dependencies.flatMap(({ table }) =>
   table.startsWith("app.") ? [table.slice("app.".length)] : [],
@@ -189,15 +192,18 @@ describe(
       await db.query("BEGIN");
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
-      // The daily subnet snapshot's typed tables, then its view (0087).
+      // The daily subnet snapshot's typed tables and the TAO/USD index's
+      // typed series, then their views (0087, 0090).
       for (const name of [
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",
         "0074_market.sql",
         "0078_market_economics.sql",
+        "0079_tao_usd_typed_reads.sql",
         "0080_market_pool_days.sql",
         "0085_subnet_days.sql",
         "0087_subnet_snapshots_view.sql",
+        "0090_tao_usd_index_view.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));
@@ -676,8 +682,11 @@ describe(
       ];
       for (const table of order) {
         await d1.prepare(`DELETE FROM ${table}`).run();
+        const index = table === "tao_usd_index";
         const snapshot = table === "subnet_snapshots";
-        for (const name of snapshot ? SNAPSHOT_TABLES : [`app.${table}`])
+        for (const name of snapshot
+          ? SNAPSHOT_TABLES
+          : [index ? "market.tao_usd" : `app.${table}`])
           await db.query(`DELETE FROM ${name}`);
         const schema = (
           await d1.prepare(`PRAGMA table_info(${table})`).all<{
@@ -740,9 +749,23 @@ describe(
               ? Boolean(row[name])
               : row[name],
         );
-        // The view's row is its registry day's; every other column is null,
-        // as the D1 row's are.
-        if (snapshot)
+        // The index's row is the typed series' reading under the view.
+        if (index)
+          await db.query(
+            "INSERT INTO market.tao_usd(eth_block,observed_at,usd_per_tao,price_basis,eth_usd,pool_count,pools) VALUES($1,to_timestamp($2::double precision/1000),$3,$4,$5,$6,$7::jsonb)",
+            [
+              "block_number",
+              "observed_at",
+              "usd_per_tao",
+              "price_basis",
+              "eth_usd",
+              "pool_count",
+              "pools",
+            ].map((name) => encoded[names.indexOf(name)]),
+          );
+        // The snapshot view's row is its registry day's; every other column
+        // is null, as the D1 row's are.
+        else if (snapshot)
           await db.query(
             "INSERT INTO app.subnet_registry_days(netuid,day) VALUES($1,$2)",
             [row.netuid, row.snapshot_date],

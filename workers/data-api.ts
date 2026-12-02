@@ -10985,11 +10985,6 @@ export async function readTaoUsdDays(
   }
 }
 
-/** writeTaoUsdIndexRow's skip once app.tao_usd_index is the typed series'
- * view: the caller's market write is then the durable one. */
-export const TAO_USD_INDEX_IS_VIEW =
-  "tao_usd_index is the view of market.tao_usd";
-
 export async function writeTaoUsdIndexRow(
   env: DataApiEnv,
   row: TaoUsdIndexRow,
@@ -11005,17 +11000,6 @@ export async function writeTaoUsdIndexRow(
   if (d1) {
     await writeTaoUsdIndexD1(d1, row);
     return { written: true };
-  }
-  // Once a migration replaces app.tao_usd_index with the view of
-  // market.tao_usd under the same name, the typed write is the whole write:
-  // the view takes no insert.
-  if (native) {
-    const view = await native.unsafe(
-      `SELECT 1 AS view FROM pg_catalog.pg_class
-        WHERE oid = to_regclass('tao_usd_index') AND relkind = 'v'`,
-    );
-    if (Array.isArray(view) && view.length > 0)
-      return { written: false, skipped: true, reason: TAO_USD_INDEX_IS_VIEW };
   }
   const sql =
     native ??
@@ -11068,14 +11052,6 @@ async function writeTaoUsdCurrentKv(env: DataApiEnv, row: TaoUsdIndexRow) {
   }
 }
 
-async function writeTaoUsdMarket(env: DataApiEnv, row: TaoUsdIndexRow) {
-  try {
-    await selectedMarketStore(env)?.writeTaoUsd(row);
-  } catch (err) {
-    console.error("data-api tao-usd market write failed:", err);
-  }
-}
-
 export async function ingestTaoUsdIndex(
   env: DataApiEnv,
   ctx?: AppExecutionContext,
@@ -11107,21 +11083,17 @@ export async function ingestTaoUsdIndex(
     });
     if (!row) return { ok: false, reason: "observation_unusable" };
 
-    const legacy = await writeTaoUsdIndexRow(env, row, ctx);
-    let written = legacy.written;
-    if (legacy.reason === TAO_USD_INDEX_IS_VIEW) {
-      // The typed series is the whole write once the app name is its view,
-      // so its failure is the tick's, never logged and passed over.
-      const market = selectedMarketStore(env);
-      if (!market) return { ok: false, reason: "market_store_unbound" };
+    // The typed series is the whole write wherever a market store is bound:
+    // app.tao_usd_index is its view (migration 0088), which takes no insert,
+    // so the typed write's failure is the tick's. A deployment without the
+    // market schema keeps the legacy table.
+    const market = selectedMarketStore(env);
+    let written: boolean;
+    if (market) {
       await market.writeTaoUsd(row);
       written = true;
     } else {
-      // The typed series (migration 0074), beside the app table until a
-      // migration replaces that with its view. Best-effort like the KV copy
-      // below: a typed write that fails is logged and costs this minute of
-      // market.tao_usd only.
-      await writeTaoUsdMarket(env, row);
+      ({ written } = await writeTaoUsdIndexRow(env, row, ctx));
     }
     // The hot-path copy, beside the durable row (#10381). Best-effort and
     // AFTER the Neon write, in that order deliberately: KV is a cache of the
