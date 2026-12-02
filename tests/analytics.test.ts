@@ -1111,6 +1111,75 @@ describe("formatTrajectory", () => {
 // and until this file changed, its guaranteed 503 was what the lane's verdict
 // was taken from -- so a healthy D1 write reported `stale` on every hourly
 // tick. These tests now assert against the write that actually happens.
+/** The daily snapshot as the row its writer meant, read back from the typed
+ * tables it lands in (migrations 0080, 0085 and 0087): one registry-day row
+ * opens it, the state day and the pool day's unsampled row fill it in. Units
+ * return to TAO so the assertions read the row the readers see. */
+function typedSnapshotCapture() {
+  const rows: Row[] = [];
+  const tao = (v: unknown) => (v == null ? null : Number(v) / 1e9);
+  const onQuery = (query: { text: string; values: unknown[] }) => {
+    const v = query.values;
+    if (/INSERT INTO app\.subnet_registry_days\b/.test(query.text)) {
+      rows.push({
+        netuid: v[0],
+        snapshot_date: v[1],
+        completeness_score: v[3],
+        surface_count: v[4],
+        endpoint_count: v[5],
+        monitored_count: v[6],
+        candidate_count: v[7],
+        captured_at: v[2],
+        validator_count: null,
+        miner_count: null,
+        total_stake_tao: null,
+        alpha_price_tao: null,
+        emission_share: null,
+        tao_in_pool_tao: null,
+        alpha_in_pool: null,
+        alpha_out_pool: null,
+        subnet_volume_tao: null,
+        tao_in_emission_tao: null,
+        excess_tao: null,
+        alpha_in_emission: null,
+        alpha_out_emission: null,
+        miner_burned_fraction: null,
+        emission_enabled: null,
+        subtoken_enabled: null,
+        first_emission_block: null,
+        pipeline_block: null,
+        pipeline_block_hash: null,
+      });
+    } else if (/INSERT INTO state\.subnet_days\b/.test(query.text)) {
+      Object.assign(rows[rows.length - 1]!, {
+        validator_count: v[3],
+        miner_count: v[4],
+        total_stake_tao: tao(v[5]),
+        miner_burned_fraction: v[6],
+        emission_enabled: v[7],
+        subtoken_enabled: v[8],
+        first_emission_block: v[9],
+        pipeline_block: v[10],
+        pipeline_block_hash: v[11],
+      });
+    } else if (/INSERT INTO market\.pool_days\b/.test(query.text)) {
+      Object.assign(rows[rows.length - 1]!, {
+        alpha_price_tao: v[4],
+        emission_share: v[5],
+        tao_in_pool_tao: tao(v[6]),
+        alpha_in_pool: tao(v[7]),
+        alpha_out_pool: tao(v[8]),
+        subnet_volume_tao: tao(v[9]),
+        tao_in_emission_tao: tao(v[10]),
+        excess_tao: tao(v[11]),
+        alpha_in_emission: tao(v[12]),
+        alpha_out_emission: tao(v[13]),
+      });
+    }
+  };
+  return { rows, onQuery };
+}
+
 describe("writeSubnetSnapshot", () => {
   const profiles = {
     ok: true as const,
@@ -1161,7 +1230,8 @@ describe("writeSubnetSnapshot", () => {
    * ctx.waitUntil and returns null without one, so a snapshot write called
    * without a ctx declines `unavailable` no matter what is bound. */
   function snapshotEnv({ snapshotOk = true, identityOk = true } = {}) {
-    const captured: Row = { snapshot: [] as Row[] };
+    const typed = typedSnapshotCapture();
+    const captured: Row = { snapshot: typed.rows };
     pg.control.queries.length = 0;
     pg.control.rows = null;
     pg.control.failNext = null;
@@ -1172,17 +1242,7 @@ describe("writeSubnetSnapshot", () => {
         pg.control.failNext = new Error("store rejected: no such table");
         return;
       }
-      if (!/INSERT INTO subnet_snapshots\b/.test(query.text)) return;
-      // Column order matches the INSERT in upsertSubnetSnapshotsToNeon.
-      const [netuid, snapshot_date, completeness_score] = query.values;
-      (captured.snapshot as Row[]).push({
-        netuid,
-        snapshot_date,
-        completeness_score,
-        total_stake_tao: query.values[10],
-        alpha_price_tao: query.values[11],
-        alpha_in_pool: query.values[14],
-      });
+      typed.onQuery(query);
     };
     const env = {
       ...pgMockEnv(),
@@ -1330,45 +1390,13 @@ describe("writeSubnetSnapshotRows", () => {
     capturedAt: 1,
   };
 
-  /** The INSERT's column order, so a bound statement can be read back as the
-   * row it represents. Positional assertions would pass just as well against a
-   * write that shifted two columns, which is the mistake worth catching. */
-  const COLUMNS = [
-    "netuid",
-    "snapshot_date",
-    "completeness_score",
-    "surface_count",
-    "endpoint_count",
-    "monitored_count",
-    "candidate_count",
-    "captured_at",
-    "validator_count",
-    "miner_count",
-    "total_stake_tao",
-    "alpha_price_tao",
-    "emission_share",
-    "tao_in_pool_tao",
-    "alpha_in_pool",
-    "alpha_out_pool",
-    "subnet_volume_tao",
-    "tao_in_emission_tao",
-    "excess_tao",
-    "alpha_in_emission",
-    "alpha_out_emission",
-    "miner_burned_fraction",
-    "emission_enabled",
-    "subtoken_enabled",
-    "first_emission_block",
-    "pipeline_block",
-    "pipeline_block_hash",
-  ] as const;
-
   /** A reachable store that hands back each written row as a named object,
    * plus the ctx without which there is no store at all -- observationsRunner
    * returns null with no ctx to park the connection teardown on, and this
    * writer declines `unavailable` on exactly that. */
   function storeEnv({ ok = true }: { ok?: boolean } = {}) {
-    const written: Row[] = [];
+    const typed = typedSnapshotCapture();
+    const written = typed.rows;
     pg.control.queries.length = 0;
     pg.control.rows = null;
     pg.control.failNext = null;
@@ -1378,12 +1406,7 @@ describe("writeSubnetSnapshotRows", () => {
         pg.control.failNext = new Error("no such table: subnet_snapshots");
         return;
       }
-      if (!/INSERT INTO subnet_snapshots\b/.test(query.text)) return;
-      written.push(
-        Object.fromEntries(
-          COLUMNS.map((name, i) => [name, query.values[i]]),
-        ) as Row,
-      );
+      typed.onQuery(query);
     };
     return {
       env: { ...pgMockEnv() },
@@ -1971,7 +1994,7 @@ describe("hourly cron writes a daily snapshot", () => {
     pg.control.rows = null;
     pg.control.failNext = null;
     pg.control.onQuery = (query) => {
-      if (/INSERT INTO subnet_snapshots\b/.test(query.text)) {
+      if (/INSERT INTO app\.subnet_registry_days\b/.test(query.text)) {
         snapshotRowCount = (snapshotRowCount ?? 0) + 1;
       }
     };
