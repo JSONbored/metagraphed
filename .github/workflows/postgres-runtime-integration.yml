@@ -73,11 +73,11 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/install-deps
       - name: Start bounded disposable PostgreSQL
-        timeout-minutes: 3
+        timeout-minutes: 4
         run: |
           set -euo pipefail
           timeout 120 docker pull --platform linux/amd64 "$PG18_IMAGE"
-          timeout 20 docker run --detach --platform linux/amd64 --name "$PG18_CONTAINER" \
+          timeout 60 docker run --detach --platform linux/amd64 --name "$PG18_CONTAINER" \
             --cpus 2 --memory 1g --memory-swap 1g --pids-limit 128 \
             --read-only --shm-size 64m \
             --tmpfs /var/lib/postgresql:rw,size=512m \
@@ -183,11 +183,11 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/install-deps
       - name: Start bounded disposable TimescaleDB
-        timeout-minutes: 3
+        timeout-minutes: 4
         run: |
           set -euo pipefail
           timeout 120 docker pull --platform linux/amd64 "$TSDB_IMAGE"
-          timeout 20 docker run --detach --platform linux/amd64 --name "$TSDB_CONTAINER" \
+          timeout 60 docker run --detach --platform linux/amd64 --name "$TSDB_CONTAINER" \
             --cpus 2 --memory 3g --memory-swap 3g --pids-limit 128 \
             --read-only --shm-size 256m \
             --tmpfs /var/lib/postgresql:rw,size=2g \
@@ -265,11 +265,11 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/install-deps
       - name: Start bounded disposable PostgreSQL with pgvector
-        timeout-minutes: 3
+        timeout-minutes: 4
         run: |
           set -euo pipefail
           timeout 120 docker pull --platform linux/amd64 "$PGVECTOR_IMAGE"
-          timeout 20 docker run --detach --platform linux/amd64 --name "$PGVECTOR_CONTAINER" \
+          timeout 60 docker run --detach --platform linux/amd64 --name "$PGVECTOR_CONTAINER" \
             --cpus 2 --memory 2g --memory-swap 2g --pids-limit 128 \
             --read-only --shm-size 128m \
             --tmpfs /var/lib/postgresql:rw,size=1g \
