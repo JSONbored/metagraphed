@@ -42,6 +42,9 @@ const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
     "nominator_positions_passes",
     "nominator_scan_receipts",
   ],
+  // The index tick's legacy write. It is skipped once a migration replaces
+  // app.tao_usd_index with the view of market.tao_usd, whose own write is then
+  // the whole write (workers/data-api.ts writeTaoUsdIndexRow).
   [TAO_USD_INDEX_NEON_LANE]: ["tao_usd_index"],
   // The daily deregistration ranking's append-only archive. Named by its
   // literals rather than the lane module's constants so this inventory does

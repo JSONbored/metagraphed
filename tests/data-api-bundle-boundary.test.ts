@@ -530,15 +530,22 @@ describe("data-api's bundle boundary", () => {
     // bytes in src/observations-neon.ts, whose writes go through the store
     // it is handed, so no new module enters the graph: 5,335,127 bytes. Same
     // margin.
+    // The TAO/USD index ready for its view (market.tao_usd): the tick's
+    // legacy write skips once the app name is a view, the emission-split
+    // route's USD days read through the index's own store, and the freshness
+    // sweep reads the market store's tables from it: +3,278 source bytes in
+    // workers/data-api.ts, src/read-store.ts and
+    // src/table-freshness-watchdog.ts, no new module: 5,338,405 bytes. Same
+    // margin.
     // The axon watchdog and removals over the metagraph state: the state
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
     // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
-    // main (measured 5,337,502 there, 5,341,802 here). Same margin.
+    // main (measured 5,340,780 there, 5,345,080 here). Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_344_802,
+      firstParty < 5_348_080,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
