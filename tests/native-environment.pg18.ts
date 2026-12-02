@@ -245,7 +245,7 @@ describe(
       const clientId = ((await client.json()) as { client_id: string })
         .client_id;
       assert.equal(typeof clientId, "string");
-      // The registration is the provider's own typed row (migration 0083).
+      // The registration is the provider's own typed row (migration 0084).
       assert.equal(
         (
           await control.query(

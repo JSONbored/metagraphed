@@ -1,4 +1,4 @@
-// Migration 0081 on PostgreSQL 18: chain alerts, their delivery log, push
+// Migration 0082 on PostgreSQL 18: chain alerts, their delivery log, push
 // subscriptions and RPC usage move onto typed tables in place, and the
 // previous image keeps writing the old ones while the new tables stay complete.
 //
@@ -24,7 +24,7 @@ import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import type { Row } from "./row-type.ts";
 
-const MIGRATION = "0081_alerts_push_rpc_usage.sql";
+const MIGRATION = "0082_alerts_push_rpc_usage.sql";
 const url = pg18FixtureUrl();
 const suffix = randomUUID().replaceAll("-", "");
 const database = "alert_state_" + suffix;

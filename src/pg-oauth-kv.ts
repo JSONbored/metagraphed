@@ -1,5 +1,5 @@
 // The OAuth provider's KV on typed tables
-// (migrations/postgres/0083_webhook_and_oauth_provider_tables.sql).
+// (migrations/postgres/0084_webhook_and_oauth_provider_tables.sql).
 //
 // @cloudflare/workers-oauth-provider keeps its state through a KV binding, in
 // three key forms it reads, writes and lists:

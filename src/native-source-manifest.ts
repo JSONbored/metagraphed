@@ -301,7 +301,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // by requests (migration 0066).
     "account_api_keys",
     // Alert triggers, their delivery log, push subscriptions and RPC usage on
-    // their typed tables (migration 0081). The chain_alert_*,
+    // their typed tables (migration 0082). The chain_alert_*,
     // watch_push_subscriptions and rpc_usage_events tables below are no longer
     // written by this application; they stay declared, and granted, so the
     // previous image can still run, until the change that drops them.
@@ -309,7 +309,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "alert_triggers",
     // The D1-shaped account tables (0010): api_key_* and api_usage_rollup*
     // here, and github_accounts and rpc_accounts below. This release reads
-    // and writes the typed tables of migration 0082 instead (quota_daily,
+    // and writes the typed tables of migration 0083 instead (quota_daily,
     // route_usage_*, usage_daily, user_blocks, users), whose triggers keep
     // both shapes equal for a previous release that still writes these, and
     // the users and blocks it creates take their ids from these tables' own
@@ -330,7 +330,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // that name is the producer plane's table (0056), and this application's
     // keys are account_api_keys above.
     "github_accounts",
-    // The OAuth provider's clients, grants and tokens (migration 0083): the
+    // The OAuth provider's clients, grants and tokens (migration 0084): the
     // token, registration and consent endpoints answer on the serving path.
     "oauth_provider_clients",
     "oauth_provider_grants",
@@ -347,7 +347,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "users",
     "watch_push_subscriptions",
     // Webhook subscriptions are created and deleted by requests (migration
-    // 0083); their delivery outcomes are the producer's consumer's, and a
+    // 0084); their delivery outcomes are the producer's consumer's, and a
     // deleted subscription's go with it through the table owner's cascade.
     "webhook_subscriptions",
   ]),

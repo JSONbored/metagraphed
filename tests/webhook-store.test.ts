@@ -1,6 +1,6 @@
 // The webhook store (src/webhook-store.ts, src/webhook-store-pg.ts): the KV
 // forms a Worker keeps, the typed tables the native application binds
-// (migration 0083), and the routes, MCP tool, consumer and cron answering the
+// (migration 0084), and the routes, MCP tool, consumer and cron answering the
 // same JSON over either.
 import assert from "node:assert/strict";
 import { afterAll, beforeAll, beforeEach, describe, test, vi } from "vitest";

@@ -1,4 +1,4 @@
-// Migration 0083's move and forwarding trigger, held against the stores that
+// Migration 0084's move and forwarding trigger, held against the stores that
 // read the result: rows the previous image wrote into auth.kv_entries are the
 // rows this image reads, before the migration and after it, for every write
 // the previous image can make. (tests/webhook-oauth-tables.pg18.ts holds the

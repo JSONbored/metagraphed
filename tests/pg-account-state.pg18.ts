@@ -1,4 +1,4 @@
-// The typed account stores on PostgreSQL 18 (migration 0082): users and their
+// The typed account stores on PostgreSQL 18 (migration 0083): users and their
 // tiers, usage counters under concurrency, the rollup's receipt-guarded
 // batches, the readers' order and sums, and the durable block authority.
 import assert from "node:assert/strict";
@@ -75,7 +75,7 @@ describe(
         "0035_usage_row_identity.sql",
         "0036_usage_row_identity_activate.sql",
         "0066_account_api_keys.sql",
-        "0082_users_and_usage.sql",
+        "0083_users_and_usage.sql",
       ])
         await control.query(migration(file));
       runtime = createPgStoreRuntime({

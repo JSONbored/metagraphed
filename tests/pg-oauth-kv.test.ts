@@ -1,5 +1,5 @@
 // The OAuth provider's KV on typed tables (src/pg-oauth-kv.ts, migration
-// 0083): clients, grants and tokens as rows, every other key on the generic
+// 0084): clients, grants and tokens as rows, every other key on the generic
 // namespace, the generic namespace's key, expiry and list contracts kept, and
 // the real provider unable to tell the difference.
 import assert from "node:assert/strict";

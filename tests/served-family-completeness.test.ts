@@ -62,7 +62,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   "0041_native_export_revisions_activate.sql": { tables: [], anchors: [] },
   "0042_rpc_usage_archive.sql": {
     // Archive receipts for the public pool's days. Retired from the serving
-    // path by 0081 (nothing exports a day); declared, and granted, until the
+    // path by 0082 (nothing exports a day); declared, and granted, until the
     // change that drops the old RPC usage tables.
     tables: ["app.rpc_usage_archive_days"],
     anchors: [
@@ -329,7 +329,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // sign-in, the tier lookups, the gate's usage, quota and block, the
   // dashboard and the usage rollup read and write them through the account
   // store.
-  "0082_users_and_usage.sql": {
+  "0083_users_and_usage.sql": {
     tables: [
       "app.users",
       "app.user_blocks",
@@ -391,7 +391,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Change-feed webhooks and the OAuth provider's state on typed tables (ADR
   // 0029 phase 6): the webhook routes, MCP tool, consumer and cron go through
   // the webhook store, and the OAuth provider through its typed KV.
-  "0083_webhook_and_oauth_provider_tables.sql": {
+  "0084_webhook_and_oauth_provider_tables.sql": {
     tables: [
       "app.webhook_subscriptions",
       "app.webhook_deliveries",
@@ -434,7 +434,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // typed tables (ADR 0029 phase 6): the alert, watch and push routes run
   // every statement through src/alert-state-pg.ts, and /api/v1/rpc/usage
   // reads the requests its proxies record.
-  "0081_alerts_push_rpc_usage.sql": {
+  "0082_alerts_push_rpc_usage.sql": {
     tables: [
       "app.alert_triggers",
       "app.alert_deliveries",

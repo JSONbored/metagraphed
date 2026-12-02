@@ -207,7 +207,7 @@ interface RuntimeSecretEnv {
    * dispatch of arbitrary events to subscribers. */
   WEBHOOK_DISPATCH_SECRET?: string;
   /** Webhook subscriptions and delivery outcomes on typed tables (migration
-   * 0083), bound by the native composition; without it they stay in the
+   * 0084), bound by the native composition; without it they stay in the
    * METAGRAPH_CONTROL namespace (src/webhook-store.ts). */
   WEBHOOK_STORE?: import("../src/webhook-store.ts").WebhookStore;
   METAGRAPH_ALLOW_R2_STATIC_FALLBACK?: string;

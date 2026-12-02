@@ -1,4 +1,4 @@
-// Migration 0083 on PostgreSQL 18: webhook subscriptions and the OAuth
+// Migration 0084 on PostgreSQL 18: webhook subscriptions and the OAuth
 // provider's state written the way the previous image writes them (the
 // generic KV, under a login with no grant on the new tables), moved in place
 // by the migration, kept complete by its trigger while that image keeps
@@ -257,7 +257,7 @@ describe(
       oldTokens = await signIn(old, oldClient);
 
       await control.query(
-        migration("0083_webhook_and_oauth_provider_tables.sql"),
+        migration("0084_webhook_and_oauth_provider_tables.sql"),
       );
 
       assert.equal(await count("app.webhook_subscriptions"), 1);

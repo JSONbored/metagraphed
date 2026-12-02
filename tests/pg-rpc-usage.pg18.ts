@@ -9,7 +9,7 @@ import { createPgRpcUsageReader } from "../src/pg-rpc-usage-reader.ts";
 import type { RpcUsageEvent } from "../src/rpc-usage-capture.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
-// Its own database: the typed table arrives with migration 0081, which moves
+// Its own database: the typed table arrives with migration 0082, which moves
 // the account state's alert tables too, so it needs them beside it.
 const url = pg18FixtureUrl();
 const database = "rpc_usage_" + randomUUID().replaceAll("-", "");
@@ -72,7 +72,7 @@ describe("native RPC usage on PostgreSQL 18", { concurrency: false }, () => {
       "0038_rpc_usage.sql",
       "0042_rpc_usage_archive.sql",
       "0043_rpc_usage_archive_prune.sql",
-      "0081_alerts_push_rpc_usage.sql",
+      "0082_alerts_push_rpc_usage.sql",
     ]) {
       // One transaction per file, as the deployment applies them.
       await control.query("BEGIN");

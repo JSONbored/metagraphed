@@ -122,7 +122,7 @@ function bearer(token: string, url = "https://server.example/mcp") {
 }
 
 /** Every row the provider holds: its typed clients, grants and tokens
- * (migration 0083) and the generic namespace's other keys. */
+ * (migration 0084) and the generic namespace's other keys. */
 async function snapshot() {
   const rows = [
     (
@@ -156,13 +156,13 @@ describe(
         ),
       );
       ownsSchema = true;
-      // The provider's typed tables (migration 0083) live in `app`.
+      // The provider's typed tables (migration 0084) live in `app`.
       await control.query("CREATE SCHEMA app");
       ownsApp = true;
       await control.query(
         readFileSync(
           new URL(
-            "../migrations/postgres/0083_webhook_and_oauth_provider_tables.sql",
+            "../migrations/postgres/0084_webhook_and_oauth_provider_tables.sql",
             import.meta.url,
           ),
           "utf8",
