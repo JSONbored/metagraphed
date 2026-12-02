@@ -16,6 +16,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { describe, test } from "vitest";
 import { tablesInMigrations } from "../scripts/validate-declared-tables-exist.ts";
 import {
+  actualStampSql,
   crossCheckSql,
   confirmRedirectedStale,
   crossCheckStamps,
@@ -32,6 +33,7 @@ import {
   type FreshnessExpectation,
 } from "../src/table-freshness-watchdog.ts";
 import { nativeMarketReadTables, nativeReadTables } from "../src/read-store.ts";
+import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 // Imported, not spelled as a literal: the registry cluster's `coveredBy` has to
 // stay pinned to the lane the producer actually writes, so renaming that lane
 // breaks this test instead of silently orphaning four tables (#10657).
@@ -1274,6 +1276,161 @@ describe("runTableFreshnessWatchdog", () => {
       METAGRAPH_HEALTH_DB: spy.db,
     });
     assert.equal(out.attempted, true);
+  });
+});
+
+// THE NATIVE STORE HOLDS NONE OF `neurons`, `neuron_daily`,
+// `account_position_daily` OR `api_keys` UNDER THOSE NAMES. The first three are
+// document pairs (migrations/postgres/0024) and the last moved to
+// `account_api_keys` (0066), so the sweep named four relations the store
+// refuses, and the cross-check -- which names the same three -- failed whole.
+// The lane read `unknown` on every tick from the native cutover on. These run
+// the real migrations against the real ownership list.
+describe("a native store's own relations", () => {
+  const MIN = 60 * 1000;
+  const spec = Object.fromEntries(
+    [
+      "neurons",
+      "neurons_passes",
+      "neuron_daily",
+      "account_position_daily",
+      "api_keys",
+    ].map((table) => [table, TABLE_FRESHNESS[table]!]),
+  );
+
+  async function nativeStore() {
+    const db = new PGlite();
+    await db.exec(
+      "CREATE SCHEMA app; CREATE TABLE app.rpc_accounts (id bigint PRIMARY KEY);",
+    );
+    await db.exec(
+      readFileSync("migrations/postgres/0024_neuron_documents.sql", "utf8"),
+    );
+    await db.exec(
+      readFileSync("migrations/postgres/0066_account_api_keys.sql", "utf8"),
+    );
+    await db.exec("SET search_path TO app");
+    const at = NOW - HOUR;
+    // One pass at `at`: its receipt, and a non-empty document per family.
+    await db.query("INSERT INTO neurons_passes VALUES ($1, 1, 1, $1)", [at]);
+    await db.query(
+      "INSERT INTO neurons_documents VALUES (1, '', 0, $1, '\\x00')",
+      [at],
+    );
+    await db.query("INSERT INTO neurons_members VALUES (1, 0, 'h', 'c', 0)");
+    for (const family of ["neuron_daily", "account_position_daily"]) {
+      await db.query(
+        `INSERT INTO ${family}_documents VALUES (1, '2026-08-04', 0, $1, '\\x00')`,
+        [at],
+      );
+    }
+    await db.query(
+      "INSERT INTO neuron_daily_members (netuid, uid, snapshot_date, shard) VALUES (1, 0, '2026-08-04', 0)",
+    );
+    await db.query(
+      "INSERT INTO account_position_daily_members VALUES ('5a', 1, '2026-08-04', 0)",
+    );
+    // NEWER stamps that are not the family's: a document whose members were
+    // all pruned, and (for `neurons`) a dated document outside the current
+    // snapshot. Either one read as the stamp would hide a stale family.
+    await db.query(
+      "INSERT INTO neurons_documents VALUES (2, '', 0, $1, '\\x00'), (1, '2026-08-05', 0, $1, '\\x00')",
+      [NOW],
+    );
+    for (const family of ["neuron_daily", "account_position_daily"]) {
+      await db.query(
+        `INSERT INTO ${family}_documents VALUES (1, '2026-08-05', 0, $1, '\\x00')`,
+        [NOW],
+      );
+    }
+    await db.query("INSERT INTO rpc_accounts VALUES (1)");
+    await db.query(
+      "INSERT INTO account_api_keys (prefix, secret_sha256, account_id, scopes, created_at) " +
+        "VALUES ('0123456789abcdef', decode(repeat('00', 32), 'hex'), 1, ARRAY['read'], to_timestamp($1::double precision / 1000))",
+      [NOW - 2 * HOUR],
+    );
+    const store = {
+      query: async (sql: string, values?: unknown[]) =>
+        (await db.query(sql, values)).rows as Record<string, unknown>[],
+      first: async () => null,
+    };
+    const env = {
+      NATIVE_READ_STORE: { tables: NATIVE_SOURCE_RELATIONS.app, store },
+    };
+    return { db, store, env };
+  }
+
+  test("each moved entry's own stamp is read from the relation that holds it", async () => {
+    const { db, store } = await nativeStore();
+    try {
+      for (const table of [
+        "neurons",
+        "neuron_daily",
+        "account_position_daily",
+      ]) {
+        const [row] = await store.query(
+          `SELECT (${actualStampSql(table, spec[table]!, true)}) AS mx`,
+        );
+        assert.equal(
+          Number(row!.mx),
+          NOW - HOUR,
+          `${table}: the pruned or dated document's newer stamp is not the family's`,
+        );
+      }
+      const [key] = await store.query(
+        `SELECT (${actualStampSql("api_keys", spec.api_keys!, true)}) AS mx`,
+      );
+      assert.equal(Number(key!.mx), NOW - 2 * HOUR);
+      // Off a native store, every entry still reads its own name.
+      assert.equal(
+        actualStampSql("neurons", spec.neurons!),
+        "SELECT MAX(captured_at) FROM neurons",
+      );
+    } finally {
+      await db.close();
+    }
+  });
+
+  test("the sweep reads every entry, and the cross-check proves the redirect", async () => {
+    const { db, env } = await nativeStore();
+    try {
+      const spy = fakeDb({});
+      const out = await runTableFreshnessWatchdog(env, {
+        laneHealthDb: spy.db,
+        now: () => NOW,
+        spec,
+      });
+      const written = spy.written.at(-1)!;
+      assert.equal(written.verdict, "ok", String(written.detail));
+      assert.doesNotMatch(String(written.detail), /unreadable/);
+      assert.equal(out.checked, 5, "all five entries answered");
+      assert.deepEqual(out.divergences, []);
+    } finally {
+      await db.close();
+    }
+  });
+
+  test("a pass receipt that runs ahead of its documents still diverges on a native store", async () => {
+    const { db, env } = await nativeStore();
+    try {
+      await db.query("INSERT INTO neurons_passes VALUES ($1, 1, 1, $1)", [
+        NOW - MIN,
+      ]);
+      const spy = fakeDb({});
+      const out = await runTableFreshnessWatchdog(env, {
+        laneHealthDb: spy.db,
+        now: () => NOW,
+        spec,
+      });
+      assert.deepEqual((out.divergences ?? []).map((d) => d.table).sort(), [
+        "account_position_daily",
+        "neuron_daily",
+        "neurons",
+      ]);
+      assert.equal(spy.written.at(-1)!.verdict, "unknown");
+    } finally {
+      await db.close();
+    }
   });
 });
 

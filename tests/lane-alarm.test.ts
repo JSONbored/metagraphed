@@ -12,6 +12,9 @@
 // fire for a watchdog that stopped writing while its last verdict said `ok`,
 // which is the fault that had no detector at all before this file.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
@@ -49,6 +52,7 @@ import {
   laneAlarmPlan,
   laneAlarmRecoveryComment,
   laneAlarmTitle,
+  laneAlarmToken,
   laneSilenceThresholdMs,
   loadLaneMaxGap,
   loadLaneStaleRuns,
@@ -1937,6 +1941,142 @@ describe("runLaneAlarm", () => {
       ["Bearer read-only"],
       "and the shared one still works where it has the scope",
     );
+  });
+
+  // A FILE, re-read every tick: a GitHub App installation token lives one hour
+  // and is replaced in place, so a value read once at start would be expired
+  // within the hour.
+  test("LANE_ALARM_GITHUB_TOKEN_FILE is read at every tick and wins over both env tokens", async () => {
+    const db = healthDb({
+      latest: [
+        {
+          lane: "a",
+          verdict: "stale",
+          age_ms: 1,
+          detail: null,
+          checked_at: NOW,
+        },
+      ],
+      runs: [{ lane: "a", since: NOW - 28 * HOUR, ticks: 100 }],
+    });
+    const dir = mkdtempSync(join(tmpdir(), "lane-alarm-token-"));
+    try {
+      const file = join(dir, "token");
+      const env = {
+        GITHUB_TOKEN: "read-only",
+        LANE_ALARM_GITHUB_TOKEN: "writer",
+        LANE_ALARM_GITHUB_TOKEN_FILE: file,
+        ...db.env,
+      };
+      const seen: string[] = [];
+      const fetchImpl = (async (url: string, init?: RequestInit) => {
+        seen.push(
+          String((init?.headers as Record<string, string>)?.authorization),
+        );
+        return String(url).includes("state=open")
+          ? new Response("[]", { status: 200 })
+          : new Response(JSON.stringify({ number: 7 }), { status: 201 });
+      }) as unknown as typeof fetch;
+
+      writeFileSync(file, "one\n");
+      await runLaneAlarm(env, { now: () => NOW, fetchImpl });
+      assert.ok(seen.length > 0, "the run actually called GitHub");
+      assert.deepEqual([...new Set(seen)], ["Bearer one"]);
+
+      // Replaced in place between ticks, as an expiring token is.
+      seen.length = 0;
+      writeFileSync(file, "two");
+      await runLaneAlarm(env, { now: () => NOW, fetchImpl });
+      assert.deepEqual([...new Set(seen)], ["Bearer two"]);
+
+      assert.deepEqual(await laneAlarmToken(env), { token: "two", file });
+      // Without the file setting, the env order is unchanged.
+      assert.deepEqual(
+        await laneAlarmToken({
+          LANE_ALARM_GITHUB_TOKEN: " w ",
+          GITHUB_TOKEN: "r",
+        }),
+        { token: "w", file: null },
+      );
+      assert.deepEqual(await laneAlarmToken({ GITHUB_TOKEN: "r" }), {
+        token: "r",
+        file: null,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // A named file that yields nothing is NO token -- never the env fallback,
+  // which on a deployment that names a file is the weaker credential -- and
+  // the refusal names the file, every tick, under its own code.
+  test("an unreadable LANE_ALARM_GITHUB_TOKEN_FILE names itself and sends nothing", async () => {
+    const db = healthDb({
+      latest: [
+        {
+          lane: "a",
+          verdict: "stale",
+          age_ms: 1,
+          detail: null,
+          checked_at: NOW,
+        },
+      ],
+      runs: [{ lane: "a", since: NOW - 28 * HOUR, ticks: 100 }],
+    });
+    const dir = mkdtempSync(join(tmpdir(), "lane-alarm-token-"));
+    try {
+      const cases: Record<string, string | null> = {
+        missing: null,
+        empty: " \n",
+        split: "one\ntwo",
+      };
+      for (const [name, body] of Object.entries(cases)) {
+        const file = join(dir, name);
+        if (body !== null) writeFileSync(file, body);
+        const env = {
+          GITHUB_TOKEN: "read-only",
+          LANE_ALARM_GITHUB_TOKEN: "writer",
+          LANE_ALARM_GITHUB_TOKEN_FILE: file,
+          ...db.env,
+        };
+        assert.deepEqual(await laneAlarmToken(env), { token: "", file }, name);
+
+        let fetched = 0;
+        const fetchImpl = (async () => {
+          fetched += 1;
+          return new Response("[]", { status: 200 });
+        }) as unknown as typeof fetch;
+        const seen: { errorCode?: string; error?: Error }[] = [];
+        const out = await runLaneAlarm(env, {
+          now: () => NOW,
+          fetchImpl,
+          recordException: async (_env, payload) => {
+            seen.push(payload as { errorCode?: string; error?: Error });
+            return true;
+          },
+        });
+        assert.equal(fetched, 0, `${name}: no GitHub call without a token`);
+        assert.equal(out.delivered, false, name);
+        assert.equal(out.reason, "token_file_unreadable", name);
+        const refusals = seen.filter(
+          (p) => p.errorCode === "alarm_token_file_unreadable",
+        );
+        assert.equal(refusals.length, 1, name);
+        assert.ok(
+          String(refusals[0]!.error?.message).includes(
+            `LANE_ALARM_GITHUB_TOKEN_FILE ${file} holds no readable token`,
+          ),
+          `${name}: the refusal names the file`,
+        );
+        // The lane itself is still recorded: the second channel survives.
+        assert.ok(
+          seen.some((p) => p.errorCode === "lane_stale"),
+          `${name}: the alarming lane is still recorded`,
+        );
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("still records the alarm when no token is configured", async () => {

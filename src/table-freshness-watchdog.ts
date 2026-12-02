@@ -798,6 +798,83 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   },
 };
 
+/**
+ * The three metagraph-pass families a NATIVE store holds as document pairs.
+ *
+ * On a native deployment `neurons`, `neuron_daily` and `account_position_daily`
+ * are not relations at all: each is a `<family>_documents` table (one packed
+ * payload per netuid, day and shard, carrying `stamp`) and a `<family>_members`
+ * index (migrations/postgres/0024). The store owns those, never the family
+ * name, so a read naming the family is refused whole -- and every tick since
+ * the native cutover the sweep reported all three "unreadable" and took the
+ * cross-check of every redirected table down with them, which held the lane
+ * at `unknown` for as long as it ran.
+ *
+ * The sweep itself never needed these: all three read `neurons_passes`
+ * (`stampFrom`). What does is the table's OWN stamp -- the cross-check and the
+ * confirm of a stale redirect -- and that is the documents' greatest stamp.
+ * A document's stamp is its greatest retained member's, and an EMPTY document
+ * (every member pruned) is excluded through the members index, the same rule
+ * src/neurons-staleness-watchdog.ts reads the live family by. `day` is the
+ * members' column a document's `day` matches; `neurons` documents are the
+ * current snapshot (`day = ''`), whose members carry no day.
+ */
+export const NATIVE_DOCUMENT_FAMILIES: Readonly<
+  Record<string, { day: string | null }>
+> = Object.freeze({
+  neurons: Object.freeze({ day: null }),
+  neuron_daily: Object.freeze({ day: "snapshot_date" }),
+  account_position_daily: Object.freeze({ day: "snapshot_date" }),
+});
+
+/**
+ * Entries a NATIVE store keeps under another relation, read there instead.
+ *
+ * `api_keys` is the retired key shape: on the native database that name is the
+ * identity plane's own table, with no serving grant (migrations/postgres/0056),
+ * and the serving process mints and verifies keys in `account_api_keys`
+ * (0066), whose `created_at` is a timestamptz rather than epoch ms -- so the
+ * column is the epoch-ms expression of it. Its bound stays `null`: a quiet
+ * signup table is not a fault on either store.
+ */
+export const NATIVE_STAMP_SOURCES: Readonly<
+  Record<string, { from: string; column: string }>
+> = Object.freeze({
+  api_keys: Object.freeze({
+    from: "account_api_keys",
+    column: "CAST(EXTRACT(EPOCH FROM created_at) * 1000 AS bigint)",
+  }),
+});
+
+/** Where one entry's sweep reads its stamp: the redirect, else the native
+ * relation that holds it, else the entry's own table. */
+export function sweepSource(
+  table: string,
+  expectation: FreshnessExpectation,
+  native = false,
+): { from: string; column: string } {
+  if (expectation.stampFrom)
+    return { from: expectation.stampFrom, column: expectation.column };
+  const moved = native ? NATIVE_STAMP_SOURCES[table] : undefined;
+  return moved ?? { from: table, column: expectation.column };
+}
+
+/** The relations a table's OWN stamp is read from (`actualStampSql`), which is
+ * what a store has to own for the cross-check and the confirm to ask it. */
+export function actualStampRelations(table: string, native = false): string[] {
+  if (native && Object.hasOwn(NATIVE_DOCUMENT_FAMILIES, table))
+    return [`${table}_documents`, `${table}_members`];
+  if (native && Object.hasOwn(NATIVE_STAMP_SOURCES, table))
+    return [NATIVE_STAMP_SOURCES[table]!.from];
+  return [table];
+}
+
+/** Whether the store env selects is a native one. Throws, as nativeReadTables
+ * does, on a malformed selection; callers read it inside their own guard. */
+function isNative(env: unknown): boolean {
+  return nativeReadTables(env) !== null;
+}
+
 /** The minimal store surface this needs, so a test can hand it a fake. */
 export interface FreshnessDb {
   query(text: string, values?: unknown[]): Promise<Record<string, unknown>[]>;
@@ -824,26 +901,44 @@ export function freshnessTables(): string[] {
 export function freshnessSql(
   tables: readonly string[],
   spec: Readonly<Record<string, FreshnessExpectation>> = TABLE_FRESHNESS,
+  native = false,
 ): string {
   return tables
+    .map((t) => [t, sweepSource(t, spec[t]!, native)] as const)
     .map(
-      (t) =>
+      ([t, source]) =>
         // The label stays `t` -- the caller asked about THIS table and every
         // downstream map keys on it. Only the FROM moves, so a stampFrom entry
         // is invisible to staleTables, the verdict, and the alarm text.
         // CAST to text: PostgreSQL refuses a UNION whose arms mix bigint and
         // text stamps ("UNION types bigint and text cannot be matched"), and
         // parseFreshnessRows reads both forms back from text alike.
-        `SELECT '${t}' AS t, CAST(MAX(${spec[t].column}) AS TEXT) AS mx FROM ${spec[t].stampFrom ?? t}`,
+        `SELECT '${t}' AS t, CAST(MAX(${source.column}) AS TEXT) AS mx FROM ${source.from}`,
     )
     .join(" UNION ALL ");
 }
 
-/** The atomic document stamp is the maximum captured_at of its retained rows. */
-function actualStampSql(
+/** A table's OWN stamp. On a native store a document family's is its greatest
+ * non-empty document's stamp (NATIVE_DOCUMENT_FAMILIES), and a moved entry's
+ * is read where it moved to (NATIVE_STAMP_SOURCES). */
+export function actualStampSql(
   table: string,
   expectation: FreshnessExpectation,
+  native = false,
 ): string {
+  const family = native ? NATIVE_DOCUMENT_FAMILIES[table] : undefined;
+  if (family) {
+    const match = family.day
+      ? `m.${family.day}=d.day AND m.netuid=d.netuid AND m.shard=d.shard`
+      : "m.netuid=d.netuid AND m.shard=d.shard";
+    return (
+      `SELECT MAX(d.stamp) FROM ${table}_documents d WHERE ` +
+      (family.day ? "" : "d.day='' AND ") +
+      `EXISTS (SELECT 1 FROM ${table}_members m WHERE ${match})`
+    );
+  }
+  const moved = native ? NATIVE_STAMP_SOURCES[table] : undefined;
+  if (moved) return `SELECT MAX(${moved.column}) FROM ${moved.from}`;
   return `SELECT MAX(${expectation.column}) FROM ${table}`;
 }
 
@@ -879,6 +974,7 @@ function actualStampSql(
  */
 export function crossCheckSql(
   spec: Readonly<Record<string, FreshnessExpectation>> = TABLE_FRESHNESS,
+  native = false,
 ): string {
   return Object.entries(spec)
     .filter(([, e]) => e.stampFrom && e.column !== "")
@@ -886,7 +982,7 @@ export function crossCheckSql(
       ([t, e]) =>
         `SELECT '${t}' AS t, ` +
         `(SELECT MAX(${e.column}) FROM ${e.stampFrom}) AS cheap, ` +
-        `(${actualStampSql(t, e)}) AS actual`,
+        `(${actualStampSql(t, e, native)}) AS actual`,
     )
     .sort()
     .join(" UNION ALL ");
@@ -1057,7 +1153,13 @@ export async function confirmRedirectedStale(
   const tables = suspect.map((s) => s.table);
   let confirmed: Map<string, number>;
   try {
-    const db = deps.db ?? (readStore(env, tables) as FreshnessDb | undefined);
+    const native = isNative(env);
+    const db =
+      deps.db ??
+      (readStore(
+        env,
+        tables.flatMap((table) => actualStampRelations(table, native)),
+      ) as FreshnessDb | undefined);
     // The tables' OWN stamps, which is what `freshnessSql` would have read had
     // these entries never been redirected -- so the confirm asks exactly the
     // question the redirect deferred.
@@ -1066,7 +1168,7 @@ export async function confirmRedirectedStale(
       tables
         .map(
           (table) =>
-            `SELECT '${table}' AS t, (${actualStampSql(table, spec[table])}) AS mx`,
+            `SELECT '${table}' AS t, (${actualStampSql(table, spec[table]!, native)}) AS mx`,
         )
         .join(" UNION ALL "),
     );
@@ -1095,11 +1197,15 @@ export async function crossCheckStamps(
 ): Promise<{ divergences: StampDivergence[]; failed: boolean }> {
   const redirected = redirectedTables(spec);
   if (redirected.length === 0) return { divergences: [], failed: false };
-  const involved = redirected.flatMap(([t, e]) => [t, e.stampFrom as string]);
   try {
+    const native = isNative(env);
+    const involved = redirected.flatMap(([t, e]) => [
+      ...actualStampRelations(t, native),
+      e.stampFrom as string,
+    ]);
     const db = deps.db ?? (readStore(env, involved) as FreshnessDb | undefined);
     if (!db?.query) throw new Error("no store");
-    const rows = await db.query(crossCheckSql(spec));
+    const rows = await db.query(crossCheckSql(spec, native));
     return {
       divergences: stampDivergences(rows, spec),
       failed: false,
@@ -1168,16 +1274,24 @@ export async function runTableFreshnessWatchdog(
   // The market schema's views are their own partition, read through the market
   // store ahead of the app's: the TAO/USD index's readers read the typed
   // series (migration 0079), which a batch on the app store does not reach.
+  //
+  // OWNERSHIP IS JUDGED ON THE RELATION READ, never the entry's name: a
+  // redirected entry reads its `stampFrom`, and a native store keeps some
+  // entries under another relation (NATIVE_STAMP_SOURCES), so the entry name
+  // is what the alarm says and the source is what the store has to hold.
   const nativeOwned = nativeReadTables(env);
+  const native = nativeOwned !== null;
   const marketOwned = nativeOwned === null ? null : nativeMarketReadTables(env);
-  const inMarket = (table: string) => marketOwned?.includes(table) ?? false;
+  const sourceOf = (table: string) => sweepSource(table, spec[table]!, native);
+  const inMarket = (table: string) =>
+    marketOwned?.includes(sourceOf(table).from) ?? false;
+  const owned = (table: string) =>
+    nativeOwned?.includes(sourceOf(table).from) ?? false;
   const partitions =
     nativeOwned === null
       ? [tables]
       : [
-          tables.filter(
-            (table) => nativeOwned.includes(table) && !inMarket(table),
-          ),
+          tables.filter((table) => owned(table) && !inMarket(table)),
           tables.filter(inMarket),
         ].filter((partition) => partition.length > 0);
 
@@ -1188,7 +1302,7 @@ export async function runTableFreshnessWatchdog(
   ): Promise<boolean> => {
     try {
       if (!db?.query) throw new Error("no store");
-      const rows = await db.query(freshnessSql(group, spec));
+      const rows = await db.query(freshnessSql(group, spec, native));
       for (const [table, at] of parseFreshnessRows(rows, spec)) {
         newest.set(table, at);
       }
@@ -1204,13 +1318,14 @@ export async function runTableFreshnessWatchdog(
   const unreadable: string[] =
     nativeOwned === null
       ? []
-      : tables.filter(
-          (table) => !nativeOwned.includes(table) && !inMarket(table),
-        );
+      : tables.filter((table) => !owned(table) && !inMarket(table));
   for (const partition of partitions) {
     let db = deps.db;
     try {
-      db ??= readStore(env, partition) as FreshnessDb | undefined;
+      db ??= readStore(
+        env,
+        partition.map((table) => sourceOf(table).from),
+      ) as FreshnessDb | undefined;
     } catch {
       // A selected but missing binding is unreadable, never a source fallback.
       unreadable.push(...partition);
