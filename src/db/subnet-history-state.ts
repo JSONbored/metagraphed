@@ -142,32 +142,45 @@ export function createSubnetHistoryReads(
         !(await all(["metagraph", "subnets", "subnet_values", "chain_params"]))
       )
         return null;
-      // A value held at the pinned block, or the first one observed after it
+      // Bounded by index probes, not a scan of the epoch history: each
+      // subnet's last epoch of each day in the window through the
+      // (netuid, block_time) index, then per day and per row one probe for
+      // the value held at the pinned block, or the first observed after it
       // where the census began later than the metagraph.
+      const held = (column: string, from: string, block: string) =>
+        `COALESCE((SELECT x.${column} FROM ${from} AND x.${block} <= d.pinned ` +
+        `ORDER BY x.${block} DESC LIMIT 1), (SELECT x.${column} FROM ${from} ` +
+        `AND x.${block} > d.pinned ORDER BY x.${block} LIMIT 1))`;
       return state.query(
-        "WITH last AS (SELECT DISTINCT ON (netuid, (block_time AT TIME ZONE 'UTC')::date) " +
-          "netuid, (block_time AT TIME ZONE 'UTC')::date AS day, moving_price " +
-          "FROM metagraph_epochs WHERE block_time >= ?::date::timestamp AT TIME ZONE 'UTC' " +
-          "ORDER BY netuid, (block_time AT TIME ZONE 'UTC')::date, block_number DESC), " +
-          "days AS (SELECT (block_time AT TIME ZONE 'UTC')::date AS day, max(block_number) AS pinned, " +
-          "max(block_time) AS pinned_at FROM metagraph_epochs " +
-          "WHERE block_time >= ?::date::timestamp AT TIME ZONE 'UTC' GROUP BY 1) " +
+        "WITH n AS (SELECT DISTINCT netuid FROM subnets), " +
+          "g AS (SELECT g::date AS day FROM generate_series(?::date, " +
+          "(SELECT max(block_time) AT TIME ZONE 'UTC' FROM metagraph_current)::date, " +
+          "interval '1 day') g), " +
+          "last AS MATERIALIZED (SELECT n.netuid, g.day, e.block_number, e.block_time, e.moving_price " +
+          "FROM g CROSS JOIN n CROSS JOIN LATERAL (SELECT block_number, block_time, moving_price " +
+          "FROM metagraph_epochs m WHERE m.netuid = n.netuid " +
+          "AND m.block_time >= g.day::timestamp AT TIME ZONE 'UTC' " +
+          "AND m.block_time < (g.day + 1)::timestamp AT TIME ZONE 'UTC' " +
+          "ORDER BY m.block_time DESC LIMIT 1) e), " +
+          "days AS (SELECT day, max(block_number) AS pinned, max(block_time) AS pinned_at " +
+          "FROM last GROUP BY day), " +
+          "pinned AS (SELECT d.*, " +
+          held(
+            "value",
+            "chain_params x WHERE x.param = (SELECT id FROM hyperparams " +
+              "WHERE name = 'network_immunity_period')",
+            "valid_from",
+          ) +
+          " AS immunity FROM days d) " +
           "SELECT to_char(l.day, 'YYYY-MM-DD') AS snapshot_date, l.netuid, " +
           "l.moving_price::float8 AS moving_price, s.registered_at_block::float8 AS registered_at_block, " +
-          "(v.\"values\"->>'subnet_mechanism')::integer AS subnet_mechanism, " +
-          "p.value::float8 AS network_immunity_period, d.pinned::float8 AS pinned_block, " +
-          "(extract(epoch FROM d.pinned_at) * 1000)::float8 AS captured_at " +
-          "FROM last l JOIN days d ON d.day = l.day " +
+          `(${held('"values"', "subnet_value_epochs x WHERE x.netuid = l.netuid", "block_number")}->>'subnet_mechanism')::integer ` +
+          "AS subnet_mechanism, d.immunity::float8 AS network_immunity_period, " +
+          "d.pinned::float8 AS pinned_block, (extract(epoch FROM d.pinned_at) * 1000)::float8 AS captured_at " +
+          "FROM last l JOIN pinned d ON d.day = l.day " +
           "JOIN subnets s ON s.netuid = l.netuid AND s.valid_from <= d.pinned " +
-          "AND (s.valid_to IS NULL OR s.valid_to > d.pinned) " +
-          'LEFT JOIN LATERAL (SELECT x."values" FROM subnet_value_epochs x WHERE x.netuid = l.netuid ' +
-          "ORDER BY x.block_number <= d.pinned DESC, " +
-          "CASE WHEN x.block_number <= d.pinned THEN -x.block_number ELSE x.block_number END LIMIT 1) v ON true " +
-          "LEFT JOIN LATERAL (SELECT c.value FROM chain_params c JOIN hyperparams h ON h.id = c.param " +
-          "WHERE h.name = 'network_immunity_period' ORDER BY c.valid_from <= d.pinned DESC, " +
-          "CASE WHEN c.valid_from <= d.pinned THEN -c.valid_from ELSE c.valid_from END LIMIT 1) p ON true " +
-          "ORDER BY l.day, l.netuid",
-        [sinceDay, sinceDay],
+          "AND (s.valid_to IS NULL OR s.valid_to > d.pinned) ORDER BY l.day, l.netuid",
+        [sinceDay],
       );
     },
   };
