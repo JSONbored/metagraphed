@@ -390,14 +390,7 @@ export async function githubSignalsToken(
   return readGithubTokenFile(path, read);
 }
 
-/**
- * The one GitHub token a named file holds, read now, or "" when it holds none.
- *
- * Shared by every `*_TOKEN_FILE` setting (GITHUB_SIGNALS_TOKEN_FILE here,
- * LANE_ALARM_GITHUB_TOKEN_FILE in src/lane-alarm.ts), so the rule for what a
- * token file may contain is stated once: a file that cannot be read, is empty
- * or oversized, or holds anything but one printable token yields "".
- */
+/** The one token a `*_TOKEN_FILE` holds, read now, or "". */
 export async function readGithubTokenFile(
   path: string,
   read: (path: string) => Promise<string> = (path) => readFile(path, "utf8"),

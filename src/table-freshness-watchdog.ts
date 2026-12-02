@@ -799,25 +799,12 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
 };
 
 /**
- * The three metagraph-pass families a NATIVE store holds as document pairs.
- *
- * On a native deployment `neurons`, `neuron_daily` and `account_position_daily`
- * are not relations at all: each is a `<family>_documents` table (one packed
- * payload per netuid, day and shard, carrying `stamp`) and a `<family>_members`
- * index (migrations/postgres/0024). The store owns those, never the family
- * name, so a read naming the family is refused whole -- and every tick since
- * the native cutover the sweep reported all three "unreadable" and took the
- * cross-check of every redirected table down with them, which held the lane
- * at `unknown` for as long as it ran.
- *
- * The sweep itself never needed these: all three read `neurons_passes`
- * (`stampFrom`). What does is the table's OWN stamp -- the cross-check and the
- * confirm of a stale redirect -- and that is the documents' greatest stamp.
- * A document's stamp is its greatest retained member's, and an EMPTY document
- * (every member pruned) is excluded through the members index, the same rule
- * src/neurons-staleness-watchdog.ts reads the live family by. `day` is the
- * members' column a document's `day` matches; `neurons` documents are the
- * current snapshot (`day = ''`), whose members carry no day.
+ * On a native store these families are `<family>_documents`/`_members` pairs
+ * (migrations/postgres/0024), never relations under their own name, so a read
+ * naming the family is refused. Their own stamp is the greatest non-empty
+ * document's (empty ones excluded through the members index, as in
+ * src/neurons-staleness-watchdog.ts); `day` is the members' column matching
+ * a document's day, and `neurons` reads the current snapshot (`day = ''`).
  */
 export const NATIVE_DOCUMENT_FAMILIES: Readonly<
   Record<string, { day: string | null }>
@@ -827,16 +814,8 @@ export const NATIVE_DOCUMENT_FAMILIES: Readonly<
   account_position_daily: Object.freeze({ day: "snapshot_date" }),
 });
 
-/**
- * Entries a NATIVE store keeps under another relation, read there instead.
- *
- * `api_keys` is the retired key shape: on the native database that name is the
- * identity plane's own table, with no serving grant (migrations/postgres/0056),
- * and the serving process mints and verifies keys in `account_api_keys`
- * (0066), whose `created_at` is a timestamptz rather than epoch ms -- so the
- * column is the epoch-ms expression of it. Its bound stays `null`: a quiet
- * signup table is not a fault on either store.
- */
+/** Entries a native store keeps under another relation: `api_keys` is
+ * `account_api_keys` there (0056, 0066), stamped as a timestamptz. */
 export const NATIVE_STAMP_SOURCES: Readonly<
   Record<string, { from: string; column: string }>
 > = Object.freeze({
@@ -846,8 +825,7 @@ export const NATIVE_STAMP_SOURCES: Readonly<
   }),
 });
 
-/** Where one entry's sweep reads its stamp: the redirect, else the native
- * relation that holds it, else the entry's own table. */
+/** The relation and column one entry's sweep reads. */
 export function sweepSource(
   table: string,
   expectation: FreshnessExpectation,
@@ -859,8 +837,7 @@ export function sweepSource(
   return moved ?? { from: table, column: expectation.column };
 }
 
-/** The relations a table's OWN stamp is read from (`actualStampSql`), which is
- * what a store has to own for the cross-check and the confirm to ask it. */
+/** The relations `actualStampSql` reads for one table. */
 export function actualStampRelations(table: string, native = false): string[] {
   if (native && Object.hasOwn(NATIVE_DOCUMENT_FAMILIES, table))
     return [`${table}_documents`, `${table}_members`];
@@ -869,8 +846,6 @@ export function actualStampRelations(table: string, native = false): string[] {
   return [table];
 }
 
-/** Whether the store env selects is a native one. Throws, as nativeReadTables
- * does, on a malformed selection; callers read it inside their own guard. */
 function isNative(env: unknown): boolean {
   return nativeReadTables(env) !== null;
 }
@@ -918,9 +893,7 @@ export function freshnessSql(
     .join(" UNION ALL ");
 }
 
-/** A table's OWN stamp. On a native store a document family's is its greatest
- * non-empty document's stamp (NATIVE_DOCUMENT_FAMILIES), and a moved entry's
- * is read where it moved to (NATIVE_STAMP_SOURCES). */
+/** A table's own stamp; see NATIVE_DOCUMENT_FAMILIES. */
 export function actualStampSql(
   table: string,
   expectation: FreshnessExpectation,
@@ -1274,11 +1247,7 @@ export async function runTableFreshnessWatchdog(
   // The market schema's views are their own partition, read through the market
   // store ahead of the app's: the TAO/USD index's readers read the typed
   // series (migration 0079), which a batch on the app store does not reach.
-  //
-  // OWNERSHIP IS JUDGED ON THE RELATION READ, never the entry's name: a
-  // redirected entry reads its `stampFrom`, and a native store keeps some
-  // entries under another relation (NATIVE_STAMP_SOURCES), so the entry name
-  // is what the alarm says and the source is what the store has to hold.
+  // Ownership is judged on the relation actually read, never the entry name.
   const nativeOwned = nativeReadTables(env);
   const native = nativeOwned !== null;
   const marketOwned = nativeOwned === null ? null : nativeMarketReadTables(env);

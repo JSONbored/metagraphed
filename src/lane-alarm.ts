@@ -1282,25 +1282,13 @@ export interface LaneAlarmDeps {
   now?: () => number;
   recordException?: typeof recordExceptionEvent;
   fetchImpl?: typeof fetch;
-  /** Reads a token file; the filesystem unless a test hands in its own. */
   readFile?: (path: string) => Promise<string>;
 }
 
 /**
- * The token this tick writes issues with, and the file it came from.
- *
- * LANE_ALARM_GITHUB_TOKEN_FILE, when set, names a file holding the token, read
- * again on EVERY tick: a deployment that issues short-lived tokens (a GitHub App
- * installation token lives one hour) replaces that file in place while the
- * process runs, and a value read once at start would be expired within the
- * hour. The same rule, and the same reader, as GITHUB_SIGNALS_TOKEN_FILE
- * (src/link-status-core.ts `readGithubTokenFile`).
- *
- * A named file that yields no token is NO token -- never a fallback to the env
- * values below, so a broken file is reported as the missing credential it is
- * (with `file` set, so the report can name it) instead of quietly sending a
- * different, weaker one. Without the file setting, LANE_ALARM_GITHUB_TOKEN,
- * then GITHUB_TOKEN, exactly as before.
+ * The issue token, and the file it came from. LANE_ALARM_GITHUB_TOKEN_FILE is
+ * re-read every tick (a short-lived token is replaced in place) and wins; a
+ * file that yields no token is no token, never a fallback to the env values.
  */
 export async function laneAlarmToken(
   env: LaneAlarmEnv | null | undefined,
@@ -1471,11 +1459,7 @@ export async function runLaneAlarm(
   // Its OWN fingerprint, deliberately: filed under a lane it would hide behind
   // that lane's alarm and read as one more stale producer, when it is the
   // opposite -- the watchdog cannot report at all.
-  // A NAMED TOKEN FILE THAT HOLDS NO TOKEN NAMES ITSELF. Every tick, because
-  // every tick it is the reason nothing below was filed or closed, and its own
-  // code rather than `alarm_undelivered`: that one means GitHub refused what
-  // was sent, and here nothing could be sent. Recorded whether or not any lane
-  // is alarming, since recovered lanes' issues also stay open while it lasts.
+  // Every tick, under its own code: nothing could be sent at all.
   const tokenFileUnreadable = tokenFile !== null && !token && !deps.github;
   if (tokenFileUnreadable) {
     await record(env, {
