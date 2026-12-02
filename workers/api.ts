@@ -6405,6 +6405,17 @@ async function dispatchRequest(
         "The state snapshot writer returned an unreadable response.",
     });
   }
+  // The producer's market samples at past blocks (src/market-sync.ts): a
+  // POST per sample, a GET for the range already sampled, authenticated by
+  // the state-snapshot token.
+  if (url.pathname.startsWith("/api/v1/internal/market-sync/")) {
+    return proxyToDataApi(request, env, {
+      code: "market_sync_unavailable",
+      notBoundMessage: "The market writer is not bound.",
+      unreadableMessage: "The market writer returned an unreadable response.",
+      method: request.method === "GET" ? "GET" : "POST",
+    });
+  }
   // The write path for the producer's state-sync passes
   // (src/state-sync-route.ts): one path per family, every one a POST the
   // data role validates and writes, under the same per-IP speed bump as the

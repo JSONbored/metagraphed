@@ -66,6 +66,7 @@ import {
   requiredHeader,
   type Row,
 } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 // Edge-cache coverage for the store-backed analytics routes (audit #6). These four
 // handlers (per-subnet health trends / percentiles / incidents + the bulk-trends
@@ -764,21 +765,16 @@ describe("analytics edge cache", () => {
     // build covers the window whole; the projection slice is never read then.
     const archive = archiveEnv({ schema_version: 1, windows: {} });
     const now = Date.now();
-    const market = (coverage: unknown) => ({
-      writePoolSamples: async () => 0,
-      anchorTaoUsdFeed: async () => ({ disagreed: false }),
-      writeTaoUsd: async () => true,
-      buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
-      buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
-      coverage: async () => coverage,
-      candles: async () => [],
-      flow: async () => ({
-        staked: "582221885652",
-        unstaked: "937315326029",
-        stake_events: 88,
-        unstake_events: 205,
-      }),
-    });
+    const market = (coverage: unknown) =>
+      marketStoreDouble({
+        coverage: async () => coverage,
+        flow: async () => ({
+          staked: "582221885652",
+          unstaked: "937315326029",
+          stake_events: 88,
+          unstake_events: 205,
+        }),
+      });
     const covered = {
       complete_from: "1",
       complete_through: "2",

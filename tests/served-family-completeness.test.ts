@@ -501,6 +501,31 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
     ],
   },
+  // The rest of each subnet's economics, chain-wide economics, v497's beta
+  // baskets and mechanism weight delegates (ADR 0029 phase 4): the gamma
+  // capture fills them, the producer's archive walk posts past samples, and
+  // the basket routes read the baskets.
+  "0078_market_economics.sql": {
+    tables: [
+      "market.chain_samples",
+      "market.basket_samples",
+      "state.basket_holdings",
+      "market.basket_holdings_latest",
+      "state.mech_weight_delegates",
+    ],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: "FROM basket_samples" },
+      { file: "src/pg-market.ts", symbol: "FROM basket_holdings_latest" },
+      { file: "src/pg-market.ts", symbol: "FROM chain_samples" },
+      { file: "src/pg-gamma-state.ts", symbol: "basket_holdings" },
+      { file: "src/pg-gamma-state.ts", symbol: "mech_weight_delegates" },
+      { file: "schemas-src/market-sync.ts", symbol: "ChainSampleSyncSchema" },
+      {
+        file: "schemas-src/routes/validator-baskets.ts",
+        symbol: "ValidatorBasketsArtifactSchema",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -537,6 +537,7 @@ import { NEON_PRUNE_CRON, runNeonPrune } from "../src/neon-prune.ts";
 import { runTableFreshnessWatchdog } from "../src/table-freshness-watchdog.ts";
 import { runTaoUsdIndexWatchdog } from "../src/tao-usd-index-watchdog.ts";
 import { selectedMarketStore } from "../src/market-store.ts";
+import { handleMarketSync, marketSyncFamily } from "../src/market-sync.ts";
 
 import { VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 import {
@@ -10586,6 +10587,13 @@ async function dispatchDataApiRequest(
       return handleStateSnapshotSync(request, env, stateFamily, {
         onError: (error) =>
           captureDataApiError(error, "state-snapshot-sync", env),
+      });
+    }
+    // The producer's market samples at past blocks (src/market-sync.ts).
+    const marketFamily = marketSyncFamily(url.pathname);
+    if (marketFamily !== null) {
+      return handleMarketSync(request, env, marketFamily, {
+        onError: (error) => captureDataApiError(error, "market-sync", env),
       });
     }
     const stateSyncPath =
