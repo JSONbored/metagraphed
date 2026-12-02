@@ -1,99 +1,122 @@
 // The alarm for the RPC reverse-proxy's usage-capture lane (#9228).
 //
-// This watchdog exists because of how #9228 was found: not by an alert, but
-// by someone adding `?window=7d` to a route that had been answering happily
-// for days from a frozen lakehouse snapshot. The proxy was healthy, the
-// endpoint was healthy, the payload was well-formed and internally
-// consistent -- and completely historical. A correct-looking answer over data
-// that stopped advancing is the failure mode here, and nothing about the
-// answer itself can reveal it. Only its age can.
+// #9228 was a writer that stopped while the proxy kept serving: the proxy was
+// healthy, /api/v1/rpc/usage answered a well-formed payload, and the requests
+// it served were never captured. That is still the failure this watches for,
+// and it still watches the WRITER, not the route.
 //
-// So this reads one number: how long ago the newest captured data point was
-// written. Modelled on src/neurons-staleness-watchdog.ts, including its "zero
-// alerts is the correct steady state" posture -- a stale verdict records ONE
-// exception event per tick (route watchdog:rpc-usage-staleness), and the cron
-// summary carries the age either way so a healthy check stays legible.
+// ## Why it no longer reads the age of the newest row
 //
-// It watches the WRITER, not the route. Moving to Analytics Engine removed
-// several ways the writer could break (no table to drop, no prune to
-// misfire, no retention to size) but not the ones that actually caused this
-// outage: a binding that is not deployed, a dataset renamed out from under
-// the query, an index that exceeds AE's 96-byte ceiling and gets every point
-// rejected, or a code path that simply stops calling writeDataPoint. Every
-// one of those looks identical from the reading end -- a healthy route over
-// data that has stopped advancing.
+// It used to alarm when the newest captured row was older than two hours,
+// a bound measured on Cloudflare-era traffic whose quietest hour carried 600
+// requests. On the native app that rule stopped measuring the writer. Measured
+// 2026-12-02: `/api/v1/rpc/usage?window=7d` reported 21 requests across seven
+// days, all ok; the proxy answered a `chain_getHeader` in under a second; the
+// PostgreSQL writer logged no error -- and the watchdog alarmed at 11:00Z and
+// 14:00Z ("newest proxied-request data point is 133.2 min old") and stayed
+// quiet at 12:00Z and 13:00Z. At a few requests a day, two hours without a row
+// is a quiet window, and no time threshold separates quiet from broken.
+//
+// ## What it reads instead: the writer's own counters
+//
+// The PostgreSQL store (src/pg-rpc-usage.ts) counts every request the proxy
+// hands it: `record` lands each one in exactly one of `accepted` (queued for
+// the flush) or `rejected` (refused), and the flush counts `persisted` rows
+// and `failures`. Over one window -- the counters now against the last check's
+// -- the writer is stale when:
+//
+//   * a flush failed (`flush_failed`);
+//   * a served request was refused capture (`unpersisted`): served but never
+//     written, the #9228 shape;
+//   * rows already waiting at the last check are still unwritten
+//     (`backlog`): the pending queue is first in, first out and flushed every
+//     few seconds, so a whole window that writes fewer rows than it inherited
+//     is a writer that has stopped, not one that is slow.
+//
+// A window with nothing served, nothing waiting and nothing failed is
+// healthy. Rows served during the window and still pending are owed by the
+// NEXT window, never this one, so a request landing a second before the check
+// cannot raise the alarm.
+//
+// ## It runs where the writer is
+//
+// The counters are in-process, so this runs on a background loop of the
+// process that serves the proxy and holds the writer (the "serving" and "all"
+// loop roles), never on the producer's maintenance cron, which serves no
+// request and would read a store that is always idle. One process judges one
+// writer; a second serving replica would record its own verdicts under the
+// same lane. A process with no native store (the Cloudflare-era Analytics
+// Engine writer, which keeps no counters) is a missed report, not an alarm.
+//
+// Modelled on the staleness-watchdog family, including its "zero alerts is the
+// correct steady state" posture: a stale verdict records ONE exception event
+// per tick (route watchdog:rpc-usage-staleness), and every tick writes the
+// durable lane verdict with the window's counts either way.
 import { laneHealthStore } from "./lane-health-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
-import { recordExceptionEvent } from "./usage-telemetry.ts";
+import { recordExceptionEvent, type TelemetryEnv } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import {
-  analyticsSqlQuery,
-  isAnalyticsSqlConfigured,
-} from "./analytics-engine-sql.ts";
-import { RPC_USAGE_DATASET } from "./rpc-usage-capture.ts";
-import { RPC_USAGE_STALENESS_LOOKBACK_MS } from "./rpc-usage-store.ts";
+import type { RpcUsageStore, RpcUsageWriterStats } from "./rpc-usage-store.ts";
 
-/**
- * Two hours without a single captured request.
- *
- * MEASURED, not guessed. Over the 103 consecutive hours of capture before it
- * stopped (2026-07-30T00:00Z -> 2026-08-02T18:00Z, read back from the
- * lakehouse copy) there was not one empty hour: the quietest hour carried 600
- * requests, the mean 5,373, the busiest 8,059. At that floor a fully silent
- * hour is already anomalous rather than quiet. Two hours is that observation
- * plus one tick of margin for a deploy, an isolate eviction, or cron skew --
- * the same "n missed ticks, not one" reasoning behind the neurons lane's
- * three 15-minute ticks. The watchdog runs on the hourly maintenance cron, so
- * real detection lands 2-3 hours after a writer stops, against the day-plus
- * this outage actually ran for.
- */
-// NOT DERIVED FROM THE PRODUCER'S CADENCE, deliberately -- see
-// src/producer-cadence.ts. The 2h is a MEASURED traffic floor (103
-// consecutive hours, quietest 600 requests) plus one tick of the HOURLY
-// WATCHDOG cron -- a different clock from the producer's. Left explicit so the
-// exception is recorded rather than inferred.
-export const RPC_USAGE_STALENESS_THRESHOLD_MS = 2 * 60 * 60 * 1000;
-
-/** How far back the freshness query looks -- the declaration lives with the
- * store seam (RPC_USAGE_STALENESS_LOOKBACK_MS) so the PG `latest` reader and
- * this module's Analytics Engine fallback cannot drift to two windows. */
-const LOOKBACK_HOURS = RPC_USAGE_STALENESS_LOOKBACK_MS / (60 * 60 * 1000);
-
-export interface RpcUsageStalenessVerdict {
+export interface RpcUsageWriterVerdict {
   stale: boolean;
-  reason: "no_rows" | "stale" | null;
-  age_ms: number | null;
-  latest_observed_at: number | null;
-  threshold_ms: number;
+  reason: "flush_failed" | "unpersisted" | "backlog" | null;
+  /** Requests the proxy handed the writer during the window. */
+  served: number;
+  persisted: number;
+  rejected: number;
+  failures: number;
+  /** Rows waiting at the previous check: this window must write them. */
+  owed: number;
+  /** Rows waiting now: the next window's `owed`. */
+  pending: number;
 }
 
-/** The rule alone, testable without a query engine or a clock. */
-export function evaluateRpcUsageStaleness(input: {
-  latestObservedAtMs: number | null;
-  nowMs: number;
-  thresholdMs: number;
-}): RpcUsageStalenessVerdict {
-  const { latestObservedAtMs, nowMs, thresholdMs } = input;
-  if (latestObservedAtMs === null) {
-    // No data point inside the lookback is a stall, not a healthy quiet
-    // window -- and it is precisely the state production was in when #9228
-    // was filed.
-    return {
-      stale: true,
-      reason: "no_rows",
-      age_ms: null,
-      latest_observed_at: null,
-      threshold_ms: thresholdMs,
-    };
-  }
-  const age = nowMs - latestObservedAtMs;
+/** The rule alone, testable without a store or a clock. */
+export function evaluateRpcUsageWriter(input: {
+  previous: RpcUsageWriterStats;
+  current: RpcUsageWriterStats;
+}): RpcUsageWriterVerdict {
+  const { previous, current } = input;
+  const rejected = current.rejected - previous.rejected;
+  const served = current.accepted - previous.accepted + rejected;
+  const persisted = current.persisted - previous.persisted;
+  const failures = current.failures - previous.failures;
+  const owed = previous.pending;
+  const reason =
+    failures > 0
+      ? "flush_failed"
+      : rejected > 0
+        ? "unpersisted"
+        : persisted < owed
+          ? "backlog"
+          : null;
   return {
-    stale: age > thresholdMs,
-    reason: age > thresholdMs ? "stale" : null,
-    age_ms: age,
-    latest_observed_at: latestObservedAtMs,
-    threshold_ms: thresholdMs,
+    stale: reason !== null,
+    reason,
+    served,
+    persisted,
+    rejected,
+    failures,
+    owed,
+    pending: current.pending,
   };
+}
+
+const NO_READING: RpcUsageWriterStats = Object.freeze({
+  accepted: 0,
+  persisted: 0,
+  rejected: 0,
+  failures: 0,
+  pending: 0,
+  pendingBytes: 0,
+});
+
+/** What a tick reads: the writer, and the settings its exception sink reads.
+ * Narrower than `Env`, so the native process hands over its api environment
+ * as built, and a worker's `Env` still fits. */
+interface WatchedEnv extends TelemetryEnv {
+  RPC_USAGE_STORE?: RpcUsageStore;
 }
 
 export interface RpcUsageStalenessDeps {
@@ -103,118 +126,76 @@ export interface RpcUsageStalenessDeps {
   now?: () => number;
   /** Telemetry seam for tests; defaults to the real recordExceptionEvent. */
   recordException?: typeof recordExceptionEvent;
-  /** Query seam for tests; defaults to the real AE SQL client. */
-  query?: typeof analyticsSqlQuery;
 }
 
 /**
- * One watchdog tick. Returns a summary rather than throwing, matching the
- * watchdog family: a tick that cannot run is one missed report, not an
- * outage, and a cron that throws is a cron nobody can read the result of.
+ * One process's watchdog: it keeps the counters it read last, so each tick
+ * judges the window since the previous one. A store it has not read before is
+ * judged from zero, where its counters started when it was built.
+ *
+ * A tick returns a summary rather than throwing, matching the watchdog family:
+ * a tick that cannot run is one missed report, not an outage, and a loop that
+ * throws is a loop nobody can read the result of.
  */
-export async function runRpcUsageStalenessWatchdog(
-  env: Env | null | undefined,
+export function createRpcUsageStalenessWatchdog(
   deps: RpcUsageStalenessDeps = {},
-): Promise<Record<string, unknown>> {
+) {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  const query = deps.query ?? analyticsSqlQuery;
+  let last: { store: object; stats: RpcUsageWriterStats } | undefined;
+  return async (
+    env: WatchedEnv | null | undefined,
+  ): Promise<Record<string, unknown>> => {
+    const store = env?.RPC_USAGE_STORE;
+    // No writer in this process is a missed report, not an alert: a process
+    // that captures nothing cannot tell a stopped writer from one it never had.
+    if (!store) return { ok: false, reason: "no native writer bound" };
 
-  // #13150: the selected native store answers for its own writer -- the same
-  // explicit-selection rule as the serving read (rpc-usage-hot-tier): when
-  // RPC_USAGE_STORE is bound, this watchdog watches the PostgreSQL lane and
-  // never falls through to Analytics Engine, whose writer is no longer the
-  // one serving answers. Without it, the AE read below stands unchanged.
-  let latestObservedAtMs: number | null;
-  let source: "postgresql" | "analytics-engine";
-  if (env?.RPC_USAGE_STORE) {
-    source = "postgresql";
-    try {
-      latestObservedAtMs = await env.RPC_USAGE_STORE.latest(now());
-    } catch (error) {
-      // Mirrors the AE client's posture one branch down: "the query failed"
-      // is a different claim from "the lane is stale", reported once.
-      await record(env, {
-        error:
-          error instanceof Error
-            ? error
-            : new Error("rpc-usage staleness read failed"),
-        route: "watchdog:rpc-usage-staleness",
-        // The read failing and the lane being stale are different faults; a
-        // shared fingerprint would let one throttle the other's alert.
-        fingerprintDetail: "native-read-failed",
-        errorCode: "query_failed",
-      });
-      return { ok: false, reason: "query_failed", source };
-    }
-  } else {
-    source = "analytics-engine";
-    // Unconfigured is a missed report, not an alert: a deployment without the
-    // read token cannot distinguish "the writer stopped" from "I cannot see
-    // the writer", and alerting on the second one every hour would train
-    // whoever watches the channel to ignore the first.
-    if (!isAnalyticsSqlConfigured(env)) {
-      return { ok: false, reason: "analytics sql not configured" };
-    }
-
-    const rows = await query(
-      env,
-      `SELECT toUnixTimestamp(max(timestamp)) AS latest` +
-        ` FROM ${RPC_USAGE_DATASET}` +
-        ` WHERE timestamp > now() - INTERVAL '${LOOKBACK_HOURS}' HOUR`,
-    );
-    // The client already reported the failure to the exception channel; a
-    // second alert here would double-report one fault, and "the query failed"
-    // is a different claim from "the lane is stale".
-    if (!rows) return { ok: false, reason: "query_failed", source };
-
-    const latestSeconds = Number(rows[0]?.latest);
-    // AE returns MAX() over an empty window as 0 (and toUnixTimestamp of the
-    // zero DateTime likewise), not as a missing row -- so zero/non-finite is
-    // the "no data points" signal here, not a 1970 timestamp to compute an
-    // age against.
-    latestObservedAtMs =
-      Number.isFinite(latestSeconds) && latestSeconds > 0
-        ? latestSeconds * 1000
-        : null;
-  }
-
-  const thresholdMs =
-    Number(env?.RPC_USAGE_STALENESS_THRESHOLD_MS) ||
-    RPC_USAGE_STALENESS_THRESHOLD_MS;
-  const verdict = evaluateRpcUsageStaleness({
-    latestObservedAtMs,
-    nowMs: now(),
-    thresholdMs,
-  });
-  if (verdict.stale) {
-    const age =
-      verdict.age_ms === null
-        ? `no data points in the last ${LOOKBACK_HOURS}h`
-        : `${(verdict.age_ms / 60_000).toFixed(1)} min old`;
-    await record(env, {
-      error: new Error(
-        `rpc-usage capture stalled: newest proxied-request data point is ` +
-          `${age} (threshold ${thresholdMs / 60_000} min) -- ` +
-          `/api/v1/rpc/usage is answering from data that stopped advancing`,
-      ),
-      route: "watchdog:rpc-usage-staleness",
-      fingerprintDetail: "stale-lane",
-      errorCode: "stale_lane",
+    const current = { ...store.stats() };
+    const verdict = evaluateRpcUsageWriter({
+      previous: last?.store === store ? last.stats : NO_READING,
+      current,
     });
-  }
-  // #9330/#9340: the DURABLE record, written every tick rather than only when
-  // stale. PostHog stays the notification path; it is no longer the record, because
-  // a dropped $exception is indistinguishable from a lane that was fine. Writing on
-  // every tick is also what makes "the watchdog stopped running" visible at all.
-  // Never throws -- see recordLaneVerdict.
-  await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
-    lane: "rpc-usage-staleness",
-    verdict: verdict.stale ? "stale" : "ok",
-    age_ms: verdict.age_ms,
-    detail: laneVerdictDetail(verdict.reason),
-    checked_at: now(),
-  });
-  // `ok` describes whether the TICK ran, not whether the lane is fresh.
-  return { ok: true, alerted: verdict.stale, source, ...verdict };
+    last = { store, stats: current };
+    const facts = {
+      served: verdict.served,
+      persisted: verdict.persisted,
+      rejected: verdict.rejected,
+      failures: verdict.failures,
+      owed: verdict.owed,
+      pending: verdict.pending,
+    };
+    if (verdict.stale) {
+      const what =
+        verdict.reason === "flush_failed"
+          ? `failed ${verdict.failures} flush(es)`
+          : verdict.reason === "unpersisted"
+            ? `refused ${verdict.rejected} served request(s)`
+            : `left ${verdict.owed - verdict.persisted} of ${verdict.owed} waiting row(s) unwritten`;
+      await record(env, {
+        error: new Error(
+          `rpc-usage capture stalled: the writer ${what} since the last ` +
+            `check (${laneVerdictDetail(null, facts)}) -- /api/v1/rpc/usage ` +
+            `is missing requests the proxy served`,
+        ),
+        route: "watchdog:rpc-usage-staleness",
+        fingerprintDetail: "stale-lane",
+        errorCode: "stale_lane",
+      });
+    }
+    // #9330/#9340: the DURABLE record, written every tick rather than only
+    // when stale. PostHog stays the notification path; it is no longer the
+    // record, because a dropped $exception is indistinguishable from a lane
+    // that was fine. Writing on every tick is also what makes "the watchdog
+    // stopped running" visible at all. Never throws -- see recordLaneVerdict.
+    await recordLaneVerdict(laneHealthStore(env, deps.laneHealthDb), {
+      lane: "rpc-usage-staleness",
+      verdict: verdict.stale ? "stale" : "ok",
+      age_ms: null,
+      detail: laneVerdictDetail(verdict.reason, facts),
+      checked_at: now(),
+    });
+    // `ok` describes whether the TICK ran, not whether the lane is fresh.
+    return { ok: true, alerted: verdict.stale, ...verdict };
+  };
 }

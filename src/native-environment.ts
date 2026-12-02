@@ -48,6 +48,7 @@ import { createNativeChainHeadSource } from "./native-chain-head.ts";
 import { createPgQueueTransport, type PgQueueLimits } from "./pg-queue.ts";
 import { createPgCronScheduler, type NativeCronLimits } from "./pg-cron.ts";
 import { NATIVE_CRON_DEFINITIONS } from "./native-cron-definitions.ts";
+import { createRpcUsageStalenessWatchdog } from "./rpc-usage-staleness-watchdog.ts";
 import {
   createNativeBackgroundLoops,
   type NativeBackgroundOptions,
@@ -361,6 +362,11 @@ export async function createNativeEnvironment(
               own(() => scheduler.close());
               return scheduler;
             })();
+        // The writer's counters are this process's, so the process that
+        // records the proxy's requests is the one that judges them. The api
+        // environment is bound below, before any loop starts.
+        const rpcUsageWatchdog = createRpcUsageStalenessWatchdog();
+        const watchRpcUsage = () => rpcUsageWatchdog(environments.api);
         loops = createNativeBackgroundLoops({
           ...loopOptions,
           role: !scheduledWork
@@ -372,7 +378,11 @@ export async function createNativeEnvironment(
           queues: scheduledWork ? queues : undefined,
           owners: scheduledWork ? owners : undefined,
           ...(actors.maintenance ?? {}),
-          rpc: state.rpcUsage,
+          rpc: {
+            flush: state.rpcUsage.flush,
+            prune: state.rpcUsage.prune,
+            watch: () => background("api", watchRpcUsage),
+          },
           auth: authentication,
           onError: (error, loop) =>
             report(

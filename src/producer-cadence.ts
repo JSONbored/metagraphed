@@ -24,19 +24,18 @@
 // ## What this is NOT
 //
 // It is not a claim that every threshold should be a multiple of a cadence.
-// Two deliberately are not, and forcing them would be a regression:
+// One deliberately is not, and forcing it would be a regression:
 //
 //   - `chain-detail` runs every ~24s but is bounded at 20 MINUTES, sized
 //     against the hourly decode lane's ~1h lag that the hot tier exists to
 //     cover. Its threshold is a statement about a DOWNSTREAM consumer, not
 //     about its own tick.
-//   - `rpc-usage` is bounded at 2h from a MEASURED traffic floor (103
-//     consecutive hours, quietest hour 600 requests) plus one tick of the
-//     hourly watchdog cron -- a different cron from its producer's.
 //
-// Both keep their constants. What changes is that they now say so explicitly,
-// so "not cadence-derived" is a recorded decision rather than something
-// indistinguishable from an oversight.
+// It keeps its constant. What changes is that it now says so explicitly, so
+// "not cadence-derived" is a recorded decision rather than something
+// indistinguishable from an oversight. (`rpc-usage` has no time threshold at
+// all: its producer is request traffic, so its watchdog judges the writer's
+// own counters -- src/rpc-usage-staleness-watchdog.ts.)
 //
 // ## Still a copy, and still worth it
 //

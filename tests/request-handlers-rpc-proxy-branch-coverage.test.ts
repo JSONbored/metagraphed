@@ -543,8 +543,15 @@ describe("AE usage capture wiring (#9228)", () => {
             async load() {
               return null;
             },
-            async latest() {
-              return null;
+            stats() {
+              return {
+                accepted: 0,
+                persisted: 0,
+                rejected: 0,
+                failures: 0,
+                pending: 0,
+                pendingBytes: 0,
+              };
             },
           },
         }),

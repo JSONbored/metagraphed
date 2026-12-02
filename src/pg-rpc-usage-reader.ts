@@ -140,33 +140,3 @@ function numeric(row: Row): Row {
     );
   };
 }
-
-/** The staleness watchdog's one number (#13150): the newest captured data
- * point inside the lookback, every pool (it watches the WRITER, the same
- * posture as the Analytics Engine query it replaces -- the gated fullnode
- * pool's writer stopping must trip it too). PostgreSQL returns max() over an
- * empty window as SQL NULL, which maps to null here: "no data points", never
- * a 1970 timestamp to compute an age against. */
-export function createPgRpcUsageLatestReader(
-  runtime: Pick<PgStoreRuntime, "transaction">,
-  lookbackMs: number,
-) {
-  if (!Number.isSafeInteger(lookbackMs) || lookbackMs < 1)
-    throw new RangeError("Invalid native RPC staleness lookback");
-  return async (now: number): Promise<number | null> => {
-    return runtime.transaction(
-      async (scope) => {
-        await scope.run("SET TRANSACTION READ ONLY");
-        const row = await scope.first<{ latest: unknown }>(
-          `SELECT ${ms("max(occurred_at)")}::text AS latest FROM app.rpc_requests
-           WHERE occurred_at > to_timestamp($1::bigint / 1000.0)`,
-          [now - lookbackMs],
-        );
-        if (!row || row.latest === null || row.latest === undefined)
-          return null;
-        return count(row.latest);
-      },
-      { isolation: "repeatable read" },
-    );
-  };
-}

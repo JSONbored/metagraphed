@@ -1,321 +1,275 @@
-// The RPC-usage capture staleness alarm (#9228).
+// The RPC-usage capture alarm (#9228), judged on the writer's own counters.
 //
-// The lane this watches failed silently for over a day: the proxy stayed
-// healthy, /api/v1/rpc/usage kept returning a well-formed payload, and only
-// the AGE of the data underneath it was wrong. So these tests are about the
-// one thing that distinguishes a healthy answer from a frozen one -- and
-// about the tick itself never throwing, because a watchdog that crashes is a
-// watchdog that reports nothing at all.
+// The lane this watches once failed silently for over a day: the proxy kept
+// serving, /api/v1/rpc/usage kept answering, and the requests it served were
+// never captured. So these tests are about the one thing that separates a
+// broken writer from a quiet one -- requests served but not written -- and
+// about the tick never throwing, because a watchdog that crashes reports
+// nothing at all.
 //
-// Moving to Analytics Engine removed several ways the writer could break (no
-// table to drop, no prune to misfire) but not the ones that caused this
-// outage: an undeployed binding, a renamed dataset, an over-long index whose
-// data points AE rejects, or a code path that simply stops calling
-// writeDataPoint. Every one still looks like a healthy route over data that
-// stopped advancing.
+// The age of the newest row cannot make that separation any more: measured
+// 2026-12-02, the proxy served 21 requests in seven days, so a two-hour gap
+// between rows was a quiet window and the old rule alarmed on a healthy writer.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
-  evaluateRpcUsageStaleness,
-  runRpcUsageStalenessWatchdog,
-  RPC_USAGE_STALENESS_THRESHOLD_MS,
+  createRpcUsageStalenessWatchdog,
+  evaluateRpcUsageWriter,
 } from "../src/rpc-usage-staleness-watchdog.ts";
-import { ANALYTICS_SQL_TOKEN_ENV } from "../src/analytics-engine-sql.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
+import type { RpcUsageWriterStats } from "../src/rpc-usage-store.ts";
 import type { Row } from "./row-type.ts";
 
 const NOW = 1_785_600_000_000;
-const MINUTE = 60_000;
-const ENV = { [ANALYTICS_SQL_TOKEN_ENV]: "test-token" } as unknown as Env;
 
-describe("evaluateRpcUsageStaleness", () => {
-  test("fresh capture is not stale and records nothing", () => {
-    assert.deepEqual(
-      evaluateRpcUsageStaleness({
-        latestObservedAtMs: NOW - 5 * MINUTE,
-        nowMs: NOW,
-        thresholdMs: RPC_USAGE_STALENESS_THRESHOLD_MS,
-      }),
-      {
-        stale: false,
-        reason: null,
-        age_ms: 5 * MINUTE,
-        latest_observed_at: NOW - 5 * MINUTE,
-        threshold_ms: RPC_USAGE_STALENESS_THRESHOLD_MS,
-      },
-    );
+function stats(values: Partial<RpcUsageWriterStats> = {}) {
+  const zero: RpcUsageWriterStats = {
+    accepted: 0,
+    persisted: 0,
+    rejected: 0,
+    failures: 0,
+    pending: 0,
+    pendingBytes: 0,
+  };
+  return { ...zero, ...values };
+}
+
+describe("evaluateRpcUsageWriter", () => {
+  test("an idle window is healthy, not a stall", () => {
+    // The 2026-12-02 shape: hours with no proxied request at all. Nothing
+    // served, nothing waiting, nothing failed is a quiet writer.
+    const empty = evaluateRpcUsageWriter({
+      previous: stats(),
+      current: stats(),
+    });
+    assert.deepEqual(empty, {
+      stale: false,
+      reason: null,
+      served: 0,
+      persisted: 0,
+      rejected: 0,
+      failures: 0,
+      owed: 0,
+      pending: 0,
+    });
+    const quiet = stats({ accepted: 21, persisted: 21 });
+    const idle = evaluateRpcUsageWriter({ previous: quiet, current: quiet });
+    assert.equal(idle.stale, false);
   });
 
-  test("the threshold is exclusive at its boundary", () => {
-    const at = evaluateRpcUsageStaleness({
-      latestObservedAtMs: NOW - RPC_USAGE_STALENESS_THRESHOLD_MS,
-      nowMs: NOW,
-      thresholdMs: RPC_USAGE_STALENESS_THRESHOLD_MS,
+  test("served and written is healthy, counted over the window only", () => {
+    const verdict = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 100, persisted: 100 }),
+      current: stats({ accepted: 103, persisted: 103 }),
     });
-    assert.equal(at.stale, false);
-    const past = evaluateRpcUsageStaleness({
-      latestObservedAtMs: NOW - RPC_USAGE_STALENESS_THRESHOLD_MS - 1,
-      nowMs: NOW,
-      thresholdMs: RPC_USAGE_STALENESS_THRESHOLD_MS,
-    });
-    assert.equal(past.stale, true);
-    assert.equal(past.reason, "stale");
+    assert.equal(verdict.stale, false);
+    assert.equal(verdict.served, 3);
+    assert.equal(verdict.persisted, 3);
   });
 
-  test("no data points is a stall of infinite age, not a quiet window", () => {
-    // This is exactly the state production was in when #9228 was filed: the
-    // route answered correctly, from a store nothing had written to.
-    const verdict = evaluateRpcUsageStaleness({
-      latestObservedAtMs: null,
-      nowMs: NOW,
-      thresholdMs: RPC_USAGE_STALENESS_THRESHOLD_MS,
+  test("a request pending at the check is owed by the next window", () => {
+    // Served a second before the tick, before the next flush: not stale now.
+    const verdict = evaluateRpcUsageWriter({
+      previous: stats(),
+      current: stats({ accepted: 1, pending: 1 }),
+    });
+    assert.equal(verdict.stale, false);
+    assert.equal(verdict.pending, 1);
+    // The next window writes it and stays healthy.
+    const next = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 1, pending: 1 }),
+      current: stats({ accepted: 1, persisted: 1 }),
+    });
+    assert.equal(next.stale, false);
+  });
+
+  test("served but refused capture is stale", () => {
+    const verdict = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 5, persisted: 5 }),
+      current: stats({ accepted: 5, persisted: 5, rejected: 2 }),
     });
     assert.equal(verdict.stale, true);
-    assert.equal(verdict.reason, "no_rows");
-    assert.equal(verdict.age_ms, null);
+    assert.equal(verdict.reason, "unpersisted");
+    assert.equal(verdict.served, 2);
+    assert.equal(verdict.rejected, 2);
   });
 
-  test("the default threshold is the measured two hours", () => {
-    // Justified by 103 consecutive hours of measured capture whose quietest
-    // hour still carried 600 requests -- see the constant's own comment.
-    assert.equal(RPC_USAGE_STALENESS_THRESHOLD_MS, 2 * 60 * 60 * 1000);
+  test("a flush failure is stale, ahead of every other reason", () => {
+    const verdict = evaluateRpcUsageWriter({
+      previous: stats({ pending: 4 }),
+      current: stats({ accepted: 3, rejected: 1, failures: 2, pending: 7 }),
+    });
+    assert.equal(verdict.stale, true);
+    assert.equal(verdict.reason, "flush_failed");
+    assert.equal(verdict.failures, 2);
+  });
+
+  test("rows left unwritten for a whole window are a stall", () => {
+    const stalled = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 3, pending: 3 }),
+      current: stats({ accepted: 3, persisted: 2, pending: 1 }),
+    });
+    assert.equal(stalled.stale, true);
+    assert.equal(stalled.reason, "backlog");
+    assert.equal(stalled.owed, 3);
+    assert.equal(stalled.persisted, 2);
+    // Exactly the inherited rows written is enough.
+    const drained = evaluateRpcUsageWriter({
+      previous: stats({ accepted: 3, pending: 3 }),
+      current: stats({ accepted: 3, persisted: 3 }),
+    });
+    assert.equal(drained.stale, false);
   });
 });
 
-/** A query seam returning one canned `latest` (in AE's seconds). */
-function queryReturning(rows: Row[] | null) {
-  const seen: string[] = [];
-  const query = (async (_env: unknown, sql: string) => {
-    seen.push(sql);
-    return rows;
-  }) as never;
-  return { query, seen };
-}
-
-function collector() {
-  const alerts: Row[] = [];
+/** A store fake whose counters a test moves between ticks. */
+function writer(initial: Partial<RpcUsageWriterStats> = {}) {
+  let current = stats(initial);
+  const store = {
+    record: () => true,
+    load: async () => null,
+    stats: () => ({ ...current }),
+  };
   return {
-    alerts,
-    recordException: (async (_env: unknown, event: Row) => {
-      alerts.push(event);
-      return true;
-    }) as never,
+    env: { RPC_USAGE_STORE: store } as unknown as Env,
+    set(values: Partial<RpcUsageWriterStats>) {
+      current = stats({ ...current, ...values });
+    },
   };
 }
 
-describe("runRpcUsageStalenessWatchdog", () => {
-  test("a fresh lane alerts nothing and still reports its age", async () => {
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(ENV, {
-      now: () => NOW,
-      recordException,
-      query: queryReturning([{ latest: (NOW - MINUTE) / 1000 }]).query,
-    });
+function sinks() {
+  const alerts: Row[] = [];
+  const verdicts: LaneHealthRecord[] = [];
+  async function recordException(_env: unknown, event: Row) {
+    alerts.push(event);
+    return true;
+  }
+  async function insert(record: LaneHealthRecord) {
+    verdicts.push(record);
+    return [record];
+  }
+  const tick = createRpcUsageStalenessWatchdog({
+    now: () => NOW,
+    recordException: recordException as never,
+    laneHealthDb: { insert },
+  });
+  return { alerts, verdicts, tick };
+}
+
+describe("createRpcUsageStalenessWatchdog", () => {
+  test("an idle writer alerts nothing and records an ok verdict", async () => {
+    const { env } = writer();
+    const { alerts, verdicts, tick } = sinks();
+    const result = await tick(env);
     assert.equal(result.ok, true);
     assert.equal(result.alerted, false);
-    assert.equal(result.age_ms, MINUTE);
+    assert.equal(result.served, 0);
     assert.equal(alerts.length, 0, "zero alerts is the correct steady state");
+    const counts = "served=0, persisted=0, rejected=0, failures=0";
+    assert.deepEqual(verdicts, [
+      {
+        lane: "rpc-usage-staleness",
+        verdict: "ok",
+        age_ms: null,
+        detail: `${counts}, owed=0, pending=0`,
+        checked_at: NOW,
+      },
+    ]);
   });
 
-  test("a stalled lane records exactly one exception per tick", async () => {
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(ENV, {
-      now: () => NOW,
-      recordException,
-      query: queryReturning([{ latest: (NOW - 5 * 60 * MINUTE) / 1000 }]).query,
-    });
+  test("served but unpersisted alerts once, verdict stale", async () => {
+    const { env } = writer({ accepted: 4, persisted: 4, rejected: 2 });
+    const { alerts, verdicts, tick } = sinks();
+    const result = await tick(env);
     assert.equal(result.ok, true);
     assert.equal(result.alerted, true);
-    assert.equal(result.reason, "stale");
+    assert.equal(result.reason, "unpersisted");
     assert.equal(alerts.length, 1);
     assert.equal(alerts[0]!.route, "watchdog:rpc-usage-staleness");
+    assert.equal(alerts[0]!.fingerprintDetail, "stale-lane");
     assert.equal(alerts[0]!.errorCode, "stale_lane");
-    assert.match(String((alerts[0]!.error as Error).message), /300\.0 min old/);
+    const message = String((alerts[0]!.error as Error).message);
+    assert.match(message, /refused 2 served request\(s\) since the last/);
+    assert.match(message, /\(served=6, persisted=4, rejected=2/);
+    assert.equal(verdicts[0]!.verdict, "stale");
+    assert.match(String(verdicts[0]!.detail), /^unpersisted \(served=6, /);
   });
 
-  test("an empty dataset alerts about no data points, not a 1970 age", async () => {
-    // AE returns MAX() over an empty window as 0, not as a missing row, so
-    // this arm is the difference between "the writer stopped" and an age
-    // computed against the epoch.
-    for (const rows of [[{ latest: 0 }], [{}], []]) {
-      const { alerts, recordException } = collector();
-      const result = await runRpcUsageStalenessWatchdog(ENV, {
-        now: () => NOW,
-        recordException,
-        query: queryReturning(rows).query,
-      });
-      assert.equal(result.reason, "no_rows");
-      assert.equal(result.age_ms, null);
-      assert.equal(alerts.length, 1);
-      assert.match(
-        String((alerts[0]!.error as Error).message),
-        /no data points in the last 24h/,
-      );
-    }
+  test("flush failures are stale", async () => {
+    const { env } = writer({ accepted: 3, failures: 2, pending: 3 });
+    const { alerts, verdicts, tick } = sinks();
+    const result = await tick(env);
+    assert.equal(result.reason, "flush_failed");
+    assert.equal(alerts.length, 1);
+    const message = String((alerts[0]!.error as Error).message);
+    assert.match(message, /failed 2 flush/);
+    assert.equal(verdicts[0]!.verdict, "stale");
   });
 
-  test("the freshness query is bounded, not a full-retention scan", async () => {
-    // A lane dead for weeks must still cost one cheap query rather than a
-    // scan across AE's whole three-month retention to confirm what the first
-    // hour already showed.
-    const { query, seen } = queryReturning([{ latest: NOW / 1000 }]);
-    await runRpcUsageStalenessWatchdog(ENV, {
-      now: () => NOW,
-      recordException: (async () => true) as never,
-      query,
-    });
-    assert.equal(seen.length, 1);
-    assert.match(seen[0]!, /FROM rpc_proxy_events/);
-    assert.match(seen[0]!, /timestamp > now\(\) - INTERVAL '24' HOUR/);
-    assert.match(seen[0]!, /toUnixTimestamp\(max\(timestamp\)\) AS latest/);
-  });
-
-  test("an env override replaces the default threshold", async () => {
-    const result = await runRpcUsageStalenessWatchdog(
-      {
-        ...ENV,
-        RPC_USAGE_STALENESS_THRESHOLD_MS: String(10 * MINUTE),
-      } as unknown as Env,
-      {
-        now: () => NOW,
-        recordException: (async () => true) as never,
-        query: queryReturning([{ latest: (NOW - 30 * MINUTE) / 1000 }]).query,
-      },
-    );
-    assert.equal(result.threshold_ms, 10 * MINUTE);
+  test("the #9228 case still alarms: served, no row written", async () => {
+    // The proxy serves; the writer accepts and never writes a row. The first
+    // tick owes nothing yet; the next one finds the whole backlog unwritten.
+    const proxy = writer();
+    const { alerts, verdicts, tick } = sinks();
+    proxy.set({ accepted: 5, pending: 5 });
+    const first = await tick(proxy.env);
+    assert.equal(first.alerted, false);
+    proxy.set({ accepted: 9, pending: 9 });
+    const result = await tick(proxy.env);
     assert.equal(result.alerted, true);
+    assert.equal(result.reason, "backlog");
+    assert.equal(result.served, 4);
+    assert.equal(alerts.length, 1);
+    const message = String((alerts[0]!.error as Error).message);
+    assert.match(message, /left 5 of 5 waiting row\(s\) unwritten/);
+    const states = verdicts.map((row) => row.verdict);
+    assert.deepEqual(states, ["ok", "stale"]);
   });
 
-  test("no read token is a missed report, not an hourly false alarm", async () => {
-    // A deployment that cannot see the writer must not claim the writer
-    // stopped -- alerting every hour on "I have no credential" would train
-    // whoever watches the channel to ignore the real thing.
-    let asked = false;
-    const query = (async () => {
-      asked = true;
-      return [];
-    }) as never;
-    assert.deepEqual(await runRpcUsageStalenessWatchdog(null, { query }), {
-      ok: false,
-      reason: "analytics sql not configured",
-    });
-    assert.deepEqual(
-      await runRpcUsageStalenessWatchdog({} as unknown as Env, { query }),
-      { ok: false, reason: "analytics sql not configured" },
-    );
-    assert.equal(asked, false);
-  });
-
-  test("a failed query is reported once, by the client, not alerted twice", async () => {
-    // The SQL client already sends its own exception; a second alert here
-    // would double-report one fault, and "the query failed" is a different
-    // claim from "the lane is stale".
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(ENV, {
-      now: () => NOW,
-      recordException,
-      query: queryReturning(null).query,
-    });
-    assert.deepEqual(result, {
-      ok: false,
-      reason: "query_failed",
-      source: "analytics-engine",
-    });
-    assert.equal(alerts.length, 0);
-  });
-
-  // #13150: the selected native store answers for its own writer; Analytics
-  // Engine is never consulted when RPC_USAGE_STORE is bound.
-  function storeEnv(latest: () => Promise<number | null>): Env {
-    return {
-      RPC_USAGE_STORE: { record: () => true, load: async () => null, latest },
-    } as unknown as Env;
-  }
-  const refuseAeQuery = (async () => {
-    throw new Error(
-      "Analytics Engine must not be read when the store is selected",
-    );
-  }) as never;
-
-  test("a bound native store is read instead of Analytics Engine", async () => {
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(
-      storeEnv(async () => NOW - MINUTE),
-      { now: () => NOW, recordException, query: refuseAeQuery },
-    );
-    assert.equal(result.ok, true);
+  test("each tick judges only its own window", async () => {
+    // So a recovered writer clears on the next tick.
+    const proxy = writer({ accepted: 2, rejected: 1, persisted: 2 });
+    const { alerts, tick } = sinks();
+    const first = await tick(proxy.env);
+    assert.equal(first.alerted, true);
+    // Nothing new refused since: the old refusal is not re-alarmed.
+    proxy.set({ accepted: 3, persisted: 3 });
+    const result = await tick(proxy.env);
     assert.equal(result.alerted, false);
-    assert.equal(result.source, "postgresql");
-    assert.equal(result.age_ms, MINUTE);
+    assert.equal(result.served, 1);
+    assert.equal(alerts.length, 1);
+  });
+
+  test("a store it has not read before is judged from zero", async () => {
+    const first = writer({ accepted: 7, persisted: 7 });
+    const { tick } = sinks();
+    await tick(first.env);
+    // A different writer: its counters are not a window over the first's.
+    const second = writer({ accepted: 2, persisted: 2 });
+    const result = await tick(second.env);
+    assert.equal(result.alerted, false);
+    assert.equal(result.served, 2);
+    assert.equal(result.persisted, 2);
+  });
+
+  test("no writer in this process is a missed report", async () => {
+    const { alerts, verdicts, tick } = sinks();
+    const missed = { ok: false, reason: "no native writer bound" };
+    for (const env of [null, undefined, {} as unknown as Env]) {
+      assert.deepEqual(await tick(env), missed);
+    }
     assert.equal(alerts.length, 0);
+    assert.equal(verdicts.length, 0);
   });
 
-  test("a stalled native lane records exactly one exception per tick", async () => {
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(
-      storeEnv(async () => NOW - 5 * 60 * MINUTE),
-      { now: () => NOW, recordException, query: refuseAeQuery },
-    );
+  test("defaults to the real recorder and clock", async () => {
+    // No seam is injected. Unconfigured telemetry makes recordExceptionEvent
+    // a no-op returning false, and no lane-health store makes the verdict
+    // write a no-op. The tick still completes and still reports.
+    const { env } = writer({ accepted: 1, rejected: 1 });
+    const result = await createRpcUsageStalenessWatchdog()(env);
+    assert.equal(result.ok, true);
     assert.equal(result.alerted, true);
-    assert.equal(result.reason, "stale");
-    assert.equal(result.source, "postgresql");
-    assert.equal(alerts.length, 1);
-    assert.equal(alerts[0]!.errorCode, "stale_lane");
-  });
-
-  test("an empty native lookback is a stall, not a quiet window", async () => {
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(
-      storeEnv(async () => null),
-      { now: () => NOW, recordException, query: refuseAeQuery },
-    );
-    assert.equal(result.alerted, true);
-    assert.equal(result.reason, "no_rows");
-    assert.equal(result.age_ms, null);
-    assert.equal(alerts.length, 1);
-  });
-
-  test("a failing native read is query_failed, reported once, never a staleness claim", async () => {
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(
-      storeEnv(async () => {
-        throw new Error("connection refused");
-      }),
-      { now: () => NOW, recordException, query: refuseAeQuery },
-    );
-    assert.deepEqual(result, {
-      ok: false,
-      reason: "query_failed",
-      source: "postgresql",
-    });
-    assert.equal(alerts.length, 1);
-    assert.equal(alerts[0]!.errorCode, "query_failed");
-  });
-
-  test("a non-Error throw from the native read still reports a real Error", async () => {
-    // pg drivers and fetch layers can reject with strings or plain objects;
-    // the exception channel requires an Error, so the coercion arm matters.
-    const { alerts, recordException } = collector();
-    const result = await runRpcUsageStalenessWatchdog(
-      storeEnv(async () => {
-        throw "socket hang up";
-      }),
-      { now: () => NOW, recordException, query: refuseAeQuery },
-    );
-    assert.deepEqual(result, {
-      ok: false,
-      reason: "query_failed",
-      source: "postgresql",
-    });
-    assert.equal(alerts.length, 1);
-    assert.ok(alerts[0]!.error instanceof Error);
-    assert.equal(alerts[0]!.error.message, "rpc-usage staleness read failed");
-  });
-
-  test("defaults to the real recorder and client when no seam is injected", async () => {
-    // Unconfigured telemetry makes recordExceptionEvent a no-op returning
-    // false; an unconfigured AE token makes the client decline. The tick
-    // still completes and still reports.
-    const result = await runRpcUsageStalenessWatchdog(null);
-    assert.equal(result.ok, false);
   });
 });
