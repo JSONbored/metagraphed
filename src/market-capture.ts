@@ -42,6 +42,7 @@ import {
 import { encodeAccountId32 } from "./ss58.ts";
 import { chainRpc } from "./chain-rpc.ts";
 import { rpcUrlForNetwork } from "./chain-network.ts";
+import { PRICE_REFERENCE_MODES } from "../schemas-src/routes/market-economics.ts";
 
 /** One subnet's sampled market state; u64 values as decimal text. */
 export interface PoolSample {
@@ -318,7 +319,26 @@ export interface ChainSample {
   network_min_lock_cost: string | null;
   network_last_lock_cost: string | null;
   network_lock_reduction_interval: string | null;
+  // Migration 0087: flow, emission-gate, basket-trading and lease parameters.
+  tao_flow_cutoff: string | null;
+  flow_norm_exponent: string | null;
+  flow_ema_smoothing_factor: string | null;
+  emission_bar_rank: string | null;
+  subnet_emission_weights_rate_limit: string | null;
+  tao_in_refund_deployment_block: string | null;
+  basket_trade_max_slippage_bps: string | null;
+  basket_trade_refill_blocks: string | null;
+  basket_trade_price_reference_mode: string | null;
+  next_subnet_lease_id: string | null;
 }
+
+const priceReferenceMode = (hex: string) =>
+  decode(hex, (s) => PRICE_REFERENCE_MODES[s.variant(2)]);
+const u16Text = (hex: string) => decode(hex, (s) => s.uint(2).toString());
+const u32Text = (hex: string) => decode(hex, (s) => s.uint(4).toString());
+/** TaoFlowCutoff: an I64F64, exact. */
+const decodeI64F64 = (hex: string) =>
+  decode(hex, (s) => fixedPointText(s.uint(16), 16, 64));
 
 const GLOBALS: readonly (readonly [
   keyof ChainSample,
@@ -334,6 +354,20 @@ const GLOBALS: readonly (readonly [
   ["network_min_lock_cost", "NetworkMinLockCost", u64],
   ["network_last_lock_cost", "NetworkLastLockCost", u64],
   ["network_lock_reduction_interval", "NetworkLockReductionInterval", u64],
+  ["tao_flow_cutoff", "TaoFlowCutoff", decodeI64F64],
+  ["flow_norm_exponent", "FlowNormExponent", decodeU64F64],
+  ["flow_ema_smoothing_factor", "FlowEmaSmoothingFactor", u64],
+  ["emission_bar_rank", "EmissionBarRank", u16Text],
+  ["subnet_emission_weights_rate_limit", "SubnetEmissionWeightsRateLimit", u64],
+  ["tao_in_refund_deployment_block", "TaoInRefundDeploymentBlock", u64],
+  ["basket_trade_max_slippage_bps", "BasketTradeMaxSlippageBps", u16Text],
+  ["basket_trade_refill_blocks", "BasketTradeRefillBlocks", u64],
+  [
+    "basket_trade_price_reference_mode",
+    "BasketTradePriceReferenceMode",
+    priceReferenceMode,
+  ],
+  ["next_subnet_lease_id", "NextSubnetLeaseId", u32Text],
 ]);
 
 /** A runtime API call's SCALE answer at `at`, decoded; null (counted) when it
@@ -426,6 +460,20 @@ export async function loadChainSample(
     network_min_lock_cost: text("network_min_lock_cost"),
     network_last_lock_cost: text("network_last_lock_cost"),
     network_lock_reduction_interval: text("network_lock_reduction_interval"),
+    tao_flow_cutoff: text("tao_flow_cutoff"),
+    flow_norm_exponent: text("flow_norm_exponent"),
+    flow_ema_smoothing_factor: text("flow_ema_smoothing_factor"),
+    emission_bar_rank: text("emission_bar_rank"),
+    subnet_emission_weights_rate_limit: text(
+      "subnet_emission_weights_rate_limit",
+    ),
+    tao_in_refund_deployment_block: text("tao_in_refund_deployment_block"),
+    basket_trade_max_slippage_bps: text("basket_trade_max_slippage_bps"),
+    basket_trade_refill_blocks: text("basket_trade_refill_blocks"),
+    basket_trade_price_reference_mode: text(
+      "basket_trade_price_reference_mode",
+    ),
+    next_subnet_lease_id: text("next_subnet_lease_id"),
   };
 }
 
