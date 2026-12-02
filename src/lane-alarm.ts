@@ -400,11 +400,13 @@ export async function loadLaneFaultRates(
   db: LaneHealthDb | null | undefined,
   windowStartMs: number,
 ): Promise<Record<string, LaneFaultRate>> {
-  if (!db?.query) return {};
+  if (!db?.faultRates && !db?.query) return {};
   try {
-    const rows = (await db.query(LANE_FAULT_RATE_SQL, [
-      windowStartMs,
-    ])) as Record<string, unknown>[];
+    const rows = (
+      db.faultRates
+        ? await db.faultRates(windowStartMs)
+        : await db.query!(LANE_FAULT_RATE_SQL, [windowStartMs])
+    ) as Record<string, unknown>[];
     const out: Record<string, LaneFaultRate> = {};
     for (const row of rows) {
       const lane = row.lane == null ? "" : String(row.lane);
@@ -513,12 +515,12 @@ export async function loadLaneMaxGap(
   db: LaneHealthDb | null | undefined,
   sinceMs: number,
 ): Promise<Record<string, number | null>> {
-  if (!db?.query) return {};
+  if (!db?.maxGaps && !db?.query) return {};
   try {
     const rows = (
       db.maxGaps
         ? await db.maxGaps(sinceMs, LANE_ALARM_MIN_CADENCE_SAMPLES)
-        : await db.query(LANE_MAX_GAP_SQL, [sinceMs])
+        : await db.query!(LANE_MAX_GAP_SQL, [sinceMs])
     ) as Record<string, unknown>[];
     const out: Record<string, number | null> = {};
     for (const row of rows) {
@@ -1011,8 +1013,8 @@ export function laneAlarmIssueBody(alarm: LaneAlarm, nowMs: number): string {
   lines.push(
     "",
     "```sql",
-    `SELECT datetime(checked_at/1000,'unixepoch') at, verdict, detail`,
-    `FROM lane_health WHERE lane = '${alarm.lane}'`,
+    `SELECT checked_at, verdict, detail`,
+    `FROM ops.lane_verdicts WHERE lane = '${alarm.lane}'`,
     `ORDER BY checked_at DESC LIMIT 40;`,
     "```",
     "",
@@ -1077,10 +1079,10 @@ async function loadLaneRuns(
   sql: string,
   verdict: LaneFindingVerdict,
 ): Promise<LaneVerdictRuns> {
-  if (!db?.query) return {};
+  if (!db?.verdictRuns && !db?.query) return {};
   try {
     const rows = (
-      db.verdictRuns ? await db.verdictRuns(verdict) : await db.query(sql)
+      db.verdictRuns ? await db.verdictRuns(verdict) : await db.query!(sql)
     ) as Record<string, unknown>[];
     const out: LaneVerdictRuns = {};
     for (const row of rows) {
@@ -1301,7 +1303,7 @@ export async function runLaneAlarm(
   // converting a value to its own type through `unknown`, which is the one
   // form of cast that can never be checked again if either side moves.
   const db = laneHealthStore(env);
-  if (!db?.query) return { ok: false, reason: "no lane_health store bound" };
+  if (!db) return { ok: false, reason: "no lane_health store bound" };
 
   // ITS OWN SECRET, falling back to the shared one.
   //

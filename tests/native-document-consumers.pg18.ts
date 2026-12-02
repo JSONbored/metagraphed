@@ -172,7 +172,7 @@ describe(
           "INSERT INTO app.subnet_hyperparams_history(netuid,observed_at,max_validators,hyperparams_hash) VALUES($1,$2,64,'fixture')",
           [netuid, stamp - 2 * 86400000],
         );
-        // app.subnet_snapshots is the view of its typed tables (0086): one
+        // app.subnet_snapshots is the view of its typed tables (0087): one
         // registry day, its pool half carrying 1τ of emission in rao.
         await control.query(
           "INSERT INTO app.subnet_registry_days(netuid,day) VALUES($1,$2)",

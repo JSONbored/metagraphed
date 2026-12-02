@@ -18,7 +18,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_LOSSLESS_ROWS = 2_000_000;
 const VIEWS = new Set(["neurons", "neuron_daily", "account_position_daily"]);
-// The daily subnet snapshot is a view of these typed tables (migration 0086):
+// The daily subnet snapshot is a view of these typed tables (migration 0087):
 // they carry its revision triggers, by `day`.
 const SNAPSHOT_DAY_TABLES = [
   "app.subnet_registry_days",
@@ -135,11 +135,28 @@ async function boundedPage(
   return { rows, more };
 }
 
-/** Complete native table exports share the process pool and pinned JSON decoder. */
+/** A closed day the ledger can hold: an ISO date that names a real day. Any
+ * other string has no day row, so it reads as revision 0, as it always did. */
+function ledgerDay(day: string | undefined): string | null {
+  if (day === undefined || day < "0001-01-01") return null;
+  const at = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(at) && new Date(at).toISOString().startsWith(day)
+    ? day
+    : null;
+}
+
+/** Complete native table exports share the process pool and pinned JSON
+ * decoder. The revision ledger is ops.export_revisions and its closed days
+ * (migration 0086): `ledger` is that source, declared so startup verifies
+ * the login reads it, and read inside the export's own transaction so a
+ * revision and its rows come from one snapshot under the same locks. */
 export function createPgStateExport(
   source: Pick<NativeSource, "schema" | "relations" | "access" | "transaction">,
   decoder: Decoder,
-  options: { identity: string },
+  options: {
+    identity: string;
+    ledger: Pick<NativeSource, "schema" | "relations">;
+  },
 ): NativeStateExport {
   const dependencies = Object.keys(D1_EXPORT_TABLES).flatMap((table) =>
     VIEWS.has(table)
@@ -151,8 +168,10 @@ export function createPgStateExport(
   if (
     source.schema !== "app" ||
     source.access !== "read-write" ||
-    !["native_export_revisions", ...dependencies].every((name) =>
-      source.relations.includes(name),
+    !dependencies.every((name) => source.relations.includes(name)) ||
+    options.ledger?.schema !== "ops" ||
+    !["export_day_revisions", "export_revisions"].every((name) =>
+      options.ledger.relations.includes(name),
     ) ||
     !/^urn:metagraphed:export:[a-z0-9][a-z0-9._-]{0,127}$/.test(
       options.identity,
@@ -295,7 +314,7 @@ export function createPgStateExport(
             // A view's rows change through the tables it reads, so those are
             // what is locked and what must carry the revision triggers.
             // The daily subnet snapshot is a view of its typed tables
-            // (migration 0086), so it is typed whatever pg_class says; any
+            // (migration 0087), so it is typed whatever pg_class says; any
             // other name is typed once its own migration has made it a view.
             const typed =
               Object.hasOwn(TYPED_VIEW_TABLES, table) &&
@@ -322,9 +341,10 @@ export function createPgStateExport(
             }>(
               `
             SELECT root.revision::text,selected.revision::text AS day_revision
-            FROM app.native_export_revisions root LEFT JOIN app.native_export_revisions selected ON selected.family=$2
+            FROM ops.export_revisions root LEFT JOIN ops.export_day_revisions selected
+              ON selected.family=root.family AND selected.day=$2::date
             WHERE root.family=$1`,
-              [table, `${table}/${input.day ?? ""}`],
+              [table, ledgerDay(input.day)],
             );
             if (!revisionRow)
               throw new Error("Native export revision owner is missing");
@@ -342,6 +362,18 @@ export function createPgStateExport(
             )
               return fail(409, "export source changed");
 
+            // The ops ledger advances only through the app ledger's row
+            // trigger (0086) while the source tables' bump functions still
+            // write the app one; without it every revision here is frozen.
+            const forwarding = await scope.first<{ ready: boolean }>(
+              `
+            SELECT count(*)=1 AND bool_and(t.tgenabled IN ('O','A')) AS ready
+            FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+            WHERE t.tgrelid=to_regclass('app.native_export_revisions') AND t.tgname='native_export_revisions_forward'
+              AND p.pronamespace='ops'::regnamespace AND p.proname='native_export_revisions_forward' AND t.tgtype=29`,
+            );
+            if (!forwarding?.ready)
+              throw new Error("Native export ledger forwarding is unavailable");
             const triggers = await scope.query<{
               table: string;
               name: string;

@@ -105,3 +105,12 @@ runtime after the repair reintroduces its unbounded cleanup; reverse DDL during 
 true cached store can also expose old trigger work. Those are separately reviewed
 rollback transitions, not automatic recovery. Raw originals, publication receipts,
 retained blocks and permanent daily history are unchanged.
+
+## The native runtime
+
+The native runtime writes lane verdicts to `ops.lane_verdicts` (migration 0086), not
+`lane_health`, and prunes them in the hourly retention lane rather than on the
+write: at most 2,000 rows a run, never a lane's newest tick, at the window
+`ops.retention_windows` declares. The same lane prunes surface checks and burn
+history at their declared windows, and records each run's cutoff, count and outcome
+in `ops.retention_state`.

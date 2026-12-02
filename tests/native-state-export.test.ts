@@ -84,7 +84,7 @@ describe("native export selection and policy", () => {
       ...Object.keys(D1_EXPORT_TABLES).flatMap((name) =>
         ["neurons", "neuron_daily", "account_position_daily"].includes(name)
           ? [name + "_members", name + "_documents"]
-          : // The daily subnet snapshot's app half (migration 0086's view).
+          : // The daily subnet snapshot's app half (migration 0087's view).
             name === "subnet_snapshots"
             ? ["subnet_registry_days"]
             : [name],
@@ -101,6 +101,10 @@ describe("native export selection and policy", () => {
         throw new Error("fixture storage unavailable");
       },
     };
+    const ledger = {
+      schema: "ops",
+      relations: ["export_day_revisions", "export_revisions"],
+    };
     try {
       for (const changed of [
         { schema: "wrong" },
@@ -110,13 +114,27 @@ describe("native export selection and policy", () => {
         expect(() =>
           createPgStateExport({ ...source, ...changed }, decoder, {
             identity: "urn:metagraphed:export:test",
+            ledger,
+          }),
+        ).toThrow("ownership");
+      // The revision ledger is the ops source's, whole.
+      for (const changed of [
+        undefined,
+        { ...ledger, schema: "app" },
+        { ...ledger, relations: ["export_revisions"] },
+      ])
+        expect(() =>
+          createPgStateExport(source, decoder, {
+            identity: "urn:metagraphed:export:test",
+            ledger: changed as typeof ledger,
           }),
         ).toThrow("ownership");
       expect(() =>
-        createPgStateExport(source, decoder, { identity: "wrong" }),
+        createPgStateExport(source, decoder, { identity: "wrong", ledger }),
       ).toThrow("identity");
       const store = createPgStateExport(source, decoder, {
         identity: "urn:metagraphed:export:test",
+        ledger,
       });
       const base = {
         table: "account_balances",

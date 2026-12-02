@@ -1600,7 +1600,7 @@ describe("migration 0085: the rest of the daily snapshots, typed", () => {
   });
 });
 
-describe("migration 0086: app.subnet_snapshots, a view of its typed tables", () => {
+describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () => {
   const EXPORT_FAMILY = "subnet_snapshots";
   // Every legacy column, filled with values a rao holds exactly.
   const LEGACY = `
@@ -1660,7 +1660,7 @@ describe("migration 0086: app.subnet_snapshots, a view of its typed tables", () 
   test("answers every column, type and row the app table held", async () => {
     const fresh = await typed();
     const before = { columns: await columns(fresh), rows: await rows(fresh) };
-    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
     assert.equal(
       (
         await fresh.query<{ kind: string }>(
@@ -1692,7 +1692,7 @@ describe("migration 0086: app.subnet_snapshots, a view of its typed tables", () 
        WHERE netuid = 8;`,
     );
     const legacy = await rows(fresh);
-    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
     const view = await rows(fresh);
     // Subnet 7 and subnet 9 answer the table's newest reading.
     assert.deepEqual(
@@ -1710,7 +1710,7 @@ describe("migration 0086: app.subnet_snapshots, a view of its typed tables", () 
 
   test("moves the export's revision owner to the typed tables and republishes every closed day", async () => {
     const fresh = await typed();
-    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
     // The family moves on, and every closed day it publishes moves with it.
     assert.deepEqual(await revisions(fresh), {
       [EXPORT_FAMILY]: 6,
@@ -1756,7 +1756,7 @@ describe("migration 0086: app.subnet_snapshots, a view of its typed tables", () 
 
   test("the snapshot sync's typed write is what the view answers", async () => {
     const fresh = await typed();
-    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0087_subnet_snapshots_view.sql"));
     const { createPgObservations } = await import("../src/observations-pg.ts");
     const { upsertSubnetSnapshotsToNeon } =
       await import("../src/observations-neon.ts");

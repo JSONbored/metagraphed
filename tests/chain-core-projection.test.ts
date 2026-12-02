@@ -18,6 +18,10 @@ import {
   PROJECTION_LANES,
   runProjectionLane,
 } from "../src/projection-lanes.ts";
+import {
+  CHAIN_DEREGISTRATIONS_PROJECTION_KEY,
+  CHAIN_DEREGISTRATIONS_UID_PROJECTION_KEY,
+} from "../src/chain-deregistrations-artifact.ts";
 import { readArtifactObject } from "../src/projection-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -477,5 +481,94 @@ describe("chainCoreProjectionReader", () => {
       new RegExp(`x\\.block_number >= ${first + count}\\)`),
     );
     await db.close();
+  });
+});
+
+describe("chain-deregistrations over the chain core", () => {
+  const lane = PROJECTION_LANES.find(
+    (entry) => entry.name === "chain-deregistrations",
+  )!;
+  const registrations = [
+    {
+      netuid: 5,
+      uid: 216,
+      hotkey: "A",
+      block_number: 9_700_000,
+      event_index: 1,
+      observed_at: within(3),
+    },
+    {
+      netuid: 5,
+      uid: 216,
+      hotkey: "B",
+      block_number: 9_710_000,
+      event_index: 1,
+      observed_at: within(1),
+    },
+  ];
+
+  test("pulls only the windows the core holds whole, the widest of them once", async () => {
+    const { puts, bucket } = archive();
+    const { statements, binding } = core(coverageRows, () => registrations);
+    const env = await chainCoreProjectionEnv(
+      {
+        NATIVE_CHAIN_READ_STORE: binding,
+        METAGRAPH_ARCHIVE: bucket,
+      } as unknown as Env,
+      ["mainnet"],
+      NOW,
+    );
+    const result = await runProjectionLane(
+      env!,
+      lane,
+      { recordException: async () => true },
+      "mainnet",
+    );
+    assert.equal(result.ok, true);
+    // One pull, bounded by the 7-day window's first block: the 30-day window
+    // starts before the account index's floor, so it is neither read nor
+    // published.
+    assert.equal(statements.length, 1);
+    assert.match(statements[0]!, /NeuronRegistered/);
+    assert.match(statements[0]!, new RegExp(`>= ${within(7)}`));
+    const body = (key: string) =>
+      JSON.parse(puts.find((put) => put.key.endsWith(key))!.value) as {
+        lookback_days: number;
+        windows?: Record<string, { rows: { netuid: number }[] }>;
+      };
+    const rollup = body(CHAIN_DEREGISTRATIONS_PROJECTION_KEY);
+    assert.deepEqual(Object.keys(rollup.windows!), ["7d"]);
+    assert.equal(rollup.lookback_days, 7);
+    assert.deepEqual(
+      rollup.windows!["7d"]!.rows.map((row) => row.netuid),
+      [5],
+    );
+    assert.equal(
+      body(CHAIN_DEREGISTRATIONS_UID_PROJECTION_KEY).lookback_days,
+      7,
+    );
+  });
+
+  test("declines, reading nothing, while the core holds no whole window", async () => {
+    const { puts, bucket } = archive();
+    const young = coverageRows.map((row) => ({ ...row, floor_ms: within(2) }));
+    const { statements, binding } = core(young, () => registrations);
+    const env = await chainCoreProjectionEnv(
+      {
+        NATIVE_CHAIN_READ_STORE: binding,
+        METAGRAPH_ARCHIVE: bucket,
+      } as unknown as Env,
+      ["mainnet"],
+      NOW,
+    );
+    const result = await runProjectionLane(
+      env!,
+      lane,
+      { recordException: async () => true },
+      "mainnet",
+    );
+    assert.equal(result.reason, "compute_declined");
+    assert.equal(statements.length, 0);
+    assert.equal(puts.length, 0);
   });
 });
