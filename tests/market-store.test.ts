@@ -153,13 +153,25 @@ async function feed(block: number, price: string) {
   );
 }
 
+/** The app table migration 0080 copies its pool half from. */
+async function appSnapshots(target: PGlite) {
+  await target.exec("CREATE SCHEMA IF NOT EXISTS app");
+  const table = migration("0022_closed_day_revisions.sql").match(
+    /CREATE TABLE app\.subnet_snapshots \([\s\S]*?\n\);/,
+  );
+  assert.ok(table);
+  await target.exec(table[0]);
+}
+
 beforeEach(async () => {
   db = new PGlite();
+  await appSnapshots(db);
   for (const file of [
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0074_market.sql",
     "0078_market_economics.sql",
+    "0080_market_pool_days.sql",
   ])
     await db.exec(migration(file));
 });
@@ -1277,5 +1289,138 @@ describe("migration 0079: the TAO/USD index read from market.tao_usd", () => {
       .map((r) => r["QUERY PLAN"])
       .join("\n");
     assert.match(plan, /tao_usd_observed_ms/);
+  });
+});
+
+describe("migration 0080: the pool half of the daily snapshots", () => {
+  const DAY = Date.UTC(2026, 10, 30);
+  const sample = (netuid: number, moving: string, tao: string) => ({
+    netuid,
+    tao_in: tao,
+    alpha_in: "2",
+    alpha_out: "3",
+    price: "7631921",
+    moving_price: moving,
+    balancer_tao: "0",
+    balancer_alpha: "0",
+    fee_rate: 33,
+    alpha_issuance: "100",
+    alpha_burned: "10",
+    alpha_recycled: "1",
+    gamma_enabled: null,
+    gamma_price: null,
+    gamma_pending: null,
+    gamma_unconverted: null,
+    gamma_whitelisted: null,
+    ...ECONOMICS,
+  });
+
+  test("copies the app table's pool columns in atomic units, then a sample of the day replaces them", async () => {
+    const fresh = new PGlite();
+    await appSnapshots(fresh);
+    await fresh.exec(`
+      INSERT INTO app.subnet_snapshots (netuid, snapshot_date, captured_at, alpha_price_tao,
+        emission_share, tao_in_pool_tao, alpha_in_pool, subnet_volume_tao, excess_tao,
+        validator_count, pipeline_block) VALUES
+        (7, '2026-11-29', ${DAY - 3_600_000}, 0.025, 0.4, 1234.5, 2.000000001, 9.9e12, -1, 64, 900),
+        (8, '2026-11-29', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 64, NULL),
+        (9, 'not a day', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL);`);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+      "0078_market_economics.sql",
+      "0080_market_pool_days.sql",
+    ])
+      await fresh.exec(migration(file));
+    const copied = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT netuid, day::text AS day, block_number, sampled, alpha_price, emission_share, " +
+          "tao_in::text, alpha_in::text, volume::text, excess_tao FROM market.pool_days",
+      )
+    ).rows;
+    // Only subnet 7 carried a pool value; a volume past i64 rao and a
+    // negative excess are no atomic value.
+    assert.deepEqual(copied, [
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        block_number: 900,
+        sampled: false,
+        alpha_price: 0.025,
+        emission_share: 0.4,
+        tao_in: "1234500000000",
+        alpha_in: "2000000001",
+        volume: null,
+        excess_tao: null,
+      },
+    ]);
+    const store = createPgMarketStore(source(fresh, "market"));
+    await store.writePoolSamples(800, DAY - 1_800_000, [
+      sample(7, "0.5", "100"),
+      sample(0, "1.5", "300"),
+    ]);
+    const rows = async () =>
+      (
+        await fresh.query<Record<string, unknown>>(
+          "SELECT netuid, day::text AS day, block_number, sampled, alpha_price, " +
+            "emission_share, tao_in::text FROM market.pool_days ORDER BY netuid, day",
+        )
+      ).rows;
+    // An older block than the copied row's pinned read still replaces it.
+    assert.deepEqual(await rows(), [
+      {
+        netuid: 0,
+        day: "2026-11-29",
+        block_number: 800,
+        sampled: true,
+        alpha_price: 1.5,
+        emission_share: 0.75,
+        tao_in: "300",
+      },
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        block_number: 800,
+        sampled: true,
+        alpha_price: 0.5,
+        emission_share: 0.25,
+        tao_in: "100",
+      },
+    ]);
+    // An older sampled block of the same day leaves the newer; a newer one
+    // replaces it; the next day is its own row.
+    await store.writePoolSamples(700, DAY - 3_000_000, [sample(7, "9", "1")]);
+    await store.writePoolSamples(810, DAY - 60_000, [sample(7, "2", "200")]);
+    await store.writePoolSamples(820, DAY + 60_000, [sample(7, "3", "300")]);
+    assert.deepEqual(await rows(), [
+      {
+        netuid: 0,
+        day: "2026-11-29",
+        block_number: 800,
+        sampled: true,
+        alpha_price: 1.5,
+        emission_share: 0.75,
+        tao_in: "300",
+      },
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        block_number: 810,
+        sampled: true,
+        alpha_price: 2,
+        emission_share: 1,
+        tao_in: "200",
+      },
+      {
+        netuid: 7,
+        day: "2026-11-30",
+        block_number: 820,
+        sampled: true,
+        alpha_price: 3,
+        emission_share: 1,
+        tao_in: "300",
+      },
+    ]);
   });
 });
