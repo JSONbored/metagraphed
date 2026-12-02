@@ -1546,7 +1546,7 @@ jobs:
       # excluding lazily-loaded route chunks (dynamic import()), which the
       # browser never fetches on first paint. Source of truth is TanStack
       # Start's per-route preload manifest
-      # (dist/server/_tanstack-start-manifest_v-*.mjs): each route's
+      # (dist/native/server/_tanstack-start-manifest_v-*.mjs): each route's
       # `preloads` is its static module graph, so the cold first-load set is
       # __root__ (the entry) ∪ the "/" route's preloads. Raised deliberately
       # here (metagraphed#7760/#7759, 300 -> 320) for PostHog's client-side
@@ -1586,11 +1586,9 @@ jobs:
       # tracked separately (#8267); this bump deliberately does not close
       # that out either.
       #
-      # dist/, not Nitro's library-default .output/ -- this project's
-      # vite.config.ts (@lovable.dev/vite-tanstack-config) is customized to
-      # output there instead (confirmed against a real local + CI build; the
-      # standalone repo's own now-removed ci.yml had this as `.output/...`,
-      # which never actually matched this project's real build output).
+      # dist/native/, the node-server build's output (vite.config.ts sets it
+      # for METAGRAPHED_UI_BUILD_TARGET=node), not Nitro's library-default
+      # .output/. Both gates below measure the build the e2e job served.
       - name: SSR content isolation
         run: npm run check:ssr-content-isolation --workspace=apps/ui
 
@@ -1613,8 +1611,8 @@ jobs:
           import { gzipSync } from "node:zlib";
           import path from "node:path";
 
-          const PUBLIC_DIR = "dist/client";
-          const SERVER_DIR = "dist/server";
+          const PUBLIC_DIR = "dist/native/public";
+          const SERVER_DIR = "dist/native/server";
 
           const manifestFile = readdirSync(SERVER_DIR).find((f) =>
             /^_tanstack-start-manifest_v-.*\.mjs$/.test(f),
