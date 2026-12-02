@@ -252,3 +252,36 @@ describe("market sync", () => {
     );
   });
 });
+
+describe("the api's market-sync proxy", () => {
+  test("GET and POST reach the data tier; an unbound tier is a 503", async () => {
+    const { handleRequest } = await import("../workers/api.ts");
+    const seen: string[] = [];
+    const env = {
+      DATA_API: {
+        async fetch(request: Request) {
+          seen.push(`${request.method} ${new URL(request.url).pathname}`);
+          return Response.json({ ok: true }, { status: 200 });
+        },
+      },
+      INTERNAL_SYNC_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    } as unknown as Env;
+    const route = "https://api.metagraph.sh/api/v1/internal/market-sync/";
+    const get = new Request(`${route}pool-samples`, {
+      headers: { "x-state-snapshot-sync-token": TOKEN },
+    });
+    const post = () =>
+      new Request(`${route}chain-samples`, {
+        method: "POST",
+        body: "{}",
+        headers: { "x-state-snapshot-sync-token": TOKEN },
+      });
+    assert.equal((await handleRequest(get, env, {})).status, 200);
+    assert.equal((await handleRequest(post(), env, {})).status, 200);
+    assert.deepEqual(seen, [
+      "GET /api/v1/internal/market-sync/pool-samples",
+      "POST /api/v1/internal/market-sync/chain-samples",
+    ]);
+    assert.equal((await handleRequest(post(), {} as Env, {})).status, 503);
+  });
+});
