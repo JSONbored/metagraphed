@@ -27028,10 +27028,7 @@ describe("graphql — account_relations / admin_actions (ADR 0029 phase 5)", () 
       family: null,
       event_count: 1,
     });
-    const actions = await gql(
-      "{ admin_actions { netuid action_count } }",
-      env,
-    );
+    const actions = await gql("{ admin_actions { netuid action_count } }", env);
     assert.equal(actions.body.errors, undefined);
     assert.deepEqual((actions.body.data as Row).admin_actions as Row, {
       netuid: null,
