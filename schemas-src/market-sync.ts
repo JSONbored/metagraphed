@@ -5,6 +5,14 @@
 // the head; a re-sent block changes nothing.
 import { z } from "zod";
 
+/** BasketTradePriceReferenceMode's variants, in declaration order. Held here,
+ * not with the route, so the sync schema's readers do not import the route's
+ * schemas. */
+export const PRICE_REFERENCE_MODES = [
+  "SpotOnly",
+  "StrictestEmaAndSpot",
+] as const;
+
 export const MARKET_SYNC_FAMILIES = ["pool-samples", "chain-samples"] as const;
 export type MarketSyncFamily = (typeof MARKET_SYNC_FAMILIES)[number];
 
@@ -117,6 +125,20 @@ const ChainSampleSyncSchema = z.strictObject({
     network_min_lock_cost: rao,
     network_last_lock_cost: rao,
     network_lock_reduction_interval: rao,
+    // Migration 0088; a producer that does not read them sends none.
+    tao_flow_cutoff: decimal,
+    flow_norm_exponent: decimal,
+    flow_ema_smoothing_factor: unsigned(U64),
+    emission_bar_rank: unsigned(65_535n),
+    subnet_emission_weights_rate_limit: rao,
+    tao_in_refund_deployment_block: rao,
+    basket_trade_max_slippage_bps: unsigned(65_535n),
+    basket_trade_refill_blocks: rao,
+    basket_trade_price_reference_mode: z
+      .enum(PRICE_REFERENCE_MODES)
+      .nullable()
+      .default(null),
+    next_subnet_lease_id: unsigned(4_294_967_295n),
   }),
 });
 
