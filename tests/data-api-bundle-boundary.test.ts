@@ -140,7 +140,6 @@ describe("data-api's bundle boundary", () => {
     "src/native-chain-websocket.ts",
     "src/pg-chain-firehose-store.ts",
     "src/native-store-export.ts",
-    "src/raw-capture-d1.ts",
     "src/raw-capture-sync.ts",
     "src/account-balance.ts",
     "src/chain-burn.ts",

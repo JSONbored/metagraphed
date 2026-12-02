@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { before, after, beforeEach, afterEach, describe, it } from "node:test";
+import { before, after, beforeEach, describe, it } from "node:test";
 import { Client, Pool } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgRawCapture } from "../src/pg-raw-capture.ts";
-import { rawCaptureD1 } from "../src/raw-capture-d1.ts";
-import { prepareRawCapture } from "../src/raw-capture-object.ts";
+import {
+  prepareRawCapture,
+  RAW_CAPTURE_CHUNK_BYTES,
+} from "../src/raw-capture-object.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const schema = "raw_capture_runtime_fixture";
@@ -45,8 +46,6 @@ const source = {
   transaction: runtime.transaction,
 };
 const native = createPgRawCapture(source, () => 1000);
-let d1: D1Database;
-let worker: Miniflare;
 let ownsSchema = false;
 const key = (network = "mainnet") =>
   `chain/raw/${network === "testnet" ? "testnet/" : ""}blocks/000000000010-000000000010.ndjson`;
@@ -57,12 +56,11 @@ const body = (captured = 100, data = "0x12") =>
     extrinsics: [data],
   }) + "\n";
 
-async function selected() {
-  const expected = await d1
-    .prepare(
-      "SELECT key,sha256,captured_at FROM raw_capture_selected ORDER BY key",
-    )
-    .all();
+/** The selection the retired D1 writer kept for the same puts (MET-7472):
+ * each key's newest capture, by its body's digest. */
+async function selected(
+  ...expected: { key: string; raw: string; captured_at: number }[]
+) {
   const actual = await control.query(
     `SELECT key,sha256,captured_at FROM ${schema}.raw_capture_selected ORDER BY key`,
   );
@@ -71,12 +69,16 @@ async function selected() {
       ...row,
       captured_at: Number(row.captured_at),
     })),
-    expected.results,
+    expected.map(({ key, raw, captured_at }) => ({
+      key,
+      sha256: prepareRawCapture(key, raw).digest,
+      captured_at,
+    })),
   );
 }
 
 describe(
-  "native raw capture actual PostgreSQL/D1 parity",
+  "native raw capture bytes, selection and watermarks on PostgreSQL",
   { concurrency: false },
   () => {
     before(async () => {
@@ -127,32 +129,7 @@ describe(
       await control.query(
         `INSERT INTO ${schema}.raw_capture_budget(id) VALUES(1)`,
       );
-      worker = new Miniflare({
-        modules: true,
-        script: "export default {fetch(){return new Response('fixture')}}",
-        compatibilityDate: "2026-06-06",
-        d1Databases: ["DB"],
-      });
-      d1 = await worker.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as {
-        type: string;
-        name: string;
-        tbl_name: string;
-        sql: string;
-      }[];
-      for (const type of ["table", "index", "trigger"])
-        for (const object of objects.filter(
-          (entry) => entry.type === type && tables.includes(entry.tbl_name),
-        ))
-          await d1.prepare(object.sql).run();
-      await d1.prepare("INSERT INTO raw_capture_budget(id) VALUES(1)").run();
     });
-    afterEach(async () => worker?.dispose());
     after(async () => {
       await runtime.close();
       if (ownsSchema) await control.query(`DROP SCHEMA ${schema} CASCADE`);
@@ -161,23 +138,34 @@ describe(
 
     it("stores identical compressed bytes for both networks and replays without budget growth", async () => {
       const raw = body(100, "0x" + randomBytes(100000).toString("hex"));
+      let compressedBytes = 0;
       for (const network of ["mainnet", "testnet"]) {
-        await rawCaptureD1(d1).put(key(network), raw);
         await native.store.put(key(network), raw);
         await native.store.put(key(network), raw);
-        const expected = await d1
-          .prepare(
-            "SELECT part,hex(data) AS data FROM raw_capture_chunks WHERE key=? ORDER BY part",
-          )
-          .bind(key(network))
-          .all();
+        // The retired D1 writer kept the same gzip bytes in the same bounded
+        // chunks (MET-7472).
+        const { compressed } = prepareRawCapture(key(network), raw);
+        compressedBytes += compressed.length;
+        const expected = Array.from(
+          { length: Math.ceil(compressed.length / RAW_CAPTURE_CHUNK_BYTES) },
+          (_, part) => ({
+            part,
+            data: compressed
+              .subarray(
+                part * RAW_CAPTURE_CHUNK_BYTES,
+                (part + 1) * RAW_CAPTURE_CHUNK_BYTES,
+              )
+              .toString("hex")
+              .toUpperCase(),
+          }),
+        );
         const actual = await control.query(
           `SELECT part,upper(encode(data,'hex')) AS data FROM ${schema}.raw_capture_chunks WHERE key=$1 ORDER BY part`,
           [key(network)],
         );
         assert.deepEqual(
           actual.rows.map((row) => ({ ...row, part: Number(row.part) })),
-          expected.results,
+          expected,
         );
         assert.equal(
           gunzipSync(
@@ -188,27 +176,26 @@ describe(
           raw,
         );
       }
-      await selected();
+      await selected(
+        { key: key("mainnet"), raw, captured_at: 100 },
+        { key: key("testnet"), raw, captured_at: 100 },
+      );
       const actual = (
         await control.query(
           `SELECT bytes,objects FROM ${schema}.raw_capture_budget`,
         )
       ).rows[0];
-      const expected = await d1
-        .prepare("SELECT bytes,objects FROM raw_capture_budget")
-        .first();
       assert.deepEqual(
         { bytes: Number(actual.bytes), objects: Number(actual.objects) },
-        expected,
+        { bytes: compressedBytes, objects: 2 },
       );
     });
 
     it("cannot select an older invocation or corrupted previously staged bytes", async () => {
-      await rawCaptureD1(d1).put(key(), body(200));
       await native.store.put(key(), body(200));
-      await assert.rejects(rawCaptureD1(d1).put(key(), body(100)), /selection/);
       await assert.rejects(native.store.put(key(), body(100)), /selection/);
-      await selected();
+      const newest = { key: key(), raw: body(200), captured_at: 200 };
+      await selected(newest);
       const raw = body(300),
         prepared = prepareRawCapture(key(), raw);
       const columns = Object.keys(prepared.descriptor).join(",");
@@ -222,7 +209,7 @@ describe(
         [key(), prepared.digest, Buffer.from("corrupt")],
       );
       await assert.rejects(native.store.put(key(), raw), /chunk readback/);
-      await selected();
+      await selected(newest);
     });
 
     it("keeps committed bytes after an unknown reply and confirms an idempotent replay", async () => {
@@ -240,8 +227,7 @@ describe(
       });
       await assert.rejects(uncertain.store.put(key(), body()), /reply lost/);
       await uncertain.store.put(key(), body());
-      await rawCaptureD1(d1).put(key(), body());
-      await selected();
+      await selected({ key: key(), raw: body(), captured_at: 100 });
       assert.equal(
         Number(
           (
@@ -267,22 +253,14 @@ describe(
     it("replays an archived identity without recreating staging and rejects changed archive metadata", async () => {
       const raw = body(),
         prepared = prepareRawCapture(key(), raw);
-      await rawCaptureD1(d1).put(key(), raw);
       await native.store.put(key(), raw);
       const pointer = `chain/raw/native/v1/mainnet/${prepared.digest}/${prepared.compressedDigest}.gz`;
       const etag = createHash("md5").update(prepared.compressed).digest("hex");
       const values = [pointer, etag, prepared.compressedDigest, key()];
-      await d1
-        .prepare(
-          "INSERT INTO raw_capture_archives SELECT b.*,1,?,?,? FROM raw_capture_batches b WHERE key=?",
-        )
-        .bind(...values)
-        .run();
       await control.query(
         `INSERT INTO ${schema}.raw_capture_archives SELECT b.*,true,$1,$2,$3 FROM ${schema}.raw_capture_batches b WHERE key=$4`,
         values,
       );
-      await rawCaptureD1(d1).put(key(), raw);
       await native.store.put(key(), raw);
       assert.equal(
         Number(
@@ -294,23 +272,8 @@ describe(
         ),
         0,
       );
-      assert.equal(
-        (
-          await d1
-            .prepare("SELECT count(*) AS n FROM raw_capture_batches")
-            .first<{ n: number }>()
-        )?.n,
-        0,
-      );
-      await d1
-        .prepare("UPDATE raw_capture_archives SET native_key='changed'")
-        .run();
       await control.query(
         `UPDATE ${schema}.raw_capture_archives SET native_key='changed'`,
-      );
-      await assert.rejects(
-        rawCaptureD1(d1).put(key(), raw),
-        /archive identity/,
       );
       await assert.rejects(native.store.put(key(), raw), /archive identity/);
     });

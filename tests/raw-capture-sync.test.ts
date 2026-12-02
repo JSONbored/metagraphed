@@ -10,16 +10,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
-import { mirrorRawCaptureStateToNeon } from "../src/capture-state-neon-write.ts";
-import type { RawCaptureStore } from "../src/raw-chain-capture.ts";
+import type { WatermarkStore } from "../src/raw-chain-capture.ts";
+import type { ChainNetworkId } from "../src/chain-network.ts";
 
-// The watermark's store is Postgres now (#10179): both halves of it --
-// neonWatermark's read and mirrorRawCaptureStateToNeon's write -- build their
-// own `new Client(...)`, so there is no handle a caller can inject. Mocking the
-// module is the seam, and the real SQLite fixture below is attached to the
-// controller so the watermark SQL is EXECUTED rather than merely recorded --
-// which is the whole point of this file's fixture: the one thing that can break
-// here is a column name, and a fake that records SQL never parses it.
+// The lane's verdicts reach lane_health through their own `new Client(...)`,
+// so there is no handle a caller can inject. Mocking the module is the seam,
+// and the real SQLite fixture below is attached to the controller so the SQL
+// is EXECUTED rather than merely recorded: the one thing that can break here
+// is a column name, and a fake that records SQL never parses it. The capture
+// bytes and the watermark go to the native owner the env binds.
 //
 // See tests/helpers/pg-mock.ts for why the controller has to be built inside
 // vi.hoisted: vi.mock is hoisted above every import, so a plain `const` is read
@@ -183,60 +182,56 @@ function rpcFetch(
   });
 }
 
-const captureStores = new WeakMap<object, RawCaptureStore>();
-const captureDependencies = (env: object) => ({
-  d1CaptureStore: captureStores.get(env),
-});
+/** The native owner's watermark over this file's SQLite fixture: the native
+ * writer's monotonic upsert and committed readback (src/pg-raw-capture.ts), so
+ * a test reads back exactly what the lane committed. */
+function fixtureWatermark(network: string): WatermarkStore {
+  const read = watermarkRead(runner(), network as ChainNetworkId);
+  return {
+    read,
+    async write(value: number) {
+      db.prepare(
+        "INSERT INTO raw_capture_state(network,last_contiguous_block,updated_at) VALUES(?,?,0) ON CONFLICT(network) DO UPDATE SET last_contiguous_block=MAX(raw_capture_state.last_contiguous_block,excluded.last_contiguous_block)",
+      ).run(network, value);
+      if (((await read()) ?? -1) < value)
+        throw new Error("Raw capture watermark was not committed");
+    },
+  };
+}
 
 function envWith(over: Record<string, unknown> = {}) {
   const puts = new Map<string, string>();
   const env = {
     RAW_CAPTURE_ENABLED: "true",
-    RAW_CAPTURE_STORAGE: "d1",
-    D1_STATE: {
-      prepare: () => {
-        throw new Error("the injected capture writer owns this database");
+    RAW_CAPTURE_STORAGE: "postgresql",
+    NATIVE_RAW_CAPTURE: {
+      store: {
+        put: async (key: string, value: string) => void puts.set(key, value),
       },
+      watermark: fixtureWatermark,
     },
     METAGRAPH_ARCHIVE: {
       put: async () => {
         throw new Error("retired R2 capture writer must never run");
       },
     },
+    // The lane's verdicts land in this file's lane_health table through the
+    // mocked Postgres client.
     ...pgMockEnv(),
-    // Narrowed to this lane, and stated here rather than left to the helper,
-    // because the two flags are NOT interchangeable and this lane is where
-    // that bites: the refusal gate reads NEON_SOLE_STORE_TABLES ("is there a
-    // durable watermark at all") while the write inside
-    // mirrorRawCaptureStateToNeon ran gated on the dual-write flag ("may this
-    // lane write"). Declare only the first and the lane runs, reports ok, and
-    // silently never persists a watermark -- so every tick re-captures from
-    // the genesis floor. Verified: dropping this line alone turns the
-    // resume-from-the-watermark test below into a 5-block re-capture.
     ...over,
   };
-  captureStores.set(env, {
-    put: async (key, value) => void puts.set(key, value),
-  });
   return { env, puts };
 }
 
 /** Pacing has its own tests; every other test skips the wait. */
 const noSleep = async () => {};
 
-/** The Worker's ExecutionContext, as this lane uses it: createPgSql hands the
- * pooled connection back through waitUntil, so the watermark's read and write
- * are both unreachable without one. workers/api.ts passes the real ctx. */
-const CTX = { waitUntil: () => {} };
-
 describe("runRawCaptureSync — refusal paths", () => {
   test("disabled is a quiet no-op, not an error", async () => {
     const captures: unknown[] = [];
     const { env } = envWith({ RAW_CAPTURE_ENABLED: undefined });
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       recordException: (async (...a: unknown[]) => {
         captures.push(a);
         return true;
@@ -246,13 +241,16 @@ describe("runRawCaptureSync — refusal paths", () => {
     assert.equal(captures.length, 0, "a deliberate off-state is not a fault");
   });
 
-  test("an unbound D1 store refuses LOUDLY rather than dropping bytes", async () => {
+  test("an unbound native owner refuses LOUDLY rather than dropping bytes", async () => {
+    // The owner holds the bytes and the watermark together; without it the
+    // next tick could not know where to resume, which is how a gap forms.
     const captures: { route?: string }[] = [];
-    const { env } = envWith({ D1_STATE: undefined });
+    const { env, puts } = envWith({
+      RAW_CAPTURE_STORAGE: undefined,
+      NATIVE_RAW_CAPTURE: undefined,
+    });
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       recordException: (async (_e: unknown, ev: { route?: string }) => {
         captures.push(ev);
         return true;
@@ -261,46 +259,14 @@ describe("runRawCaptureSync — refusal paths", () => {
     assert.equal(result.reason, "store_unavailable");
     assert.equal(captures.length, 1);
     assert.equal(captures[0]?.route, "raw-capture-sync");
+    assert.equal(puts.size, 0);
   });
-
-  // TWO ways to have no watermark, and the lane has to refuse on both. The
-  // refusal is load-bearing rather than defensive: the capture resumes FROM
-  // the stored value, so a tick that runs without one starts at the genesis
-  // floor and re-captures the same blocks every five minutes, forever, while
-  // every other signal says the lane is healthy.
-  // The "not declared Neon's" arm retired with NEON_SOLE_STORE_TABLES
-  // (#10051); the binding is the one way left to have no watermark store.
-  for (const [what, over] of [
-    ["Hyperdrive is unbound", { HYPERDRIVE: undefined }],
-  ] as [string, Record<string, unknown>][]) {
-    test(`an unbound watermark refuses LOUDLY when ${what}`, async () => {
-      const captures: unknown[] = [];
-      const { env, puts } = envWith(over);
-      const result = await runRawCaptureSync(env as never, {
-        ...captureDependencies(env),
-        sleepFn: noSleep,
-        ctx: CTX,
-        fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 2),
-        recordException: (async () => {
-          captures.push(1);
-          return true;
-        }) as never,
-      });
-      assert.equal(result.reason, "watermark_unavailable");
-      assert.equal(captures.length, 1);
-      // Refused BEFORE capturing, not after: bytes written under a watermark
-      // that cannot advance are bytes the next tick writes again.
-      assert.equal(puts.size, 0);
-    });
-  }
 
   test("an RPC failure is contained and captured, never thrown at the scheduler", async () => {
     const captures: { route?: string }[] = [];
     const { env } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: (async () => {
         throw new Error("rpc down");
       }) as unknown as typeof fetch,
@@ -328,9 +294,7 @@ describe("runRawCaptureSync — capture", () => {
     let fail = false;
     const nativeEnv = {
       ...env,
-      D1_STATE: undefined,
       HYPERDRIVE: undefined,
-      RAW_CAPTURE_STORAGE: "postgresql",
       NATIVE_RAW_CAPTURE: {
         store: {
           async put(key: string, value: string) {
@@ -350,7 +314,6 @@ describe("runRawCaptureSync — capture", () => {
     };
     const result = await runRawCaptureSync(nativeEnv, {
       sleepFn: noSleep,
-      ctx: CTX,
       now: () => 5000,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 2),
       recordException: async () => false,
@@ -361,7 +324,6 @@ describe("runRawCaptureSync — capture", () => {
     fail = true;
     await runRawCaptureSync(nativeEnv, {
       sleepFn: noSleep,
-      ctx: CTX,
       now: () => 6000,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 5),
       recordException: async () => false,
@@ -370,64 +332,10 @@ describe("runRawCaptureSync — capture", () => {
     assert.equal(puts.size, 1);
   });
 
-  test("explicit D1 selection captures without an R2 binding and advances only its committed watermark", async () => {
-    const { env } = envWith({
-      RAW_CAPTURE_STORAGE: "d1",
-      METAGRAPH_ARCHIVE: undefined,
-      D1_STATE: {
-        prepare: () => {
-          throw new Error("injected writer owns its database");
-        },
-      },
-    });
-    const stored = new Map<string, string>();
-    const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
-      sleepFn: noSleep,
-      ctx: CTX,
-      now: () => 5000,
-      fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 2),
-      d1CaptureStore: {
-        put: async (key, value) => {
-          stored.set(key, value as string);
-        },
-      },
-    });
-    assert.equal(result.ok, true);
-    assert.equal(result.captured, 3);
-    assert.equal(result.watermark, RAW_CAPTURE_GENESIS_FLOOR + 2);
-    assert.equal(stored.size, 1);
-    assert.equal([...stored.values()][0]!.trim().split("\n").length, 3);
-    assert.equal(
-      db
-        .prepare(
-          "SELECT last_contiguous_block FROM raw_capture_state WHERE network='mainnet'",
-        )
-        .get()?.last_contiguous_block,
-      result.watermark,
-    );
-  });
-
-  test("a selected D1 binding without its writer cannot silently use the R2 binding", async () => {
-    const { env, puts } = envWith({
-      RAW_CAPTURE_STORAGE: "d1",
-      D1_STATE: { prepare: () => {} },
-    });
-    const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
-      d1CaptureStore: undefined,
-      recordException: async () => false,
-    });
-    assert.equal(result.reason, "store_unavailable");
-    assert.equal(puts.size, 0);
-  });
-
   test("first tick starts at the genesis floor and persists the watermark", async () => {
     const { env, puts } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 2),
       now: () => 5000,
     });
@@ -435,28 +343,23 @@ describe("runRawCaptureSync — capture", () => {
     assert.equal(result.captured, 3);
     assert.equal(result.watermark, RAW_CAPTURE_GENESIS_FLOOR + 2);
     assert.equal(puts.size, 1);
-    const row = db
-      .prepare(
-        `SELECT last_contiguous_block, updated_at FROM raw_capture_state`,
-      )
-      .get() as Record<string, number>;
-    assert.equal(row.last_contiguous_block, RAW_CAPTURE_GENESIS_FLOOR + 2);
-    assert.equal(row.updated_at, 5000);
+    // The native owner stamps the row with its own clock
+    // (src/pg-raw-capture.ts); the height is the lane's.
+    assert.equal(
+      await watermarkRead(runner() as never, "mainnet")(),
+      RAW_CAPTURE_GENESIS_FLOOR + 2,
+    );
   });
 
   test("a second tick resumes from the persisted watermark, not the floor", async () => {
     const { env, puts } = envWith();
     await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 1),
       now: () => 1,
     });
     const second = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 4),
       now: () => 2,
     });
@@ -468,16 +371,12 @@ describe("runRawCaptureSync — capture", () => {
   test("caught up: no work and no write", async () => {
     const { env, puts } = envWith();
     await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR),
       now: () => 1,
     });
     const again = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR),
       now: () => 2,
     });
@@ -496,9 +395,7 @@ describe("runRawCaptureSync — capture", () => {
   test("reports lag so a backlog is observable rather than inferred", async () => {
     const { env } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(RAW_CAPTURE_GENESIS_FLOOR + 10_000),
       now: () => 1,
     });
@@ -558,9 +455,7 @@ describe("runRawCaptureSync — capture", () => {
       });
       try {
         const result = await runRawCaptureSync(env as never, {
-          ...captureDependencies(env),
           sleepFn: noSleep,
-          ctx: CTX,
           fetchImpl: flaky,
           now: () => 9,
         });
@@ -593,9 +488,7 @@ describe("runRawCaptureSync — capture", () => {
   test("a thrown non-Error still yields a reason instead of 'undefined'", async () => {
     const { env } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: (async () => {
         throw "string failure";
       }) as unknown as typeof fetch,
@@ -611,9 +504,7 @@ describe("runRawCaptureSync — capture", () => {
     const exceptions: string[] = [];
     const run = (at: number, fetchImpl: typeof fetch) =>
       runRawCaptureSync(env as never, {
-        ...captureDependencies(env),
         sleepFn: noSleep,
-        ctx: CTX,
         fetchImpl,
         now: () => at,
         recordException: (async (_env: unknown, event: { route: string }) => {
@@ -648,8 +539,10 @@ describe("runRawCaptureSync — capture", () => {
 });
 
 // The read half of the watermark, which is all that survives as a standalone
-// helper: the WRITE goes through neonWatermark, and the lakehouse-seam watchdog
-// is the only caller that needs to read the row without writing it.
+// helper: the WRITE is the native owner's (src/pg-raw-capture.ts, whose
+// monotonic upsert tests/native-raw-capture.pg18.ts runs on PostgreSQL), and
+// the lakehouse-seam watchdog is the only caller that needs to read the row
+// without writing it.
 //
 // Executed against a real engine rather than a recording fake, because the one
 // thing that can break here is the column names being wrong -- and a fake that
@@ -670,46 +563,6 @@ describe("watermarkRead", () => {
     ).run("testnet", 99, 7);
     assert.equal(await watermarkRead(runner() as never, "mainnet")(), 42);
     assert.equal(await watermarkRead(runner() as never, "testnet")(), 99);
-  });
-
-  // THE MONOTONIC GUARANTEE, executed rather than pattern-matched.
-  //
-  // Run against the real engine on purpose: the guard is a CASE inside the
-  // upsert, and a test that greps the statement text proves the string exists,
-  // not that the database honours it. Formatting alone would satisfy a regex.
-  test("a late, LOWER write cannot rewind the watermark", async () => {
-    // Measured in production 2026-08-16, minutes after #11406 removed the
-    // buffer that had been serialising these writes: the lane drained a steady
-    // 395 blocks/min for eight ticks, then jumped BACKWARDS ~2,795 blocks in
-    // one tick (5,683 behind -> 8,478 behind). A tick reads the watermark once
-    // at its start and writes once per chunk, so a tick that overruns the
-    // one-minute cron overlaps the next one and its late, lower writes clobber
-    // the newer tick's progress. Idempotent R2 keys meant no corruption -- just
-    // the lane spending its whole budget re-reading what it already had.
-    // Driven through the PRODUCTION writer, not a copy of its SQL: a test that
-    // re-types the statement proves SQLite honours the statement in the test,
-    // which is true no matter what mirrorRawCaptureStateToNeon actually sends.
-    const { env } = envWith();
-    const write = (block: number, at: number) =>
-      mirrorRawCaptureStateToNeon(env as never, CTX, "mainnet", block, at, {
-        laneHealthDb: null,
-      });
-    await write(8_850_529, 100);
-    // The overlapping tick, finishing late with the height it started from.
-    await write(8_847_734, 200);
-    assert.equal(
-      await watermarkRead(runner() as never, "mainnet")(),
-      8_850_529,
-      "the higher, already-durable height must survive the stale writer",
-    );
-    // ...and a genuinely NEW height still advances it, or the guard would have
-    // frozen the lane instead of protecting it.
-    await write(8_851_000, 300);
-    assert.equal(
-      await watermarkRead(runner() as never, "mainnet")(),
-      8_851_000,
-      "forward progress is unaffected",
-    );
   });
 
   // A value that is not a number is not a watermark of zero: the capture
@@ -749,9 +602,7 @@ describe("the testnet capture lane", () => {
   test("mainnet's R2 prefix and watermark row are untouched by testnet's", async () => {
     const { env, puts } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(
         RAW_CAPTURE_GENESIS_FLOOR + 1,
         TESTNET_RAW_CAPTURE_GENESIS_FLOOR + 1,
@@ -804,9 +655,7 @@ describe("the testnet capture lane", () => {
     // well-formed blocks — so the only proof is provenance in the payload.
     const { env, puts } = envWith();
     await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: rpcFetch(
         RAW_CAPTURE_GENESIS_FLOOR,
         TESTNET_RAW_CAPTURE_GENESIS_FLOOR,
@@ -831,9 +680,7 @@ describe("the testnet capture lane", () => {
     // The reason the lanes run in sequence with independent error handling.
     const { env, puts } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: (async (url: unknown, init?: { body?: string }) => {
         if (String(url).includes("test.finney"))
           throw new Error("testnet down");
@@ -992,9 +839,7 @@ describe("the lanes run concurrently, and stay isolated", () => {
     const { env } = envWith();
     // Only the testnet endpoint fails.
     const result = (await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       now: () => 1,
       fetchImpl: (async (url: string, init: RequestInit) => {
         if (String(url).includes("test.finney")) {
@@ -1026,9 +871,7 @@ describe("the lanes run concurrently, and stay isolated", () => {
     const { env } = envWith();
     const seen = new Set<string>();
     const result = (await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       now: () => 1,
       fetchImpl: (async (url: string, init: RequestInit) => {
         seen.add(String(url).includes("test.finney") ? "testnet" : "mainnet");
@@ -1083,8 +926,6 @@ describe("the archive endpoints a lane reads from", () => {
       const { env, puts } = envWith();
       const asked: string[] = [];
       const result = await runRawCaptureSync(env as never, {
-        ...captureDependencies(env),
-        ctx: CTX,
         sleepFn: noSleep,
         endpointDeps: staticTestnetPool,
         now: () => 1_000,
@@ -1178,8 +1019,6 @@ describe("the archive endpoints a lane reads from", () => {
       };
     });
     const options = {
-      ...captureDependencies(env),
-      ctx: CTX,
       sleepFn: noSleep,
       endpointDeps: staticTestnetPool,
       fetchImpl,
@@ -1220,8 +1059,6 @@ describe("the archive endpoints a lane reads from", () => {
     const { env, puts } = envWith();
     const hosts = new Set<string>();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
-      ctx: CTX,
       sleepFn: noSleep,
       endpointDeps: staticTestnetPool,
       fetchImpl: jsonRpcNode((method, params, url) => {
@@ -1284,9 +1121,7 @@ describe("the archive endpoints a lane reads from", () => {
     const hosts = new Set<string>();
     const { env } = envWith();
     await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: hostTrackingFetch(hosts),
       endpointDeps: {
         readArtifact: async () => ({
@@ -1325,9 +1160,7 @@ describe("the archive endpoints a lane reads from", () => {
     const hosts = new Set<string>();
     const { env } = envWith();
     const result = await runRawCaptureSync(env as never, {
-      ...captureDependencies(env),
       sleepFn: noSleep,
-      ctx: CTX,
       fetchImpl: hostTrackingFetch(hosts),
       endpointDeps: {
         readArtifact: async () => {
@@ -1386,8 +1219,6 @@ describe("the tick budget against the endpoint count", () => {
     for (const n of [1, 6]) {
       hosts.clear();
       await runRawCaptureSync(env as never, {
-        ...captureDependencies(env),
-        ctx: CTX,
         endpointDeps: pool(n),
         // PINNED, because the gap is now a CYCLE time: captureTick subtracts a
         // read's own duration from it, so against a real clock the recorded

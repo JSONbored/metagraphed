@@ -1,9 +1,9 @@
 // Worker-side wiring for the raw chain capture lane (src/raw-chain-capture.ts).
 //
 // The pure capture logic and its no-gap guarantee live in that module; this
-// one binds it to the runtime: durable D1 staging for captured bytes, the row the
-// watermark lives in, the kill switch, and the loud-failure posture every
-// other cron in this codebase follows.
+// one binds it to the runtime: the native PostgreSQL owner of the captured
+// bytes and of the row the watermark lives in, the kill switch, and the
+// loud-failure posture every other cron in this codebase follows.
 //
 // WHY THIS LANE EXISTS. The self-hosted indexer produced extrinsics and events
 // by SCALE-decoding each block; with that box decommissioned nothing captured
@@ -16,21 +16,15 @@
 // $exception rather than skipping quietly; a lane that is silently doing
 // nothing is indistinguishable from a healthy one, which is precisely the
 // failure this migration has been cleaning up all day.
-import {
-  captureTick,
-  type CaptureResult,
-  type RawCaptureStore,
-  type WatermarkStore,
-} from "./raw-chain-capture.ts";
+import { captureTick, type CaptureResult } from "./raw-chain-capture.ts";
 import { RAW_CAPTURE_CRON } from "../workers/config.ts";
 import { recordExceptionEvent, type TelemetryEnv } from "./usage-telemetry.ts";
-import { mirrorRawCaptureStateToNeon } from "./capture-state-neon-write.ts";
-import { selectedD1Store } from "./d1-store.ts";
-import { selectedNativeRawCapture } from "./native-raw-capture.ts";
-import { cronStepMinutes, watermarkRead } from "./raw-capture-contract.ts";
+import {
+  selectedNativeRawCapture,
+  type NativeRawCapture,
+} from "./native-raw-capture.ts";
+import { cronStepMinutes } from "./raw-capture-contract.ts";
 export { cronStepMinutes, watermarkRead } from "./raw-capture-contract.ts";
-import { createPgSql, type HyperdriveLike } from "./pg-sql.ts";
-import type { WaitUntilLike } from "./pg-sql.ts";
 import { CHAIN_RPC_URLS, type ChainNetworkId } from "./chain-network.ts";
 import type { StoreEnv } from "./read-store.ts";
 import {
@@ -305,101 +299,10 @@ export const RAW_CAPTURE_LANES: readonly RawCaptureLane[] = [
 ];
 
 interface RawCaptureEnv extends TelemetryEnv, StoreEnv {
-  METAGRAPH_ARCHIVE?: { put(key: string, value: string): Promise<unknown> };
   RAW_CAPTURE_STORAGE?: string;
   RAW_CAPTURE_ENABLED?: string;
   CHAIN_HEAD_RPC_URL?: string;
   TESTNET_CHAIN_HEAD_RPC_URL?: string;
-}
-
-/**
- * The same store, plus a Neon mirror on every write.
- *
- * Wrapping rather than duplicating: `raw_capture_state` has exactly one writer
- * and it is this store's `write`, so there is no second path to keep in step.
- * The mirror runs AFTER the store returns and its failure is a lane verdict only --
- * the capture must not lose a tick because the copy is unreachable.
- */
-/**
- * The watermark as Neon holds it, or null when Neon cannot be reached.
- *
- * Returns a reader rather than a value so the connection is opened only on the
- * tick that actually reads. Null (rather than 0) on any failure: the capture
- * treats null as "start at the floor" and 0 as a real watermark, so a failed
- * read must never be mistaken for a genesis restart.
- */
-function neonWatermarkRead(
-  env: StoreEnv | null | undefined,
-  waitUntil: WaitUntilLike | undefined,
-  network: string,
-): (() => Promise<number | null>) | null {
-  const d1 = selectedD1Store(env, ["raw_capture_state"]);
-  if (d1) return watermarkRead(d1, network as ChainNetworkId);
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  if (!hyperdrive?.connectionString || !waitUntil) return null;
-  return async () => {
-    try {
-      const sql = createPgSql(hyperdrive, waitUntil);
-      const rows = (await sql.unsafe(
-        "SELECT last_contiguous_block FROM raw_capture_state WHERE network = $1",
-        [network],
-      )) as { last_contiguous_block?: unknown }[];
-      const value = rows?.[0]?.last_contiguous_block;
-      return typeof value === "number" ? value : null;
-    } catch (error) {
-      console.error("[raw-capture-watermark-neon]", String(error));
-      return null;
-    }
-  };
-}
-
-/**
- * The watermark store, on Neon.
- *
- * THE READ AND THE WRITE MOVE TOGETHER, always. An earlier version of this
- * nearly shipped writing Neon while still reading a store-backed store, so the
- * watermark would have been read from a row nothing updated again. The capture
- * resumes FROM that value, so it would have re-captured the same blocks every
- * tick, forever, while both stores looked healthy.
- *
- * Reads return null (rather than 0) on any failure: the capture treats null as
- * "start at the floor" and 0 as a real watermark, so a failed read must never
- * be mistaken for a genesis restart.
- */
-export function neonWatermark(
-  env: StoreEnv | null | undefined,
-  waitUntil: WaitUntilLike | undefined,
-  network: string,
-  now: () => number,
-): WatermarkStore {
-  const native = selectedNativeRawCapture(env);
-  if (native) return native.watermark(network);
-  const read = neonWatermarkRead(env, waitUntil, network);
-  return {
-    read: () => (read ? read() : Promise.resolve(null)),
-    async write(value: number) {
-      if (!read) throw new Error("Raw capture watermark store is unbound");
-      const outcome = await mirrorRawCaptureStateToNeon(
-        env,
-        waitUntil,
-        network,
-        value,
-        now(),
-      );
-      if (!outcome.result?.ok)
-        throw new Error("Raw capture watermark write was not acknowledged");
-      // A buffered submission or a statement that changed no row cannot
-      // establish the frontier. The existing indexed reader confirms it;
-      // a newer overlapping writer may already have advanced past this value.
-      const committed = await read();
-      if (
-        committed === null ||
-        !Number.isSafeInteger(committed) ||
-        committed < value
-      )
-        throw new Error("Raw capture watermark was not committed");
-    },
-  };
 }
 
 export interface RawCaptureSyncResult extends Partial<CaptureResult> {
@@ -424,11 +327,6 @@ export async function runRawCaptureSync(
     recordException?: typeof recordExceptionEvent;
     /** Injectable so a test asserts the PACING without waiting for it (#9430). */
     sleepFn?: (ms: number) => Promise<void>;
-    /** Needed to reach Neon: createPgSql returns the pooled connection through
-     * waitUntil, so without one the mirror is skipped rather than leaking. */
-    ctx?: WaitUntilLike;
-    /** The main Worker owns capture storage; serving bundles need no writer. */
-    d1CaptureStore?: RawCaptureStore;
     /**
      * How the lane discovers the archive endpoints it may read from.
      *
@@ -465,36 +363,15 @@ export async function runRawCaptureSync(
       "Native raw capture storage is not bound to a complete owner.",
     );
   }
-  if (!native && env.RAW_CAPTURE_STORAGE !== "d1") {
+  // The native owner holds the bytes and the watermark together (#10158):
+  // without a durable watermark the next tick cannot know where to resume,
+  // which is exactly how a gap forms. D1 and R2 capture are retired.
+  if (!native) {
     return loud(
       "store_unavailable",
-      "Raw capture requires explicit D1 storage; R2 capture is retired.",
+      "Raw capture requires native PostgreSQL storage; D1 and R2 capture are retired.",
     );
   }
-  if (!native && (!env.D1_STATE?.prepare || !deps.d1CaptureStore)) {
-    return loud(
-      "store_unavailable",
-      "Raw capture D1 storage is not bound; no capture watermark can advance.",
-    );
-  }
-  // A watermark this tick can READ AND WRITE (#10158). The refusal stays even
-  // though there is only one store left: without a durable watermark the next
-  // tick cannot know where to resume, which is exactly how a gap forms.
-  // The selected owner must hold both halves of this cursor. A validation-only
-  // D1 binding does not move the lane; explicit ownership does.
-  const hasCaptureState = Boolean(
-    native ||
-    selectedD1Store(env, ["raw_capture_state"]) ||
-    env?.HYPERDRIVE?.connectionString,
-  );
-  if (!hasCaptureState) {
-    return loud(
-      "watermark_unavailable",
-      "no store holds raw_capture_state; refusing to run. Without a durable watermark the next tick cannot know where to resume, which is exactly how a gap forms.",
-    );
-  }
-
-  const store = native?.store ?? deps.d1CaptureStore!;
 
   // Each lane is captured independently and IN ORDER, mainnet first.
   //
@@ -513,10 +390,9 @@ export async function runRawCaptureSync(
     RAW_CAPTURE_LANES.map((lane) =>
       runLane(lane, {
         env,
-        store,
+        native,
         now,
         capture,
-        waitUntil: deps.ctx,
         fetchImpl: deps.fetchImpl,
         sleepFn: deps.sleepFn,
         endpointDeps: deps.endpointDeps ?? {
@@ -558,16 +434,15 @@ async function runLane(
   lane: RawCaptureLane,
   ctx: {
     env: RawCaptureEnv;
-    store: RawCaptureStore;
+    native: NativeRawCapture;
     now: () => number;
     capture: typeof recordExceptionEvent;
     fetchImpl?: typeof fetch;
     sleepFn?: (ms: number) => Promise<void>;
-    waitUntil?: WaitUntilLike;
     endpointDeps?: CaptureEndpointDeps;
   },
 ): Promise<RawCaptureLaneResult> {
-  const { env, store, now, capture } = ctx;
+  const { env, native, now, capture } = ctx;
   try {
     const configured =
       (env[lane.rpcUrlEnv] as string | undefined) || lane.defaultRpcUrl;
@@ -596,9 +471,9 @@ async function runLane(
       // Null storage cannot tell an unmonitored candidate's pruned state from
       // missing event bytes. Keep the cursor pinned until a host supplies them.
       requireEvents: true,
-      store,
+      store: native.store,
       // THE TABLE IS THE WATERMARK, so this store is the whole write path.
-      watermark: neonWatermark(ctx.env, ctx.waitUntil, lane.network, now),
+      watermark: native.watermark(lane.network),
       genesisFloor: lane.genesisFloor,
       // The lane's table values are the ONE-HOST budget, kept as the floor this
       // can never fall below; `budget` widens them when the pool offers more.

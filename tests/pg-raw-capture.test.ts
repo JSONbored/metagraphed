@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import { createPgRawCapture } from "../src/pg-raw-capture.ts";
 import { selectedNativeRawCapture } from "../src/native-raw-capture.ts";
 import { prepareRawCapture } from "../src/raw-capture-object.ts";
-import { neonWatermark, runRawCaptureSync } from "../src/raw-capture-sync.ts";
+import { runRawCaptureSync } from "../src/raw-capture-sync.ts";
 import type { NativeSource } from "../src/native-api-process.ts";
 import type { PgTransaction } from "../src/pg-pool.ts";
 
@@ -145,13 +145,9 @@ describe("native raw capture", () => {
       RAW_CAPTURE_STORAGE: "postgresql",
       NATIVE_RAW_CAPTURE: f.binding,
     };
-    expect(selectedNativeRawCapture(env)).toBe(f.binding);
-    const selectedWatermark = neonWatermark(
-      env as never,
-      undefined,
-      "mainnet",
-      () => 0,
-    );
+    const native = selectedNativeRawCapture(env);
+    expect(native).toBe(f.binding);
+    const selectedWatermark = native!.watermark("mainnet");
     await selectedWatermark.write(20);
     expect(await selectedWatermark.read()).toBe(20);
   });
