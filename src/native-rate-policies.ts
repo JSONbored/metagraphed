@@ -153,6 +153,11 @@ const policies: readonly NativeRateLimitDefinition[] = [
     period: 60,
   },
   {
+    binding: "AGENT_AUTH_RATE_LIMITER",
+    limit: 60,
+    period: 60,
+  },
+  {
     binding: "REGISTRY_SYNC_RATE_LIMITER",
     limit: 30,
     period: 60,

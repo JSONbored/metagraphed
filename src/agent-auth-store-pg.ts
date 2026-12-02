@@ -1,5 +1,5 @@
 // The Auth.md registration store on PostgreSQL
-// (migrations/postgres/0094_agent_auth.sql), bound as AGENT_AUTH_STORE.
+// (migrations/postgres/0096_agent_auth.sql), bound as AGENT_AUTH_STORE.
 //
 // Every call is one short transaction on the application's pool, and every
 // failure -- the pool at capacity, a statement timeout, a lost connection --
@@ -202,7 +202,12 @@ async function reclaim(
       `AND NOT EXISTS (SELECT 1 FROM ${TOKENS} AS t WHERE t.registration_id = r.id) ` +
       `AND NOT EXISTS (SELECT 1 FROM ${CEREMONIES} AS c WHERE c.registration_id = r.id) ` +
       "ORDER BY r.expires_at, r.id LIMIT ?)",
-    [now, AGENT_AUTH_ASSERTION_SECONDS, now, AGENT_AUTH_RECLAIM_MAX_REGISTRATIONS],
+    [
+      now,
+      AGENT_AUTH_ASSERTION_SECONDS,
+      now,
+      AGENT_AUTH_RECLAIM_MAX_REGISTRATIONS,
+    ],
   );
 }
 

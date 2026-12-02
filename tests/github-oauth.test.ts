@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   buildOAuthProviderOptions,
+  exchangeGithubIdentity,
   handleAuthorizeConsent,
   handleAuthorizeRequest,
   handleGithubOAuthCallback,
@@ -10,7 +11,9 @@ import {
   isMcpEndpointPath,
   matchesMcpApiRoute,
   OAUTH_PENDING_TTL_SECONDS,
+  resolveGithubOAuthOwner,
   UNUSED_DEFAULT_HANDLER,
+  type GithubIdentityEnv,
 } from "../src/github-oauth.ts";
 import type { Row } from "./row-type.ts";
 // Type-only -- fully erased, no runtime cost, safe even though the real
@@ -1008,5 +1011,153 @@ describe("isNonOAuthMcpRequest (#8643) — our own API keys must not reach OAuth
 
   test("keeps the old name working as an alias", () => {
     expect(isAnonymousMcpRequest).toBe(isNonOAuthMcpRequest);
+  });
+});
+
+describe("Auth.md agents beside the GitHub sign-in (src/agent-auth.ts)", () => {
+  const agentToken = `mg_agent_${"a".repeat(43)}`;
+  const mcp = (token: string) =>
+    new Request("https://api.metagraph.sh/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+  test("an agent's access token is the provider's to resolve, not an API key", async () => {
+    expect(isNonOAuthMcpRequest(mcp(agentToken))).toBe(false);
+    expect(isNonOAuthMcpRequest(mcp("mg_live_abcdefghijklmnop"))).toBe(true);
+    const options = buildOAuthProviderOptions({
+      fetch: async () => new Response("default"),
+    });
+    // Nothing is provisioned here, so the agent resolver refuses it; the
+    // client-credentials resolver never sees an agent's token.
+    const input = { token: agentToken, request: mcp(agentToken), env: {} };
+    assert.equal(await options.resolveExternalToken!(input as never), null);
+  });
+
+  test("an owner verification returns through the same callback, to its own flow", async () => {
+    const env = baseEnv();
+    const res = await handleGithubOAuthCallback(
+      new Request(githubCallbackUrl({ code: "c", state: "agent_auth_state" })),
+      env,
+      { fetch: fakeGithubFetch() },
+    );
+    // No Auth.md store or key is bound here: the flow is unavailable, and
+    // the sign-in's own pending state was never read.
+    assert.equal(res.status, 503);
+    assert.equal(((await res.json()) as Row).error, "temporarily_unavailable");
+    assert.equal((env as unknown as Row).OAUTH_KV._store.size, 0);
+  });
+
+  test("a registration's owner is read from their own profile-scoped bearer", async () => {
+    const grant = {
+      scope: ["profile"],
+      userId: "7",
+      grant: { props: { accountId: 7 } },
+    };
+    function helpers(decoded: unknown) {
+      const reader = { unwrapToken: async () => decoded };
+      return async () => reader as unknown as Pick<OAuthHelpers, "unwrapToken">;
+    }
+    const bearer = (token: string) =>
+      new Request("https://api.metagraph.sh/oauth/revoke", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+      });
+    assert.deepEqual(
+      await resolveGithubOAuthOwner(bearer("oauth"), {}, helpers(grant)),
+      { accountId: "7" },
+    );
+    const refused: [Request, unknown][] = [
+      [new Request("https://api.metagraph.sh/oauth/revoke"), grant],
+      [bearer("mg_live_abcdefghijklmnop"), grant],
+      [bearer(agentToken), grant],
+      [bearer("oauth"), null],
+      [bearer("oauth"), { ...grant, scope: ["read"] }],
+      [bearer("oauth"), { ...grant, grant: { props: { accountId: "x" } } }],
+      [bearer("oauth"), { ...grant, grant: { props: {} } }],
+      [bearer("oauth"), { ...grant, grant: { props: { accountId: 0 } } }],
+      [bearer("oauth"), { ...grant, userId: "8" }],
+    ];
+    for (const [request, decoded] of refused)
+      assert.equal(
+        await resolveGithubOAuthOwner(request, {}, helpers(decoded)),
+        null,
+      );
+    const broken = {
+      unwrapToken: async () => {
+        throw new Error("unwrap failed");
+      },
+    } as unknown as Pick<OAuthHelpers, "unwrapToken">;
+    assert.equal(
+      await resolveGithubOAuthOwner(bearer("oauth"), {}, async () => broken),
+      null,
+    );
+    // Without an injected reader, the provider's helpers on the environment.
+    const env = {
+      OAUTH_PROVIDER: { unwrapToken: async () => grant },
+    } as unknown as GithubIdentityEnv;
+    assert.deepEqual(await resolveGithubOAuthOwner(bearer("oauth"), env), {
+      accountId: "7",
+    });
+  });
+
+  test("an agent's owner is proven only by addresses GitHub reports verified", async () => {
+    const request = new Request(
+      githubCallbackUrl({ code: "c", state: "agent_auth_state" }),
+    );
+    const env = baseEnv();
+    function withEmails(status: number, emails: unknown): typeof fetch {
+      const base = fakeGithubFetch();
+      const stub = async (url: unknown) => {
+        if (String(url) !== "https://api.github.com/user/emails")
+          return base(url);
+        return new Response(JSON.stringify(emails), { status });
+      };
+      return stub as typeof fetch;
+    }
+    const listed = [
+      { email: " Owner@Example.com ", verified: true },
+      { email: "unverified@example.com", verified: false },
+      { email: 7, verified: true },
+      null,
+    ];
+    const verified = await exchangeGithubIdentity(
+      request,
+      env,
+      "c",
+      withEmails(200, listed),
+      true,
+    );
+    assert.ok("identity" in verified);
+    assert.deepEqual(verified.identity, {
+      githubUserId: 42,
+      githubLogin: "octocat",
+      verifiedEmails: ["owner@example.com"],
+    });
+    const failures: [number, unknown, RegExp][] = [
+      [500, [], /failed to verify github email/],
+      [200, {}, /invalid github email response/],
+    ];
+    for (const [status, emails, message] of failures) {
+      const failed = await exchangeGithubIdentity(
+        request,
+        env,
+        "c",
+        withEmails(status, emails),
+        true,
+      );
+      assert.ok("error" in failed);
+      assert.equal(failed.error.status, 502);
+      assert.match(await failed.error.text(), message);
+    }
+    // A plain sign-in never asks GitHub for addresses.
+    const plain = await exchangeGithubIdentity(
+      request,
+      env,
+      "c",
+      fakeGithubFetch() as typeof fetch,
+    );
+    assert.ok("identity" in plain);
+    assert.deepEqual(plain.identity.verifiedEmails, []);
   });
 });

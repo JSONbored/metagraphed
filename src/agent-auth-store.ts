@@ -1,5 +1,5 @@
 // The private state of owner-approved Auth.md registration
-// (migrations/postgres/0094_agent_auth.sql): the contract every caller uses,
+// (migrations/postgres/0096_agent_auth.sql): the contract every caller uses,
 // its limits, and the selection of the capability the native application
 // binds as AGENT_AUTH_STORE (src/agent-auth-store-pg.ts). Callers hash every
 // secret before it reaches the store; the store never sees one.

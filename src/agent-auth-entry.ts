@@ -55,9 +55,7 @@ export function withAgentAuth<Environment extends object, Context>(
           request,
           agentEnv,
           ctx,
-          ownerHelpers
-            ? { ownerHelpers: () => ownerHelpers(env) }
-            : {},
+          ownerHelpers ? { ownerHelpers: () => ownerHelpers(env) } : {},
         );
         if (answered) return answered;
       }

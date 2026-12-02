@@ -14,6 +14,9 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "account_identity_history",
     "account_position_daily_documents",
     "account_position_daily_members",
+    "agent_auth_ceremonies",
+    "agent_auth_registrations",
+    "agent_auth_tokens",
     "alert_deliveries",
     "alert_triggers",
     "alpha_assets",
@@ -314,6 +317,12 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // An account's API keys: minted, revoked and stamped with their last use
     // by requests (migration 0066).
     "account_api_keys",
+    // Owner-approved Auth.md registration (migration 0096): registrations,
+    // their browser approvals and the access tokens they lead to are written
+    // by requests and pruned by the hourly schedule.
+    "agent_auth_ceremonies",
+    "agent_auth_registrations",
+    "agent_auth_tokens",
     // Alert triggers, their delivery log, push subscriptions and RPC usage on
     // their typed tables (migration 0082). The chain_alert_*,
     // watch_push_subscriptions and rpc_usage_events tables below are no longer

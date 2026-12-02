@@ -5,7 +5,7 @@
 // exchanged for an ES256 identity assertion and opaque access tokens, each
 // bound to one MCP audience. Signing in alone never approves anything.
 //
-// The state lives in PostgreSQL (migrations/postgres/0094_agent_auth.sql)
+// The state lives in PostgreSQL (migrations/postgres/0096_agent_auth.sql)
 // behind the AGENT_AUTH_STORE capability the native application binds
 // (src/agent-auth-store-pg.ts). The flow answers 503 -- and discovery does not
 // advertise it -- unless that store, the AUTHMD_SIGNING_JWK key, the
@@ -37,6 +37,7 @@ import {
 import { escapeHtml } from "./oauth-consent.ts";
 import { sha256Hex } from "./sha256-hex.ts";
 import { timingSafeEqual } from "./webhooks.ts";
+import { resolveClientIp } from "../workers/config.ts";
 
 export const AGENT_AUTH_ISSUER = "https://api.metagraph.sh";
 export const AGENT_AUTH_CLAIM_GRANT = "urn:workos:agent-auth:grant-type:claim";
@@ -284,7 +285,7 @@ async function limited(
   env: AgentAuthEnv,
 ): Promise<Response | null> {
   const result = await env.AGENT_AUTH_RATE_LIMITER!.limit({
-    key: `agent-auth:${request.headers.get("cf-connecting-ip") ?? "unknown"}`,
+    key: `agent-auth:${resolveClientIp(request)}`,
   });
   return result.success
     ? null
@@ -495,10 +496,10 @@ export async function handleAgentAuthRequest(
         data?.grant_type !== AGENT_AUTH_JWT_GRANT))
   )
     return null;
+  // A revocation this flow cannot read or does not own is the provider's.
   if (
     url.pathname === AGENT_AUTH_PATHS.revoke &&
     request.method === "POST" &&
-    data &&
     !ownsRevocation(data)
   )
     return null;

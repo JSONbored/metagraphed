@@ -30,6 +30,16 @@
 // anywhere.
 interface RuntimeSecretEnv {
   ACCOUNT_BALANCES_SYNC_SECRET?: string;
+  /** The P-256 private JWK (ES256) that signs owner-approved Auth.md identity
+   * assertions (src/agent-auth-jwt.ts). Absent or invalid means the
+   * registration flow answers 503 and discovery does not advertise it. */
+  AUTHMD_SIGNING_JWK?: string;
+  /** Owner-approved Auth.md registration state (migration 0096), bound by the
+   * native composition. */
+  AGENT_AUTH_STORE?: import("../src/agent-auth-store.ts").AgentAuthStore;
+  /** Auth.md registration, claim and approval requests per client address
+   * (src/native-rate-policies.ts). */
+  AGENT_AUTH_RATE_LIMITER?: RateLimit;
   /** Web Bot Auth signing key for the prober fleet (metagraphed-infra#562):
    * `<seed>.<public>`, both halves base64url-encoded 32 bytes. Absent means
    * probes go out unsigned, which is the local/CI state. */
