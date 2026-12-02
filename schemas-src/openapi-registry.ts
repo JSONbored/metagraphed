@@ -555,6 +555,9 @@ import { ChainTurnoverArtifactSchema } from "./routes/chain-turnover.ts";
 import { ChainWeightSettersArtifactSchema } from "./routes/chain-weight-setters.ts";
 import { ChainYieldArtifactSchema } from "./routes/chain-yield.ts";
 import {
+  LaneAlarmClearedSchema,
+  LaneAlarmEntrySchema,
+  LaneAlarmFeedSchema,
   SelfHealthArtifactSchema,
   SelfHealthComponentSchema,
   SelfHealthDaySchema,
@@ -971,6 +974,9 @@ register(SelfHealthComponentSchema, "SelfHealthComponent");
 // Registered for the same reason as its siblings above: a named sub-shape that is
 // only referenced from a nested array gets silently inlined rather than $ref'd.
 register(SelfHealthLaneSchema, "SelfHealthLane");
+register(LaneAlarmEntrySchema, "LaneAlarmEntry");
+register(LaneAlarmClearedSchema, "LaneAlarmCleared");
+register(LaneAlarmFeedSchema, "LaneAlarmFeed");
 register(SelfHealthArtifactSchema, "SelfHealthArtifact");
 
 // Batch 3 (#8057) additions.

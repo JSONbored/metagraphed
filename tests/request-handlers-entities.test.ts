@@ -6342,6 +6342,35 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     assert.equal(body.data.stale_lane_count, 1);
   });
 
+  test("handleSelfHealth: carries the published lane-alarm feed, and null when there is none", async () => {
+    const { env } = dbWith({ neurons: [] });
+    const feed = {
+      generated_at: new Date().toISOString(),
+      alarms: [],
+      cleared: [{ key: "a", lane: "a", comment: "`a` reported **ok**." }],
+    };
+    const keys: string[] = [];
+    const store = {
+      get: async (key: string) => {
+        keys.push(key);
+        return feed;
+      },
+      put: async () => {},
+    };
+    const body = await json(
+      await handleSelfHealth(req("/api/v1/self-health"), {
+        ...env,
+        GENERATED_ARTIFACT_STORE: store,
+      } as unknown as Env),
+    );
+    assert.deepEqual(body.data.lane_alarms, feed);
+    assert.deepEqual(keys, ["ops/lane-alarms/v1"]);
+    const none = await json(
+      await handleSelfHealth(req("/api/v1/self-health"), env as unknown as Env),
+    );
+    assert.equal(none.data.lane_alarms, null);
+  });
+
   test("handleSelfHealth: no lane table yields an empty list, never a stale claim", async () => {
     // migrations here are applied by hand, so "the table does not exist yet" is a
     // real production state and must not read as "every lane is fine" OR as an error.

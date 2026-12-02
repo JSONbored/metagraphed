@@ -10791,6 +10791,40 @@ export interface components {
         JsonObject: {
             [key: string]: unknown;
         };
+        /** @description One lane whose alarm, if open, has recovered and may close. */
+        LaneAlarmCleared: {
+            /** @description The recovery comment, in Markdown. */
+            comment: string;
+            key: string;
+            lane: string;
+        };
+        /** @description One lane alarming now. */
+        LaneAlarmEntry: {
+            /** @description A dead-letter lane never reports ok: closing its issue acknowledges it, and only an observation newer than the close re-alarms. */
+            acknowledge_on_close: boolean;
+            /** @description The issue body, in Markdown. */
+            body: string;
+            /** @description Stable dedupe key: one issue per key, for as long as it alarms. */
+            key: string;
+            /** @enum {string} */
+            kind: "stale" | "unknown" | "silent" | "flapping";
+            lane: string;
+            /** @description The lane's newest verdict (ISO 8601). */
+            observed_at: string;
+            /** @description When the fault started (ISO 8601). */
+            since: string;
+            /** @description Changes only when the finding does: the kind, plus the newest observation for a dead-letter lane. */
+            state: string;
+            summary: string;
+            title: string;
+        };
+        /** @description The lane alarm's newest findings. A lane in neither list keeps whatever issue it has: only a cleared lane closes. */
+        LaneAlarmFeed: {
+            alarms: components["schemas"]["LaneAlarmEntry"][];
+            cleared: components["schemas"]["LaneAlarmCleared"][];
+            /** @description The producer tick that wrote this (ISO 8601). */
+            generated_at: string;
+        };
         LineageArtifact: {
             broken_link_count?: number;
             broken_links?: {
@@ -12407,6 +12441,8 @@ export interface components {
         /** @description metagraphed's own uptime verdict (#8422). Mirrors GET /api/v1/self-health. */
         SelfHealthArtifact: {
             components: components["schemas"]["SelfHealthComponent"][];
+            /** @description The lane alarm's published findings. Null when the producer has published none, or none recent enough to act on. */
+            lane_alarms: components["schemas"]["LaneAlarmFeed"] | null;
             lanes: components["schemas"]["SelfHealthLane"][];
             /** @description Components with data. Zero means the poller hasn't written anything yet. */
             measured_component_count: number;
@@ -47339,6 +47375,30 @@ export interface operations {
                      *             "uptime_90d": 0.5
                      *           }
                      *         ],
+                     *         "lane_alarms": {
+                     *           "alarms": [
+                     *             {
+                     *               "acknowledge_on_close": false,
+                     *               "body": "example",
+                     *               "key": "example",
+                     *               "kind": "stale",
+                     *               "lane": "example",
+                     *               "observed_at": "2026-06-01T00:00:00.000Z",
+                     *               "since": "example",
+                     *               "state": "example",
+                     *               "summary": "Example description.",
+                     *               "title": "Example Subnet"
+                     *             }
+                     *           ],
+                     *           "cleared": [
+                     *             {
+                     *               "comment": "example",
+                     *               "key": "example",
+                     *               "lane": "example"
+                     *             }
+                     *           ],
+                     *           "generated_at": "2026-06-01T00:00:00.000Z"
+                     *         },
                      *         "lanes": [
                      *           {
                      *             "age_ms": 1,

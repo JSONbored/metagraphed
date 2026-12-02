@@ -34,6 +34,14 @@ const { pg } = await vi.hoisted(async () => ({
 vi.mock("pg", () => pg.module);
 
 import {
+  buildLaneAlarmFeed,
+  LANE_ALARM_FEED_KEY,
+  LANE_ALARM_FEED_MAX_AGE_MS,
+  LANE_ALARM_FEED_MAX_ALARMS,
+  LANE_ALARM_FEED_MAX_TEXT,
+  laneAlarmFeedEntry,
+  laneAlarmQualified,
+  loadLaneAlarmFeed,
   laneAlarmSummary,
   LANE_ALARM_MAX_OPENS_PER_TICK,
   LANE_ALARM_MIN_STALE_MS,
@@ -1328,6 +1336,189 @@ describe("laneAlarmGitHub", () => {
   });
 });
 
+describe("the published lane-alarm feed", () => {
+  const base = {
+    latest: {},
+    runs: {},
+    unknownRuns: {},
+    observedMaxGap: {},
+    nowMs: NOW,
+    minStaleMs: LANE_ALARM_MIN_STALE_MS,
+  };
+
+  test("carries each alarming lane with its issue text, and each recovered lane", () => {
+    const feed = buildLaneAlarmFeed({
+      ...base,
+      latest: {
+        a: record({ lane: "a" }),
+        b: record({ lane: "b", verdict: "ok", detail: "fine" }),
+      },
+      runs: { a: { since: NOW - 28 * HOUR, ticks: 112 } },
+      observedMaxGap: { a: 15 * 60_000 },
+    });
+    assert.equal(feed.generated_at, new Date(NOW).toISOString());
+    assert.equal(feed.alarms.length, 1);
+    const [alarm] = feed.alarms;
+    assert.equal(alarm.key, "a");
+    assert.equal(alarm.lane, "a");
+    assert.equal(alarm.kind, "stale");
+    assert.equal(alarm.state, "stale");
+    assert.equal(alarm.since, new Date(NOW - 28 * HOUR).toISOString());
+    assert.equal(alarm.observed_at, new Date(NOW - 1000).toISOString());
+    assert.equal(alarm.title, laneAlarmTitle("a"));
+    assert.equal(alarm.acknowledge_on_close, false);
+    assert.match(alarm.body, /stale/);
+    assert.deepEqual(
+      feed.cleared.map((c) => c.key),
+      ["b"],
+    );
+    assert.equal(
+      feed.cleared[0].comment,
+      laneAlarmRecoveryComment(
+        "b",
+        record({ lane: "b", verdict: "ok", detail: "fine" }),
+      ),
+    );
+  });
+
+  test("a dead-letter lane's state moves with its newest observation, and closes by acknowledgement", () => {
+    const input = {
+      ...base,
+      latest: {
+        "probe-jobs-dlq": record({
+          lane: "probe-jobs-dlq",
+          age_ms: null,
+          detail: "1 dead-lettered message(s)",
+        }),
+      },
+      runs: { "probe-jobs-dlq": { since: NOW - 28 * HOUR, ticks: 5 } },
+      observedMaxGap: { "probe-jobs-dlq": 15 * 60_000 },
+    };
+    const [alarm] = buildLaneAlarmFeed(input).alarms;
+    assert.equal(alarm.acknowledge_on_close, true);
+    assert.equal(alarm.state, `stale@${new Date(NOW - 1000).toISOString()}`);
+    const later = laneAlarmFeedEntry(
+      laneAlarmQualified(input)[0],
+      { ...input.latest["probe-jobs-dlq"], checked_at: NOW },
+      NOW,
+    );
+    assert.notEqual(later.state, alarm.state);
+  });
+
+  test("clips the text it carries and caps how many alarms one feed holds", () => {
+    const lanes = Array.from(
+      { length: LANE_ALARM_FEED_MAX_ALARMS + 5 },
+      (_, i) => `l${i}`,
+    );
+    const feed = buildLaneAlarmFeed({
+      ...base,
+      latest: Object.fromEntries(
+        lanes.map((lane) => [
+          lane,
+          record({ lane, detail: "x".repeat(10_000) }),
+        ]),
+      ),
+      runs: Object.fromEntries(
+        lanes.map((lane) => [lane, { since: NOW - 28 * HOUR, ticks: 112 }]),
+      ),
+      observedMaxGap: Object.fromEntries(
+        lanes.map((lane) => [lane, 15 * 60_000]),
+      ),
+    });
+    assert.equal(feed.alarms.length, LANE_ALARM_FEED_MAX_ALARMS);
+    for (const alarm of feed.alarms) {
+      assert.ok(alarm.body.length <= LANE_ALARM_FEED_MAX_TEXT);
+      assert.ok(alarm.body.endsWith("…"));
+    }
+  });
+});
+
+describe("loadLaneAlarmFeed", () => {
+  const fresh = {
+    generated_at: new Date(NOW - 60_000).toISOString(),
+    alarms: [],
+    cleared: [{ key: "a", lane: "a", comment: "recovered" }],
+  };
+  const storeOf = (get: () => Promise<unknown>) => ({
+    GENERATED_ARTIFACT_STORE: { get, put: async () => {} },
+  });
+
+  test("reads the newest feed under its key, bounded", async () => {
+    const asked: unknown[][] = [];
+    const feed = await loadLaneAlarmFeed(
+      {
+        GENERATED_ARTIFACT_STORE: {
+          get: async (...args: unknown[]) => {
+            asked.push(args);
+            return fresh;
+          },
+          put: async () => {},
+        },
+      },
+      NOW,
+    );
+    assert.deepEqual(feed, fresh);
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0][0], LANE_ALARM_FEED_KEY);
+    assert.equal(typeof asked[0][1], "number");
+  });
+
+  test("every doubt is null, never an empty feed that would read as recovery", async () => {
+    assert.equal(await loadLaneAlarmFeed({}, NOW), null);
+    assert.equal(await loadLaneAlarmFeed(null, NOW), null);
+    assert.equal(
+      await loadLaneAlarmFeed(
+        storeOf(async () => null),
+        NOW,
+      ),
+      null,
+    );
+    assert.equal(
+      await loadLaneAlarmFeed(
+        storeOf(async () => ({ alarms: "no" })),
+        NOW,
+      ),
+      null,
+    );
+    assert.equal(
+      await loadLaneAlarmFeed(
+        storeOf(async () => ({
+          ...fresh,
+          generated_at: new Date(
+            NOW - LANE_ALARM_FEED_MAX_AGE_MS - 1,
+          ).toISOString(),
+        })),
+        NOW,
+      ),
+      null,
+    );
+    assert.equal(
+      await loadLaneAlarmFeed(
+        storeOf(async () => ({
+          ...fresh,
+          generated_at: new Date(NOW + 60_000).toISOString(),
+        })),
+        NOW,
+      ),
+      null,
+    );
+    assert.equal(
+      await loadLaneAlarmFeed(
+        storeOf(async () => {
+          throw new Error("store down");
+        }),
+        NOW,
+      ),
+      null,
+    );
+    // A misconfigured binding throws on selection; still null.
+    assert.equal(
+      await loadLaneAlarmFeed({ GENERATED_ARTIFACT_STORE: {} }, NOW),
+      null,
+    );
+  });
+});
+
 describe("runLaneAlarm", () => {
   /** A GitHub double that records what it was asked to do. */
   function fakeGitHub(
@@ -1554,6 +1745,159 @@ describe("runLaneAlarm", () => {
     assert.equal(out.ok, true);
     assert.equal(out.closed, 0);
     assert.deepEqual(github.closed, []);
+  });
+
+  /** A generated-artifact store double holding one previous feed. */
+  function feedStore(previous: unknown = null, failPut = false) {
+    const puts: { key: string; payload: string }[] = [];
+    return {
+      puts,
+      get: async () => previous,
+      put: async (key: string, payload: string) => {
+        if (failPut) throw new Error("disk full");
+        puts.push({ key, payload });
+      },
+    };
+  }
+
+  const STALE_LANE = {
+    latest: [
+      {
+        lane: "neurons-staleness",
+        verdict: "stale",
+        age_ms: 4 * HOUR,
+        detail: "partial",
+        checked_at: NOW - 1000,
+      },
+    ],
+    runs: [{ lane: "neurons-staleness", since: NOW - 28 * HOUR, ticks: 112 }],
+    maxGap: [{ lane: "neurons-staleness", n: 100, max_gap: 15 * 60_000 }],
+  };
+
+  type Capture = (
+    env: unknown,
+    event: { errorCode?: string; error: unknown },
+  ) => Promise<boolean>;
+  const captureFn = () => vi.fn<Capture>(async () => true);
+  const laneCaptures = (capture: ReturnType<typeof captureFn>) =>
+    capture.mock.calls.filter((call) => call[1].errorCode === "lane_stale")
+      .length;
+
+  test("with no token, publishes the feed and announces an alarm only when its state changes", async () => {
+    const first = feedStore();
+    const capture = captureFn();
+    const out = await runLaneAlarm(
+      { ...healthDb(STALE_LANE).env, GENERATED_ARTIFACT_STORE: first },
+      { now: () => NOW, recordException: capture },
+    );
+    assert.equal(out.published, true);
+    assert.equal(out.delivered, false);
+    assert.equal(first.puts.length, 1);
+    assert.equal(first.puts[0].key, LANE_ALARM_FEED_KEY);
+    const feed = JSON.parse(first.puts[0].payload);
+    assert.deepEqual(
+      feed.alarms.map((a: { key: string }) => a.key),
+      ["neurons-staleness"],
+    );
+    // No readable previous feed: announced, as before the feed existed.
+    assert.equal(laneCaptures(capture), 1);
+
+    // The same finding a tick later is not announced again.
+    const again = captureFn();
+    await runLaneAlarm(
+      {
+        ...healthDb(STALE_LANE).env,
+        GENERATED_ARTIFACT_STORE: feedStore(feed),
+      },
+      { now: () => NOW, recordException: again },
+    );
+    assert.equal(laneCaptures(again), 0);
+
+    // A changed state is.
+    const changed = captureFn();
+    await runLaneAlarm(
+      {
+        ...healthDb(STALE_LANE).env,
+        GENERATED_ARTIFACT_STORE: feedStore({
+          ...feed,
+          alarms: feed.alarms.map((a: object) => ({ ...a, state: "silent" })),
+        }),
+      },
+      { now: () => NOW, recordException: changed },
+    );
+    assert.equal(laneCaptures(changed), 1);
+  });
+
+  test("with a GitHub client, announces exactly what it opens, whatever the feed said", async () => {
+    const db = healthDb(STALE_LANE);
+    const capture = captureFn();
+    const github = fakeGitHub();
+    const out = await runLaneAlarm(
+      { ...TOKEN, ...db.env, GENERATED_ARTIFACT_STORE: feedStore() },
+      { github, now: () => NOW, recordException: capture },
+    );
+    assert.equal(out.published, true);
+    assert.deepEqual(github.opened, ["neurons-staleness"]);
+    assert.equal(laneCaptures(capture), 1);
+  });
+
+  test("a failed publish is reported under its own code, and the tick still finishes", async () => {
+    const capture = captureFn();
+    const out = await runLaneAlarm(
+      {
+        ...healthDb(STALE_LANE).env,
+        GENERATED_ARTIFACT_STORE: feedStore(null, true),
+      },
+      { now: () => NOW, recordException: capture },
+    );
+    assert.equal(out.ok, true);
+    assert.equal(out.published, false);
+    const failed = capture.mock.calls.find(
+      (call) =>
+        (call[1] as { errorCode?: string }).errorCode ===
+        "alarm_feed_unpublished",
+    );
+    assert.ok(failed);
+    assert.match(String((failed[1].error as Error).message), /disk full/);
+    assert.equal(laneCaptures(capture), 1);
+
+    // A non-Error rejection, reported by a capture that is itself down.
+    const store = feedStore();
+    store.put = async () => {
+      throw "quota";
+    };
+    const down = await runLaneAlarm(
+      { ...healthDb(STALE_LANE).env, GENERATED_ARTIFACT_STORE: store },
+      {
+        now: () => NOW,
+        recordException: async () => {
+          throw new Error("capture down");
+        },
+      },
+    );
+    assert.equal(down.ok, true);
+    assert.equal(down.published, false);
+  });
+
+  test("an unreadable previous feed or a bad binding never ends the tick", async () => {
+    const unreadable = feedStore();
+    unreadable.get = async () => {
+      throw new Error("read failed");
+    };
+    const capture = captureFn();
+    const out = await runLaneAlarm(
+      { ...healthDb(STALE_LANE).env, GENERATED_ARTIFACT_STORE: unreadable },
+      { now: () => NOW, recordException: capture },
+    );
+    assert.equal(out.published, true);
+    assert.equal(laneCaptures(capture), 1);
+
+    const bad = await runLaneAlarm(
+      { ...healthDb(STALE_LANE).env, GENERATED_ARTIFACT_STORE: {} as never },
+      { now: () => NOW, recordException: async () => true },
+    );
+    assert.equal(bad.ok, true);
+    assert.equal(bad.published, false);
   });
 
   // THE END OF THE HOLE THE TOKEN OPENED. A dead-letter lane never reports
