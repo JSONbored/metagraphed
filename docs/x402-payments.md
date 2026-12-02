@@ -95,14 +95,15 @@ Without the journal, or with payments unconfigured, every explicit payment and
 every required-payment export answers `503`: disabling settlement never grants
 paid work for free.
 
-| Response                      | Client action                                                                                                                                       |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400 malformed payment         | Correct the encoding or request before signing again.                                                                                               |
-| 402 rejected payment          | Read the new quote and its error before preparing a replacement.                                                                                    |
-| 409 `x402_payment_conflict`   | The same payment was bound to another request; do not reuse it for this operation.                                                                  |
-| 409 `x402_payment_consumed`   | Read the saved receipt; the API will not execute the operation again.                                                                               |
-| 503 `x402_settlement_pending` | After `Retry-After`, retry the identical request with the identical payment payload. Do not create another payment while the outcome is unresolved. |
-| 503 `x402_unavailable`        | Payment discovery, storage or a dependency is unavailable. Retry after the indicated delay.                                                         |
+| Response                        | Client action                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400 malformed payment           | Correct the encoding or request before signing again.                                                                                               |
+| 402 rejected payment            | Read the new quote and its error before preparing a replacement.                                                                                    |
+| 409 `x402_payment_conflict`     | The same payment was bound to another request; do not reuse it for this operation.                                                                  |
+| 409 `x402_payment_consumed`     | Read the saved receipt; the API will not execute the operation again.                                                                               |
+| 429 `x402_payment_rate_limited` | Too many payment attempts from this address. After `Retry-After`, retry the identical request with the identical payment payload.                   |
+| 503 `x402_settlement_pending`   | After `Retry-After`, retry the identical request with the identical payment payload. Do not create another payment while the outcome is unresolved. |
+| 503 `x402_unavailable`          | Payment discovery, storage or a dependency is unavailable. Retry after the indicated delay.                                                         |
 
 No pending or consumed response supplies a replacement quote. A network error
 after settlement may leave a payment consumed without a delivered operation;

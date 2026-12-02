@@ -55,6 +55,7 @@ const paid = (overrides: Record<string, unknown> = {}) =>
     X402_NETWORK: "eip155:8453",
     X402_MAINNET_ENABLED: "true",
     X402_FACILITATOR_URL: "https://facilitator.payai.network",
+    X402_PAYMENT_RATE_LIMITER: { limit: async () => ({ success: true }) },
     ...overrides,
   });
 const accepted = paymentRequirements(
@@ -936,6 +937,48 @@ test("an unmigrated or unreachable journal never advertises mainnet payment", as
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("payment-required"), null);
   }
+});
+
+test("a payment header over the per-client ceiling reads no journal and reaches no facilitator", async () => {
+  const fixture = createX402Fixture();
+  fixtures.push(fixture);
+  const keys: string[] = [];
+  const env = paid({
+    X402_ATTEMPT_STORE: fixture.store,
+    X402_PAYMENT_RATE_LIMITER: {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        return { success: false };
+      },
+    },
+  });
+  let outbound = 0;
+  const response = await withFetch(
+    (async () => {
+      outbound++;
+      throw new Error("a refused attempt must not reach the facilitator");
+    }) as typeof fetch,
+    () =>
+      handleRequest(
+        ask({
+          [X402_SIGNATURE_HEADER]: payment,
+          "cf-connecting-ip": "203.0.113.9",
+        }),
+        env,
+      ),
+  );
+  assert.equal(response.status, 429);
+  assert.equal(
+    (await jsonBody(response)).error.code,
+    "x402_payment_rate_limited",
+  );
+  assert.equal(response.headers.get("retry-after"), "60");
+  assert.equal(response.headers.get("x-ratelimit-limit"), "30");
+  assert.equal(response.headers.get("payment-required"), null);
+  // The forged identity was never looked up, bound or verified.
+  assert.deepEqual(fixture.statements, []);
+  assert.equal(outbound, 0);
+  assert.deepEqual(keys, ["x402-payment:203.0.113.9"]);
 });
 
 test("a lost post-submit response tells the browser to retry its original payment", async () => {

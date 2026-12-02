@@ -82,6 +82,9 @@ interface RuntimeSecretEnv {
   /** The x402 payment-attempt journal (migration 0095), bound by the native
    * composition. Without it no payment is verified, settled or quoted. */
   X402_ATTEMPT_STORE?: import("../src/x402-attempt-store.ts").X402AttemptStore;
+  /** Payment attempts per client address (src/native-rate-policies.ts),
+   * admitted before the journal is read or the facilitator verifies one. */
+  X402_PAYMENT_RATE_LIMITER?: RateLimit;
   /** #11565: proves a `x-metagraph-probe` marker came from one of our own
    * scheduled sweeps. Absent on a deployment that has not provisioned it, in
    * which case no probe marker is ever honoured -- see mcpProbeName. */

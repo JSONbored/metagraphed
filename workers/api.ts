@@ -28,6 +28,7 @@ export {
 } from "./request-lifecycle.ts";
 import {
   X402_RESPONSE_HEADER,
+  X402_SIGNATURE_HEADER,
   x402Manifest,
   paymentRequirements,
   paymentRequiredResponse,
@@ -9477,6 +9478,14 @@ async function enforceX402(
     }
   }
   const store = selectedX402AttemptStore(env);
+  // A presented payment is admitted per client address before the journal is
+  // read or the facilitator is asked to verify it. Its identity is derived from
+  // a payload nobody has verified yet, so without this ceiling every forged
+  // header would cost a transaction and an outbound verification.
+  if (request.headers.get(X402_SIGNATURE_HEADER)) {
+    const limited = await x402PaymentRateLimited(request, env);
+    if (limited) return { reject: limited };
+  }
   let supported: Promise<ReturnType<typeof resolveX402Config>> | undefined;
   const supportedConfig = () =>
     (supported ??= resolveX402SupportedConfig(config));
@@ -9552,6 +9561,34 @@ async function enforceX402(
     case "rejected":
       return { reject: await quote(verdict.reason) };
   }
+}
+
+// Payment attempts per client address and minute. A paying agent sends one
+// header per call and retries a pending one every five seconds; this bounds
+// what unverified headers can make the journal and the facilitator do.
+export const X402_PAYMENT_RATE_LIMIT = { limit: 30, windowSeconds: 60 };
+
+async function x402PaymentRateLimited(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  if (!env.X402_PAYMENT_RATE_LIMITER?.limit) return null;
+  const { success } = await env.X402_PAYMENT_RATE_LIMITER.limit({
+    key: `x402-payment:${resolveClientIp(request)}`,
+  });
+  if (success) return null;
+  return errorResponse(
+    "x402_payment_rate_limited",
+    "Too many payment attempts from this client; slow down and retry the identical request and payment payload.",
+    429,
+    {},
+    {
+      "retry-after": String(X402_PAYMENT_RATE_LIMIT.windowSeconds),
+      "x-ratelimit-limit": String(X402_PAYMENT_RATE_LIMIT.limit),
+      "x-ratelimit-policy": `${X402_PAYMENT_RATE_LIMIT.limit};w=${X402_PAYMENT_RATE_LIMIT.windowSeconds}`,
+      "x-ratelimit-remaining": "0",
+    },
+  );
 }
 
 function x402UnavailableResponse(): Response {

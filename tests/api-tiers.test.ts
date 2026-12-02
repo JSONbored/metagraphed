@@ -28,6 +28,7 @@ import {
   DATA_TIERED_RATE_LIMIT,
   INTERNAL_SYNC_RATE_LIMIT,
   WEBHOOK_SUBSCRIPTION_TIERED_RATE_LIMIT,
+  X402_PAYMENT_RATE_LIMIT,
 } from "../workers/api.ts";
 import { FULLNODE_RPC_TIER_RATE_LIMITS } from "../workers/request-handlers/fullnode-rpc-proxy.ts";
 import { NATIVE_RATE_POLICIES } from "../src/native-rate-policies.ts";
@@ -179,6 +180,7 @@ const FLAT_LIMITERS: [
     CHAIN_FIREHOSE_INGEST_RATE_LIMIT,
     "CHAIN_FIREHOSE_INGEST_RATE_LIMITER",
   ],
+  ["x402-payment", X402_PAYMENT_RATE_LIMIT, "X402_PAYMENT_RATE_LIMITER"],
 ];
 
 /**
