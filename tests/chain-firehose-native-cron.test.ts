@@ -13,21 +13,15 @@ import { handleScheduled } from "../workers/api.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-test("the health cron bootstraps the selected native chain owner and retains best-effort behavior", async () => {
+test("the health cron runs the prober and leaves the chain owner alone", async () => {
+  // Crons run in the producer, where no chain owner is composed: the serving
+  // owner arms its own head poll (tests/native-chain-firehose.test.ts).
   const calls: Request[] = [];
-  let fail = false;
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const env = apiEnv({
     CHAIN_FIREHOSE_SERVICE: {
       async fetch(request: Request) {
         calls.push(request);
-        if (fail) throw new Error("chain unavailable");
-        return new Response("{}");
-      },
-    },
-    CHAIN_FIREHOSE_HUB: {
-      get() {
-        throw new Error("legacy fallback");
+        throw new Error("Native chain-firehose actor is not composed");
       },
     },
   });
@@ -42,18 +36,7 @@ test("the health cron bootstraps the selected native chain owner and retains bes
   assert.deepEqual(await handleScheduled(controller, env, context), {
     ok: true,
   });
-  assert.equal(calls[0]!.method, "POST");
-  assert.equal(new URL(calls[0]!.url).pathname, "/poll-start");
-  fail = true;
-  assert.deepEqual(await handleScheduled(controller, env, context), {
-    ok: true,
-  });
-  assert.equal(calls.length, 2);
-  assert.equal(vi.mocked(runHealthProber).mock.calls.length, 2);
-  assert.ok(
-    errors.mock.calls.some(
-      ([message]) => message === "[head-poller-bootstrap]",
-    ),
-  );
+  assert.equal(calls.length, 0);
+  assert.equal(vi.mocked(runHealthProber).mock.calls.length, 1);
   await Promise.all(deferred);
 });
