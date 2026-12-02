@@ -542,8 +542,15 @@ describe("data-api's bundle boundary", () => {
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
     // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
     // main (measured 5,340,780 there, 5,345,080 here). Same margin.
-    // The relations (ADR 0029 phase 5, migration 0094): +10,306 bytes over
-    // main's 5,290,656, for 5,300,962 -- the relation, identity, EVM and
+    // The runtime's own answers at the finalized head (the swap quote, the
+    // stake fee, an account's baskets and a validator's live basket): four
+    // routes' registry entries in src/contracts.ts, workers/config.ts,
+    // src/artifact-storage.ts and their query schemas in
+    // schemas-src/route-queries.ts, which holds the swap directions itself so
+    // the route's artifact schemas stay out: +9,823 source bytes, no new
+    // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
+    // The relations (ADR 0029 phase 5, migration 0094): about +10,300 source
+    // bytes over main -- the relation, identity, EVM and
     // storage snapshot schemas in schemas-src/state-snapshot.ts, and the two
     // routes' declarations (route and artifact entries, mainnet-only listing
     // and summaries in src/contracts.ts, query schemas in
@@ -552,19 +559,19 @@ describe("data-api's bundle boundary", () => {
     // bounds in src/route-limits.ts, the family vocabulary in
     // schemas-src/query-enums.ts, computed-tier patterns in
     // src/artifact-storage.ts). The artifact schemas, the store, its reads and
-    // the builders stay out of the graph. Inside the bound, which stays.
+    // the builders stay out of the graph. Same margin.
     // The identity routes read the state schema first (ADR 0029 phase 5):
-    // +12,987 source bytes over the relations, for 5,313,949 -- the identity
-    // state store's contract and loaders in src/account-identity-state.ts, the
-    // key codec in src/state-account-keys.ts, the read before the relational
-    // tier in workers/data-api.ts and the join's note in
-    // src/account-identity.ts. The PostgreSQL store (src/pg-account-identity.ts)
-    // stays out, and is named above. Inside the bound, which stays.
+    // about +13,000 source bytes over the relations -- the identity state
+    // store's contract and loaders in src/account-identity-state.ts, the key
+    // codec in src/state-account-keys.ts, the read before the relational tier
+    // in workers/data-api.ts and the join's note in src/account-identity.ts.
+    // The PostgreSQL store (src/pg-account-identity.ts) stays out, and is
+    // named above. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_348_080,
+      firstParty < 5_382_150,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

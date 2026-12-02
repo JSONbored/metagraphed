@@ -75,6 +75,13 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   /^chain\/emission-splits\.json$/,
   // The chain's sampled economics, computed live from the market store.
   /^chain\/economics\.json$/,
+  // The runtime's own answers at the finalized head (src/runtime-api-reads.ts),
+  // read live from the chain per request -- a quote or a fee is a function of
+  // its arguments and the block, so there is nothing to bake.
+  /^chain\/stake-fee\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/swap-quote\.json$/,
+  /^accounts\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{ss58\})\/baskets\.json$/,
+  /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket-live\.json$/,
   /^endpoints\.json$/,
   /^endpoints\/(?:\d+|\{netuid\})\.json$/,
   /^evidence\/(?:\d+|\{netuid\})\.json$/,

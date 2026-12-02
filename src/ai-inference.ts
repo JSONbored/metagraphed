@@ -23,7 +23,7 @@ export interface AiInference {
   }>;
 }
 
-/** Explicit native selection; malformed configuration cannot reach Workers AI. */
+/** Explicit native selection; a malformed capability is refused, never used. */
 export function selectedAiInference(env: unknown): AiInference | undefined {
   if (!env || typeof env !== "object") return;
   const selected = (env as { AI_INFERENCE?: AiInference }).AI_INFERENCE;

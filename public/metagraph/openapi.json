@@ -100,6 +100,82 @@
           "schema_version": 1
         }
       },
+      "AccountBasketsArtifactResponse": {
+        "value": {
+          "data": {
+            "beta_positions": [
+              {
+                "beta": "example",
+                "display_beta": "example",
+                "display_price": "example",
+                "hotkey": "example",
+                "provisional": false,
+                "spot_value_tao": "example",
+                "value_tao": "example"
+              }
+            ],
+            "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
+            "claim_previews": [
+              {
+                "accrued_tao": "example",
+                "dust_rows": 1,
+                "flushed_credits": 1,
+                "forfeited_tao_est": "example",
+                "hotkey": "example",
+                "owed_shares": "example",
+                "redeemable_tao": "example",
+                "rows": 1,
+                "rows_to_sell": 1,
+                "swept": 1
+              }
+            ],
+            "owed_tao": "example",
+            "positions": [
+              {
+                "beta": "example",
+                "beta_total": "example",
+                "hotkey": "example",
+                "nav_tao": "example",
+                "spot_value_tao": "example",
+                "value_tao": "example"
+              }
+            ],
+            "queried_at": "2026-06-01T00:00:00.000Z",
+            "schema_version": 1,
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountChildrenArtifactResponse": {
         "value": {
           "data": {
@@ -10568,6 +10644,57 @@
           "schema_version": 1
         }
       },
+      "StakeFeeArtifactResponse": {
+        "value": {
+          "data": {
+            "amount": "example",
+            "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
+            "destination": {
+              "hotkey": "example",
+              "netuid": 7
+            },
+            "destination_coldkey": "example",
+            "fee": "example",
+            "origin": {
+              "hotkey": "example",
+              "netuid": 7
+            },
+            "origin_coldkey": "example",
+            "queried_at": "2026-06-01T00:00:00.000Z",
+            "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetAlphaAssetsArtifactResponse": {
         "value": {
           "data": {
@@ -16256,6 +16383,57 @@
           "schema_version": 1
         }
       },
+      "SwapQuoteArtifactResponse": {
+        "value": {
+          "data": {
+            "amount": "example",
+            "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
+            "direction": "tao_for_alpha",
+            "netuid": 7,
+            "queried_at": "2026-06-01T00:00:00.000Z",
+            "quote": {
+              "alpha_amount": "example",
+              "alpha_fee": "example",
+              "alpha_slippage": "example",
+              "tao_amount": "example",
+              "tao_fee": "example",
+              "tao_slippage": "example"
+            },
+            "schema_version": 1,
+            "spot_price": "example"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "TaoUsdArtifactResponse": {
         "value": {
           "data": {
@@ -16501,6 +16679,82 @@
                 "weight": 1
               }
             ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "ValidatorBasketLiveArtifactResponse": {
+        "value": {
+          "data": {
+            "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+            "block_number": 5000000,
+            "hotkey": "example",
+            "pricing": {
+              "bag_index": "example",
+              "display_price": "example",
+              "display_shares": "example",
+              "first_block": "example",
+              "provisional": false,
+              "shares": "example",
+              "spot_nav_tao": "example",
+              "spot_price": "example",
+              "stake_index": "example",
+              "stake_price": "example",
+              "staker_twr": "example",
+              "staker_yield": "example"
+            },
+            "queried_at": "2026-06-01T00:00:00.000Z",
+            "schema_version": 1,
+            "summary": {
+              "deposited_tao": "example",
+              "holdings": [
+                {
+                  "alpha": "example",
+                  "netuid": 7,
+                  "realizable_tao": "example",
+                  "spot_tao": "example"
+                }
+              ],
+              "nav_tao": "example",
+              "redeemed_tao": "example",
+              "shares": "example",
+              "spot_nav_tao": "example"
+            },
+            "trading": {
+              "budget_tao": "example",
+              "enabled": true,
+              "frozen": false,
+              "refill_blocks": "example",
+              "tao_available": "example"
+            }
           },
           "meta": {
             "artifact_path": "example",
@@ -17216,6 +17470,109 @@
           "schema_version",
           "ss58",
           "field_sources"
+        ],
+        "type": "object"
+      },
+      "AccountBasketsArtifact": {
+        "additionalProperties": false,
+        "description": "One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.",
+        "properties": {
+          "beta_positions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BetaPosition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "get_beta_portfolio: every beta position the account holds."
+          },
+          "block_hash": {
+            "description": "That block's hash; null with block_number.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null."
+          },
+          "claim_previews": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BasketClaimPreview"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "get_root_basket_claim_previews: what claiming each would do now."
+          },
+          "owed_tao": {
+            "anyOf": [
+              {
+                "description": "get_root_basket_owed: TAO the Root baskets owe this account, in rao.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "positions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BasketPosition"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "get_root_basket_portfolio: every basket position the account holds."
+          },
+          "queried_at": {
+            "description": "When the chain was asked (ISO 8601).",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          },
+          "ss58": {
+            "description": "The account asked about.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "block_number",
+          "block_hash",
+          "queried_at",
+          "owed_tao",
+          "positions",
+          "beta_positions",
+          "claim_previews"
         ],
         "type": "object"
       },
@@ -24321,6 +24678,69 @@
         ],
         "type": "object"
       },
+      "BasketClaimPreview": {
+        "additionalProperties": false,
+        "description": "What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted.",
+        "properties": {
+          "accrued_tao": {
+            "description": "TAO accrued, in rao.",
+            "type": "string"
+          },
+          "dust_rows": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flushed_credits": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "forfeited_tao_est": {
+            "description": "TAO estimated forfeited, in rao.",
+            "type": "string"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "owed_shares": {
+            "description": "Shares owed to the account.",
+            "type": "string"
+          },
+          "redeemable_tao": {
+            "description": "TAO a claim would redeem now, in rao.",
+            "type": "string"
+          },
+          "rows": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows_to_sell": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "swept": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hotkey",
+          "owed_shares",
+          "accrued_tao",
+          "redeemable_tao",
+          "forfeited_tao_est",
+          "rows",
+          "rows_to_sell",
+          "dust_rows",
+          "swept",
+          "flushed_credits"
+        ],
+        "type": "object"
+      },
       "BasketHolding": {
         "additionalProperties": false,
         "description": "One holding leg of a validator's basket at the served capture.",
@@ -24373,6 +24793,45 @@
         ],
         "type": "object"
       },
+      "BasketPosition": {
+        "additionalProperties": false,
+        "description": "One Root basket position (BetaBasketRuntimeApi BasketPosition).",
+        "properties": {
+          "beta": {
+            "description": "The account's basket shares.",
+            "type": "string"
+          },
+          "beta_total": {
+            "description": "The basket's total shares.",
+            "type": "string"
+          },
+          "hotkey": {
+            "description": "The validator whose basket the position is in.",
+            "type": "string"
+          },
+          "nav_tao": {
+            "description": "The basket's NAV, in rao.",
+            "type": "string"
+          },
+          "spot_value_tao": {
+            "description": "The position's value at spot, in rao.",
+            "type": "string"
+          },
+          "value_tao": {
+            "description": "The position's value at NAV, in rao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hotkey",
+          "beta",
+          "beta_total",
+          "nav_tao",
+          "value_tao",
+          "spot_value_tao"
+        ],
+        "type": "object"
+      },
       "BasketTarget": {
         "additionalProperties": false,
         "description": "One target-allocation entry of a validator's basket.",
@@ -24391,6 +24850,81 @@
         "required": [
           "netuid",
           "weight"
+        ],
+        "type": "object"
+      },
+      "BasketTradingStatus": {
+        "additionalProperties": false,
+        "description": "get_basket_trading_status: whether and how much the basket may trade.",
+        "properties": {
+          "budget_tao": {
+            "description": "The trading budget, in rao.",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "refill_blocks": {
+            "description": "Blocks over which the trading budget refills.",
+            "type": "string"
+          },
+          "tao_available": {
+            "description": "TAO the basket may trade now, in rao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "frozen",
+          "refill_blocks",
+          "tao_available",
+          "budget_tao"
+        ],
+        "type": "object"
+      },
+      "BetaPosition": {
+        "additionalProperties": false,
+        "description": "One beta position (BetaBasketRuntimeApi BetaPosition).",
+        "properties": {
+          "beta": {
+            "description": "The account's beta shares.",
+            "type": "string"
+          },
+          "display_beta": {
+            "description": "The shares at display scale (U64F64), exact.",
+            "type": "string"
+          },
+          "display_price": {
+            "description": "The display price per share (U64F64), exact.",
+            "type": "string"
+          },
+          "hotkey": {
+            "type": "string"
+          },
+          "provisional": {
+            "description": "Whether the basket's pricing is still provisional.",
+            "type": "boolean"
+          },
+          "spot_value_tao": {
+            "description": "The position's value at spot, in rao.",
+            "type": "string"
+          },
+          "value_tao": {
+            "description": "The position's value, in rao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hotkey",
+          "beta",
+          "display_beta",
+          "display_price",
+          "value_tao",
+          "spot_value_tao",
+          "provisional"
         ],
         "type": "object"
       },
@@ -42525,6 +43059,144 @@
         ],
         "type": "object"
       },
+      "LiveBasketHolding": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "description": "Alpha held, in raw units (TAO in rao on netuid 0).",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "realizable_tao": {
+            "description": "What selling it would fetch, in rao.",
+            "type": "string"
+          },
+          "spot_tao": {
+            "description": "Its value at spot, in rao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "netuid",
+          "alpha",
+          "spot_tao",
+          "realizable_tao"
+        ],
+        "type": "object"
+      },
+      "LiveBasketSummary": {
+        "additionalProperties": false,
+        "description": "get_validator_basket_summary: the fund and its holdings.",
+        "properties": {
+          "deposited_tao": {
+            "description": "TAO deposited in all, in rao.",
+            "type": "string"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/LiveBasketHolding"
+            },
+            "type": "array"
+          },
+          "nav_tao": {
+            "description": "The basket's NAV, in rao.",
+            "type": "string"
+          },
+          "redeemed_tao": {
+            "description": "TAO redeemed in all, in rao.",
+            "type": "string"
+          },
+          "shares": {
+            "description": "Shares outstanding.",
+            "type": "string"
+          },
+          "spot_nav_tao": {
+            "description": "Its NAV at spot, in rao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nav_tao",
+          "spot_nav_tao",
+          "shares",
+          "deposited_tao",
+          "redeemed_tao",
+          "holdings"
+        ],
+        "type": "object"
+      },
+      "LiveBetaPricing": {
+        "additionalProperties": false,
+        "description": "get_beta_pricing: the basket's beta marks.",
+        "properties": {
+          "bag_index": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          },
+          "display_price": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          },
+          "display_shares": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          },
+          "first_block": {
+            "description": "The block the pricing baseline starts at.",
+            "type": "string"
+          },
+          "provisional": {
+            "type": "boolean"
+          },
+          "shares": {
+            "description": "Shares outstanding.",
+            "type": "string"
+          },
+          "spot_nav_tao": {
+            "description": "NAV at spot, in rao.",
+            "type": "string"
+          },
+          "spot_price": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          },
+          "stake_index": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          },
+          "stake_price": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          },
+          "staker_twr": {
+            "description": "The stakers' time-weighted return (U64F64), exact.",
+            "type": "string"
+          },
+          "staker_yield": {
+            "description": "U64F64, exact.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spot_price",
+          "display_price",
+          "stake_price",
+          "staker_yield",
+          "staker_twr",
+          "bag_index",
+          "stake_index",
+          "first_block",
+          "provisional",
+          "spot_nav_tao",
+          "shares",
+          "display_shares"
+        ],
+        "type": "object"
+      },
       "NetworkCapabilitiesArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -50404,6 +51076,115 @@
           "community-docs"
         ],
         "type": "string"
+      },
+      "StakeEndpoint": {
+        "additionalProperties": false,
+        "description": "A stake position: the hotkey staked to and the subnet.",
+        "properties": {
+          "hotkey": {
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hotkey",
+          "netuid"
+        ],
+        "type": "object"
+      },
+      "StakeFeeArtifact": {
+        "additionalProperties": false,
+        "description": "The fee the runtime would charge one stake move (add, remove, move or transfer) at the finalized head, from StakeInfoRuntimeApi.get_stake_fee (runtime spec 497). Read-only. Mainnet only.",
+        "properties": {
+          "amount": {
+            "description": "The amount moved, in rao (or raw alpha when it leaves a subnet).",
+            "type": "string"
+          },
+          "block_hash": {
+            "description": "That block's hash; null with block_number.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null."
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StakeEndpoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the stake goes; null when it is unstaked to the account's free TAO."
+          },
+          "destination_coldkey": {
+            "type": "string"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "description": "StakeInfoRuntimeApi.get_stake_fee: the fee the runtime would charge the move, in rao.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StakeEndpoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the stake comes from; null when it is new stake from the account's free TAO."
+          },
+          "origin_coldkey": {
+            "type": "string"
+          },
+          "queried_at": {
+            "description": "When the chain was asked (ISO 8601).",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "schema_version",
+          "amount",
+          "origin",
+          "origin_coldkey",
+          "destination",
+          "destination_coldkey",
+          "block_number",
+          "block_hash",
+          "queried_at",
+          "fee"
+        ],
+        "type": "object"
       },
       "StakeLock": {
         "additionalProperties": false,
@@ -66092,6 +66873,129 @@
         ],
         "type": "object"
       },
+      "SwapQuote": {
+        "additionalProperties": false,
+        "description": "SwapRuntimeApi's SimSwapResult: what the swap would fetch and cost at the block, simulated, never submitted.",
+        "properties": {
+          "alpha_amount": {
+            "description": "Alpha in raw units (10^9 to one alpha) on its alpha side.",
+            "type": "string"
+          },
+          "alpha_fee": {
+            "description": "The fee taken in alpha, in raw units.",
+            "type": "string"
+          },
+          "alpha_slippage": {
+            "description": "Alpha slippage against the spot price, in raw units.",
+            "type": "string"
+          },
+          "tao_amount": {
+            "description": "TAO in rao on the swap's TAO side.",
+            "type": "string"
+          },
+          "tao_fee": {
+            "description": "The fee taken in TAO, in rao.",
+            "type": "string"
+          },
+          "tao_slippage": {
+            "description": "TAO slippage against the spot price, in rao.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tao_amount",
+          "alpha_amount",
+          "tao_fee",
+          "alpha_fee",
+          "tao_slippage",
+          "alpha_slippage"
+        ],
+        "type": "object"
+      },
+      "SwapQuoteArtifact": {
+        "additionalProperties": false,
+        "description": "A simulated swap on one subnet's pool at the finalized head, from SwapRuntimeApi (runtime spec 497). Read-only; nothing is submitted. Mainnet only.",
+        "properties": {
+          "amount": {
+            "description": "The input amount: rao of TAO, or raw alpha.",
+            "type": "string"
+          },
+          "block_hash": {
+            "description": "That block's hash; null with block_number.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null."
+          },
+          "direction": {
+            "description": "tao_for_alpha stakes `amount` rao of TAO into the pool (sim_swap_tao_for_alpha); alpha_for_tao unstakes `amount` raw alpha (sim_swap_alpha_for_tao).",
+            "enum": [
+              "tao_for_alpha",
+              "alpha_for_tao"
+            ],
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "queried_at": {
+            "description": "When the chain was asked (ISO 8601).",
+            "type": "string"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwapQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          },
+          "spot_price": {
+            "anyOf": [
+              {
+                "description": "SwapRuntimeApi.current_alpha_price: the pool's spot price in rao of TAO per alpha.",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "direction",
+          "amount",
+          "block_number",
+          "block_hash",
+          "queried_at",
+          "spot_price",
+          "quote"
+        ],
+        "type": "object"
+      },
       "TaoUsdArtifact": {
         "additionalProperties": false,
         "properties": {
@@ -67151,6 +68055,86 @@
           "basket",
           "holdings",
           "targets"
+        ],
+        "type": "object"
+      },
+      "ValidatorBasketLiveArtifact": {
+        "additionalProperties": false,
+        "description": "One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi (runtime spec 497): the fund, its trading status and its beta pricing. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Read-only. Mainnet only.",
+        "properties": {
+          "block_hash": {
+            "description": "That block's hash; null with block_number.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "block_number": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null."
+          },
+          "hotkey": {
+            "description": "The validator asked about.",
+            "type": "string"
+          },
+          "pricing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveBetaPricing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "get_beta_pricing: null with the block set is the runtime's None (no pricing yet)."
+          },
+          "queried_at": {
+            "description": "When the chain was asked (ISO 8601).",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": 1,
+            "type": "number"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveBasketSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BasketTradingStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "hotkey",
+          "block_number",
+          "block_hash",
+          "queried_at",
+          "summary",
+          "trading",
+          "pricing"
         ],
         "type": "object"
       },
@@ -77266,6 +78250,115 @@
         ]
       }
     },
+    "/api/v1/accounts/{ss58}/baskets": {
+      "get": {
+        "description": "Fetch one account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.",
+        "operationId": "accountBaskets",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountBasketsArtifactResponse": {
+                    "$ref": "#/components/examples/AccountBasketsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AccountBasketsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one account's basket positions, live",
+        "tags": [
+          "accounts"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/accounts/{ss58}/children": {
       "get": {
         "description": "Fetch the live child-hotkey delegation graph for one account (#6723, part of the child-hotkey delegation epic #6721) — every child hotkey this account currently delegates stake-weight to, per subnet, queried from the chain's own ChildKeys storage map at request time with 120s KV cache. subnets is null on RPC failure, distinct from a confirmed empty graph. The child_key_detail block beside the graph carries the STORED per-hotkey detail (#13166): the account's ChildkeyTake rows, its PendingChildKeys queue, its threshold bookkeeping and the ChildKeys capture history, read from the child-keys store — null until the engine's child-key capture lands, and on any testnet-addressed read.",
@@ -87312,6 +88405,178 @@
           "mainnet",
           "test",
           "testnet"
+        ]
+      }
+    },
+    "/api/v1/chain/stake-fee": {
+      "get": {
+        "description": "Fetch the fee the runtime would charge one stake move at the finalized head, from StakeInfoRuntimeApi.get_stake_fee: an add (no origin position), a remove (no destination position), or a move or transfer between positions and coldkeys, in rao as a decimal string. A failed read is the decline: block_number null and fee null. ?amount= and ?origin_coldkey= are required, each position's hotkey and netuid go together, and at least one position is needed; an invalid argument is a 400.",
+        "operationId": "chainStakeFee",
+        "parameters": [
+          {
+            "description": "The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw alpha (10^9 to one alpha), at most 18446744073709551615.",
+            "in": "query",
+            "name": "amount",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{1,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the stake moves from (SS58).",
+            "in": "query",
+            "name": "origin_coldkey",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The hotkey the stake moves from (SS58); omit for new stake from free TAO.",
+            "in": "query",
+            "name": "origin_hotkey",
+            "required": false,
+            "schema": {
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The subnet the stake moves from; required with origin_hotkey.",
+            "in": "query",
+            "name": "origin_netuid",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The account the stake moves to (SS58); origin_coldkey when omitted.",
+            "in": "query",
+            "name": "destination_coldkey",
+            "required": false,
+            "schema": {
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The hotkey the stake moves to (SS58); omit for an unstake to free TAO.",
+            "in": "query",
+            "name": "destination_hotkey",
+            "required": false,
+            "schema": {
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The subnet the stake moves to; required with destination_hotkey.",
+            "in": "query",
+            "name": "destination_netuid",
+            "required": false,
+            "schema": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "StakeFeeArtifactResponse": {
+                    "$ref": "#/components/examples/StakeFeeArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/StakeFeeArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch the runtime's fee for one stake move",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
         ]
       }
     },
@@ -112860,6 +114125,140 @@
         ]
       }
     },
+    "/api/v1/subnets/{netuid}/swap-quote": {
+      "get": {
+        "description": "Fetch one subnet's simulated swap at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): for `amount` rao of TAO staked in, or raw alpha unstaked, the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. ?direction=tao_for_alpha|alpha_for_tao and ?amount= are required; an invalid one is a 400.",
+        "operationId": "subnetSwapQuote",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "tao_for_alpha simulates staking `amount` rao of TAO into the pool; alpha_for_tao simulates unstaking `amount` raw alpha (10^9 to one alpha).",
+            "in": "query",
+            "name": "direction",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tao_for_alpha",
+                "alpha_for_tao"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw alpha (10^9 to one alpha), at most 18446744073709551615.",
+            "in": "query",
+            "name": "amount",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{1,20}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SwapQuoteArtifactResponse": {
+                    "$ref": "#/components/examples/SwapQuoteArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SwapQuoteArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch a simulated swap on one subnet's pool",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/subnets/{netuid}/trajectory": {
       "get": {
         "description": "Fetch the week-over-week structural trajectory (completeness + surface/endpoint counts) for one subnet from daily snapshots (computed live from the store). Pass ?format=csv to download the per-day series as CSV.",
@@ -115977,6 +117376,116 @@
           }
         },
         "summary": "Fetch one validator's Root basket detail",
+        "tags": [
+          "validators",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/validators/{hotkey}/basket/live": {
+      "get": {
+        "description": "Fetch one validator's Root basket at the finalized head, live from BetaBasketRuntimeApi: get_validator_basket_summary (NAV, shares, deposits, redemptions and every holding), get_basket_trading_status and get_beta_pricing, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal; pricing null with the block set is the runtime's None. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. A failed read is the decline: block_number null and every value null. Returns 400 on an invalid ss58 hotkey.",
+        "operationId": "validatorBasketLive",
+        "parameters": [
+          {
+            "description": "An SS58-encoded hotkey address identifying one validator identity.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "hotkey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ValidatorBasketLiveArtifactResponse": {
+                    "$ref": "#/components/examples/ValidatorBasketLiveArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ValidatorBasketLiveArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one validator's basket, live",
         "tags": [
           "validators",
           "analytics"

@@ -4,13 +4,22 @@ import {
   subnetAlphaAssetsQuery,
   subnetPoolQuery,
   subnetSwapQuery,
+  subnetSwapQuoteQuery,
 } from "@/lib/metagraphed/queries";
 import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import { poolFlowFacts, poolFlowNote, poolNote, swapFeeShare } from "./subnet-detail-logic";
+import {
+  ONE_WHOLE_RAW,
+  poolFlowFacts,
+  poolFlowNote,
+  poolNote,
+  swapFeeShare,
+  swapQuoteFacts,
+  swapQuoteNote,
+} from "./subnet-detail-logic";
 
 /**
  * What stands behind the price: the subnet's balancer pool (`Swap.Balancer*`,
@@ -31,9 +40,22 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
           `/api/v1/subnets/${netuid}/swap`,
           `/api/v1/subnets/${netuid}/alpha-assets`,
           `/api/v1/subnets/${netuid}/pool`,
+          `/api/v1/subnets/${netuid}/swap-quote`,
         ]
       : [],
   );
+  // What staking one TAO and unstaking one alpha would fetch, simulated by the
+  // runtime at the finalized head.
+  const stakeQuote = useQuery({
+    ...subnetSwapQuoteQuery(netuid, "tao_for_alpha", ONE_WHOLE_RAW),
+    enabled: nearViewport,
+    retry: 0,
+  });
+  const unstakeQuote = useQuery({
+    ...subnetSwapQuoteQuery(netuid, "alpha_for_tao", ONE_WHOLE_RAW),
+    enabled: nearViewport,
+    retry: 0,
+  });
   const swap = useQuery({ ...subnetSwapQuery(netuid), enabled: nearViewport, retry: 0 });
   const assets = useQuery({ ...subnetAlphaAssetsQuery(netuid), enabled: nearViewport, retry: 0 });
   // The pool's emission and flow storage, sampled at chain blocks.
@@ -71,6 +93,9 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
       ]
     : null;
   const flowFacts = loading ? [] : poolFlowFacts(sampled.data?.data.latest);
+  const quoteCells = loading
+    ? null
+    : swapQuoteFacts(stakeQuote.data?.data, unstakeQuote.data?.data);
   const failed = nearViewport && (swap.isError || assets.isError || sampled.isError);
 
   return (
@@ -117,6 +142,12 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
           </div>
         ))
       )}
+      {quoteCells ? (
+        <div className="mg-section-visual">
+          <FactStrip cells={quoteCells} />
+          <p className="mg-section-note">{swapQuoteNote(stakeQuote.data?.data)}</p>
+        </div>
+      ) : null}
       <p className="mg-section-note">
         {!nearViewport
           ? "pool and alpha accounting · chain-direct"

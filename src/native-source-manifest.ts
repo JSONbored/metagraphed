@@ -178,6 +178,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_signers",
     "extrinsics",
     "networks",
+    "weight_set_fill",
+    "weight_set_spans",
   ]),
   // The chain core's rows in the shapes the API's formatters read
   // (migration 0058): views, so a read-only source of their own.
@@ -300,7 +302,11 @@ export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
 export type NativeSchemaName = Exclude<
   NativeSourceName,
-  "retained_views" | "chain_views" | "state_views" | "market_views" | "app_views"
+  | "retained_views"
+  | "chain_views"
+  | "state_views"
+  | "market_views"
+  | "app_views"
 >;
 const VIEW_SOURCES: Readonly<Record<string, NativeSchemaName>> = Object.freeze({
   retained_views: "retained",

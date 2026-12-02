@@ -20,6 +20,7 @@ import { RouterLink } from "@/components/metagraphed/router-link";
 import { CopyLinkButton } from "@/components/metagraphed/copy-link-button";
 import { ErrorState } from "@/components/metagraphed/states";
 import { StakeUnstakeLauncher } from "@/components/metagraphed/stake-unstake-launcher";
+import { BasketSection } from "@/components/metagraphed/validator-detail/basket";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import {
@@ -47,6 +48,7 @@ const SECTIONS = [
   { id: "scope", name: "Data scope" },
   { id: "memberships", name: "Per-subnet" },
   { id: "nominators", name: "Nominators" },
+  { id: "basket", name: "Basket" },
 ] as const;
 
 // The first membership ledger needs a subnet's identity only. Keep the
@@ -57,6 +59,8 @@ const VALIDATOR_SUBNET_NAME_FIELDS = "netuid,name";
 const apiPaths = (hotkey: string) => [
   `/api/v1/validators/${hotkey}`,
   `/api/v1/validators/${hotkey}/nominators`,
+  `/api/v1/validators/${hotkey}/basket/live`,
+  `/api/v1/validators/${hotkey}/basket`,
 ];
 
 function ApiSources({ paths }: { paths: string[] }) {
@@ -340,6 +344,7 @@ export function ValidatorDetailPage() {
             )
           }
         />
+        <BasketSection hotkey={hotkey} />
         <Raw rows={rawRows} title="Validator identifiers and API" />
       </AnalyticsPage>
     </AppShell>

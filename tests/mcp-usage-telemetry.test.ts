@@ -27,6 +27,7 @@ import {
   mcpModelAttribution,
 } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 
 const CONFIGURED_ENV = { [POSTHOG_PROJECT_TOKEN_ENV]: "phc_test_token" };
 const TOOL = "get_contracts";
@@ -93,7 +94,8 @@ async function callMcp(
   });
   const response = await handleMcpRequest(
     request,
-    env as unknown as Env,
+    // The deployment's inference client and semantic index over any AI stubs.
+    withAiCapabilities(env) as unknown as Env,
     makeDeps(extraDeps),
   );
   return (await response.json()) as Row;
@@ -672,7 +674,7 @@ describe("MCP telemetry distinct_id resolution (#7153)", () => {
       const env = {
         ...CONFIGURED_ENV,
         METAGRAPH_ENABLE_AI: "true",
-        AI: {
+        MODEL_STUB: {
           run(_model: unknown, input: Row) {
             if (input?.text) {
               const n = Array.isArray(input.text) ? input.text.length : 1;
@@ -685,7 +687,7 @@ describe("MCP telemetry distinct_id resolution (#7153)", () => {
             return Promise.resolve({ response: "answer." });
           },
         },
-        VECTORIZE: { query: () => Promise.resolve({ matches: [] }) },
+        INDEX_STUB: { query: () => Promise.resolve({ matches: [] }) },
       };
       const payload = await callMcp(
         toolCall("ask", { question: "which subnet does images?" }),
@@ -708,7 +710,7 @@ describe("MCP telemetry distinct_id resolution (#7153)", () => {
 // alongside the existing Sentry.captureException at the same site. Uses the
 // same real internal-error trigger as
 // tests/mcp-server-branch-coverage.test.ts's "semantic_search wraps a
-// Vectorize rejection as an internal error" -- a genuine unexpected fault,
+// index rejection as an internal error" -- a genuine unexpected fault,
 // not a toolError, so it's the one path that reaches dispatchTool's catch.
 describe("MCP dispatchTool exception capture ($exception)", () => {
   function aiEnv(overrides = {}) {
@@ -716,7 +718,7 @@ describe("MCP dispatchTool exception capture ($exception)", () => {
       ...CONFIGURED_ENV,
       [POSTHOG_EXCEPTION_STORM_WINDOW_MS_ENV]: "0",
       METAGRAPH_ENABLE_AI: "true",
-      AI: {
+      MODEL_STUB: {
         run(_model: unknown, input: Row) {
           if (input?.text) {
             const n = Array.isArray(input.text) ? input.text.length : 1;
@@ -727,7 +729,7 @@ describe("MCP dispatchTool exception capture ($exception)", () => {
           return Promise.resolve({ response: "answer." });
         },
       },
-      VECTORIZE: {
+      INDEX_STUB: {
         query: () => Promise.reject(new Error("vectorize exploded")),
       },
       ...overrides,
@@ -1003,11 +1005,13 @@ describe("MCP semantic-search degradation (ai_degraded)", () => {
   const brokenAiEnv = () => ({
     ...CONFIGURED_ENV,
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
+    MODEL_STUB: {
       run: () =>
         Promise.resolve({ data: [new Array(1024).fill(0.02)] }) as Promise<Row>,
     },
-    VECTORIZE: { query: () => Promise.reject(new Error("vectorize exploded")) },
+    INDEX_STUB: {
+      query: () => Promise.reject(new Error("vectorize exploded")),
+    },
   });
 
   test("emits ai_degraded when semantic search fails", async () => {

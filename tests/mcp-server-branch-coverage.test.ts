@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
+import { withAiCapabilities } from "./helpers/ai-capabilities.ts";
 
 const MCP_URL = "https://api.metagraph.sh/mcp";
 
@@ -50,7 +51,11 @@ async function rpc(
     headers: headers || { "content-type": "application/json" },
     body: method === "POST" ? JSON.stringify(payload) : undefined,
   });
-  const response = await handleMcpRequest(request, env as unknown as Env, deps);
+  const response = await handleMcpRequest(
+    request,
+    withAiCapabilities(env) as unknown as Env,
+    deps,
+  );
   const text = await response.text();
   return {
     status: response.status,
@@ -79,7 +84,7 @@ function aiEnvWithMatches(
 ) {
   return {
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
+    MODEL_STUB: {
       run(_model: unknown, input: Row) {
         if (input?.text) {
           if (embedError) return Promise.reject(embedError);
@@ -91,7 +96,7 @@ function aiEnvWithMatches(
         return Promise.resolve({ response: "answer [1]." });
       },
     },
-    VECTORIZE: {
+    INDEX_STUB: {
       query() {
         if (vectorError) return Promise.reject(vectorError);
         return Promise.resolve({
@@ -1227,14 +1232,14 @@ describe("resolveNetuid — subnets index array fallback", () => {
 // ── extra targeted arms ──────────────────────────────────────────────────────
 describe("AI tools — runAi classifies a non-input AI fault", () => {
   // CHANGED DELIBERATELY (#10641). This used to assert `internal_error`, which
-  // was the behaviour and was the bug: a Vectorize or Workers AI rejection
+  // was the behaviour and was the bug: an index or model-server rejection
   // reached the agent as "The tool failed to complete", indistinguishable from
   // a bug in our code, so it neither retried nor took the keyword fallback that
   // `ai_unavailable` exists to point at.
   //
   // The property this test was really protecting — the upstream message never
   // leaks to the caller — is unchanged and still asserted below.
-  test("semantic_search reports a Vectorize rejection as ai_unavailable", async () => {
+  test("semantic_search reports an index rejection as ai_unavailable", async () => {
     const env = aiEnvWithMatches([1], {
       vectorError: new Error("vectorize exploded"),
     });

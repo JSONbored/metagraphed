@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { repoRoot } from "./lib.ts";
 import { d1BundleSourceColumns } from "./archive-policy-d1-source.ts";
-import type { SchemaObject } from "./snapshot-d1-schema.ts";
+import type { SchemaObject } from "./archive-policy-d1-source.ts";
 import {
   validateArchiveBundles,
   type ArchiveBundleContract,
