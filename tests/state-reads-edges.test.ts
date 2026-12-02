@@ -135,10 +135,14 @@ describe("createPgAccountIdentityStateStore", () => {
   });
 
   test("a history read the database answers with no row is an empty page", async () => {
-    const empty = { query: async <T>() => [] as T[] };
+    // Coverage answers; the history read answers nothing at all.
+    let reads = 0;
+    const read = {
+      query: async <T>() => (reads++ === 0 ? [{}] : []) as T[],
+    };
     const store = createPgAccountIdentityStateStore({
-      state: { read: empty },
-      views: { read: empty },
+      state: { read },
+      views: { read },
     });
     assert.deepEqual(
       await store.history(keyHex(1), { limit: 5, offset: 0, before: null }),
