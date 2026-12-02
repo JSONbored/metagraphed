@@ -296,6 +296,21 @@ type Query {
   subnet_hotkey_commitment(netuid: Int!, hotkey: String!): HotkeyCommitment!
 
   """
+  One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
+  """
+  subnet_pool(netuid: Int!): SubnetPool!
+
+  """
+  The chain's economics as the gamma capture and the producer's archive walk sample them (market.chain_samples): TotalIssuance, TotalStake, BlockEmission, TaoWeight, SubnetMovingAlpha, BasketTradingEnabled, and the beta baskets' root NAV and index levels from BetaBasketRuntimeApi, each the runtime's integer or exact decimal as a string. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/chain/economics.
+  """
+  chain_economics: ChainEconomics!
+
+  """
+  Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate, runtime spec 497): the validator, the hotkey that sets its weights on that mechanism, and the capture block the delegation was first observed at, at the block the gamma capture last read the map whole. Until that capture has run, observed_block and delegate_count are null over an empty list; after it, an empty list is a measurement. Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.
+  """
+  subnet_weight_delegates(netuid: Int!): SubnetWeightDelegates!
+
+  """
   One subnet's on-chain service-URL registry (#13164): each hotkey's published service URL (SubtensorModule.Services; events ServiceSet / ServiceRemoved) with the block it was set at and its capture stamp, ordered by hotkey. A subnet the last whole read found no binding for is a measured service_count 0; with no whole read observed this resolves to the schema-stable decline -- an empty services array with service_count NULL, never 0 from absence. Mirrors GET /api/v1/subnets/{netuid}/services.
   """
   subnet_services(netuid: Int!): SubnetServices!
@@ -3078,6 +3093,257 @@ type CommitmentState {
   The hotkey's revealed timelock commitments on this subnet, in the chain's order. Empty when it has none.
   """
   reveals: [CommitmentReveal!]!
+}
+
+"""
+One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool.
+"""
+type SubnetPool {
+  schema_version: Int!
+  netuid: Int!
+
+  """The newest sample. Null until one is held."""
+  latest: PoolSample
+
+  """
+  One sample an hour, the newest of each hour, newest first, at most 168 (a week).
+  """
+  history: [PoolSample!]!
+}
+
+"""One subnet's pool and emission storage at one block."""
+type PoolSample {
+  block_number: Int!
+  observed_at: String!
+
+  """SubnetTAO: the pool's TAO reserve, in rao."""
+  tao_in: String
+
+  """
+  SubnetAlphaIn: the pool's alpha reserve, in raw alpha (10^9 to one alpha).
+  """
+  alpha_in: String
+
+  """SubnetAlphaOut: the alpha outstanding outside the pool, in raw alpha."""
+  alpha_out: String
+
+  """The swap's spot price at the block (SwapRuntimeApi), in rao per alpha."""
+  price: String
+
+  """SubnetMovingPrice (I96F32), exact, in TAO per alpha."""
+  moving_price: String
+
+  """
+  SubnetFastMovingPrice (U64F64), exact. Null where the runtime holds none.
+  """
+  fast_moving_price: String
+
+  """SubnetVolume: the TAO traded through the pool in all, in rao (u128)."""
+  volume: String
+
+  """Swap.BalancerTaoReservoir, in rao."""
+  balancer_tao: String
+
+  """Swap.BalancerAlphaReservoir, in raw alpha."""
+  balancer_alpha: String
+
+  """
+  Swap.SwapBalancer's quote weight, in Perquintill parts of 10^18 (one half by default).
+  """
+  balancer_quote: String
+
+  """Swap.ScrapReservoirAlpha, in raw alpha."""
+  scrap_alpha: String
+
+  """AlphaAssets.TotalAlphaIssuance, in raw alpha."""
+  alpha_issuance: String
+
+  """AlphaAssets.AlphaBurned, in raw alpha."""
+  alpha_burned: String
+
+  """AlphaAssets.AlphaRecycled, in raw alpha."""
+  alpha_recycled: String
+
+  """SubnetTaoInEmission: the TAO injected into the pool per block, in rao."""
+  tao_in_emission: String
+
+  """
+  SubnetAlphaInEmission: the alpha injected into the pool per block, in raw alpha.
+  """
+  alpha_in_emission: String
+
+  """
+  SubnetAlphaOutEmission: the alpha emitted to participants per block, in raw alpha.
+  """
+  alpha_out_emission: String
+
+  """SubnetExcessTao, in rao."""
+  excess_tao: String
+
+  """SubnetRootSellTao, in rao."""
+  root_sell_tao: String
+
+  """SubnetProtocolAlpha, in raw alpha."""
+  protocol_alpha: String
+
+  """
+  SubnetTaoFlow: the net TAO staked into the subnet since the last epoch, in rao (signed).
+  """
+  tao_flow: String
+
+  """SubnetProtocolFlow, in rao (signed)."""
+  protocol_flow: String
+
+  """SubnetEmaTaoFlow's average (I64F64), exact, in rao."""
+  ema_tao_flow: String
+
+  """The block SubnetEmaTaoFlow's average was last updated at."""
+  ema_tao_flow_block: String
+
+  """SubnetEmaProtocolFlow's average (I64F64), exact, in rao."""
+  ema_protocol_flow: String
+
+  """The block SubnetEmaProtocolFlow's average was last updated at."""
+  ema_protocol_flow_block: String
+
+  """
+  PendingServerEmission: the miners' emission accrued toward the next epoch, in raw alpha.
+  """
+  pending_server_emission: String
+
+  """PendingValidatorEmission, in raw alpha."""
+  pending_validator_emission: String
+
+  """PendingRootAlphaDivs, in raw alpha."""
+  pending_root_alpha_divs: String
+
+  """PendingOwnerCut, in raw alpha."""
+  pending_owner_cut: String
+
+  """SubnetOwnerCutAccrued, in raw alpha."""
+  owner_cut_accrued: String
+
+  """MinerBurned (U96F32), exact."""
+  miner_burned: String
+
+  """
+  RootProp (U96F32), exact: the root proportion of the subnet's validator emission.
+  """
+  root_prop: String
+
+  """SubnetLocked: the TAO locked at registration, in rao."""
+  locked: String
+
+  """RAORecycledForRegistration, in rao."""
+  recycled_for_registration: String
+
+  """SubnetGammaPrice's raw U64F64 bits, as a decimal string."""
+  gamma_price: String
+
+  """PendingGammaEmission, in raw alpha."""
+  gamma_pending: String
+
+  """
+  The subnet's UnconvertedGammaEmission across its targets, in raw alpha.
+  """
+  gamma_unconverted: String
+
+  """Swap.FeeRate, in parts of 65,535."""
+  fee_rate: Int
+
+  """SubnetGammaEnabled."""
+  gamma_enabled: Boolean
+
+  """SubnetGammaEmissionWhitelisted."""
+  gamma_whitelisted: Boolean
+}
+
+"""
+The chain's issuance, stake, block emission, TAO weight, moving alpha and beta basket index as sampled at chain blocks. Mirrors GET /api/v1/chain/economics.
+"""
+type ChainEconomics {
+  schema_version: Int!
+
+  """The newest sample. Null until one is held."""
+  latest: ChainSample
+
+  """
+  One sample an hour, the newest of each hour, newest first, at most 168 (a week).
+  """
+  history: [ChainSample!]!
+}
+
+"""The chain's economics at one block."""
+type ChainSample {
+  block_number: Int!
+  observed_at: String!
+  spec_version: Int
+
+  """TotalIssuance, in rao."""
+  total_issuance: String
+
+  """TotalStake, in rao."""
+  total_stake: String
+
+  """BlockEmission, in rao."""
+  block_emission: String
+
+  """TaoWeight, in parts of u64::MAX."""
+  tao_weight: String
+
+  """SubnetMovingAlpha (I96F32), exact."""
+  moving_alpha: String
+
+  """
+  The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao.
+  """
+  root_basket_nav: String
+
+  """The beta index's bag level (get_beta_index), exact."""
+  bag_index: String
+
+  """The beta index's stake level (get_beta_index), exact."""
+  stake_index: String
+
+  """BasketTradingEnabled."""
+  basket_trading_enabled: Boolean
+}
+
+"""
+Every validator on one subnet that has delegated its weights, per mechanism (SubtensorModule.MechWeightDelegate). Mirrors GET /api/v1/subnets/{netuid}/weight-delegates.
+"""
+type SubnetWeightDelegates {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The block MechWeightDelegate was last read whole at. Null before its first capture.
+  """
+  observed_block: Int
+  captured_at: String
+
+  """
+  How many delegations the subnet holds. Null before the first capture; after it, 0 is a measurement.
+  """
+  delegate_count: Int
+
+  """Ordered by mechanism, then validator."""
+  delegates: [WeightDelegate!]!
+}
+
+"""One validator's weight delegate on one mechanism (MechWeightDelegate)."""
+type WeightDelegate {
+  """The subnet's mechanism, 0 for its first."""
+  mechanism: Int!
+
+  """The validator (ss58) whose weights are delegated."""
+  hotkey: String!
+
+  """The hotkey (ss58) that sets the validator's weights on this mechanism."""
+  delegate: String!
+
+  """The capture block this delegation was first observed at."""
+  since_block: Int!
 }
 
 """

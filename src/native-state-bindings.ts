@@ -28,6 +28,7 @@ import { createPgGammaDepositsStore } from "./pg-gamma-deposits.ts";
 import { createPgSubnetServicesStore } from "./pg-subnet-services.ts";
 import { createPgSubnetEmissionStore } from "./pg-subnet-emission.ts";
 import { createPgMarketStore } from "./pg-market.ts";
+import { createPgMarketEconomicsStore } from "./pg-market-economics.ts";
 import { createPgGammaStateStore } from "./pg-gamma-state.ts";
 import { createPgGammaLedgerStore } from "./pg-gamma-ledger.ts";
 import { createTypedEconomicsStores } from "./typed-economics-stores.ts";
@@ -117,6 +118,7 @@ export function createNativeStateBindings(
   const chainViews = nativeSource(sources, "chain_views");
   const state = nativeSource(sources, "state");
   const market = nativeSource(sources, "market");
+  const marketViews = nativeSource(sources, "market_views");
   // Phase 2's subnet reads answer from the state schema once the producer
   // has observed each family (src/db/subnet-state.ts).
   const subnets = createPgSubnetStateStore(state.read, chain.read);
@@ -220,6 +222,7 @@ export function createNativeStateBindings(
     GAMMA_STATE_STORE: createPgGammaStateStore(state),
     GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state),
     MARKET_STORE: createPgMarketStore(market),
+    MARKET_ECONOMICS_STORE: createPgMarketEconomicsStore(market, state),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
     EMISSION_CHANGES_STATE_STORE: createStateEmissionChangesStore(
       state.read,
@@ -262,6 +265,13 @@ export function createNativeStateBindings(
     NATIVE_READ_STORE: Object.freeze({
       tables: app.relations,
       store: app.read,
+    }),
+    // The market schema's read-only views, asked for by name like the app's
+    // tables: a read of relations it owns goes here first (migration 0079's
+    // TAO/USD index).
+    NATIVE_MARKET_READ_STORE: Object.freeze({
+      tables: marketViews.relations,
+      store: marketViews.read,
     }),
     ...createPgProducerBindings(app, NATIVE_PRODUCER_LANES),
   });

@@ -439,6 +439,9 @@ import {
   handleSubnetServices,
   handleSubnetEmissionSplit,
   handleChainEmissionSplits,
+  handleSubnetPool,
+  handleChainEconomics,
+  handleSubnetWeightDelegates,
   handleSubnetCommitments,
   handleSubnetHotkeyCommitment,
   handleSubnetSwap,
@@ -902,6 +905,9 @@ import {
   SUBNET_SERVICES_PATH_PATTERN,
   SUBNET_EMISSION_SPLIT_PATH_PATTERN,
   CHAIN_EMISSION_SPLITS_PATH,
+  SUBNET_POOL_PATH_PATTERN,
+  CHAIN_ECONOMICS_PATH,
+  SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
@@ -7556,6 +7562,27 @@ async function dispatchRequest(
       // MET-7365: every subnet's emission split, through the same seam.
       return handleChainEmissionSplits(request, env);
     }
+    const poolMatch = SUBNET_POOL_PATH_PATTERN.exec(resolved.url.pathname);
+    if (poolMatch) {
+      // One subnet's sampled pool and emission storage, through the native
+      // market economics store seam.
+      return handleSubnetPool(request, env, Number(poolMatch[1]));
+    }
+    if (resolved.url.pathname === CHAIN_ECONOMICS_PATH) {
+      // The chain's sampled economics, through the same seam.
+      return handleChainEconomics(request, env);
+    }
+    const delegatesMatch = SUBNET_WEIGHT_DELEGATES_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (delegatesMatch) {
+      // One subnet's mechanism weight delegates, through the same seam.
+      return handleSubnetWeightDelegates(
+        request,
+        env,
+        Number(delegatesMatch[1]),
+      );
+    }
     const commitmentsMatch = SUBNET_COMMITMENTS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8684,6 +8711,11 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // carry no network dimension.
     SUBNET_EMISSION_SPLIT_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_EMISSION_SPLITS_PATH ||
+    // market.pool_samples / market.chain_samples / state.mech_weight_delegates
+    // carry no network dimension.
+    SUBNET_POOL_PATH_PATTERN.test(pathname) ||
+    pathname === CHAIN_ECONOMICS_PATH ||
+    SUBNET_WEIGHT_DELEGATES_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||
