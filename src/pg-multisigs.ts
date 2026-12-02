@@ -14,6 +14,12 @@
 // an approver's events repeat one composition, so a group is a handful of
 // rows however busy the multisig. The membership bind crosses as JSON TEXT
 // with an explicit ::jsonb cast (#10179, validate:pg-json-binds).
+//
+// The database bounds the read: the groups come ordered by multisig and at
+// most ACCOUNT_MULTISIG_GROUPS_CAP of them plus one, so a member of more
+// groups than that costs the cap, never every group it is in. When the bound
+// is passed, the multisig the row past it names may be missing groups, so it
+// is left out rather than served from part of its events.
 import { verifiedMultisig } from "./account-relations.ts";
 import type { AccountMultisigsStore } from "./account-multisigs-store.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "./state-account-keys.ts";
@@ -28,6 +34,11 @@ interface Query {
 /** The hard row bound: an account belongs to a handful of multisigs, so one
  * read is capped well above any plausible membership. */
 export const ACCOUNT_MULTISIGS_ROW_CAP = 256;
+
+/** The groups one read may return: a multisig's groups are its approvers'
+ * (approver, compositions) pairs, a handful each, so sixteen a multisig over
+ * the served cap. */
+export const ACCOUNT_MULTISIG_GROUPS_CAP = ACCOUNT_MULTISIGS_ROW_CAP * 16;
 
 /** The only network the state schema's relations are derived for. */
 const NETWORK = "finney";
@@ -49,11 +60,15 @@ const MULTISIG_GROUPS_SQL =
   "WHERE network_id = ? AND family = 'multisig' AND account IS NOT NULL " +
   "AND (account = decode(?, 'hex') OR counterparty = decode(?, 'hex') " +
   "OR (detail -> 'multisig') @> ?::jsonb) " +
-  "GROUP BY account, counterparty, detail -> 'multisig'";
+  "GROUP BY account, counterparty, detail -> 'multisig' " +
+  "ORDER BY account, counterparty NULLS FIRST, detail -> 'multisig' LIMIT ?";
 
-export function createPgAccountMultisigsStore(database: {
-  read: Query;
-}): AccountMultisigsStore {
+export function createPgAccountMultisigsStore(
+  database: { read: Query },
+  { groupCap = ACCOUNT_MULTISIG_GROUPS_CAP }: { groupCap?: number } = {},
+): AccountMultisigsStore {
+  if (!Number.isSafeInteger(groupCap) || groupCap < 1)
+    throw new TypeError("Invalid native account multisigs group cap");
   return {
     async byMember(ss58: string) {
       // Same identity bound the routes enforce; a store must not widen a
@@ -61,10 +76,24 @@ export function createPgAccountMultisigsStore(database: {
       const key = finneyKeyHex(ss58);
       if (key === null)
         throw new TypeError("Invalid native account multisigs identity");
-      const groups = await database.read.query<MultisigGroupRow>(
+      let groups = await database.read.query<MultisigGroupRow>(
         MULTISIG_GROUPS_SQL,
-        [NETWORK, key, key, JSON.stringify([{ other_signatories: [key] }])],
+        [
+          NETWORK,
+          key,
+          key,
+          JSON.stringify([{ other_signatories: [key] }]),
+          groupCap + 1,
+        ],
       );
+      if (groups.length > groupCap) {
+        // Past the bound: the multisig of the row past it may have more
+        // groups than were read, so none of its groups is served.
+        const partial = groups[groupCap]!.multisig;
+        groups = groups
+          .slice(0, groupCap)
+          .filter((group) => group.multisig !== partial);
+      }
       const multisigs = new Map<
         string,
         {

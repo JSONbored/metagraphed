@@ -20,7 +20,10 @@ import {
   formatMultisig,
 } from "../src/account-multisigs.ts";
 import { selectedAccountMultisigsStore } from "../src/account-multisigs-store.ts";
-import { createPgAccountMultisigsStore } from "../src/pg-multisigs.ts";
+import {
+  ACCOUNT_MULTISIG_GROUPS_CAP,
+  createPgAccountMultisigsStore,
+} from "../src/pg-multisigs.ts";
 import {
   buildChildKeyDetail,
   buildParentKeyDetail,
@@ -492,10 +495,65 @@ describe("the PostgreSQL store modules", () => {
       hex(SS58),
       hex(SS58),
       JSON.stringify([{ other_signatories: [hex(SS58)] }]),
+      ACCOUNT_MULTISIG_GROUPS_CAP + 1,
     ]);
     await assert.rejects(
       store.byMember(""),
       /Invalid native account multisigs identity/,
+    );
+  });
+  test("multisigs: the database bounds the groups, and a multisig past the bound is not served from part of them", async () => {
+    const { calls, read } = fixture([]);
+    await createPgAccountMultisigsStore({ read }).byMember(SS58);
+    // The bound is in the SQL, ordered by multisig so the cut is a prefix.
+    assert.match(
+      calls[0].sql,
+      /ORDER BY account, counterparty NULLS FIRST, detail -> 'multisig' LIMIT \?$/,
+    );
+    assert.equal(calls[0].params!.at(-1), ACCOUNT_MULTISIG_GROUPS_CAP + 1);
+
+    // Three multisigs, two groups each; a cap of three reads four rows.
+    const accounts = [2, 3, 4].map((n) => {
+      const signatories = [key(SS58), new Uint8Array(32).fill(n)];
+      const account = multisigAccount(signatories, 2);
+      return {
+        multisig: Buffer.from(account).toString("hex"),
+        other: Buffer.from(signatories[1]!).toString("hex"),
+      };
+    });
+    accounts.sort((a, b) => (a.multisig < b.multisig ? -1 : 1));
+    const groups = accounts.flatMap(({ multisig, other }) =>
+      [hex(SS58), other].map((approving) => ({
+        multisig,
+        approving,
+        candidates: [
+          {
+            threshold: 2,
+            other_signatories: [approving === other ? hex(SS58) : other],
+          },
+        ],
+        newest_ms: String(CAPTURED_MS),
+      })),
+    );
+    const capped = fixture(groups.slice(0, 4));
+    const served = await createPgAccountMultisigsStore(capped, {
+      groupCap: 3,
+    }).byMember(SS58);
+    assert.equal(capped.calls[0].params!.at(-1), 4);
+    // The first multisig's groups were all read; the second's continue past
+    // the bound, so it is left out, as is the third, never reached.
+    assert.deepEqual(
+      served.map((row) => row.multisig),
+      [encodeAccountId32(Buffer.from(accounts[0]!.multisig, "hex"))],
+    );
+    // Under the bound, every multisig is served.
+    const whole = await createPgAccountMultisigsStore(fixture(groups), {
+      groupCap: 6,
+    }).byMember(SS58);
+    assert.equal(whole.length, 3);
+    assert.throws(
+      () => createPgAccountMultisigsStore({ read }, { groupCap: 0 }),
+      /Invalid native account multisigs group cap/,
     );
   });
 });
@@ -598,6 +656,44 @@ describe("the proxies/multisigs routes through the router", () => {
       );
       assert.equal(res.status, 404, path);
     }
+  });
+
+  test("the multisigs route spends the caller's data budget, and a spent one reads no store", async () => {
+    let read = 0;
+    let limited = 0;
+    const env = {
+      ACCOUNT_MULTISIGS_STORE: {
+        async byMember() {
+          read += 1;
+          return [];
+        },
+      },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    const spent = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${SS58}/multisigs`),
+      env,
+      ctx,
+    );
+    assert.equal(spent.status, 429);
+    assert.equal(limited, 1);
+    assert.equal(read, 0);
+    // A malformed address is refused before the budget is charged.
+    const mistyped = await handleRequest(
+      new Request(
+        `https://api.metagraph.sh/api/v1/accounts/${SS58.slice(0, -1)}A/multisigs`,
+      ),
+      env,
+      ctx,
+    );
+    assert.equal(mistyped.status, 400);
+    assert.equal(limited, 1);
+    assert.equal(read, 0);
   });
 
   test("rejects a query parameter: the cards take none", async () => {

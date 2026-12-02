@@ -7504,7 +7504,19 @@ async function dispatchRequest(
     );
     if (accountMultisigsMatch) {
       // #13166: every multisig the account belongs to, through the native
-      // multisigs store seam.
+      // multisigs store seam. Its read groups the account's Multisig events,
+      // so it spends the caller's data budget as the relation routes below
+      // do, once the address is known to be one (a malformed address is
+      // refused without charging it).
+      if (!isFinneySs58Address(accountMultisigsMatch[1]))
+        return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "account-multisigs",
+      );
+      if (limited) return limited;
       return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
     }
     const accountRelationsMatch = ACCOUNT_RELATIONS_PATH_PATTERN.exec(

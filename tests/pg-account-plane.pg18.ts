@@ -17,6 +17,7 @@ import {
 import {
   assertMultisigReads,
   assertProxyReads,
+  CAROL,
   keyHex,
 } from "./helpers/relation-state-fixture.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
@@ -133,6 +134,32 @@ describe(
 
     it("reads an account's verified multisigs from any side of their events", async () => {
       await assertMultisigReads(createPgAccountMultisigsStore(fixture.views));
+    });
+
+    it("bounds the multisig groups in the database, and serves no multisig from part of its groups", async () => {
+      // CAROL is in three groups: ALICE's and BOB's approvals of the
+      // multisig, and DAVE's claim of an account no composition hashes to.
+      const returned: number[] = [];
+      const counted = {
+        read: {
+          async query<T>(text: string, values?: unknown[]): Promise<T[]> {
+            const rows = await fixture.views.read.query<T>(text, values);
+            returned.push(rows.length);
+            return rows;
+          },
+        },
+      };
+      const read = (groupCap?: number) =>
+        createPgAccountMultisigsStore(counted, { groupCap }).byMember(CAROL);
+      const whole = await read();
+      assert.equal(whole.length, 1);
+      // A cap of one asks for two rows, and the database returns two of the
+      // three; the multisig past the bound is left out, and the other names
+      // no multisig its composition proves.
+      assert.deepEqual(await read(1), []);
+      // A cap of two asks for three: every group, so the multisig is served.
+      assert.deepEqual(await read(2), whole);
+      assert.deepEqual(returned, [3, 2, 3]);
     });
 
     it("refuses proxy ranges no Proxy.Proxies read can produce", async () => {
