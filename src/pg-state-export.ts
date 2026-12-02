@@ -25,6 +25,14 @@ const SNAPSHOT_DAY_TABLES = [
   "state.subnet_days",
   "market.pool_days",
 ];
+// A family whose app table a migration replaces with a view of typed tables,
+// under the same name: once the name is a view, these carry its revision
+// triggers and are what the export locks.
+const TYPED_VIEW_TABLES: Readonly<Record<string, readonly string[]>> = {
+  subnet_snapshots: SNAPSHOT_DAY_TABLES,
+  // The TAO/USD index over the typed series (migration 0079's market.tao_usd).
+  tao_usd_index: ["market.tao_usd"],
+};
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const fail = (status: number, error: string) => internalJson({ error }, status);
 type Decoder = ReturnType<typeof createSqliteDocumentDecoder>;
@@ -282,17 +290,17 @@ export function createPgStateExport(
               alias = view ? "m" : "t";
             // A view's rows change through the tables it reads, so those are
             // what is locked and what must carry the revision triggers.
-            const typedDays =
-              table === "subnet_snapshots" &&
+            const typed =
+              Object.hasOwn(TYPED_VIEW_TABLES, table) &&
               (
                 await scope.first<{ kind: string }>(
-                  "SELECT relkind::text AS kind FROM pg_catalog.pg_class WHERE oid=to_regclass('app.subnet_snapshots')",
+                  `SELECT relkind::text AS kind FROM pg_catalog.pg_class WHERE oid=to_regclass('app.${table}')`,
                 )
               )?.kind === "v";
             const dependencies = view
               ? [`app.${table}_members`, `app.${table}_documents`]
-              : typedDays
-                ? SNAPSHOT_DAY_TABLES
+              : typed
+                ? [...TYPED_VIEW_TABLES[table]!]
                 : [`app.${table}`];
             // TRUNCATE is not MVCC-safe. Take these finite page locks before
             // reading the revision, then use fresh READ COMMITTED snapshots.
@@ -364,7 +372,7 @@ export function createPgStateExport(
                     trigger.name === "native_export_closed_day",
                 );
                 const column =
-                  typedDays || dependency.endsWith("_documents")
+                  typed || dependency.endsWith("_documents")
                     ? "day"
                     : "snapshot_date";
                 if (
