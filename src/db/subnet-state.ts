@@ -181,7 +181,7 @@ export function createPgSubnetStateStore(
   async function currentHyperparams(netuid: number | null) {
     const select =
       "SELECT p.netuid, h.name, p.value::text AS value FROM subnet_hyperparams p " +
-      "JOIN hyperparams h ON h.id = p.param WHERE p.valid_to IS NULL AND h.name = ANY(?::text[])";
+      "JOIN hyperparams h ON h.id = p.param WHERE p.valid_to IS NULL AND h.name IN (SELECT jsonb_array_elements_text(?::jsonb))";
     const rows = await state.query<{
       netuid: number;
       name: string;
@@ -190,7 +190,9 @@ export function createPgSubnetStateStore(
       netuid === null
         ? `${select} ORDER BY p.netuid`
         : `${select} AND p.netuid = ?`,
-      netuid === null ? [SERVED_NAMES] : [SERVED_NAMES, netuid],
+      netuid === null
+        ? [JSON.stringify(SERVED_NAMES)]
+        : [JSON.stringify(SERVED_NAMES), netuid],
     );
     const byNetuid = new Map<number, Map<string, string>>();
     for (const row of rows) {
