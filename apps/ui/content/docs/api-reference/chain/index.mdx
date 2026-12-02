@@ -3,8 +3,10 @@ title: Chain
 description: Every Chain endpoint in the metagraphed API, with its method and path.
 ---
 
-67 endpoints.
+68 endpoints.
 
+- [Admin Actions](/docs/api-reference/chain/admin-actions) — `GET /api/v1/admin-actions`\
+  Fetch the chain's admin actions: every AdminUtils call and every Sudo call — the call a Sudo call dispatched, unwrapped — with the key that signed it (the sudo key or a subnet's owner), the Sudo call it came through, its subnet, whether it took effect and its decoded arguments.
 - [Chain Activity](/docs/api-reference/chain/chain-activity) — `GET /api/v1/chain/activity`\
   Fetch daily network-activity aggregates (extrinsic/event/block counts, success rate, unique signers) over a 7d or 30d window, newest day first.
 - [Chain Activity By Network](/docs/api-reference/chain/chain-activity-by-network) — `GET /api/v1/{network}/chain/activity`\

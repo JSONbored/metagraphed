@@ -1,8 +1,9 @@
 // The subnet-limit-orders serving family (#13165): the pure builder, the
 // native store seam, the PostgreSQL store module, and the REST handler. The
 // GraphQL and MCP mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// createPgSubnetLimitOrdersStore is proven by tests/pg-limit-orders.pg18.ts.
+// tests/mcp-neuron-hotkey-lookup.test.ts; createPgSubnetLimitOrdersStore's
+// reads of the chain core's LimitOrders events run on PostgreSQL in
+// tests/relation-state-stores.test.ts and tests/pg-limit-orders.pg18.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -13,10 +14,12 @@ import {
 import { selectedSubnetLimitOrdersStore } from "../src/subnet-limit-orders-store.ts";
 import {
   createPgSubnetLimitOrdersStore,
+  SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW,
   SUBNET_LIMIT_ORDERS_ROW_CAP,
 } from "../src/pg-subnet-limit-orders.ts";
 import { handleSubnetLimitOrders } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
+import { decodeSs58 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 
 const CAPTURED_MS = 1_763_000_000_000;
@@ -171,33 +174,68 @@ describe("selectedSubnetLimitOrdersStore / loadSubnetLimitOrders", () => {
 });
 
 describe("createPgSubnetLimitOrdersStore", () => {
+  const OWNER = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
+  const OWNER_HEX = Buffer.from(decodeSs58(OWNER)!.publicKey).toString("hex");
   function fixture() {
-    const calls: { sql: string; params?: readonly unknown[] }[] = [];
+    const calls: { sql: string; params?: unknown[] }[] = [];
     const store = createPgSubnetLimitOrdersStore({
       read: {
-        async query<T>(sql: string, params?: readonly unknown[]) {
+        async query<T>(sql: string, params?: unknown[]) {
           calls.push({ sql, params });
-          return [orderRow()] as T[];
-        },
-        async first() {
-          throw new Error("unexpected first");
+          return [
+            {
+              order_id: ORDER_ID,
+              owner: OWNER_HEX,
+              kind: "LimitBuy",
+              amount: "65802619318",
+              status: "Cancelled",
+              captured_at: String(CAPTURED_MS),
+            },
+          ] as T[];
         },
       },
     });
     return { calls, store };
   }
 
-  test("reads one subnet's orders newest-first, capped", async () => {
+  test("reads one subnet's executed orders newest-first, capped, the owner rendered", async () => {
     const { calls, store } = fixture();
-    assert.deepEqual(await store.rows(64), [orderRow()]);
+    assert.deepEqual(await store.rows(64), [
+      {
+        order_id: ORDER_ID,
+        owner: OWNER,
+        kind: "LimitBuy",
+        amount: "65802619318",
+        // No event carries the limit price: never invented.
+        price: null,
+        status: "Cancelled",
+        captured_at: String(CAPTURED_MS),
+      },
+    ]);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM app\.limit_orders/);
-    assert.match(calls[0].sql, /ORDER BY captured_at DESC, order_id/);
+    assert.match(calls[0]!.sql, /FROM relation_event_rows/);
+    assert.match(calls[0]!.sql, /method = 'OrderExecuted'/);
     assert.match(
-      calls[0].sql,
-      new RegExp(`LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}$`),
+      calls[0]!.sql,
+      /CASE WHEN n\.method = 'OrderCancelled' THEN 'Cancelled' END AS status/,
     );
-    assert.deepEqual(calls[0].params, [64]);
+    assert.match(
+      calls[0]!.sql,
+      new RegExp(`LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}\\)`),
+    );
+    // The executions are bounded before they are folded into orders: the
+    // window is the first CTE's own LIMIT, ahead of the DISTINCT ON.
+    const sql = calls[0]!.sql;
+    const window = sql.indexOf(
+      `ORDER BY block_number DESC, event_index DESC LIMIT ${SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW}), executed AS (`,
+    );
+    assert.ok(window > 0, sql);
+    assert.ok(window < sql.indexOf("DISTINCT ON (item_hash)"), sql);
+    assert.ok(
+      SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW >= SUBNET_LIMIT_ORDERS_ROW_CAP,
+    );
+    assert.match(calls[0]!.sql, /ORDER BY n\.block_number DESC, e\.item_hash$/);
+    assert.deepEqual(calls[0]!.params, ["finney", 64, "finney"]);
   });
 
   test("refuses an identity no subnet can have, before any query", async () => {
@@ -269,7 +307,7 @@ describe("the /subnets/{netuid}/limit-orders route through the router", () => {
     assert.equal((body.data as Row).order_count, null);
   });
 
-  test("testnet has no variant (app.limit_orders has no network column)", async () => {
+  test("testnet has no variant (the state schema's relations are finney's alone)", async () => {
     const res = await handleRequest(
       new Request(
         "https://api.metagraph.sh/api/v1/testnet/subnets/64/limit-orders",
@@ -278,6 +316,32 @@ describe("the /subnets/{netuid}/limit-orders route through the router", () => {
       ctx,
     );
     assert.equal(res.status, 404);
+  });
+
+  test("spends the caller's data budget, and a spent one reads no store", async () => {
+    let read = 0;
+    let limited = 0;
+    const res = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/64/limit-orders"),
+      {
+        SUBNET_LIMIT_ORDERS_STORE: {
+          async rows() {
+            read += 1;
+            return [];
+          },
+        },
+        DATA_RATE_LIMITER: {
+          limit() {
+            limited += 1;
+            return Promise.resolve({ success: false });
+          },
+        },
+      } as unknown as Env,
+      ctx,
+    );
+    assert.equal(res.status, 429);
+    assert.equal(limited, 1);
+    assert.equal(read, 0);
   });
 
   test("rejects a query parameter: the card takes none", async () => {

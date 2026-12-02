@@ -172,7 +172,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "schemas-src/mcp-tools/evm.ts",
         symbol: "GetEvmAddressMappingInputSchema",
       },
-      { file: "src/pg-evm-associations.ts", symbol: "evm_associations" },
+      // The route's store reads the state schema's validity ranges now
+      // (0070's entry anchors it); this table keeps its contract until it
+      // retires.
     ],
   },
   "0052_identity_v2.sql": { tables: [], anchors: [] },
@@ -658,6 +660,64 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The lakehouse's Iceberg catalog tables, dropped while empty (ADR 0029
   // phase 8): no table and nothing served, so no surface to anchor.
   "0075_iceberg_catalog_dropped.sql": { tables: [], anchors: [] },
+  // An account's relations and the chain's admin actions (ADR 0029 phase 5),
+  // derived from the chain core's events and extrinsics as they land, with
+  // the relation state kept as validity ranges: read by the account
+  // relations and admin actions routes and by the account and subnet routes
+  // switched onto them, and written through the relation ranges store.
+  "0095_state_relations.sql": {
+    tables: [
+      "state.relation_event_kinds",
+      "state.relation_events",
+      "state.admin_actions",
+      "state.relation_fill",
+      "state.relation_misses",
+      "state.identities",
+      "state.proxies",
+      "state.coldkey_swap_announcements",
+      "state.coldkey_swap_policy",
+      "state.coldkey_successors",
+      "state.hotkey_successors",
+      "state.evm_associations",
+      "state.storage_entries",
+      "state.storage_observations",
+    ],
+    anchors: [
+      {
+        file: "schemas-src/routes/account-relations.ts",
+        symbol: "AccountRelationsArtifactSchema",
+      },
+      {
+        file: "schemas-src/routes/account-relations.ts",
+        symbol: "AdminActionsArtifactSchema",
+      },
+      { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
+      { file: "src/pg-relations.ts", symbol: "FROM admin_action_rows" },
+      { file: "src/pg-relation-ranges.ts", symbol: "writeValidityRanges" },
+      { file: "src/pg-relation-ranges.ts", symbol: "FROM storage_entries" },
+      // The account and subnet routes that read the app tables before:
+      // proxies, coldkey swaps, EVM associations and identity from the
+      // validity ranges, multisigs and limit orders from the relation events.
+      { file: "src/pg-proxies.ts", symbol: "FROM proxies p" },
+      {
+        file: "src/pg-coldkey-swaps.ts",
+        symbol: "FROM coldkey_swap_announcements a",
+      },
+      { file: "src/pg-coldkey-swaps.ts", symbol: "FROM coldkey_swap_policy p" },
+      { file: "src/pg-coldkey-swaps.ts", symbol: "FROM coldkey_successors c" },
+      { file: "src/pg-coldkey-swaps.ts", symbol: "FROM hotkey_successors h" },
+      {
+        file: "src/pg-evm-associations.ts",
+        symbol: "FROM evm_association_rows",
+      },
+      { file: "src/pg-account-identity.ts", symbol: "FROM identities i" },
+      { file: "src/pg-multisigs.ts", symbol: "FROM relation_event_rows" },
+      {
+        file: "src/pg-subnet-limit-orders.ts",
+        symbol: "FROM relation_event_rows",
+      },
+    ],
+  },
   // Every storage item no other family holds, and System.Account's nonce,
   // reference counts and flags (ADR 0029 phases 2 and 3): the producer's
   // storage pass writes them through the state-sync route.

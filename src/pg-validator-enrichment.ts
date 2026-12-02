@@ -1,4 +1,4 @@
-import { ACCOUNT_IDENTITY_INSERT_COLUMNS } from "./account-identity.ts";
+import type { AccountIdentityStateStore } from "./account-identity-state.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type {
   ValidatorEnrichmentStore,
@@ -8,9 +8,12 @@ import type {
 } from "./validator-enrichment-store.ts";
 
 /** These relational enrichments share the accepted native store. No neuron
- * JSON view or arbitrary caller SQL is exposed by this capability. */
+ * JSON view or arbitrary caller SQL is exposed by this capability. The
+ * coldkey identities are the state schema's current IdentitiesV2 rows
+ * (src/pg-account-identity.ts), each keyed by the coldkey's address. */
 export function createPgValidatorEnrichmentStore(
   runtime: Pick<PgStoreRuntime, "read">,
+  identityState: Pick<AccountIdentityStateStore, "all">,
 ): ValidatorEnrichmentStore {
   return {
     prices: () =>
@@ -24,10 +27,7 @@ export function createPgValidatorEnrichmentStore(
       runtime.read.query<ValidatorTempoRow>(
         "SELECT netuid, tempo FROM app.subnet_hyperparams",
       ),
-    identities: () =>
-      runtime.read.query<ValidatorIdentityRow>(
-        `SELECT ${ACCOUNT_IDENTITY_INSERT_COLUMNS.join(", ")} FROM app.account_identity`,
-      ),
+    identities: (): Promise<ValidatorIdentityRow[]> => identityState.all(),
     async latestCompletedCapture() {
       const rows = await runtime.read.query<{
         captured_at: number | string | null;

@@ -1,12 +1,25 @@
 // The account-plane PostgreSQL schema (#13166) against the real engine:
-// migration 0055's app.proxies / app.multisigs read through createPgAccountProxiesStore / createPgAccountMultisigsStore,
-// proving the column spellings, the CHECK constraints, the GIN membership
-// probe and the bigint-to-text crossings the unit tests fake.
+// migration 0055's app.proxies / app.multisigs, whose CHECK constraints still
+// hold for their writer; and the proxies and multisigs routes' reads of the
+// state schema (ADR 0029 phase 5, migration 0095) -- state.proxies' current
+// rows and the Multisig relation events -- through
+// createPgAccountProxiesStore / createPgAccountMultisigsStore on a disposable
+// database holding the shared relation state fixture.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { Client, Pool } from "pg";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import {
+  openRelationStateDatabase,
+  type RelationStateDatabase,
+} from "./helpers/pg18-relation-state.ts";
+import {
+  assertMultisigReads,
+  assertProxyReads,
+  CAROL,
+  keyHex,
+} from "./helpers/relation-state-fixture.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgAccountProxiesStore } from "../src/pg-proxies.ts";
 import { createPgAccountMultisigsStore } from "../src/pg-multisigs.ts";
@@ -75,50 +88,6 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
     await runtime.close();
   });
 
-  it("reads one delegator's proxies and the GIN-backed multisig membership", async () => {
-    const proxies = createPgAccountProxiesStore(runtime);
-    assert.deepEqual(await proxies.rows(PARENT), [
-      {
-        delegate: CHILD,
-        proxy_type: "Any",
-        delay: "10",
-        deposit: "1000000000",
-        captured_at: "1763000000000",
-      },
-      {
-        delegate: CHILD,
-        proxy_type: "Staking",
-        delay: "0",
-        deposit: "1000000000",
-        captured_at: "1763000000000",
-      },
-    ]);
-    await assert.rejects(
-      proxies.rows(""),
-      /Invalid native account proxies identity/,
-    );
-
-    const multisigs = createPgAccountMultisigsStore(runtime);
-    // PARENT matches both ways: as a signatory of OTHER's multisig and as a
-    // multisig account itself.
-    const rows = await multisigs.byMember(PARENT);
-    assert.deepEqual(
-      rows.map((row) => row.multisig),
-      [OTHER, PARENT],
-    );
-    assert.deepEqual(rows[0].signatories, [PARENT, CHILD]);
-    assert.equal(rows[0].threshold, "2");
-    assert.equal(rows[1].signatories, null);
-    assert.deepEqual(
-      (await multisigs.byMember(OTHER)).map((row) => row.multisig),
-      [OTHER, "5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw"],
-    );
-    await assert.rejects(
-      multisigs.byMember("5short"),
-      /Invalid native account multisigs identity/,
-    );
-  });
-
   it("refuses rows no chain state can produce", async () => {
     for (const [sql, pattern] of [
       // a negative proxy delay
@@ -146,3 +115,78 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
     }
   });
 });
+
+describe(
+  "pg proxies and multisigs from the state schema",
+  { concurrency: false },
+  () => {
+    let fixture: RelationStateDatabase;
+    before(async () => {
+      fixture = await openRelationStateDatabase();
+    });
+    after(async () => {
+      await fixture.close();
+    });
+
+    it("reads one delegator's current proxies, by delegate address", async () => {
+      await assertProxyReads(createPgAccountProxiesStore(fixture.state));
+    });
+
+    it("reads an account's verified multisigs from any side of their events", async () => {
+      await assertMultisigReads(createPgAccountMultisigsStore(fixture.views));
+    });
+
+    it("bounds the multisig groups in the database, and serves no multisig from part of its groups", async () => {
+      // CAROL's groups: ALICE's and BOB's approvals of the multisig (at
+      // least two), and DAVE's claim of an account no composition hashes to.
+      const returned: number[] = [];
+      const counted = {
+        read: {
+          async query<T>(text: string, values?: unknown[]): Promise<T[]> {
+            const rows = await fixture.views.read.query<T>(text, values);
+            returned.push(rows.length);
+            return rows;
+          },
+        },
+      };
+      const read = (groupCap?: number) =>
+        createPgAccountMultisigsStore(counted, { groupCap }).byMember(CAROL);
+      const whole = await read();
+      assert.equal(whole.length, 1);
+      const groups = returned[0]!;
+      assert.ok(groups >= 3, `${groups} groups`);
+      // A cap of one asks the database for two rows, and it returns two of
+      // them; the multisig the row past the bound names is left out, and no
+      // other account here is a multisig its composition proves.
+      assert.deepEqual(await read(1), []);
+      assert.equal(returned[1], 2);
+      // A cap of every group reads them all, so the multisig is served.
+      assert.deepEqual(await read(groups), whole);
+      assert.equal(returned[2], groups);
+    });
+
+    it("refuses proxy ranges no Proxy.Proxies read can produce", async () => {
+      for (const [values, pattern] of [
+        // a delay past the chain's u32
+        [`'Any', 4294967296, 1, NULL, 0`, /check constraint/],
+        // a deposit past the chain's u64
+        [`'Any', 0, 1, NULL, 18446744073709551616`, /check constraint/],
+        // an empty variant
+        [`'', 0, 1, NULL, 0`, /check constraint/],
+        // a range that closes before it opens
+        [`'Any', 0, 5, 5, 0`, /check constraint/],
+        // a second current row for one definition
+        [`'Staking', 0, 30, NULL, 0`, /duplicate key/],
+      ] as const) {
+        await assert.rejects(
+          fixture.control.query(
+            "INSERT INTO state.proxies (delegator, delegate, proxy_type, delay, valid_from, valid_to, deposit) " +
+              `VALUES (decode('${keyHex(1)}', 'hex'), decode('${keyHex(2)}', 'hex'), ${values})`,
+          ),
+          pattern,
+          values,
+        );
+      }
+    });
+  },
+);

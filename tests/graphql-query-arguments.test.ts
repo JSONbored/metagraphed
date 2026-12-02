@@ -118,8 +118,9 @@ describe("checkQueryArguments", () => {
     // subnet_pool, chain_economics and subnet_weight_delegates add three
     // more, the same way.
     // swap_quote, stake_fee, account_baskets and validator_basket_live add
-    // four more, the same way.
-    assert.equal(report.exact, 234);
+    // four more, the same way. ADR 0029 phase 5 adds two more
+    // (account_relations, admin_actions), the same way.
+    assert.equal(report.exact, 236);
     assert.equal(report.skipped, 0);
   });
 

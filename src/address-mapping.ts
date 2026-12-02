@@ -201,15 +201,16 @@ async function loadAddressMappingSnapshot(
  * GraphQL and MCP all inherit it from one point rather than three call sites
  * kept in step by hand (#9108).
  *
- * #13165: the explicit on-chain association answers first. When the engine's
- * SubtensorModule.AssociatedEvmAddress capture holds a row for this key whose
- * owning ss58 it carries, that association IS the answer -- provenance
- * switches to the storage read, and `queried_at` is the capture stamp rather
- * than our clock. The precompile path stays the fallback: it is a total
+ * #13165: the explicit on-chain association answers first. When the newest
+ * association the chain still holds for this key (SubtensorModule.
+ * AssociatedEvmAddress, read as validity ranges: a range the key has since
+ * lost never answers) carries its owning ss58, that association IS the
+ * answer -- provenance switches to the storage read, and `queried_at` is the
+ * capture stamp rather than our clock. The precompile path stays the fallback: it is a total
  * function of the H160 and correct whether or not the storage has data, and
  * it is all that today's deployed Workers (no store bound) can serve. The
- * association store is mainnet-only (app.evm_associations has no network
- * column), so a testnet-addressed call keeps the precompile path outright.
+ * association store is mainnet-only (the state schema reads finney alone),
+ * so a testnet-addressed call keeps the precompile path outright.
  */
 export async function loadAddressMapping(
   env: Env,
@@ -221,11 +222,14 @@ export async function loadAddressMapping(
     (network ?? "mainnet") === "mainnet"
       ? await loadEvmAssociations(env, normalized)
       : null;
-  const { association_count, associations } = buildEvmAssociations(rows);
-  const newest = associations[0];
+  const {
+    association_count,
+    associations,
+    current: newest,
+  } = buildEvmAssociations(rows);
   const storageSs58 =
     typeof newest?.ss58 === "string" && newest.ss58 !== "" ? newest.ss58 : null;
-  if (storageSs58 !== null) {
+  if (newest && storageSs58 !== null) {
     return {
       schema_version: 1,
       h160: normalized,

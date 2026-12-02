@@ -1,14 +1,29 @@
 // PostgreSQL implementation of the coldkey-swaps store (#13166): bounded
-// reads of app.coldkey_swap_announcements / app.coldkey_swap_policy /
-// app.key_successors (migration 0053), the v2 swap state the engine's
-// ColdkeySwapAnnouncements / ColdkeySwapDisputes /
-// ColdkeySwapReservedDestination / ColdkeySwapV2PolicySnapshots decode and
-// successor-lineage decode fill. The bigint columns cross as text because
-// the driver would otherwise hand back BigInts the JSON builders cannot
-// serialize.
-import { isFinneySs58Address } from "./finney-ss58.ts";
-import type { PgStoreRuntime } from "./pg-store-runtime.ts";
+// reads of the current rows of state.coldkey_swap_announcements,
+// state.coldkey_swap_policy, state.coldkey_successors and
+// state.hotkey_successors (ADR 0029 phase 5, migration 0095), the validity
+// ranges the producer's complete reads of ColdkeySwapAnnouncements /
+// ColdkeySwapReservedDestination / ColdkeySwapDisputes /
+// ColdkeySwapV2PolicySnapshots, the two delays and the successor lineage
+// keep, all watermarked under the `coldkey_swaps` observation.
+//
+// Two sources, each the schema's search_path: the `state` source for the
+// tables, and the read-only `state_views` source for the block an
+// announcement landed at, which is the newest ColdkeySwapAnnounced relation
+// event the chain core holds for the coldkey (relation_event_rows). Keys
+// cross as hex and are rendered as addresses here; ordering by the key is
+// ordering by the address (src/state-account-keys.ts). Every captured_at is
+// the observation's time, and with no observation there is no read to serve:
+// the joins yield nothing, the builders' "capture has not run" decline.
 import type { ColdkeySwapsStore } from "./coldkey-swaps-store.ts";
+import { finneyKeyHex, ss58FromKeyHex } from "./state-account-keys.ts";
+
+interface Query {
+  query<T = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ): Promise<T[]>;
+}
 
 /** The hard row bound on the chain-wide pending list: the chain map holds at
  * most one in-flight announcement per announcing account, so one request
@@ -20,30 +35,33 @@ export const PENDING_COLDKEY_SWAPS_ROW_CAP = 1024;
  * so one read is capped well above any plausible subnet count. */
 export const KEY_LINEAGE_ROW_CAP = 256;
 
-/** The row the announcement SELECTs below produce, named so the reads are
- * drift-covered. */
-type ColdkeySwapAnnouncementRow = {
+/** The only network the state schema's relations are derived for. */
+const NETWORK = "finney";
+
+const OBSERVED_AT =
+  "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS captured_at";
+
+/** The row the announcement SELECTs below produce: keys as hex. */
+type AnnouncementRow = {
   coldkey: string;
   new_coldkey: string | null;
   announcement_hash: string | null;
-  /** bigint block heights, crossed as text -- see the module header. */
-  announced_at: string | null;
+  /** bigint block heights, crossed as text. */
   execute_at: string | null;
   disputed: boolean | null;
   disputed_at: string | null;
   policy_snapshot: boolean | null;
-  status: string | null;
-  /** bigint epoch-ms, crossed as text -- see the module header. */
+  /** The observation's epoch-ms, crossed as text. */
   captured_at: string;
 };
 
-type ColdkeySwapPolicyRow = {
+type PolicyRow = {
   announcement_delay: string | null;
   reannouncement_delay: string | null;
   captured_at: string;
 };
 
-type KeySuccessorRow = {
+type SuccessorRow = {
   kind: string;
   netuid: number | null;
   successor: string | null;
@@ -51,56 +69,124 @@ type KeySuccessorRow = {
   captured_at: string;
 };
 
-const ANNOUNCEMENT_COLUMNS =
-  "coldkey, new_coldkey, announcement_hash, " +
-  "announced_at::text AS announced_at, execute_at::text AS execute_at, " +
-  "disputed, disputed_at::text AS disputed_at, policy_snapshot, status, " +
-  "captured_at::text AS captured_at";
+// ColdkeySwapDisputes holds a dispute's block, or 0 once root cleared the
+// dispute but kept the record: `disputed` says which, and `disputed_at` is a
+// block only when one is recorded.
+const ANNOUNCEMENTS =
+  "SELECT encode(a.coldkey, 'hex') AS coldkey, encode(a.new_coldkey, 'hex') AS new_coldkey, " +
+  "'0x' || encode(a.announcement_hash, 'hex') AS announcement_hash, " +
+  "a.execute_at::text AS execute_at, " +
+  "CASE WHEN a.disputed_at IS NOT NULL THEN a.disputed_at > 0 END AS disputed, " +
+  "NULLIF(a.disputed_at, 0)::text AS disputed_at, a.policy_snapshot, " +
+  `${OBSERVED_AT} ` +
+  "FROM coldkey_swap_announcements a JOIN observations o ON o.family = 'coldkey_swaps' " +
+  "WHERE a.valid_to IS NULL";
 
-export function createPgColdkeySwapsStore(
-  runtime: Pick<PgStoreRuntime, "read">,
-): ColdkeySwapsStore {
+const POLICY =
+  "SELECT p.announcement_delay::text AS announcement_delay, " +
+  "p.reannouncement_delay::text AS reannouncement_delay, " +
+  `${OBSERVED_AT} ` +
+  "FROM coldkey_swap_policy p JOIN observations o ON o.family = 'coldkey_swaps' " +
+  "WHERE p.valid_to IS NULL";
+
+// HotkeySuccessor is keyed (netuid, hotkey): one key's rows across subnets.
+const LINEAGE =
+  "SELECT 'coldkey' AS kind, NULL::integer AS netuid, encode(c.successor, 'hex') AS successor, " +
+  `encode(c.root, 'hex') AS root, ${OBSERVED_AT} ` +
+  "FROM coldkey_successors c JOIN observations o ON o.family = 'coldkey_swaps' " +
+  "WHERE c.coldkey = decode(?, 'hex') AND c.valid_to IS NULL " +
+  "UNION ALL " +
+  "SELECT 'hotkey', h.netuid, encode(h.successor, 'hex'), encode(h.root, 'hex'), " +
+  "(extract(epoch FROM o.observed_at) * 1000)::bigint::text " +
+  "FROM hotkey_successors h JOIN observations o ON o.family = 'coldkey_swaps' " +
+  "WHERE h.hotkey = decode(?, 'hex') AND h.valid_to IS NULL " +
+  `ORDER BY kind, netuid NULLS FIRST LIMIT ${KEY_LINEAGE_ROW_CAP}`;
+
+// The newest ColdkeySwapAnnounced of each coldkey a page holds, read as one
+// set: the page's coldkeys (at most PENDING_COLDKEY_SWAPS_ROW_CAP, the page's
+// own bound) are one semi-join on relation_events_account, and DISTINCT ON
+// keeps each coldkey's newest. A coldkey announces again only after the
+// chain's reannouncement delay, so each holds a handful of these events.
+const ANNOUNCED =
+  "SELECT DISTINCT ON (account) encode(account, 'hex') AS coldkey, " +
+  "block_number::text AS announced_at " +
+  "FROM relation_event_rows " +
+  "WHERE network_id = ? AND family = 'key_swap' " +
+  "AND pallet = 'SubtensorModule' AND method = 'ColdkeySwapAnnounced' " +
+  "AND account IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb)) " +
+  "ORDER BY account, block_number DESC, event_index DESC";
+
+export function createPgColdkeySwapsStore(database: {
+  state: { read: Query };
+  views: { read: Query };
+}): ColdkeySwapsStore {
+  const { state, views } = database;
+  // The announcement rows as the builders read them: addresses rendered, the
+  // announcement block joined in, and `status` null, since nothing the
+  // producer reads states one.
+  async function served(rows: AnnouncementRow[]) {
+    if (rows.length === 0) return [];
+    // At most a page's coldkeys: pending() reads PENDING_COLDKEY_SWAPS_ROW_CAP
+    // rows, announcement() one.
+    const coldkeys = [...new Set(rows.map((row) => row.coldkey))];
+    const announced = new Map(
+      (
+        await views.read.query<{
+          coldkey: string;
+          announced_at: string | null;
+        }>(ANNOUNCED, [NETWORK, JSON.stringify(coldkeys)])
+      ).map((row) => [row.coldkey, row.announced_at]),
+    );
+    return rows.map((row) => ({
+      coldkey: ss58FromKeyHex(row.coldkey) ?? "",
+      new_coldkey: ss58FromKeyHex(row.new_coldkey),
+      announcement_hash: row.announcement_hash,
+      announced_at: announced.get(row.coldkey) ?? null,
+      execute_at: row.execute_at,
+      disputed: row.disputed,
+      disputed_at: row.disputed_at,
+      policy_snapshot: row.policy_snapshot,
+      status: null,
+      captured_at: row.captured_at,
+    }));
+  }
   return {
     async pending() {
-      // Soonest-executable first, the order idx_coldkey_swap_announcements_
-      // execute serves directly; an announcement without a carried execute
-      // block sorts last rather than being dropped.
-      return await runtime.read.query<ColdkeySwapAnnouncementRow>(
-        `SELECT ${ANNOUNCEMENT_COLUMNS} FROM app.coldkey_swap_announcements ` +
-          "ORDER BY execute_at NULLS LAST, coldkey " +
-          `LIMIT ${PENDING_COLDKEY_SWAPS_ROW_CAP}`,
+      // Soonest-executable first; an announcement without an execute block
+      // sorts last rather than being dropped.
+      return served(
+        await state.read.query<AnnouncementRow>(
+          `${ANNOUNCEMENTS} ORDER BY a.execute_at NULLS LAST, a.coldkey ` +
+            `LIMIT ${PENDING_COLDKEY_SWAPS_ROW_CAP}`,
+        ),
       );
     },
     async announcement(coldkey: string) {
       // Same identity bound the routes enforce; a store must not widen a
       // malformed address into a scan nothing can have asked for.
-      if (!isFinneySs58Address(coldkey))
+      const key = finneyKeyHex(coldkey);
+      if (key === null)
         throw new TypeError("Invalid native coldkey swap identity");
-      return await runtime.read.query<ColdkeySwapAnnouncementRow>(
-        `SELECT ${ANNOUNCEMENT_COLUMNS} FROM app.coldkey_swap_announcements ` +
-          "WHERE coldkey=$1",
-        [coldkey],
+      return served(
+        await state.read.query<AnnouncementRow>(
+          `${ANNOUNCEMENTS} AND a.coldkey = decode(?, 'hex')`,
+          [key],
+        ),
       );
     },
     async policy() {
-      return await runtime.read.query<ColdkeySwapPolicyRow>(
-        "SELECT announcement_delay::text AS announcement_delay, " +
-          "reannouncement_delay::text AS reannouncement_delay, " +
-          "captured_at::text AS captured_at " +
-          "FROM app.coldkey_swap_policy ORDER BY captured_at DESC LIMIT 1",
-      );
+      return await state.read.query<PolicyRow>(POLICY);
     },
     async lineage(key: string) {
-      if (!isFinneySs58Address(key))
+      const hex = finneyKeyHex(key);
+      if (hex === null)
         throw new TypeError("Invalid native key lineage identity");
-      return await runtime.read.query<KeySuccessorRow>(
-        "SELECT kind, netuid::int AS netuid, successor, root, " +
-          "captured_at::text AS captured_at " +
-          "FROM app.key_successors WHERE key=$1 " +
-          "ORDER BY kind, netuid NULLS FIRST " +
-          `LIMIT ${KEY_LINEAGE_ROW_CAP}`,
-        [key],
-      );
+      const rows = await state.read.query<SuccessorRow>(LINEAGE, [hex, hex]);
+      return rows.map((row) => ({
+        ...row,
+        successor: ss58FromKeyHex(row.successor),
+        root: ss58FromKeyHex(row.root),
+      }));
     },
   };
 }

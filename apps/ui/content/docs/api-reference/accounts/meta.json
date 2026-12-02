@@ -28,6 +28,7 @@
     "account-prometheus",
     "account-proxies",
     "account-registrations",
+    "account-relations",
     "account-root-claim",
     "account-root-claim-by-network",
     "account-serving",

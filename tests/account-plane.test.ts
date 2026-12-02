@@ -2,8 +2,10 @@
 // stored child-key detail -- the pure builders, the native store seams, the
 // PostgreSQL store modules, and the REST handlers. The GraphQL and MCP
 // mirrors are exercised in tests/graphql.test.ts and
-// tests/mcp-neuron-hotkey-lookup.test.ts; the real PostgreSQL schema behind
-// the three stores is proven by tests/pg-account-plane.pg18.ts.
+// tests/mcp-neuron-hotkey-lookup.test.ts; the proxies and multisigs stores'
+// reads of the state schema run on PostgreSQL in
+// tests/relation-state-stores.test.ts (PGlite) and, with the child-key
+// store's, in tests/pg-account-plane.pg18.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
@@ -11,14 +13,20 @@ import {
   loadAccountProxies,
 } from "../src/account-proxies.ts";
 import { selectedAccountProxiesStore } from "../src/account-proxies-store.ts";
-import { createPgAccountProxiesStore } from "../src/pg-proxies.ts";
+import {
+  ACCOUNT_PROXIES_ROW_CAP,
+  createPgAccountProxiesStore,
+} from "../src/pg-proxies.ts";
 import {
   buildAccountMultisigs,
   loadAccountMultisigs,
   formatMultisig,
 } from "../src/account-multisigs.ts";
 import { selectedAccountMultisigsStore } from "../src/account-multisigs-store.ts";
-import { createPgAccountMultisigsStore } from "../src/pg-multisigs.ts";
+import {
+  ACCOUNT_MULTISIG_GROUPS_CAP,
+  createPgAccountMultisigsStore,
+} from "../src/pg-multisigs.ts";
 import {
   buildChildKeyDetail,
   buildParentKeyDetail,
@@ -30,6 +38,8 @@ import {
   handleAccountMultisigs,
 } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
+import { multisigAccount } from "../src/account-relations.ts";
+import { decodeSs58, encodeAccountId32 } from "../src/ss58.ts";
 import type { Row } from "./row-type.ts";
 
 const CAPTURED_MS = 1_763_000_000_000;
@@ -418,34 +428,155 @@ describe("the PostgreSQL store modules", () => {
     return { calls, read };
   }
 
-  test("proxies: reads one delegator's rows in vector order", async () => {
-    const { calls, read } = fixture([proxyRow()]);
+  // The state schema crosses keys as hex; the stores render addresses.
+  const key = (address: string) => decodeSs58(address)!.publicKey;
+  const hex = (address: string) => Buffer.from(key(address)).toString("hex");
+
+  test("proxies: reads one delegator's current rows in vector order", async () => {
+    const { calls, read } = fixture([
+      proxyRow({ delegate: hex(OTHER), captured_at: String(CAPTURED_MS) }),
+    ]);
     const store = createPgAccountProxiesStore({ read });
-    assert.deepEqual(await store.rows(SS58), [proxyRow()]);
-    assert.match(calls[0].sql, /FROM app\.proxies WHERE delegator=\$1/);
-    assert.match(calls[0].sql, /ORDER BY delegate, proxy_type, delay/);
-    assert.deepEqual(calls[0].params, [SS58]);
+    assert.deepEqual(await store.rows(SS58), [
+      proxyRow({ captured_at: String(CAPTURED_MS) }),
+    ]);
+    assert.match(calls[0].sql, /FROM proxies p JOIN observations o/);
+    assert.match(calls[0].sql, /o\.family = 'proxies'/);
+    assert.match(
+      calls[0].sql,
+      /WHERE p\.delegator = decode\(\?, 'hex'\) AND p\.valid_to IS NULL/,
+    );
+    assert.match(
+      calls[0].sql,
+      new RegExp(
+        `ORDER BY p\\.delegate, p\\.proxy_type, p\\.delay LIMIT ${ACCOUNT_PROXIES_ROW_CAP}$`,
+      ),
+    );
+    assert.deepEqual(calls[0].params, [hex(SS58)]);
+    // A delegate key no address renders is served without one.
+    const odd = createPgAccountProxiesStore(
+      fixture([proxyRow({ delegate: "zz" })]),
+    );
+    assert.equal((await odd.rows(SS58))[0]!.delegate, "");
     await assert.rejects(
       store.rows("nope"),
       /Invalid native account proxies identity/,
     );
   });
 
-  test("multisigs: probes membership with a JSON-text bind, never a raw array", async () => {
-    const { calls, read } = fixture([multisigRow()]);
+  test("multisigs: the composition each multisig's hash proves, probed with a JSON-text bind", async () => {
+    const multisig = multisigAccount([key(SS58), key(OTHER)], 2);
+    const multisigHex = Buffer.from(multisig).toString("hex");
+    const { calls, read } = fixture([
+      {
+        multisig: multisigHex,
+        approving: hex(SS58),
+        candidates: [{ threshold: 2, other_signatories: [hex(OTHER)] }],
+        newest_ms: String(CAPTURED_MS),
+      },
+      // A decoy composition beside it in another approver's extrinsic.
+      {
+        multisig: multisigHex,
+        approving: hex(OTHER),
+        candidates: [{ threshold: 3, other_signatories: [hex(SS58)] }],
+        newest_ms: String(CAPTURED_MS + 5),
+      },
+      // An account no composition hashes to is no multisig.
+      {
+        multisig: "ff".repeat(32),
+        approving: hex(OTHER),
+        candidates: [{ threshold: 2, other_signatories: [hex(SS58)] }],
+        newest_ms: String(CAPTURED_MS + 9),
+      },
+    ]);
     const store = createPgAccountMultisigsStore({ read });
-    assert.deepEqual(await store.byMember(SS58), [multisigRow()]);
-    assert.match(
-      calls[0].sql,
-      /WHERE multisig=\$1 OR signatories @> \$2::jsonb/,
-    );
-    assert.match(calls[0].sql, /LIMIT 256/);
+    assert.deepEqual(await store.byMember(SS58), [
+      {
+        multisig: encodeAccountId32(multisig),
+        threshold: "2",
+        signatories: [SS58, OTHER].sort((a, b) => (hex(a) < hex(b) ? -1 : 1)),
+        captured_at: String(CAPTURED_MS + 5),
+      },
+    ]);
+    assert.match(calls[0].sql, /FROM relation_event_rows/);
+    assert.match(calls[0].sql, /family = 'multisig'/);
+    assert.match(calls[0].sql, /\(detail -> 'multisig'\) @> \?::jsonb/);
     // The containment bind is JSON TEXT (#10179): a raw array would be
     // reinterpreted as a Postgres array literal by the driver.
-    assert.deepEqual(calls[0].params, [SS58, JSON.stringify([SS58])]);
+    assert.deepEqual(calls[0].params, [
+      "finney",
+      hex(SS58),
+      hex(SS58),
+      JSON.stringify([{ other_signatories: [hex(SS58)] }]),
+      ACCOUNT_MULTISIG_GROUPS_CAP + 1,
+    ]);
     await assert.rejects(
       store.byMember(""),
       /Invalid native account multisigs identity/,
+    );
+  });
+  test("multisigs: the database bounds the groups, and a multisig past the bound is not served from part of them", async () => {
+    const { calls, read } = fixture([]);
+    await createPgAccountMultisigsStore({ read }).byMember(SS58);
+    // The bound is in the SQL, ordered by multisig so the cut is a prefix.
+    assert.match(
+      calls[0].sql,
+      /ORDER BY account, counterparty NULLS FIRST, detail -> 'multisig' LIMIT \?$/,
+    );
+    assert.equal(calls[0].params!.at(-1), ACCOUNT_MULTISIG_GROUPS_CAP + 1);
+
+    // Three multisigs, two groups each; a cap of three reads four rows.
+    const accounts = [2, 3, 4].map((n) => {
+      const signatories = [key(SS58), new Uint8Array(32).fill(n)];
+      const account = multisigAccount(signatories, 2);
+      return {
+        multisig: Buffer.from(account).toString("hex"),
+        other: Buffer.from(signatories[1]!).toString("hex"),
+      };
+    });
+    accounts.sort((a, b) => (a.multisig < b.multisig ? -1 : 1));
+    const groups = accounts.flatMap(({ multisig, other }) =>
+      [hex(SS58), other].map((approving) => ({
+        multisig,
+        approving,
+        candidates: [
+          {
+            threshold: 2,
+            other_signatories: [approving === other ? hex(SS58) : other],
+          },
+        ],
+        newest_ms: String(CAPTURED_MS),
+      })),
+    );
+    const capped = fixture(groups.slice(0, 4));
+    const served = await createPgAccountMultisigsStore(capped, {
+      groupCap: 3,
+    }).byMember(SS58);
+    assert.equal(capped.calls[0].params!.at(-1), 4);
+    // The first multisig's groups were all read; the second's continue past
+    // the bound, so it is left out, as is the third, never reached.
+    assert.deepEqual(
+      served.map((row) => row.multisig),
+      [encodeAccountId32(Buffer.from(accounts[0]!.multisig, "hex"))],
+    );
+    // Under the bound, every multisig is served.
+    const whole = await createPgAccountMultisigsStore(fixture(groups), {
+      groupCap: 6,
+    }).byMember(SS58);
+    assert.equal(whole.length, 3);
+    // Served in key order whatever order the groups arrive in, and a
+    // multisig with no capture time is served without one.
+    const reversed = await createPgAccountMultisigsStore(
+      fixture(groups.map((group) => ({ ...group, newest_ms: null })).reverse()),
+      { groupCap: 6 },
+    ).byMember(SS58);
+    assert.deepEqual(
+      reversed.map((row) => [row.multisig, row.captured_at]),
+      whole.map((row) => [row.multisig, null]),
+    );
+    assert.throws(
+      () => createPgAccountMultisigsStore({ read }, { groupCap: 0 }),
+      /Invalid native account multisigs group cap/,
     );
   });
 });
@@ -548,6 +679,56 @@ describe("the proxies/multisigs routes through the router", () => {
       );
       assert.equal(res.status, 404, path);
     }
+  });
+
+  test("the proxies and multisigs routes spend the caller's data budget, and a spent one reads no store", async () => {
+    let read = 0;
+    let limited = 0;
+    const env = {
+      ACCOUNT_PROXIES_STORE: {
+        async rows() {
+          read += 1;
+          return [];
+        },
+      },
+      ACCOUNT_MULTISIGS_STORE: {
+        async byMember() {
+          read += 1;
+          return [];
+        },
+      },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    const spent = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${SS58}/multisigs`),
+      env,
+      ctx,
+    );
+    assert.equal(spent.status, 429);
+    const proxies = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${SS58}/proxies`),
+      env,
+      ctx,
+    );
+    assert.equal(proxies.status, 429);
+    assert.equal(limited, 2);
+    assert.equal(read, 0);
+    // A malformed address is refused before the budget is charged.
+    const mistyped = await handleRequest(
+      new Request(
+        `https://api.metagraph.sh/api/v1/accounts/${SS58.slice(0, -1)}A/multisigs`,
+      ),
+      env,
+      ctx,
+    );
+    assert.equal(mistyped.status, 400);
+    assert.equal(limited, 2);
+    assert.equal(read, 0);
   });
 
   test("rejects a query parameter: the cards take none", async () => {

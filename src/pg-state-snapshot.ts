@@ -117,8 +117,19 @@ const SUCCESSORS: readonly Column[] = [
   ["root", "text"],
 ];
 
+/** The families kept in app tables. identities, evm-associations and
+ * storage are state validity ranges only (src/pg-relation-ranges.ts). */
+type AppSnapshot = Exclude<
+  StateSnapshot,
+  { family: "identities" | "evm-associations" | "storage" }
+>;
+const isAppSnapshot = (snapshot: StateSnapshot): snapshot is AppSnapshot =>
+  snapshot.family !== "identities" &&
+  snapshot.family !== "evm-associations" &&
+  snapshot.family !== "storage";
+
 /** Each family's anchor table: the one whose newest capture orders reads. */
-const ANCHOR: Readonly<Record<StateSnapshot["family"], string>> = {
+const ANCHOR: Readonly<Record<AppSnapshot["family"], string>> = {
   proxies: "proxies",
   "alpha-dividends": "subnet_alpha_dividends",
   "coldkey-swaps": "coldkey_swap_policy",
@@ -128,7 +139,7 @@ const ANCHOR: Readonly<Record<StateSnapshot["family"], string>> = {
 
 async function write(
   tx: PgTransaction,
-  snapshot: StateSnapshot,
+  snapshot: AppSnapshot,
 ): Promise<Record<string, number>> {
   const at = snapshot.captured_at;
   switch (snapshot.family) {
@@ -203,6 +214,12 @@ export function createPgStateSnapshotStore(
 ): StateSnapshotStore {
   return {
     async replace(snapshot): Promise<StateSnapshotReceipt> {
+      if (!isAppSnapshot(snapshot))
+        return {
+          family: snapshot.family,
+          block_number: snapshot.block_number,
+          rows: {},
+        };
       const rows = await runtime.transaction(
         async (tx) => {
           await tx.run("SELECT pg_advisory_xact_lock(hashtext(?))", [

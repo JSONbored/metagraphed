@@ -67,6 +67,15 @@ import {
 } from "../schemas-src/foreign-wire.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { readGithubTokenFile } from "./link-status-core.ts";
+import {
+  selectedGeneratedArtifactStore,
+  type GeneratedArtifactEnv,
+} from "./generated-artifact-store.ts";
+import {
+  LaneAlarmFeedSchema,
+  type LaneAlarmEntry,
+  type LaneAlarmFeed,
+} from "../schemas-src/routes/self-health.ts";
 import { countOrZero } from "./read-store.ts";
 import type { StoreEnv } from "./read-store.ts";
 import type { TelemetryEnv } from "./usage-telemetry.ts";
@@ -81,7 +90,8 @@ import type { TelemetryEnv } from "./usage-telemetry.ts";
  * to get past it. Listing the keys costs nothing and states the contract.
  */
 type LaneAlarmEnv = StoreEnv &
-  TelemetryEnv & {
+  TelemetryEnv &
+  GeneratedArtifactEnv & {
     GITHUB_TOKEN?: unknown;
     LANE_ALARM_GITHUB_TOKEN?: unknown;
     LANE_ALARM_GITHUB_TOKEN_FILE?: unknown;
@@ -687,21 +697,19 @@ export interface LaneAlarmPlan {
 }
 
 /**
- * Decide what to open and what to close. Pure: no clock, no database, no
- * network, so every branch below is reachable from a test.
+ * Every lane alarming right now, worst first: the plan's qualification with no
+ * cap and no knowledge of GitHub. Pure, like the plan built on it, and what the
+ * published feed (`buildLaneAlarmFeed`) carries.
  */
-export function laneAlarmPlan(input: LaneAlarmPlanInput): LaneAlarmPlan {
+export function laneAlarmQualified(
+  input: Omit<LaneAlarmPlanInput, "openAlarms" | "acknowledged">,
+): LaneAlarm[] {
   const {
     latest,
     runs,
     unknownRuns,
     faultRates = {},
     observedMaxGap,
-    openAlarms,
-    // Defaulted, and the default suppresses NOTHING. A caller that cannot read
-    // closed issues -- or one written before this existed -- gets exactly the
-    // previous behaviour rather than a silent mute.
-    acknowledged = {},
     nowMs,
     minStaleMs,
   } = input;
@@ -825,6 +833,29 @@ export function laneAlarmPlan(input: LaneAlarmPlanInput): LaneAlarmPlan {
   // Worst first, so the per-tick cap keeps the longest-running faults rather
   // than whichever lane sorts first alphabetically.
   qualified.sort((a, b) => a.since - b.since);
+  return qualified;
+}
+
+/**
+ * Decide what to open and what to close. Pure: no clock, no database, no
+ * network, so every branch below is reachable from a test.
+ */
+export function laneAlarmPlan(input: LaneAlarmPlanInput): LaneAlarmPlan {
+  const {
+    latest,
+    faultRates = {},
+    observedMaxGap,
+    openAlarms,
+    // Defaulted, and the default suppresses NOTHING. A caller that cannot read
+    // closed issues -- or one written before this existed -- gets exactly the
+    // previous behaviour rather than a silent mute.
+    acknowledged = {},
+    nowMs,
+  } = input;
+  const cadenceFor = (lane: string) =>
+    laneSilenceCadenceMs(lane, observedMaxGap[lane]);
+  const qualified = laneAlarmQualified(input);
+  const qualifiedLanes = new Set(qualified.map((alarm) => alarm.lane));
   const fresh = qualified
     .filter((alarm) => !(alarm.lane in openAlarms))
     // ALREADY ANSWERED FOR. A dead-letter observation that predates the close
@@ -1277,6 +1308,119 @@ export function laneAlarmGitHub(
   };
 }
 
+/**
+ * THE PUBLISHED FEED: every lane alarming now, and every lane whose alarm (if
+ * one is open) has recovered, with the issue text already written.
+ *
+ * Delivery needs a credential that can write issues, and no deployment should
+ * have to hold one: the public repository's own scheduled workflow
+ * (.github/workflows/lane-alarm-issues.yml) reads this feed from
+ * `GET /api/v1/self-health` and files with the repository's own token. So the
+ * producer publishes what it found, the API serves it, and the decisions --
+ * what alarms, what recovered -- stay here, made by the same pure functions
+ * that decide them in-process.
+ */
+export const LANE_ALARM_FEED_KEY = "ops/lane-alarms/v1";
+/** Bounds on what one feed carries, so the served payload stays small. */
+export const LANE_ALARM_FEED_MAX_ALARMS = 48;
+export const LANE_ALARM_FEED_MAX_TEXT = 4000;
+export const LANE_ALARM_FEED_MAX_BYTES = 512 * 1024;
+/** A feed older than four half-hourly ticks is not acted on: its producer has
+ * stopped, and what it said is not a current finding in either direction. */
+export const LANE_ALARM_FEED_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+function clipText(text: string): string {
+  return text.length <= LANE_ALARM_FEED_MAX_TEXT
+    ? text
+    : `${text.slice(0, LANE_ALARM_FEED_MAX_TEXT - 1)}…`;
+}
+
+/** What one alarm says, as its issue carries it. A dead-letter lane's state
+ * moves with each newer observation; every other lane's only with its kind. */
+export function laneAlarmFeedEntry(
+  alarm: LaneAlarm,
+  record: LaneHealthRecord,
+  nowMs: number,
+): LaneAlarmEntry {
+  const observedAt = new Date(record.checked_at).toISOString();
+  const deadLetter = isDeadLetterLane(alarm.lane);
+  return {
+    key: alarm.lane,
+    lane: alarm.lane,
+    kind: alarm.kind,
+    state: deadLetter ? `${alarm.kind}@${observedAt}` : alarm.kind,
+    since: new Date(alarm.since).toISOString(),
+    observed_at: observedAt,
+    title: laneAlarmTitle(alarm.lane),
+    summary: clipText(laneAlarmSummary(alarm, nowMs)),
+    body: clipText(laneAlarmIssueBody(alarm, nowMs)),
+    acknowledge_on_close: deadLetter,
+  };
+}
+
+/** The feed for one tick. Pure: the plan's own rules, with every lane treated
+ * as having an open issue so its close rule names every recovered lane. */
+export function buildLaneAlarmFeed(
+  input: Omit<LaneAlarmPlanInput, "openAlarms" | "acknowledged">,
+): LaneAlarmFeed {
+  const everyLane = Object.fromEntries(
+    Object.keys(input.latest).map((lane) => [
+      lane,
+      { issue: 0, updatedAt: null },
+    ]),
+  );
+  return {
+    generated_at: new Date(input.nowMs).toISOString(),
+    alarms: laneAlarmQualified(input)
+      .slice(0, LANE_ALARM_FEED_MAX_ALARMS)
+      // Indexed without a guard: every qualified alarm is derived from
+      // `latest`, so its lane has a record by construction.
+      .map((alarm) =>
+        laneAlarmFeedEntry(alarm, input.latest[alarm.lane]!, input.nowMs),
+      ),
+    cleared: laneAlarmPlan({ ...input, openAlarms: everyLane }).close.map(
+      ({ lane, record }) => ({
+        key: lane,
+        lane,
+        comment: clipText(laneAlarmRecoveryComment(lane, record)),
+      }),
+    ),
+  };
+}
+
+/**
+ * The newest published feed, or null: absent, unreadable, malformed, or older
+ * than LANE_ALARM_FEED_MAX_AGE_MS. Null is what the issue workflow treats as
+ * "do nothing", so every doubt resolves to it rather than to an empty feed,
+ * which would read as "everything recovered".
+ */
+export async function loadLaneAlarmFeed(
+  env: unknown,
+  nowMs: number,
+): Promise<LaneAlarmFeed | null> {
+  try {
+    const store = selectedGeneratedArtifactStore(env);
+    if (!store) return null;
+    const parsed = LaneAlarmFeedSchema.safeParse(
+      await store.get(LANE_ALARM_FEED_KEY, LANE_ALARM_FEED_MAX_BYTES),
+    );
+    if (!parsed.success) return null;
+    const age = nowMs - Date.parse(parsed.data.generated_at);
+    return age >= 0 && age <= LANE_ALARM_FEED_MAX_AGE_MS ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Each alarm's state in a previously published feed, or null when there is
+ * no readable one -- which announces every alarm, as before the feed existed. */
+function publishedStates(previous: unknown): Map<string, string> | null {
+  const parsed = LaneAlarmFeedSchema.safeParse(previous);
+  return parsed.success
+    ? new Map(parsed.data.alarms.map((entry) => [entry.key, entry.state]))
+    : null;
+}
+
 export interface LaneAlarmDeps {
   github?: LaneAlarmGitHub | null;
   now?: () => number;
@@ -1410,10 +1554,63 @@ export async function runLaneAlarm(
     minStaleMs,
   });
 
+  // PUBLISH, then announce. The feed is the delivery path that needs no
+  // credential (see LANE_ALARM_FEED_KEY); a failed write is reported once per
+  // tick under its own code, and the GitHub path below still runs.
+  const feedInput = {
+    latest,
+    runs,
+    unknownRuns,
+    faultRates,
+    observedMaxGap,
+    nowMs,
+    minStaleMs,
+  };
+  const feed = buildLaneAlarmFeed(feedInput);
+  let artifacts: ReturnType<typeof selectedGeneratedArtifactStore>;
+  try {
+    artifacts = selectedGeneratedArtifactStore(env);
+  } catch {
+    artifacts = undefined;
+  }
+  const previous = artifacts
+    ? await artifacts
+        .get(LANE_ALARM_FEED_KEY, LANE_ALARM_FEED_MAX_BYTES)
+        .catch(() => null)
+    : null;
+  let published = false;
+  if (artifacts) {
+    try {
+      await artifacts.put(LANE_ALARM_FEED_KEY, JSON.stringify(feed));
+      published = true;
+    } catch (error) {
+      await record(env, {
+        error: new Error(
+          `lane-alarm could not publish its feed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+        route: "watchdog:lane-alarm",
+        fingerprintDetail: "feed",
+        errorCode: "alarm_feed_unpublished",
+      }).catch(() => false);
+    }
+  }
+  // WHICH ALARMS ARE ANNOUNCED. With a GitHub client, the ones it is about to
+  // open, exactly as before. Without one, an alarm is announced when its state
+  // differs from the last published feed's -- once, not on every tick for as
+  // long as the lane alarms; with no readable feed, as before the feed existed.
+  const states = github ? null : publishedStates(previous);
+  const announce = states
+    ? laneAlarmQualified(feedInput).filter(
+        (alarm) =>
+          states.get(alarm.lane) !==
+          laneAlarmFeedEntry(alarm, latest[alarm.lane]!, nowMs).state,
+      )
+    : plan.open;
+
   let opened = 0;
   let closed = 0;
   let commented = 0;
-  for (const alarm of plan.open) {
+  for (const alarm of announce) {
     const body = laneAlarmIssueBody(alarm, nowMs);
     // PostHog stays a second channel rather than the only one. It is recorded
     // for every alarm, including the ones the GitHub cap suppressed below, so a
@@ -1556,6 +1753,7 @@ export async function runLaneAlarm(
     closed,
     commented,
     delivered: Boolean(github) && !listUnavailable,
+    published,
     ...(listUnavailable ? { reason: "issue_list_unavailable" } : {}),
     ...(tokenFileUnreadable ? { reason: "token_file_unreadable" } : {}),
   };

@@ -62,6 +62,16 @@ import {
   buildAccountMultisigs,
   loadAccountMultisigs,
 } from "./account-multisigs.ts";
+import {
+  buildAccountRelations,
+  buildAdminActions,
+  isRelationFamily,
+  loadAccountRelations,
+  loadAdminActions,
+  parseRelationsCursor,
+  RELATIONS_PAGE_DEFAULT,
+  RELATIONS_PAGE_MAX,
+} from "./account-relations.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
 import { buildGammaDeposits, loadGammaDeposits } from "./gamma-deposits.ts";
 import {
@@ -672,6 +682,10 @@ import {
 } from "./account-stake-moves.ts";
 import { buildAccountIdentity } from "./account-identity.ts";
 import { buildAccountIdentityHistory } from "./account-identity-history.ts";
+import {
+  accountIdentityFromState,
+  accountIdentityHistoryFromState,
+} from "./account-identity-state.ts";
 import {
   buildCounterparties,
   buildCounterpartyRelationship,
@@ -7337,7 +7351,10 @@ const rootValue = {
     // row-less account is already the common case: has_identity:false with
     // every field null, never a GraphQL error -- a Postgres miss/outage
     // degrades to that exact same schema-stable shape, never a live store read.
+    // The state schema's identity store answers first where it is bound,
+    // exactly as REST reads it (src/account-identity-state.ts).
     const data =
+      ((await accountIdentityFromState(context.env, ss58)) as Row | null) ??
       ((await tryDataApiTier(
         context.env,
         postgresTierRequest(
@@ -7345,7 +7362,8 @@ const rootValue = {
           `/api/v1/accounts/${encodeURIComponent(ss58)}/identity`,
         ),
         "METAGRAPH_ACCOUNT_IDENTITY_SOURCE",
-      )) as Row | null) ?? buildAccountIdentity(null, ss58);
+      )) as Row | null) ??
+      buildAccountIdentity(null, ss58);
     return {
       schema_version: data.schema_version ?? 1,
       account: data.account ?? ss58,
@@ -7382,6 +7400,11 @@ const rootValue = {
     if (offset != null) params.set("offset", String(offset));
     if (cursor != null) params.set("cursor", cursor);
     const data =
+      ((await accountIdentityHistoryFromState(context.env, ss58, {
+        limit,
+        offset,
+        cursor,
+      })) as Row | null) ??
       ((await tryDataApiTier(
         context.env,
         postgresTierRequest(
@@ -9924,6 +9947,74 @@ const rootValue = {
       await loadAccountMultisigs(context.env, ss58),
       ss58,
     );
+  },
+
+  async account_relations(
+    {
+      ss58,
+      family,
+      cursor,
+      limit,
+    }: {
+      ss58: string;
+      family?: string | null;
+      cursor?: string | null;
+      limit?: number | null;
+    },
+    context: GqlContext,
+  ) {
+    if (!isFinneySs58Address(ss58)) {
+      throw new GraphQLError("ss58 must be a valid Finney ss58 address.", {
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+    }
+    // No hand-written family, cursor or limit check: parseArgumentsAtDispatch
+    // has already parsed them against the route's published query schema,
+    // whose cursor pattern is the parser's own. The same loader and builder
+    // as REST and MCP, so an unbound store is the schema-stable decline,
+    // never a GraphQL error.
+    const options = {
+      family: isRelationFamily(family) ? family : null,
+      before: parseRelationsCursor(cursor ?? null),
+      limit: clampLimit(limit, {
+        defaultLimit: RELATIONS_PAGE_DEFAULT,
+        maxLimit: RELATIONS_PAGE_MAX,
+      }),
+    };
+    const loaded = await loadAccountRelations(context.env, ss58, options);
+    return buildAccountRelations(
+      loaded?.page ?? null,
+      ss58,
+      loaded?.publicKey ?? "",
+      { family: options.family, limit: options.limit },
+    );
+  },
+
+  async admin_actions(
+    {
+      netuid,
+      cursor,
+      limit,
+    }: {
+      netuid?: number | null;
+      cursor?: string | null;
+      limit?: number | null;
+    },
+    context: GqlContext,
+  ) {
+    assertOptionalNetuidArgument(netuid);
+    const options = {
+      netuid: netuid ?? null,
+      before: parseRelationsCursor(cursor ?? null),
+      limit: clampLimit(limit, {
+        defaultLimit: RELATIONS_PAGE_DEFAULT,
+        maxLimit: RELATIONS_PAGE_MAX,
+      }),
+    };
+    return buildAdminActions(await loadAdminActions(context.env, options), {
+      netuid: options.netuid,
+      limit: options.limit,
+    });
   },
 
   async validator_baskets(_args: unknown, context: GqlContext) {

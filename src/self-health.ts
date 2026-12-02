@@ -22,6 +22,7 @@ import type {
   SelfHealthDaily,
 } from "../generated/db/types.ts";
 import type {
+  LaneAlarmFeed,
   SelfHealthComponent as PublishedSelfHealthComponent,
   SelfHealthDay as PublishedSelfHealthDay,
   SelfHealthLane as PublishedSelfHealthLane,
@@ -113,6 +114,9 @@ export interface SelfHealth {
   lanes: SelfHealthLaneView[];
   /** Lanes whose newest verdict is `stale`. The number to alert on. */
   stale_lane_count: number;
+  /** The lane alarm's published findings (src/lane-alarm.ts
+   * `buildLaneAlarmFeed`), or null when none recent enough is published. */
+  lane_alarms: LaneAlarmFeed | null;
   observed_at: string | null;
 }
 
@@ -258,6 +262,7 @@ export function buildSelfHealth(
         .length,
       lanes: [],
       stale_lane_count: 0,
+      lane_alarms: null,
       observed_at: toIso(observedMs),
     },
     laneRows,
