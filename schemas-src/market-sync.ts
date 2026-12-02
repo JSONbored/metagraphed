@@ -1,0 +1,126 @@
+// The producer's market samples at a past block (ADR 0029 phase 4): the
+// private poller reads each sampled block's storage from an archive node and
+// posts it here, so market.pool_samples and market.chain_samples reach back
+// beyond the first live capture. The live capture writes the same tables at
+// the head; a re-sent block changes nothing.
+import { z } from "zod";
+
+export const MARKET_SYNC_FAMILIES = ["pool-samples", "chain-samples"] as const;
+export type MarketSyncFamily = (typeof MARKET_SYNC_FAMILIES)[number];
+
+/** A subnet count with headroom: about 130 subnets today. */
+const MARKET_SYNC_MAX_ROWS = 4_096;
+
+/** An integer's decimal text within [min, max]; anything else is refused
+ * (BigInt is asked only of text that is an integer). */
+const integer = (min: bigint, max: bigint) =>
+  z
+    .string()
+    .refine(
+      (value) =>
+        /^-?(0|[1-9][0-9]*)$/.test(value) &&
+        BigInt(value) >= min &&
+        BigInt(value) <= max,
+      "out of range",
+    )
+    .nullable()
+    .default(null);
+const unsigned = (max: bigint) => integer(0n, max);
+const U63 = 9_223_372_036_854_775_807n;
+const U64 = 18_446_744_073_709_551_615n;
+const U128 = 340_282_366_920_938_463_463_374_607_431_768_211_455n;
+const rao = unsigned(U63);
+const signed = integer(-(U63 + 1n), U63);
+/** A fixed-point value's exact decimal text. */
+const decimal = z
+  .string()
+  .regex(/^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/)
+  .max(200)
+  .nullable()
+  .default(null);
+const flag = z.boolean().nullable().default(null);
+
+/** Where the read was taken: a finalized block, its hash and its time. */
+const Read = {
+  block_number: z.int().min(0),
+  block_hash: z.string().regex(/^0x[0-9a-f]{64}$/),
+  observed_at: z.int().min(1_000_000_000_000),
+};
+
+const PoolSampleRowSchema = z.strictObject({
+  netuid: z.int().min(0).max(65_535),
+  tao_in: rao,
+  alpha_in: rao,
+  alpha_out: rao,
+  price: rao,
+  moving_price: decimal,
+  balancer_tao: rao,
+  balancer_alpha: rao,
+  fee_rate: z.int().min(0).max(65_535).nullable().default(null),
+  alpha_issuance: rao,
+  alpha_burned: rao,
+  alpha_recycled: rao,
+  gamma_enabled: flag,
+  gamma_price: unsigned(U128),
+  gamma_pending: rao,
+  gamma_unconverted: rao,
+  gamma_whitelisted: flag,
+  volume: unsigned(U128),
+  tao_in_emission: rao,
+  alpha_in_emission: rao,
+  alpha_out_emission: rao,
+  excess_tao: rao,
+  root_sell_tao: rao,
+  protocol_alpha: rao,
+  tao_flow: signed,
+  protocol_flow: signed,
+  ema_tao_flow: decimal,
+  ema_tao_flow_block: rao,
+  ema_protocol_flow: decimal,
+  ema_protocol_flow_block: rao,
+  pending_server_emission: rao,
+  pending_validator_emission: rao,
+  pending_root_alpha_divs: rao,
+  pending_owner_cut: rao,
+  owner_cut_accrued: rao,
+  miner_burned: decimal,
+  root_prop: decimal,
+  fast_moving_price: decimal,
+  locked: rao,
+  recycled_for_registration: rao,
+  balancer_quote: unsigned(1_000_000_000_000_000_000n),
+  scrap_alpha: rao,
+});
+
+const PoolSamplesSyncSchema = z.strictObject({
+  family: z.literal("pool-samples"),
+  ...Read,
+  rows: z.array(PoolSampleRowSchema).min(1).max(MARKET_SYNC_MAX_ROWS),
+});
+
+const ChainSampleSyncSchema = z.strictObject({
+  family: z.literal("chain-samples"),
+  ...Read,
+  sample: z.strictObject({
+    spec_version: z.int().min(0).nullable().default(null),
+    total_issuance: rao,
+    total_stake: rao,
+    block_emission: rao,
+    tao_weight: unsigned(U64),
+    moving_alpha: decimal,
+    root_basket_nav: rao,
+    bag_index: decimal,
+    stake_index: decimal,
+    basket_trading_enabled: flag,
+    // Migration 0081; a producer that does not read them sends none.
+    network_registration_cost: rao,
+    network_min_lock_cost: rao,
+    network_last_lock_cost: rao,
+    network_lock_reduction_interval: rao,
+  }),
+});
+
+export const MarketSyncSchema = z.discriminatedUnion("family", [
+  PoolSamplesSyncSchema,
+  ChainSampleSyncSchema,
+]);

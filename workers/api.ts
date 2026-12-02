@@ -434,9 +434,14 @@ import {
   handleSubnetGammaHistory,
   handleChainGamma,
   handleGammaDeposits,
+  handleGammaSpends,
+  handleAccountGamma,
   handleSubnetServices,
   handleSubnetEmissionSplit,
   handleChainEmissionSplits,
+  handleSubnetPool,
+  handleChainEconomics,
+  handleSubnetWeightDelegates,
   handleSubnetCommitments,
   handleSubnetHotkeyCommitment,
   handleSubnetSwap,
@@ -565,18 +570,14 @@ import {
   buildChangeEvent,
   deliverChangeEvent,
   deliveryRecordFor,
-  deliveryStorageKey,
-  deliveryStoragePrefix,
   eventMatchesFilters,
   webhookEventId,
-  WEBHOOK_KV_PREFIX,
   resolveWebhookHostnamesWithDoh,
   generateSecret,
   mapBounded,
   generateSubscriptionId,
   isValidSubscriptionId,
   publicSubscriptionView,
-  subscriptionStorageKey,
   summarizeDeliveryRecords,
   WEBHOOK_REDELIVERY_LIST_LIMIT,
   timingSafeEqual,
@@ -599,6 +600,11 @@ import {
   webhookRetryDelaySeconds,
   WEBHOOK_QUEUE_MAX_ATTEMPTS,
 } from "../src/webhook-queue.ts";
+import {
+  selectedWebhookStore,
+  WebhookCapacityError,
+  type WebhookStore,
+} from "../src/webhook-store.ts";
 import { buildSearchResolve } from "../src/identifier-resolver.ts";
 import {
   ALERT_TRIGGER_CREATE_TOKEN_HEADER,
@@ -895,9 +901,14 @@ import {
   SUBNET_GAMMA_PATH_PATTERN,
   CHAIN_GAMMA_PATH,
   GAMMA_DEPOSITS_PATH,
+  GAMMA_SPENDS_PATH,
+  ACCOUNT_GAMMA_PATH_PATTERN,
   SUBNET_SERVICES_PATH_PATTERN,
   SUBNET_EMISSION_SPLIT_PATH_PATTERN,
   CHAIN_EMISSION_SPLITS_PATH,
+  SUBNET_POOL_PATH_PATTERN,
+  CHAIN_ECONOMICS_PATH,
+  SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
@@ -1955,6 +1966,9 @@ export default {
  * stated rule ("a bad subscriber must not block the data pipeline") and is now
  * structural rather than maintained by care.
  */
+/** Queue sends one publish keeps in flight at once. */
+export const WEBHOOK_SEND_CONCURRENCY = 32;
+
 /**
  * List every subscription, select the ones this event matches, and enqueue one
  * delivery each.
@@ -1966,6 +1980,8 @@ export default {
  */
 async function fanOutChangeEvent(
   env: Env,
+  /** Every live subscription, from the webhook store. */
+  listSubscriptions: NonNullable<WebhookStore["list"]>,
   event: Record<string, unknown>,
 ): Promise<{
   eventId: string;
@@ -1981,16 +1997,7 @@ async function fanOutChangeEvent(
   const bodyText = JSON.stringify(event);
   const eventId = await webhookEventId(bodyText);
 
-  const { keys } = await env.METAGRAPH_CONTROL!.list({
-    prefix: WEBHOOK_KV_PREFIX,
-  });
-  const subscriptions = (
-    await Promise.all(
-      keys.map((entry: { name: string }) =>
-        env.METAGRAPH_CONTROL!.get(entry.name, { type: "json" }),
-      ),
-    )
-  ).filter(Boolean) as Record<string, unknown>[];
+  const subscriptions = await listSubscriptions();
 
   const { messages, skipped, oversize } = planWebhookFanOut({
     subscriptions,
@@ -2003,9 +2010,13 @@ async function fanOutChangeEvent(
       ),
   });
 
-  await Promise.all(
-    messages.map((message) => env.WEBHOOK_DELIVERIES!.send(message)),
-  );
+  // A bounded number of sends in flight, however many subscriptions match.
+  for (let at = 0; at < messages.length; at += WEBHOOK_SEND_CONCURRENCY)
+    await Promise.all(
+      messages
+        .slice(at, at + WEBHOOK_SEND_CONCURRENCY)
+        .map((message) => env.WEBHOOK_DELIVERIES!.send(message)),
+    );
   return {
     eventId,
     subscriptions: subscriptions.length,
@@ -2058,8 +2069,22 @@ export async function dispatchWebhooksFromChangelog(
     env: Env,
   ) => Promise<Record<string, unknown>> = defaultChangeEvent,
 ): Promise<{ ok: boolean; reason?: string; enqueued?: number }> {
-  if (!env.WEBHOOK_DELIVERIES || !env.METAGRAPH_CONTROL?.list) {
+  const store = selectedWebhookStore(env);
+  // The dispatch watermark stays in the control namespace: it is the
+  // runtime's own record, not a row a subscriber created.
+  const control = env.METAGRAPH_CONTROL;
+  if (!env.WEBHOOK_DELIVERIES || !store?.list || !control?.put) {
     return { ok: true, reason: "not_provisioned" };
+  }
+  // Lapsed subscriptions and outcomes leave a table store here, a bounded
+  // batch a tick. A failed cleanup is the next tick's to finish and never
+  // costs subscribers a publish.
+  if (store.purgeExpired) {
+    try {
+      await store.purgeExpired(WEBHOOK_PURGE_BATCH);
+    } catch (err) {
+      console.error("webhook expiry cleanup failed:", err);
+    }
   }
   const event = await loadEvent(env);
 
@@ -2068,18 +2093,23 @@ export async function dispatchWebhooksFromChangelog(
   // returns `string | null`, so this asserted nothing the compiler did not
   // already know -- and asserting it anyway is how a real type change would
   // have been hidden the day the second argument was added.
-  const last = await env.METAGRAPH_CONTROL.get(WEBHOOK_LAST_DISPATCHED_KEY);
+  const last = await control.get(WEBHOOK_LAST_DISPATCHED_KEY);
   if (!shouldDispatchChangeEvent(event, eventId, last)) {
     return { ok: true, reason: "unchanged" };
   }
 
-  const result = await fanOutChangeEvent(env, event);
+  const result = await fanOutChangeEvent(env, store.list.bind(store), event);
   // Recorded only AFTER the fan-out succeeds. Recording first would mark an
   // event dispatched that the queue refused, and the next tick would skip it --
   // one failed enqueue would silently cost subscribers a whole publish.
-  await env.METAGRAPH_CONTROL.put(WEBHOOK_LAST_DISPATCHED_KEY, eventId);
+  await control.put(WEBHOOK_LAST_DISPATCHED_KEY, eventId);
   return { ok: true, enqueued: result.messages };
 }
+
+/** Lapsed webhook rows one dispatch tick deletes from each table. A tick
+ * dispatches at most one event, and an event leaves at most one outcome per
+ * subscriber, so the cleanup keeps pace with up to this many subscribers. */
+const WEBHOOK_PURGE_BATCH = 5000;
 
 /** Same shape as every other internal sync token header in this Worker. */
 const WEBHOOK_DISPATCH_TOKEN_HEADER = "x-webhook-dispatch-token";
@@ -2117,7 +2147,8 @@ async function handleWebhookDispatch(request: Request, env: Env) {
       503,
     );
   }
-  if (!env.METAGRAPH_CONTROL?.list) {
+  const store = selectedWebhookStore(env);
+  if (!store?.list) {
     return errorResponse(
       "webhook_dispatch_unavailable",
       "The control KV namespace is not bound to this deployment.",
@@ -2140,7 +2171,7 @@ async function handleWebhookDispatch(request: Request, env: Env) {
 
   let fanOut: Awaited<ReturnType<typeof fanOutChangeEvent>>;
   try {
-    fanOut = await fanOutChangeEvent(env, event);
+    fanOut = await fanOutChangeEvent(env, store.list.bind(store), event);
   } catch (err) {
     console.error("webhook fan-out enqueue failed:", err);
     return errorResponse(
@@ -2175,6 +2206,7 @@ export async function handleWebhookQueue(
 ): Promise<void> {
   const { valid, invalid } = classifyWebhookBatch(batch.messages);
   const groups = groupWebhookBatchBySubscription(batch.messages);
+  const store = selectedWebhookStore(env);
   console.log(
     `webhook-deliveries: ${batch.messages.length} message(s), ` +
       `${valid.length} valid, ${invalid} unparseable, ` +
@@ -2218,10 +2250,7 @@ export async function handleWebhookQueue(
       return;
     }
 
-    const subscription = (await env.METAGRAPH_CONTROL?.get(
-      subscriptionStorageKey(body.subscription_id),
-      { type: "json" },
-    )) as Record<string, unknown> | null;
+    const subscription = await store?.get(body.subscription_id);
     // A deleted subscription is done, not failed: acking is how an unsubscribe
     // takes effect on a delivery already in flight.
     if (!subscription) {
@@ -2288,7 +2317,7 @@ export async function handleWebhookQueue(
     // these records, and it is part of the product -- a subscriber debugging a
     // missed event reads it. The PARKING is gone (the queue schedules retries
     // now), but the RECORD is not: this writes the outcome, it does not drive
-    // anything. Best-effort, because a KV hiccup must not turn a delivered
+    // anything. Best-effort, because a store hiccup must not turn a delivered
     // event into a retried one.
     //
     // BUILT BY deliveryRecordFor, which sits next to the summariser that reads
@@ -2297,22 +2326,19 @@ export async function handleWebhookQueue(
     const retryDelaySeconds = webhookRetryDelaySeconds(message.attempts);
     const nowIso = new Date().toISOString();
     try {
-      await env.METAGRAPH_CONTROL?.put?.(
-        deliveryStorageKey(body.subscription_id, body.event_id),
-        JSON.stringify(
-          deliveryRecordFor({
-            subscriptionId: body.subscription_id,
-            eventId: body.event_id,
-            result,
-            disposition,
-            attempts: message.attempts,
-            nowIso,
-            nextAttemptAt: new Date(
-              Date.parse(nowIso) + retryDelaySeconds * 1000,
-            ).toISOString(),
-          }),
-        ),
-        { expirationTtl: WEBHOOK_DELIVERY_TTL_SECONDS },
+      await store?.recordDelivery?.(
+        deliveryRecordFor({
+          subscriptionId: body.subscription_id,
+          eventId: body.event_id,
+          result,
+          disposition,
+          attempts: message.attempts,
+          nowIso,
+          nextAttemptAt: new Date(
+            Date.parse(nowIso) + retryDelaySeconds * 1000,
+          ).toISOString(),
+        }),
+        WEBHOOK_DELIVERY_TTL_SECONDS,
       );
     } catch {
       /* status reporting must never change a delivery's disposition */
@@ -6405,6 +6431,17 @@ async function dispatchRequest(
         "The state snapshot writer returned an unreadable response.",
     });
   }
+  // The producer's market samples at past blocks (src/market-sync.ts): a
+  // POST per sample, a GET for the range already sampled, authenticated by
+  // the state-snapshot token.
+  if (url.pathname.startsWith("/api/v1/internal/market-sync/")) {
+    return proxyToDataApi(request, env, {
+      code: "market_sync_unavailable",
+      notBoundMessage: "The market writer is not bound.",
+      unreadableMessage: "The market writer returned an unreadable response.",
+      method: request.method === "GET" ? "GET" : "POST",
+    });
+  }
   // The write path for the producer's state-sync passes
   // (src/state-sync-route.ts): one path per family, every one a POST the
   // data role validates and writes, under the same per-IP speed bump as the
@@ -7463,6 +7500,14 @@ async function dispatchRequest(
       // multisigs store seam.
       return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
     }
+    const accountGammaMatch = ACCOUNT_GAMMA_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountGammaMatch) {
+      // One account's gamma deposits and spend totals, through the native
+      // gamma ledger store seam.
+      return handleAccountGamma(request, env, accountGammaMatch[1]);
+    }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {
       // #13163: every validator's Root basket fund at the newest completed
       // capture -- one bounded read through the capture store seam,
@@ -7505,6 +7550,10 @@ async function dispatchRequest(
       // native deposits store seam.
       return handleGammaDeposits(request, env);
     }
+    if (resolved.url.pathname === GAMMA_SPENDS_PATH) {
+      // The chain's gamma spend totals, through the same ledger seam.
+      return handleGammaSpends(request, env);
+    }
     const emissionSplitMatch = SUBNET_EMISSION_SPLIT_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -7520,6 +7569,27 @@ async function dispatchRequest(
     if (resolved.url.pathname === CHAIN_EMISSION_SPLITS_PATH) {
       // MET-7365: every subnet's emission split, through the same seam.
       return handleChainEmissionSplits(request, env);
+    }
+    const poolMatch = SUBNET_POOL_PATH_PATTERN.exec(resolved.url.pathname);
+    if (poolMatch) {
+      // One subnet's sampled pool and emission storage, through the native
+      // market economics store seam.
+      return handleSubnetPool(request, env, Number(poolMatch[1]));
+    }
+    if (resolved.url.pathname === CHAIN_ECONOMICS_PATH) {
+      // The chain's sampled economics, through the same seam.
+      return handleChainEconomics(request, env);
+    }
+    const delegatesMatch = SUBNET_WEIGHT_DELEGATES_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (delegatesMatch) {
+      // One subnet's mechanism weight delegates, through the same seam.
+      return handleSubnetWeightDelegates(
+        request,
+        env,
+        Number(delegatesMatch[1]),
+      );
     }
     const commitmentsMatch = SUBNET_COMMITMENTS_PATH_PATTERN.exec(
       resolved.url.pathname,
@@ -8642,10 +8712,18 @@ export function isMainnetOnlyApiPath(pathname: string) {
     pathname === CHAIN_GAMMA_PATH ||
     pathname === GAMMA_DEPOSITS_PATH ||
     SUBNET_SERVICES_PATH_PATTERN.test(pathname) ||
+    // state.gamma_spent / state.gamma_deposits carry no network dimension.
+    pathname === GAMMA_SPENDS_PATH ||
+    ACCOUNT_GAMMA_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.subnet_emission_splits / state.subnet_lifecycle_states
     // carry no network dimension.
     SUBNET_EMISSION_SPLIT_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_EMISSION_SPLITS_PATH ||
+    // market.pool_samples / market.chain_samples / state.mech_weight_delegates
+    // carry no network dimension.
+    SUBNET_POOL_PATH_PATTERN.test(pathname) ||
+    pathname === CHAIN_ECONOMICS_PATH ||
+    SUBNET_WEIGHT_DELEGATES_PATH_PATTERN.test(pathname) ||
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||
@@ -10874,16 +10952,19 @@ async function handleHealthRequest(request: Request, env: Env) {
 
 // --- Change-feed webhooks -----------------------------------------------------
 // Subscription management for the data publish change feed. Subscriptions live in
-// the METAGRAPH_CONTROL KV namespace under the `webhooks:sub:<id>` prefix; the
-// publish-time dispatcher (scripts/dispatch-webhooks.ts) reads them and fires
-// HMAC-signed POSTs. Routes degrade to 503 when KV is unbound (local dev).
+// the webhook store (src/webhook-store.ts): typed tables where the native
+// application binds them, else the METAGRAPH_CONTROL KV namespace under the
+// `webhooks:sub:<id>` prefix. The dispatch cron reads them and enqueues one
+// HMAC-signed delivery each. Routes degrade to 503 when no store can write
+// (local dev).
 async function handleWebhookRequest(
   request: Request,
   env: Env,
   url: URL,
   ctx?: Ctx,
 ) {
-  if (!env.METAGRAPH_CONTROL?.get || !env.METAGRAPH_CONTROL?.put) {
+  const store = selectedWebhookStore(env);
+  if (!store?.create) {
     return errorResponse(
       "webhooks_unavailable",
       "The webhook subscription store is not configured.",
@@ -10901,13 +10982,13 @@ async function handleWebhookRequest(
   const id = segments[4];
 
   if (!id && request.method === "POST") {
-    return createWebhookSubscription(request, env, ctx);
+    return createWebhookSubscription(request, env, store, ctx);
   }
   if (id && request.method === "GET") {
-    return getWebhookSubscription(env, id);
+    return getWebhookSubscription(env, store, id);
   }
   if (id && request.method === "DELETE") {
-    return deleteWebhookSubscription(request, env, id, ctx);
+    return deleteWebhookSubscription(request, env, store, id, ctx);
   }
   return errorResponse(
     "method_not_allowed",
@@ -10921,8 +11002,8 @@ async function handleWebhookRequest(
 // Per-client abuse control for the two webhook-subscription MUTATION routes
 // (POST create, DELETE remove). Both authenticate with a SHARED static secret
 // -- the create token, or a subscription's own secret for delete -- rather than
-// a per-user credential, and each successful POST persists a KV row
-// (expirationTtl WEBHOOK_TTL_SECONDS), so a token-holding caller could otherwise
+// a per-user credential, and each successful POST persists a subscription
+// (lapsing after WEBHOOK_TTL_SECONDS), so a token-holding caller could otherwise
 // script unbounded create/delete churn. 10 requests / 60s per client IP, keyed
 // on a single shared bucket so create+delete together are bounded -- the same
 // posture handleAlertTriggerCreate applies to its structurally identical
@@ -10995,6 +11076,7 @@ async function webhookSubscriptionRateLimited(
 async function createWebhookSubscription(
   request: Request,
   env: Env,
+  store: WebhookStore,
   ctx?: Ctx,
 ) {
   // Authenticate BEFORE touching the request body. An unauthenticated or
@@ -11060,12 +11142,14 @@ async function createWebhookSubscription(
     active: true,
   };
   try {
-    await env.METAGRAPH_CONTROL.put(
-      subscriptionStorageKey(id),
-      JSON.stringify(record),
-      { expirationTtl: WEBHOOK_TTL_SECONDS },
-    );
-  } catch {
+    await store.create!(record, WEBHOOK_TTL_SECONDS);
+  } catch (error) {
+    if (error instanceof WebhookCapacityError)
+      return errorResponse(
+        "webhooks_at_capacity",
+        "No further webhook subscriptions can be created until existing ones lapse or are deleted.",
+        409,
+      );
     return errorResponse(
       "webhooks_unavailable",
       "Failed to persist the subscription.",
@@ -11129,7 +11213,11 @@ function validateWebhookSubscriptionToken(
   return { ok: true };
 }
 
-async function getWebhookSubscription(env: Env, id: string) {
+async function getWebhookSubscription(
+  env: Env,
+  store: WebhookStore,
+  id: string,
+) {
   if (!isValidSubscriptionId(id)) {
     return errorResponse(
       "invalid_subscription_id",
@@ -11137,7 +11225,7 @@ async function getWebhookSubscription(env: Env, id: string) {
       400,
     );
   }
-  const record = await readWebhookSubscription(env, id);
+  const record = await readWebhookSubscription(store, id);
   if (!record) {
     return errorResponse(
       "subscription_not_found",
@@ -11150,29 +11238,18 @@ async function getWebhookSubscription(env: Env, id: string) {
   }
   return dataResponse(env, {
     ...publicSubscriptionView(record),
-    delivery: await readDeliveryStatus(env, id),
+    delivery: await readDeliveryStatus(store, id),
   });
 }
 
-// Delivery health for the public GET, summarized from the parked records.
-// Best-effort — a list/get hiccup or a store without `list` degrades to "ok".
-async function readDeliveryStatus(env: Env, id: string) {
+// Delivery health for the public GET, summarized from the recent delivery
+// records. Best-effort -- a store hiccup, or a KV mock without `list`,
+// degrades to "ok".
+async function readDeliveryStatus(store: WebhookStore, id: string) {
   try {
-    if (typeof env.METAGRAPH_CONTROL.list !== "function") {
-      return summarizeDeliveryRecords([]); // local dev: KV mock without list()
-    }
-    const { keys } = await env.METAGRAPH_CONTROL.list({
-      prefix: deliveryStoragePrefix(id),
-      limit: WEBHOOK_REDELIVERY_LIST_LIMIT,
-    });
-    const records = await Promise.all(
-      keys
-        .slice(0, WEBHOOK_REDELIVERY_LIST_LIMIT)
-        .map((entry) =>
-          env.METAGRAPH_CONTROL.get(entry.name, { type: "json" }),
-        ),
+    return summarizeDeliveryRecords(
+      await store.deliveries(id, WEBHOOK_REDELIVERY_LIST_LIMIT),
     );
-    return summarizeDeliveryRecords(records as Row[]);
   } catch {
     return summarizeDeliveryRecords([]); // best-effort: never break the read
   }
@@ -11181,6 +11258,7 @@ async function readDeliveryStatus(env: Env, id: string) {
 async function deleteWebhookSubscription(
   request: Request,
   env: Env,
+  store: WebhookStore,
   id: string,
   ctx?: Ctx,
 ) {
@@ -11198,7 +11276,7 @@ async function deleteWebhookSubscription(
   const rateLimited = await webhookSubscriptionRateLimited(request, env, ctx);
   if (rateLimited) return rateLimited;
 
-  const record = await readWebhookSubscription(env, id);
+  const record = await readWebhookSubscription(store, id);
   if (!record) {
     return errorResponse(
       "subscription_not_found",
@@ -11218,7 +11296,7 @@ async function deleteWebhookSubscription(
     );
   }
   try {
-    await env.METAGRAPH_CONTROL.delete(subscriptionStorageKey(id));
+    await store.delete!(id);
   } catch {
     return errorResponse(
       "webhooks_unavailable",
@@ -11230,13 +11308,11 @@ async function deleteWebhookSubscription(
 }
 
 async function readWebhookSubscription(
-  env: Env,
+  store: WebhookStore,
   id: string,
 ): Promise<Row | null> {
   try {
-    return (await env.METAGRAPH_CONTROL.get(subscriptionStorageKey(id), {
-      type: "json",
-    })) as Row | null;
+    return await store.get(id);
   } catch {
     return null;
   }

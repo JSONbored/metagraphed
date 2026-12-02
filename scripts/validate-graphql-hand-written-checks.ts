@@ -93,7 +93,9 @@ import { readFileSync } from "node:fs";
 // their ss58 PATH parameters, same class again.
 // 183 -> 184 (MET-7365): subnet_hotkey_commitment hand-checks its hotkey
 // PATH parameter, same class again.
-const CEILING = 184;
+// 184 -> 185: account_gamma hand-checks its ss58 PATH parameter, same class
+// as account_locks above.
+const CEILING = 185;
 
 const SOURCE = "src/graphql.ts";
 

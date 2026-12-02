@@ -31,11 +31,15 @@ import {
 import {
   decode,
   decoded,
+  enumerate,
+  hexBytes,
+  netuidAt,
   netuidSuffix,
   type Rpc,
   RPC_TIMEOUT_MS,
   storageAt,
 } from "./chain-storage-read.ts";
+import { encodeAccountId32 } from "./ss58.ts";
 import { chainRpc } from "./chain-rpc.ts";
 import { rpcUrlForNetwork } from "./chain-network.ts";
 
@@ -53,30 +57,40 @@ export interface PoolSample {
   alpha_issuance: string | null;
   alpha_burned: string | null;
   alpha_recycled: string | null;
+  // Migration 0078's columns.
+  volume: string | null;
+  tao_in_emission: string | null;
+  alpha_in_emission: string | null;
+  alpha_out_emission: string | null;
+  excess_tao: string | null;
+  root_sell_tao: string | null;
+  protocol_alpha: string | null;
+  tao_flow: string | null;
+  protocol_flow: string | null;
+  ema_tao_flow: string | null;
+  ema_tao_flow_block: string | null;
+  ema_protocol_flow: string | null;
+  ema_protocol_flow_block: string | null;
+  pending_server_emission: string | null;
+  pending_validator_emission: string | null;
+  pending_root_alpha_divs: string | null;
+  pending_owner_cut: string | null;
+  owner_cut_accrued: string | null;
+  miner_burned: string | null;
+  root_prop: string | null;
+  fast_moving_price: string | null;
+  locked: string | null;
+  recycled_for_registration: string | null;
+  balancer_quote: string | null;
+  scrap_alpha: string | null;
 }
 
-const identity = (item: string) =>
-  bytesToHex(storageMapPrefix("SubtensorModule", item));
-const POOL = Object.freeze({
-  taoIn: identity("SubnetTAO"),
-  alphaIn: identity("SubnetAlphaIn"),
-  alphaOut: identity("SubnetAlphaOut"),
-  movingPrice: identity("SubnetMovingPrice"),
-});
-const TWOX = Object.freeze([
-  ["fee_rate", "Swap", "FeeRate"],
-  ["balancer_tao", "Swap", "BalancerTaoReservoir"],
-  ["balancer_alpha", "Swap", "BalancerAlphaReservoir"],
-  ["alpha_issuance", "AlphaAssets", "TotalAlphaIssuance"],
-  ["alpha_burned", "AlphaAssets", "AlphaBurned"],
-  ["alpha_recycled", "AlphaAssets", "AlphaRecycled"],
-] as const);
-/** Swap's DefaultFeeRate: about 0.05%. */
-const DEFAULT_FEE_RATE = 33;
-const PRICE_API = "SwapRuntimeApi_current_alpha_price_all";
-
 const u64 = (hex: string) => decode(hex, (s) => s.uint(8)).toString();
+const u128 = (hex: string) => decode(hex, (s) => s.uint(16)).toString();
 const u16 = (hex: string) => decode(hex, (s) => Number(s.uint(2)));
+const i64 = (hex: string) =>
+  decode(hex, (s) => BigInt.asIntN(64, s.uint(8))).toString();
+const bool = (hex: string) => decode(hex, (s) => s.bool());
 
 /**
  * A signed fixed-point number's exact decimal text: `bits` is the two's
@@ -103,9 +117,27 @@ export function fixedPointText(
   return negative && magnitude !== 0n ? `-${text}` : text;
 }
 
+/** An unsigned fixed-point number's exact decimal text. */
+function unsignedFixedText(bits: bigint, fraction: number): string {
+  // Widen by a byte so the top bit never reads as a sign.
+  return fixedPointText(bits, 17, fraction);
+}
+
 /** SubnetMovingPrice: an I96F32, sixteen bytes little-endian. */
 export const decodeI96F32 = (hex: string) =>
   decode(hex, (s) => fixedPointText(s.uint(16), 16, 32));
+/** MinerBurned, RootProp: U96F32. */
+export const decodeU96F32 = (hex: string) =>
+  decode(hex, (s) => unsignedFixedText(s.uint(16), 32));
+/** SubnetFastMovingPrice, the beta marks: U64F64. */
+export const decodeU64F64 = (hex: string) =>
+  decode(hex, (s) => unsignedFixedText(s.uint(16), 64));
+/** SubnetEmaTaoFlow, SubnetEmaProtocolFlow: (u64 block, I64F64 ema). */
+export const decodeEmaFlow = (hex: string) =>
+  decode(hex, (s) => {
+    const block = s.uint(8).toString();
+    return { block, ema: fixedPointText(s.uint(16), 16, 64) };
+  });
 
 /** The runtime's spot prices: rao per alpha, by netuid. */
 export function decodeSubnetPrices(hex: string): Map<number, string> {
@@ -120,10 +152,111 @@ export function decodeSubnetPrices(hex: string): Map<number, string> {
   });
 }
 
+type Scalar = string | number;
+type Column = Exclude<
+  keyof PoolSample,
+  | "netuid"
+  | "price"
+  | "ema_tao_flow"
+  | "ema_tao_flow_block"
+  | "ema_protocol_flow"
+  | "ema_protocol_flow_block"
+>;
+
+/** One per-subnet storage item: its column, where it lives, how it decodes
+ * and the runtime's own default where the block holds no key. */
+interface PoolItem {
+  column: Column;
+  pallet: string;
+  item: string;
+  hasher: "identity" | "twox";
+  read: (hex: string) => Scalar;
+  /** The ValueQuery default; null for an OptionQuery, whose absence is no
+   * value. */
+  fallback: Scalar | null;
+}
+
+const ZERO = "0";
+const subtensor = (
+  column: Column,
+  item: string,
+  read: (hex: string) => Scalar = u64,
+  fallback: Scalar | null = ZERO,
+): PoolItem => ({
+  column,
+  pallet: "SubtensorModule",
+  item,
+  hasher: "identity",
+  read,
+  fallback,
+});
+const twox = (
+  column: Column,
+  pallet: string,
+  item: string,
+  read: (hex: string) => Scalar = u64,
+  fallback: Scalar | null = ZERO,
+): PoolItem => ({ column, pallet, item, hasher: "twox", read, fallback });
+
+/** Every per-subnet item of the phase's pallets (spec 497). */
+const POOL_ITEMS: readonly PoolItem[] = Object.freeze([
+  subtensor("tao_in", "SubnetTAO"),
+  subtensor("alpha_in", "SubnetAlphaIn"),
+  subtensor("alpha_out", "SubnetAlphaOut"),
+  subtensor("moving_price", "SubnetMovingPrice", decodeI96F32),
+  subtensor("volume", "SubnetVolume", u128),
+  subtensor("tao_in_emission", "SubnetTaoInEmission"),
+  subtensor("alpha_in_emission", "SubnetAlphaInEmission"),
+  subtensor("alpha_out_emission", "SubnetAlphaOutEmission"),
+  subtensor("excess_tao", "SubnetExcessTao"),
+  subtensor("root_sell_tao", "SubnetRootSellTao"),
+  subtensor("protocol_alpha", "SubnetProtocolAlpha"),
+  subtensor("tao_flow", "SubnetTaoFlow", i64),
+  subtensor("protocol_flow", "SubnetProtocolFlow", i64),
+  subtensor("pending_server_emission", "PendingServerEmission"),
+  subtensor("pending_validator_emission", "PendingValidatorEmission"),
+  subtensor("pending_root_alpha_divs", "PendingRootAlphaDivs"),
+  subtensor("pending_owner_cut", "PendingOwnerCut"),
+  subtensor("owner_cut_accrued", "SubnetOwnerCutAccrued"),
+  subtensor("miner_burned", "MinerBurned", decodeU96F32),
+  subtensor("root_prop", "RootProp", decodeU96F32),
+  subtensor("fast_moving_price", "SubnetFastMovingPrice", decodeU64F64, null),
+  subtensor("locked", "SubnetLocked"),
+  subtensor("recycled_for_registration", "RAORecycledForRegistration"),
+  // Swap's DefaultFeeRate is 33 (about 0.05%), its default balancer an even
+  // quote weight (Perquintill 1/2).
+  twox("fee_rate", "Swap", "FeeRate", u16, 33),
+  twox("balancer_tao", "Swap", "BalancerTaoReservoir"),
+  twox("balancer_alpha", "Swap", "BalancerAlphaReservoir"),
+  twox("balancer_quote", "Swap", "SwapBalancer", u64, "500000000000000000"),
+  twox("scrap_alpha", "Swap", "ScrapReservoirAlpha"),
+  twox("alpha_issuance", "AlphaAssets", "TotalAlphaIssuance"),
+  twox("alpha_burned", "AlphaAssets", "AlphaBurned"),
+  twox("alpha_recycled", "AlphaAssets", "AlphaRecycled"),
+]);
+const EMA = Object.freeze([
+  ["ema_tao_flow", "SubnetEmaTaoFlow"],
+  ["ema_protocol_flow", "SubnetEmaProtocolFlow"],
+] as const);
+const PRICE_API = "SwapRuntimeApi_current_alpha_price_all";
+
+function itemKey(item: PoolItem | { item: string }, netuid: number): string {
+  if ("hasher" in item && item.hasher === "twox")
+    return twox64ConcatU16StorageKey(
+      item.pallet,
+      item.item,
+      netuid,
+    ).toLowerCase();
+  return (
+    bytesToHex(storageMapPrefix("SubtensorModule", item.item)) +
+    netuidSuffix(netuid)
+  );
+}
+
 /**
- * Every listed subnet's pool, balancer and alpha ledger at `at`. Throws on an
- * RPC failure (the caller reports it); a value that does not decode is NULL
- * and counted in `miss`.
+ * Every listed subnet's pool, emissions, flows, balancer and alpha ledger at
+ * `at`. Throws on an RPC failure (the caller reports it); a value that does
+ * not decode is NULL and counted in `miss`.
  */
 export async function loadPoolSamples(
   rpc: Rpc,
@@ -131,13 +264,9 @@ export async function loadPoolSamples(
   netuids: readonly number[],
   miss: { undecoded: number },
 ): Promise<PoolSample[]> {
-  const twox = (item: (typeof TWOX)[number], netuid: number) =>
-    twox64ConcatU16StorageKey(item[1], item[2], netuid).toLowerCase();
   const keys = [
-    ...Object.values(POOL).flatMap((prefix) =>
-      netuids.map((n) => prefix + netuidSuffix(n)),
-    ),
-    ...TWOX.flatMap((item) => netuids.map((n) => twox(item, n))),
+    ...POOL_ITEMS.flatMap((item) => netuids.map((n) => itemKey(item, n))),
+    ...EMA.flatMap(([, item]) => netuids.map((n) => itemKey({ item }, n))),
   ];
   const values = await storageAt(rpc, keys, at);
   const priceHex = await rpc("state_call", [PRICE_API, "0x", at]);
@@ -147,33 +276,412 @@ export async function loadPoolSamples(
       : null;
   if (typeof priceHex !== "string") miss.undecoded += 1;
 
-  const held = <T>(
-    key: string,
-    read: (hex: string) => T,
-    fallback: T,
-  ): T | null => {
-    const value = values.get(key.toLowerCase());
-    return value === undefined ? fallback : decoded(value, read, miss);
-  };
   return netuids.map((netuid) => {
-    const at = (prefix: string) => prefix + netuidSuffix(netuid);
-    const ledger = (index: number) => held(twox(TWOX[index], netuid), u64, "0");
-    return {
+    // A subnet the runtime does not price (none it lists) is unknown, not 0.
+    const sample = {
       netuid,
-      tao_in: held(at(POOL.taoIn), u64, "0"),
-      alpha_in: held(at(POOL.alphaIn), u64, "0"),
-      alpha_out: held(at(POOL.alphaOut), u64, "0"),
-      // A subnet the runtime does not price (none it lists) is unknown, not 0.
       price: prices?.get(netuid) ?? null,
-      moving_price: held(at(POOL.movingPrice), decodeI96F32, "0"),
-      fee_rate: held(twox(TWOX[0], netuid), u16, DEFAULT_FEE_RATE),
-      balancer_tao: ledger(1),
-      balancer_alpha: ledger(2),
-      alpha_issuance: ledger(3),
-      alpha_burned: ledger(4),
-      alpha_recycled: ledger(5),
-    };
+    } as PoolSample;
+    const items: Record<Column, Scalar | null> = sample;
+    for (const item of POOL_ITEMS) {
+      const value = values.get(itemKey(item, netuid).toLowerCase());
+      items[item.column] =
+        value === undefined ? item.fallback : decoded(value, item.read, miss);
+    }
+    for (const [column, item] of EMA) {
+      const value = values.get(itemKey({ item }, netuid).toLowerCase());
+      const ema =
+        value === undefined ? null : decoded(value, decodeEmaFlow, miss);
+      sample[column] = ema?.ema ?? null;
+      sample[`${column}_block`] = ema?.block ?? null;
+    }
+    return sample;
   });
+}
+
+/** The chain's economics at one block (market.chain_samples, 0078), with
+ * the block's hash and runtime spec. */
+export interface ChainSample {
+  block_hash: string;
+  spec_version: number | null;
+  total_issuance: string | null;
+  total_stake: string | null;
+  block_emission: string | null;
+  tao_weight: string | null;
+  moving_alpha: string | null;
+  root_basket_nav: string | null;
+  bag_index: string | null;
+  stake_index: string | null;
+  basket_trading_enabled: boolean | null;
+  // Migration 0081: what registering a subnet costs.
+  network_registration_cost: string | null;
+  network_min_lock_cost: string | null;
+  network_last_lock_cost: string | null;
+  network_lock_reduction_interval: string | null;
+}
+
+const GLOBALS: readonly (readonly [
+  keyof ChainSample,
+  string,
+  (hex: string) => string | boolean,
+])[] = Object.freeze([
+  ["total_issuance", "TotalIssuance", u64],
+  ["total_stake", "TotalStake", u64],
+  ["block_emission", "BlockEmission", u64],
+  ["tao_weight", "TaoWeight", u64],
+  ["moving_alpha", "SubnetMovingAlpha", decodeI96F32],
+  ["basket_trading_enabled", "BasketTradingEnabled", bool],
+  ["network_min_lock_cost", "NetworkMinLockCost", u64],
+  ["network_last_lock_cost", "NetworkLastLockCost", u64],
+  ["network_lock_reduction_interval", "NetworkLockReductionInterval", u64],
+]);
+
+/** A runtime API call's SCALE answer at `at`, decoded; null (counted) when it
+ * does not answer or decode. */
+async function runtimeCall<T>(
+  rpc: Rpc,
+  method: string,
+  args: string,
+  at: string,
+  read: (hex: string) => T,
+  miss: { undecoded: number },
+): Promise<T | null> {
+  const hex = await rpc("state_call", [method, args, at]);
+  if (typeof hex !== "string") {
+    miss.undecoded += 1;
+    return null;
+  }
+  return decoded(hex, read, miss);
+}
+
+/** The chain-wide sample: the economics StorageValues (NULL where the block
+ * holds none, since their defaults are runtime configuration) and the beta
+ * baskets' chain-wide marks. */
+export async function loadChainSample(
+  rpc: Rpc,
+  at: string,
+  miss: { undecoded: number },
+): Promise<ChainSample> {
+  const keys = GLOBALS.map(([, item]) =>
+    bytesToHex(storageMapPrefix("SubtensorModule", item)),
+  );
+  const values = await storageAt(rpc, keys, at);
+  const version = (await rpc("state_getRuntimeVersion", [at])) as {
+    specVersion?: unknown;
+  } | null;
+  const globals = new Map<keyof ChainSample, string | boolean | null>();
+  GLOBALS.forEach(([column, , read], index) => {
+    const value = values.get(keys[index].toLowerCase());
+    globals.set(
+      column,
+      value === undefined ? null : decoded(value, read, miss),
+    );
+  });
+  const text = (column: keyof ChainSample) => {
+    const value = globals.get(column);
+    return typeof value === "string" ? value : null;
+  };
+  const enabled = globals.get("basket_trading_enabled");
+  const index = await runtimeCall(
+    rpc,
+    "BetaBasketRuntimeApi_get_beta_index",
+    "0x",
+    at,
+    (hex) =>
+      decode(hex, (s) => [
+        unsignedFixedText(s.uint(16), 64),
+        unsignedFixedText(s.uint(16), 64),
+      ]),
+    miss,
+  );
+  return {
+    block_hash: at,
+    spec_version:
+      typeof version?.specVersion === "number" ? version.specVersion : null,
+    total_issuance: text("total_issuance"),
+    total_stake: text("total_stake"),
+    block_emission: text("block_emission"),
+    tao_weight: text("tao_weight"),
+    moving_alpha: text("moving_alpha"),
+    // BasketTradingEnabled is a ValueQuery bool: absent is false.
+    basket_trading_enabled: typeof enabled === "boolean" ? enabled : false,
+    root_basket_nav: await runtimeCall(
+      rpc,
+      "BetaBasketRuntimeApi_get_root_basket_total_nav",
+      "0x",
+      at,
+      u64,
+      miss,
+    ),
+    bag_index: index?.[0] ?? null,
+    stake_index: index?.[1] ?? null,
+    network_registration_cost: await runtimeCall(
+      rpc,
+      "SubnetRegistrationRuntimeApi_get_network_registration_cost",
+      "0x",
+      at,
+      u64,
+      miss,
+    ),
+    network_min_lock_cost: text("network_min_lock_cost"),
+    network_last_lock_cost: text("network_last_lock_cost"),
+    network_lock_reduction_interval: text("network_lock_reduction_interval"),
+  };
+}
+
+/** One validator's beta basket at a block (market.basket_samples, 0078). */
+export interface BasketFund {
+  hotkey: string;
+  nav_tao: string;
+  spot_nav_tao: string;
+  shares: string;
+  deposited_tao: string;
+  redeemed_tao: string;
+  holdings_count: number;
+  spot_price: string | null;
+  display_price: string | null;
+  stake_price: string | null;
+  staker_yield: string | null;
+  staker_twr: string | null;
+  display_shares: string | null;
+  first_block: string | null;
+  provisional: boolean | null;
+  trading_frozen: boolean;
+}
+
+export interface BasketHolding {
+  hotkey: string;
+  netuid: number;
+  alpha: string;
+  /** Rao: the alpha at the pool's spot price, and what redeeming it fetches. */
+  spot_tao: string;
+  realizable_tao: string;
+}
+
+export interface BasketSnapshot {
+  funds: BasketFund[];
+  /** Every fund's holding on every subnet it holds (netuid 0 is its TAO). */
+  holdings: BasketHolding[];
+}
+
+interface Summary {
+  hotkey: string;
+  nav_tao: string;
+  spot_nav_tao: string;
+  shares: string;
+  deposited_tao: string;
+  redeemed_tao: string;
+  holdings: Omit<BasketHolding, "hotkey">[];
+}
+
+/** get_all_validator_baskets: Vec<BasketSummary>, each a hotkey, five u64s
+ * and its holdings (u16 netuid, u64 alpha, u64 spot, u64 realizable). */
+export function decodeBasketSummaries(hex: string): Summary[] {
+  return decode(hex, (s) =>
+    Array.from({ length: s.length(65_536) }, () => {
+      const hotkey = s.account();
+      const [nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao] =
+        Array.from({ length: 5 }, () => s.uint(8).toString());
+      const holdings = Array.from({ length: s.length(65_536) }, () => {
+        const netuid = Number(s.uint(2));
+        const alpha = s.uint(8).toString();
+        const spot_tao = s.uint(8).toString();
+        const realizable_tao = s.uint(8).toString();
+        return { netuid, alpha, spot_tao, realizable_tao };
+      });
+      return {
+        hotkey,
+        nav_tao,
+        spot_nav_tao,
+        shares,
+        deposited_tao,
+        redeemed_tao,
+        holdings,
+      };
+    }),
+  );
+}
+
+interface Pricing {
+  spot_price: string;
+  display_price: string;
+  stake_price: string;
+  staker_yield: string;
+  staker_twr: string;
+  display_shares: string;
+  first_block: string;
+  provisional: boolean;
+}
+
+/** get_all_beta_pricing: a page of BetaPricing (a hotkey, seven U64F64 marks
+ * of which the bag and stake index are the snapshot's own, the baseline block,
+ * the provisional flag, spot NAV, shares and display shares) and the next
+ * page's cursor. */
+export function decodeBetaPricingPage(hex: string): {
+  pricing: Map<string, Pricing>;
+  next: string | null;
+} {
+  return decode(hex, (s) => {
+    const pricing = new Map<string, Pricing>();
+    const count = s.length(65_536);
+    for (let i = 0; i < count; i += 1) {
+      const hotkey = s.account();
+      const [spot, display, stake, yieldMark, twr] = Array.from(
+        { length: 5 },
+        () => unsignedFixedText(s.uint(16), 64),
+      );
+      s.uint(16); // bag index: the snapshot's, in the chain sample
+      s.uint(16); // stake index: likewise
+      const firstBlock = s.uint(8).toString();
+      const provisional = s.bool();
+      s.uint(8); // spot NAV: the summary's
+      s.uint(8); // shares: the summary's
+      const displayShares = unsignedFixedText(s.uint(16), 64);
+      pricing.set(hotkey, {
+        spot_price: spot,
+        display_price: display,
+        stake_price: stake,
+        staker_yield: yieldMark,
+        staker_twr: twr,
+        display_shares: displayShares,
+        first_block: firstBlock,
+        provisional,
+      });
+    }
+    const next = s.option(() => bytesToHex(s.fixed(32)));
+    return { pricing, next };
+  });
+}
+
+const PRICING_PAGE = 255;
+const PRICING_PAGES_MAX = 64;
+const FROZEN = bytesToHex(
+  storageMapPrefix("SubtensorModule", "BasketTradingFrozen"),
+);
+
+/** The u32 page size, little-endian hex. */
+const u32Hex = (n: number) =>
+  [0, 8, 16, 24]
+    .map((shift) => ((n >>> shift) & 0xff).toString(16).padStart(2, "0"))
+    .join("");
+
+/** Every validator's basket at `at`, or null when the funds did not read
+ * whole (an RPC failure throws; a value that does not decode is counted). */
+export async function loadBaskets(
+  rpc: Rpc,
+  at: string,
+  miss: { undecoded: number },
+): Promise<BasketSnapshot | null> {
+  const summaries = await runtimeCall(
+    rpc,
+    "BetaBasketRuntimeApi_get_all_validator_baskets",
+    "0x",
+    at,
+    decodeBasketSummaries,
+    miss,
+  );
+  if (summaries === null) return null;
+  const pricing = new Map<string, Pricing>();
+  let cursor: string | null = null;
+  for (let page = 0; page < PRICING_PAGES_MAX; page += 1) {
+    const args: string =
+      cursor === null
+        ? "0x00" + u32Hex(PRICING_PAGE)
+        : "0x01" + cursor.slice(2) + u32Hex(PRICING_PAGE);
+    const answer = await runtimeCall(
+      rpc,
+      "BetaBasketRuntimeApi_get_all_beta_pricing",
+      args,
+      at,
+      decodeBetaPricingPage,
+      miss,
+    );
+    if (answer === null) break;
+    for (const [hotkey, mark] of answer.pricing) pricing.set(hotkey, mark);
+    cursor = answer.next;
+    if (cursor === null) break;
+  }
+  const frozenKeys = await enumerate(rpc, FROZEN, at);
+  const frozen = new Set(
+    (frozenKeys ?? []).flatMap((key) => {
+      const rest = key.slice(FROZEN.length);
+      if (!/^[0-9a-f]{96}$/.test(rest)) {
+        miss.undecoded += 1;
+        return [];
+      }
+      return [encodeAccountId32(hexBytes("0x" + rest.slice(32)))!];
+    }),
+  );
+  if (frozenKeys === null) miss.undecoded += 1;
+  return {
+    funds: summaries.map((summary) => {
+      const mark = pricing.get(summary.hotkey);
+      return {
+        hotkey: summary.hotkey,
+        nav_tao: summary.nav_tao,
+        spot_nav_tao: summary.spot_nav_tao,
+        shares: summary.shares,
+        deposited_tao: summary.deposited_tao,
+        redeemed_tao: summary.redeemed_tao,
+        holdings_count: summary.holdings.length,
+        spot_price: mark?.spot_price ?? null,
+        display_price: mark?.display_price ?? null,
+        stake_price: mark?.stake_price ?? null,
+        staker_yield: mark?.staker_yield ?? null,
+        staker_twr: mark?.staker_twr ?? null,
+        display_shares: mark?.display_shares ?? null,
+        first_block: mark?.first_block ?? null,
+        provisional: mark?.provisional ?? null,
+        trading_frozen: frozen.has(summary.hotkey),
+      };
+    }),
+    holdings: summaries.flatMap((summary) =>
+      summary.holdings.map((holding) => ({
+        hotkey: summary.hotkey,
+        ...holding,
+      })),
+    ),
+  };
+}
+
+const MECH_WEIGHT_DELEGATE = bytesToHex(
+  storageMapPrefix("SubtensorModule", "MechWeightDelegate"),
+);
+
+/** MechWeightDelegate whole: (Identity mechanism index, Blake2_128Concat
+ * validator) -> delegate; null when the map could not be listed whole. */
+export async function loadMechWeightDelegates(
+  rpc: Rpc,
+  at: string,
+  miss: { undecoded: number },
+): Promise<
+  { mechanismIndex: number; hotkey: string; delegate: string }[] | null
+> {
+  const keys = await enumerate(rpc, MECH_WEIGHT_DELEGATE, at);
+  if (keys === null) return null;
+  const values = await storageAt(rpc, keys, at);
+  const out: { mechanismIndex: number; hotkey: string; delegate: string }[] =
+    [];
+  for (const key of keys) {
+    const rest = key.slice(MECH_WEIGHT_DELEGATE.length);
+    const value = values.get(key);
+    if (!/^[0-9a-f]{100}$/.test(rest) || value === undefined) {
+      miss.undecoded += 1;
+      continue;
+    }
+    const delegate = decoded(
+      value,
+      (hex) => decode(hex, (s) => s.account()),
+      miss,
+    );
+    if (delegate === null) continue;
+    out.push({
+      mechanismIndex: netuidAt(rest, 0),
+      hotkey: encodeAccountId32(hexBytes("0x" + rest.slice(36)))!,
+      delegate,
+    });
+  }
+  return out;
 }
 
 const TAO_USD_PRICE = bytesToHex(

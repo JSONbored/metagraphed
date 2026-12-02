@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
+import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
 // The store is Postgres now, reached through `new Client(...)` inside
 // createPgSql -- which writeTaoUsdIndexRow builds itself from the Hyperdrive
@@ -334,7 +335,7 @@ describe("the ingestion tick", () => {
   });
 
   it("writes the typed series beside the app row, and a failed typed write costs only its own minute", async () => {
-    // Migration 0070's market.tao_usd: the same reading, written after the
+    // Migration 0074's market.tao_usd: the same reading, written after the
     // app row. Best-effort like the KV copy, so the tick still reports its
     // durable write when the typed store refuses.
     stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
@@ -342,16 +343,7 @@ describe("the ingestion tick", () => {
     const store = (writeTaoUsd: (row: Record<string, unknown>) => unknown) =>
       ({
         ...(env as unknown as Record<string, unknown>),
-        MARKET_STORE: {
-          writePoolSamples: async () => 0,
-          anchorTaoUsdFeed: async () => ({ disagreed: false }),
-          writeTaoUsd,
-          buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
-          buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
-          coverage: async () => null,
-          candles: async () => [],
-          flow: async () => null,
-        },
+        MARKET_STORE: marketStoreDouble({ writeTaoUsd }),
       }) as unknown as typeof env;
     const result = await ingestTaoUsdIndex(
       store(async (row) => {

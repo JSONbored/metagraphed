@@ -59,6 +59,38 @@ const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 10, 30);
 const FIRST = 9_600_000;
 
+/** Migration 0078's pool columns, unread: every one NULL. */
+const ECONOMICS_COLUMNS = [
+  "volume",
+  "tao_in_emission",
+  "alpha_in_emission",
+  "alpha_out_emission",
+  "excess_tao",
+  "root_sell_tao",
+  "protocol_alpha",
+  "tao_flow",
+  "protocol_flow",
+  "ema_tao_flow",
+  "ema_tao_flow_block",
+  "ema_protocol_flow",
+  "ema_protocol_flow_block",
+  "pending_server_emission",
+  "pending_validator_emission",
+  "pending_root_alpha_divs",
+  "pending_owner_cut",
+  "owner_cut_accrued",
+  "miner_burned",
+  "root_prop",
+  "fast_moving_price",
+  "locked",
+  "recycled_for_registration",
+  "balancer_quote",
+  "scrap_alpha",
+] as const;
+const ECONOMICS = Object.fromEntries(
+  ECONOMICS_COLUMNS.map((column) => [column, null]),
+) as Record<(typeof ECONOMICS_COLUMNS)[number], null>;
+
 let db: PGlite;
 
 async function chainCore(blocks: number) {
@@ -121,12 +153,26 @@ async function feed(block: number, price: string) {
   );
 }
 
+/** The app table migration 0080 copies its pool half from. */
+async function appSnapshots(target: PGlite) {
+  await target.exec("CREATE SCHEMA IF NOT EXISTS app");
+  const table = migration("0022_closed_day_revisions.sql").match(
+    /CREATE TABLE app\.subnet_snapshots \([\s\S]*?\n\);/,
+  );
+  assert.ok(table);
+  await target.exec(table[0]);
+}
+
 beforeEach(async () => {
   db = new PGlite();
+  await appSnapshots(db);
   for (const file of [
     "0060_subnet_emission_state.sql",
     "0061_subnet_commitments.sql",
     "0074_market.sql",
+    "0078_market_economics.sql",
+    "0080_market_pool_days.sql",
+    "0081_market_registration_cost.sql",
   ])
     await db.exec(migration(file));
 });
@@ -410,10 +456,15 @@ describe("the capture's writes", () => {
       gamma_pending: "0",
       gamma_unconverted: null,
       gamma_whitelisted: false,
+      ...ECONOMICS,
     };
     const T = 1_796_000_000_000;
     assert.equal(await market.writePoolSamples(9_626_000, T, [sample]), 1);
     assert.equal(await market.writePoolSamples(9_626_000, T, [sample]), 0);
+    assert.deepEqual(await market.sampledRange(), {
+      oldest_block: 9_626_000,
+      newest_block: 9_626_000,
+    });
     const [held] = (
       await db.query<Record<string, string>>(
         "SELECT moving_price::text, gamma_price::text FROM market.pool_samples",
@@ -666,6 +717,7 @@ describe("the store contracts answered from the typed tables", () => {
       gamma_pending: "0",
       gamma_unconverted: "5",
       gamma_whitelisted: true,
+      ...ECONOMICS,
     });
     await market.writePoolSamples(FIRST + 5, T, [sample(3), sample(19)]);
     const hot = encodeAccountId32(new Uint8Array(32).fill(0x22))!;
@@ -934,5 +986,446 @@ describe("the typed stores' own edges", () => {
     const hotkeys = (await stores.services.rows(4)).map((row) => row.hotkey);
     assert.deepEqual(hotkeys, [...hotkeys].sort());
     assert.equal(hotkeys.length, 3);
+  });
+});
+
+describe("migration 0078 after 0077", () => {
+  test("each adds its families to the watermark's check, and drops none of the other's", async () => {
+    const fresh = new PGlite();
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+      "0074_market.sql",
+      "0077_state_storage_values.sql",
+      "0078_market_economics.sql",
+    ])
+      await fresh.exec(migration(file));
+    for (const family of [
+      "gamma_spent",
+      "storage_values",
+      "account_info",
+      "basket_holdings",
+      "mech_weight_delegates",
+    ])
+      await fresh.query(
+        "INSERT INTO state.observations (family, block_number, observed_at) VALUES ($1, 1, now())",
+        [family],
+      );
+    await assert.rejects(
+      fresh.query(
+        "INSERT INTO state.observations (family, block_number, observed_at) VALUES ('nothing', 1, now())",
+      ),
+    );
+    // Written back as literals, which a later migration reading either form
+    // still finds whole.
+    const [{ definition }] = (
+      await fresh.query<{ definition: string }>(
+        "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint " +
+          "WHERE conname = 'observations_family_check'",
+      )
+    ).rows;
+    assert.match(definition, /'storage_values'::text/);
+    assert.match(definition, /'mech_weight_delegates'::text/);
+  });
+});
+
+describe("migration 0078: chain samples, baskets and the new ranges", () => {
+  const T = 1_796_000_000_000;
+  const HASH = "0x" + "ab".repeat(32);
+  const chainSample = {
+    block_hash: HASH,
+    spec_version: 497,
+    total_issuance: "11782942036167102",
+    total_stake: "7493988348477924",
+    block_emission: "1000000000",
+    tao_weight: "3320413933267719290",
+    moving_alpha: "0.0002999999560415744781494140625",
+    root_basket_nav: "43446733987608",
+    bag_index:
+      "0.8458245999952970054533256394346807383044506423175334930419921875",
+    stake_index: "1",
+    basket_trading_enabled: true,
+    network_registration_cost: "157023008329",
+    network_min_lock_cost: "1000000000",
+    network_last_lock_cost: "131361833096",
+    network_lock_reduction_interval: "28800",
+  };
+  const key = (byte: number) =>
+    encodeAccountId32(new Uint8Array(32).fill(byte))!;
+  const fund = (byte: number, nav: string) => ({
+    hotkey: key(byte),
+    nav_tao: nav,
+    spot_nav_tao: nav,
+    shares: "18446744073709551615",
+    deposited_tao: "5",
+    redeemed_tao: "1",
+    holdings_count: 2,
+    spot_price: "0.5",
+    display_price:
+      "0.95833333333333335104196881726323908878839574754238128662109375",
+    stake_price: "1",
+    staker_yield: "0",
+    staker_twr: "1",
+    display_shares: "384",
+    first_block: "8767561",
+    provisional: false,
+    trading_frozen: byte === 0x22,
+  });
+
+  test("a chain sample once a block, a basket sample once an hour, the newest holdings whole", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    // No capture yet: the basket routes decline.
+    assert.equal(await market.baskets(), null);
+    assert.equal(await market.basket("0x" + "22".repeat(32)), null);
+    assert.equal(
+      await market.writeChainSample(9_626_000, T, chainSample),
+      true,
+    );
+    assert.equal(
+      await market.writeChainSample(9_626_000, T, chainSample),
+      false,
+    );
+    assert.equal(
+      await market.writeBasketSamples(9_626_000, T, [
+        fund(0x22, "368"),
+        fund(0x33, "4749"),
+      ]),
+      2,
+    );
+    // Fifteen minutes later: inside the hour, nothing is written.
+    assert.equal(
+      await market.writeBasketSamples(9_626_075, T + 900_000, [
+        fund(0x22, "1"),
+      ]),
+      0,
+    );
+    assert.equal(await market.writeBasketSamples(9_626_000, T, []), 0);
+    assert.equal(
+      await market.replaceBasketHoldings(9_626_000, [
+        {
+          hotkey: key(0x22),
+          netuid: 0,
+          alpha: "100",
+          spot_tao: "100",
+          realizable_tao: "100",
+        },
+        {
+          hotkey: key(0x22),
+          netuid: 104,
+          alpha: "80867",
+          spot_tao: "368",
+          realizable_tao: "360",
+        },
+      ]),
+      2,
+    );
+    // An older capture changes nothing.
+    assert.equal(await market.replaceBasketHoldings(9_625_000, []), 0);
+
+    const listed = await market.baskets();
+    assert.deepEqual(listed?.capture, {
+      finalized_block: "9626000",
+      finalized_block_hash: HASH,
+      runtime_spec_version: 497,
+      decoder_version: "metagraphed/chain-gamma-capture",
+      accepted_at_ms: String(T),
+    });
+    assert.deepEqual(
+      listed?.funds.map((f) => [f.hotkey, f.realizable_nav_rao]),
+      [
+        ["0x" + "33".repeat(32), "4749"],
+        ["0x" + "22".repeat(32), "368"],
+      ],
+    );
+    const [first] = listed!.funds;
+    // U64F64 marks back to their raw bits, exactly.
+    assert.equal(first.stake_price_q64_bits, "18446744073709551616");
+    // 0.958333... is the U64F64 whose bits are 17,678,129,737,304,987,292.
+    assert.equal(first.display_price_q64_bits, "17678129737304987292");
+    assert.equal(first.provisional, 0);
+    assert.equal(first.targets_count, null);
+    const one = await market.basket("0x" + "22".repeat(32));
+    assert.deepEqual(
+      one?.holdings.map((h) => [
+        h.netuid,
+        h.quantity_unit,
+        h.realizable_value_rao,
+      ]),
+      [
+        [0, "rao", "100"],
+        [104, "alpha_atomic", "360"],
+      ],
+    );
+    assert.deepEqual(one?.targets, []);
+    assert.deepEqual(await market.basket("0x" + "44".repeat(32)), {
+      capture: listed!.capture,
+      fund: null,
+      holdings: [],
+      targets: [],
+    });
+    await assert.rejects(market.basket("5Fnot"), /basket identity/);
+    await assert.rejects(
+      market.writeBasketSamples(9_700_000, T, [
+        { ...fund(0x22, "1"), hotkey: "5Fnot" },
+      ]),
+      /not SS58/,
+    );
+    assert.deepEqual(await market.sampledRange(), {
+      oldest_block: null,
+      newest_block: null,
+    });
+  });
+
+  test("basket holdings and weight delegates as validity ranges", async () => {
+    const gamma = createPgGammaStateStore(source(db, "state"));
+    const base = {
+      observedAtMs: T,
+      network: null,
+      deposits: null,
+      spent: null,
+      services: null,
+    };
+    assert.deepEqual(
+      await gamma.write({
+        ...base,
+        block: 10,
+        basketHoldings: [{ hotkey: key(0x22), netuid: 104, alpha: "80867" }],
+        weightDelegates: [
+          { mechanismIndex: 4096 + 12, hotkey: key(0x22), delegate: key(0x55) },
+        ],
+      }),
+      { written: 2, opened: 2, closed: 0 },
+    );
+    assert.deepEqual(
+      await gamma.write({
+        ...base,
+        block: 11,
+        basketHoldings: [{ hotkey: key(0x22), netuid: 104, alpha: "90000" }],
+        weightDelegates: [],
+      }),
+      { written: 2, opened: 1, closed: 2 },
+    );
+    const rows = (
+      await db.query<{ alpha: string; valid_to: string | null }>(
+        "SELECT alpha::text, valid_to::text FROM state.basket_holdings ORDER BY valid_from",
+      )
+    ).rows;
+    assert.deepEqual(rows, [
+      { alpha: "80867", valid_to: "11" },
+      { alpha: "90000", valid_to: null },
+    ]);
+  });
+});
+
+describe("migration 0079: the TAO/USD index read from market.tao_usd", () => {
+  async function withApp() {
+    const fresh = new PGlite();
+    await fresh.exec("CREATE SCHEMA app");
+    const table = migration("0012_economic_history.sql").match(
+      /CREATE TABLE app\.tao_usd_index \([\s\S]*?\n\);/,
+    );
+    assert.ok(table);
+    await fresh.exec(table[0]);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+    ])
+      await fresh.exec(migration(file));
+    return fresh;
+  }
+
+  test("copies every reading the typed constraints admit, and the view answers in the readers' shape", async () => {
+    const fresh = await withApp();
+    await fresh.exec(`
+      INSERT INTO app.tao_usd_index (block_number, observed_at, usd_per_tao, price_basis,
+        eth_usd, pool_count, pools) VALUES
+        (100, 1796000000123, 412.25, 'wrapped_onchain_median', 3100.5, 2, '[{"address":"0xa"}]'),
+        (101, 1796000012000, NULL, 'insufficient_pools', 0, 0, 'not json'),
+        (102, 1796000024000, 0, 'wrapped_onchain_median', NULL, 1, '{}'),
+        (103, 1796000036000, 413, 'wrapped_onchain_median', NULL, 1, '{"a":1}');
+      INSERT INTO market.tao_usd (eth_block, observed_at, usd_per_tao, price_basis, eth_usd,
+        pool_count, pools) VALUES
+        (100, to_timestamp(1796000000.123), 999, 'wrapped_onchain_median', NULL, 1, '[]');`);
+    await fresh.exec(migration("0079_tao_usd_typed_reads.sql"));
+    const rows = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT block_number, observed_at, usd_per_tao, price_basis, eth_usd, pool_count, pools " +
+          "FROM market.tao_usd_index ORDER BY observed_at DESC",
+      )
+    ).rows;
+    // The zero price (102) is no reading; the row already typed (100) keeps
+    // the tick's own write; unusable pools become an empty array.
+    assert.deepEqual(
+      rows.map((r) => [
+        Number(r.block_number),
+        Number(r.observed_at),
+        r.usd_per_tao,
+        r.price_basis,
+        r.eth_usd,
+        Number(r.pool_count),
+        r.pools,
+      ]),
+      [
+        [103, 1796000036000, 413, "wrapped_onchain_median", null, 1, "[]"],
+        [101, 1796000012000, null, "insufficient_pools", null, 0, "[]"],
+        [100, 1796000000123, 999, "wrapped_onchain_median", null, 1, "[]"],
+      ],
+    );
+  });
+
+  test("the readers' window and newest-first reads use the expression index", async () => {
+    const fresh = await withApp();
+    await fresh.exec(migration("0079_tao_usd_typed_reads.sql"));
+    await fresh.exec(`
+      INSERT INTO market.tao_usd (eth_block, observed_at, usd_per_tao, price_basis, pool_count, pools)
+      SELECT b, to_timestamp(1796000000 + b * 12), 400, 'wrapped_onchain_median', 1, '[]'
+      FROM generate_series(1, 5000) b;
+      ANALYZE market.tao_usd;`);
+    const plan = (
+      await fresh.query<{ "QUERY PLAN": string }>(
+        "EXPLAIN SELECT block_number, observed_at, usd_per_tao FROM market.tao_usd_index " +
+          "WHERE observed_at >= $1 ORDER BY observed_at DESC LIMIT 2000",
+        [1796000000000 + 4900 * 12000],
+      )
+    ).rows
+      .map((r) => r["QUERY PLAN"])
+      .join("\n");
+    assert.match(plan, /tao_usd_observed_ms/);
+  });
+});
+
+describe("migration 0080: the pool half of the daily snapshots", () => {
+  const DAY = Date.UTC(2026, 10, 30);
+  const sample = (netuid: number, moving: string, tao: string) => ({
+    netuid,
+    tao_in: tao,
+    alpha_in: "2",
+    alpha_out: "3",
+    price: "7631921",
+    moving_price: moving,
+    balancer_tao: "0",
+    balancer_alpha: "0",
+    fee_rate: 33,
+    alpha_issuance: "100",
+    alpha_burned: "10",
+    alpha_recycled: "1",
+    gamma_enabled: null,
+    gamma_price: null,
+    gamma_pending: null,
+    gamma_unconverted: null,
+    gamma_whitelisted: null,
+    ...ECONOMICS,
+  });
+
+  test("copies the app table's pool columns in atomic units, then a sample of the day replaces them", async () => {
+    const fresh = new PGlite();
+    await appSnapshots(fresh);
+    await fresh.exec(`
+      INSERT INTO app.subnet_snapshots (netuid, snapshot_date, captured_at, alpha_price_tao,
+        emission_share, tao_in_pool_tao, alpha_in_pool, subnet_volume_tao, excess_tao,
+        validator_count, pipeline_block) VALUES
+        (7, '2026-11-29', ${DAY - 3_600_000}, 0.025, 0.4, 1234.5, 2.000000001, 9.9e12, -1, 64, 900),
+        (8, '2026-11-29', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 64, NULL),
+        (9, 'not a day', NULL, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL);`);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+      "0078_market_economics.sql",
+      "0080_market_pool_days.sql",
+    ])
+      await fresh.exec(migration(file));
+    const copied = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT netuid, day::text AS day, block_number, sampled, alpha_price, emission_share, " +
+          "tao_in::text, alpha_in::text, volume::text, excess_tao FROM market.pool_days",
+      )
+    ).rows;
+    // Only subnet 7 carried a pool value; a volume past i64 rao and a
+    // negative excess are no atomic value.
+    assert.deepEqual(copied, [
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        block_number: 900,
+        sampled: false,
+        alpha_price: 0.025,
+        emission_share: 0.4,
+        tao_in: "1234500000000",
+        alpha_in: "2000000001",
+        volume: null,
+        excess_tao: null,
+      },
+    ]);
+    const store = createPgMarketStore(source(fresh, "market"));
+    await store.writePoolSamples(800, DAY - 1_800_000, [
+      sample(7, "0.5", "100"),
+      sample(0, "1.5", "300"),
+    ]);
+    const rows = async () =>
+      (
+        await fresh.query<Record<string, unknown>>(
+          "SELECT netuid, day::text AS day, block_number, sampled, alpha_price, " +
+            "emission_share, tao_in::text FROM market.pool_days ORDER BY netuid, day",
+        )
+      ).rows;
+    // An older block than the copied row's pinned read still replaces it.
+    assert.deepEqual(await rows(), [
+      {
+        netuid: 0,
+        day: "2026-11-29",
+        block_number: 800,
+        sampled: true,
+        alpha_price: 1.5,
+        emission_share: 0.75,
+        tao_in: "300",
+      },
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        block_number: 800,
+        sampled: true,
+        alpha_price: 0.5,
+        emission_share: 0.25,
+        tao_in: "100",
+      },
+    ]);
+    // An older sampled block of the same day leaves the newer; a newer one
+    // replaces it; the next day is its own row.
+    await store.writePoolSamples(700, DAY - 3_000_000, [sample(7, "9", "1")]);
+    await store.writePoolSamples(810, DAY - 60_000, [sample(7, "2", "200")]);
+    await store.writePoolSamples(820, DAY + 60_000, [sample(7, "3", "300")]);
+    assert.deepEqual(await rows(), [
+      {
+        netuid: 0,
+        day: "2026-11-29",
+        block_number: 800,
+        sampled: true,
+        alpha_price: 1.5,
+        emission_share: 0.75,
+        tao_in: "300",
+      },
+      {
+        netuid: 7,
+        day: "2026-11-29",
+        block_number: 810,
+        sampled: true,
+        alpha_price: 2,
+        emission_share: 1,
+        tao_in: "200",
+      },
+      {
+        netuid: 7,
+        day: "2026-11-30",
+        block_number: 820,
+        sampled: true,
+        alpha_price: 3,
+        emission_share: 1,
+        tao_in: "300",
+      },
+    ]);
   });
 });

@@ -15,6 +15,9 @@ import {
   fmtTao,
   positionsBySubnet,
   relatedKeys,
+  accountGammaNote,
+  accountGammaRows,
+  gammaRowAmount,
 } from "./account-detail-logic";
 
 const nameOf = (netuid: number) => `SN${netuid}`;
@@ -250,5 +253,83 @@ describe("relatedKeys", () => {
 
   it("is empty for an account with no ties", () => {
     expect(relatedKeys([], [], [])).toEqual([]);
+  });
+});
+
+describe("account gamma", () => {
+  const ME = "5HmYnmUYT6qe3yFMg1Ad8WLLqDvnwtjYakXBpDvoRW1Qqzb8";
+  const OTHER = "5EfNFhH2s9hJoVuK8qkQRx8bkpNncRifhbCHBFKs6qKqknak";
+  const data = {
+    deposits_observed_block: 9_602_200,
+    spends_observed_block: 9_602_200,
+    captured_at: null,
+    deposited: "26033159877512",
+    spent: "470528919670",
+    received: "18446744073709551616",
+    deposits: [
+      {
+        netuid: 51,
+        hotkey: OTHER,
+        coldkey: ME,
+        balance: "26033159877512",
+        daily_cap: null,
+        since_block: 1,
+        is_owner: true,
+        is_hotkey: false,
+      },
+      {
+        netuid: 52,
+        hotkey: ME,
+        coldkey: OTHER,
+        balance: "5",
+        daily_cap: null,
+        since_block: 1,
+        is_owner: false,
+        is_hotkey: true,
+      },
+    ],
+    spends: [
+      {
+        netuid: 51,
+        service: OTHER,
+        hotkey: ME,
+        amount: "470528919670",
+        since_block: 1,
+        is_spender: true,
+        is_service: false,
+      },
+      {
+        netuid: 53,
+        service: ME,
+        hotkey: OTHER,
+        amount: "7",
+        since_block: 1,
+        is_spender: false,
+        is_service: true,
+      },
+    ],
+  };
+
+  it("names the account's part and the other party, deposits first", () => {
+    expect(accountGammaRows(undefined)).toEqual([]);
+    const rows = accountGammaRows(data);
+    expect(rows.map((row) => [row.role, row.counterpart, row.netuid])).toEqual([
+      ["Deposit it owns", OTHER, 51],
+      ["Deposit on its hotkey", OTHER, 52],
+      ["Spent at a service", OTHER, 51],
+      ["Spent at it as a service", OTHER, 53],
+    ]);
+    expect(gammaRowAmount(rows[2])).toBe("$470.53");
+  });
+
+  it("sums what it holds, spent and was paid, or says nothing is captured", () => {
+    expect(accountGammaNote(null)).toBe("No gamma capture observed yet · chain-direct");
+    expect(accountGammaNote(data)).toBe(
+      "$26,033.16 on deposit · $470.53 spent · $18446.74M received as a service · " +
+        "10^9 gamma units are one US dollar · chain-direct",
+    );
+    expect(accountGammaNote({ ...data, deposited: null, spent: null, received: "x" })).toBe(
+      "— received as a service · 10^9 gamma units are one US dollar · chain-direct",
+    );
   });
 });

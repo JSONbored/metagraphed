@@ -87,6 +87,14 @@ export interface NativeEnvironmentOptions extends Pick<
    * composes the cron/queue/prune side under the writer credential; the
    * public listener and every actor refuse by name. */
   profile?: NativeProcessProfile;
+  /** Whether this process runs the scheduled work: the cron scheduler, the
+   * queue consumers and the producer-side loops. Only a "trusted" process may
+   * hand it off (false). It keeps its credential, every write a request makes
+   * and every queue binding it enqueues to, while a separate "producer"
+   * process on its own login and pool runs the work, so a cron burst never
+   * holds a connection a request is waiting for. A "serving" process never
+   * runs it and a "producer" process always does. Default true. */
+  scheduledWork?: boolean;
   settings: unknown;
   exportIdentity: string;
   headRequestTimeoutMillis: number;
@@ -129,6 +137,13 @@ export async function createNativeEnvironment(
       "Native environment requires at least five PostgreSQL connections for its enabled read fanout",
     );
   const profile = requested.profile ?? "trusted";
+  const scheduledWork = requested.scheduledWork ?? profile !== "serving";
+  if (typeof scheduledWork !== "boolean")
+    throw new TypeError("Native scheduledWork must be a boolean");
+  if (profile !== "trusted" && scheduledWork !== (profile === "producer"))
+    throw new TypeError(
+      `Native ${profile} process cannot hand off or take on scheduled work`,
+    );
   const sources = nativeSourceDefinitions(requested.owners, profile);
   // A surface the profile does not own refuses by name. Typed as honest
   // wide-parameter functions so every caller shape type-checks against the
@@ -332,31 +347,29 @@ export async function createNativeEnvironment(
         const jobs = nativeSource(providers.sources, "jobs");
         const queues = await createPgQueueTransport(jobs, queueOptions);
         own(() => queues.close());
-        // The serving composition never schedules: cron registration and the
-        // plan/run surfaces are the producer side's.
-        const cron =
-          profile === "serving"
-            ? undefined
-            : await (async () => {
-                const scheduler = await createPgCronScheduler(
-                  jobs,
-                  NATIVE_CRON_DEFINITIONS,
-                  cronOptions,
-                );
-                own(() => scheduler.close());
-                return scheduler;
-              })();
+        // A composition without the scheduled work never schedules: cron
+        // registration and the plan/run surfaces are the producer side's.
+        const cron = !scheduledWork
+          ? undefined
+          : await (async () => {
+              const scheduler = await createPgCronScheduler(
+                jobs,
+                NATIVE_CRON_DEFINITIONS,
+                cronOptions,
+              );
+              own(() => scheduler.close());
+              return scheduler;
+            })();
         loops = createNativeBackgroundLoops({
           ...loopOptions,
-          role:
-            profile === "trusted"
-              ? "all"
-              : profile === "serving"
-                ? "serving"
-                : "producer",
+          role: !scheduledWork
+            ? "serving"
+            : profile === "producer"
+              ? "producer"
+              : "all",
           cron,
-          queues: profile === "serving" ? undefined : queues,
-          owners: profile === "serving" ? undefined : owners,
+          queues: scheduledWork ? queues : undefined,
+          owners: scheduledWork ? owners : undefined,
           ...(actors.maintenance ?? {}),
           rpc: state.rpcUsage,
           auth: authentication,
