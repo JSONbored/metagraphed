@@ -20,6 +20,7 @@ import {
   isPublicWebhookUrl,
   timingSafeEqual,
 } from "./webhooks.ts";
+import { sha256Hex } from "./sha256-hex.ts";
 // FROM THE LEAF (#10238). Importing this from workers/chain-firehose-hub.ts
 // pulled that Durable Object -- and the GraphQL schema and MCP server it
 // imports -- into every bundle reaching alert-triggers, which is what put
@@ -60,7 +61,7 @@ export const ALERT_CHANNELS = new Set([
   "telegram",
   "discord",
   // #8385: delivery target is a push-service endpoint the browser issued,
-  // with the crypto material held in watch_push_subscriptions. The endpoint
+  // with the crypto material held in app.push_subscriptions. The endpoint
   // alone is not a capability the way a Discord webhook URL is -- a push
   // service will not accept a payload without a VAPID signature from the
   // key that the subscription was created against.
@@ -251,7 +252,7 @@ export function isValidAlertDestination(
     // address would be the same SSRF shape isPublicWebhookUrl exists to
     // prevent. Ownership (does this endpoint belong to the caller's verified
     // address?) is enforced separately at trigger-write time against
-    // watch_push_subscriptions -- a URL shape check can't answer that.
+    // app.push_subscriptions -- a URL shape check can't answer that.
     case "webpush":
       return isPublicWebhookUrl(destination);
     default:
@@ -391,7 +392,7 @@ export function validateAlertTriggerInput(
   const condition = conditionResult.value;
 
   // #8375: pause/resume. Defaults to true (matching
-  // chain_alert_triggers.active's own NOT NULL DEFAULT true) so CREATE
+  // alert_triggers.active's own NOT NULL DEFAULT true) so CREATE
   // callers -- which never send this field -- are unaffected; an UPDATE
   // caller always has it supplied by the merge base (handleAlertTriggerUpdate
   // seeds it from the existing row), so it is never left to this default in
@@ -526,20 +527,29 @@ export function triggerMatchesEvent(
 // capability to anyone holding it), so every single-trigger route
 // (GET/PATCH/DELETE) requires the owner_token, not just PATCH/DELETE --
 // there is no "public" trigger view.
+//
+// The token is 32 random bytes and is only ever compared, so only its SHA-256
+// is stored (lowercase hex here, bytea in app.alert_triggers) and the two
+// digests are compared in constant time -- the form app.account_api_keys
+// keeps a key's secret in. Nothing guessable needs a slow hash.
 export function generateAlertTriggerOwnerToken(): string {
   return generateSecret();
 }
 
-export function isValidAlertOwnerToken(
+export function alertOwnerTokenDigest(token: string): Promise<string> {
+  return sha256Hex(token);
+}
+
+export async function alertOwnerTokenMatches(
   provided: unknown,
-  stored: unknown,
-): boolean {
+  storedDigest: unknown,
+): Promise<boolean> {
   return (
     typeof provided === "string" &&
     provided.length > 0 &&
-    typeof stored === "string" &&
-    stored.length > 0 &&
-    timingSafeEqual(provided, stored)
+    typeof storedDigest === "string" &&
+    storedDigest.length === 64 &&
+    timingSafeEqual(await alertOwnerTokenDigest(provided), storedDigest)
   );
 }
 
@@ -630,7 +640,7 @@ export function isValidAlertTriggerId(id: unknown): boolean {
 
 // #8375: Alert Center delivery history. A failed delivery's response body is
 // truncated to this many bytes before it is ever written to
-// chain_alert_deliveries.response_snippet -- enough to show why a delivery
+// alert_deliveries.response_snippet -- enough to show why a delivery
 // failed, never the full (potentially large, potentially sensitive-to-the-
 // receiver) body.
 export const ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES = 500;
@@ -644,9 +654,9 @@ export interface DeliveryRecordView {
   response_snippet: string | null;
 }
 
-// Public shape for one chain_alert_deliveries row -- every field here is
+// Public shape for one alert_deliveries row -- every field here is
 // already safe to return to the trigger's own owner (this table carries no
-// credential/secret columns, unlike chain_alert_triggers.owner_token).
+// credential/secret columns, unlike alert_triggers.owner_token_sha256).
 export function deliveryRecordView(
   record: Record<string, unknown> | null | undefined,
 ): DeliveryRecordView | null {
