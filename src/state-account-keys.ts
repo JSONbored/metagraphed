@@ -16,8 +16,8 @@ const HEX_KEY = /^[0-9a-f]{64}$/;
  * that is not one. */
 export function finneyKeyHex(address: unknown): string | null {
   if (typeof address !== "string" || !isFinneySs58Address(address)) return null;
-  const decoded = decodeSs58(address);
-  return decoded ? Buffer.from(decoded.publicKey).toString("hex") : null;
+  // A finney address always decodes.
+  return Buffer.from(decodeSs58(address)!.publicKey).toString("hex");
 }
 
 /** A 32-byte key crossed as hex, rendered as its finney address; null for

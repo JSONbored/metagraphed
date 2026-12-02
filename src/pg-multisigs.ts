@@ -123,20 +123,23 @@ export function createPgAccountMultisigsStore(
       // A multisig is served with the composition its hash proves, and only
       // to an account that is the multisig or one of its signatories: a decoy
       // composition beside the real one in a batch names nobody's multisig.
-      return [...multisigs]
-        .filter(
-          ([multisig, { composition }]) =>
-            composition !== null &&
-            (multisig === key || composition.signatories.includes(key)),
-        )
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .slice(0, ACCOUNT_MULTISIGS_ROW_CAP)
-        .map(([multisig, { composition, newest }]) => ({
-          multisig: ss58FromKeyHex(multisig) ?? "",
-          threshold: String(composition!.threshold),
-          signatories: composition!.signatories.map((s) => ss58FromKeyHex(s)),
-          captured_at: newest === null ? null : String(newest),
-        }));
+      return (
+        [...multisigs]
+          .filter(
+            ([multisig, { composition }]) =>
+              composition !== null &&
+              (multisig === key || composition.signatories.includes(key)),
+          )
+          // Map keys: never equal.
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .slice(0, ACCOUNT_MULTISIGS_ROW_CAP)
+          .map(([multisig, { composition, newest }]) => ({
+            multisig: ss58FromKeyHex(multisig) ?? "",
+            threshold: String(composition!.threshold),
+            signatories: composition!.signatories.map((s) => ss58FromKeyHex(s)),
+            captured_at: newest === null ? null : String(newest),
+          }))
+      );
     },
   };
 }

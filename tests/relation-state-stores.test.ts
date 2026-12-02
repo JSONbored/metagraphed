@@ -21,7 +21,10 @@ import { createPgColdkeySwapsStore } from "../src/pg-coldkey-swaps.ts";
 import { createPgEvmAssociationsStore } from "../src/pg-evm-associations.ts";
 import { createPgAccountMultisigsStore } from "../src/pg-multisigs.ts";
 import { createPgSubnetLimitOrdersStore } from "../src/pg-subnet-limit-orders.ts";
-import { createPgAccountIdentityStateStore } from "../src/pg-account-identity.ts";
+import {
+  createPgAccountIdentityStateStore,
+  IDENTITY_HISTORY_WINDOW_CAP,
+} from "../src/pg-account-identity.ts";
 import { createPgValidatorEnrichmentStore } from "../src/pg-validator-enrichment.ts";
 import {
   buildAccountProxies,
@@ -78,6 +81,7 @@ import {
   H160_STORAGE,
   IDENTITY_FIRST,
   IDENTITY_SECOND,
+  keyHex,
   MULTISIG,
   OBSERVED_MS,
   ORDER,
@@ -553,5 +557,90 @@ describe("the relation state stores", () => {
     await unobserved("identities", async () => {
       assert.deepEqual(await identities.all(), []);
     });
+  });
+
+  test("identity history folds a bounded window, its boundary set keeping a run whole, and widens a window a run fills", async () => {
+    // ALICE's sets, oldest first: Alice (BASE+1), Alice again (BASE+2),
+    // Alice Two (BASE+3).
+    const asked: unknown[][] = [];
+    const sqls: string[] = [];
+    const counted = {
+      read: {
+        query: <T>(text: string, values?: unknown[]) => {
+          sqls.push(text);
+          asked.push(values ?? []);
+          return views.read.query<T>(text, values);
+        },
+      },
+    };
+    const identity = createPgAccountIdentityStateStore(
+      { state, views: counted },
+      { historyWindow: 1 },
+    );
+    const alice = keyHex(1);
+    // Before BASE+3 a window of one set reads two: BASE+2 and the boundary
+    // BASE+1, which equals it, so BASE+2 starts no change. Without the
+    // boundary it would be served as one; the window is full and the page
+    // short, so the read widens to two sets, which hold the account's first.
+    const asked0 = asked.length;
+    assert.deepEqual(
+      (
+        await identity.history(alice, {
+          limit: 1,
+          offset: 0,
+          before: { block: BASE + 3, index: 2 },
+        })
+      )?.map((row) => [row.block_number, row.name]),
+      [[String(BASE + 1), "Alice"]],
+    );
+    const windows = asked
+      .slice(asked0)
+      .filter((values) => values.length === 7)
+      .map((values) => values.slice(4, 6));
+    assert.deepEqual(windows, [
+      [2, 1],
+      [3, 2],
+    ]);
+    // The whole history, widened as its runs need.
+    assert.deepEqual(
+      (
+        await identity.history(alice, { limit: 10, offset: 0, before: null })
+      )?.map((row) => [row.block_number, row.name]),
+      [
+        [String(BASE + 3), "Alice Two"],
+        [String(BASE + 1), "Alice"],
+      ],
+    );
+    // The bound is the first statement's own LIMIT, ahead of the fold.
+    const sql = sqls.at(-1)!;
+    const bound = sql.indexOf(
+      " ORDER BY block_number DESC, event_index DESC LIMIT ?), sets AS (",
+    );
+    assert.ok(bound > 0 && bound < sql.indexOf("lag(identity)"), sql);
+    assert.match(sql, /^WITH recent AS \(SELECT block_number, event_index, /);
+  });
+
+  test("identity history past its read bound is declined, never served short", async () => {
+    const full = {
+      read: {
+        query: async <T>(text: string) =>
+          (/relation_coverage/.test(text)
+            ? [{ one: 1 }]
+            : [
+                {
+                  window_rows: IDENTITY_HISTORY_WINDOW_CAP + 1,
+                  block_number: null,
+                },
+              ]) as T[],
+      },
+    };
+    const identity = createPgAccountIdentityStateStore(
+      { state, views: full },
+      { historyWindow: IDENTITY_HISTORY_WINDOW_CAP },
+    );
+    await assert.rejects(
+      identity.history(keyHex(1), { limit: 1, offset: 0, before: null }),
+      /deeper than its read bound/,
+    );
   });
 });

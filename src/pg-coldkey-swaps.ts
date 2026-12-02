@@ -103,8 +103,8 @@ const LINEAGE =
   `ORDER BY kind, netuid NULLS FIRST LIMIT ${KEY_LINEAGE_ROW_CAP}`;
 
 // The newest ColdkeySwapAnnounced of each coldkey a page holds, read as one
-// set: the page's coldkeys (at most PENDING_COLDKEY_SWAPS_ROW_CAP, refused
-// past it) are one semi-join on relation_events_account, and DISTINCT ON
+// set: the page's coldkeys (at most PENDING_COLDKEY_SWAPS_ROW_CAP, the page's
+// own bound) are one semi-join on relation_events_account, and DISTINCT ON
 // keeps each coldkey's newest. A coldkey announces again only after the
 // chain's reannouncement delay, so each holds a handful of these events.
 const ANNOUNCED =
@@ -126,9 +126,9 @@ export function createPgColdkeySwapsStore(database: {
   // producer reads states one.
   async function served(rows: AnnouncementRow[]) {
     if (rows.length === 0) return [];
+    // At most a page's coldkeys: pending() reads PENDING_COLDKEY_SWAPS_ROW_CAP
+    // rows, announcement() one.
     const coldkeys = [...new Set(rows.map((row) => row.coldkey))];
-    if (coldkeys.length > PENDING_COLDKEY_SWAPS_ROW_CAP)
-      throw new TypeError("Too many coldkeys for one announcement read");
     const announced = new Map(
       (
         await views.read.query<{

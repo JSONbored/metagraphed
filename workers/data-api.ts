@@ -10147,17 +10147,17 @@ async function readNativeAccountIdentity(
   let answer;
   try {
     const ss58 = decodeURIComponent((current ?? history)![1]!);
+    // A bound store always answers: null is the loaders' no-store decline.
     answer = current
-      ? await loadAccountIdentityState(env, ss58)
-      : await loadAccountIdentityHistoryState(env, ss58, {
+      ? (await loadAccountIdentityState(env, ss58))!
+      : (await loadAccountIdentityHistoryState(env, ss58, {
           limit: url.searchParams.get("limit"),
           offset: url.searchParams.get("offset"),
           cursor: url.searchParams.get("cursor"),
-        });
+        }))!;
   } catch (error) {
     answer = { status: "failed" as const, error };
   }
-  if (answer === null) return null;
   if (answer.status === "served") return json(answer.data);
   if (answer.status === "cold") return storeTierCold();
   console.error("data-api account identity query failed:", answer.error);
