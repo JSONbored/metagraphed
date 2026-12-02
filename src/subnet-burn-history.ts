@@ -16,6 +16,7 @@ import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 export { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import { round9 } from "./lib/rao.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 
 type Row = Record<string, unknown>;
 
@@ -240,15 +241,30 @@ export function buildSubnetBurnHistory(
   };
 }
 
-/** One subnet's series from D1, newest first. Null when the read fails. */
+/** One subnet's series, newest first: the state schema's metagraph once the
+ * producer has observed it (ADR 0029 phase 2), the app table until then.
+ * Null when the read fails. */
 export async function loadSubnetBurnHistory(
   db: BurnHistoryDb | null | undefined,
   netuid: number,
   { windowDays, now = Date.now }: { windowDays: number; now?: () => number },
+  env?: unknown,
 ): Promise<Row[] | null> {
+  const cutoff = now() - windowDays * 24 * 60 * 60 * 1000;
+  try {
+    const state = selectedSubnetStateStore(env);
+    const held = await state?.burnHistory(
+      netuid,
+      cutoff,
+      BURN_HISTORY_MAX_POINTS,
+    );
+    // The state's failure is this route's, not a reason to read the table.
+    if (held) return held;
+  } catch {
+    return null;
+  }
   if (!db?.query) return null;
   try {
-    const cutoff = now() - windowDays * 24 * 60 * 60 * 1000;
     return await db.query<Row>(
       `SELECT observed_at, burn_tao FROM ${SUBNET_BURN_HISTORY_TABLE}` +
         ` WHERE netuid = ? AND observed_at >= ?` +

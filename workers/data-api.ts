@@ -67,7 +67,11 @@ import {
   readSubnetNeuronRows,
   readNewestNeuronCapture,
 } from "../src/neuron-snapshot-read.ts";
-import { COMPUTE_DECLARATIONS_TABLES } from "../src/read-store-tables.ts";
+import {
+  COMPUTE_DECLARATIONS_TABLES,
+  TAO_USD_TABLES,
+} from "../src/read-store-tables.ts";
+import { readStore } from "../src/read-store.ts";
 import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
 import {
   handleStateSnapshotSync,
@@ -7644,7 +7648,6 @@ const NEURON_ROUTE_TABLES = [
   "subnet_hyperparams",
   "validator_nominator_counts",
   "nominator_positions",
-  "tao_usd_index",
   "treasury_readings",
 ] as const;
 const IDENTITY_ROUTE_TABLES = [
@@ -8628,25 +8631,12 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
       // both stores; days before ingestion remain unpriced.
       const cutoffMs = Date.parse(`${cutoff}T00:00:00Z`);
       const lastDayMs = Math.floor(Date.now() / 86400000) * 86400000;
-      const usdRows = await sql<{
-        observed_at: number | string | null;
-        usd_per_tao: number | null;
-      }>`
-        WITH RECURSIVE days(start) AS (
-          SELECT CAST(${cutoffMs} AS BIGINT)
-          UNION ALL SELECT start+86400000 FROM days
-          WHERE start+86400000 <= CAST(${lastDayMs} AS BIGINT)
-        )
-        SELECT
-          (SELECT observed_at FROM tao_usd_index
-           WHERE observed_at >= days.start AND observed_at < days.start+86400000
-             AND usd_per_tao IS NOT NULL
-           ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS observed_at,
-          (SELECT usd_per_tao FROM tao_usd_index
-           WHERE observed_at >= days.start AND observed_at < days.start+86400000
-             AND usd_per_tao IS NOT NULL
-           ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS usd_per_tao
-        FROM days`;
+      //
+      // Read through the index's own handle, not this route's: its readers
+      // read the typed series in the market schema (migration 0079), which a
+      // handle on the neuron tables does not reach. An unreadable index
+      // leaves the USD legs null, as a day before the series does.
+      const usdRows = await readTaoUsdDays(env, cutoffMs, lastDayMs);
       const usdPerTaoByDay = new Map<string, number>(
         usdRows
           .filter((row) => row.usd_per_tao !== null)
@@ -10958,6 +10948,48 @@ export function decodeBlockHeader(
   return { blockTag: rawNumber, blockNumber, timestampSeconds };
 }
 
+/** The day's last priced TAO/USD reading for each UTC day from `startMs` to
+ * `lastDayMs`, read through the index's own store (TAO_USD_TABLES). Empty when
+ * no store answers: the caller's USD legs then stay null. */
+export async function readTaoUsdDays(
+  env: DataApiEnv,
+  startMs: number,
+  lastDayMs: number,
+): Promise<
+  { observed_at: number | string | null; usd_per_tao: number | null }[]
+> {
+  try {
+    const store = readStore(env, TAO_USD_TABLES);
+    if (!store?.query) return [];
+    return await store.query(
+      `WITH RECURSIVE days(start) AS (
+         SELECT CAST(? AS BIGINT)
+         UNION ALL SELECT start+86400000 FROM days
+         WHERE start+86400000 <= CAST(? AS BIGINT)
+       )
+       SELECT
+         (SELECT observed_at FROM tao_usd_index
+          WHERE observed_at >= days.start AND observed_at < days.start+86400000
+            AND usd_per_tao IS NOT NULL
+          ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS observed_at,
+         (SELECT usd_per_tao FROM tao_usd_index
+          WHERE observed_at >= days.start AND observed_at < days.start+86400000
+            AND usd_per_tao IS NOT NULL
+          ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS usd_per_tao
+       FROM days`,
+      [startMs, lastDayMs],
+    );
+  } catch (err) {
+    console.error("data-api tao-usd day read failed:", err);
+    return [];
+  }
+}
+
+/** writeTaoUsdIndexRow's skip once app.tao_usd_index is the typed series'
+ * view: the caller's market write is then the durable one. */
+export const TAO_USD_INDEX_IS_VIEW =
+  "tao_usd_index is the view of market.tao_usd";
+
 export async function writeTaoUsdIndexRow(
   env: DataApiEnv,
   row: TaoUsdIndexRow,
@@ -10973,6 +11005,17 @@ export async function writeTaoUsdIndexRow(
   if (d1) {
     await writeTaoUsdIndexD1(d1, row);
     return { written: true };
+  }
+  // Once a migration replaces app.tao_usd_index with the view of
+  // market.tao_usd under the same name, the typed write is the whole write:
+  // the view takes no insert.
+  if (native) {
+    const view = await native.unsafe(
+      `SELECT 1 AS view FROM pg_catalog.pg_class
+        WHERE oid = to_regclass('tao_usd_index') AND relkind = 'v'`,
+    );
+    if (Array.isArray(view) && view.length > 0)
+      return { written: false, skipped: true, reason: TAO_USD_INDEX_IS_VIEW };
   }
   const sql =
     native ??
@@ -11064,11 +11107,22 @@ export async function ingestTaoUsdIndex(
     });
     if (!row) return { ok: false, reason: "observation_unusable" };
 
-    const { written } = await writeTaoUsdIndexRow(env, row, ctx);
-    // The typed series (migration 0074), beside the app table until the
-    // readers move to it. Best-effort like the KV copy below: a typed write
-    // that fails is logged and costs this minute of market.tao_usd only.
-    await writeTaoUsdMarket(env, row);
+    const legacy = await writeTaoUsdIndexRow(env, row, ctx);
+    let written = legacy.written;
+    if (legacy.reason === TAO_USD_INDEX_IS_VIEW) {
+      // The typed series is the whole write once the app name is its view,
+      // so its failure is the tick's, never logged and passed over.
+      const market = selectedMarketStore(env);
+      if (!market) return { ok: false, reason: "market_store_unbound" };
+      await market.writeTaoUsd(row);
+      written = true;
+    } else {
+      // The typed series (migration 0074), beside the app table until a
+      // migration replaces that with its view. Best-effort like the KV copy
+      // below: a typed write that fails is logged and costs this minute of
+      // market.tao_usd only.
+      await writeTaoUsdMarket(env, row);
+    }
     // The hot-path copy, beside the durable row (#10381). Best-effort and
     // AFTER the Neon write, in that order deliberately: KV is a cache of the
     // series, so a KV failure must never cost a minute of the series itself.

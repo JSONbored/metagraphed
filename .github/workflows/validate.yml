@@ -1416,27 +1416,20 @@ jobs:
       - name: Test
         run: npm test --workspace=apps/ui
 
-      # LOVABLE_SANDBOX force-enables Nitro's cloudflare-module preset outside
-      # Lovable's own environment (the preset otherwise emits a static-only
-      # client build with no Worker entry) -- matches the exact env Cloudflare
-      # Workers Builds sets in production (see apps/ui/DEPLOY.md).
       - name: Build
-        # build:worker owns LOVABLE_SANDBOX + NITRO_PRESET: they decide whether
-        # Nitro emits a Worker entry at all, and WHERE (dist/, not .output/).
-        # Named so the e2e server below and this step cannot drift apart.
+        # The native node-server build the image ships (NITRO_PRESET=node-server
+        # via build:native), twice: first as published and checked by
+        # test:native, then rebuilt with VITE_METAGRAPH_API_BASE pinned at the
+        # local stub (apps/ui/tests/e2e/api-stub.ts) for the e2e server below.
+        # That value is baked in at build time, and it is the only lever that
+        # reaches the app's SSR fetches -- which `page.routeFromHAR` cannot
+        # intercept, because it sees the browser and not the server. Without it
+        # the overflow sweep reads live production on every run, and a
+        # production wobble fails a PR that touched nothing (#10938).
         #
-        # `:e2e` additionally pins VITE_METAGRAPH_API_BASE at the local stub
-        # (apps/ui/tests/e2e/api-stub.ts). That value is baked in at build time,
-        # and it is the only lever that reaches the app's SSR fetches -- which
-        # `page.routeFromHAR` cannot intercept, because it sees the browser and
-        # not the server. Without it the overflow sweep reads live production on
-        # every run, and a production wobble fails a PR that touched nothing
-        # (#10938: main went red three times on a backend-only commit).
-        #
-        # This build is for TESTING ONLY. The bundle deployed to production is
-        # built by Cloudflare Workers Builds from the same `build:worker`
-        # without this env, so pinning the API base here cannot reach a user.
-        run: npm run build:worker:e2e --workspace=apps/ui
+        # The stubbed build is for TESTING ONLY: the image builds its own
+        # bundle from the source pin without this env.
+        run: npm run build:e2e --workspace=apps/ui
 
       # Cache the downloaded browser binary across runs (#8910): the install
       # step below measured 65s (11% of this job), and re-downloading the same
@@ -1553,7 +1546,7 @@ jobs:
       # excluding lazily-loaded route chunks (dynamic import()), which the
       # browser never fetches on first paint. Source of truth is TanStack
       # Start's per-route preload manifest
-      # (dist/server/_tanstack-start-manifest_v-*.mjs): each route's
+      # (dist/native/server/_tanstack-start-manifest_v-*.mjs): each route's
       # `preloads` is its static module graph, so the cold first-load set is
       # __root__ (the entry) ∪ the "/" route's preloads. Raised deliberately
       # here (metagraphed#7760/#7759, 300 -> 320) for PostHog's client-side
@@ -1593,11 +1586,9 @@ jobs:
       # tracked separately (#8267); this bump deliberately does not close
       # that out either.
       #
-      # dist/, not Nitro's library-default .output/ -- this project's
-      # vite.config.ts (@lovable.dev/vite-tanstack-config) is customized to
-      # output there instead (confirmed against a real local + CI build; the
-      # standalone repo's own now-removed ci.yml had this as `.output/...`,
-      # which never actually matched this project's real build output).
+      # dist/native/, the node-server build's output (vite.config.ts sets it
+      # for METAGRAPHED_UI_BUILD_TARGET=node), not Nitro's library-default
+      # .output/. Both gates below measure the build the e2e job served.
       - name: SSR content isolation
         run: npm run check:ssr-content-isolation --workspace=apps/ui
 
@@ -1620,8 +1611,8 @@ jobs:
           import { gzipSync } from "node:zlib";
           import path from "node:path";
 
-          const PUBLIC_DIR = "dist/client";
-          const SERVER_DIR = "dist/server";
+          const PUBLIC_DIR = "dist/native/public";
+          const SERVER_DIR = "dist/native/server";
 
           const manifestFile = readdirSync(SERVER_DIR).find((f) =>
             /^_tanstack-start-manifest_v-.*\.mjs$/.test(f),

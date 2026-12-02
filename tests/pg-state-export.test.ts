@@ -58,11 +58,14 @@ function fixture(options: Options = {}) {
   );
   // The daily subnet snapshot is a view of its typed tables (migration 0086).
   const typedDays = table === "subnet_snapshots";
+  const typedIndex = table === "tao_usd_index" && options.relkind === "v";
   const required = views.has(table)
     ? ["app." + table + "_members", "app." + table + "_documents"]
     : typedDays
       ? ["app.subnet_registry_days", "state.subnet_days", "market.pool_days"]
-      : ["app." + table];
+      : typedIndex
+        ? ["market.tao_usd"]
+        : ["app." + table];
   const triggers = required.flatMap((name) => [
     {
       table: name,
@@ -157,6 +160,8 @@ function fixture(options: Options = {}) {
       values: unknown[] = [],
     ): Promise<Row | null> {
       calls.push({ text, values });
+      if (text.includes(`to_regclass('app.${table}')`))
+        return { kind: options.relkind ?? "r" } as Row;
       if (text.includes("native_export_revisions"))
         return options.missingRevision
           ? null
@@ -400,6 +405,44 @@ describe("native export protocol boundaries", () => {
         }).request()
       ).status,
     ).toBe(503);
+  });
+
+  it("follows market.tao_usd once the TAO/USD index is its view", async () => {
+    const f = fixture({ table: "tao_usd_index", relkind: "v" });
+    expect((await f.request()).status).toBe(200);
+    expect(f.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "market"."tao_usd" IN SHARE MODE',
+    );
+    expect(
+      f.calls.find((call) => call.text.includes("FROM pg_trigger"))!.values,
+    ).toEqual([["market.tao_usd"]]);
+    // The typed series must carry the revision trigger itself.
+    expect(
+      (
+        await fixture({
+          table: "tao_usd_index",
+          relkind: "v",
+          triggers: () => [],
+        }).request()
+      ).status,
+    ).toBe(503);
+    // The app name's own trigger does not stand in for the typed series'.
+    expect(
+      (
+        await fixture({
+          table: "tao_usd_index",
+          relkind: "v",
+          triggers: (rows) =>
+            rows.map((row) => ({ ...row, table: "app.tao_usd_index" })),
+        }).request()
+      ).status,
+    ).toBe(503);
+    // While the name is a table, it keeps its own trigger.
+    const table = fixture({ table: "tao_usd_index" });
+    expect((await table.request()).status).toBe(200);
+    expect(table.calls.map((call) => call.text)).toContain(
+      'LOCK TABLE "app"."tao_usd_index" IN SHARE MODE',
+    );
   });
 
   it("rejects additions, missing columns and incompatible physical types", async () => {

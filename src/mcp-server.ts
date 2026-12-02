@@ -2444,7 +2444,7 @@ export function toolResultContent(
 // - change or remove a tool's I/O       → MAJOR
 // - behavioral-only fix (no I/O change) → PATCH
 // Reported in serverInfo.version (initialize) + the generated server-card.json.
-export const MCP_SERVER_VERSION = "1.78.36";
+export const MCP_SERVER_VERSION = "1.78.37";
 // Price-impact thresholds for get_stake_action_preview's plan-shaped
 // `warnings`/`ok` advisory (#6894). There is no prior precedent for these in
 // this codebase, so they follow common AMM/DEX slippage conventions: ~1% is the
@@ -11473,6 +11473,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         readStore(ctx.env, SUBNET_BURN_HISTORY_TABLES),
         netuid,
         { windowDays: BURN_HISTORY_WINDOWS[label] },
+        ctx.env,
       );
       return buildSubnetBurnHistory(rows, netuid, { window: label });
     },
@@ -11886,6 +11887,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       const rows = await loadDeregistrationHistory(
         readStore(ctx.env, SUBNET_DEREGISTRATION_DAILY_TABLES),
         { window },
+        ctx.env,
       );
       return rows === null
         ? declineDeregistrationHistory("unavailable", netuid, { window })

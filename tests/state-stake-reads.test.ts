@@ -30,6 +30,7 @@ import {
 } from "../src/stake-state-store.ts";
 import type { SubnetEnrichmentStore } from "../src/subnet-enrichment-store.ts";
 import { loadSubnetHolders } from "../src/subnet-holders.ts";
+import { topHoldersHoldings } from "../src/top-holders-holdings.ts";
 import { loadNominatorPositions } from "../src/validator-nominator-positions.ts";
 
 const k = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -150,13 +151,27 @@ describe("the stake reads", () => {
       "0061_subnet_commitments.sql",
       "0070_state_subnets_and_stake.sql",
       "0073_state_chain_census.sql",
-    ])
-      await db.exec(
-        readFileSync(
-          new URL(`../migrations/postgres/${name}`, import.meta.url),
-          "utf8",
-        ),
+      // The daily price the top holders read (0080 copies the snapshots'
+      // pool half, so their table comes first).
+      "0022_closed_day_revisions.sql:subnet_snapshots",
+      "0074_market.sql",
+      "0078_market_economics.sql",
+      "0080_market_pool_days.sql",
+    ]) {
+      const [file, table] = name.split(":");
+      const text = readFileSync(
+        new URL(`../migrations/postgres/${file}`, import.meta.url),
+        "utf8",
       );
+      if (table === undefined) await db.exec(text);
+      else
+        await db.exec(
+          "CREATE SCHEMA IF NOT EXISTS app; " +
+            text.match(
+              new RegExp(`CREATE TABLE app\\.${table} \\([\\s\\S]*?\\n\\);`),
+            )![0],
+        );
+    }
     await db.exec("SET search_path TO state");
   });
 
@@ -435,6 +450,75 @@ describe("the stake reads", () => {
     await assert.rejects(reads.ownerPositions(1), /complete-row budget/);
   });
 
+  test("the top holders rank free balance, priced stake and their sum", async () => {
+    await seed();
+    const market = {
+      query: async <T>(text: string, values: unknown[] = []) =>
+        run(db)<T>(text.replace(/\bpool_days\b/g, "market.pool_days"), values),
+    };
+    const price = (netuid: number, day: string, alpha: number) =>
+      db.query(
+        "INSERT INTO market.pool_days (netuid, day, sampled, observed_at, alpha_price) " +
+          "VALUES ($1, $2, false, now(), $3)",
+        [netuid, day, alpha],
+      );
+    // Subnet 1's newest day prices it at 2; subnet 2's newest day carries
+    // no price, so its positions are not valued.
+    await price(1, "2026-11-30", 5);
+    await price(1, "2026-12-01", 2);
+    await price(2, "2026-11-30", 3);
+    await price(2, "2026-12-01", 0);
+    const reads = createStateStakeReads(state(), market);
+    // Stake alone is not the leaderboard: balances are its other leg.
+    assert.equal(await reads.topHoldings(10), null);
+    await write({
+      family: "balances",
+      ...read(120),
+      range: whole,
+      rows: [
+        [C1, "2000000000"],
+        [C3, "500000000"],
+        [C4, "3000000000"],
+        [C5, "0"],
+      ].map(([account, free]) => ({
+        account: k(account as number),
+        free,
+        reserved: "7",
+        frozen: "0",
+      })),
+    });
+    assert.equal(await createStateStakeReads(state()).topHoldings(10), null);
+    await assert.rejects(reads.topHoldings(0), /top holders cap/);
+
+    const byKey = (held: { rows: Record<string, unknown>[] } | null) =>
+      [...held!.rows].sort((a, b) =>
+        String(a.ss58).localeCompare(String(b.ss58)),
+      );
+    const row = (coldkey: number, free: number, delegated: number) => ({
+      ss58: ss58(coldkey),
+      free_tao: free,
+      delegated_tao: delegated,
+      total_tao: free + delegated,
+    });
+    // C1: 1 alpha on each of H1 and H2 at 2 TAO; C2: 2.5 alpha on H1.
+    const all = await reads.topHoldings(10);
+    assert.deepEqual(
+      byKey(all),
+      [row(C1, 2, 4), row(C2, 0, 5), row(C3, 0.5, 0), row(C4, 3, 0)].sort(
+        (a, b) => a.ss58.localeCompare(b.ss58),
+      ),
+    );
+    // The oldest observation it rests on: the hotkey alpha pass.
+    assert.equal(all!.capturedAt, at(95));
+    // One of each sort: C4 by free, C2 by delegated, C1 by total.
+    assert.deepEqual(
+      byKey(await reads.topHoldings(1)),
+      [row(C1, 2, 4), row(C2, 0, 5), row(C4, 3, 0)].sort((a, b) =>
+        a.ss58.localeCompare(b.ss58),
+      ),
+    );
+  });
+
   test("the wrapped stores delegate until stake is observed", async () => {
     const reads = createStateStakeReads(state());
     const summary = withStateNominatorCounts(reads, {
@@ -482,6 +566,7 @@ describe("the loaders ask the stake seam first", () => {
     chainHolders: async () => null,
     validatorNominators: async () => null,
     accountPositions: async () => null,
+    topHoldings: async () => null,
     ...overrides,
   });
   const env = (store: StakeStateStore) => ({ STAKE_STATE_STORE: store });
@@ -536,6 +621,50 @@ describe("the loaders ask the stake seam first", () => {
       env(seam({ subnetHolders: down })),
     );
     assert.equal(root.decline, "root_not_in_alpha_map");
+  });
+
+  test("top holders' holdings", async () => {
+    const rows = [
+      { ss58: "a", free_tao: 1, delegated_tao: 0, total_tao: 1 },
+      { ss58: "b", free_tao: 0, delegated_tao: 2, total_tao: 2 },
+    ];
+    const held = await topHoldersHoldings(
+      env(
+        seam({ topHoldings: async () => ({ rows, capturedAt: 7 }) }),
+      ) as never,
+      5,
+    );
+    assert.deepEqual(held, {
+      cells: new Map([
+        ["a", { free_tao: 1, delegated_tao: 0, total_tao: 1 }],
+        ["b", { free_tao: 0, delegated_tao: 2, total_tao: 2 }],
+      ]),
+      sorts: ["free_tao", "delegated_tao", "total_tao"],
+      capturedAt: 7,
+    });
+    // An empty answer is no leg, and so is a failed one: the ledgers are
+    // not read (none is bound here, so a fall-through would answer null too,
+    // which the call log tells apart).
+    const asked: string[] = [];
+    const logged = (answer: () => Promise<never>) =>
+      env(
+        seam({
+          topHoldings: async () => {
+            asked.push("state");
+            return answer();
+          },
+        }),
+      ) as never;
+    assert.equal(
+      await topHoldersHoldings(
+        logged(async () => ({ rows: [], capturedAt: 1 }) as never),
+      ),
+      null,
+    );
+    assert.equal(await topHoldersHoldings(logged(down)), null);
+    assert.deepEqual(asked, ["state", "state"]);
+    // Before the passes, the ledgers answer: none is bound here.
+    assert.equal(await topHoldersHoldings(env(seam({})) as never), null);
   });
 
   test("chain holders", async () => {

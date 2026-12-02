@@ -9551,6 +9551,7 @@ const rootValue = {
       readStore(context.env, SUBNET_BURN_HISTORY_TABLES),
       netuid,
       { windowDays },
+      context.env,
     );
     return buildSubnetBurnHistory(rows, netuid, { window: label });
   },

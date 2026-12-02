@@ -32,7 +32,11 @@
 
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import { nativeReadTables, readStore } from "./read-store.ts";
+import {
+  nativeMarketReadTables,
+  nativeReadTables,
+  readStore,
+} from "./read-store.ts";
 import { missedTicksMs, type ProducerLane } from "./producer-cadence.ts";
 // DERIVED, not quoted. This read "RAW_CAPTURE_CRON every 5 min" until #11402
 // moved the lane to */1 and left the prose behind -- the drift
@@ -1160,13 +1164,22 @@ export async function runTableFreshnessWatchdog(
   // the verdict "no table could be read", on every tick. The owned tables are
   // read; the rest are reported unreadable by name, like any other table the
   // sweep cannot reach.
+  //
+  // The market schema's views are their own partition, read through the market
+  // store ahead of the app's: the TAO/USD index's readers read the typed
+  // series (migration 0079), which a batch on the app store does not reach.
   const nativeOwned = nativeReadTables(env);
+  const marketOwned = nativeOwned === null ? null : nativeMarketReadTables(env);
+  const inMarket = (table: string) => marketOwned?.includes(table) ?? false;
   const partitions =
     nativeOwned === null
       ? [tables]
-      : [tables.filter((table) => nativeOwned.includes(table))].filter(
-          (partition) => partition.length > 0,
-        );
+      : [
+          tables.filter(
+            (table) => nativeOwned.includes(table) && !inMarket(table),
+          ),
+          tables.filter(inMarket),
+        ].filter((partition) => partition.length > 0);
 
   const newest = new Map<string, number>();
   const readBatch = async (
@@ -1191,7 +1204,9 @@ export async function runTableFreshnessWatchdog(
   const unreadable: string[] =
     nativeOwned === null
       ? []
-      : tables.filter((table) => !nativeOwned.includes(table));
+      : tables.filter(
+          (table) => !nativeOwned.includes(table) && !inMarket(table),
+        );
   for (const partition of partitions) {
     let db = deps.db;
     try {

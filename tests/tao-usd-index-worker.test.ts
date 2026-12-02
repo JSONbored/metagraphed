@@ -34,6 +34,7 @@ pg.control.onQuery = (q) => sqlCalls.push(q);
 const {
   decodeBlockHeader,
   ingestTaoUsdIndex,
+  readTaoUsdDays,
   writeTaoUsdIndexRow,
   default: worker,
 } = await import("../workers/data-api.ts");
@@ -368,6 +369,79 @@ describe("the ingestion tick", () => {
     ).resolves.toMatchObject({ ok: true, written: true });
   });
 
+  it("writes only the typed series, and fails on it, once the app name is its view", async () => {
+    // Once a migration replaces app.tao_usd_index with the view of
+    // market.tao_usd, the view takes no insert: the legacy write is skipped
+    // and the typed write is the durable one, so its failure is the tick's.
+    const statements: string[] = [];
+    const nativeEnv = (
+      relkind: "v" | "r",
+      writeTaoUsd: (row: Record<string, unknown>) => unknown,
+      market = true,
+    ) =>
+      ({
+        ETH_RPC_URL,
+        NATIVE_WRITE_RUNNERS: {
+          "tao-usd-index": {
+            unsafe: async (text: string) => {
+              statements.push(text);
+              return text.includes("relkind") && relkind === "v"
+                ? [{ view: 1 }]
+                : [];
+            },
+          },
+        },
+        ...(market ? { MARKET_STORE: marketStoreDouble({ writeTaoUsd }) } : {}),
+      }) as unknown as typeof env;
+    const written: Array<Record<string, unknown>> = [];
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    const result = await ingestTaoUsdIndex(
+      nativeEnv("v", async (row) => {
+        written.push(row);
+        return true;
+      }),
+      ctx,
+    );
+    expect(result).toMatchObject({ ok: true, written: true });
+    expect(written).toHaveLength(1);
+    expect(written[0].block_number).toBe(25_650_836);
+    expect(statements).toHaveLength(1);
+    expect(statements.join("\n")).not.toContain("INSERT INTO tao_usd_index");
+
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    await expect(
+      ingestTaoUsdIndex(
+        nativeEnv("v", async () => {
+          throw new Error("market.tao_usd refused");
+        }),
+        ctx,
+      ),
+    ).resolves.toEqual({ ok: false, reason: "tick_failed" });
+
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    await expect(
+      ingestTaoUsdIndex(
+        nativeEnv("v", async () => true, false),
+        ctx,
+      ),
+    ).resolves.toEqual({ ok: false, reason: "market_store_unbound" });
+
+    // While the name is still the table, the legacy write is issued and the
+    // typed write stays best-effort.
+    statements.length = 0;
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    await expect(
+      ingestTaoUsdIndex(
+        nativeEnv("r", async () => {
+          throw new Error("market.tao_usd refused");
+        }),
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, written: true });
+    expect(statements).toHaveLength(2);
+    expect(statements[1]).toContain("INSERT INTO tao_usd_index");
+  });
+
   it("is a recorded no-op with no endpoint configured", async () => {
     // Unset must not silently fall back to somebody's public node: which
     // endpoint we accept terms with is an ops decision.
@@ -491,6 +565,14 @@ describe("the ingestion tick", () => {
       ok: false,
       reason: "tick_failed",
     });
+  });
+});
+
+describe("readTaoUsdDays", () => {
+  it("is no days, never a throw, when no store answers for the index", async () => {
+    await expect(
+      readTaoUsdDays({} as typeof env, 0, 86_400_000),
+    ).resolves.toEqual([]);
   });
 });
 

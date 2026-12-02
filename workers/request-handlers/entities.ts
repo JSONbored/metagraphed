@@ -5147,7 +5147,7 @@ export async function buildValidatorEconomicsRankingPayload(
     params,
   ] = await Promise.all([
     neuronRead,
-    db ? readLatestSubnetBurns(db) : [],
+    readLatestSubnetBurns(db, env),
     readMinChildkeyTakes(env, db),
     readEconomics(env),
     readParams(env),
@@ -7041,6 +7041,7 @@ export async function handleSubnetBurnHistory(
     readStore(env, SUBNET_BURN_HISTORY_TABLES),
     netuid,
     { windowDays },
+    env,
   );
   // A cold or unwritten table yields an EMPTY series, not a 404: "we have not been
   // recording this subnet" is a real state, and the same convention every sibling
@@ -7466,6 +7467,7 @@ export async function handleSubnetDeregistrationHistory(
   const rows = await loadDeregistrationHistory(
     readStore(env, SUBNET_DEREGISTRATION_DAILY_TABLES),
     { window },
+    env,
   );
   // An empty series is a MEASUREMENT -- a subnet registered after the lane
   // began returns one legitimately -- so only a failed read declines.
