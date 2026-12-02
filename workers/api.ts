@@ -8732,7 +8732,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     VALIDATOR_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13162: app.subnet_mechanisms carries no network dimension.
     SUBNET_MECHANISMS_PATH_PATTERN.test(pathname) ||
-    // #13163: app.subnet_alpha_dividends / app.stake_locks carry no network
+    // #13163: app.subnet_alpha_dividends / state.stake_locks carry no network
     // dimension.
     SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||

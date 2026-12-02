@@ -6008,7 +6008,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // #13162: app.subnet_mechanisms has no network column -- a testnet-addressed
   // request would be served MAINNET mechanisms the day the registry fills.
   "/api/v1/subnets/{netuid}/mechanisms",
-  // #13163: app.subnet_alpha_dividends and app.stake_locks have no network
+  // #13163: app.subnet_alpha_dividends and state.stake_locks have no network
   // column -- a testnet-addressed request would be served MAINNET accruals
   // and locks the day the captures fill.
   "/api/v1/subnets/{netuid}/alpha-dividends",
