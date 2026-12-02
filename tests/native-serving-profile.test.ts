@@ -60,6 +60,7 @@ test("the serving profile reads everywhere and writes only the pinned user state
   for (const readOnly of [
     "chain",
     "chain_views",
+    "market_views",
     "retained",
     "retained_views",
     "search",

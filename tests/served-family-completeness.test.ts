@@ -538,7 +538,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         symbol: "FROM market.tao_usd_index",
       },
       { file: "src/read-store.ts", symbol: "NATIVE_MARKET_READ_STORE" },
-      { file: "src/native-source-manifest.ts", symbol: '"tao_usd_index"' },
+      { file: "src/native-source-manifest.ts", symbol: "market_views" },
       { file: "src/tao-usd-series.ts", symbol: "TAO_USD_TABLE" },
     ],
   },
