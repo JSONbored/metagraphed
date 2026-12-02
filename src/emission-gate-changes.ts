@@ -102,6 +102,9 @@ export function emissionChangesSql(limit: number, kind?: string): string {
   return `${legs.join(" UNION ALL ")} ORDER BY observed_at DESC LIMIT ${limit}`;
 }
 
+/** A row's observation time for ordering; one without one sorts last. */
+const observedAt = (row: Row) => Number(row.observed_at ?? 0);
+
 /** The feed, newest first across all three tables. Null when the read fails. */
 export async function loadEmissionChanges(
   db: EmissionChangesDb | null | undefined,
@@ -126,7 +129,7 @@ export async function loadEmissionChanges(
         ? await db.query<Row>(emissionChangesSql(limit, "flow"))
         : [];
     return [...held, ...flow]
-      .sort((a, b) => Number(b.observed_at ?? 0) - Number(a.observed_at ?? 0))
+      .sort((a, b) => observedAt(b) - observedAt(a))
       .slice(0, limit);
   } catch {
     return null;

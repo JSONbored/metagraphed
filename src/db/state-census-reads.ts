@@ -40,7 +40,7 @@ const ss58 = (hex: string) =>
   encodeAccountId32(Uint8Array.from(Buffer.from(hex, "hex"))) as string;
 
 const byText = (left: string, right: string) =>
-  left < right ? -1 : left > right ? 1 : 0;
+  Number(left > right) - Number(left < right);
 
 export function createStateAccountLocksStore(
   state: Query,
