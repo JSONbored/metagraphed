@@ -64,6 +64,7 @@
     "export-chain-events",
     "export-chain-events-by-network",
     "gamma-deposits",
+    "gamma-spends",
     "indexer-lag",
     "subnet-price-share-composition"
   ]

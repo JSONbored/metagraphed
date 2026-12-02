@@ -360,6 +360,11 @@ import type {
   ChainGammaSubnet,
   GammaDeposit,
   GammaDeposits,
+  GammaSpend,
+  GammaSpends,
+  AccountGamma,
+  AccountGammaDeposit,
+  AccountGammaSpend,
   SubnetAlphaAssets,
   SubnetGamma,
   SubnetGammaHistory,
@@ -10045,6 +10050,105 @@ export const gammaDepositsQuery = () =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<GammaDeposits>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A spend total as served, or null for one missing a key part or amount. */
+function gammaSpend(raw: unknown): GammaSpend | null {
+  if (!isRecord(raw)) return null;
+  const netuid = nonNegativeInteger(raw.netuid);
+  const service = coerceString(raw.service);
+  const hotkey = coerceString(raw.hotkey);
+  const amount = unsignedText(raw.amount);
+  const sinceBlock = nonNegativeInteger(raw.since_block);
+  if (netuid === null || netuid > 65_535 || !service || !hotkey || amount === null) return null;
+  if (sinceBlock === null) return null;
+  return { netuid, service, hotkey, amount, since_block: sinceBlock };
+}
+
+/** The chain's gamma spend totals, largest first. */
+export const gammaSpendsQuery = () =>
+  queryOptions({
+    queryKey: k("gamma-spends"),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>("/api/v1/gamma/spends", { signal });
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          observed_block: nonNegativeInteger(d.observed_block),
+          captured_at: coerceString(d.captured_at) ?? null,
+          spend_count: nonNegativeInteger(d.spend_count),
+          total_amount: unsignedText(d.total_amount, 128),
+          spends: (Array.isArray(d.spends) ? d.spends : [])
+            .map(gammaSpend)
+            .filter((row): row is GammaSpend => row !== null),
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<GammaSpends>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One account's gamma deposits and spend totals. */
+export const accountGammaQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-gamma", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${encodeURIComponent(ss58)}/gamma`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const deposits = (Array.isArray(d.deposits) ? d.deposits : [])
+        .map((raw): AccountGammaDeposit | null => {
+          if (!isRecord(raw)) return null;
+          const netuid = nonNegativeInteger(raw.netuid);
+          const hotkey = coerceString(raw.hotkey);
+          const coldkey = coerceString(raw.coldkey);
+          const balance = unsignedText(raw.balance);
+          const sinceBlock = nonNegativeInteger(raw.since_block);
+          if (netuid === null || netuid > 65_535 || !hotkey || !coldkey || balance === null)
+            return null;
+          if (sinceBlock === null) return null;
+          return {
+            netuid,
+            hotkey,
+            coldkey,
+            balance,
+            daily_cap: unsignedText(raw.daily_cap),
+            since_block: sinceBlock,
+            is_owner: raw.is_owner === true,
+            is_hotkey: raw.is_hotkey === true,
+          };
+        })
+        .filter((row): row is AccountGammaDeposit => row !== null);
+      const spends = (Array.isArray(d.spends) ? d.spends : [])
+        .map((raw): AccountGammaSpend | null => {
+          const spend = gammaSpend(raw);
+          if (!spend || !isRecord(raw)) return null;
+          return {
+            ...spend,
+            is_spender: raw.is_spender === true,
+            is_service: raw.is_service === true,
+          };
+        })
+        .filter((row): row is AccountGammaSpend => row !== null);
+      return {
+        data: {
+          deposits_observed_block: nonNegativeInteger(d.deposits_observed_block),
+          spends_observed_block: nonNegativeInteger(d.spends_observed_block),
+          captured_at: coerceString(d.captured_at) ?? null,
+          deposited: unsignedText(d.deposited, 128),
+          spent: unsignedText(d.spent, 128),
+          received: unsignedText(d.received, 128),
+          deposits,
+          spends,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AccountGamma>;
     },
     staleTime: STALE_MED,
   });
