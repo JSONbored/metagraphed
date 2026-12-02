@@ -1472,6 +1472,12 @@ import {
   GetAccountMultisigsOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-multisigs.ts";
 import {
+  GetAccountRelationsInputSchema,
+  GetAccountRelationsOutputSchema,
+  GetAdminActionsInputSchema,
+  GetAdminActionsOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-relations.ts";
+import {
   GetValidatorBasketsInputSchema,
   GetValidatorBasketsOutputSchema,
 } from "../schemas-src/mcp-tools/get-validator-baskets.ts";
@@ -1618,6 +1624,16 @@ import {
   buildAccountMultisigs,
   loadAccountMultisigs,
 } from "./account-multisigs.ts";
+import {
+  buildAccountRelations,
+  buildAdminActions,
+  loadAccountRelations,
+  loadAdminActions,
+  parseRelationsCursor,
+  RELATIONS_PAGE_DEFAULT,
+  RELATIONS_PAGE_MAX,
+} from "./account-relations.ts";
+import { RELATION_FAMILIES } from "./relations-store.ts";
 import {
   INGESTED_EVENT_KINDS,
   buildAccountSummary,
@@ -5550,6 +5566,23 @@ function optionalEnum<T extends string>(
     );
   }
   return value as T;
+}
+
+/**
+ * The relation tools' keyset cursor (ADR 0029 phase 5), parsed by the routes'
+ * own parser: dispatch does not validate against the Zod input schema, so a
+ * malformed cursor is refused here rather than read from the newest row.
+ */
+function optionalRelationsCursor(args: Row) {
+  const value = optionalString(args, "cursor");
+  try {
+    return parseRelationsCursor(value);
+  } catch {
+    throw toolError(
+      "invalid_params",
+      "Argument `cursor` must be `<block>.<index>`, as next_cursor gives it.",
+    );
+  }
 }
 
 function optionalGapCode(args: Row) {
@@ -9787,6 +9820,90 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       return buildAccountMultisigs(
         await loadAccountMultisigs(ctx.env, ss58),
         ss58,
+      );
+    },
+  },
+  {
+    name: "get_account_relations",
+    title: "Get an account's relations over time",
+    description:
+      "Fetch one account's relations over time: each chain event that set " +
+      "an identity, added or removed a proxy, ran a multisig operation, " +
+      "swapped a key, associated an EVM key, moved a liquidity position or " +
+      "limit order, leased a subnet, contributed to a crowdloan or " +
+      "deposited gamma, naming the account as its account or its " +
+      "counterparty (role), with its decoded arguments -- the identity the " +
+      "extrinsic set, and a multisig's signatories and threshold where " +
+      "their hash is the multisig account. Newest first; family narrows to " +
+      "one family, and limit (1-200, default 50) with cursor (the previous " +
+      "page's next_cursor) pages. coverage is the block range the answer is " +
+      "complete over. With no store bound, coverage and event_count are " +
+      "null and there are no rows -- never an empty history. Mirrors GET " +
+      "/api/v1/accounts/{ss58}/relations.",
+    inputSchema: inputJsonSchema(GetAccountRelationsInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountRelationsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireSs58 checksum-checks the address (#10036).
+      const ss58 = requireSs58(args);
+      const family = optionalEnum(args, "family", RELATION_FAMILIES);
+      // CLAMPS where the REST route 400s -- the per-surface split, deliberate.
+      const limit = clampToolLimit(
+        args?.limit,
+        RELATIONS_PAGE_DEFAULT,
+        RELATIONS_PAGE_MAX,
+      );
+      const before = optionalRelationsCursor(args);
+      // Same loadAccountRelations -> buildAccountRelations decline contract
+      // the REST handler and the GraphQL resolver share.
+      const loaded = await loadAccountRelations(ctx.env, ss58, {
+        family,
+        before,
+        limit,
+      });
+      return buildAccountRelations(
+        loaded?.page ?? null,
+        ss58,
+        loaded?.publicKey ?? "",
+        { family, limit },
+      );
+    },
+  },
+  {
+    name: "get_admin_actions",
+    title: "Get the chain's admin actions",
+    description:
+      "Fetch the chain's admin actions: every AdminUtils call and every " +
+      "Sudo call -- the call a Sudo call dispatched, unwrapped -- with the " +
+      "key that signed it (the sudo key or a subnet's owner), the Sudo call " +
+      "it came through, its subnet, whether it took effect and its decoded " +
+      "arguments. Newest first; netuid narrows to one subnet, and limit " +
+      "(1-200, default 50) with cursor (the previous page's next_cursor) " +
+      "pages. coverage is the block range the answer is complete over. With " +
+      "no store bound, coverage and action_count are null and there are no " +
+      "rows. Mirrors GET /api/v1/admin-actions.",
+    inputSchema: inputJsonSchema(GetAdminActionsInputSchema),
+    async handler(
+      args: z.infer<typeof GetAdminActionsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = optionalNonNegativeInt(args, "netuid");
+      if (netuid !== null && netuid > 65535) {
+        throw toolError(
+          "invalid_params",
+          "Argument `netuid` must be an integer in the u16 range 0..65535.",
+        );
+      }
+      const limit = clampToolLimit(
+        args?.limit,
+        RELATIONS_PAGE_DEFAULT,
+        RELATIONS_PAGE_MAX,
+      );
+      const before = optionalRelationsCursor(args);
+      return buildAdminActions(
+        await loadAdminActions(ctx.env, { netuid, before, limit }),
+        { netuid, limit },
       );
     },
   },
@@ -16619,6 +16736,9 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_account_proxies: () => outputJsonSchema(GetAccountProxiesOutputSchema),
   get_account_multisigs: () =>
     outputJsonSchema(GetAccountMultisigsOutputSchema),
+  get_account_relations: () =>
+    outputJsonSchema(GetAccountRelationsOutputSchema),
+  get_admin_actions: () => outputJsonSchema(GetAdminActionsOutputSchema),
   get_validator_baskets: () =>
     outputJsonSchema(GetValidatorBasketsOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),

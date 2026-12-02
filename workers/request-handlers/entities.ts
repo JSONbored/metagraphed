@@ -113,6 +113,14 @@ import {
   loadAccountMultisigs,
 } from "../../src/account-multisigs.ts";
 import {
+  buildAccountRelations,
+  buildAdminActions,
+  isRelationFamily,
+  loadAccountRelations,
+  loadAdminActions,
+  parseRelationsCursor,
+} from "../../src/account-relations.ts";
+import {
   basketAccountHex,
   buildValidatorBasket,
   buildValidatorBaskets,
@@ -3386,6 +3394,77 @@ export async function handleAccountMultisigs(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+/**
+ * The relation routes' page (ADR 0029 phase 5): the cursor, parsed, and the
+ * page size. The router has already rejected a value the route's schema
+ * refuses, and the schema's cursor pattern is the parser's own
+ * (tests/account-relations-routes.test.ts holds the two to the same
+ * verdicts), so the parse cannot throw here.
+ */
+function relationsPage(url: URL) {
+  const { limit, cursor } = resolvePage(url);
+  return { before: parseRelationsCursor(cursor), limit };
+}
+
+// GET /api/v1/accounts/{ss58}/relations (ADR 0029 phase 5): one page of an
+// account's relations over time -- every relation event naming it as the
+// account or the counterparty, newest first -- read through the native
+// relations store seam. No store bound or a failed read is the same
+// schema-stable decline: `coverage: null`, `event_count: null` and no rows,
+// never an empty history that would say the account has no relations, marked
+// as a tier fallback. Dispatch has already refused an address that does not
+// decode.
+export async function handleAccountRelations(
+  request: Request,
+  env: Env,
+  ss58: string,
+  url: URL,
+) {
+  const page = relationsPage(url);
+  const asked = routeText(url, "family");
+  const family = isRelationFamily(asked) ? asked : null;
+  const loaded = await loadAccountRelations(env, ss58, { family, ...page });
+  const data = buildAccountRelations(
+    loaded?.page ?? null,
+    ss58,
+    loaded?.publicKey ?? "",
+    { family, limit: page.limit },
+  );
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/relations.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/admin-actions (ADR 0029 phase 5): one page of the chain's admin
+// actions -- every AdminUtils call and every Sudo call, the call a Sudo call
+// dispatched unwrapped -- newest first, optionally for one subnet, through the
+// same seam and the same decline.
+export async function handleAdminActions(request: Request, env: Env, url: URL) {
+  const page = relationsPage(url);
+  const netuid = routeInt(url, "netuid");
+  const loaded = await loadAdminActions(env, { netuid, ...page });
+  const data = buildAdminActions(loaded, { netuid, limit: page.limit });
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(env, "/metagraph/admin-actions.json", null),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/chain/baskets (#13163): every validator's Root basket fund at

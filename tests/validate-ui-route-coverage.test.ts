@@ -221,8 +221,14 @@ describe("the named prose-only exemption (#10517)", () => {
     // history) and the pool (swap, alpha-assets), and /chain renders the
     // chain-wide gamma state and the gamma deposits. The ceiling follows the
     // list down, so a rendered route's slot cannot be reused by a new gap.
+    //
+    // 13 -> 15 (ADR 0029 phase 5): an account's relations and the chain's
+    // admin actions. Both read tables that are empty until the migration that
+    // derives them is applied and its fill has walked the chain core, so
+    // rendering them now would render a decline card. The stale-entry check
+    // forces removal the moment either is rendered.
     assert.ok(
-      PROSE_ONLY_ROUTES.length <= 13,
+      PROSE_ONLY_ROUTES.length <= 15,
       `${PROSE_ONLY_ROUTES.length} prose-only routes: past a handful this has ` +
         "become the allowlist MAX_UNREFERENCED_ROUTES refuses to be. Render one.",
     );

@@ -124,7 +124,10 @@ import {
   TREND_WINDOWS,
   SUBNET_COMMITMENTS_LIMIT_DEFAULT,
   SUBNET_COMMITMENTS_LIMIT_MAX,
+  RELATIONS_PAGE_DEFAULT,
+  RELATIONS_PAGE_MAX,
 } from "../src/route-limits.ts";
+import { QUERY_ENUMS } from "./query-enums.ts";
 import {
   BLOCK_PAGINATION,
   FEED_PAGINATION,
@@ -235,6 +238,7 @@ import {
   orderSchema,
   feedInstantSchema,
   querySchema,
+  relationsCursorSchema,
   sectionsSchema,
   SERVING_BOUND,
   sortSchema,
@@ -1194,6 +1198,29 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       offset: offsetSchema().optional(),
       cursor: keysetCursorSchema().optional(),
       format: formatSchema().optional(),
+    }),
+  // ADR 0029 phase 5: an account's relations, newest first, keyset-paged on
+  // (block, event index). No `offset`: the cursor is the page, and an offset
+  // would move under every derived event.
+  "/api/v1/accounts/{ss58}/relations": () =>
+    z.object({
+      family: z
+        .enum(QUERY_ENUMS.relationFamily)
+        .describe(
+          "Restrict the relations to one family. Omit for every family.",
+        )
+        .meta({ examples: ["proxy"] })
+        .optional(),
+      cursor: relationsCursorSchema().optional(),
+      limit: limitSchema(RELATIONS_PAGE_MAX, RELATIONS_PAGE_DEFAULT).optional(),
+    }),
+  // ADR 0029 phase 5: every AdminUtils and Sudo call, newest first, keyset-
+  // paged on (block, extrinsic index), optionally for one subnet.
+  "/api/v1/admin-actions": () =>
+    z.object({
+      netuid: netuidSchema().optional(),
+      cursor: relationsCursorSchema().optional(),
+      limit: limitSchema(RELATIONS_PAGE_MAX, RELATIONS_PAGE_DEFAULT).optional(),
     }),
   "/api/v1/accounts/{ss58}/history": () =>
     z.object({

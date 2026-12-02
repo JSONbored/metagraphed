@@ -428,6 +428,8 @@ import {
   handleAccountColdkeySwap,
   handleAccountProxies,
   handleAccountMultisigs,
+  handleAccountRelations,
+  handleAdminActions,
   handleChainBaskets,
   handleValidatorBasket,
   handleSubnetGamma,
@@ -899,6 +901,8 @@ import {
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
   ACCOUNT_MULTISIGS_PATH_PATTERN,
+  ACCOUNT_RELATIONS_PATH_PATTERN,
+  ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
   VALIDATOR_BASKET_PATH_PATTERN,
   SUBNET_GAMMA_HISTORY_PATH_PATTERN,
@@ -7503,6 +7507,50 @@ async function dispatchRequest(
       // multisigs store seam.
       return handleAccountMultisigs(request, env, accountMultisigsMatch[1]);
     }
+    const accountRelationsMatch = ACCOUNT_RELATIONS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountRelationsMatch) {
+      // ADR 0029 phase 5: an account's relations over time, through the
+      // native relations store seam. Dispatched here, beside its store-seam
+      // siblings, so it never reaches the account guard below: a shaped
+      // address with a bad checksum is a malformed parameter, not an account
+      // with no relations (#10036), and is refused here instead.
+      if (!isFinneySs58Address(accountRelationsMatch[1]))
+        return errorResponse(
+          "invalid_ss58",
+          "ss58 address must be a valid finney SS58 account address.",
+          400,
+        );
+      // Both relation routes page an unbounded history, so each spends the
+      // caller's data budget as the address-shaped account routes below do
+      // (a malformed address above is refused without charging it).
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "account-relations",
+      );
+      if (limited) return limited;
+      return handleAccountRelations(
+        request,
+        env,
+        accountRelationsMatch[1],
+        resolved.url,
+      );
+    }
+    if (resolved.url.pathname === ADMIN_ACTIONS_PATH) {
+      // ADR 0029 phase 5: every AdminUtils and Sudo call, through the same
+      // seam, and behind the same data budget.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "admin-actions",
+      );
+      if (limited) return limited;
+      return handleAdminActions(request, env, resolved.url);
+    }
     const accountGammaMatch = ACCOUNT_GAMMA_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8737,6 +8785,10 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13166: app.proxies / app.multisigs carry no network dimension.
     ACCOUNT_PROXIES_PATH_PATTERN.test(pathname) ||
     ACCOUNT_MULTISIGS_PATH_PATTERN.test(pathname) ||
+    // ADR 0029 phase 5: the relation reads pin network 'finney' by
+    // construction (src/pg-relations.ts).
+    ACCOUNT_RELATIONS_PATH_PATTERN.test(pathname) ||
+    pathname === ADMIN_ACTIONS_PATH ||
     // #13163: the basket loaders pin network='finney' by construction.
     pathname === CHAIN_BASKETS_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||

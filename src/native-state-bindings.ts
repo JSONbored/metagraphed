@@ -32,6 +32,7 @@ import { createPgGammaLedgerStore } from "./pg-gamma-ledger.ts";
 import { createTypedEconomicsStores } from "./typed-economics-stores.ts";
 import { createPgCommitmentsStore } from "./pg-commitments.ts";
 import { createPgStateSyncStore } from "./db/state-sync.ts";
+import { createPgRelationsStore } from "./pg-relations.ts";
 import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import {
   createStateStakeReads,
@@ -74,6 +75,10 @@ import {
 } from "./pg-neuron-capture.ts";
 import { createPgRootBasketStore } from "./root-basket-pg.ts";
 import { createPgStateSnapshotStore } from "./pg-state-snapshot.ts";
+import {
+  createPgRelationRanges,
+  withRelationRanges,
+} from "./pg-relation-ranges.ts";
 import { createPgObservations } from "./observations-pg.ts";
 import { createPgAxonTransition } from "./axon-transition-pg.ts";
 import { createPgLaneHealth } from "./lane-health-pg.ts";
@@ -131,6 +136,7 @@ export function createNativeStateBindings(
     alphaAssets: createPgSubnetAlphaAssetsStore(app),
     oracle: createPgTaoUsdOracleStore(app),
   });
+  const stateViews = nativeSource(sources, "state_views");
   const ops = nativeSource(sources, "ops");
   const capture = createPgNeuronCaptureStore(app, decoder, limits.capture);
   onStartupCleanup(() => capture.close());
@@ -227,12 +233,16 @@ export function createNativeStateBindings(
     SUBNET_STATE_STORE: subnets,
     SUBNET_SWAP_STORE: economics.swap,
     SUBNET_ALPHA_ASSETS_STORE: economics.alphaAssets,
+    RELATIONS_STORE: createPgRelationsStore(stateViews),
     SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore(app),
     EVM_ASSOCIATIONS_STORE: createPgEvmAssociationsStore(app),
     TAO_USD_ORACLE_STORE: economics.oracle,
     NEURON_CAPTURE_STORE: capture,
     ROOT_BASKET_STORE: createPgRootBasketStore(app),
-    STATE_SNAPSHOT_STORE: createPgStateSnapshotStore(app),
+    STATE_SNAPSHOT_STORE: withRelationRanges(
+      createPgStateSnapshotStore(app),
+      createPgRelationRanges(state),
+    ),
     OBSERVATIONS_STORE: createPgObservations(app),
     LANE_HEALTH_STORE: createPgLaneHealth(ops),
     REGISTRY_SYNC_STORE: createPgRegistrySyncStore(app),
