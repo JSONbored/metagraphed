@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { Client } from "pg";
 import { getPublicKey, secretFromSeed, sign } from "@scure/sr25519";
 import worker from "../workers/data-api.ts";
@@ -29,10 +29,32 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     onIdleError() {},
   });
   const reference = pg18Reference("pg-account-http");
-  // The clock the D1 answers were recorded at: sessions, quota resets, usage
-  // windows and block stamps are all read from it.
-  const now = 1796249843667,
+  const now = Date.now(),
+    originalNow = Date.now,
     originalFetch = globalThis.fetch;
+  // The D1 answers were recorded at RECORDED_NOW. The stores compare their
+  // receipts' expiries with the database's own clock, so the run keeps its
+  // real one, and the instant and days the answers derive from it (block
+  // stamps, quota resets, usage windows) are this run's.
+  const RECORDED_NOW = 1796249843667,
+    DAY = 86_400_000;
+  const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const rebased = new Map([
+    [String(RECORDED_NOW), String(now)],
+    [dayOf(RECORDED_NOW - 30 * DAY), dayOf(now - 30 * DAY)],
+    [dayOf(RECORDED_NOW), dayOf(now)],
+    [dayOf(RECORDED_NOW + DAY), dayOf(now + DAY)],
+  ]);
+  const recorded = (label: string) => {
+    const answer = reference.next(label) as { status: number; text: string };
+    return {
+      status: answer.status,
+      text: answer.text.replace(
+        new RegExp([...rebased.keys()].join("|"), "g"),
+        (match) => rebased.get(match)!,
+      ),
+    };
+  };
   let ownApp = false,
     ownAuth = false;
   try {
@@ -79,7 +101,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
           "utf8",
         ),
       );
-    mock.timers.enable({ apis: ["Date"], now });
+    Date.now = () => now;
     // The native key store (migration 0066) calls no provider at all.
     let providerCalls = 0;
     globalThis.fetch = async () => {
@@ -139,7 +161,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       method = body ? "POST" : "GET",
     ) => {
       const actual = await call(nativeEnv, path, body, headers, method);
-      assert.deepEqual(actual, reference.next(path), path);
+      assert.deepEqual(actual, recorded(path), path);
       return actual;
     };
     const challenge = await call(nativeEnv, "auth/wallet/challenge", {
@@ -155,9 +177,15 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       signature,
     });
     assert.equal(verified.status, 200);
-    assert.deepEqual(verified, reference.next("session"));
-    const token = (JSON.parse(verified.text) as { session_token: string })
-      .session_token;
+    // The token signs this run's expiry, so everything but the token is
+    // compared with the recorded session.
+    const issued = JSON.parse(verified.text) as { session_token: string };
+    const expected = JSON.parse(recorded("session").text) as object;
+    assert.deepEqual(
+      { ...issued, session_token: undefined },
+      { ...expected, session_token: undefined },
+    );
+    const token = issued.session_token;
     const session = { authorization: `Bearer ${token}` };
     const internal = { "x-api-key-lookup-token": "fixture-internal" };
     const block = { "x-api-key-block-token": "fixture-block" };
@@ -407,7 +435,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
     );
     assert.equal(recovered.status, 200);
   } finally {
-    mock.timers.reset();
+    Date.now = originalNow;
     globalThis.fetch = originalFetch;
     await runtime.close();
     if (ownApp) await control.query("DROP SCHEMA app CASCADE");

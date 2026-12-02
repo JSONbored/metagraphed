@@ -188,17 +188,6 @@
     ]
   },
   {
-    "label": "overflow-aggregate",
-    "value": [
-      {
-        "snapshot_date": "2026-11-01",
-        "subnet_count": 2,
-        "total_stake_tao": 2,
-        "total_emission_tao": 3
-      }
-    ]
-  },
-  {
     "label": "validators/validator/history?window=all",
     "value": 200
   },
@@ -269,6 +258,23 @@
   {
     "label": "validators/validator/history?netuid=1.5&window=all",
     "value": "{\"schema_version\":1,\"hotkey\":\"validator\",\"netuid\":null,\"window\":\"all\",\"take_u16\":null,\"take_last_changed_date\":null,\"next_take_change_eligible_date\":null,\"take_change_observable\":false,\"point_count\":2,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"subnet_count\":2,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null},{\"snapshot_date\":\"2026-10-31\",\"subnet_count\":3,\"total_stake_tao\":null,\"total_emission_tao\":null,\"rewards_per_1000_tao\":null}]}"
+  },
+  {
+    "label": "overflow-aggregate",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "subnet_count": 2,
+        "total_stake_tao": 18446744073709552000,
+        "total_emission_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "subnet_count": 3,
+        "total_stake_tao": 1,
+        "total_emission_tao": null
+      }
+    ]
   },
   {
     "label": "7 * 2",
