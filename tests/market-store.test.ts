@@ -1506,7 +1506,7 @@ describe("migration 0082: the rest of the daily snapshots, typed", () => {
     const { upsertSubnetSnapshotsToNeon } =
       await import("../src/observations-neon.ts");
     const native = createPgObservations({
-      transaction: (callback) =>
+      transaction: (callback: (scope: never) => Promise<unknown>) =>
         fresh.transaction(async (tx) =>
           callback({
             run: async (text: string, values?: unknown[]) => {
