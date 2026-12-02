@@ -525,8 +525,8 @@ export async function upsertSubnetSnapshotsToNeon(
   if (!rows.length) return { ok: false, reason: "no_rows" };
   if (sql.nativeD1) return upsertSnapshotsD1(sql.nativeD1, rows);
   const toBool = (v: unknown) => (v == null ? null : Boolean(v));
-  // The typed tables (migrations 0080 and 0082) are the whole write:
-  // app.subnet_snapshots is the view of them its readers query (0083), and
+  // The typed tables (migrations 0080 and 0085) are the whole write:
+  // app.subnet_snapshots is the view of them its readers query (0086), and
   // the day's pool half is its unsampled row, which a sample replaces.
   return attempt(
     sql,

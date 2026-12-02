@@ -88,6 +88,7 @@ import { createPgChainCore } from "./chain-core-pg.ts";
 import { createPgRawCapture } from "./pg-raw-capture.ts";
 import { createPgRetentionStore } from "./pg-retention.ts";
 import { createPgArchiveCatalog } from "./archive-catalog-pg.ts";
+import { createPgWebhookStore } from "./webhook-store-pg.ts";
 import {
   createPgRpcUsageStore,
   type PgRpcUsageOptions,
@@ -261,8 +262,9 @@ export function createNativeStateBindings(
     NATIVE_RETENTION_STORE: createPgRetentionStore(app),
     ARCHIVE_CATALOG_STORE: createPgArchiveCatalog(app),
     RPC_USAGE_STORE: rpcUsage,
+    WEBHOOK_STORE: createPgWebhookStore(app),
     // The app schema's views are read through the app store, by the same
-    // search path (migration 0083's daily subnet snapshot).
+    // search path (migration 0086's daily subnet snapshot).
     NATIVE_READ_STORE: Object.freeze({
       tables: Object.freeze([...app.relations, ...appViews.relations]),
       store: app.read,

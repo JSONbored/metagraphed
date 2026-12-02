@@ -61,14 +61,26 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   },
   "0041_native_export_revisions_activate.sql": { tables: [], anchors: [] },
   "0042_rpc_usage_archive.sql": {
-    // Closed-day archive rollups behind /api/v1/rpc/usage's cold windows.
+    // Archive receipts for the public pool's days. Retired from the serving
+    // path by 0082 (nothing exports a day); declared, and granted, until the
+    // change that drops the old RPC usage tables.
     tables: ["app.rpc_usage_archive_days"],
-    anchors: [{ file: "src/pg-rpc-usage-reader.ts", symbol: "rpc_usage" }],
+    anchors: [
+      {
+        file: "src/native-source-manifest.ts",
+        symbol: '"rpc_usage_archive_days"',
+      },
+    ],
   },
   "0043_rpc_usage_archive_prune.sql": {
-    // Prune bookkeeping for the archive -- internal, owned by the store.
+    // The archive-gated prune's cursor, retired with 0042's receipts.
     tables: ["app.rpc_usage_prune_state"],
-    anchors: [{ file: "src/pg-rpc-usage.ts", symbol: "prune" }],
+    anchors: [
+      {
+        file: "src/native-source-manifest.ts",
+        symbol: '"rpc_usage_prune_state"',
+      },
+    ],
   },
   "0044_mechanisms.sql": {
     tables: ["app.subnet_mechanisms"],
@@ -313,6 +325,44 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/api-key-validation.ts", symbol: "keys.authenticate" },
     ],
   },
+  // Users, their usage, quotas and blocks on typed tables (ADR 0029 phase 6):
+  // sign-in, the tier lookups, the gate's usage, quota and block, the
+  // dashboard and the usage rollup read and write them through the account
+  // store.
+  "0083_users_and_usage.sql": {
+    tables: [
+      "app.users",
+      "app.user_blocks",
+      "app.usage_daily",
+      "app.quota_daily",
+      "app.route_usage_daily",
+      "app.route_usage_receipts",
+    ],
+    anchors: [
+      { file: "src/account-users-pg.ts", symbol: "INSERT INTO app.users" },
+      {
+        file: "src/account-block-pg.ts",
+        symbol: "INSERT INTO app.user_blocks",
+      },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.usage_daily",
+      },
+      { file: "src/pg-daily-quota.ts", symbol: "INSERT INTO app.quota_daily" },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.route_usage_daily",
+      },
+      {
+        file: "src/account-usage-pg.ts",
+        symbol: "INSERT INTO app.route_usage_receipts",
+      },
+      {
+        file: "workers/data-api.ts",
+        symbol: "target.store.users.signInWallet",
+      },
+    ],
+  },
   // An account's event spans and each hotkey's day rollup beside the
   // columnstore, kept by 0068's trigger, and the record of the writer's fill
   // of the rows held before it: the account feeds and the history route read
@@ -338,6 +388,35 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Change-feed webhooks and the OAuth provider's state on typed tables (ADR
+  // 0029 phase 6): the webhook routes, MCP tool, consumer and cron go through
+  // the webhook store, and the OAuth provider through its typed KV.
+  "0084_webhook_and_oauth_provider_tables.sql": {
+    tables: [
+      "app.webhook_subscriptions",
+      "app.webhook_deliveries",
+      "app.oauth_provider_clients",
+      "app.oauth_provider_grants",
+      "app.oauth_provider_tokens",
+    ],
+    anchors: [
+      {
+        file: "src/webhook-store-pg.ts",
+        symbol: "INSERT INTO app.webhook_subscriptions",
+      },
+      {
+        file: "src/webhook-store-pg.ts",
+        symbol: "INSERT INTO app.webhook_deliveries",
+      },
+      {
+        file: "schemas-src/routes/webhooks.ts",
+        symbol: "WebhookSubscriptionArtifactSchema",
+      },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_clients" },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_grants" },
+      { file: "src/pg-oauth-kv.ts", symbol: "app.oauth_provider_tokens" },
+    ],
+  },
   // A block's parent hash and author on the chain core's blocks (columns, no
   // table): served by the block routes, and repaired for blocks stored before
   // them through the sync route's header repair.
@@ -349,6 +428,34 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         symbol: "parent_hash, extrinsic_count",
       },
       { file: "src/chain-core-headers.ts", symbol: "answerHeadersRepair" },
+    ],
+  },
+  // Alert triggers, their delivery log, push subscriptions and RPC usage on
+  // typed tables (ADR 0029 phase 6): the alert, watch and push routes run
+  // every statement through src/alert-state-pg.ts, and /api/v1/rpc/usage
+  // reads the requests its proxies record.
+  "0082_alerts_push_rpc_usage.sql": {
+    tables: [
+      "app.alert_triggers",
+      "app.alert_deliveries",
+      "app.push_subscriptions",
+      "app.rpc_requests",
+    ],
+    anchors: [
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "INSERT INTO app.alert_triggers",
+      },
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "FROM app.alert_deliveries",
+      },
+      {
+        file: "src/alert-state-pg.ts",
+        symbol: "INSERT INTO app.push_subscriptions",
+      },
+      { file: "src/pg-rpc-usage.ts", symbol: "INSERT INTO app.rpc_requests" },
+      { file: "src/pg-rpc-usage-reader.ts", symbol: "FROM app.rpc_requests" },
     ],
   },
   // Every hotkey's commitment on every subnet (ADR 0029 phase 2, MET-7365),
@@ -569,7 +676,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The rest of app.subnet_snapshots as typed daily tables (ADR 0029 phases
   // 2-4): the chain-derived half in state, the registry's half in app until
   // phase 7, both copied and then written by the snapshot sync.
-  "0082_subnet_days.sql": {
+  "0085_subnet_days.sql": {
     tables: ["state.subnet_days", "app.subnet_registry_days"],
     anchors: [
       {
@@ -585,7 +692,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // app.subnet_snapshots becomes the view of its typed tables (ADR 0029
   // phases 2-4) under the same name, an app_views relation read through the
   // app store; the state export follows it to the typed tables' triggers.
-  "0083_subnet_snapshots_view.sql": {
+  "0086_subnet_snapshots_view.sql": {
     tables: [],
     anchors: [
       { file: "src/native-source-manifest.ts", symbol: "app_views" },

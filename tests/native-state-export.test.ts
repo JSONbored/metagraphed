@@ -84,7 +84,7 @@ describe("native export selection and policy", () => {
       ...Object.keys(D1_EXPORT_TABLES).flatMap((name) =>
         ["neurons", "neuron_daily", "account_position_daily"].includes(name)
           ? [name + "_members", name + "_documents"]
-          : // The daily subnet snapshot's app half (migration 0083's view).
+          : // The daily subnet snapshot's app half (migration 0086's view).
             name === "subnet_snapshots"
             ? ["subnet_registry_days"]
             : [name],

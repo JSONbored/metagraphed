@@ -31,7 +31,10 @@ import { sha256Hex } from "../src/sha256-hex.ts";
 import { DEFAULT_ACCOUNT_KIND, asAccountKind } from "../src/account-kind.ts";
 import { selectedDailyQuotaStore } from "../src/daily-quota-store.ts";
 import { appKv } from "../src/app-kv.ts";
-import { selectedAccountStateStore } from "../src/account-state-store.ts";
+import {
+  selectedAccountStateStore,
+  type AccountStateStore,
+} from "../src/account-state-store.ts";
 import { withArchiveObjects } from "../src/archive-object-store.ts";
 import { createD1Sql, selectedD1Store } from "../src/d1-store.ts";
 import { selectedNeuronSnapshotStore } from "../src/neuron-snapshot-store.ts";
@@ -464,16 +467,38 @@ import {
   ALERT_TRIGGER_MAX_BODY_BYTES,
   ALERT_TRIGGER_OWNER_TOKEN_HEADER,
   ALERT_TRIGGERS_INTERNAL_TOKEN_HEADER,
+  alertOwnerTokenDigest,
+  alertOwnerTokenMatches,
   deliveryRecordView,
   evaluatorAlertTriggerView,
   generateAlertTriggerOwnerToken,
-  isValidAlertOwnerToken,
   isValidAlertTriggerId,
   ownerAlertTriggerView,
   validateAlertTriggerInput,
   WATCH_TRIGGER_TOKEN_HEADER,
   WATCH_TRIGGERS_MAX_PER_ADDRESS,
 } from "../src/alert-triggers.ts";
+import {
+  activeAlertTriggers,
+  alertTriggerDeliveries,
+  appendAlertDeliveries,
+  countActiveAlertTriggers,
+  countPushSubscriptions,
+  deleteAlertTrigger,
+  deletePushEndpoint,
+  deletePushSubscription,
+  findAlertTrigger,
+  findAlertTriggerOwner,
+  insertAlertTrigger,
+  ownerAlertTriggers,
+  pushEndpointOwner,
+  pushSubscriptionsOf,
+  recordAlertTriggerMatches,
+  updateAlertTrigger,
+  upsertPushSubscription,
+  usePushSubscription,
+  type AlertDeliveryRecord,
+} from "../src/alert-state-pg.ts";
 import {
   FEED_PAGINATION,
   clampLimit as clampRequestLimit,
@@ -569,7 +594,7 @@ import {
   quotaResetAt,
   utcDayKey,
 } from "../src/daily-quota.ts";
-import { TIER_DAILY_UNITS } from "../src/api-tiers.ts";
+import { API_TIERS, TIER_DAILY_UNITS, isApiTier } from "../src/api-tiers.ts";
 import { csvRequested, csvResponse } from "./csv.ts";
 import {
   BLOCK_REASON_CODES,
@@ -591,7 +616,6 @@ import {
   type PgSql,
 } from "../src/pg-sql.ts";
 import { neonWriteRunner } from "../src/neon-write-buffer.ts";
-import type { ChainAlertTriggers } from "../generated/db/types.ts";
 import { FEATURED_HOTKEY_SET } from "../generated/featured-validators.ts";
 import type { NeuronColumnsRow } from "../src/metagraph-neurons.ts";
 import type { NeuronDailyReadRow } from "../src/neuron-history.ts";
@@ -687,7 +711,6 @@ import type {
   ApiKeys,
   ApiQuotaDaily,
   ApiUsageRollup,
-  ChainAlertDeliveries,
   GithubAccounts,
   NeuronDaily,
   Neurons,
@@ -699,7 +722,6 @@ import type {
   SubnetSnapshots,
   SurfaceStatus,
   ValidatorNominatorCounts,
-  WatchPushSubscriptions,
 } from "../generated/db/types.ts";
 
 type Row = Record<string, unknown>;
@@ -3773,102 +3795,10 @@ function numberOrNull(v: unknown) {
 // OWN owner_token instead (returned once, at creation) -- there is no public
 // view, unlike webhook subscriptions, because `destination` can itself be a
 // bearer credential (a Discord incoming-webhook URL). All shared, no-I/O
-// validation lives in src/alert-triggers.ts; everything here is D1
-// plumbing + auth gates.
-
-// --- User-state D1 runner ---------------------------------------------------
-//
-// The user-state tables (accounts, API keys, usage accounting, alert
-// triggers, push subscriptions, TAO/USD index) live on the bounded D1
-// database (tests/fixtures/sqlite-schema/0004_user_state.sql), not the chain-data Postgres
-// tier -- they are the box's last functional tenants and D1 is exactly their
-// lane (small, transactional, user/config state). The runner below is a
-// tagged-template shim over the store's prepare/bind/all so the ~40 existing call
-// sites keep their postgres.js-era shape: `sql\`SELECT ... ${value}\``
-// becomes prepare("SELECT ... ?").bind(value).all() and resolves to the
-// result rows.
-//
-// Bind-value coercion replaces what the postgres.js driver (and its
-// sql.json()) used to do implicitly: booleans become 0/1 (the schema's
-// INTEGER CHECK columns), undefined becomes NULL, and arrays/plain objects
-// are stringified into the TEXT-holding-JSON columns that replaced
-// text[]/jsonb. Readers of those JSON columns parse at the consumption site
-// via parseJsonColumn below.
-
-/**
- * The WRITE half of parseJsonColumn: a value on its way into a TEXT column that
- * holds JSON.
- *
- * EXPLICIT BECAUSE node-postgres DOES NOT DO THIS FOR ARRAYS. `pg` serializes a
- * JS array as a Postgres ARRAY LITERAL -- `["a","b"]` becomes `{"a","b"}` --
- * which is not JSON, so parseJsonColumn's `JSON.parse` throws and its catch
- * degrades the column to null. For `chain_alert_triggers.table_filter` that is
- * worse than losing the value: triggerMatchesEvent skips the table check when
- * tableFilter is falsy, so a trigger scoped to one table would fire on every
- * table instead.
- *
- * It happened to work while these routes ran on D1, because the deleted
- * createD1Sql stringified array and object binds before binding them. Nothing
- * replaced that when the runner changed, and no route-level test sent a
- * table_filter through create or PATCH, so the gap was invisible. `pg` DOES
- * JSON-stringify plain objects, which is why `condition` survived -- but
- * relying on a driver's object handling for a column we control is the same
- * bet, so both go through here.
- */
-function jsonColumn(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  return JSON.stringify(value);
-}
-
-/** A TEXT column holding JSON, parsed where the row value is consumed.
- * Null-safe; a non-string value passes through untouched (it is already
- * parsed -- e.g. a PATCH body field merged over the row), and unparseable text
- * degrades to null rather than throwing inside a read path. */
-function parseJsonColumn(value: unknown): unknown {
-  if (typeof value !== "string") return value ?? null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-}
-
-/** The schema's INTEGER-0/1 booleans, back to real booleans for the shared
- * view/validation helpers (src/alert-triggers.ts) whose checks -- `active !==
- * false`, `success === true` -- predate the port and expect JS booleans. */
-function rowBool(value: unknown): boolean {
-  return value === true || value === 1;
-}
-
-/** One chain_alert_triggers row, D1 shape -> the shape every consumer
- * (ownerAlertTriggerView, evaluatorAlertTriggerView,
- * mergeAlertTriggerUpdateBody, validateAlertTriggerInput) already expects:
- * table_filter/condition parsed from their TEXT-JSON columns, active a real
- * boolean. */
-// Takes the GENERATED table row. It took `Row`, and an interface has no index
-// signature, so every caller reading a real `ChainAlertTriggers` out of the
-// store had to be laundered through `Record<string, any>` first (#10782).
-function normalizeAlertTriggerRow(row: ChainAlertTriggers): Row;
-function normalizeAlertTriggerRow(
-  row: ChainAlertTriggers | undefined,
-): Row | null;
-function normalizeAlertTriggerRow(
-  row: ChainAlertTriggers | undefined,
-): Row | null {
-  if (!row) return null;
-  return {
-    ...row,
-    table_filter: parseJsonColumn(row.table_filter),
-    condition: parseJsonColumn(row.condition),
-    active: rowBool(row.active),
-  };
-}
-
-/** One chain_alert_deliveries row: success is INTEGER 0/1 on D1, and
- * deliveryRecordView's `success === true` check needs the boolean. */
-function normalizeDeliveryRow(row: ChainAlertDeliveries): Row {
-  return { ...row, success: rowBool(row.success) };
-}
+// validation lives in src/alert-triggers.ts, and every statement on the typed
+// tables (app.alert_triggers, app.alert_deliveries, app.push_subscriptions) in
+// src/alert-state-pg.ts, which returns rows already in the API's shapes;
+// everything here is auth gates and plumbing.
 
 /** One snapshot derives all three tables; ownership must move them together. */
 export const NEURONS_SNAPSHOT_TABLES = [
@@ -3951,14 +3881,14 @@ function captureFamilyRunner(
 }
 
 export const ALERT_TRIGGER_TABLES = [
-  "chain_alert_triggers",
-  "chain_alert_deliveries",
+  "alert_triggers",
+  "alert_deliveries",
   // withAlertTriggersSql is ALSO the runner for the five web-push handlers
   // (#8385), which read and write this table and nothing in the alert pair.
   // Named here because the group is the unit that moves: leaving it out would
   // let the two alert tables be listed, send the push handlers to Postgres
   // with them, and have those handlers query a table the flag never claimed.
-  "watch_push_subscriptions",
+  "push_subscriptions",
 ] as const;
 
 export const ACCOUNT_STATE_TABLES = [
@@ -4035,12 +3965,12 @@ async function readAlertTriggerBody(request: Request) {
 // "wrong token" from "no such trigger" purely from the status code,
 // building an existence oracle over sequential ids with zero credentials --
 // exactly the "no public view" property this route is designed to have).
-function requireAlertTriggerOwner(
+async function requireAlertTriggerOwner(
   request: Request,
-  storedOwnerToken: string | null,
+  storedDigest: string,
 ) {
   const provided = request.headers.get(ALERT_TRIGGER_OWNER_TOKEN_HEADER) || "";
-  if (isValidAlertOwnerToken(provided, storedOwnerToken)) return null;
+  if (await alertOwnerTokenMatches(provided, storedDigest)) return null;
   return writeJson({ error: "no such trigger" }, 404);
 }
 
@@ -4178,10 +4108,8 @@ async function handleAlertTriggerCreate(
 
   return withAlertTriggersSql(env, ctx, async (sql) => {
     if (ownerSs58) {
-      const counted = await sql<{ count: string | number }>`
-        SELECT COUNT(*) AS count FROM chain_alert_triggers
-        WHERE owner_ss58 = ${ownerSs58} AND active`;
-      if (Number(counted[0]?.count ?? 0) >= WATCH_TRIGGERS_MAX_PER_ADDRESS) {
+      const active = await countActiveAlertTriggers(sql, ownerSs58);
+      if (active >= WATCH_TRIGGERS_MAX_PER_ADDRESS) {
         return writeJson(
           {
             error: `this address already has ${WATCH_TRIGGERS_MAX_PER_ADDRESS} active triggers -- the maximum per verified address. Delete one to create another.`,
@@ -4194,20 +4122,16 @@ async function handleAlertTriggerCreate(
     // scanner's hardcoded-credential heuristic from false-positiving here,
     // matching src/webhooks.ts's createWebhookSubscription convention.
     const ownerToken = generateAlertTriggerOwnerToken();
-    const now = Date.now();
-    const v = validated.value;
-    const [row] = await sql<ChainAlertTriggers>`
-      INSERT INTO chain_alert_triggers
-        (owner_token, name, table_filter, netuid, event_kind, account, min_amount_tao, condition, channel, destination, active, owner_ss58, created_at, updated_at)
-      VALUES (
-        ${ownerToken}, ${v.name}, ${jsonColumn(v.tableFilter)}, ${v.netuid}, ${v.eventKind},
-        ${v.account}, ${v.minAmountTao}, ${jsonColumn(v.condition ?? null)},
-        ${v.channel}, ${v.destination}, ${v.active}, ${ownerSs58}, ${now}, ${now}
-      )
-      RETURNING *`;
+    const row = await insertAlertTrigger(
+      sql,
+      await alertOwnerTokenDigest(ownerToken),
+      ownerSs58,
+      validated.value,
+      Date.now(),
+    );
     return writeJson(
       {
-        ...ownerAlertTriggerView(normalizeAlertTriggerRow(row)),
+        ...ownerAlertTriggerView(row),
         // Returned ONCE at creation; store it to read/update/delete this
         // trigger. It is never echoed back on any later GET.
         owner_token: ownerToken,
@@ -4227,12 +4151,14 @@ async function handleAlertTriggerGet(
     return writeJson({ error: "malformed trigger id" }, 400);
   }
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const [row] =
-      await sql<ChainAlertTriggers>`SELECT * FROM chain_alert_triggers WHERE id = ${id}`;
+    const row = await findAlertTrigger(sql, id);
     if (!row) return writeJson({ error: "no such trigger" }, 404);
-    const authError = requireAlertTriggerOwner(request, row.owner_token);
+    const authError = await requireAlertTriggerOwner(
+      request,
+      row.owner_token_sha256,
+    );
     if (authError) return authError;
-    return writeJson(ownerAlertTriggerView(normalizeAlertTriggerRow(row)));
+    return writeJson(ownerAlertTriggerView(row));
   });
 }
 
@@ -4296,24 +4222,8 @@ async function runAlertTriggerUpdate(sql: PgSql, id: string, merged: Row) {
   if (!validated.ok) {
     return writeJson({ error: validated.error }, 400);
   }
-  const v = validated.value;
-  const now = Date.now();
-  const [row] = await sql<ChainAlertTriggers>`
-    UPDATE chain_alert_triggers SET
-      name = ${v.name},
-      table_filter = ${jsonColumn(v.tableFilter)},
-      netuid = ${v.netuid},
-      event_kind = ${v.eventKind},
-      account = ${v.account},
-      min_amount_tao = ${v.minAmountTao},
-      condition = ${jsonColumn(v.condition ?? null)},
-      channel = ${v.channel},
-      destination = ${v.destination},
-      active = ${v.active},
-      updated_at = ${now}
-    WHERE id = ${id}
-    RETURNING *`;
-  return writeJson(ownerAlertTriggerView(normalizeAlertTriggerRow(row)));
+  const row = await updateAlertTrigger(sql, id, validated.value, Date.now());
+  return writeJson(ownerAlertTriggerView(row));
 }
 
 async function handleAlertTriggerUpdate(
@@ -4331,15 +4241,14 @@ async function handleAlertTriggerUpdate(
     return writeJson({ error: "Request body must be a JSON object." }, 400);
   }
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const [existing] =
-      await sql<ChainAlertTriggers>`SELECT * FROM chain_alert_triggers WHERE id = ${id}`;
+    const existing = await findAlertTrigger(sql, id);
     if (!existing) return writeJson({ error: "no such trigger" }, 404);
-    const authError = requireAlertTriggerOwner(request, existing.owner_token);
-    if (authError) return authError;
-    const merged = mergeAlertTriggerUpdateBody(
-      normalizeAlertTriggerRow(existing),
-      body,
+    const authError = await requireAlertTriggerOwner(
+      request,
+      existing.owner_token_sha256,
     );
+    if (authError) return authError;
+    const merged = mergeAlertTriggerUpdateBody(existing, body);
     return runAlertTriggerUpdate(sql, id, merged);
   });
 }
@@ -4354,13 +4263,14 @@ async function handleAlertTriggerDelete(
     return writeJson({ error: "malformed trigger id" }, 400);
   }
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const [existing] = await sql<
-      Pick<ChainAlertTriggers, "owner_token">
-    >`SELECT owner_token FROM chain_alert_triggers WHERE id = ${id}`;
+    const existing = await findAlertTriggerOwner(sql, id);
     if (!existing) return writeJson({ error: "no such trigger" }, 404);
-    const authError = requireAlertTriggerOwner(request, existing.owner_token);
+    const authError = await requireAlertTriggerOwner(
+      request,
+      existing.owner_token_sha256,
+    );
     if (authError) return authError;
-    await sql<never>`DELETE FROM chain_alert_triggers WHERE id = ${id}`;
+    await deleteAlertTrigger(sql, id);
     return writeJson({ id, deleted: true });
   });
 }
@@ -4394,13 +4304,8 @@ async function handleAlertTriggersActiveList(
     );
   }
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const rows =
-      await sql<ChainAlertTriggers>`SELECT * FROM chain_alert_triggers WHERE active`;
-    return writeJson({
-      triggers: rows.map((row) =>
-        evaluatorAlertTriggerView(normalizeAlertTriggerRow(row)),
-      ),
-    });
+    const rows = await activeAlertTriggers(sql);
+    return writeJson({ triggers: rows.map(evaluatorAlertTriggerView) });
   });
 }
 
@@ -4408,7 +4313,7 @@ async function handleAlertTriggersActiveList(
 // (workers/alerter-hub.ts) POSTs the FULL matched-trigger id list for a
 // chain event here -- every id whose conditions were satisfied, regardless
 // of whether the burst rate-limiter actually let it deliver -- so
-// chain_alert_triggers.match_count/last_matched_at reflect "this trigger's
+// alert_triggers.match_count/last_matched_at reflect "this trigger's
 // conditions were satisfied", independent of delivery. Gated the SAME way
 // as the active-list route above: a DIFFERENT capability from the
 // create/owner tokens (write access to every trigger's own bookkeeping
@@ -4450,44 +4355,13 @@ async function handleAlertTriggersMatchedWriteback(
       400,
     );
   }
-  return withAlertTriggersSql(env, ctx, async (sql) => {
-    const now = Date.now();
-    // Plain scalar positional binds via sql.unsafe -- the statement text is
-    // built dynamically (one `?` per already-isValidAlertTriggerId-validated
-    // id), which a tagged template can't express. The first bind is the
-    // shared `now` timestamp.
-    //
-    // CHUNKED, because the Workers store binding caps a statement at 100 bound
-    // parameters. AlerterHub.evaluate() posts every matched trigger id in one
-    // call and the active-trigger load has no LIMIT, so a broad table_filter
-    // across ~100 active triggers bound 101 values, D1 threw "too many SQL
-    // variables", and the 502 lost the ENTIRE batch's match_count and
-    // last_matched_at into a console.error. 90 leaves the same margin under
-    // 100 that src/neurons-d1-write.ts uses for this exact limit; the `now`
-    // bind is what makes the ceiling 90 ids rather than 91.
-    const CHUNK = 90;
-    let updatedCount = 0;
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const slice = ids.slice(i, i + CHUNK);
-      const placeholders = slice.map(() => "?").join(", ");
-      const updated = await sql.unsafe<Pick<ChainAlertTriggers, "id">>(
-        `UPDATE chain_alert_triggers
-         SET match_count = match_count + 1,
-             last_matched_at = ?
-         WHERE id IN (${placeholders})
-         RETURNING id`,
-        [now, ...slice],
-      );
-      updatedCount += updated.length;
-    }
-    return writeJson({ updated: updatedCount });
-  });
+  // One statement however many ids: they travel as one array parameter.
+  return withAlertTriggersSql(env, ctx, async (sql) =>
+    writeJson({
+      updated: await recordAlertTriggerMatches(sql, ids, Date.now()),
+    }),
+  );
 }
-
-// How many chain_alert_deliveries rows handleAlertTriggersDeliveryLogWrite
-// keeps per trigger -- matches #8375's own "last 20 deliveries" deliverable,
-// so the Alert Center never needs a separate retention/pagination story.
-const ALERT_TRIGGER_DELIVERY_LOG_RETAIN = 20;
 
 // Internal-only: the #8375 evaluator write-back for the Alert Center's
 // delivery history. AlerterHub.evaluate() (workers/alerter-hub.ts) POSTs one
@@ -4496,6 +4370,12 @@ const ALERT_TRIGGER_DELIVERY_LOG_RETAIN = 20;
 // "matched" vs "delivered" distinction). Gated the SAME way as the
 // active-list/matched-writeback/dereg-risk routes above (same
 // ALERT_TRIGGERS_INTERNAL_TOKEN secret).
+//
+// One record is one attempt: delivery is never retried (src/alert-delivery.ts),
+// so the log has no retry count and every record reads back with 0. Each
+// trigger keeps its newest ALERT_DELIVERY_LOG_RETAIN records -- #8375's "last
+// 20 deliveries" -- pruned after the batch lands, so a request never leaves a
+// trigger's history over the bound.
 async function handleAlertTriggersDeliveryLogWrite(
   request: Request,
   env: DataApiEnv,
@@ -4523,14 +4403,40 @@ async function handleAlertTriggersDeliveryLogWrite(
   }
   const { body, error } = await readAlertTriggerBody(request);
   if (error) return error;
-  const records = Array.isArray(body?.records)
-    ? body.records.filter(
-        (r: unknown) =>
-          r &&
-          typeof r === "object" &&
-          isValidAlertTriggerId((r as Row).trigger_id) &&
-          Number.isInteger((r as Row).delivered_at),
-      )
+  const records: AlertDeliveryRecord[] = Array.isArray(body?.records)
+    ? (body.records as unknown[]).flatMap((r) => {
+        if (!r || typeof r !== "object") return [];
+        const record = r as Row;
+        // delivered_at is epoch milliseconds a timestamptz can hold.
+        if (
+          !isValidAlertTriggerId(record.trigger_id) ||
+          !Number.isSafeInteger(record.delivered_at) ||
+          (record.delivered_at as number) < 0
+        )
+          return [];
+        const status = record.status_code;
+        return [
+          {
+            triggerId: String(record.trigger_id),
+            deliveredAt: record.delivered_at as number,
+            success: record.success === true,
+            // An HTTP status, or none: no response, or not a status at all.
+            statusCode:
+              Number.isInteger(status) &&
+              (status as number) >= 100 &&
+              (status as number) <= 599
+                ? (status as number)
+                : null,
+            // PostgreSQL text holds no NUL; a binary body's snippet loses it.
+            responseSnippet:
+              typeof record.response_snippet === "string"
+                ? record.response_snippet
+                    .slice(0, ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES)
+                    .replaceAll("\u0000", "")
+                : null,
+          },
+        ];
+      })
     : [];
   if (records.length === 0) {
     return writeJson(
@@ -4538,43 +4444,9 @@ async function handleAlertTriggersDeliveryLogWrite(
       400,
     );
   }
-  return withAlertTriggersSql(env, ctx, async (sql) => {
-    // Distinct trigger ids touched by this batch -- pruned to the most
-    // recent ALERT_TRIGGER_DELIVERY_LOG_RETAIN rows each, after every insert
-    // in the batch lands, so a single request never leaves a trigger's
-    // history over the retention bound mid-batch.
-    const triggerIds = new Set<string>();
-    for (const r of records as Row[]) {
-      const responseSnippet =
-        typeof r.response_snippet === "string"
-          ? r.response_snippet.slice(
-              0,
-              ALERT_DELIVERY_RESPONSE_SNIPPET_MAX_BYTES,
-            )
-          : null;
-      await sql<never>`
-        INSERT INTO chain_alert_deliveries
-          (trigger_id, delivered_at, success, status_code, retry_count, response_snippet)
-        VALUES (
-          ${String(r.trigger_id)}, ${r.delivered_at}, ${r.success === true},
-          ${Number.isInteger(r.status_code) ? r.status_code : null}, 0,
-          ${responseSnippet}
-        )`;
-      triggerIds.add(String(r.trigger_id));
-    }
-    for (const triggerId of triggerIds) {
-      await sql<never>`
-        DELETE FROM chain_alert_deliveries
-        WHERE trigger_id = ${triggerId}
-          AND id NOT IN (
-            SELECT id FROM chain_alert_deliveries
-            WHERE trigger_id = ${triggerId}
-            ORDER BY delivered_at DESC
-            LIMIT ${ALERT_TRIGGER_DELIVERY_LOG_RETAIN}
-          )`;
-    }
-    return writeJson({ inserted: records.length });
-  });
+  return withAlertTriggersSql(env, ctx, async (sql) =>
+    writeJson({ inserted: await appendAlertDeliveries(sql, records) }),
+  );
 }
 
 async function handleAlertTriggersRoute(
@@ -4664,15 +4536,8 @@ async function handleWatchTriggersList(
   const auth = await requireVerifiedWatchSs58(request, env);
   if (!auth.ok) return auth.response;
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const rows = await sql<ChainAlertTriggers>`
-      SELECT * FROM chain_alert_triggers
-      WHERE owner_ss58 = ${auth.ss58}
-      ORDER BY created_at DESC`;
-    return writeJson({
-      triggers: rows.map((row) =>
-        ownerAlertTriggerView(normalizeAlertTriggerRow(row)),
-      ),
-    });
+    const rows = await ownerAlertTriggers(sql, auth.ss58);
+    return writeJson({ triggers: rows.map(ownerAlertTriggerView) });
   });
 }
 
@@ -4693,15 +4558,11 @@ async function handleWatchTriggerUpdate(
     return writeJson({ error: "Request body must be a JSON object." }, 400);
   }
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const [existing] =
-      await sql<ChainAlertTriggers>`SELECT * FROM chain_alert_triggers WHERE id = ${id}`;
+    const existing = await findAlertTrigger(sql, id);
     if (!existing || existing.owner_ss58 !== auth.ss58) {
       return writeJson({ error: "no such trigger" }, 404);
     }
-    const merged = mergeAlertTriggerUpdateBody(
-      normalizeAlertTriggerRow(existing),
-      body,
-    );
+    const merged = mergeAlertTriggerUpdateBody(existing, body);
     return runAlertTriggerUpdate(sql, id, merged);
   });
 }
@@ -4718,13 +4579,11 @@ async function handleWatchTriggerDelete(
   const auth = await requireVerifiedWatchSs58(request, env);
   if (!auth.ok) return auth.response;
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const [existing] = await sql<{
-      owner_ss58: ChainAlertTriggers["owner_ss58"];
-    }>`SELECT owner_ss58 FROM chain_alert_triggers WHERE id = ${id}`;
+    const existing = await findAlertTriggerOwner(sql, id);
     if (!existing || existing.owner_ss58 !== auth.ss58) {
       return writeJson({ error: "no such trigger" }, 404);
     }
-    await sql<never>`DELETE FROM chain_alert_triggers WHERE id = ${id}`;
+    await deleteAlertTrigger(sql, id);
     return writeJson({ id, deleted: true });
   });
 }
@@ -4741,22 +4600,12 @@ async function handleWatchTriggerDeliveries(
   const auth = await requireVerifiedWatchSs58(request, env);
   if (!auth.ok) return auth.response;
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const [existing] = await sql<{
-      owner_ss58: ChainAlertTriggers["owner_ss58"];
-    }>`SELECT owner_ss58 FROM chain_alert_triggers WHERE id = ${id}`;
+    const existing = await findAlertTriggerOwner(sql, id);
     if (!existing || existing.owner_ss58 !== auth.ss58) {
       return writeJson({ error: "no such trigger" }, 404);
     }
-    const rows = await sql<ChainAlertDeliveries>`
-      SELECT * FROM chain_alert_deliveries
-      WHERE trigger_id = ${id}
-      ORDER BY delivered_at DESC
-      LIMIT ${ALERT_TRIGGER_DELIVERY_LOG_RETAIN}`;
-    return writeJson({
-      deliveries: rows.map((row) =>
-        deliveryRecordView(normalizeDeliveryRow(row)),
-      ),
-    });
+    const rows = await alertTriggerDeliveries(sql, id);
+    return writeJson({ deliveries: rows.map(deliveryRecordView) });
   });
 }
 
@@ -4827,17 +4676,7 @@ async function handleWatchPushSubscriptionsList(
   const auth = await requireVerifiedWatchSs58(request, env);
   if (!auth.ok) return auth.response;
   return withAlertTriggersSql(env, ctx, async (sql) => {
-    const rows = await sql<{
-      id: WatchPushSubscriptions["id"];
-      endpoint: WatchPushSubscriptions["endpoint"];
-      user_agent: WatchPushSubscriptions["user_agent"];
-      created_at: WatchPushSubscriptions["created_at"];
-      last_used_at: WatchPushSubscriptions["last_used_at"];
-    }>`
-      SELECT id, endpoint, user_agent, created_at, last_used_at
-      FROM watch_push_subscriptions
-      WHERE address = ${auth.ss58}
-      ORDER BY created_at DESC`;
+    const rows = await pushSubscriptionsOf(sql, auth.ss58);
     return writeJson({
       subscriptions: rows.map(pushSubscriptionView),
       max_devices: WATCH_PUSH_MAX_DEVICES_PER_ADDRESS,
@@ -4893,12 +4732,7 @@ async function handleWatchPushSubscriptionCreate(
     // device cap, and the taker's alert triggers start pushing to a browser
     // that never subscribed to them. Ownership is the thing being enforced
     // here -- existence alone is not enough.
-    const existing = await sql<{
-      id: WatchPushSubscriptions["id"];
-      address: WatchPushSubscriptions["address"];
-    }>`
-      SELECT id, address FROM watch_push_subscriptions WHERE endpoint = ${endpoint}`;
-    const owner = existing[0]?.address as string | undefined;
+    const owner = await pushEndpointOwner(sql, endpoint);
 
     if (owner !== undefined && owner !== auth.ss58) {
       return writeJson(
@@ -4910,11 +4744,8 @@ async function handleWatchPushSubscriptionCreate(
     // Only a genuinely NEW device counts against the cap. Re-subscribing the
     // same browser reissues the same endpoint, so charging it again would
     // make a routine key rotation look like "device limit reached".
-    if (existing.length === 0) {
-      const count = await sql<{ n: string | number }>`
-        SELECT COUNT(*) AS n FROM watch_push_subscriptions
-        WHERE address = ${auth.ss58}`;
-      const n = Number(count[0]?.n ?? 0);
+    if (owner === undefined) {
+      const n = await countPushSubscriptions(sql, auth.ss58);
       if (n >= WATCH_PUSH_MAX_DEVICES_PER_ADDRESS) {
         return writeJson(
           {
@@ -4925,34 +4756,27 @@ async function handleWatchPushSubscriptionCreate(
       }
     }
 
-    const rows = await sql<{
-      id: WatchPushSubscriptions["id"];
-      endpoint: WatchPushSubscriptions["endpoint"];
-      user_agent: WatchPushSubscriptions["user_agent"];
-      created_at: WatchPushSubscriptions["created_at"];
-      last_used_at: WatchPushSubscriptions["last_used_at"];
-    }>`
-      INSERT INTO watch_push_subscriptions
-        (address, endpoint, p256dh, auth, user_agent, created_at)
-      VALUES (${auth.ss58}, ${endpoint}, ${p256dh}, ${authKey}, ${userAgent}, ${now})
-      ON CONFLICT (endpoint) DO UPDATE SET
-        p256dh = EXCLUDED.p256dh,
-        auth = EXCLUDED.auth,
-        user_agent = EXCLUDED.user_agent
-      WHERE watch_push_subscriptions.address = EXCLUDED.address
-      RETURNING id, endpoint, user_agent, created_at, last_used_at`;
-    // Defense in depth: `address` is no longer reassignable at all (dropped
-    // from the SET list), and the WHERE means a conflicting row owned by
-    // anyone else updates nothing and returns no row. The explicit check
-    // above should already have caught that, so reaching here means a race --
-    // treat it the same way rather than emitting a 201 with an empty body.
-    if (rows.length === 0) {
+    const row = await upsertPushSubscription(
+      sql,
+      auth.ss58,
+      endpoint,
+      p256dh,
+      authKey,
+      userAgent,
+      now,
+    );
+    // Defense in depth: `address` is never reassigned by the upsert, and a
+    // conflicting row owned by anyone else updates nothing and returns no
+    // row. The explicit check above should already have caught that, so
+    // reaching here means a race -- treat it the same way rather than
+    // emitting a 201 with an empty body.
+    if (!row) {
       return writeJson(
         { error: "that endpoint is already registered to another account" },
         409,
       );
     }
-    return writeJson({ subscription: pushSubscriptionView(rows[0]!) }, 201);
+    return writeJson({ subscription: pushSubscriptionView(row) }, 201);
   });
 }
 
@@ -4970,13 +4794,10 @@ async function handleWatchPushSubscriptionDelete(
   return withAlertTriggersSql(env, ctx, async (sql) => {
     // Scoped by address: another address' id returns the same 404 a
     // nonexistent one does (the anti-oracle posture the trigger routes use).
-    const rows = await sql<{ id: WatchPushSubscriptions["id"] }>`
-      DELETE FROM watch_push_subscriptions
-      WHERE id = ${id} AND address = ${auth.ss58}
-      RETURNING id`;
-    if (rows.length === 0)
+    const deleted = await deletePushSubscription(sql, id, auth.ss58);
+    if (deleted === undefined)
       return writeJson({ error: "subscription not found" }, 404);
-    return writeJson({ deleted: true, id: String(rows[0]!.id) });
+    return writeJson({ deleted: true, id: String(deleted) });
   });
 }
 
@@ -5017,24 +4838,14 @@ async function handleInternalPushSubscription(
     const endpoint = url.searchParams.get("endpoint") || "";
     if (!endpoint) return writeJson({ error: "endpoint is required" }, 400);
     return withAlertTriggersSql(env, ctx, async (sql) => {
-      const rows = await sql<{
-        endpoint: WatchPushSubscriptions["endpoint"];
-        p256dh: WatchPushSubscriptions["p256dh"];
-        auth: WatchPushSubscriptions["auth"];
-      }>`
-        SELECT endpoint, p256dh, auth FROM watch_push_subscriptions
-        WHERE endpoint = ${endpoint}`;
-      const row = rows[0];
+      // Read with the liveness stamp the device list shows as "last used".
+      const row = await usePushSubscription(sql, endpoint, Date.now());
       if (!row) return writeJson({ subscription: null });
-      // Best-effort liveness stamp so the device list can show "last used".
-      await sql<never>`
-        UPDATE watch_push_subscriptions SET last_used_at = ${Date.now()}
-        WHERE endpoint = ${endpoint}`;
       return writeJson({
         subscription: {
-          endpoint: String(row.endpoint),
-          p256dh: String(row.p256dh),
-          auth: String(row.auth),
+          endpoint: row.endpoint,
+          p256dh: row.p256dh,
+          auth: row.auth,
         },
       });
     });
@@ -5046,7 +4857,7 @@ async function handleInternalPushSubscription(
     const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
     if (!endpoint) return writeJson({ error: "endpoint is required" }, 400);
     return withAlertTriggersSql(env, ctx, async (sql) => {
-      await sql<never>`DELETE FROM watch_push_subscriptions WHERE endpoint = ${endpoint}`;
+      await deletePushEndpoint(sql, endpoint);
       // Idempotent: pruning an already-pruned device is a success, not a 404
       // -- the caller is fire-and-forget and must never see a spurious error.
       return writeJson({ pruned: true });
@@ -5123,21 +4934,60 @@ const WALLET_AUTH_RATE_LIMIT = { limit: 10, windowSeconds: 60 };
 // gets to mint at all.
 const ACCOUNT_KEYS_MINT_RATE_LIMIT = { limit: 10, windowSeconds: 60 };
 
+async function accountStateFailure(err: unknown, env: DataApiEnv) {
+  console.error("data-api wallet-auth/keys write failed:", err);
+  await captureDataApiError(err, "wallet-auth-keys", env);
+  return writeJson({ error: "write failed" }, 502);
+}
+
+/** The legacy user-state runner's SQL (the retired Worker databases). The
+ * native account store holds no SQL runner: withAccountState hands it its
+ * typed capabilities instead. */
 async function withAccountsSql<T>(
   env: DataApiEnv,
   ctx: AppExecutionContext,
   fn: (sql: PgSql) => Promise<T>,
 ): Promise<T | Response> {
   try {
-    const sql =
-      selectedAccountStateStore(env)?.sql ??
-      userStateRunner(env, ctx, ACCOUNT_STATE_TABLES);
+    const sql = userStateRunner(env, ctx, ACCOUNT_STATE_TABLES);
     if (!sql) return writeJson({ error: "no user-state store bound" }, 503);
     return await fn(sql);
   } catch (err) {
-    console.error("data-api wallet-auth/keys write failed:", err);
-    await captureDataApiError(err, "wallet-auth-keys", env);
-    return writeJson({ error: "write failed" }, 502);
+    return accountStateFailure(err, env);
+  }
+}
+
+/** One account-state operation on whichever store is selected: the native
+ * account store's typed capabilities (migrations/postgres/0083), which read
+ * and write only the typed tables, or the legacy runner's SQL. A failure of
+ * either is the same 502. */
+async function withAccountState<T>(
+  env: DataApiEnv,
+  ctx: AppExecutionContext,
+  fn: (target: { store: AccountStateStore } | { sql: PgSql }) => Promise<T>,
+): Promise<T | Response> {
+  let store: AccountStateStore | null;
+  try {
+    store = selectedAccountStateStore(env);
+  } catch (err) {
+    return accountStateFailure(err, env);
+  }
+  return store
+    ? withAccountStore(env, store, (selected) => fn({ store: selected }))
+    : withAccountsSql(env, ctx, (sql) => fn({ sql }));
+}
+
+/** One operation on the native account store, failing as withAccountsSql's
+ * statements fail. */
+async function withAccountStore<T>(
+  env: DataApiEnv,
+  store: AccountStateStore,
+  fn: (store: AccountStateStore) => Promise<T>,
+): Promise<T | Response> {
+  try {
+    return await fn(store);
+  } catch (err) {
+    return accountStateFailure(err, env);
   }
 }
 
@@ -5286,17 +5136,22 @@ async function handleWalletVerify(
       result.code === "challenge_store_unavailable" ? 503 : 401,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const now = Date.now();
-    const [account] = await sql<{
-      id: RpcAccounts["id"];
-      ss58: RpcAccounts["ss58"];
-      tier: RpcAccounts["tier"];
-    }>`
+    const account =
+      "store" in target
+        ? await target.store.users.signInWallet(ss58, now)
+        : (
+            await target.sql<{
+              id: RpcAccounts["id"];
+              ss58: RpcAccounts["ss58"];
+              tier: RpcAccounts["tier"];
+            }>`
       INSERT INTO rpc_accounts (ss58, created_at, last_login_at)
       VALUES (${ss58}, ${now}, ${now})
       ON CONFLICT (ss58) DO UPDATE SET last_login_at = ${now}
-      RETURNING id, ss58, tier`;
+      RETURNING id, ss58, tier`
+          )[0];
     const sessionToken = await createSessionToken(sessionSecret, {
       accountId: Number(account.id),
       ss58: String(account.ss58),
@@ -5442,8 +5297,10 @@ async function handleGithubAccountUpsert(
   if (error) return error;
   const githubUserId = body?.github_user_id;
   const githubLogin = body?.github_login;
+  // A GitHub user id is a positive whole number a user row can hold.
   if (
-    !Number.isInteger(githubUserId) ||
+    !Number.isSafeInteger(githubUserId) ||
+    githubUserId <= 0 ||
     typeof githubLogin !== "string" ||
     !githubLogin
   ) {
@@ -5455,18 +5312,23 @@ async function handleGithubAccountUpsert(
       400,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const now = Date.now();
-    const [account] = await sql<{
-      id: GithubAccounts["id"];
-      github_login: GithubAccounts["github_login"];
-      tier: GithubAccounts["tier"];
-    }>`
+    const account =
+      "store" in target
+        ? await target.store.users.signInGithub(githubUserId, githubLogin, now)
+        : (
+            await target.sql<{
+              id: GithubAccounts["id"];
+              github_login: GithubAccounts["github_login"];
+              tier: GithubAccounts["tier"];
+            }>`
       INSERT INTO github_accounts (github_user_id, github_login, created_at, last_login_at)
       VALUES (${githubUserId}, ${githubLogin}, ${now}, ${now})
       ON CONFLICT (github_user_id) DO UPDATE
         SET github_login = ${githubLogin}, last_login_at = ${now}
-      RETURNING id, github_login, tier`;
+      RETURNING id, github_login, tier`
+          )[0];
     return writeJson({
       id: account.id,
       github_login: account.github_login,
@@ -5519,18 +5381,23 @@ async function handleGithubAccountTier(
   // Number.isInteger and would reach the query as a real-looking id. Ids are
   // identity-generated and start at 1, so 0 and negatives are never accounts.
   const accountId = Number(body?.account_id);
-  if (!Number.isInteger(accountId) || accountId <= 0) {
+  if (!Number.isSafeInteger(accountId) || accountId <= 0) {
     return writeJson({ found: false });
   }
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [account] = await sql<{ tier: GithubAccounts["tier"] }>`
-      SELECT tier FROM github_accounts WHERE id = ${accountId} LIMIT 1`;
+  return withAccountState(env, ctx, async (target) => {
+    const tier =
+      "store" in target
+        ? await target.store.users.tier("github", accountId)
+        : (
+            await target.sql<{ tier: GithubAccounts["tier"] }>`
+      SELECT tier FROM github_accounts WHERE id = ${accountId} LIMIT 1`
+          )[0]?.tier;
     // A deleted or unknown account is `found: false`, NOT a default tier. The
     // caller must not be able to mistake "we could not find you" for "you are
     // on free" -- those differ the moment `free` stops being the bottom rung.
-    return account
-      ? writeJson({ found: true, tier: account.tier })
-      : writeJson({ found: false });
+    return tier == null
+      ? writeJson({ found: false })
+      : writeJson({ found: true, tier });
   });
 }
 
@@ -5589,17 +5456,22 @@ async function handleRpcAccountUpsert(
       400,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const now = Date.now();
-    const [account] = await sql<{
-      id: RpcAccounts["id"];
-      ss58: RpcAccounts["ss58"];
-      tier: RpcAccounts["tier"];
-    }>`
+    const account =
+      "store" in target
+        ? await target.store.users.signInWallet(ss58, now)
+        : (
+            await target.sql<{
+              id: RpcAccounts["id"];
+              ss58: RpcAccounts["ss58"];
+              tier: RpcAccounts["tier"];
+            }>`
       INSERT INTO rpc_accounts (ss58, created_at, last_login_at)
       VALUES (${ss58}, ${now}, ${now})
       ON CONFLICT (ss58) DO UPDATE SET last_login_at = ${now}
-      RETURNING id, ss58, tier`;
+      RETURNING id, ss58, tier`
+          )[0];
     return writeJson({
       id: account.id,
       ss58: account.ss58,
@@ -5627,15 +5499,20 @@ async function handleRpcAccountTier(
   const { body, error } = await readAccountRouteBody(request);
   if (error) return error;
   const accountId = Number(body?.account_id);
-  if (!Number.isInteger(accountId) || accountId <= 0) {
+  if (!Number.isSafeInteger(accountId) || accountId <= 0) {
     return writeJson({ found: false });
   }
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [account] = await sql<{ tier: RpcAccounts["tier"] }>`
-      SELECT tier FROM rpc_accounts WHERE id = ${accountId} LIMIT 1`;
-    return account
-      ? writeJson({ found: true, tier: account.tier })
-      : writeJson({ found: false });
+  return withAccountState(env, ctx, async (target) => {
+    const tier =
+      "store" in target
+        ? await target.store.users.tier("rpc", accountId)
+        : (
+            await target.sql<{ tier: RpcAccounts["tier"] }>`
+      SELECT tier FROM rpc_accounts WHERE id = ${accountId} LIMIT 1`
+          )[0]?.tier;
+    return tier == null
+      ? writeJson({ found: false })
+      : writeJson({ found: true, tier });
   });
 }
 
@@ -6159,18 +6036,17 @@ async function handleApiKeyUsageIncrement(
     );
   }
   try {
-    await withAccountsSql(env, ctx, async (sql) => {
+    await withAccountState(env, ctx, async (target) => {
       const day = new Date().toISOString().slice(0, 10);
-      const native = selectedAccountStateStore(env);
-      if (native)
-        return native.usage.increment({
+      if ("store" in target)
+        return target.store.usage.increment({
           accountKind,
           accountId,
           day,
           route,
           rejected,
         });
-      await sql<never>`
+      await target.sql<never>`
         INSERT INTO api_key_usage_daily
           (account_kind, account_id, day, route, request_count, rejected_count)
         VALUES (
@@ -6263,6 +6139,18 @@ async function handleApiQuotaSpend(
   const native =
     selectedDailyQuotaStore(env) ?? selectedAccountStateStore(env)?.quota;
   if (native) {
+    // Every cost and ceiling is a whole number of units
+    // (src/route-cost-weights.ts, src/api-tiers.ts), and the native counter
+    // holds whole units.
+    if (
+      !Number.isSafeInteger(accountId) ||
+      !Number.isSafeInteger(cost) ||
+      !Number.isSafeInteger(limit)
+    )
+      return writeJson(
+        { error: "provide account_id, cost and limit as whole numbers" },
+        400,
+      );
     try {
       return writeJson(
         await native.spend({ accountId, accountKind, cost, limit, nowMs: now }),
@@ -6349,8 +6237,9 @@ async function handleUsageRollupIncrement(
   const buckets = Array.isArray(body.buckets) ? body.buckets : [];
   if (buckets.length === 0) return writeJson({ ok: true, applied: 0 });
   try {
-    await withAccountsSql(env, ctx, async (sql) => {
-      const native = selectedAccountStateStore(env);
+    await withAccountState(env, ctx, async (target) => {
+      const native = "store" in target ? target.store : null;
+      const sql = "sql" in target ? target.sql : null;
       const d1 = native ? null : selectedD1Store(env, ["api_usage_rollup"]);
       const nativeBuckets: UsageRollupBucket[] = [];
       for (const bucket of buckets as Row[]) {
@@ -6375,7 +6264,7 @@ async function handleUsageRollupIncrement(
         ) {
           continue;
         }
-        if (d1 || native) {
+        if (!sql || d1) {
           nativeBuckets.push({
             day,
             family,
@@ -6435,17 +6324,17 @@ async function handleUsageRollupRead(
     .slice(0, 10);
   const groupBy =
     url.searchParams.get("group_by") === "shape" ? "shape" : "family";
-  const result = await withAccountsSql(env, ctx, async (sql) => {
-    const native = selectedAccountStateStore(env);
-    const rows = native
-      ? await native.usage.rollupRows(since, groupBy)
-      : groupBy === "shape"
-        ? await sql<{
-            route_family?: undefined;
-            cost_shape: ApiUsageRollup["cost_shape"];
-            request_count: ApiUsageRollup["request_count"] | null;
-            keyed_count: ApiUsageRollup["keyed_count"] | null;
-          }>`
+  const result = await withAccountState(env, ctx, async (target) => {
+    const rows =
+      "store" in target
+        ? await target.store.usage.rollupRows(since, groupBy)
+        : groupBy === "shape"
+          ? await target.sql<{
+              route_family?: undefined;
+              cost_shape: ApiUsageRollup["cost_shape"];
+              request_count: ApiUsageRollup["request_count"] | null;
+              keyed_count: ApiUsageRollup["keyed_count"] | null;
+            }>`
             SELECT cost_shape,
                    SUM(request_count) AS request_count,
                    SUM(keyed_count) AS keyed_count
@@ -6453,12 +6342,12 @@ async function handleUsageRollupRead(
             WHERE day >= ${since}
             GROUP BY cost_shape
             ORDER BY SUM(request_count) DESC`
-        : await sql<{
-            route_family: ApiUsageRollup["route_family"];
-            cost_shape: ApiUsageRollup["cost_shape"];
-            request_count: ApiUsageRollup["request_count"] | null;
-            keyed_count: ApiUsageRollup["keyed_count"] | null;
-          }>`
+          : await target.sql<{
+              route_family: ApiUsageRollup["route_family"];
+              cost_shape: ApiUsageRollup["cost_shape"];
+              request_count: ApiUsageRollup["request_count"] | null;
+              keyed_count: ApiUsageRollup["keyed_count"] | null;
+            }>`
             SELECT route_family, cost_shape,
                    SUM(request_count) AS request_count,
                    SUM(keyed_count) AS keyed_count
@@ -6496,7 +6385,7 @@ async function handleUsageRollupRead(
       })),
     });
   });
-  // withAccountsSql returns T | Response, and this callback's T is already a
+  // withAccountState returns T | Response, and this callback's T is already a
   // Response (writeJson), so the union collapses -- no unwrapping branch to
   // write, and none to leave untested.
   return result;
@@ -6540,22 +6429,21 @@ async function handleAccountTierPromote(
     return writeJson({ error: "provide ss58 and tier" }, 400);
   }
   // On the native store a key carries its account's tier, read live at every
-  // verification, so moving the account moves every key with it at once.
-  if (selectedAccountStateStore(env))
-    return withAccountsSql(env, ctx, async (sql) => {
-      const [account] = await sql<{ id: RpcAccounts["id"] }>`
-        UPDATE rpc_accounts SET tier = ${tier} WHERE ss58 = ${ss58} RETURNING id`;
-      if (!account) return writeJson({ error: "no such account" }, 404);
-      const [live] = await sql<{ n: number }>`
-        SELECT count(*)::int AS n FROM account_api_keys
-        WHERE account_id = ${account.id} AND revoked_at IS NULL`;
-      return writeJson({
-        ss58,
-        tier,
-        keys_updated: Number(live?.n ?? 0),
-        keys_failed: 0,
-      });
+  // verification, so moving the account moves every key with it at once. A
+  // user holds only a tier the limiter prices (src/api-tiers.ts).
+  const native = selectedAccountStateStore(env);
+  if (native) {
+    if (!isApiTier(tier))
+      return writeJson(
+        { error: "provide ss58 and a known tier", tiers: API_TIERS },
+        400,
+      );
+    return withAccountStore(env, native, async ({ users }) => {
+      const live = await users.promote(ss58, tier);
+      if (live === null) return writeJson({ error: "no such account" }, 404);
+      return writeJson({ ss58, tier, keys_updated: live, keys_failed: 0 });
     });
+  }
   return withAccountKeysSql(env, ctx, async (sql) => {
     const [account] = await sql<{ id: RpcAccounts["id"] }>`
       UPDATE rpc_accounts SET tier = ${tier} WHERE ss58 = ${ss58} RETURNING id`;
@@ -6596,13 +6484,19 @@ const API_KEY_BLOCK_TOKEN_HEADER = "x-api-key-block-token";
  * Best-effort: a KV hiccup must not fail the block itself. Native readers use
  * the durable ledger whenever the cached snapshot is absent or malformed.
  */
-async function refreshBlocklistSnapshot(env: DataApiEnv, sql: PgSql) {
-  const rows = await sql<{
-    account_kind: string;
-    account_id: ApiKeyBlocks["account_id"];
-    reason_code: ApiKeyBlocks["reason_code"];
-    blocked_at: ApiKeyBlocks["blocked_at"];
-  }>`
+async function refreshBlocklistSnapshot(
+  env: DataApiEnv,
+  target: { store: AccountStateStore } | { sql: PgSql },
+) {
+  const rows =
+    "store" in target
+      ? await target.store.blocks.active()
+      : await target.sql<{
+          account_kind: string;
+          account_id: ApiKeyBlocks["account_id"];
+          reason_code: ApiKeyBlocks["reason_code"];
+          blocked_at: ApiKeyBlocks["blocked_at"];
+        }>`
     SELECT account_kind, account_id, reason_code, blocked_at
     FROM api_key_blocks
     WHERE unblocked_at IS NULL
@@ -6700,12 +6594,28 @@ async function handleApiKeyBlock(
   const note = typeof body?.note === "string" ? body.note.slice(0, 2000) : null;
   const blockedBy =
     typeof body?.blocked_by === "string" ? body.blocked_by.slice(0, 200) : null;
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     // ON CONFLICT DO NOTHING against the one-active-block-per-account partial
     // unique index: blocking an already-blocked account is a no-op rather than
     // an error, so an ops action that gets retried or double-clicked stays
     // idempotent instead of 500ing.
-    const [row] = await sql<{ id: ApiKeyBlocks["id"] }>`
+    let blocked: boolean;
+    if ("store" in target) {
+      // A block references its user: an id no user holds has nothing to
+      // block, and saying so beats recording a block that guards nothing.
+      const outcome = await target.store.blocks.block({
+        accountKind,
+        accountId,
+        reasonCode,
+        note,
+        blockedBy,
+        nowMs: Date.now(),
+      });
+      if (outcome === "no_user")
+        return writeJson({ error: "no such account" }, 404);
+      blocked = outcome === "blocked";
+    } else {
+      const [row] = await target.sql<{ id: ApiKeyBlocks["id"] }>`
       INSERT INTO api_key_blocks
         (account_kind, account_id, reason_code, note, blocked_at, blocked_by)
       VALUES (
@@ -6714,12 +6624,14 @@ async function handleApiKeyBlock(
       )
       ON CONFLICT DO NOTHING
       RETURNING id`;
-    const active = await refreshBlocklistSnapshot(env, sql);
+      blocked = Boolean(row);
+    }
+    const active = await refreshBlocklistSnapshot(env, target);
     return writeJson({
       account_kind: accountKind,
       account_id: accountId,
       reason_code: reasonCode,
-      already_blocked: !row,
+      already_blocked: !blocked,
       active_blocks: active,
     });
   });
@@ -6760,18 +6672,28 @@ async function handleApiKeyUnblock(
       400,
     );
   }
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [row] = await sql<{ id: ApiKeyBlocks["id"] }>`
+  return withAccountState(env, ctx, async (target) => {
+    const unblocked =
+      "store" in target
+        ? await target.store.blocks.unblock({
+            accountKind,
+            accountId,
+            note: note.slice(0, 2000),
+            nowMs: Date.now(),
+          })
+        : (
+            await target.sql<{ id: ApiKeyBlocks["id"] }>`
       UPDATE api_key_blocks
       SET unblocked_at = ${Date.now()}, unblocked_note = ${note.slice(0, 2000)}
       WHERE account_kind = ${accountKind}
         AND account_id = ${accountId}
         AND unblocked_at IS NULL
-      RETURNING id`;
-    const active = await refreshBlocklistSnapshot(env, sql);
+      RETURNING id`
+          ).length > 0;
+    const active = await refreshBlocklistSnapshot(env, target);
     return writeJson({
       account_id: accountId,
-      unblocked: Boolean(row),
+      unblocked,
       active_blocks: active,
     });
   });
@@ -6798,32 +6720,29 @@ async function handleApiKeyAnomalies(
   const since = new Date(Date.now() - days * 86_400_000)
     .toISOString()
     .slice(0, 10);
-  return withAccountsSql(env, ctx, async (sql) => {
-    const native = selectedAccountStateStore(env);
-    const usage = native
-      ? await native.usage.anomalyRows(since)
-      : await sql<{
-          account_id: ApiKeyUsageDaily["account_id"];
-          account_kind: ApiKeyUsageDaily["account_kind"];
-          day: ApiKeyUsageDaily["day"];
-          route: ApiKeyUsageDaily["route"];
-          request_count: ApiKeyUsageDaily["request_count"];
-        }>`
+  return withAccountState(env, ctx, async (target) => {
+    const usage =
+      "store" in target
+        ? await target.store.usage.anomalyRows(since)
+        : await target.sql<{
+            account_id: ApiKeyUsageDaily["account_id"];
+            account_kind: ApiKeyUsageDaily["account_kind"];
+            day: ApiKeyUsageDaily["day"];
+            route: ApiKeyUsageDaily["route"];
+            request_count: ApiKeyUsageDaily["request_count"];
+          }>`
       SELECT account_id, account_kind, day, route, request_count
       FROM api_key_usage_daily
       WHERE day >= ${since}
       ORDER BY account_kind, account_id, day`;
-    const blocked = native
-      ? await sql<{
-          account_id: ApiKeyBlocks["account_id"];
-          account_kind: ApiKeyBlocks["account_kind"];
-          reason_code: ApiKeyBlocks["reason_code"];
-        }>`SELECT account_id,account_kind,reason_code FROM api_key_blocks WHERE unblocked_at IS NULL ORDER BY id`
-      : await sql<{
-          account_id: ApiKeyBlocks["account_id"];
-          account_kind: ApiKeyBlocks["account_kind"];
-          reason_code: ApiKeyBlocks["reason_code"];
-        }>`
+    const blocked =
+      "store" in target
+        ? await target.store.blocks.active()
+        : await target.sql<{
+            account_id: ApiKeyBlocks["account_id"];
+            account_kind: ApiKeyBlocks["account_kind"];
+            reason_code: ApiKeyBlocks["reason_code"];
+          }>`
       SELECT account_id, account_kind, reason_code FROM api_key_blocks
       WHERE unblocked_at IS NULL`;
     // #11573's collision class: github id N and rpc id N are different
@@ -6905,15 +6824,20 @@ async function handleAccountKeyStatus(
     env,
   );
   if (sessionError) return sessionError;
-  return withAccountsSql(env, ctx, async (sql) => {
-    const [row] = await sql<{
-      reason_code: ApiKeyBlocks["reason_code"];
-      blocked_at: ApiKeyBlocks["blocked_at"];
-    }>`
+  return withAccountState(env, ctx, async (target) => {
+    const row =
+      "store" in target
+        ? await target.store.blocks.current("rpc", session.accountId)
+        : (
+            await target.sql<{
+              reason_code: ApiKeyBlocks["reason_code"];
+              blocked_at: ApiKeyBlocks["blocked_at"];
+            }>`
       SELECT reason_code, blocked_at FROM api_key_blocks
       WHERE account_kind = 'rpc' AND account_id = ${session.accountId}
         AND unblocked_at IS NULL
-      LIMIT 1`;
+      LIMIT 1`
+          )[0];
     if (!row) return writeJson({ blocked: false });
     const reasonCode = isBlockReasonCode(row.reason_code)
       ? row.reason_code
@@ -6940,21 +6864,21 @@ async function handleAccountKeyUsage(
     env,
   );
   if (sessionError) return sessionError;
-  return withAccountsSql(env, ctx, async (sql) => {
+  return withAccountState(env, ctx, async (target) => {
     const since = new Date(
       Date.now() - USAGE_DASHBOARD_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     )
       .toISOString()
       .slice(0, 10);
-    const native = selectedAccountStateStore(env);
-    const rows = native
-      ? await native.usage.accountRows(session.accountId, since, "rpc")
-      : await sql<{
-          day: ApiKeyUsageDaily["day"];
-          route: ApiKeyUsageDaily["route"];
-          request_count: ApiKeyUsageDaily["request_count"];
-          rejected_count: ApiKeyUsageDaily["rejected_count"];
-        }>`
+    const rows =
+      "store" in target
+        ? await target.store.usage.accountRows(session.accountId, since, "rpc")
+        : await target.sql<{
+            day: ApiKeyUsageDaily["day"];
+            route: ApiKeyUsageDaily["route"];
+            request_count: ApiKeyUsageDaily["request_count"];
+            rejected_count: ApiKeyUsageDaily["rejected_count"];
+          }>`
       SELECT day, route, request_count, rejected_count
       FROM api_key_usage_daily
       WHERE account_kind = 'rpc' AND account_id = ${session.accountId}
@@ -6987,18 +6911,31 @@ async function handleAccountKeyUsage(
     // parallel total from api_key_usage_daily, which counts requests while the
     // quota counts COST UNITS and would disagree by construction.
     const today = new Date().toISOString().slice(0, 10);
-    const [quotaRow] = await sql<{ units_spent: ApiQuotaDaily["units_spent"] }>`
+    // The tier is NOT on the session token -- it is server-side state that can
+    // change without re-issuing a key (#8608), so reading it from the session
+    // would show a stale ceiling after a promotion. The user's tier is the
+    // same column the gate's own key lookup resolves against.
+    let unitsSpent: number;
+    let tier: string | null;
+    if ("store" in target) {
+      unitsSpent = await target.store.quota.spent(
+        "rpc",
+        session.accountId,
+        today,
+      );
+      tier = await target.store.users.tier("rpc", session.accountId);
+    } else {
+      const [quotaRow] = await target.sql<{
+        units_spent: ApiQuotaDaily["units_spent"];
+      }>`
       SELECT units_spent FROM api_quota_daily
       WHERE account_kind = 'rpc' AND account_id = ${session.accountId}
         AND day = ${today}`;
-    const unitsSpent = Number(quotaRow?.units_spent ?? 0) || 0;
-    // The tier is NOT on the session token -- it is server-side state that can
-    // change without re-issuing a key (#8608), so reading it from the session
-    // would show a stale ceiling after a promotion. rpc_accounts.tier is the
-    // same column the gate's own key lookup resolves against.
-    const [accountRow] = await sql<{ tier: RpcAccounts["tier"] }>`
+      unitsSpent = Number(quotaRow?.units_spent ?? 0) || 0;
+      const [accountRow] = await target.sql<{ tier: RpcAccounts["tier"] }>`
       SELECT tier FROM rpc_accounts WHERE id = ${session.accountId}`;
-    const tier = typeof accountRow?.tier === "string" ? accountRow.tier : null;
+      tier = typeof accountRow?.tier === "string" ? accountRow.tier : null;
+    }
     // The account's own tier ceiling, from the same config the gate enforces.
     // Absent when the tier has no daily cap (free is uncapped by design), in
     // which case there is no headroom to report -- reporting 0 or Infinity

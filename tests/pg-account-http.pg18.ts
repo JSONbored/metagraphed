@@ -13,7 +13,7 @@ import { createPgKv } from "../src/pg-kv.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
-test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D1 bytes", async () => {
+test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the typed tables answer the D1 bytes", async () => {
   const connectionString = pg18FixtureUrl().toString();
   const control = new Client({
     connectionString,
@@ -74,6 +74,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       "0036_usage_row_identity_activate.sql",
       "0056_identity_plane_handoff.sql",
       "0066_account_api_keys.sql",
+      "0083_users_and_usage.sql",
       "0009_auth_kv.sql",
     ])
       await control.query(
@@ -270,7 +271,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       (
         await both(
           "auth/github/upsert-account",
-          { github_user_id: 1e30, github_login: "fixture" },
+          { github_user_id: 9001, github_login: "fixture" },
           internal,
         )
       ).status,
@@ -347,13 +348,14 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles retain D
       ).status,
       200,
     );
-    assert.equal(
+    // The native count is the user's typed row; a body's row id is ignored.
+    assert.deepEqual(
       (
         await control.query(
-          "SELECT source_row_id>0 AS generated FROM app.api_key_usage_daily",
+          "SELECT user_kind, user_id::text, request_count::text FROM app.usage_daily",
         )
-      ).rows[0].generated,
-      true,
+      ).rows,
+      [{ user_kind: "rpc", user_id: "1", request_count: "1" }],
     );
     assert.equal(
       (

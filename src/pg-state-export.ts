@@ -18,7 +18,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_LOSSLESS_ROWS = 2_000_000;
 const VIEWS = new Set(["neurons", "neuron_daily", "account_position_daily"]);
-// The daily subnet snapshot is a view of these typed tables (migration 0083):
+// The daily subnet snapshot is a view of these typed tables (migration 0086):
 // they carry its revision triggers, by `day`.
 const SNAPSHOT_DAY_TABLES = [
   "app.subnet_registry_days",

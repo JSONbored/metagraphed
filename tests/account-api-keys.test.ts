@@ -119,7 +119,10 @@ describe("the PostgreSQL key store", () => {
         [minted.keyId, await sha256Hex(parts.secret), 7, ACCOUNT_API_KEY_SCOPE],
       ],
     );
-    assert.match(statements[0]!.text, /FROM app\.rpc_accounts .* FOR UPDATE/);
+    assert.match(
+      statements[0]!.text,
+      /FROM app\.users WHERE kind = 'rpc' AND id = \? FOR UPDATE/,
+    );
     assert.match(statements[2]!.text, /decode\(\?, 'hex'\)/);
     // The raw key and its secret never reach a statement.
     assert.ok(!JSON.stringify(statements).includes(parts.secret));

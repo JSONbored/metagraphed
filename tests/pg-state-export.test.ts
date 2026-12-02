@@ -56,7 +56,7 @@ function fixture(options: Options = {}) {
         ? ["subnet_registry_days"]
         : [name],
   );
-  // The daily subnet snapshot is a view of its typed tables (migration 0083).
+  // The daily subnet snapshot is a view of its typed tables (migration 0086).
   const typedDays = table === "subnet_snapshots";
   const required = views.has(table)
     ? ["app." + table + "_members", "app." + table + "_documents"]

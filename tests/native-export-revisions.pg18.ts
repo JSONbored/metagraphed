@@ -49,7 +49,7 @@ const sql = (name: string) =>
     "utf8",
   );
 // The daily subnet snapshot is a view of three typed tables (migration
-// 0083), which carry its revision triggers.
+// 0086), which carry its revision triggers.
 const SNAPSHOT_TABLES = [
   "app.subnet_registry_days",
   "state.subnet_days",
@@ -178,15 +178,15 @@ describe(
       await db.query("BEGIN");
       await db.query(sql("0041_native_export_revisions_activate.sql"));
       await db.query("COMMIT");
-      // The daily subnet snapshot's typed tables, then its view (0083).
+      // The daily subnet snapshot's typed tables, then its view (0086).
       for (const name of [
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",
         "0074_market.sql",
         "0078_market_economics.sql",
         "0080_market_pool_days.sql",
-        "0082_subnet_days.sql",
-        "0083_subnet_snapshots_view.sql",
+        "0085_subnet_days.sql",
+        "0086_subnet_snapshots_view.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));

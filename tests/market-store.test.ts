@@ -1430,7 +1430,7 @@ describe("migration 0080: the pool half of the daily snapshots", () => {
   });
 });
 
-describe("migration 0082: the rest of the daily snapshots, typed", () => {
+describe("migration 0085: the rest of the daily snapshots, typed", () => {
   async function withSnapshots() {
     const fresh = new PGlite();
     await appSnapshots(fresh);
@@ -1451,7 +1451,7 @@ describe("migration 0082: the rest of the daily snapshots, typed", () => {
       "0074_market.sql",
       "0078_market_economics.sql",
       "0080_market_pool_days.sql",
-      "0082_subnet_days.sql",
+      "0085_subnet_days.sql",
     ])
       await fresh.exec(migration(file));
     return fresh;
@@ -1600,7 +1600,7 @@ describe("migration 0082: the rest of the daily snapshots, typed", () => {
   });
 });
 
-describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () => {
+describe("migration 0086: app.subnet_snapshots, a view of its typed tables", () => {
   const EXPORT_FAMILY = "subnet_snapshots";
   // Every legacy column, filled with values a rao holds exactly.
   const LEGACY = `
@@ -1650,7 +1650,7 @@ describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () 
       "0074_market.sql",
       "0078_market_economics.sql",
       "0080_market_pool_days.sql",
-      "0082_subnet_days.sql",
+      "0085_subnet_days.sql",
     ])
       await fresh.exec(migration(file));
     if (beforeView) await fresh.exec(beforeView);
@@ -1660,7 +1660,7 @@ describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () 
   test("answers every column, type and row the app table held", async () => {
     const fresh = await typed();
     const before = { columns: await columns(fresh), rows: await rows(fresh) };
-    await fresh.exec(migration("0083_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
     assert.equal(
       (
         await fresh.query<{ kind: string }>(
@@ -1674,7 +1674,7 @@ describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () 
   });
 
   test("catches up a day only the app table was written for, and never replaces a pool sample", async () => {
-    // After 0080 and 0082 copied the table, an older image kept writing it
+    // After 0080 and 0085 copied the table, an older image kept writing it
     // alone: a newer reading of subnet 7's day, and a day of its own.
     const fresh = await typed(
       LEGACY,
@@ -1692,7 +1692,7 @@ describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () 
        WHERE netuid = 8;`,
     );
     const legacy = await rows(fresh);
-    await fresh.exec(migration("0083_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
     const view = await rows(fresh);
     // Subnet 7 and subnet 9 answer the table's newest reading.
     assert.deepEqual(
@@ -1710,7 +1710,7 @@ describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () 
 
   test("moves the export's revision owner to the typed tables and republishes every closed day", async () => {
     const fresh = await typed();
-    await fresh.exec(migration("0083_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
     // The family moves on, and every closed day it publishes moves with it.
     assert.deepEqual(await revisions(fresh), {
       [EXPORT_FAMILY]: 6,
@@ -1756,7 +1756,7 @@ describe("migration 0083: app.subnet_snapshots, a view of its typed tables", () 
 
   test("the snapshot sync's typed write is what the view answers", async () => {
     const fresh = await typed();
-    await fresh.exec(migration("0083_subnet_snapshots_view.sql"));
+    await fresh.exec(migration("0086_subnet_snapshots_view.sql"));
     const { createPgObservations } = await import("../src/observations-pg.ts");
     const { upsertSubnetSnapshotsToNeon } =
       await import("../src/observations-neon.ts");

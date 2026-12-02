@@ -14,6 +14,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "account_identity_history",
     "account_position_daily_documents",
     "account_position_daily_members",
+    "alert_deliveries",
+    "alert_triggers",
     "alpha_assets",
     "api_key_blocks",
     "api_key_usage_daily",
@@ -62,10 +64,15 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "nominator_positions",
     "nominator_positions_passes",
     "nominator_scan_receipts",
+    "oauth_provider_clients",
+    "oauth_provider_grants",
+    "oauth_provider_tokens",
     "origin_reachability",
     "pending_child_keys",
     "providers",
     "proxies",
+    "push_subscriptions",
+    "quota_daily",
     "raw_capture_archives",
     "raw_capture_batches",
     "raw_capture_budget",
@@ -81,7 +88,10 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "root_basket_fund_snapshots",
     "root_basket_holdings",
     "root_basket_targets",
+    "route_usage_daily",
+    "route_usage_receipts",
     "rpc_accounts",
+    "rpc_requests",
     "rpc_usage_archive_days",
     "rpc_usage_events",
     "rpc_usage_prune_state",
@@ -114,9 +124,14 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "tao_usd_index",
     "tao_usd_oracle",
     "treasury_readings",
+    "usage_daily",
+    "user_blocks",
+    "users",
     "validator_nominator_counts",
     "validator_nominator_counts_passes",
     "watch_push_subscriptions",
+    "webhook_deliveries",
+    "webhook_subscriptions",
   ]),
   auth: Object.freeze([
     "kv_entries",
@@ -250,7 +265,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   // its readers query (migration 0079).
   market_views: Object.freeze(["tao_usd_index"]),
   // The app schema's read-only views: the daily subnet snapshot in the row
-  // shape its readers query, over its typed tables (migration 0083).
+  // shape its readers query, over its typed tables (migration 0086).
   app_views: Object.freeze(["subnet_snapshots"]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
@@ -290,6 +305,20 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // An account's API keys: minted, revoked and stamped with their last use
     // by requests (migration 0066).
     "account_api_keys",
+    // Alert triggers, their delivery log, push subscriptions and RPC usage on
+    // their typed tables (migration 0082). The chain_alert_*,
+    // watch_push_subscriptions and rpc_usage_events tables below are no longer
+    // written by this application; they stay declared, and granted, so the
+    // previous image can still run, until the change that drops them.
+    "alert_deliveries",
+    "alert_triggers",
+    // The D1-shaped account tables (0010): api_key_* and api_usage_rollup*
+    // here, and github_accounts and rpc_accounts below. This release reads
+    // and writes the typed tables of migration 0083 instead (quota_daily,
+    // route_usage_*, usage_daily, user_blocks, users), whose triggers keep
+    // both shapes equal for a previous release that still writes these, and
+    // the users and blocks it creates take their ids from these tables' own
+    // sequences. They leave this list with the change that drops them.
     "api_key_blocks",
     "api_key_usage_daily",
     "api_quota_daily",
@@ -302,13 +331,30 @@ export const NATIVE_SERVING_WRITES: Readonly<
     "blocks_head",
     "chain_alert_deliveries",
     "chain_alert_triggers",
-    // Login upserts run on the serving path. app.api_keys is absent
-    // deliberately: that name is the producer plane's table (0056), and this
-    // application's keys are account_api_keys above.
+    // Sign-ins run on the serving path. app.api_keys is absent deliberately:
+    // that name is the producer plane's table (0056), and this application's
+    // keys are account_api_keys above.
     "github_accounts",
+    // The OAuth provider's clients, grants and tokens (migration 0084): the
+    // token, registration and consent endpoints answer on the serving path.
+    "oauth_provider_clients",
+    "oauth_provider_grants",
+    "oauth_provider_tokens",
+    "push_subscriptions",
+    "quota_daily",
+    "route_usage_daily",
+    "route_usage_receipts",
     "rpc_accounts",
+    "rpc_requests",
     "rpc_usage_events",
+    "usage_daily",
+    "user_blocks",
+    "users",
     "watch_push_subscriptions",
+    // Webhook subscriptions are created and deleted by requests (migration
+    // 0084); their delivery outcomes are the producer's consumer's, and a
+    // deleted subscription's go with it through the table owner's cascade.
+    "webhook_subscriptions",
   ]),
   auth: Object.freeze([
     "kv_entries",

@@ -311,6 +311,34 @@ test("deliverAlertMatch: a non-ok HTTP response is logged, not thrown, and resol
   errorSpy.mockRestore();
 });
 
+test("deliverAlertMatch: a failed delivery is attempted exactly once and recorded once -- no retry, no queue", async () => {
+  // Delivery is single-attempt by design (src/alert-delivery.ts), which is why
+  // the delivery log keeps no retry count and always reports 0.
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const trigger = triggerRow({
+    channel: "discord",
+    destination: "https://discord.com/api/webhooks/1/t",
+  });
+  const failing = vi.fn(async () => new Response("busy", { status: 503 }));
+  const outcomes: unknown[] = [];
+  const result = await deliverAlertMatch(trigger, {}, mockEnv(), failing, {
+    onOutcome: (o) => outcomes.push(o),
+  });
+  assert.equal(result, false);
+  assert.equal(failing.mock.calls.length, 1);
+  assert.equal(outcomes.length, 1);
+  // A request that never got a response is not tried again either.
+  const unreachable = vi.fn(async () => {
+    throw new Error("connection reset");
+  });
+  await assert.rejects(
+    deliverAlertMatch(trigger, {}, mockEnv(), unreachable),
+    /connection reset/,
+  );
+  assert.equal(unreachable.mock.calls.length, 1);
+  errorSpy.mockRestore();
+});
+
 // --- deliverAlertMatch: onOutcome (#8375 delivery history) -------------------
 
 test("deliverAlertMatch: onOutcome reports success + status code on a confirmed 2xx", async () => {

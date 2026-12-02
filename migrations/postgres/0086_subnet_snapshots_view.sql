@@ -3,8 +3,8 @@
 -- name and with the same columns and types, so every reader answers as it
 -- did. One row per day the registry measured a subnet:
 --
---   app.subnet_registry_days    completeness and the surface counts (0082)
---   state.subnet_days           counts, stake, flags, the pipeline block (0082)
+--   app.subnet_registry_days    completeness and the surface counts (0085)
+--   state.subnet_days           counts, stake, flags, the pipeline block (0085)
 --   market.pool_days            the pool and emission half (0080)
 --
 -- Stake and pool amounts are published in whole units as before, from their
@@ -21,7 +21,7 @@ LOCK TABLE app.subnet_snapshots, app.subnet_registry_days, state.subnet_days,
     market.pool_days IN SHARE ROW EXCLUSIVE MODE;
 
 -- An image older than the typed write kept writing only the old table after
--- 0080 and 0082 copied it. Each half takes the old table's reading of a day
+-- 0080 and 0085 copied it. Each half takes the old table's reading of a day
 -- where it holds none or an older one; a pool sample is never replaced.
 CREATE FUNCTION app.subnet_snapshot_atomic(value double precision) RETURNS bigint
 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
