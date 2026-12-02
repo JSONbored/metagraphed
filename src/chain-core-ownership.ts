@@ -59,10 +59,20 @@ function wholeNumber(value: unknown): number | null {
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
+/** One SubnetOwnerChanged row, in the derived chain_events table's columns:
+ * `args` is the event's JSON text and `observed_at` its block's epoch ms. */
+export type ChainCoreOwnershipRow = {
+  block_number: unknown;
+  pallet: unknown;
+  method: unknown;
+  args: unknown;
+  observed_at: unknown;
+};
+
 /** What the chain core holds of the stream. `fromMs` is the first whole
  * block's time, or null when the events family reaches genesis. */
 export interface ChainCoreOwnershipStream {
-  rows: Record<string, unknown>[];
+  rows: ChainCoreOwnershipRow[];
   fromMs: number | null;
 }
 
@@ -96,7 +106,7 @@ export async function loadChainCoreOwnershipRows(
       return { rows: [], fromMs };
     const kind = wholeNumber(floor.kind);
     if (kind === null || kind > 32_767) return null;
-    const rows = await store.query<Record<string, unknown>>(rowsSql(kind), [
+    const rows = await store.query<ChainCoreOwnershipRow>(rowsSql(kind), [
       core,
       block,
     ]);
