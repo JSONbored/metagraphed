@@ -57,7 +57,11 @@ import { lazySchemaMap } from "./lazy-schema-map.ts";
 // worth guessing now. The gate compares `properties`, so this does not affect
 // what 3/5 publishes either way.
 import { z } from "zod";
-import { SWAP_DIRECTIONS } from "./routes/runtime-api-reads.ts";
+
+/** A swap quote's two directions: SwapRuntimeApi's sim_swap_tao_for_alpha and
+ * sim_swap_alpha_for_tao. Held here, not with the route's schema, so the query
+ * registry's readers do not import the route's artifact schemas. */
+export const SWAP_DIRECTIONS = ["tao_for_alpha", "alpha_for_tao"] as const;
 import { SUBNET_DETAIL_SECTIONS } from "./routes/subnet-detail.ts";
 import { SUBNET_OVERVIEW_SECTIONS } from "./routes/subnet-overview.ts";
 import { SUBNET_PROFILE_SECTIONS } from "./routes/subnet-profiles.ts";

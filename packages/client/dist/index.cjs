@@ -1065,6 +1065,9 @@ var QUERY_PARAMETER_ENUMS = {
     "rate_limited": ["true", "false"],
     "sort": ["id", "kind", "name", "netuid", "provider"]
   },
+  "/api/v1/subnets/{netuid}/swap-quote": {
+    "direction": ["tao_for_alpha", "alpha_for_tao"]
+  },
   "/api/v1/subnets/{netuid}/trajectory": {
     "format": ["json", "csv"],
     "order": ["asc", "desc"],

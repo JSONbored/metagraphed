@@ -10,8 +10,7 @@
 // decode and every value is null (the decline); with it set, a null optional
 // value is the runtime's own None.
 import { z } from "zod";
-
-export const SWAP_DIRECTIONS = ["tao_for_alpha", "alpha_for_tao"] as const;
+import { SWAP_DIRECTIONS } from "../route-queries.ts";
 
 const amount = (description: string) => z.string().describe(description);
 const fixed = (description: string) => z.string().describe(description);
