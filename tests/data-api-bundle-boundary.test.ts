@@ -521,11 +521,15 @@ describe("data-api's bundle boundary", () => {
     // in schemas-src/market-sync.ts (+3,711), the store seam's new methods in
     // src/market-store.ts (+128) and its dispatch in workers/data-api.ts
     // (+392). The PostgreSQL writer stays outside the graph. Same margin.
+    // The snapshot sync's typed day rows (migration 0082): +5,858 source
+    // bytes in src/observations-neon.ts, whose writes go through the store
+    // it is handed, so no new module enters the graph: 5,327,464 bytes. Same
+    // margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_324_393,
+      firstParty < 5_330_298,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
