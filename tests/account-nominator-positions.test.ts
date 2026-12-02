@@ -165,6 +165,63 @@ describe("distinctHotkeys", () => {
   });
 });
 
+describe("a position row's own alpha (MET-7467)", () => {
+  // Chain at block 9636783: coldkey 5FWh37 holds 0.8505 of hotkey 5F74XG's
+  // SN19 pool, 176,586.879 alpha. The neuron's runtime stake adds what the
+  // hotkey inherits from its parents and their weighted root stake, and
+  // fraction x that published 995,133.89.
+  const ROW = (alpha: unknown) => ({
+    hotkey: "5F74XG",
+    netuid: 19,
+    share_fraction: 0.8505030703543182,
+    alpha,
+    captured_at: 1_796_245_464_000,
+  });
+  const NEURON = new Map([["5F74XG|19", 1_170_055.61]]);
+
+  test("is the position's quantity, never fraction x the neuron's stake", () => {
+    const data = buildAccountPositions(
+      [ROW(176_586.879079095)],
+      NEURON,
+      "5FWh37",
+    );
+    assert.equal(data.positions[0].stake_tao, 176_586.879079095);
+    assert.equal(data.positions[0].share_fraction, 0.850503);
+    assert.equal(data.total_stake_alpha, 176_586.879079095);
+    assert.equal(data.degraded, undefined);
+  });
+
+  test("prices a hotkey that holds no UID, which no neuron row names", () => {
+    const data = buildAccountPositions(
+      [{ ...ROW("61188.037461988"), hotkey: "5HK5tp", netuid: 64 }],
+      new Map(),
+      "5EZU8T",
+    );
+    assert.equal(data.position_count, 1);
+    assert.equal(data.positions[0].stake_tao, 61_188.037461988);
+    assert.equal(data.degraded, undefined);
+  });
+
+  test("a row with no pool to price it is unpriceable, not a neuron lookup", () => {
+    for (const alpha of [null, -1, "", "x"]) {
+      const data = buildAccountPositions([ROW(alpha)], NEURON, "5FWh37");
+      assert.equal(data.position_count, 0, String(alpha));
+      assert.equal(data.degraded?.reason, POSITIONS_DEGRADED_UNPRICEABLE);
+    }
+  });
+
+  test("asks the neuron join only for rows that carry no alpha", () => {
+    assert.deepEqual(
+      distinctHotkeys([
+        ROW(1),
+        { ...ROW(null), hotkey: "5Pool" },
+        { hotkey: "5Ledger", netuid: 1, share_fraction: 1 },
+      ]),
+      ["5Ledger"],
+    );
+  });
+});
+
 describe("unpriceable positions are declared, not silently dropped (#9305)", () => {
   // Positions are priced off the live `neurons` table, which carries only
   // CURRENTLY-registered neurons, while the position ledger is a snapshot. A

@@ -15,9 +15,12 @@
 // unstake move a pool's alpha and shares together, and only an epoch's
 // emission moves alpha per share, so a position's alpha is
 // shares x total_alpha / total_shares from its subnet's newest epoch row --
-// exact for the current shares. Its share fraction is shares over the pool's
-// current shares, which is TotalHotkeySharesV2 at the same pass, the
-// normalisation the app ledger's producer applied.
+// exact for the current shares. An account's positions carry that alpha too,
+// so they are never priced off the neuron's runtime stake, which adds the
+// stake a hotkey inherits from its parents and weighted root stake, and
+// which a hotkey holding no UID does not have. Its share fraction is shares
+// over the pool's current shares, which is TotalHotkeySharesV2 at the same
+// pass, the normalisation the app ledger's producer applied.
 //
 // The top-holder leaderboard's holdings add state.balances' free balance and
 // price each position's alpha in TAO at its subnet's newest daily price
@@ -299,11 +302,23 @@ export function createStateStakeReads(
               hotkey: string;
               netuid: number;
               share_fraction: number;
+              alpha: number | null;
             }>(
+              // The position's alpha is priced against its own pool, as the
+              // holder reads price it: shares x TotalHotkeyAlpha /
+              // TotalHotkeySharesV2 from the subnet's newest epoch row. A
+              // hotkey that holds no UID still has a pool there; one with no
+              // pool row (or an empty one) has no alpha to report (null).
               "SELECT encode(s.hotkey, 'hex') AS hotkey, s.netuid, " +
-                "(s.shares / t.total)::float8 AS share_fraction FROM stake_shares s " +
+                "(s.shares / t.total)::float8 AS share_fraction, " +
+                `(${ALPHA} / 1e9)::float8 AS alpha FROM stake_shares s ` +
                 "CROSS JOIN LATERAL (SELECT sum(x.shares) AS total FROM stake_shares x " +
                 "WHERE x.hotkey = s.hotkey AND x.netuid = s.netuid AND x.valid_to IS NULL) t " +
+                "LEFT JOIN LATERAL (SELECT e.total_alpha[i] AS alpha, e.total_shares[i] AS shares " +
+                "FROM (SELECT hotkeys, total_alpha, total_shares FROM hotkey_alpha_epochs x " +
+                "WHERE x.netuid = s.netuid ORDER BY x.block_number DESC LIMIT 1) e " +
+                "CROSS JOIN LATERAL array_position(e.hotkeys, s.hotkey) AS i " +
+                "WHERE e.total_shares[i] > 0) p ON true " +
                 "WHERE s.coldkey = decode(?, 'hex') AND s.netuid > 0 AND s.valid_to IS NULL " +
                 "ORDER BY s.hotkey, s.netuid LIMIT ?",
               [hex, limit],
@@ -313,6 +328,7 @@ export function createStateStakeReads(
           hotkey: ss58(row.hotkey),
           netuid: row.netuid,
           share_fraction: row.share_fraction,
+          alpha: row.alpha,
           captured_at: shares.ms,
         })),
         capturedAt: shares.ms,

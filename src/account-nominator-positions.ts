@@ -154,8 +154,14 @@ export interface AccountPositionsResult {
   degraded?: AccountPositionsDegraded;
 }
 
-// hotkeyNetuidStake: a Map keyed by "hotkey|netuid" -> stake_tao, built by
-// the caller from periodic neuron observations. A
+// A row that carries its own `alpha` (the state tables' read,
+// src/db/state-stake-reads.ts: shares x TotalHotkeyAlpha / TotalHotkeySharesV2)
+// is reported at that quantity, whether or not its hotkey holds a UID; one
+// whose `alpha` is null has no pool to price against and is unpriceable.
+//
+// hotkeyNetuidStake: for a legacy ledger row with no `alpha`, a Map keyed by
+// "hotkey|netuid" -> stake_tao, built by the caller from periodic neuron
+// observations. A
 // position whose hotkey+netuid isn't in the map (the hotkey deregistered,
 // or the daily neurons snapshot hasn't caught up to a brand-new stake
 // event) is excluded rather than reported with a fabricated 0 stake_tao --
@@ -182,13 +188,17 @@ export function buildAccountPositions(
     const fraction = nullableFraction(row?.share_fraction);
     if (!hotkey || netuid == null || fraction == null) continue;
 
-    const hotkeyStake = stakeByKey.get(`${hotkey}|${netuid}`);
+    const alpha = ownAlpha(row);
+    const hotkeyStake =
+      alpha === undefined ? stakeByKey.get(`${hotkey}|${netuid}`) : alpha;
     if (hotkeyStake == null) {
       unpriceable += 1;
       continue;
     }
 
-    const stakeTao = round9OrNull(fraction * hotkeyStake);
+    const stakeTao = round9OrNull(
+      alpha === undefined ? fraction * hotkeyStake : hotkeyStake,
+    );
     if (stakeTao == null) continue;
     totalStakeAlpha += stakeTao;
 
@@ -240,14 +250,30 @@ export function buildAccountPositions(
   return result;
 }
 
+/**
+ * The alpha a position row carries itself: a non-negative number, null when
+ * the row says it has none (no pool to price it against), or undefined for a
+ * legacy ledger row, which is priced through the neuron join instead.
+ */
+function ownAlpha(row: Record<string, unknown>): number | null | undefined {
+  if (!Object.hasOwn(row, "alpha")) return undefined;
+  return nonNegativeCellOrNull(row.alpha);
+}
+
 // Distinct, order-stable, non-empty hotkeys referenced by a coldkey's
-// position rows -- the input to loadNeuronStakeByHotkey's IN-list query.
+// position rows that need the neuron join -- the input to
+// neuronStakeByHotkeys' IN-list query. A row carrying its own alpha needs no
+// neuron, so a read of the state tables asks for none.
 export function distinctHotkeys(
   positionRows: Array<Record<string, unknown>> | null | undefined,
 ): string[] {
   const seen = new Set<string>();
   for (const row of Array.isArray(positionRows) ? positionRows : []) {
-    if (typeof row?.hotkey === "string" && row.hotkey.length > 0) {
+    if (
+      typeof row?.hotkey === "string" &&
+      row.hotkey.length > 0 &&
+      ownAlpha(row) === undefined
+    ) {
       seen.add(row.hotkey);
     }
   }

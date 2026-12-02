@@ -376,19 +376,35 @@ describe("the stake reads", () => {
       at(100),
     );
     const positions = (await reads.accountPositions(ss58(C1), 5))!.rows;
+    // Each position's alpha is priced against its pool's newest epoch:
+    // 100 of H1's 350 shares over 3.5 alpha, all 50 of H2's over 1.
     assert.deepEqual(positions, [
       {
         hotkey: ss58(H1),
         netuid: 1,
         share_fraction: 100 / 350,
+        alpha: 1,
         captured_at: at(100),
       },
-      { hotkey: ss58(H2), netuid: 1, share_fraction: 1, captured_at: at(100) },
+      {
+        hotkey: ss58(H2),
+        netuid: 1,
+        share_fraction: 1,
+        alpha: 1,
+        captured_at: at(100),
+      },
     ]);
     assert.equal((await reads.accountPositions(ss58(C1), 1))!.rows.length, 1);
-    // An unpriced pool still has a share; root is outside the ledger.
+    // An unpriced pool still has a share, and no alpha; root is outside the
+    // ledger.
     assert.deepEqual((await reads.accountPositions(ss58(C5), 5))!.rows, [
-      { hotkey: ss58(H3), netuid: 1, share_fraction: 1, captured_at: at(100) },
+      {
+        hotkey: ss58(H3),
+        netuid: 1,
+        share_fraction: 1,
+        alpha: null,
+        captured_at: at(100),
+      },
     ]);
     assert.deepEqual((await reads.accountPositions(ss58(C4), 5))!.rows, []);
     assert.deepEqual(await reads.accountPositions("nope", 5), {
@@ -399,6 +415,68 @@ describe("the stake reads", () => {
       reads.accountPositions(ss58(C1), 0),
       /positions limit/,
     );
+  });
+
+  test("an account's positions are its own alpha, not its neuron's stake (MET-7467)", async () => {
+    // Chain at block 9636783. SN19: the coldkey holds 176586879079095 of
+    // hotkey H1's 207626386352173 shares, the pool's alpha equal to its
+    // shares; H1's neuron stake adds what it inherits from its parents and
+    // their weighted root stake, and fraction x that served 995,133.89 for
+    // 176,586.879 alpha. SN64: H2 holds no UID, so no neuron prices it, and
+    // its position (AlphaV2 474007607363897298169e-7 of
+    // TotalHotkeySharesV2 176678469769507341322e-6 over 228068255847296
+    // alpha) was dropped as unpriceable.
+    await alpha(90, [
+      {
+        netuid: 19,
+        epoch: 80,
+        pools: [[H1, "207626386352173", "207626386352173"]],
+      },
+      {
+        netuid: 64,
+        epoch: 80,
+        pools: [[H2, "228068255847296", "176678469769507.341322"]],
+      },
+    ]);
+    await shares(100, [
+      [C1, H1, 19, "176586879079095"],
+      [C2, H1, 19, "31039507273078"],
+      [C1, H2, 64, "47400760736389.7298169"],
+    ]);
+    let neuronReads = 0;
+    const env = {
+      STAKE_STATE_STORE: createStateStakeReads(state()),
+      NEURON_VIEW_STORE: {
+        rows: async () => {
+          neuronReads += 1;
+          return [{ hotkey: ss58(H1), netuid: 19, stake_tao: 1_170_055.61 }];
+        },
+      },
+    };
+    const hot = await loadAccountPositionsFromStore(
+      env as unknown as Env,
+      ss58(C1),
+    );
+    const cold = await loadAccountPositionsColdTier(env as never, ss58(C1));
+    for (const answer of [hot, cold]) {
+      assert.deepEqual(answer!.positions, [
+        {
+          hotkey: ss58(H1),
+          netuid: 19,
+          share_fraction: 0.850503,
+          stake_tao: 176_586.879079095,
+        },
+        {
+          hotkey: ss58(H2),
+          netuid: 64,
+          share_fraction: 1,
+          stake_tao: 61_188.037461988,
+        },
+      ]);
+      assert.equal(answer!.total_stake_alpha, 237_774.916541083);
+      assert.equal(answer!.degraded, undefined);
+    }
+    assert.equal(neuronReads, 0);
   });
 
   test("nominator counts are distinct coldkeys, root included, once per pass", async () => {

@@ -23,8 +23,10 @@ export interface StakeStateStore {
   chainHolders(): Promise<StakeStateRead | null>;
   /** One hotkey's delegators, one row per (coldkey, netuid). */
   validatorNominators(hotkey: string): Promise<StakeStateRead | null>;
-  /** One coldkey's positions (hotkey, netuid, share_fraction, captured_at),
-   * at most `limit`; capturedAt is the ledger's stamp. */
+  /** One coldkey's positions (hotkey, netuid, share_fraction, alpha,
+   * captured_at), at most `limit`; alpha is the position's own alpha, priced
+   * against its pool's TotalHotkeyAlpha (null when the pool has no epoch row);
+   * capturedAt is the ledger's stamp. */
   accountPositions(
     coldkey: string,
     limit: number,
