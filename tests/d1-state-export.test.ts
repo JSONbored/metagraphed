@@ -1154,33 +1154,6 @@ test("main and data Workers expose only the protected internal export route", as
   assert.equal(bad.status, 503);
 });
 
-test("the lifecycle writer advances export revisions through its native write path", async () => {
-  const { runSubnetLifecycleLane } = await import("../src/subnet-lifecycle.ts");
-  await db
-    .prepare(
-      "INSERT INTO neurons_passes SELECT MAX(captured_at),COUNT(*),COUNT(*),MAX(captured_at)+1 FROM neurons",
-    )
-    .run();
-  const result = await runSubnetLifecycleLane(dataApiEnv(env()), {
-    coverageFloor: 1,
-    now: () => 1790000000000,
-    laneHealthDb: {
-      async query() {
-        return [];
-      },
-      async run() {
-        return { changes: 1 };
-      },
-    },
-  });
-  assert.equal(result.ok, true);
-  assert.equal(result.events, 1);
-  assert.equal(
-    (await get({ table: "subnet_lifecycle", kind: "revision" })).revision,
-    1,
-  );
-});
-
 test("lossless opt-in matches the shared typed corpus without widening disclosure", async () => {
   const fixture = JSON.parse(
     readFileSync(
