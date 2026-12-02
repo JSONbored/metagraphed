@@ -34,7 +34,7 @@ interface RuntimeSecretEnv {
    * assertions (src/agent-auth-jwt.ts). Absent or invalid means the
    * registration flow answers 503 and discovery does not advertise it. */
   AUTHMD_SIGNING_JWK?: string;
-  /** Owner-approved Auth.md registration state (migration 0096), bound by the
+  /** Owner-approved Auth.md registration state (migration 0097), bound by the
    * native composition. */
   AGENT_AUTH_STORE?: import("../src/agent-auth-store.ts").AgentAuthStore;
   /** Auth.md registration, claim and approval requests per client address

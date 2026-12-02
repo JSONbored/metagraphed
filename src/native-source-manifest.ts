@@ -345,7 +345,7 @@ export const NATIVE_SERVING_WRITES: Readonly<
     // An account's API keys: minted, revoked and stamped with their last use
     // by requests (migration 0066).
     "account_api_keys",
-    // Owner-approved Auth.md registration (migration 0096): registrations,
+    // Owner-approved Auth.md registration (migration 0097): registrations,
     // their browser approvals and the access tokens they lead to are written
     // by requests and pruned by the hourly schedule.
     "agent_auth_ceremonies",

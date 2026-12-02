@@ -1,5 +1,5 @@
 // The Auth.md registration store on PostgreSQL
-// (migrations/postgres/0096_agent_auth.sql), bound as AGENT_AUTH_STORE.
+// (migrations/postgres/0097_agent_auth.sql), bound as AGENT_AUTH_STORE.
 //
 // Every call is one short transaction on the application's pool, and every
 // failure -- the pool at capacity, a statement timeout, a lost connection --

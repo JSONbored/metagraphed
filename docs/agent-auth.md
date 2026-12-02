@@ -39,7 +39,7 @@ every token it led to. The owner can also revoke a registration by
 
 ## Storage and configuration
 
-`migrations/postgres/0096_agent_auth.sql` creates the private registration,
+`migrations/postgres/0097_agent_auth.sql` creates the private registration,
 approval and token tables. Every secret is stored only as its SHA-256. The
 tables are bounded by admission caps, and the hourly schedule prunes expired
 rows.
@@ -47,7 +47,7 @@ rows.
 The flow answers `503`, and the authorization-server metadata does not
 advertise its `agent_auth` block, unless every one of these is present:
 
-- the native `AGENT_AUTH_STORE` (migration 0096 applied and granted),
+- the native `AGENT_AUTH_STORE` (migration 0097 applied and granted),
 - `AUTHMD_SIGNING_JWK`, a P-256 private JWK dedicated to this protocol,
 - the `AGENT_AUTH_RATE_LIMITER` policy (60 requests a minute per address),
 - the GitHub sign-in settings and account storage the OAuth sign-in uses.

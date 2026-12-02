@@ -872,7 +872,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // Owner-approved Auth.md registration: an agent's registration, the owner's
   // browser approval and the access tokens it leads to, written by the
   // registration flow and read back by the OAuth provider's token resolver.
-  "0096_agent_auth.sql": {
+  "0097_agent_auth.sql": {
     tables: [
       "app.agent_auth_ceremonies",
       "app.agent_auth_registrations",

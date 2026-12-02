@@ -1,13 +1,13 @@
 // A PGlite database holding the one app table Auth.md registration references
 // (app.users, keyed as migration 0083 keys it) and, unless asked otherwise,
-// the registration tables themselves (migration 0096), with the transaction
+// the registration tables themselves (migration 0097), with the transaction
 // capability src/agent-auth-store-pg.ts takes.
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { toPositionalPlaceholders } from "../../src/pg-sql.ts";
 import type { PgTransaction, PgTransactionRunner } from "../../src/pg-pool.ts";
 
-export const AGENT_AUTH_MIGRATION = "0096_agent_auth.sql";
+export const AGENT_AUTH_MIGRATION = "0097_agent_auth.sql";
 
 type Queryable = Pick<PGlite, "query">;
 

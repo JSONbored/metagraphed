@@ -2,7 +2,7 @@
 // agent registers, the owner of the address signs in with GitHub and approves
 // with the agent's code, and only then does the claim become an identity
 // assertion and audience-bound access tokens. The state is the real
-// PostgreSQL store over migration 0096 (PGlite), the key a real ES256 key.
+// PostgreSQL store over migration 0097 (PGlite), the key a real ES256 key.
 import assert from "node:assert/strict";
 import { afterEach, beforeAll, beforeEach, describe, test } from "vitest";
 import {

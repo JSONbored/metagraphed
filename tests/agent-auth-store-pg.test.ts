@@ -1,5 +1,5 @@
 // Auth.md registration's PostgreSQL store (src/agent-auth-store-pg.ts) over
-// migration 0096 on PGlite: the claim, the browser approval, the tokens it
+// migration 0097 on PGlite: the claim, the browser approval, the tokens it
 // leads to, revocation, admission caps and the hourly prune, each against the
 // table's own constraints.
 import assert from "node:assert/strict";

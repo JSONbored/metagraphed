@@ -5,7 +5,7 @@
 // exchanged for an ES256 identity assertion and opaque access tokens, each
 // bound to one MCP audience. Signing in alone never approves anything.
 //
-// The state lives in PostgreSQL (migrations/postgres/0096_agent_auth.sql)
+// The state lives in PostgreSQL (migrations/postgres/0097_agent_auth.sql)
 // behind the AGENT_AUTH_STORE capability the native application binds
 // (src/agent-auth-store-pg.ts). The flow answers 503 -- and discovery does not
 // advertise it -- unless that store, the AUTHMD_SIGNING_JWK key, the
