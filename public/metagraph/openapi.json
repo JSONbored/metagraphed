@@ -566,6 +566,72 @@
       "AccountExtrinsicsCsv": {
         "value": "extrinsic_id,block_number,extrinsic_index,extrinsic_hash,signer,call_module,call_function,success,fee_tao,tip_tao,observed_at\r\n6702485-2,6702485,2,0xhash_sample,5F_sample,SubtensorModule,add_stake,true,0.000123,0,2026-06-02T00:00:00.000Z"
       },
+      "AccountGammaArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "deposited": "example",
+            "deposits": [
+              {
+                "balance": "example",
+                "coldkey": "example",
+                "daily_cap": "example",
+                "hotkey": "example",
+                "is_hotkey": false,
+                "is_owner": false,
+                "netuid": 7,
+                "since_block": 5000000
+              }
+            ],
+            "deposits_observed_block": 5000000,
+            "received": "example",
+            "schema_version": 1,
+            "spends": [
+              {
+                "amount": "example",
+                "hotkey": "example",
+                "is_service": false,
+                "is_spender": false,
+                "netuid": 7,
+                "service": "example",
+                "since_block": 5000000
+              }
+            ],
+            "spends_observed_block": 5000000,
+            "spent": "example",
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "AccountHistoryArtifactResponse": {
         "value": {
           "data": {
@@ -7296,6 +7362,55 @@
               }
             ],
             "schema_version": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "GammaSpendsArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "observed_block": 5000000,
+            "schema_version": 1,
+            "spend_count": 1,
+            "spends": [
+              {
+                "amount": "example",
+                "hotkey": "example",
+                "netuid": 7,
+                "service": "example",
+                "since_block": 5000000
+              }
+            ],
+            "total_amount": "example"
           },
           "meta": {
             "artifact_path": "example",
@@ -18042,6 +18157,202 @@
           "limit",
           "offset",
           "extrinsics"
+        ],
+        "type": "object"
+      },
+      "AccountGammaArtifact": {
+        "additionalProperties": false,
+        "description": "One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deposited": {
+            "description": "The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deposits": {
+            "description": "Largest balance first, at most 1,024.",
+            "items": {
+              "$ref": "#/components/schemas/AccountGammaDeposit"
+            },
+            "type": "array"
+          },
+          "deposits_observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block GammaDeposits was last read whole at. Null before its first capture."
+          },
+          "received": {
+            "description": "Every total spent at this account as a service, exact, as a decimal string. Null before the gamma capture has observed the map.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "spends": {
+            "description": "Largest total first, at most 1,024.",
+            "items": {
+              "$ref": "#/components/schemas/AccountGammaSpend"
+            },
+            "type": "array"
+          },
+          "spends_observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block GammaSpent was last read whole at. Null before its first capture."
+          },
+          "spent": {
+            "description": "Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ss58": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ss58",
+          "deposits_observed_block",
+          "spends_observed_block",
+          "captured_at",
+          "deposited",
+          "spent",
+          "received",
+          "deposits",
+          "spends"
+        ],
+        "type": "object"
+      },
+      "AccountGammaDeposit": {
+        "additionalProperties": false,
+        "description": "One gamma deposit this account owns or is the hotkey of.",
+        "properties": {
+          "balance": {
+            "description": "The deposit's balance -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string.",
+            "type": "string"
+          },
+          "coldkey": {
+            "description": "The deposit's owning account (ss58).",
+            "type": "string"
+          },
+          "daily_cap": {
+            "description": "The deposit's daily spend cap in the same units. Null when the deposit sets none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hotkey": {
+            "description": "The hotkey (ss58) the deposit is keyed by.",
+            "type": "string"
+          },
+          "is_hotkey": {
+            "description": "This account is the deposit's hotkey.",
+            "type": "boolean"
+          },
+          "is_owner": {
+            "description": "This account owns the deposit.",
+            "type": "boolean"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "since_block": {
+            "description": "The capture block this state was first observed at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "hotkey",
+          "coldkey",
+          "balance",
+          "daily_cap",
+          "since_block",
+          "is_owner",
+          "is_hotkey"
+        ],
+        "type": "object"
+      },
+      "AccountGammaSpend": {
+        "additionalProperties": false,
+        "description": "One spend total this account made as the hotkey or received as the service.",
+        "properties": {
+          "amount": {
+            "description": "The total spent by this hotkey at this service -- gamma in u64 atomic units as a decimal string.",
+            "type": "string"
+          },
+          "hotkey": {
+            "description": "The spending hotkey (ss58).",
+            "type": "string"
+          },
+          "is_service": {
+            "description": "This account is the service.",
+            "type": "boolean"
+          },
+          "is_spender": {
+            "description": "This account is the spending hotkey.",
+            "type": "boolean"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "service": {
+            "description": "The service's hotkey (ss58).",
+            "type": "string"
+          },
+          "since_block": {
+            "description": "The capture block this total was first observed at.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "service",
+          "hotkey",
+          "amount",
+          "since_block",
+          "is_spender",
+          "is_service"
         ],
         "type": "object"
       },
@@ -38569,6 +38880,109 @@
           "target_netuid",
           "share",
           "parts"
+        ],
+        "type": "object"
+      },
+      "GammaSpend": {
+        "additionalProperties": false,
+        "description": "One hotkey's total gamma spent at one service on one subnet.",
+        "properties": {
+          "amount": {
+            "description": "The total spent by this hotkey at this service -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string.",
+            "type": "string"
+          },
+          "hotkey": {
+            "description": "The hotkey (ss58) whose gamma deposit on this subnet the spends came from.",
+            "type": "string"
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "service": {
+            "description": "The service the gamma was spent at: its hotkey (ss58).",
+            "type": "string"
+          },
+          "since_block": {
+            "description": "The capture block this total was first observed at, so its newest spend is at or before it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "netuid",
+          "service",
+          "hotkey",
+          "amount",
+          "since_block"
+        ],
+        "type": "object"
+      },
+      "GammaSpendsArtifact": {
+        "additionalProperties": false,
+        "description": "The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet. Empty with null counts until the gamma capture has observed the map. Mirrors GET /api/v1/gamma/spends.",
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block the gamma capture last read GammaSpent whole at. Null before its first capture."
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "spend_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many (subnet, service, hotkey) totals the chain holds, all of them, even past the answer's row cap. Null before the first capture; after it, 0 is a measurement."
+          },
+          "spends": {
+            "description": "The totals, largest first, at most 1,024.",
+            "items": {
+              "$ref": "#/components/schemas/GammaSpend"
+            },
+            "type": "array"
+          },
+          "total_amount": {
+            "description": "Every total summed: all the gamma ever spent, exact, as a decimal string (it may exceed u64). Null before the first capture.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "observed_block",
+          "captured_at",
+          "spend_count",
+          "total_amount",
+          "spends"
         ],
         "type": "object"
       },
@@ -77044,6 +77458,115 @@
         ]
       }
     },
+    "/api/v1/accounts/{ss58}/gamma": {
+      "get": {
+        "description": "Fetch one account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Returns 400 on invalid ss58.",
+        "operationId": "accountGamma",
+        "parameters": [
+          {
+            "description": "An SS58-encoded account address -- a hotkey or coldkey.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "ss58",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "AccountGammaArtifactResponse": {
+                    "$ref": "#/components/examples/AccountGammaArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/AccountGammaArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one account's gamma deposits and spends",
+        "tags": [
+          "accounts"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/accounts/{ss58}/history": {
       "get": {
         "description": "Fetch the durable per-day activity series for one account, newest day first, from the hotkey-keyed account_events_daily rollup (#1854). An ss58 with no hotkey activity returns zero days, since the rollup is hotkey-attributed (unlike /events, which matches the hotkey or coldkey). ?netuid filters to one subnet; ?from / ?to are YYYY-MM-DD bounds; ?limit (<=1000) / ?offset.",
@@ -94321,6 +94844,105 @@
           }
         },
         "summary": "Fetch the chain's Gamma deposits",
+        "tags": [
+          "chain",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/gamma/spends": {
+      "get": {
+        "description": "Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements.",
+        "operationId": "gammaSpends",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "GammaSpendsArtifactResponse": {
+                    "$ref": "#/components/examples/GammaSpendsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/GammaSpendsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch the chain's gamma spend totals",
         "tags": [
           "chain",
           "analytics"

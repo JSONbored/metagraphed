@@ -2538,6 +2538,10 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // see the decline.
   ["get_subnet_gamma", HARNESS_SERVES_NO_ROWS],
   ["get_gamma_deposits", HARNESS_SERVES_NO_ROWS],
+  // The state store is not stood up in this harness, so the gamma ledger
+  // tools can only show their decline.
+  ["get_gamma_spends", HARNESS_SERVES_NO_ROWS],
+  ["get_account_gamma", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_services", HARNESS_SERVES_NO_ROWS],
   // MET-7365: the state store is not stood up in this harness, so the
   // emission split tools can only show their decline.

@@ -114,9 +114,10 @@ describe("checkQueryArguments", () => {
     // MET-7365 adds two more (subnet_emission_split, chain_emission_splits),
     // the same way, and two more again (subnet_commitments,
     // subnet_hotkey_commitment).
+    // gamma_spends and account_gamma add two more, the same way.
     // subnet_pool, chain_economics and subnet_weight_delegates add three
     // more, the same way.
-    assert.equal(report.exact, 228);
+    assert.equal(report.exact, 230);
     assert.equal(report.skipped, 0);
   });
 

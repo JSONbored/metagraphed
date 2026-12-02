@@ -301,6 +301,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // #13164: the chain-wide deposit card -- largest-first and store-capped
   // (GAMMA_DEPOSITS_ROW_CAP), not a query parameter a caller could widen.
   "/api/v1/gamma/deposits",
+  // The chain-wide spend totals -- largest first and store-capped
+  // (GAMMA_LEDGER_ROW_CAP), not a query parameter a caller could widen.
+  "/api/v1/gamma/spends",
   // #13164: per-netuid service registry -- a subnet carries a handful of
   // service bindings, not a series.
   "/api/v1/subnets/{netuid}/services",
@@ -344,6 +347,8 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // store-capped, not a query parameter a caller could widen).
   "/api/v1/accounts/{ss58}/proxies",
   "/api/v1/accounts/{ss58}/multisigs",
+  // One account's gamma deposits and spend totals, each store-capped.
+  "/api/v1/accounts/{ss58}/gamma",
   // #13163: the newest completed basket capture is one capture -- the row
   // bound lives in the capture receiver's own fund ceiling, not in a query
   // parameter a caller could widen; the per-validator card takes none either.

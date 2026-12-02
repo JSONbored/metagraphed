@@ -140,6 +140,12 @@ import {
   loadSubnetWeightDelegates,
 } from "../../src/market-economics.ts";
 import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "../../src/gamma-ledger.ts";
+import {
   buildSubnetServices,
   loadSubnetServices,
 } from "../../src/subnet-services.ts";
@@ -3544,6 +3550,60 @@ export async function handleGammaDeposits(request: Request, env: Env) {
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/gamma/spends: the chain's gamma spend totals, largest first
+// and store-capped, read through the native gamma ledger seam. No store bound,
+// a failed read and no capture yet are the same schema-stable decline, marked
+// as a tier fallback.
+export async function handleGammaSpends(request: Request, env: Env) {
+  const read = await loadGammaSpends(env);
+  const data = buildGammaSpends(read);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/gamma/spends.json",
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/gamma: one account's gamma deposits and spend
+// totals, through the same seam, with the sibling account routes' ss58
+// validation.
+export async function handleAccountGamma(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const read = await loadAccountGamma(env, ss58);
+  const data = buildAccountGamma(read, ss58);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/gamma.json`,
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/subnets/{netuid}/pool: one subnet's sampled pool and emission

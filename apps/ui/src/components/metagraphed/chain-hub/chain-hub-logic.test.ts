@@ -16,6 +16,8 @@ import {
   depositCapLabel,
   depositClosedLabel,
   gammaDepositsNote,
+  gammaSpendsNote,
+  gammaSumUsd,
   gammaDepositsTotalUsd,
   gammaFlag,
   gammaTouches,
@@ -499,6 +501,36 @@ describe("gamma deposits", () => {
     ).toBe(
       "2 deposits · $26,038.16 of gamma on deposit · 1 open · 10^9 gamma units are one US dollar · chain-direct",
     );
+  });
+});
+
+describe("gamma spends", () => {
+  it("reads an exact sum past u64 as dollars, and refuses what does not parse", () => {
+    expect(gammaSumUsd("18446744073709551616")).toBeCloseTo(18_446_744_073.709_55, 3);
+    expect(gammaSumUsd(null)).toBeNull();
+    expect(gammaSumUsd("1.5")).toBeNull();
+  });
+
+  it("says the capture has not run, or what it observed", () => {
+    expect(gammaSpendsNote(undefined)).toBe("No gamma spend capture observed yet · chain-direct");
+    expect(
+      gammaSpendsNote({
+        observed_block: 9_602_200,
+        captured_at: null,
+        spend_count: 1,
+        total_amount: "470528919670",
+        spends: [],
+      }),
+    ).toBe("1 spend total · $470.53 of gamma spent · block 9,602,200 · chain-direct");
+    expect(
+      gammaSpendsNote({
+        observed_block: 9_602_200,
+        captured_at: null,
+        spend_count: null,
+        total_amount: "0",
+        spends: [],
+      }),
+    ).toBe("0 spend totals · $0 of gamma spent · block 9,602,200 · chain-direct");
   });
 });
 

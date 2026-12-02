@@ -776,6 +776,11 @@ type Query {
   gamma_deposits: GammaDeposits!
 
   """
+  The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Mirrors GET /api/v1/gamma/spends.
+  """
+  gamma_spends: GammaSpends!
+
+  """
   Site-wide accounts leaderboard -- every currently-registered hotkey, aggregated cross-subnet from the current neurons snapshot. Mirrors GET /api/v1/accounts.
   """
   accounts(sort: String, limit: Int): AccountList!
@@ -1114,6 +1119,11 @@ type Query {
   One account's Proxy-pallet delegation state (#13166): each proxy definition's delegate, variant (spelled as the chain's enum spells it) and announcement delay with its capture stamp, ordered by (delegate, proxy_type, delay), plus the account-level reserve. Until the engine's Proxy.Proxies capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty proxies array with proxy_count NULL, never 0, because an empty list is not a measured delegation-free account. Mirrors GET /api/v1/accounts/{ss58}/proxies.
   """
   account_proxies(ss58: String!): AccountProxies!
+
+  """
+  One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Mirrors GET /api/v1/accounts/{ss58}/gamma.
+  """
+  account_gamma(ss58: String!): AccountGamma!
 
   """
   Every multisig an account belongs to (#13166) -- as the multisig account itself or as a signatory -- each with its resolved signatory set, approval threshold, which side of the membership matched and the capture stamp, ordered by multisig address and store-capped. Until the engine's Multisig call/event capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty multisigs array with multisig_count NULL, never 0, because an empty list is not a measured multisig-free account. Mirrors GET /api/v1/accounts/{ss58}/multisigs.
@@ -7546,6 +7556,55 @@ type GammaDeposit {
   captured_at: String
 }
 
+"""
+The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet. Empty with null counts until the gamma capture has observed the map. Mirrors GET /api/v1/gamma/spends.
+"""
+type GammaSpends {
+  schema_version: Int!
+
+  """
+  The block the gamma capture last read GammaSpent whole at. Null before its first capture.
+  """
+  observed_block: Int
+  captured_at: String
+
+  """
+  How many (subnet, service, hotkey) totals the chain holds, all of them, even past the answer's row cap. Null before the first capture; after it, 0 is a measurement.
+  """
+  spend_count: Int
+
+  """
+  Every total summed: all the gamma ever spent, exact, as a decimal string (it may exceed u64). Null before the first capture.
+  """
+  total_amount: String
+
+  """The totals, largest first, at most 1,024."""
+  spends: [GammaSpend!]!
+}
+
+"""One hotkey's total gamma spent at one service on one subnet."""
+type GammaSpend {
+  netuid: Int!
+
+  """The service the gamma was spent at: its hotkey (ss58)."""
+  service: String!
+
+  """
+  The hotkey (ss58) whose gamma deposit on this subnet the spends came from.
+  """
+  hotkey: String!
+
+  """
+  The total spent by this hotkey at this service -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string.
+  """
+  amount: String!
+
+  """
+  The capture block this total was first observed at, so its newest spend is at or before it.
+  """
+  since_block: Int!
+}
+
 type AccountList {
   """
   Legacy total_stake and stake_dominance sorts remain accepted and use stable hotkey order while capital is unavailable. Other sorts retain their independent metrics.
@@ -10561,6 +10620,103 @@ type AccountProxy {
   """
   delay: Int!
   captured_at: String
+}
+
+"""
+One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.
+"""
+type AccountGamma {
+  schema_version: Int!
+  ss58: String!
+
+  """
+  The block GammaDeposits was last read whole at. Null before its first capture.
+  """
+  deposits_observed_block: Int
+
+  """
+  The block GammaSpent was last read whole at. Null before its first capture.
+  """
+  spends_observed_block: Int
+  captured_at: String
+
+  """
+  The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  deposited: String
+
+  """
+  Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  spent: String
+
+  """
+  Every total spent at this account as a service, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  received: String
+
+  """Largest balance first, at most 1,024."""
+  deposits: [AccountGammaDeposit!]!
+
+  """Largest total first, at most 1,024."""
+  spends: [AccountGammaSpend!]!
+}
+
+"""One gamma deposit this account owns or is the hotkey of."""
+type AccountGammaDeposit {
+  netuid: Int!
+
+  """The hotkey (ss58) the deposit is keyed by."""
+  hotkey: String!
+
+  """The deposit's owning account (ss58)."""
+  coldkey: String!
+
+  """
+  The deposit's balance -- gamma in u64 atomic units (10^9 to the US dollar) as a decimal string.
+  """
+  balance: String!
+
+  """
+  The deposit's daily spend cap in the same units. Null when the deposit sets none.
+  """
+  daily_cap: String
+
+  """The capture block this state was first observed at."""
+  since_block: Int!
+
+  """This account owns the deposit."""
+  is_owner: Boolean!
+
+  """This account is the deposit's hotkey."""
+  is_hotkey: Boolean!
+}
+
+"""
+One spend total this account made as the hotkey or received as the service.
+"""
+type AccountGammaSpend {
+  netuid: Int!
+
+  """The service's hotkey (ss58)."""
+  service: String!
+
+  """The spending hotkey (ss58)."""
+  hotkey: String!
+
+  """
+  The total spent by this hotkey at this service -- gamma in u64 atomic units as a decimal string.
+  """
+  amount: String!
+
+  """The capture block this total was first observed at."""
+  since_block: Int!
+
+  """This account is the spending hotkey."""
+  is_spender: Boolean!
+
+  """This account is the service."""
+  is_service: Boolean!
 }
 
 """

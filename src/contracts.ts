@@ -1635,6 +1635,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "gamma-spends",
+    "/metagraph/gamma/spends.json",
+    "The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Served live from the state store at /api/v1/gamma/spends (no static file).",
+    "GammaSpendsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "validator-basket",
     "/metagraph/validators/{hotkey}/basket.json",
     "One validator's Root basket fund with its holdings and target allocations at the newest completed capture (#13163), served live from the Root basket capture store at /api/v1/validators/{hotkey}/basket (no static file). basket: null with a present capture is a measurement (the completed capture enumerates every fund and this hotkey holds none); a null capture is the decline.",
@@ -1954,6 +1961,13 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/accounts/{ss58}/coldkey-swap.json",
     "One account's v2 coldkey-swap state and key successor lineage (#13166) — its in-flight announcement, the global coldkey-swap successor/root lineage and the per-subnet hotkey-swap successor/root lineage with capture stamps — served live from the coldkey-swaps store at /api/v1/accounts/{ss58}/coldkey-swap (no static file). Every block declines to null (and hotkey_count stays null over an empty list) until the engine's swap and lineage captures land.",
     "AccountColdkeySwapArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "account-gamma",
+    "/metagraph/accounts/{ss58}/gamma.json",
+    "One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Served live from the state store at /api/v1/accounts/{ss58}/gamma (no static file).",
+    "AccountGammaArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -3802,6 +3816,17 @@ export const API_ROUTES = [
     [],
   ),
   route(
+    "gamma-spends",
+    "GET",
+    "/api/v1/gamma/spends",
+    "/metagraph/gamma/spends.json",
+    "Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
     "validator-basket",
     "GET",
     "/api/v1/validators/{hotkey}/basket",
@@ -4337,6 +4362,17 @@ export const API_ROUTES = [
     "/api/v1/accounts/{ss58}/coldkey-swap",
     "/metagraph/accounts/{ss58}/coldkey-swap.json",
     "Fetch one account's v2 coldkey-swap state and key successor lineage (#13166): its in-flight announcement (SubtensorModule.ColdkeySwapAnnouncements and its dispute/reservation/policy companions), the global coldkey-swap successor/root lineage (ColdkeySuccessor / ColdkeyRoot) and the per-subnet hotkey-swap successor/root lineage (HotkeySuccessor / HotkeyRoot), with capture stamps. Served live from the coldkey-swaps store; until the engine's swap and lineage captures land every block declines to null and hotkey_count stays null over an empty list — never 0, because an empty capture is not a measured never-swapped account. Returns 400 on invalid ss58.",
+    "short",
+    ["accounts"],
+    [],
+    [{ name: "ss58", schema: { type: "string" } }],
+  ),
+  route(
+    "account-gamma",
+    "GET",
+    "/api/v1/accounts/{ss58}/gamma",
+    "/metagraph/accounts/{ss58}/gamma.json",
+    "Fetch one account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Returns 400 on invalid ss58.",
     "short",
     ["accounts"],
     [],
@@ -5949,6 +5985,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // the captures fill.
   "/api/v1/accounts/{ss58}/proxies",
   "/api/v1/accounts/{ss58}/multisigs",
+  // state.gamma_spent and state.gamma_deposits carry no network dimension.
+  "/api/v1/accounts/{ss58}/gamma",
+  "/api/v1/gamma/spends",
   // #13163: the basket routes serve the newest completed FINNEY capture by
   // construction (the loader pins network='finney'); a testnet twin would
   // advertise captures the lane does not take for it.
@@ -6897,6 +6936,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "chain-economics": "Fetch the chain's sampled economics",
   "subnet-weight-delegates": "Fetch one subnet's mechanism weight delegates",
   "gamma-deposits": "Fetch the chain's Gamma deposits",
+  "gamma-spends": "Fetch the chain's gamma spend totals",
+  "account-gamma": "Fetch one account's gamma deposits and spends",
   "account-locks": "Fetch one account's conviction-lock state",
   "pending-coldkey-swaps": "List every in-flight v2 coldkey-swap announcement",
   "account-coldkey-swap": "Fetch one account's coldkey-swap state and lineage",

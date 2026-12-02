@@ -3,7 +3,7 @@ title: Chain
 description: Every Chain endpoint in the metagraphed API, with its method and path.
 ---
 
-65 endpoints.
+66 endpoints.
 
 - [Chain Activity](/docs/api-reference/chain/chain-activity) — `GET /api/v1/chain/activity`\
   Fetch daily network-activity aggregates (extrinsic/event/block counts, success rate, unique signers) over a 7d or 30d window, newest day first.
@@ -131,6 +131,8 @@ description: Every Chain endpoint in the metagraphed API, with its method and pa
   Network-scoped form of /api/v1/export/chain-events — prefix the route with a network to choose which chain answers it.
 - [Gamma Deposits](/docs/api-reference/chain/gamma-deposits) — `GET /api/v1/gamma/deposits`\
   Fetch the chain's Gamma deposit state (#13164): each deposit's owning account and hotkey, subnet, balance (SubtensorModule.GammaDeposits; u64 atomic units as a decimal string), authorized spender, daily spend cap and closed-at block with its capture stamp, largest balance first and store-capped.
+- [Gamma Spends](/docs/api-reference/chain/gamma-spends) — `GET /api/v1/gamma/spends`\
+  Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole.
 - [Indexer Lag](/docs/api-reference/chain/indexer-lag) — `GET /api/v1/chain/indexer-lag`\
   Fetch the block-indexing latency card.
 - [Subnet Price Share Composition](/docs/api-reference/chain/subnet-price-share-composition) — `GET /api/v1/chain/subnet-price-share-composition`\

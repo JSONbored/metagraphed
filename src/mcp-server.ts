@@ -1485,6 +1485,14 @@ import {
   GetGammaDepositsOutputSchema,
 } from "../schemas-src/mcp-tools/get-gamma-deposits.ts";
 import {
+  GetGammaSpendsInputSchema,
+  GetGammaSpendsOutputSchema,
+} from "../schemas-src/mcp-tools/get-gamma-spends.ts";
+import {
+  GetAccountGammaInputSchema,
+  GetAccountGammaOutputSchema,
+} from "../schemas-src/mcp-tools/get-account-gamma.ts";
+import {
   GetSubnetServicesInputSchema,
   GetSubnetServicesOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-services.ts";
@@ -1550,6 +1558,12 @@ import {
   loadSubnetPool,
   loadSubnetWeightDelegates,
 } from "./market-economics.ts";
+import {
+  buildAccountGamma,
+  buildGammaSpends,
+  loadAccountGamma,
+  loadGammaSpends,
+} from "./gamma-ledger.ts";
 import { buildSubnetServices, loadSubnetServices } from "./subnet-services.ts";
 import {
   buildChainEmissionSplits,
@@ -9820,6 +9834,51 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_gamma_spends",
+    title: "Get the chain's gamma spend totals",
+    description:
+      "Fetch the chain's gamma spend totals (SubtensorModule.GammaSpent): " +
+      "what each hotkey has spent at each service on each subnet, in u64 " +
+      "atomic units (10^9 gamma to the US dollar) as decimal strings, " +
+      "largest first and capped at 1,024 rows, with how many totals the " +
+      "chain holds and their exact sum, at the block the gamma capture last " +
+      "read the map whole. Until that capture has run, observed_block, " +
+      "spend_count and total_amount are null over an empty list. Mirrors " +
+      "GET /api/v1/gamma/spends.",
+    inputSchema: inputJsonSchema(GetGammaSpendsInputSchema),
+    async handler(
+      _args: z.infer<typeof GetGammaSpendsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // Same loadGammaSpends -> buildGammaSpends decline contract the REST
+      // handler and the GraphQL resolver share.
+      return buildGammaSpends(await loadGammaSpends(ctx.env));
+    },
+  },
+  {
+    name: "get_account_gamma",
+    title: "Get an account's gamma deposits and spends",
+    description:
+      "Fetch one account's gamma: the deposits it owns or is the hotkey of " +
+      "(SubtensorModule.GammaDeposits), with balance and daily cap, and the " +
+      "spend totals it made as a hotkey or received as a service " +
+      "(GammaSpent), with the exact sums deposited, spent and received, in " +
+      "u64 atomic units (10^9 gamma to the US dollar) as decimal strings. " +
+      "Each list is empty and its sums null until the gamma capture has " +
+      "observed its map. The individual gamma events are the account's " +
+      "events (kind GammaSpent, GammaMinted, GammaMoved, " +
+      "GammaDepositClosed). Mirrors GET /api/v1/accounts/{ss58}/gamma.",
+    inputSchema: inputJsonSchema(GetAccountGammaInputSchema),
+    async handler(
+      args: z.infer<typeof GetAccountGammaInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireSs58 checksum-checks the address.
+      const ss58 = requireSs58(args);
+      return buildAccountGamma(await loadAccountGamma(ctx.env, ss58), ss58);
+    },
+  },
+  {
     name: "get_subnet_services",
     title: "Get a subnet's on-chain service URLs",
     description:
@@ -16449,6 +16508,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetValidatorBasketsOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),
   get_gamma_deposits: () => outputJsonSchema(GetGammaDepositsOutputSchema),
+  get_gamma_spends: () => outputJsonSchema(GetGammaSpendsOutputSchema),
+  get_account_gamma: () => outputJsonSchema(GetAccountGammaOutputSchema),
   get_subnet_services: () => outputJsonSchema(GetSubnetServicesOutputSchema),
   get_subnet_emission_split: () =>
     outputJsonSchema(GetSubnetEmissionSplitOutputSchema),

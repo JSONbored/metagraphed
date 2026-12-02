@@ -1214,6 +1214,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "The chain's gamma spend totals (SubtensorModule.GammaSpent): what each hotkey has spent at each service on each subnet, in u64 atomic units (10^9 gamma to the US dollar) as decimal strings, largest first and capped at 1,024 rows, with how many totals the chain holds and their exact sum, at the block the gamma capture last read the map whole. Each spend itself is a GammaSpent event, served by an account's events route. Until the capture has observed the map, the response is the schema-stable decline: observed_block, spend_count and total_amount null over an empty list. After it, an empty list and a 0 count are measurements. Served live from the state store at /api/v1/gamma/spends (no static file).",
+      "id": "gamma-spends",
+      "path": "/metagraph/gamma/spends.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/GammaSpendsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "One validator's Root basket fund with its holdings and target allocations at the newest completed capture (#13163), served live from the Root basket capture store at /api/v1/validators/{hotkey}/basket (no static file). basket: null with a present capture is a measurement (the completed capture enumerates every fund and this hotkey holds none); a null capture is the decline.",
       "id": "validator-basket",
       "path": "/metagraph/validators/{hotkey}/basket.json",
@@ -1714,6 +1725,17 @@
       "path": "/metagraph/accounts/{ss58}/coldkey-swap.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/AccountColdkeySwapArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One account's gamma: the deposits it owns (as coldkey) or is the hotkey of (SubtensorModule.GammaDeposits), with balance and daily cap, and the spend totals it made as a hotkey or received as a service (GammaSpent), with the exact sums deposited, spent and received, each in u64 atomic units (10^9 gamma to the US dollar) as decimal strings. Each list is empty and its sums null until the gamma capture has observed its map; after that an empty list is a measurement. The GammaMinted, GammaMoved, GammaSpent and GammaDepositClosed events themselves are the account's events route's (?kind=). Served live from the state store at /api/v1/accounts/{ss58}/gamma (no static file).",
+      "id": "account-gamma",
+      "path": "/metagraph/accounts/{ss58}/gamma.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AccountGammaArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -3343,7 +3365,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 198,
+    "mainnet_only_route_count": 200,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
