@@ -1,7 +1,7 @@
 # Native RPC usage retention
 
 The native RPC proxies record one row per proxied request in `app.rpc_requests`
-(migration 0080): its time, pool, network, the endpoint and provider that served
+(migration 0081): its time, pool, network, the endpoint and provider that served
 it (NULL when none did), the cache disposition, whether it succeeded, and its
 attempts, latency in milliseconds and HTTP status as integers.
 
@@ -15,7 +15,7 @@ Migrations 0042 and 0043 held the public pool's rows until an exporter had
 committed each UTC day to an Iceberg table and recorded a receipt
 (`app.rpc_usage_archive_days`, through `app.rpc_usage_record_archive`). No
 exporter ever recorded one, so the public pool's rows were never pruned.
-Migration 0080 retires that machinery from the serving path: the new table
+Migration 0081 retires that machinery from the serving path: the new table
 carries no archive state, and its prune waits on no receipt.
 
 `app.rpc_usage_events`, `app.rpc_usage_archive_days`,

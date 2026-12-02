@@ -1,4 +1,4 @@
-// Migration 0081 on PostgreSQL 18: the account state moves in place onto the
+// Migration 0082 on PostgreSQL 18: the account state moves in place onto the
 // typed tables with every id and time exact, rows that name no user stay
 // behind, and while either release serves, a write to one shape lands in the
 // other through its trigger -- the previous release's statements run here as
@@ -83,7 +83,7 @@ let previousRuntime: PgStoreRuntime | undefined;
 let currentRuntime: PgStoreRuntime | undefined;
 
 describe(
-  "migration 0081 moves the account state onto typed tables in place",
+  "migration 0082 moves the account state onto typed tables in place",
   { concurrency: false },
   () => {
     before(async () => {
@@ -197,7 +197,7 @@ describe(
         try {
           for (const statement of setup) await control.query(statement);
           const failure = await control
-            .query(migration("0081_users_and_usage.sql"))
+            .query(migration("0082_users_and_usage.sql"))
             .then(
               () => null,
               (error: Error & { code?: string }) => error,
@@ -216,7 +216,7 @@ describe(
         await control.query(
           "UPDATE app.api_key_usage_daily SET request_count = 1.5, day = 'not a day' WHERE account_id = 60",
         );
-        await control.query(migration("0081_users_and_usage.sql"));
+        await control.query(migration("0082_users_and_usage.sql"));
       } finally {
         await control.query("ROLLBACK");
       }
@@ -227,7 +227,7 @@ describe(
     });
 
     it("moves every user, key owner, block, usage, quota and rollup row with its ids and times exact", async () => {
-      await inTransaction(migration("0081_users_and_usage.sql"));
+      await inTransaction(migration("0082_users_and_usage.sql"));
       const ms = (column: string) =>
         `floor(extract(epoch FROM ${column}) * 1000)::bigint::text`;
       assert.deepEqual(

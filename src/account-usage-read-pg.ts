@@ -1,4 +1,4 @@
-// Usage reads on PostgreSQL (migrations/postgres/0081_users_and_usage.sql).
+// Usage reads on PostgreSQL (migrations/postgres/0082_users_and_usage.sql).
 // Each list is in its natural key's order, and a sum is the database's own
 // over bigint counters.
 

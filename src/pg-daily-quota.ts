@@ -1,5 +1,5 @@
 // Daily quota on PostgreSQL (app.quota_daily,
-// migrations/postgres/0081_users_and_usage.sql): cost units a user spent in a
+// migrations/postgres/0082_users_and_usage.sql): cost units a user spent in a
 // UTC day. Every cost is a whole number of units (src/route-cost-weights.ts),
 // so the counter is a bigint and the arithmetic is exact.
 

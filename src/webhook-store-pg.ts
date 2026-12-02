@@ -1,5 +1,5 @@
 // Change-feed webhook subscriptions and delivery outcomes on PostgreSQL
-// (migrations/postgres/0082_webhook_and_oauth_provider_tables.sql).
+// (migrations/postgres/0083_webhook_and_oauth_provider_tables.sql).
 //
 // The records keep the shapes the KV store held (src/webhook-store.ts), so
 // every route, the MCP tool and the consumer answer exactly as before. A

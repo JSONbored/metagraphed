@@ -1,5 +1,5 @@
 // The API key store on PostgreSQL (migrations/postgres/0066_account_api_keys.sql),
-// a key owned by its wallet user in app.users (0081_users_and_usage.sql).
+// a key owned by its wallet user in app.users (0082_users_and_usage.sql).
 //
 // Every call is one short transaction on the application's pool, and every
 // failure -- the pool at capacity, a statement timeout, a lost connection --

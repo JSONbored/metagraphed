@@ -1,5 +1,5 @@
 // The block ledger on PostgreSQL (app.user_blocks,
-// migrations/postgres/0081_users_and_usage.sql). A block is a row, lifted by
+// migrations/postgres/0082_users_and_usage.sql). A block is a row, lifted by
 // stamping it rather than deleting it, so a lifted block's history stays; a
 // user holds at most one active block.
 

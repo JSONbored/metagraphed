@@ -1,5 +1,5 @@
 // Chain alert triggers, their delivery log and web push subscriptions on their
-// typed tables (ADR 0029 phase 6, migrations/postgres/0080_alerts_push_rpc_usage.sql):
+// typed tables (ADR 0029 phase 6, migrations/postgres/0081_alerts_push_rpc_usage.sql):
 // every statement the alert and push routes run, in one place.
 //
 // The tables keep time as timestamptz, a threshold in rao, a filter as text[],

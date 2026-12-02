@@ -7,7 +7,7 @@ import type { AccountApiKeyStore } from "./account-api-keys.ts";
 
 /** The account family on the application's own database: users, their keys,
  * usage, quota and blocks, each a typed capability over the typed tables
- * (migrations/postgres/0081_users_and_usage.sql). No SQL crosses this seam. */
+ * (migrations/postgres/0082_users_and_usage.sql). No SQL crosses this seam. */
 export interface AccountStateStore {
   users: AccountUserStore;
   usage: ReturnType<typeof createPgAccountUsage> &

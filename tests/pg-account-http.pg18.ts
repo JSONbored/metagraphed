@@ -74,7 +74,7 @@ test("native wallet, GitHub, key, tier, usage and block HTTP lifecycles on the t
       "0036_usage_row_identity_activate.sql",
       "0056_identity_plane_handoff.sql",
       "0066_account_api_keys.sql",
-      "0081_users_and_usage.sql",
+      "0082_users_and_usage.sql",
       "0009_auth_kv.sql",
     ])
       await control.query(

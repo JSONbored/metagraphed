@@ -118,7 +118,7 @@ generated module with `loadNativeOAuthProvider(bundleUrl)`, then pass that modul
 
 The adapter keeps the provider's clients, grants and tokens in
 `app.oauth_provider_clients`, `app.oauth_provider_grants` and
-`app.oauth_provider_tokens` (migration 0082, `src/pg-oauth-kv.ts`): the key's
+`app.oauth_provider_tokens` (migration 0083, `src/pg-oauth-kv.ts`): the key's
 parts are the columns and the provider's JSON value is stored whole as `jsonb`.
 Its other keys, such as replay markers, stay in the `oauth-provider` namespace
 of `auth.kv_entries`. Token and registration endpoints, authorization

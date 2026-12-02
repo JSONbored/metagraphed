@@ -1,7 +1,7 @@
 // Where change-feed webhook subscriptions and their delivery outcomes live.
 //
 // The native application binds WEBHOOK_STORE: typed PostgreSQL tables
-// (src/webhook-store-pg.ts, migration 0082), and it reads and writes nothing
+// (src/webhook-store-pg.ts, migration 0083), and it reads and writes nothing
 // else for them. A Worker deployment without that binding keeps them in its
 // control KV namespace, under `webhooks:sub:<id>` and
 // `webhooks:delivery:<subscription id>:<event id>`, through the adapter below.

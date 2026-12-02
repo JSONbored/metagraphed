@@ -1,5 +1,5 @@
 // A PGlite database holding the generic KV table (0009) and, unless asked
-// otherwise, migration 0082's webhook and OAuth provider tables, with the
+// otherwise, migration 0083's webhook and OAuth provider tables, with the
 // pool and transaction capabilities the stores take.
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { toPositionalPlaceholders } from "../../src/pg-sql.ts";
 import type { PgTransaction, PgTransactionRunner } from "../../src/pg-pool.ts";
 
 export const WEBHOOK_OAUTH_MIGRATION =
-  "0082_webhook_and_oauth_provider_tables.sql";
+  "0083_webhook_and_oauth_provider_tables.sql";
 
 export const migrationText = (name: string) =>
   readFileSync(

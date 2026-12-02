@@ -1,4 +1,4 @@
-// Usage counters on PostgreSQL (migrations/postgres/0081_users_and_usage.sql):
+// Usage counters on PostgreSQL (migrations/postgres/0082_users_and_usage.sql):
 // each user's requests per day and route (app.usage_daily), and every
 // request's route family and cost shape per day (app.route_usage_daily) with
 // the receipts that make a replayed batch land once (app.route_usage_receipts).
