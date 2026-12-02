@@ -5,6 +5,7 @@
 // tests/relation-state-stores.test.ts and tests/pg-evm-associations.pg18.ts).
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
+import { handleRequest } from "../workers/api.ts";
 import {
   buildEvmAssociations,
   formatEvmAssociation,
@@ -248,5 +249,36 @@ describe("createPgEvmAssociationsStore", () => {
       );
     }
     assert.equal(calls.length, 0);
+  });
+});
+
+describe("the /evm/address/{h160} route through the router", () => {
+  test("spends the caller's data budget, and a spent one reads no store", async () => {
+    let read = 0;
+    let limited = 0;
+    const res = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/evm/address/${H160}`),
+      {
+        EVM_ASSOCIATIONS_STORE: {
+          byH160: async () => {
+            read += 1;
+            return [];
+          },
+        },
+        DATA_RATE_LIMITER: {
+          limit() {
+            limited += 1;
+            return Promise.resolve({ success: false });
+          },
+        },
+      } as unknown as Env,
+      {
+        waitUntil() {},
+        passThroughOnException() {},
+      } as unknown as ExecutionContext,
+    );
+    assert.equal(res.status, 429);
+    assert.equal(limited, 1);
+    assert.equal(read, 0);
   });
 });

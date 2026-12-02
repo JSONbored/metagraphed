@@ -102,16 +102,19 @@ const LINEAGE =
   "WHERE h.hotkey = decode(?, 'hex') AND h.valid_to IS NULL " +
   `ORDER BY kind, netuid NULLS FIRST LIMIT ${KEY_LINEAGE_ROW_CAP}`;
 
-// The newest ColdkeySwapAnnounced each coldkey of a page holds, one index
-// walk per coldkey (relation_events_account).
+// The newest ColdkeySwapAnnounced of each coldkey a page holds, read as one
+// set: the page's coldkeys (at most PENDING_COLDKEY_SWAPS_ROW_CAP, refused
+// past it) are one semi-join on relation_events_account, and DISTINCT ON
+// keeps each coldkey's newest. A coldkey announces again only after the
+// chain's reannouncement delay, so each holds a handful of these events.
 const ANNOUNCED =
-  "SELECT encode(k.key, 'hex') AS coldkey, " +
-  "(SELECT r.block_number::text FROM relation_event_rows r " +
-  "WHERE r.account = k.key AND r.network_id = ? AND r.family = 'key_swap' " +
-  "AND r.pallet = 'SubtensorModule' AND r.method = 'ColdkeySwapAnnounced' " +
-  "ORDER BY r.block_number DESC, r.event_index DESC LIMIT 1) AS announced_at " +
-  "FROM (SELECT DISTINCT decode(value, 'hex') AS key " +
-  "FROM jsonb_array_elements_text(?::jsonb)) k";
+  "SELECT DISTINCT ON (account) encode(account, 'hex') AS coldkey, " +
+  "block_number::text AS announced_at " +
+  "FROM relation_event_rows " +
+  "WHERE network_id = ? AND family = 'key_swap' " +
+  "AND pallet = 'SubtensorModule' AND method = 'ColdkeySwapAnnounced' " +
+  "AND account IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb)) " +
+  "ORDER BY account, block_number DESC, event_index DESC";
 
 export function createPgColdkeySwapsStore(database: {
   state: { read: Query };
@@ -123,12 +126,15 @@ export function createPgColdkeySwapsStore(database: {
   // producer reads states one.
   async function served(rows: AnnouncementRow[]) {
     if (rows.length === 0) return [];
+    const coldkeys = [...new Set(rows.map((row) => row.coldkey))];
+    if (coldkeys.length > PENDING_COLDKEY_SWAPS_ROW_CAP)
+      throw new TypeError("Too many coldkeys for one announcement read");
     const announced = new Map(
       (
         await views.read.query<{
           coldkey: string;
           announced_at: string | null;
-        }>(ANNOUNCED, [NETWORK, JSON.stringify(rows.map((row) => row.coldkey))])
+        }>(ANNOUNCED, [NETWORK, JSON.stringify(coldkeys)])
       ).map((row) => [row.coldkey, row.announced_at]),
     );
     return rows.map((row) => ({

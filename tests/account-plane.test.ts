@@ -13,7 +13,10 @@ import {
   loadAccountProxies,
 } from "../src/account-proxies.ts";
 import { selectedAccountProxiesStore } from "../src/account-proxies-store.ts";
-import { createPgAccountProxiesStore } from "../src/pg-proxies.ts";
+import {
+  ACCOUNT_PROXIES_ROW_CAP,
+  createPgAccountProxiesStore,
+} from "../src/pg-proxies.ts";
 import {
   buildAccountMultisigs,
   loadAccountMultisigs,
@@ -443,7 +446,12 @@ describe("the PostgreSQL store modules", () => {
       calls[0].sql,
       /WHERE p\.delegator = decode\(\?, 'hex'\) AND p\.valid_to IS NULL/,
     );
-    assert.match(calls[0].sql, /ORDER BY p\.delegate, p\.proxy_type, p\.delay/);
+    assert.match(
+      calls[0].sql,
+      new RegExp(
+        `ORDER BY p\\.delegate, p\\.proxy_type, p\\.delay LIMIT ${ACCOUNT_PROXIES_ROW_CAP}$`,
+      ),
+    );
     assert.deepEqual(calls[0].params, [hex(SS58)]);
     await assert.rejects(
       store.rows("nope"),
@@ -658,10 +666,16 @@ describe("the proxies/multisigs routes through the router", () => {
     }
   });
 
-  test("the multisigs route spends the caller's data budget, and a spent one reads no store", async () => {
+  test("the proxies and multisigs routes spend the caller's data budget, and a spent one reads no store", async () => {
     let read = 0;
     let limited = 0;
     const env = {
+      ACCOUNT_PROXIES_STORE: {
+        async rows() {
+          read += 1;
+          return [];
+        },
+      },
       ACCOUNT_MULTISIGS_STORE: {
         async byMember() {
           read += 1;
@@ -681,7 +695,13 @@ describe("the proxies/multisigs routes through the router", () => {
       ctx,
     );
     assert.equal(spent.status, 429);
-    assert.equal(limited, 1);
+    const proxies = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${SS58}/proxies`),
+      env,
+      ctx,
+    );
+    assert.equal(proxies.status, 429);
+    assert.equal(limited, 2);
     assert.equal(read, 0);
     // A malformed address is refused before the budget is charged.
     const mistyped = await handleRequest(
@@ -692,7 +712,7 @@ describe("the proxies/multisigs routes through the router", () => {
       ctx,
     );
     assert.equal(mistyped.status, 400);
-    assert.equal(limited, 1);
+    assert.equal(limited, 2);
     assert.equal(read, 0);
   });
 

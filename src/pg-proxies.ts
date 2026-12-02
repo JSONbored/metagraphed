@@ -30,13 +30,17 @@ type ProxyRow = {
   captured_at: string;
 };
 
+/** The hard row bound: the chain holds at most MaxProxies (32) proxies a
+ * delegator, so one read is capped well above any it can hold. */
+export const ACCOUNT_PROXIES_ROW_CAP = 256;
+
 const PROXIES_SQL =
   "SELECT encode(p.delegate, 'hex') AS delegate, p.proxy_type, p.delay::text AS delay, " +
   "p.deposit::text AS deposit, " +
   "(extract(epoch FROM o.observed_at) * 1000)::bigint::text AS captured_at " +
   "FROM proxies p JOIN observations o ON o.family = 'proxies' " +
   "WHERE p.delegator = decode(?, 'hex') AND p.valid_to IS NULL " +
-  "ORDER BY p.delegate, p.proxy_type, p.delay";
+  `ORDER BY p.delegate, p.proxy_type, p.delay LIMIT ${ACCOUNT_PROXIES_ROW_CAP}`;
 
 export function createPgAccountProxiesStore(database: {
   read: Query;

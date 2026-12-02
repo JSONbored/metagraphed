@@ -418,6 +418,29 @@ describe("createPgColdkeySwapsStore", () => {
     ]);
   });
 
+  test("reads the page's announcement blocks as one set, never a probe per coldkey", async () => {
+    const { calls, store } = fixture([
+      stateRow(),
+      stateRow({ new_coldkey: hex(COLDKEY) }),
+    ]);
+    await store.pending();
+    const sql = calls[1]!.sql;
+    assert.match(sql, /^SELECT DISTINCT ON \(account\) /);
+    assert.match(
+      sql,
+      /AND account IN \(SELECT decode\(value, 'hex'\) FROM jsonb_array_elements_text\(\?::jsonb\)\) /,
+    );
+    assert.match(sql, /ORDER BY account, block_number DESC, event_index DESC$/);
+    // No correlated subquery: one statement, one relation_event_rows scan.
+    assert.equal(sql.match(/relation_event_rows/g)!.length, 1);
+    assert.doesNotMatch(sql, /LIMIT 1\)/);
+    // A coldkey twice on a page is asked for once.
+    assert.deepEqual(calls[1]!.params, [
+      "finney",
+      JSON.stringify([hex(COLDKEY)]),
+    ]);
+  });
+
   test("an empty page asks the views nothing", async () => {
     const { calls, store } = fixture([]);
     assert.deepEqual(await store.pending(), []);
@@ -589,6 +612,42 @@ describe("the coldkey-swap routes through the router", () => {
     waitUntil() {},
     passThroughOnException() {},
   } as unknown as ExecutionContext;
+
+  test("both routes spend the caller's data budget, and a spent one reads no store", async () => {
+    let read = 0;
+    let limited = 0;
+    const reading = async () => {
+      read += 1;
+      return [];
+    };
+    const env = {
+      COLDKEY_SWAPS_STORE: {
+        pending: reading,
+        announcement: reading,
+        policy: reading,
+        lineage: reading,
+      },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    for (const path of [
+      "/api/v1/accounts/pending-coldkey-swaps",
+      `/api/v1/accounts/${COLDKEY}/coldkey-swap`,
+    ]) {
+      const res = await handleRequest(
+        new Request(`https://api.metagraph.sh${path}`),
+        env,
+        ctx,
+      );
+      assert.equal(res.status, 429, path);
+    }
+    assert.equal(limited, 2);
+    assert.equal(read, 0);
+  });
 
   test("the literal pending segment is never read as an ss58", async () => {
     const res = await handleRequest(
