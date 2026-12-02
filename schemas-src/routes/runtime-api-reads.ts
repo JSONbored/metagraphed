@@ -84,11 +84,11 @@ export const StakeFeeArtifactSchema = z
       "The amount moved, in rao (or raw alpha when it leaves a subnet).",
     ),
     origin: StakeEndpointSchema.nullable().describe(
-      "Where the stake comes from; null when it is new stake from the coldkey's free TAO.",
+      "Where the stake comes from; null when it is new stake from the account's free TAO.",
     ),
     origin_coldkey: z.string(),
     destination: StakeEndpointSchema.nullable().describe(
-      "Where the stake goes; null when it is unstaked to the coldkey's free TAO.",
+      "Where the stake goes; null when it is unstaked to the account's free TAO.",
     ),
     destination_coldkey: z.string(),
     ...READ_FIELDS,
@@ -106,7 +106,7 @@ export const BasketPositionSchema = z
     hotkey: z
       .string()
       .describe("The validator whose basket the position is in."),
-    beta: amount("The coldkey's basket shares."),
+    beta: amount("The account's basket shares."),
     beta_total: amount("The basket's total shares."),
     nav_tao: amount("The basket's NAV, in rao."),
     value_tao: amount("The position's value at NAV, in rao."),
@@ -118,7 +118,7 @@ export const BasketPositionSchema = z
 export const BetaPositionSchema = z
   .object({
     hotkey: z.string(),
-    beta: amount("The coldkey's beta shares."),
+    beta: amount("The account's beta shares."),
     display_beta: fixed("The shares at display scale (U64F64), exact."),
     display_price: fixed("The display price per share (U64F64), exact."),
     value_tao: amount("The position's value, in rao."),
@@ -133,7 +133,7 @@ export const BetaPositionSchema = z
 export const BasketClaimPreviewSchema = z
   .object({
     hotkey: z.string(),
-    owed_shares: amount("Shares owed to the coldkey."),
+    owed_shares: amount("Shares owed to the account."),
     accrued_tao: amount("TAO accrued, in rao."),
     redeemable_tao: amount("TAO a claim would redeem now, in rao."),
     forfeited_tao_est: amount("TAO estimated forfeited, in rao."),
@@ -151,21 +151,21 @@ export const BasketClaimPreviewSchema = z
 export const AccountBasketsArtifactSchema = z
   .object({
     schema_version: z.literal(1),
-    ss58: z.string().describe("The coldkey asked about."),
+    ss58: z.string().describe("The account asked about."),
     ...READ_FIELDS,
     owed_tao: amount(
-      "get_root_basket_owed: TAO the Root baskets owe this coldkey, in rao.",
+      "get_root_basket_owed: TAO the Root baskets owe this account, in rao.",
     ).nullable(),
     positions: z
       .array(BasketPositionSchema)
       .nullable()
       .describe(
-        "get_root_basket_portfolio: every basket position the coldkey holds.",
+        "get_root_basket_portfolio: every basket position the account holds.",
       ),
     beta_positions: z
       .array(BetaPositionSchema)
       .nullable()
-      .describe("get_beta_portfolio: every beta position the coldkey holds."),
+      .describe("get_beta_portfolio: every beta position the account holds."),
     claim_previews: z
       .array(BasketClaimPreviewSchema)
       .nullable()
@@ -175,7 +175,7 @@ export const AccountBasketsArtifactSchema = z
   })
   .strict()
   .describe(
-    "One coldkey's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.",
+    "One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.",
   );
 
 export const BasketSummaryHoldingSchema = z

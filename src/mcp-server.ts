@@ -10088,9 +10088,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
   },
   {
     name: "get_account_baskets",
-    title: "Get a coldkey's basket positions, live",
+    title: "Get an account's basket positions, live",
     description:
-      "One coldkey's Root basket and beta positions at the finalized head, " +
+      "One account's Root basket and beta positions at the finalized head, " +
       "live from BetaBasketRuntimeApi: its basket portfolio, beta portfolio, " +
       "what claiming each basket would do now, and what the baskets owe it, " +
       "as decimal strings. block_number null is a failed read. Mirrors GET " +

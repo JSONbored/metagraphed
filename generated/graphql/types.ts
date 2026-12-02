@@ -58,10 +58,10 @@ export type AccountBalance = {
   ss58: Scalars['String']['output'];
 };
 
-/** One coldkey's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
+/** One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
 export type AccountBaskets = {
   __typename?: 'AccountBaskets';
-  /** get_beta_portfolio: every beta position the coldkey holds. */
+  /** get_beta_portfolio: every beta position the account holds. */
   beta_positions?: Maybe<Array<BetaPosition>>;
   /** That block's hash; null with block_number. */
   block_hash?: Maybe<Scalars['String']['output']>;
@@ -70,12 +70,12 @@ export type AccountBaskets = {
   /** get_root_basket_claim_previews: what claiming each would do now. */
   claim_previews?: Maybe<Array<BasketClaimPreview>>;
   owed_tao?: Maybe<Scalars['String']['output']>;
-  /** get_root_basket_portfolio: every basket position the coldkey holds. */
+  /** get_root_basket_portfolio: every basket position the account holds. */
   positions?: Maybe<Array<BasketPosition>>;
   /** When the chain was asked (ISO 8601). */
   queried_at: Scalars['String']['output'];
   schema_version: Scalars['Int']['output'];
-  /** The coldkey asked about. */
+  /** The account asked about. */
   ss58: Scalars['String']['output'];
 };
 
@@ -970,7 +970,7 @@ export type BasketClaimPreview = {
   /** TAO estimated forfeited, in rao. */
   forfeited_tao_est: Scalars['String']['output'];
   hotkey: Scalars['String']['output'];
-  /** Shares owed to the coldkey. */
+  /** Shares owed to the account. */
   owed_shares: Scalars['String']['output'];
   /** TAO a claim would redeem now, in rao. */
   redeemable_tao: Scalars['String']['output'];
@@ -982,7 +982,7 @@ export type BasketClaimPreview = {
 /** One Root basket position (BetaBasketRuntimeApi BasketPosition). */
 export type BasketPosition = {
   __typename?: 'BasketPosition';
-  /** The coldkey's basket shares. */
+  /** The account's basket shares. */
   beta: Scalars['String']['output'];
   /** The basket's total shares. */
   beta_total: Scalars['String']['output'];
@@ -1012,7 +1012,7 @@ export type BasketTradingStatus = {
 /** One beta position (BetaBasketRuntimeApi BetaPosition). */
 export type BetaPosition = {
   __typename?: 'BetaPosition';
-  /** The coldkey's beta shares. */
+  /** The account's beta shares. */
   beta: Scalars['String']['output'];
   /** The shares at display scale (U64F64), exact. */
   display_beta: Scalars['String']['output'];
@@ -4311,7 +4311,7 @@ export type Query = {
   account_axon_removals: AccountAxonRemovals;
   /** Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached, not the Postgres tier). balance_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/accounts/{ss58}/balance. */
   account_balance?: Maybe<AccountBalance>;
-  /** One coldkey's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets. */
+  /** One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets. */
   account_baskets: AccountBaskets;
   /** Live child-hotkey delegation graph (#6723) for one Finney ss58 account -- every child hotkey it currently delegates stake-weight to, per subnet, with the proportion charged -- read directly from chain via RPC (KV-cached, not the Postgres tier). subnets is null on RPC failure, distinct from a confirmed-empty [] (the account genuinely has no children on any subnet). Companion to account_parents. Mirrors GET /api/v1/accounts/{ss58}/children. */
   account_children?: Maybe<AccountChildren>;
@@ -7184,11 +7184,11 @@ export type StakeFee = {
   block_hash?: Maybe<Scalars['String']['output']>;
   /** The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
   block_number?: Maybe<Scalars['Int']['output']>;
-  /** Where the stake goes; null when it is unstaked to the coldkey's free TAO. */
+  /** Where the stake goes; null when it is unstaked to the account's free TAO. */
   destination?: Maybe<StakeEndpoint>;
   destination_coldkey: Scalars['String']['output'];
   fee?: Maybe<Scalars['String']['output']>;
-  /** Where the stake comes from; null when it is new stake from the coldkey's free TAO. */
+  /** Where the stake comes from; null when it is new stake from the account's free TAO. */
   origin?: Maybe<StakeEndpoint>;
   origin_coldkey: Scalars['String']['output'];
   /** When the chain was asked (ISO 8601). */

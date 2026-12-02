@@ -371,7 +371,7 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // parameter a caller could widen; the per-validator card takes none either.
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
-  // One coldkey's basket positions and one validator's basket, live from
+  // One account's basket positions and one validator's basket, live from
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",
   "/api/v1/validators/{hotkey}/basket/live",
@@ -525,7 +525,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
     z.object({
       amount: u64AmountSchema(),
       origin_coldkey: ss58Schema().describe(
-        "The coldkey the stake moves from (SS58).",
+        "The account the stake moves from (SS58).",
       ),
       origin_hotkey: ss58Schema()
         .describe(
@@ -539,7 +539,7 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         .optional(),
       destination_coldkey: ss58Schema()
         .describe(
-          "The coldkey the stake moves to (SS58); origin_coldkey when omitted.",
+          "The account the stake moves to (SS58); origin_coldkey when omitted.",
         )
         .optional(),
       destination_hotkey: ss58Schema()

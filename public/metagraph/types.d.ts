@@ -914,8 +914,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch one coldkey's basket positions, live
-         * @description Fetch one coldkey's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.
+         * Fetch one account's basket positions, live
+         * @description Fetch one account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.
          */
         get: operations["accountBaskets"];
         put?: never;
@@ -5952,9 +5952,9 @@ export interface components {
             schema_version: number;
             ss58: string;
         };
-        /** @description One coldkey's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
+        /** @description One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only. */
         AccountBasketsArtifact: {
-            /** @description get_beta_portfolio: every beta position the coldkey holds. */
+            /** @description get_beta_portfolio: every beta position the account holds. */
             beta_positions: components["schemas"]["BetaPosition"][] | null;
             /** @description That block's hash; null with block_number. */
             block_hash: string | null;
@@ -5963,13 +5963,13 @@ export interface components {
             /** @description get_root_basket_claim_previews: what claiming each would do now. */
             claim_previews: components["schemas"]["BasketClaimPreview"][] | null;
             owed_tao: string | null;
-            /** @description get_root_basket_portfolio: every basket position the coldkey holds. */
+            /** @description get_root_basket_portfolio: every basket position the account holds. */
             positions: components["schemas"]["BasketPosition"][] | null;
             /** @description When the chain was asked (ISO 8601). */
             queried_at: string;
             /** @constant */
             schema_version: 1;
-            /** @description The coldkey asked about. */
+            /** @description The account asked about. */
             ss58: string;
         };
         /** @description Live child-hotkey delegation graph (#6723) for one Finney ss58 account, read directly from chain via RPC (KV-cached). subnets is null on RPC failure, distinct from a confirmed-empty [] (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/children. */
@@ -7288,7 +7288,7 @@ export interface components {
             /** @description TAO estimated forfeited, in rao. */
             forfeited_tao_est: string;
             hotkey: string;
-            /** @description Shares owed to the coldkey. */
+            /** @description Shares owed to the account. */
             owed_shares: string;
             /** @description TAO a claim would redeem now, in rao. */
             redeemable_tao: string;
@@ -7307,7 +7307,7 @@ export interface components {
         };
         /** @description One Root basket position (BetaBasketRuntimeApi BasketPosition). */
         BasketPosition: {
-            /** @description The coldkey's basket shares. */
+            /** @description The account's basket shares. */
             beta: string;
             /** @description The basket's total shares. */
             beta_total: string;
@@ -7338,7 +7338,7 @@ export interface components {
         };
         /** @description One beta position (BetaBasketRuntimeApi BetaPosition). */
         BetaPosition: {
-            /** @description The coldkey's beta shares. */
+            /** @description The account's beta shares. */
             beta: string;
             /** @description The shares at display scale (U64F64), exact. */
             display_beta: string;
@@ -12541,11 +12541,11 @@ export interface components {
             block_hash: string | null;
             /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
             block_number: number | null;
-            /** @description Where the stake goes; null when it is unstaked to the coldkey's free TAO. */
+            /** @description Where the stake goes; null when it is unstaked to the account's free TAO. */
             destination: components["schemas"]["StakeEndpoint"] | null;
             destination_coldkey: string;
             fee: string | null;
-            /** @description Where the stake comes from; null when it is new stake from the coldkey's free TAO. */
+            /** @description Where the stake comes from; null when it is new stake from the account's free TAO. */
             origin: components["schemas"]["StakeEndpoint"] | null;
             origin_coldkey: string;
             /** @description When the chain was asked (ISO 8601). */
@@ -34697,13 +34697,13 @@ export interface operations {
             query: {
                 /** @description The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw alpha (10^9 to one alpha), at most 18446744073709551615. */
                 amount: string;
-                /** @description The coldkey the stake moves from (SS58). */
+                /** @description The account the stake moves from (SS58). */
                 origin_coldkey: string;
                 /** @description The hotkey the stake moves from (SS58); omit for new stake from free TAO. */
                 origin_hotkey?: string;
                 /** @description The subnet the stake moves from; required with origin_hotkey. */
                 origin_netuid?: number;
-                /** @description The coldkey the stake moves to (SS58); origin_coldkey when omitted. */
+                /** @description The account the stake moves to (SS58); origin_coldkey when omitted. */
                 destination_coldkey?: string;
                 /** @description The hotkey the stake moves to (SS58); omit for an unstake to free TAO. */
                 destination_hotkey?: string;

@@ -321,7 +321,7 @@ type Query {
   stake_fee(amount: String!, origin_coldkey: String!, origin_hotkey: String, origin_netuid: Int, destination_coldkey: String, destination_hotkey: String, destination_netuid: Int): StakeFee!
 
   """
-  One coldkey's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets.
+  One account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: its portfolio, beta portfolio, claim previews and what the baskets owe it. All four calls answer at one block or none is served. Mirrors GET /api/v1/accounts/{ss58}/baskets.
   """
   account_baskets(ss58: String!): AccountBaskets!
 
@@ -3444,13 +3444,13 @@ type StakeFee {
   amount: String!
 
   """
-  Where the stake comes from; null when it is new stake from the coldkey's free TAO.
+  Where the stake comes from; null when it is new stake from the account's free TAO.
   """
   origin: StakeEndpoint
   origin_coldkey: String!
 
   """
-  Where the stake goes; null when it is unstaked to the coldkey's free TAO.
+  Where the stake goes; null when it is unstaked to the account's free TAO.
   """
   destination: StakeEndpoint
   destination_coldkey: String!
@@ -3475,12 +3475,12 @@ type StakeEndpoint {
 }
 
 """
-One coldkey's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.
+One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.
 """
 type AccountBaskets {
   schema_version: Int!
 
-  """The coldkey asked about."""
+  """The account asked about."""
   ss58: String!
 
   """
@@ -3495,10 +3495,10 @@ type AccountBaskets {
   queried_at: String!
   owed_tao: String
 
-  """get_root_basket_portfolio: every basket position the coldkey holds."""
+  """get_root_basket_portfolio: every basket position the account holds."""
   positions: [BasketPosition!]
 
-  """get_beta_portfolio: every beta position the coldkey holds."""
+  """get_beta_portfolio: every beta position the account holds."""
   beta_positions: [BetaPosition!]
 
   """get_root_basket_claim_previews: what claiming each would do now."""
@@ -3510,7 +3510,7 @@ type BasketPosition {
   """The validator whose basket the position is in."""
   hotkey: String!
 
-  """The coldkey's basket shares."""
+  """The account's basket shares."""
   beta: String!
 
   """The basket's total shares."""
@@ -3530,7 +3530,7 @@ type BasketPosition {
 type BetaPosition {
   hotkey: String!
 
-  """The coldkey's beta shares."""
+  """The account's beta shares."""
   beta: String!
 
   """The shares at display scale (U64F64), exact."""
@@ -3555,7 +3555,7 @@ What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview),
 type BasketClaimPreview {
   hotkey: String!
 
-  """Shares owed to the coldkey."""
+  """Shares owed to the account."""
   owed_shares: String!
 
   """TAO accrued, in rao."""

@@ -17317,7 +17317,7 @@
       },
       "AccountBasketsArtifact": {
         "additionalProperties": false,
-        "description": "One coldkey's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.",
+        "description": "One account's Root basket and beta positions, what it is owed and what claiming would do, from BetaBasketRuntimeApi at the finalized head (runtime spec 497). Read-only. Mainnet only.",
         "properties": {
           "beta_positions": {
             "anyOf": [
@@ -17331,7 +17331,7 @@
                 "type": "null"
               }
             ],
-            "description": "get_beta_portfolio: every beta position the coldkey holds."
+            "description": "get_beta_portfolio: every beta position the account holds."
           },
           "block_hash": {
             "description": "That block's hash; null with block_number.",
@@ -17370,7 +17370,7 @@
           "owed_tao": {
             "anyOf": [
               {
-                "description": "get_root_basket_owed: TAO the Root baskets owe this coldkey, in rao.",
+                "description": "get_root_basket_owed: TAO the Root baskets owe this account, in rao.",
                 "type": "string"
               },
               {
@@ -17390,7 +17390,7 @@
                 "type": "null"
               }
             ],
-            "description": "get_root_basket_portfolio: every basket position the coldkey holds."
+            "description": "get_root_basket_portfolio: every basket position the account holds."
           },
           "queried_at": {
             "description": "When the chain was asked (ISO 8601).",
@@ -17401,7 +17401,7 @@
             "type": "number"
           },
           "ss58": {
-            "description": "The coldkey asked about.",
+            "description": "The account asked about.",
             "type": "string"
           }
         },
@@ -24009,7 +24009,7 @@
             "type": "string"
           },
           "owed_shares": {
-            "description": "Shares owed to the coldkey.",
+            "description": "Shares owed to the account.",
             "type": "string"
           },
           "redeemable_tao": {
@@ -24103,7 +24103,7 @@
         "description": "One Root basket position (BetaBasketRuntimeApi BasketPosition).",
         "properties": {
           "beta": {
-            "description": "The coldkey's basket shares.",
+            "description": "The account's basket shares.",
             "type": "string"
           },
           "beta_total": {
@@ -24195,7 +24195,7 @@
         "description": "One beta position (BetaBasketRuntimeApi BetaPosition).",
         "properties": {
           "beta": {
-            "description": "The coldkey's beta shares.",
+            "description": "The account's beta shares.",
             "type": "string"
           },
           "display_beta": {
@@ -50350,7 +50350,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the stake goes; null when it is unstaked to the coldkey's free TAO."
+            "description": "Where the stake goes; null when it is unstaked to the account's free TAO."
           },
           "destination_coldkey": {
             "type": "string"
@@ -50375,7 +50375,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the stake comes from; null when it is new stake from the coldkey's free TAO."
+            "description": "Where the stake comes from; null when it is new stake from the account's free TAO."
           },
           "origin_coldkey": {
             "type": "string"
@@ -77469,7 +77469,7 @@
     },
     "/api/v1/accounts/{ss58}/baskets": {
       "get": {
-        "description": "Fetch one coldkey's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.",
+        "description": "Fetch one account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.",
         "operationId": "accountBaskets",
         "parameters": [
           {
@@ -77566,7 +77566,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Fetch one coldkey's basket positions, live",
+        "summary": "Fetch one account's basket positions, live",
         "tags": [
           "accounts"
         ],
@@ -87351,7 +87351,7 @@
             }
           },
           {
-            "description": "The coldkey the stake moves from (SS58).",
+            "description": "The account the stake moves from (SS58).",
             "in": "query",
             "name": "origin_coldkey",
             "required": true,
@@ -87382,7 +87382,7 @@
             }
           },
           {
-            "description": "The coldkey the stake moves to (SS58); origin_coldkey when omitted.",
+            "description": "The account the stake moves to (SS58); origin_coldkey when omitted.",
             "in": "query",
             "name": "destination_coldkey",
             "required": false,

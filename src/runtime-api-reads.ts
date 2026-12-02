@@ -16,10 +16,10 @@
 //   StakeInfoRuntimeApi_get_stake_fee(origin: Option<(AccountId32, u16)>,
 //     origin_coldkey: AccountId32, destination: Option<(AccountId32, u16)>,
 //     destination_coldkey: AccountId32, amount: u64) -> u64
-//   BetaBasketRuntimeApi_get_root_basket_owed(coldkey) -> u64
-//   BetaBasketRuntimeApi_get_root_basket_portfolio(coldkey) -> Vec<BasketPosition>
-//   BetaBasketRuntimeApi_get_beta_portfolio(coldkey) -> Vec<BetaPosition>
-//   BetaBasketRuntimeApi_get_root_basket_claim_previews(coldkey)
+//   BetaBasketRuntimeApi_get_root_basket_owed(account) -> u64
+//   BetaBasketRuntimeApi_get_root_basket_portfolio(account) -> Vec<BasketPosition>
+//   BetaBasketRuntimeApi_get_beta_portfolio(account) -> Vec<BetaPosition>
+//   BetaBasketRuntimeApi_get_root_basket_claim_previews(account)
 //     -> Vec<BasketClaimPreview>
 //   BetaBasketRuntimeApi_get_validator_basket_summary(hotkey) -> BasketSummary
 //   BetaBasketRuntimeApi_get_basket_trading_status(hotkey) -> BasketTradingStatus
@@ -564,7 +564,7 @@ export async function loadStakeFee(
 export interface AccountBasketsResult extends RuntimeApiRead {
   schema_version: 1;
   ss58: string;
-  /** get_root_basket_owed: TAO in rao the root baskets owe this coldkey. */
+  /** get_root_basket_owed: TAO in rao the root baskets owe this account. */
   owed_tao: string | null;
   positions: BasketPosition[] | null;
   beta_positions: BetaPosition[] | null;

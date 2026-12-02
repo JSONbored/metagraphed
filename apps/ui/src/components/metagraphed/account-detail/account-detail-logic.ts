@@ -320,7 +320,7 @@ export function accountGammaNote(data: AccountGamma | null | undefined): string 
 /** A row's amount as dollars. */
 export const gammaRowAmount = (row: GammaRow): string => formatGammaUsd(row.amount);
 
-/** What one coldkey's baskets come to, in a line: the block the runtime
+/** What one account's baskets come to, in a line: the block the runtime
  * answered at and what the baskets owe it. */
 export function accountBasketsNote(data: AccountBaskets | null | undefined): string {
   if (!data || data.block_number === null) return "No answer from the runtime yet · chain-direct";

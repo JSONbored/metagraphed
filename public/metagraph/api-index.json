@@ -9306,7 +9306,7 @@
           }
         },
         {
-          "description": "The coldkey the stake moves from (SS58).",
+          "description": "The account the stake moves from (SS58).",
           "name": "origin_coldkey",
           "schema": {
             "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
@@ -9331,7 +9331,7 @@
           }
         },
         {
-          "description": "The coldkey the stake moves to (SS58); origin_coldkey when omitted.",
+          "description": "The account the stake moves to (SS58); origin_coldkey when omitted.",
           "name": "destination_coldkey",
           "schema": {
             "pattern": "^[1-9A-HJ-NP-Za-km-z]{47,48}$",
@@ -9360,7 +9360,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/baskets.json",
       "cache": "short",
-      "description": "Fetch one coldkey's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.",
+      "description": "Fetch one account's Root basket and beta positions at the finalized head, live from BetaBasketRuntimeApi: get_root_basket_portfolio, get_beta_portfolio, get_root_basket_claim_previews (what claiming each basket would do now) and get_root_basket_owed, each amount the runtime's u64 as a decimal string and each U64F64 its exact decimal. All four calls answer at one block or none is served: a failed read is the decline, block_number null and every value null. Returns 400 on an invalid ss58.",
       "id": "account-baskets",
       "mainnet_only": true,
       "method": "GET",

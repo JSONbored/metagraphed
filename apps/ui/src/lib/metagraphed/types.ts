@@ -5423,7 +5423,7 @@ export interface SwapQuote {
   } | null;
 }
 
-/** One coldkey's Root basket position, with what claiming it would redeem. */
+/** One account's Root basket position, with what claiming it would redeem. */
 export interface AccountBasketPosition {
   hotkey: string;
   shares: string;
@@ -5434,7 +5434,7 @@ export interface AccountBasketPosition {
   redeemable_tao: string | null;
 }
 
-/** One coldkey's baskets, live (`/accounts/{ss58}/baskets`); a null block is
+/** One account's baskets, live (`/accounts/{ss58}/baskets`); a null block is
  * the decline. */
 export interface AccountBaskets {
   block_number: number | null;

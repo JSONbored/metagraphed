@@ -12325,7 +12325,7 @@ export const subnetSwapQuoteQuery = (
     staleTime: STALE_SHORT,
   });
 
-/** One coldkey's Root basket positions, live from the runtime, each with what
+/** One account's Root basket positions, live from the runtime, each with what
  * claiming it would redeem now. */
 export const accountBasketsQuery = (ss58: string) =>
   queryOptions({

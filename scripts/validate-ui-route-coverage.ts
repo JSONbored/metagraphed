@@ -139,7 +139,7 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // the entry when a real consumer lands, which the stale-entry check
   // enforces.
   "/api/v1/chain/baskets",
-  // The runtime's stake fee is a calculator over a caller's own coldkey,
+  // The runtime's stake fee is a calculator over a caller's own account,
   // hotkeys and subnets: no explorer page holds those arguments. Remove the
   // entry when one does, which the stale-entry check enforces.
   "/api/v1/chain/stake-fee",

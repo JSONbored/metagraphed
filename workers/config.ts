@@ -743,7 +743,7 @@ export const SUBNET_POOL_PATH_PATTERN = /^\/api\/v1\/subnets\/(\d+)\/pool$/;
 export const CHAIN_ECONOMICS_PATH = "/api/v1/chain/economics";
 // The runtime's own answers at the finalized head (src/runtime-api-reads.ts),
 // live from the chain endpoint, no static file: a simulated swap on one
-// subnet's pool, the fee of one stake move, one coldkey's basket positions
+// subnet's pool, the fee of one stake move, one account's basket positions
 // and one validator's basket. The handlers validate the ss58 themselves.
 export const SUBNET_SWAP_QUOTE_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/swap-quote$/;
