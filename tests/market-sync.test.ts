@@ -285,3 +285,29 @@ describe("the api's market-sync proxy", () => {
     assert.equal((await handleRequest(post(), {} as Env, {})).status, 503);
   });
 });
+
+describe("the data tier's market-sync dispatch", () => {
+  test("a sample reaches its writer, and a writer's fault is captured and answered", async () => {
+    const { default: worker } = await import("../workers/data-api.ts");
+    const { dataApiEnv } = await import("./helpers/worker-env.ts");
+    const ctx = { waitUntil() {} } as unknown as ExecutionContext;
+    const served = await worker.fetch(
+      post("pool-samples", POOL),
+      dataApiEnv({ STATE_SNAPSHOT_SYNC_SECRET: TOKEN, ...store() }),
+      ctx,
+    );
+    assert.equal(served.status, 200);
+    const failing = dataApiEnv({
+      STATE_SNAPSHOT_SYNC_SECRET: TOKEN,
+      ...store({
+        writePoolSamples: async () => {
+          throw new Error("connection reset");
+        },
+      }),
+    });
+    assert.equal(
+      (await worker.fetch(post("pool-samples", POOL), failing, ctx)).status,
+      503,
+    );
+  });
+});

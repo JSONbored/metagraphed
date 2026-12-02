@@ -289,6 +289,7 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       [key("TotalIssuance")]: "0xbe0f6ab31b922900",
       [key("BlockEmission")]: "0x00ca9a3b00000000",
       [key("SubnetMovingAlpha")]: "0x" + "00000080" + "00".repeat(12),
+      [key("BasketTradingEnabled")]: "0x01",
     };
     const miss = { undecoded: 0 };
     const sample = await loadChainSample(
@@ -317,7 +318,7 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       block_emission: "1000000000",
       tao_weight: null,
       moving_alpha: "0.5",
-      basket_trading_enabled: false,
+      basket_trading_enabled: true,
       root_basket_nav: "43400070171912",
       bag_index: "0",
       stake_index: "1",
@@ -329,6 +330,8 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
       miss,
     );
     assert.equal(empty.spec_version, null);
+    // BasketTradingEnabled is a ValueQuery: a block that holds none is false.
+    assert.equal(empty.basket_trading_enabled, false);
     assert.equal(empty.root_basket_nav, null);
     assert.equal(empty.bag_index, null);
   });
