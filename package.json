@@ -159,6 +159,7 @@
     "smoke:live": "node scripts/smoke-live-api.ts",
     "smoke:mcp": "node scripts/mcp-smoke-sweep.ts",
     "conformance:cross-surface": "node scripts/check-cross-surface-values.ts",
+    "conformance:economics-parity": "node scripts/check-economics-parity.ts",
     "conformance:latency": "node scripts/check-operation-latency.ts",
     "conformance:tripwire": "node scripts/check-tripwire-conformance.ts",
     "conformance:adversarial": "node scripts/check-adversarial-surface.ts",

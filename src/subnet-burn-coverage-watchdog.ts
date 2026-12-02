@@ -45,6 +45,7 @@
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict } from "./lane-health.ts";
 import { readStore } from "./read-store.ts";
+import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 import type { SubnetBurnHistory } from "../generated/db/types.ts";
 
 export const SUBNET_BURN_COVERAGE_LANE = "subnet-burn-coverage";
@@ -213,11 +214,17 @@ export async function runSubnetBurnCoverageWatchdog(
   const db = readStore(env, SUBNET_BURN_COVERAGE_TABLES);
   if (!db) return null;
   let row: SubnetBurnCoverageRow | undefined;
+  // The live set from the state schema's hyperparameters once the producer
+  // has observed them (ADR 0029 phase 2): every subnet holding a current
+  // value, one pass by construction. Until then the app table's newest pass,
+  // as the statement reads it.
+  let live: unknown[] | null | undefined;
   try {
     const rows = await db.query<SubnetBurnCoverageRow>(
       SUBNET_BURN_COVERAGE_SQL,
     );
     row = rows[0];
+    live = await selectedSubnetStateStore(env)?.allHyperparams();
   } catch {
     // An unreadable store is not a verdict about the producer.
     return null;
@@ -226,7 +233,7 @@ export async function runSubnetBurnCoverageWatchdog(
   const verdict = evaluateSubnetBurnCoverage({
     latestObservedAtMs: numberOrNull(row.latest),
     coveredNetuids: numberOrNull(row.covered) ?? 0,
-    expectedNetuids: numberOrNull(row.expected) ?? 0,
+    expectedNetuids: live ? live.length : (numberOrNull(row.expected) ?? 0),
     nowMs: now(),
     thresholdMs: SUBNET_BURN_COVERAGE_THRESHOLD_MS,
     coverageFloorRatio: SUBNET_BURN_COVERAGE_FLOOR_RATIO,

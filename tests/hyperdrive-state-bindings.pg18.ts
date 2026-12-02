@@ -115,7 +115,7 @@ describe(
       assert.equal(wrapped.RAW_CAPTURE_STORAGE, "postgresql");
 
       // Read store write + read: the lane-health adapter over the wrapper's
-      // scoped app source, confirmed by an independent control connection.
+      // scoped ops source, confirmed by an independent control connection.
       const laneHealth = wrapped.LANE_HEALTH_STORE as LaneHealthDb;
       assert.equal(
         await recordLaneVerdict(
@@ -137,7 +137,7 @@ describe(
       assert.equal(
         (
           await control.query(
-            "SELECT count(*)::int AS n FROM app.lane_health WHERE lane='hyperdrive-fixture'",
+            "SELECT count(*)::int AS n FROM ops.lane_verdicts WHERE lane='hyperdrive-fixture'",
           )
         ).rows[0].n,
         1,

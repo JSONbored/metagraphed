@@ -1,35 +1,12 @@
 #!/usr/bin/env node
-// Supervisor for the e2e `wrangler dev` server.
+// Supervisor for the e2e server: the native node-server build the image ships.
 //
-// WHY THIS EXISTS
-//
-// `wrangler dev` exits mid-run, killing the whole e2e suite. The comment at
-// the top of playwright.config.ts recorded the symptom (a bare `✘ [ERROR]`
-// with an empty message, then ERR_CONNECTION_REFUSED for every remaining
-// route) and noted the cause was unknown, pending the wrangler log CI
-// uploads on failure. That log says:
-//
-//   Error in ProxyController: Error inside ProxyWorker
-//     at ProxyController2.emitErrorEvent (wrangler/wrangler-dist/cli.js)
-//     at async #handleLoopbackCustomFetchService (miniflare/dist/src/index.js)
-//     cause: { message: 'Network connection lost.' }
-//
-// The ProxyWorker's connection drops, and wrangler escalates that to a fatal
-// error and tears the dev server down. Nothing about it is specific to this
-// app -- it happens partway through a run of independent page loads, on main
-// as readily as on a branch, and no assertion ever fails. A browser
-// automation harness drops connections constantly (a navigation supersedes
-// in-flight requests, a context closes with requests outstanding), so the
-// trigger is ordinary and unavoidable from this side.
-//
-// What IS ours is the blast radius. One dropped connection ~60s into a
-// ~4-minute run currently costs every test after it, retries included,
-// because the port simply stops answering. Restarting the process turns that
-// back into what it should have been: a couple of retried tests.
-//
-// This is a MITIGATION, not a diagnosis of a bug in our code, and it is
-// deliberately noisy -- each restart prints, so "wrangler is crashing a lot"
-// stays visible in the log rather than being silently papered over.
+// It began as a supervisor for `wrangler dev`, whose ProxyWorker dropped
+// connections mid-run ("Network connection lost") and tore the dev server
+// down, costing every test after it. The harness now serves the node build,
+// which has no ProxyWorker; the supervisor stays because a restart still turns
+// an unexpected exit into a couple of retried tests instead of a dead suite,
+// and it stays deliberately noisy -- each restart prints.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { connect } from "node:net";
 
@@ -110,18 +87,19 @@ function killPortHolders(): void {
 
 function start(): void {
   const startedAt = Date.now();
-  child = spawn(
-    "npx",
-    ["wrangler", "dev", "-c", "dist/server/wrangler.json", "--port", port, "--local"],
-    { stdio: "inherit" },
-  );
+  // The native node-server build the image ships (npm run build:e2e), not a
+  // Worker under `wrangler dev`.
+  child = spawn(process.execPath, ["dist/native/server/index.mjs"], {
+    stdio: "inherit",
+    env: { ...process.env, NITRO_HOST: "127.0.0.1", NITRO_PORT: port },
+  });
 
   child.on("exit", async (code, signal) => {
     if (shuttingDown) return;
     const uptimeMs = Date.now() - startedAt;
     if (!(await waitForPortFree())) {
       console.error(
-        `[e2e-server] wrangler exited but port ${port} is still held after 15s -- ` +
+        `[e2e-server] the server exited but port ${port} is still held after 15s -- ` +
           `something outlived the process group and the restart cannot bind.`,
       );
       process.exit(code ?? 1);
@@ -130,17 +108,17 @@ function start(): void {
 
     if (consecutiveFastExits >= FAST_EXIT_LIMIT) {
       console.error(
-        `[e2e-server] wrangler exited ${consecutiveFastExits}x within ${FAST_EXIT_MS}ms ` +
-          `(last: code=${code} signal=${signal}). That is a broken server, not the ` +
-          `ProxyWorker crash this supervisor covers -- check that \`npm run build:worker\` ` +
-          `has produced dist/server/wrangler.json and that port ${port} is free.`,
+        `[e2e-server] the server exited ${consecutiveFastExits}x within ${FAST_EXIT_MS}ms ` +
+          `(last: code=${code} signal=${signal}). That is a broken server -- check that ` +
+          `\`npm run build:e2e\` has produced dist/native/server/index.mjs and that ` +
+          `port ${port} is free.`,
       );
       process.exit(code ?? 1);
     }
 
     if (restarts >= MAX_RESTARTS) {
       console.error(
-        `[e2e-server] wrangler has crashed ${restarts} times in one run; giving up. ` +
+        `[e2e-server] the server has crashed ${restarts} times in one run; giving up. ` +
           `The suite result is not trustworthy -- treat this as a failure, not a flake.`,
       );
       process.exit(code ?? 1);
@@ -148,9 +126,8 @@ function start(): void {
 
     restarts += 1;
     console.error(
-      `[e2e-server] wrangler exited (code=${code} signal=${signal}) after ${uptimeMs}ms ` +
-        `-- restarting (${restarts}/${MAX_RESTARTS}). Expected cause: ProxyController ` +
-        `"Network connection lost". Tests hitting the gap retry.`,
+      `[e2e-server] the server exited (code=${code} signal=${signal}) after ${uptimeMs}ms ` +
+        `-- restarting (${restarts}/${MAX_RESTARTS}). Tests hitting the gap retry.`,
     );
     start();
   });

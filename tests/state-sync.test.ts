@@ -1,5 +1,5 @@
 // The state-sync writer (src/db/state-sync.ts) against a real PostgreSQL
-// engine (PGlite) holding migrations 0060, 0061 and 0070: passes, chunks,
+// engine (PGlite) holding migrations 0060, 0061, 0070, 0073 and 0089: passes, chunks,
 // validity ranges, per-epoch rows and balance days, plus the route
 // (src/state-sync-route.ts) and the contract (schemas-src/state-sync.ts).
 import assert from "node:assert/strict";
@@ -218,6 +218,8 @@ describe("the writer lands passes in the state schema", () => {
     await db.exec(migration("0060_subnet_emission_state.sql"));
     await db.exec(migration("0061_subnet_commitments.sql"));
     await db.exec(migration("0070_state_subnets_and_stake.sql"));
+    await db.exec(migration("0073_state_chain_census.sql"));
+    await db.exec(migration("0089_state_param_scopes.sql"));
     await db.exec("SET search_path TO state");
     chainRows = [];
     store = createPgStateSyncStore(
@@ -628,6 +630,83 @@ describe("the writer lands passes in the state schema", () => {
     );
   });
 
+  test("a hyperparameter and a storage item spelled alike are two parameters", async () => {
+    // get_subnet_hyperparams_v3 answers min_childkey_take as a subnet's
+    // effective U16 take and gamma_enabled as SubnetGammaEnabled; the storage
+    // items of those names are the chain-wide PerU16 and switch. Posted in
+    // the order the producer's pass posts them, each lands under its own id.
+    await write({
+      family: "subnet-hyperparams",
+      ...read(100),
+      range: whole,
+      rows: [
+        { netuid: 1, name: "min_childkey_take", kind: "u16", value: "0" },
+        { netuid: 1, name: "gamma_enabled", kind: "bool", value: "0" },
+      ],
+    });
+    await write({
+      family: "chain-params",
+      ...read(100),
+      rows: [
+        { name: "min_childkey_take", kind: "peru16", value: "0" },
+        { name: "gamma_enabled", kind: "bool", value: "1" },
+      ],
+    });
+    assert.deepEqual(
+      await sql(
+        "SELECT h.scope, h.name, h.kind, p.value::text AS value FROM subnet_hyperparams p " +
+          "JOIN hyperparams h ON h.id = p.param UNION ALL " +
+          "SELECT h.scope, h.name, h.kind, p.value::text FROM chain_params p " +
+          "JOIN hyperparams h ON h.id = p.param ORDER BY 1, 2",
+      ),
+      [
+        {
+          scope: "hyperparameter",
+          name: "gamma_enabled",
+          kind: "bool",
+          value: "0",
+        },
+        {
+          scope: "hyperparameter",
+          name: "min_childkey_take",
+          kind: "u16",
+          value: "0",
+        },
+        { scope: "storage", name: "gamma_enabled", kind: "bool", value: "1" },
+        {
+          scope: "storage",
+          name: "min_childkey_take",
+          kind: "peru16",
+          value: "0",
+        },
+      ],
+    );
+    assert.deepEqual(
+      await sql("SELECT count(DISTINCT id)::integer AS n FROM hyperparams"),
+      [{ n: 4 }],
+    );
+    // Within its scope a name still keeps its kind, whichever family posts it.
+    await assert.rejects(
+      write({
+        family: "chain-params",
+        ...read(200),
+        rows: [{ name: "min_childkey_take", kind: "u16", value: "0" }],
+      }),
+      /STATE_SYNC_CONFLICT: parameter min_childkey_take changed kind/,
+    );
+    await assert.rejects(
+      write({
+        family: "subnet-hyperparams",
+        ...read(200),
+        range: whole,
+        rows: [
+          { netuid: 1, name: "min_childkey_take", kind: "peru16", value: "0" },
+        ],
+      }),
+      /STATE_SYNC_CONFLICT: parameter min_childkey_take changed kind/,
+    );
+  });
+
   test("the metagraph keeps registrations and axons as ranges and one row an epoch", async () => {
     const first = subnet(1, 3);
     first.hotkeys[2] = k(0);
@@ -937,6 +1016,82 @@ describe("the writer lands passes in the state schema", () => {
           "(SELECT take FROM delegate_takes WHERE valid_to IS NULL) AS take",
       ),
       [{ children: 2, pending: 0, take: 9_000 }],
+    );
+  });
+});
+
+describe("0089 gives each parameter name its scope", () => {
+  const migration = (name: string) =>
+    readFileSync(
+      new URL(`../migrations/postgres/${name}`, import.meta.url),
+      "utf8",
+    );
+  const before = async () => {
+    const db = new PGlite();
+    for (const name of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0073_state_chain_census.sql",
+    ])
+      await db.exec(migration(name));
+    // The rows the pre-0089 writers left: a hyperparameter, a chain
+    // parameter, a (subnet, account) item, and a name nothing logs.
+    await db.exec(
+      "INSERT INTO state.hyperparams (id, name, kind) VALUES " +
+        "(1, 'tempo', 'u16'), (2, 'emission_gate_bar', 'u64f64'), " +
+        "(3, 'voting_power', 'u64'), (4, 'unlogged', 'u32');" +
+        "INSERT INTO state.subnet_hyperparams (netuid, param, valid_from, value) VALUES (1, 1, 10, 360);" +
+        "INSERT INTO state.chain_params (param, valid_from, value) VALUES (2, 10, 1);" +
+        "INSERT INTO state.subnet_account_epochs " +
+        '(netuid, item, block_number, block_time, epoch_block, accounts, "values") ' +
+        "VALUES (1, 3, 10, now(), 10, '{}', '{}');",
+    );
+    return db;
+  };
+
+  test("held rows are classified by the log that names them, and nothing else moves", async () => {
+    const db = await before();
+    await db.exec(migration("0089_state_param_scopes.sql"));
+    assert.deepEqual(
+      (
+        await db.query(
+          "SELECT id, scope, name, kind FROM state.hyperparams ORDER BY id",
+        )
+      ).rows,
+      [
+        { id: 1, scope: "hyperparameter", name: "tempo", kind: "u16" },
+        { id: 2, scope: "storage", name: "emission_gate_bar", kind: "u64f64" },
+        { id: 3, scope: "storage", name: "voting_power", kind: "u64" },
+        { id: 4, scope: "storage", name: "unlogged", kind: "u32" },
+      ],
+    );
+    // A spelling may now repeat across scopes, never within one.
+    await db.exec(
+      "INSERT INTO state.hyperparams (id, scope, name, kind) VALUES (5, 'storage', 'tempo', 'u16')",
+    );
+    await assert.rejects(
+      db.exec(
+        "INSERT INTO state.hyperparams (id, scope, name, kind) VALUES (6, 'storage', 'tempo', 'u64')",
+      ),
+      /hyperparams_scope_name_key/,
+    );
+    await assert.rejects(
+      db.exec(
+        "INSERT INTO state.hyperparams (id, name, kind) VALUES (7, 'scopeless', 'u16')",
+      ),
+      /null value in column "scope"/,
+    );
+  });
+
+  test("a row both a hyperparameter log and a storage log name stops the migration", async () => {
+    const db = await before();
+    await db.exec(
+      "INSERT INTO state.chain_params (param, valid_from, value) VALUES (1, 10, 360)",
+    );
+    await assert.rejects(
+      db.exec(migration("0089_state_param_scopes.sql")),
+      /parameter tempo is named by both the subnet hyperparameter log and a storage log/,
     );
   });
 });

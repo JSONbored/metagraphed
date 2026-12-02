@@ -41,13 +41,12 @@ const OWNER: Record<string, string[]> = {
   SUBNET_IDENTITY_HISTORY_TABLES: ["src/chain-identity-history.ts"],
   TAO_USD_TABLES: ["src/tao-usd-series.ts"],
   ATTRIBUTION_SWEEP_TABLES: ["src/attribution-sweep.ts"],
-  // The feed's own SQL is the revenue pair; the denominator legs are read
-  // THROUGH the two loaders that own those tables, so all three modules are
-  // checked against this one set.
+  // The feed's own SQL is the revenue pair; the snapshot leg is read THROUGH
+  // the loader that owns it, so both modules are checked against this one
+  // set. The price leg is TAO_USD_TABLES' own handle (src/tao-usd-series.ts).
   REVENUE_FEED_TABLES: [
     "src/revenue-feed.ts",
     "src/emission-pipeline-history.ts",
-    "src/tao-usd-series.ts",
   ],
   SURFACE_HISTORY_TABLES: ["src/surface-history.ts"],
   EMISSION_CHANGES_TABLES: ["src/emission-gate-changes.ts"],

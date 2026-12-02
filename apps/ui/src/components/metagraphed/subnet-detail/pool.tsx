@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { FactStrip, SectionHead, type FactCells } from "@jsonbored/ui-kit";
-import { subnetAlphaAssetsQuery, subnetSwapQuery } from "@/lib/metagraphed/queries";
+import {
+  subnetAlphaAssetsQuery,
+  subnetPoolQuery,
+  subnetSwapQuery,
+} from "@/lib/metagraphed/queries";
 import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import { poolNote, swapFeeShare } from "./subnet-detail-logic";
+import { poolFlowFacts, poolFlowNote, poolNote, swapFeeShare } from "./subnet-detail-logic";
 
 /**
  * What stands behind the price: the subnet's balancer pool (`Swap.Balancer*`,
@@ -23,11 +27,17 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
   const { ref, nearViewport } = useNearViewport<HTMLElement>();
   useRegisterApiSource(
     nearViewport
-      ? [`/api/v1/subnets/${netuid}/swap`, `/api/v1/subnets/${netuid}/alpha-assets`]
+      ? [
+          `/api/v1/subnets/${netuid}/swap`,
+          `/api/v1/subnets/${netuid}/alpha-assets`,
+          `/api/v1/subnets/${netuid}/pool`,
+        ]
       : [],
   );
   const swap = useQuery({ ...subnetSwapQuery(netuid), enabled: nearViewport, retry: 0 });
   const assets = useQuery({ ...subnetAlphaAssetsQuery(netuid), enabled: nearViewport, retry: 0 });
+  // The pool's emission and flow storage, sampled at chain blocks.
+  const sampled = useQuery({ ...subnetPoolQuery(netuid), enabled: nearViewport, retry: 0 });
   const hydrated = useHydrated();
   const loading = nearViewport && (!hydrated || swap.isPending || assets.isPending);
   const pool = loading ? null : (swap.data?.data.swap ?? null);
@@ -60,7 +70,8 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
         { label: "Alpha recycled", value: formatAtomicAmount(accounting.recycled, "α") },
       ]
     : null;
-  const failed = nearViewport && (swap.isError || assets.isError);
+  const flowFacts = loading ? [] : poolFlowFacts(sampled.data?.data.latest);
+  const failed = nearViewport && (swap.isError || assets.isError || sampled.isError);
 
   return (
     <section id="pool" className="mg-section-evidence" aria-labelledby="pool-heading" ref={ref}>
@@ -91,6 +102,21 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
           <FactStrip cells={accountingCells} />
         </div>
       ) : null}
+      {nearViewport && sampled.isError ? (
+        <div className="mg-section-visual">
+          <ErrorState
+            error={sampled.error}
+            onRetry={() => void sampled.refetch()}
+            context="pool emission and flow"
+          />
+        </div>
+      ) : (
+        flowFacts.map((cells) => (
+          <div className="mg-section-visual" key={cells[0].label}>
+            <FactStrip cells={cells} />
+          </div>
+        ))
+      )}
       <p className="mg-section-note">
         {!nearViewport
           ? "pool and alpha accounting · chain-direct"
@@ -98,7 +124,7 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
             ? "Loading pool and alpha accounting · chain-direct"
             : failed
               ? "chain-direct · retry the affected record above"
-              : poolNote(pool, accounting)}
+              : `${poolNote(pool, accounting)} · ${poolFlowNote(sampled.data?.data.latest)}`}
       </p>
     </section>
   );

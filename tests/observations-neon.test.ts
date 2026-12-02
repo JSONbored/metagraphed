@@ -177,11 +177,15 @@ describe("subnet_snapshots and the prune", () => {
         subtoken_enabled: 0,
       },
     ]);
-    const v = calls[0]!.values;
-    assert.equal(typeof v[22], "boolean");
-    assert.equal(typeof v[23], "boolean");
-    assert.equal(v[22], true);
-    assert.equal(v[23], false);
+    // The typed day row is the whole write; the view answers from it.
+    assert.equal(
+      calls.some((c) => c.text.includes("INSERT INTO subnet_snapshots")),
+      false,
+    );
+    const typed = calls.find((c) =>
+      c.text.includes("state.subnet_days"),
+    )!.values;
+    assert.deepEqual([typed[7], typed[8]], [true, false]);
   });
 
   test("a null flag stays null rather than becoming false", async () => {
@@ -191,7 +195,10 @@ describe("subnet_snapshots and the prune", () => {
     await upsertSubnetSnapshotsToNeon(sql, [
       { netuid: 1, snapshot_date: "2026-08-08", emission_enabled: null },
     ]);
-    assert.equal(calls[0]!.values[22], null);
+    assert.equal(
+      calls.find((c) => c.text.includes("state.subnet_days"))!.values[7],
+      null,
+    );
   });
 
   test("the prune deletes by the cutoff it was given", async () => {

@@ -3,6 +3,20 @@ import { test } from "vitest";
 import { selectedAccountStateStore } from "../src/account-state-store.ts";
 import { createNativeAccountState } from "../src/native-account-state.ts";
 
+const CAPABILITIES = {
+  users: ["signInWallet", "signInGithub", "tier", "promote"],
+  usage: [
+    "increment",
+    "writeRollup",
+    "accountRows",
+    "anomalyRows",
+    "rollupRows",
+  ],
+  quota: ["spend", "spent"],
+  blocks: ["read", "block", "unblock", "active", "current"],
+  keys: ["mint", "list", "revoke", "authenticate"],
+} as const;
+
 test("native account selection requires the complete family and never falls back on malformed presence", () => {
   const store = createNativeAccountState({
     async transaction() {
@@ -15,62 +29,38 @@ test("native account selection requires the complete family and never falls back
     selectedAccountStateStore({ ACCOUNT_STATE_STORE: store }),
     store,
   );
-  const invalid = [
-    null,
-    42,
-    {},
-    { ...store, sql: null },
-    { ...store, sql: () => [] },
-    { ...store, sql: Object.assign(() => [], { unsafe: null }) },
-    { ...store, usage: null },
-    { ...store, usage: 42 },
-    { ...store, quota: null },
-    { ...store, quota: 42 },
-    { ...store, quota: {} },
-    { ...store, quota: { spend: true } },
-    { ...store, blocks: null },
-    { ...store, blocks: 42 },
-    { ...store, blocks: {} },
-    { ...store, blocks: { read: true } },
-    { ...store, keys: undefined },
-    { ...store, keys: null },
-    { ...store, keys: 42 },
-  ];
-  for (const value of invalid)
+  // The family holds no SQL runner: every capability is typed.
+  assert.ok(!("sql" in store));
+  for (const value of [null, 42, "store"])
     assert.throws(
       () => selectedAccountStateStore({ ACCOUNT_STATE_STORE: value }),
-      /incomplete/,
+      /Native account state capability is incomplete/,
     );
-  for (const method of [
-    "increment",
-    "writeRollup",
-    "accountRows",
-    "anomalyRows",
-    "rollupRows",
-  ])
-    for (const value of [undefined, 42])
+  for (const name of Object.keys(CAPABILITIES))
+    for (const value of [undefined, null, 42])
       assert.throws(
         () =>
           selectedAccountStateStore({
-            ACCOUNT_STATE_STORE: {
-              ...store,
-              usage: { ...store.usage, [method]: value },
-            },
+            ACCOUNT_STATE_STORE: { ...store, [name]: value },
           }),
-        /usage capability/,
+        new RegExp(`Native account ${name} capability is incomplete`),
       );
-  // The key store is part of the family: a store that cannot mint, list,
-  // revoke or verify is refused whole, never half-selected.
-  for (const method of ["mint", "list", "revoke", "authenticate"])
-    for (const value of [undefined, 42])
-      assert.throws(
-        () =>
-          selectedAccountStateStore({
-            ACCOUNT_STATE_STORE: {
-              ...store,
-              keys: { ...store.keys, [method]: value },
-            },
-          }),
-        /key capability/,
-      );
+  // A store that cannot do every one of a capability's operations is refused
+  // whole, never half-selected.
+  for (const [name, methods] of Object.entries(CAPABILITIES))
+    for (const method of methods)
+      for (const value of [undefined, 42])
+        assert.throws(
+          () =>
+            selectedAccountStateStore({
+              ACCOUNT_STATE_STORE: {
+                ...store,
+                [name]: {
+                  ...(store[name as keyof typeof store] as object),
+                  [method]: value,
+                },
+              },
+            }),
+          new RegExp(`Native account ${name} capability is incomplete`),
+        );
 });

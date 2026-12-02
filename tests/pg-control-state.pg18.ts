@@ -15,6 +15,7 @@ import { selfHealthSql } from "../src/self-health-store.ts";
 import { loadSelfHealthNeon } from "../src/self-health-neon.ts";
 import type { RegistrySyncPayload } from "../src/registry-sync-neon.ts";
 import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -48,6 +49,7 @@ const source = new Miniflare({
 });
 let db: D1Database;
 let ownApp = false;
+let cleanupOps: (() => Promise<void>) | undefined;
 const tables: string[] = [];
 const functions: string[] = [];
 const stamp = Date.UTC(2026, 10, 4, 12);
@@ -101,6 +103,11 @@ describe(
           ),
         );
       }
+      // The generated snapshots live in ops (0086), which also needs the app
+      // tables it forwards from.
+      cleanupOps = await applyOpsSchema({
+        query: (text, values) => control.query(text, values),
+      });
       db = await source.getD1Database("DB");
       const root = new URL("../migrations/d1/", import.meta.url);
       for (const file of readdirSync(root).filter(pg18Applies).sort())
@@ -122,11 +129,13 @@ describe(
         await control.query(`DELETE FROM app.${table}`);
         await db.prepare(`DELETE FROM ${table}`).run();
       }
+      await control.query("DELETE FROM ops.generated_artifacts");
     });
     after(async () => {
       await runtime.close();
       await source.dispose();
       try {
+        await cleanupOps?.();
         for (const table of tables.reverse())
           await control.query(`DROP TABLE app.${table}`);
         for (const name of functions.reverse())

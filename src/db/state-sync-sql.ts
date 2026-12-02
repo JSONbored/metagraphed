@@ -138,12 +138,20 @@ export const add = (left: Applied, right: Partial<Applied>): Applied => ({
   written: left.written + (right.written ?? 0),
 });
 
-/** The dimension ids of a chunk's parameter names, adding the names the
- * dimension has not seen. A name the runtime re-typed would make its stored
- * values mean something else: it is refused, so the change is seen rather
- * than absorbed. */
+/** Where a parameter name comes from: the names get_subnet_hyperparams_v3
+ * answers with, or SubtensorModule storage item names. The two spell some
+ * names alike for different parameters (the API's `min_childkey_take` is a
+ * subnet's effective U16 take, the storage item the chain-wide PerU16), so a
+ * name is one parameter only within its scope (0089). */
+export type ParamScope = "hyperparameter" | "storage";
+
+/** The dimension ids of a chunk's parameter names in one scope, adding the
+ * names the scope has not seen. A name the runtime re-typed would make its
+ * stored values mean something else: it is refused, so the change is seen
+ * rather than absorbed. */
 export async function paramIds(
   tx: StateSyncQuery,
+  scope: ParamScope,
   rows: readonly { name: string; kind: string }[],
 ): Promise<Map<string, number>> {
   const kinds = new Map<string, string>();
@@ -158,8 +166,8 @@ export async function paramIds(
   );
   const retyped = await tx.query<{ name: string }>(
     "SELECT h.name FROM hyperparams h JOIN jsonb_to_recordset(?::jsonb) AS p(name text, kind text) " +
-      "ON p.name = h.name WHERE p.kind <> h.kind ORDER BY h.name",
-    [names],
+      "ON p.name = h.name WHERE h.scope = ? AND p.kind <> h.kind ORDER BY h.name",
+    [names, scope],
   );
   if (retyped.length > 0)
     fail(
@@ -167,16 +175,17 @@ export async function paramIds(
       `parameter ${retyped.map((row) => row.name).join(", ")} changed kind`,
     );
   await tx.query(
-    "INSERT INTO hyperparams (id, name, kind) " +
+    "INSERT INTO hyperparams (id, scope, name, kind) " +
       "SELECT (SELECT coalesce(max(id), 0) FROM hyperparams) + row_number() OVER (ORDER BY p.name), " +
-      "p.name, p.kind FROM jsonb_to_recordset(?::jsonb) AS p(name text, kind text) " +
-      "WHERE NOT EXISTS (SELECT 1 FROM hyperparams h WHERE h.name = p.name)",
-    [names],
+      "?, p.name, p.kind FROM jsonb_to_recordset(?::jsonb) AS p(name text, kind text) " +
+      "WHERE NOT EXISTS (SELECT 1 FROM hyperparams h WHERE h.scope = ? AND h.name = p.name)",
+    [scope, names, scope],
   );
   return new Map(
     (
       await tx.query<{ id: number; name: string }>(
-        "SELECT id, name FROM hyperparams",
+        "SELECT id, name FROM hyperparams WHERE scope = ?",
+        [scope],
       )
     ).map((row) => [row.name, Number(row.id)]),
   );

@@ -14,6 +14,29 @@
 // Quantities stay the canonical decimal text the capture lane stores (u64
 // rao / alpha atomic; Q64.64 bits as u128), never rounded through a float.
 import { selectedRootBasketStore } from "./root-basket-store.ts";
+import { selectedMarketStore } from "./market-store.ts";
+import type { MarketStore } from "./pg-market.ts";
+
+/** The bound market store; null when its binding is malformed (a decline);
+ * undefined when none is bound, so the capture tables answer. */
+function marketStore(env: unknown): MarketStore | null | undefined {
+  try {
+    return selectedMarketStore(env) ?? undefined;
+  } catch (error) {
+    console.error("market store binding is malformed:", error);
+    return null;
+  }
+}
+
+/** A market read, declined (null) when it fails. */
+async function readMarket<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (error) {
+    console.error("market basket read failed:", error);
+    return null;
+  }
+}
 import { decodeSs58, encodeAccountId32 } from "./ss58.ts";
 
 /** The receiver's fund ceiling (ROOT_BASKET_CAPTURE_LIMITS.funds), restated
@@ -297,6 +320,10 @@ const FUND_COLUMNS =
 export async function loadValidatorBaskets(
   env: unknown,
 ): Promise<{ capture: Row; funds: Row[] } | null> {
+  // The capture of v497's beta baskets in market.basket_samples (migration
+  // 0078) wherever the market store is bound.
+  const market = marketStore(env);
+  if (market !== undefined) return market && readMarket(() => market.baskets());
   const store = selectedRootBasketStore(env);
   if (!store) return null;
   try {
@@ -328,6 +355,9 @@ export async function loadValidatorBasket(
   holdings: Row[];
   targets: Row[];
 } | null> {
+  const market = marketStore(env);
+  if (market !== undefined)
+    return market && readMarket(() => market.basket(accountHex));
   const store = selectedRootBasketStore(env);
   if (!store) return null;
   try {

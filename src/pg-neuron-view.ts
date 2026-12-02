@@ -3,9 +3,8 @@ import type {
   createSqliteDocumentDecoder,
   SqliteDocumentValue,
 } from "./sqlite-document-decoder.ts";
-import { NEURON_COLUMNS } from "./metagraph-neurons.ts";
-import { COMPARE_VALIDATORS_MAX } from "./analytics-live.ts";
 import type { NeuronViewStore } from "./neuron-view-store.ts";
+import { invalidNeuronViewQuery } from "./neuron-view-query.ts";
 import {
   compareSqliteMetric,
   sqliteMetricWireValue,
@@ -23,7 +22,6 @@ interface Part {
   payload: Uint8Array | null;
 }
 const identities = new Set(["netuid", "uid", "hotkey", "coldkey"]);
-const allowed = new Set(["netuid", ...NEURON_COLUMNS.split(", ")]);
 function scalar(value: SqliteDocumentValue): SqliteMetricScalar {
   if (value instanceof Uint8Array)
     throw new TypeError("JSON view metric cannot be a BLOB");
@@ -39,29 +37,7 @@ export function createPgNeuronViewStore(
   return {
     async rows(query) {
       const order = query.order ?? [{ column: "netuid" }, { column: "uid" }];
-      if (
-        (query.validatorsOnly !== undefined &&
-          typeof query.validatorsOnly !== "boolean") ||
-        (query.excludeRoot !== undefined &&
-          typeof query.excludeRoot !== "boolean") ||
-        !query.columns.length ||
-        new Set(query.columns).size !== query.columns.length ||
-        query.columns.some((name) => !allowed.has(name)) ||
-        order.some(
-          ({ column, descending }) =>
-            !allowed.has(column) ||
-            (descending !== undefined && typeof descending !== "boolean"),
-        ) ||
-        new Set(order.map(({ column }) => column)).size !== order.length ||
-        (query.hotkeys !== undefined &&
-          (!Array.isArray(query.hotkeys) ||
-            query.hotkeys.length < 1 ||
-            query.hotkeys.length > COMPARE_VALIDATORS_MAX ||
-            query.hotkeys.some((key) => typeof key !== "string") ||
-            query.hotkey !== undefined)) ||
-        (query.limit !== undefined &&
-          (!Number.isSafeInteger(query.limit) || query.limit < 1))
-      )
+      if (invalidNeuronViewQuery(query))
         throw new TypeError("Invalid native neuron view projection");
       const values: unknown[] = [];
       const predicates = ["d.day=''"];

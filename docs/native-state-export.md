@@ -1,13 +1,13 @@
 # Native state export
 
-`createPgStateExport(source, decoder, { identity })` prepares the existing
+`createPgStateExport(source, decoder, { identity, ledger })` prepares the existing
 authenticated `POST /api/v1/internal/state-export` table protocol on the shared
 PostgreSQL runtime. Bind the result as `NATIVE_STATE_EXPORT`. The existing
 `STATE_EXPORT_SECRET` and `x-state-export-token` authentication remain required.
 History-object, basket and dead-letter operations keep their separate owners.
 
-The source must own every physical dependency of the 34 approved table families
-and `app.native_export_revisions`. It needs `read-write` access for PostgreSQL
+The source must own every physical dependency of the 34 approved table families,
+and the ledger source both ops revision tables. It needs `read-write` access for PostgreSQL
 table locks; the exporter performs no data mutation. Construction opens no
 connection and starts no listener, timer, export or migration.
 
@@ -18,6 +18,13 @@ connection and starts no listener, timer, export or migration.
 Load and qualify the original tables before activating those effects. Imported
 D1 counters remain separate custody evidence in `archive_export_revisions`.
 There is no automatic schema activation in the application factory.
+
+The exporter reads its revisions from `ops.export_revisions` and
+`ops.export_day_revisions` (`0086_ops_schema.sql`), passed as the `ledger`
+source. They follow `app.native_export_revisions` row for row through its
+`native_export_revisions_forward` trigger, in the same transaction as the source
+write, and the exporter refuses a page while that trigger is missing or
+disabled.
 
 Each page takes SHARE locks on its precise source tables, then reads its revision
 and rows under READ COMMITTED. The locks cover data and schema changes, including
