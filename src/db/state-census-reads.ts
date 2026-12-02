@@ -5,7 +5,7 @@
 // from the typed tables once the producer has observed the family, and from
 // the app table it replaces until then, so a deployment ahead of its first
 // pass serves what it served before. The locks' app table (migration 0045,
-// dropped by 0089) was never written, so before the first pass the locks
+// dropped by 0091) was never written, so before the first pass the locks
 // answer no rows, which is what it served.
 
 import type { AccountLocksStore } from "../account-locks-store.ts";
