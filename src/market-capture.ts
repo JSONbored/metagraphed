@@ -42,7 +42,7 @@ import {
 import { encodeAccountId32 } from "./ss58.ts";
 import { chainRpc } from "./chain-rpc.ts";
 import { rpcUrlForNetwork } from "./chain-network.ts";
-import { PRICE_REFERENCE_MODES } from "../schemas-src/routes/market-economics.ts";
+import { PRICE_REFERENCE_MODES } from "../schemas-src/market-sync.ts";
 
 /** One subnet's sampled market state; u64 values as decimal text. */
 export interface PoolSample {

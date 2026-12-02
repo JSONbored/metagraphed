@@ -4,7 +4,14 @@
 // beyond the first live capture. The live capture writes the same tables at
 // the head; a re-sent block changes nothing.
 import { z } from "zod";
-import { PRICE_REFERENCE_MODES } from "./routes/market-economics.ts";
+
+/** BasketTradePriceReferenceMode's variants, in declaration order. Held here,
+ * not with the route, so the sync schema's readers do not import the route's
+ * schemas. */
+export const PRICE_REFERENCE_MODES = [
+  "SpotOnly",
+  "StrictestEmaAndSpot",
+] as const;
 
 export const MARKET_SYNC_FAMILIES = ["pool-samples", "chain-samples"] as const;
 export type MarketSyncFamily = (typeof MARKET_SYNC_FAMILIES)[number];

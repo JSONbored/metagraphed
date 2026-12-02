@@ -5,10 +5,8 @@
 // its rows in. With no store bound, a failed read or nothing sampled yet, the
 // answer is the decline: no latest sample and an empty history.
 
-import {
-  POOL_TEXT_COLUMNS,
-  PRICE_REFERENCE_MODES,
-} from "../schemas-src/routes/market-economics.ts";
+import { POOL_TEXT_COLUMNS } from "../schemas-src/routes/market-economics.ts";
+import { PRICE_REFERENCE_MODES } from "../schemas-src/market-sync.ts";
 import {
   type WeightDelegatesRead,
   selectedMarketEconomicsStore,
@@ -83,11 +81,9 @@ function chainSample(row: Row): Row | null {
   for (const column of CHAIN_TEXT_COLUMNS)
     sample[column] = decimal(row[column]);
   sample.basket_trading_enabled = flag(row.basket_trading_enabled);
-  sample.basket_trade_price_reference_mode = PRICE_REFERENCE_MODES.includes(
-    row.basket_trade_price_reference_mode as never,
-  )
-    ? row.basket_trade_price_reference_mode
-    : null;
+  const mode = row.basket_trade_price_reference_mode;
+  sample.basket_trade_price_reference_mode =
+    PRICE_REFERENCE_MODES.find((known) => known === mode) ?? null;
   return sample;
 }
 

@@ -7,12 +7,7 @@
 // decimal string, and every fixed-point value its exact decimal, so nothing is
 // rounded on the way out. A value the block did not hold is null.
 import { z } from "zod";
-
-/** BasketTradePriceReferenceMode's variants, in declaration order. */
-export const PRICE_REFERENCE_MODES = [
-  "SpotOnly",
-  "StrictestEmaAndSpot",
-] as const;
+import { PRICE_REFERENCE_MODES } from "../market-sync.ts";
 
 const text = (description: string) =>
   z.string().nullable().describe(description);
