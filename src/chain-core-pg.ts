@@ -867,11 +867,86 @@ export async function repairChainCoreHeaders(
   };
 }
 
+/**
+ * The label a write's statement is timed under: the table an insert or update
+ * writes (its statement triggers, and the fill slices they run, included),
+ * the function a bare select calls, the first table any other select reads,
+ * or the statement's first two words.
+ */
+export function statementLabel(text: string): string {
+  const written = /^\s*(?:INSERT\s+INTO|UPDATE)\s+([\w.]+)/i.exec(text);
+  if (written) return written[1]!;
+  const called = /^\s*SELECT\s+([\w.]+)\(/i.exec(text);
+  if (called) return `select ${called[1]}`;
+  const read = /\bFROM\s+([\w.]+)/i.exec(text);
+  if (read) return `select ${read[1]}`;
+  return text.trim().split(/\s+/, 2).join(" ").toLowerCase();
+}
+
+/** Milliseconds to a tenth. */
+const tenths = (ms: number) => Math.round(ms * 10) / 10;
+
+/**
+ * Where one batch's write spent its time: each statement label's total, and
+ * `commit` for the rest of the transaction (a connection, BEGIN and COMMIT).
+ * Logged beside the chain-core-write line, so a slow write names the
+ * statement it waited in, which the producer's POST time alone cannot.
+ */
+export function chainCoreWriteTiming(
+  outcome: ChainCoreWriteOutcome,
+  totalMs: number,
+  statements: ReadonlyMap<string, number>,
+) {
+  let spent = 0;
+  const statementsMs: Record<string, number> = {};
+  for (const [label, ms] of [...statements].sort((a, b) => b[1] - a[1])) {
+    statementsMs[label] = tenths(ms);
+    spent += ms;
+  }
+  statementsMs.commit = tenths(Math.max(0, totalMs - spent));
+  return {
+    event: "chain-core-write-timing",
+    blocks: outcome.blocks,
+    below: outcome.below,
+    total_ms: tenths(totalMs),
+    statements_ms: statementsMs,
+  };
+}
+
 /** The chain core over a database with transactions (the chain source). */
-export function createPgChainCore(database: ChainCoreDatabase): ChainCoreStore {
+export function createPgChainCore(
+  database: ChainCoreDatabase,
+  log: (line: string) => void = console.log,
+): ChainCoreStore {
   return Object.freeze({
-    write: (network: string, rows: ChainCoreRows) =>
-      database.transaction((tx) => writeChainCoreBatch(tx, network, rows)),
+    write: async (network: string, rows: ChainCoreRows) => {
+      const statements = new Map<string, number>();
+      const timed = (tx: ChainCoreTransaction): ChainCoreTransaction => ({
+        async query<T = Record<string, unknown>>(
+          text: string,
+          values?: unknown[],
+        ): Promise<T[]> {
+          const started = performance.now();
+          try {
+            return await tx.query<T>(text, values);
+          } finally {
+            const label = statementLabel(text);
+            statements.set(
+              label,
+              (statements.get(label) ?? 0) + performance.now() - started,
+            );
+          }
+        },
+      });
+      const started = performance.now();
+      const outcome = await database.transaction((tx) =>
+        writeChainCoreBatch(timed(tx), network, rows),
+      );
+      const totalMs = performance.now() - started;
+      if (outcome.blocks > 0)
+        log(JSON.stringify(chainCoreWriteTiming(outcome, totalMs, statements)));
+      return outcome;
+    },
     headersPending: (network: string, below: number | null, limit: number) =>
       database.transaction((tx) =>
         chainCoreHeadersPending(tx, network, below, limit),
