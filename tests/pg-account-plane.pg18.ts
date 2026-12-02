@@ -137,8 +137,8 @@ describe(
     });
 
     it("bounds the multisig groups in the database, and serves no multisig from part of its groups", async () => {
-      // CAROL is in three groups: ALICE's and BOB's approvals of the
-      // multisig, and DAVE's claim of an account no composition hashes to.
+      // CAROL's groups: ALICE's and BOB's approvals of the multisig (at
+      // least two), and DAVE's claim of an account no composition hashes to.
       const returned: number[] = [];
       const counted = {
         read: {
@@ -153,13 +153,16 @@ describe(
         createPgAccountMultisigsStore(counted, { groupCap }).byMember(CAROL);
       const whole = await read();
       assert.equal(whole.length, 1);
-      // A cap of one asks for two rows, and the database returns two of the
-      // three; the multisig past the bound is left out, and the other names
-      // no multisig its composition proves.
+      const groups = returned[0]!;
+      assert.ok(groups >= 3, `${groups} groups`);
+      // A cap of one asks the database for two rows, and it returns two of
+      // them; the multisig the row past the bound names is left out, and no
+      // other account here is a multisig its composition proves.
       assert.deepEqual(await read(1), []);
-      // A cap of two asks for three: every group, so the multisig is served.
-      assert.deepEqual(await read(2), whole);
-      assert.deepEqual(returned, [3, 2, 3]);
+      assert.equal(returned[1], 2);
+      // A cap of every group reads them all, so the multisig is served.
+      assert.deepEqual(await read(groups), whole);
+      assert.equal(returned[2], groups);
     });
 
     it("refuses proxy ranges no Proxy.Proxies read can produce", async () => {

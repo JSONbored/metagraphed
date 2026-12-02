@@ -15,9 +15,12 @@
 // event says Fulfilled or PartiallyFilled, so neither is ever invented.
 // Price is null, since no event carries the order's limit price.
 //
-// Bounded twice: the subnet's most recently executed orders, at most the cap,
-// are the candidates, and each candidate's newest event is one index walk
-// (relation_events_item_hash).
+// Bounded three times: the subnet's newest executions, at most
+// SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW of them, are one walk of
+// relation_events_netuid; the most recently executed orders among them, at
+// most the cap, are the candidates; and each candidate's newest event is one
+// index walk (relation_events_item_hash). An order executed only before the
+// window, on a subnet with more executions than it since, is not served.
 import type { SubnetLimitOrdersStore } from "./subnet-limit-orders-store.ts";
 import { ss58FromKeyHex } from "./state-account-keys.ts";
 
@@ -31,6 +34,11 @@ interface Query {
 /** The hard row bound: a subnet's order book is per-order, so one read is
  * capped the same way the dividend surfaces cap their hotkey scans. */
 export const SUBNET_LIMIT_ORDERS_ROW_CAP = 1024;
+
+/** The newest executions one read folds into orders: eight a served order,
+ * so a book of partly filled orders still fills the cap. */
+export const SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW =
+  SUBNET_LIMIT_ORDERS_ROW_CAP * 8;
 
 /** The only network the state schema's relations are derived for. */
 const NETWORK = "finney";
@@ -47,12 +55,16 @@ type SubnetLimitOrderRow = {
 };
 
 const LIMIT_ORDERS_SQL =
-  "WITH executed AS (" +
-  "SELECT DISTINCT ON (item_hash) item_hash, block_number, event_index, account, amount, " +
+  "WITH executions AS (" +
+  "SELECT item_hash, block_number, event_index, account, amount, " +
   "args -> 'order_type' AS order_type " +
   "FROM relation_event_rows " +
   "WHERE network_id = ? AND family = 'limit_order' AND netuid = ? AND item_hash IS NOT NULL " +
   "AND pallet = 'LimitOrders' AND method = 'OrderExecuted' " +
+  "ORDER BY block_number DESC, event_index DESC " +
+  `LIMIT ${SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW}` +
+  "), executed AS (" +
+  "SELECT DISTINCT ON (item_hash) * FROM executions " +
   "ORDER BY item_hash, block_number DESC, event_index DESC" +
   "), recent AS (" +
   "SELECT * FROM executed ORDER BY block_number DESC, event_index DESC " +

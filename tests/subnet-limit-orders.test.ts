@@ -14,6 +14,7 @@ import {
 import { selectedSubnetLimitOrdersStore } from "../src/subnet-limit-orders-store.ts";
 import {
   createPgSubnetLimitOrdersStore,
+  SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW,
   SUBNET_LIMIT_ORDERS_ROW_CAP,
 } from "../src/pg-subnet-limit-orders.ts";
 import { handleSubnetLimitOrders } from "../workers/request-handlers/entities.ts";
@@ -222,6 +223,17 @@ describe("createPgSubnetLimitOrdersStore", () => {
       calls[0]!.sql,
       new RegExp(`LIMIT ${SUBNET_LIMIT_ORDERS_ROW_CAP}\\)`),
     );
+    // The executions are bounded before they are folded into orders: the
+    // window is the first CTE's own LIMIT, ahead of the DISTINCT ON.
+    const sql = calls[0]!.sql;
+    const window = sql.indexOf(
+      `ORDER BY block_number DESC, event_index DESC LIMIT ${SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW}), executed AS (`,
+    );
+    assert.ok(window > 0, sql);
+    assert.ok(window < sql.indexOf("DISTINCT ON (item_hash)"), sql);
+    assert.ok(
+      SUBNET_LIMIT_ORDER_EXECUTIONS_WINDOW >= SUBNET_LIMIT_ORDERS_ROW_CAP,
+    );
     assert.match(calls[0]!.sql, /ORDER BY n\.block_number DESC, e\.item_hash$/);
     assert.deepEqual(calls[0]!.params, ["finney", 64, "finney"]);
   });
@@ -304,6 +316,32 @@ describe("the /subnets/{netuid}/limit-orders route through the router", () => {
       ctx,
     );
     assert.equal(res.status, 404);
+  });
+
+  test("spends the caller's data budget, and a spent one reads no store", async () => {
+    let read = 0;
+    let limited = 0;
+    const res = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/64/limit-orders"),
+      {
+        SUBNET_LIMIT_ORDERS_STORE: {
+          async rows() {
+            read += 1;
+            return [];
+          },
+        },
+        DATA_RATE_LIMITER: {
+          limit() {
+            limited += 1;
+            return Promise.resolve({ success: false });
+          },
+        },
+      } as unknown as Env,
+      ctx,
+    );
+    assert.equal(res.status, 429);
+    assert.equal(limited, 1);
+    assert.equal(read, 0);
   });
 
   test("rejects a query parameter: the card takes none", async () => {

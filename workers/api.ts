@@ -7745,7 +7745,15 @@ async function dispatchRequest(
     );
     if (limitOrdersMatch) {
       // #13165: one subnet's LimitOrders order book, through the native
-      // limit-orders store seam.
+      // limit-orders store seam. Its read walks the subnet's executions, so
+      // it spends the caller's data budget first, as the account routes do.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-limit-orders",
+      );
+      if (limited) return limited;
       return handleSubnetLimitOrders(request, env, Number(limitOrdersMatch[1]));
     }
     const servingMatch = SUBNET_SERVING_PATH_PATTERN.exec(
