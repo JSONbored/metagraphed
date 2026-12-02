@@ -7537,6 +7537,16 @@ async function dispatchRequest(
           "ss58 address must be a valid finney SS58 account address.",
           400,
         );
+      // Both relation routes page an unbounded history, so each spends the
+      // caller's data budget as the address-shaped account routes below do
+      // (a malformed address above is refused without charging it).
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "account-relations",
+      );
+      if (limited) return limited;
       return handleAccountRelations(
         request,
         env,
@@ -7546,7 +7556,14 @@ async function dispatchRequest(
     }
     if (resolved.url.pathname === ADMIN_ACTIONS_PATH) {
       // ADR 0029 phase 5: every AdminUtils and Sudo call, through the same
-      // seam.
+      // seam, and behind the same data budget.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "admin-actions",
+      );
+      if (limited) return limited;
       return handleAdminActions(request, env, resolved.url);
     }
     const accountGammaMatch = ACCOUNT_GAMMA_PATH_PATTERN.exec(
