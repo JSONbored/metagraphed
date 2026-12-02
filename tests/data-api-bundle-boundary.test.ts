@@ -564,11 +564,15 @@ describe("data-api's bundle boundary", () => {
     // read in workers/data-api.ts and the declared window's constant in
     // src/contract-constants.ts, about +5,100 source bytes over main and no
     // new module. Same margin.
+    // Each account's day totals (migration 0093): the rollup's reader in
+    // src/chain-core-account-rollups.ts and the account feed's read of it
+    // first in src/chain-core-account-feed.ts and src/indexed-account-feeds.ts,
+    // about +16,200 source bytes over main. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_374_250,
+      firstParty < 5_390_450,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

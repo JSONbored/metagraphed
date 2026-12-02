@@ -165,6 +165,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
   chain: Object.freeze([
     "account_event_days",
     "account_event_fill",
+    "account_event_rollup_fill",
+    "account_event_rollups",
     "account_event_spans",
     "account_events",
     "accounts",

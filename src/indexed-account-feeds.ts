@@ -17,7 +17,10 @@ import { parquetReadBudget, r2ParquetSource } from "./indexed-parquet.ts";
 import { historyAssetSource } from "./history-asset-source.ts";
 import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
-import { loadChainCoreAccountFeed } from "./chain-core-account-feed.ts";
+import {
+  loadChainCoreAccountFeed,
+  loadChainCoreAccountGroups,
+} from "./chain-core-account-feed.ts";
 import {
   loadArchiveAccountFeed,
   loadArchiveAccountGroups,
@@ -72,9 +75,12 @@ export async function loadIndexedAccountFeedGroups(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
 ): Promise<AccountFeedGroup[] | null | undefined> {
   // An account's lifetime groups come from the archive's postings totals
-  // (ADR 0032) when they reach genesis; every other fold reads rows.
+  // (ADR 0032) when they reach genesis; a fold wholly inside the chain core's
+  // window from its day rollup (migration 0093); every other fold reads rows.
   const totals = await loadArchiveAccountGroups(env, selectors, network);
   if (totals) return totals.groups;
+  const rolled = await loadChainCoreAccountGroups(env, selectors, network);
+  if (rolled) return rolled;
   return requireRetainedHistoryAnswer(
     env,
     loadSelectedAccountFeed(
