@@ -6,6 +6,7 @@
  * testable without a DOM.
  */
 import type {
+  AccountBaskets,
   AccountCounterparty,
   AccountGamma,
   AccountDelegationEdge,
@@ -16,6 +17,7 @@ import type {
 import {
   formatAmount,
   formatAmountFixed,
+  formatAtomicAmount,
   formatGammaUsd,
   formatNumber,
   formatSignedAmount,
@@ -317,3 +319,14 @@ export function accountGammaNote(data: AccountGamma | null | undefined): string 
 
 /** A row's amount as dollars. */
 export const gammaRowAmount = (row: GammaRow): string => formatGammaUsd(row.amount);
+
+/** What one account's baskets come to, in a line: the block the runtime
+ * answered at and what the baskets owe it. */
+export function accountBasketsNote(data: AccountBaskets | null | undefined): string {
+  if (!data || data.block_number === null) return "No answer from the runtime yet · chain-direct";
+  const parts = [`Read from the runtime at block ${formatNumber(data.block_number)}`];
+  if (data.owed_tao !== null && data.owed_tao !== "0")
+    parts.push(`${formatAtomicAmount(data.owed_tao, "τ")} owed by the baskets`);
+  parts.push("chain-direct");
+  return parts.join(" · ");
+}

@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
-import {
-  loadAccountIdentityColdTier,
-  loadAccountIdentityHistoryColdTier,
-} from "../src/account-identity-cold-tier.ts";
-import { readD1Metadata } from "../src/d1-metadata-read.ts";
+import { loadAccountIdentityHistoryColdTier } from "../src/account-identity-cold-tier.ts";
 import { readStateArchiveRows } from "../src/state-archive-read.ts";
-vi.mock("../src/d1-metadata-read.ts", () => ({ readD1Metadata: vi.fn() }));
 vi.mock("../src/state-archive-read.ts", () => ({
   readStateArchiveRows: vi.fn(),
 }));
@@ -15,8 +10,7 @@ const env = {
   NATIVE_PROJECTIONS: "enabled",
   NATIVE_HISTORY_FIXTURE: "retired-token-must-not-be-used",
 };
-const latest = vi.mocked(readD1Metadata),
-  archive = vi.mocked(readStateArchiveRows);
+const archive = vi.mocked(readStateArchiveRows);
 const row = (id: number, observed_at = 1700000000000 + id) => ({
   account: ADDR,
   id,
@@ -37,40 +31,9 @@ afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
-test("current identity binds the account and preserves nullable fields and confirmed absence", async () => {
-  latest.mockResolvedValue([
-    {
-      account: ADDR,
-      name: "Validator Co",
-      url: null,
-      github: null,
-      image: null,
-      discord: null,
-      description: null,
-      additional: null,
-      captured_at: 1700000000000,
-    },
-  ]);
-  const data = await loadAccountIdentityColdTier(env, ADDR);
-  assert.equal(data!.name, "Validator Co");
-  assert.equal(data!.has_identity, true);
-  assert.deepEqual(latest.mock.calls[0]?.slice(0, 2), [
-    env,
-    "account_identity",
-  ]);
-  assert.match(latest.mock.calls[0]![2], /WHERE account = \?/);
-  assert.deepEqual(latest.mock.calls[0]![3], [ADDR]);
-  latest.mockResolvedValue([]);
-  assert.equal(
-    (await loadAccountIdentityColdTier(env, ADDR))!.has_identity,
-    false,
-  );
-});
-test("missing and failed owners decline even if a retired SQL credential exists", async () => {
+test("a missing or failed archive owner declines even if a retired SQL credential exists", async () => {
   for (const value of [undefined, null]) {
-    latest.mockResolvedValue(value);
     archive.mockResolvedValue(value);
-    assert.equal(await loadAccountIdentityColdTier(env, ADDR), null);
     assert.equal(
       await loadAccountIdentityHistoryColdTier(env, ADDR, { limit: 5 }),
       null,
@@ -124,7 +87,6 @@ test("invalid cursors use offset, short and deep native pages prove absence", as
   assert.equal(empty!.next_cursor, null);
 });
 test("unusable addresses and pagination decline before touching either store", async () => {
-  assert.equal(await loadAccountIdentityColdTier(env, "not-an-address"), null);
   for (const [address, page] of [
     ["bad", { limit: 5 }],
     [ADDR, { limit: "abc" }],
@@ -135,7 +97,6 @@ test("unusable addresses and pagination decline before touching either store", a
       await loadAccountIdentityHistoryColdTier(env, address, page as never),
       null,
     );
-  assert.equal(latest.mock.calls.length, 0);
   assert.equal(archive.mock.calls.length, 0);
 });
 test("nullable retained timestamps do not invent a cursor", async () => {

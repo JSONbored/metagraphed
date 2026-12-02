@@ -286,6 +286,12 @@ export const FIELD_COMPLEXITY = {
   randomness_status: LIVE_RPC_FIELD_COMPLEXITY,
   evm_address: LIVE_RPC_FIELD_COMPLEXITY,
   evm_address_mapping: LIVE_RPC_FIELD_COMPLEXITY,
+  // A live runtime-API read each: three chain requests per cache miss, so the
+  // live-RPC weight like every other field that reaches the chain.
+  swap_quote: LIVE_RPC_FIELD_COMPLEXITY,
+  stake_fee: LIVE_RPC_FIELD_COMPLEXITY,
+  account_baskets: LIVE_RPC_FIELD_COMPLEXITY,
+  validator_basket_live: LIVE_RPC_FIELD_COMPLEXITY,
 };
 
 function fieldComplexity(fieldName: string) {

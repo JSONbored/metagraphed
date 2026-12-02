@@ -541,8 +541,15 @@ describe("data-api's bundle boundary", () => {
     // readings in src/axon-transition-pg.ts and the loader's SS58/hex
     // conversion in src/axon-removals-loader.ts, +4,300 source bytes over
     // main (measured 5,340,780 there, 5,345,080 here). Same margin.
+    // The runtime's own answers at the finalized head (the swap quote, the
+    // stake fee, an account's baskets and a validator's live basket): four
+    // routes' registry entries in src/contracts.ts, workers/config.ts,
+    // src/artifact-storage.ts and their query schemas in
+    // schemas-src/route-queries.ts, which holds the swap directions itself so
+    // the route's artifact schemas stay out: +9,823 source bytes, no new
+    // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
     // The relations (ADR 0029 phase 5, migration 0094): about +10,300 source
-    // bytes (measured 5,354,414 here) -- the relation, identity, EVM and
+    // bytes over main -- the relation, identity, EVM and
     // storage snapshot schemas in schemas-src/state-snapshot.ts, and the two
     // routes' declarations (route and artifact entries, mainnet-only listing
     // and summaries in src/contracts.ts, query schemas in
@@ -556,7 +563,7 @@ describe("data-api's bundle boundary", () => {
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_357_420,
+      firstParty < 5_369_150,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

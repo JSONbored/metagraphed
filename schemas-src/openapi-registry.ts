@@ -367,6 +367,21 @@ import {
   WeightDelegateSchema,
 } from "./routes/market-economics.ts";
 import {
+  AccountBasketsArtifactSchema,
+  BasketClaimPreviewSchema,
+  BasketPositionSchema,
+  BasketSummaryHoldingSchema,
+  BasketTradingStatusSchema,
+  BetaPositionSchema,
+  LiveBasketSummarySchema,
+  LiveBetaPricingSchema,
+  StakeEndpointSchema,
+  StakeFeeArtifactSchema,
+  SwapQuoteArtifactSchema,
+  SwapQuoteSchema,
+  ValidatorBasketLiveArtifactSchema,
+} from "./routes/runtime-api-reads.ts";
+import {
   CommitmentFieldSchema,
   CommitmentRevealSchema,
   CommitmentSchema,
@@ -1010,6 +1025,19 @@ register(ChainSampleSchema, "ChainSample");
 register(ChainEconomicsArtifactSchema, "ChainEconomicsArtifact");
 register(WeightDelegateSchema, "WeightDelegate");
 register(SubnetWeightDelegatesArtifactSchema, "SubnetWeightDelegatesArtifact");
+register(SwapQuoteSchema, "SwapQuote");
+register(SwapQuoteArtifactSchema, "SwapQuoteArtifact");
+register(StakeEndpointSchema, "StakeEndpoint");
+register(StakeFeeArtifactSchema, "StakeFeeArtifact");
+register(BasketPositionSchema, "BasketPosition");
+register(BetaPositionSchema, "BetaPosition");
+register(BasketClaimPreviewSchema, "BasketClaimPreview");
+register(AccountBasketsArtifactSchema, "AccountBasketsArtifact");
+register(BasketSummaryHoldingSchema, "LiveBasketHolding");
+register(LiveBasketSummarySchema, "LiveBasketSummary");
+register(BasketTradingStatusSchema, "BasketTradingStatus");
+register(LiveBetaPricingSchema, "LiveBetaPricing");
+register(ValidatorBasketLiveArtifactSchema, "ValidatorBasketLiveArtifact");
 register(CommitmentFieldSchema, "CommitmentField");
 register(CommitmentRevealSchema, "CommitmentReveal");
 register(CommitmentSchema, "Commitment");

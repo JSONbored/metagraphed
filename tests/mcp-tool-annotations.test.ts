@@ -109,7 +109,10 @@ describe("MCP tool annotations", () => {
     // both are open-world for that reason. The count moved because one tool
     // became two, not because the set of things we touch grew.
     // Both discovery bridges may contact external services; only invoke_tool permits writes.
-    assert.equal(OPEN_WORLD_TOOL_NAMES.length, 26);
+    // 30 since get_swap_quote, get_stake_fee, get_account_baskets and
+    // get_validator_basket_live read the runtime APIs live over RPC, the same
+    // reason get_account_balance carries the annotation.
+    assert.equal(OPEN_WORLD_TOOL_NAMES.length, 30);
     assert.ok(
       definitions.length > 200,
       `expected the full catalogue, saw ${definitions.length}`,
@@ -191,7 +194,7 @@ describe("open-world annotation guard", () => {
   );
 
   // Helpers whose implementations perform outbound I/O to hosts we do not
-  // operate (public Bittensor RPC, Workers AI/Vectorize, third-party surface
+  // operate (public Bittensor RPC, the deployment's model server, third-party surface
   // hosts, third-party RPC pools).
   const OUTBOUND_HELPERS = [
     "loadAccountBalance",

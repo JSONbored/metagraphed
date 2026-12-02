@@ -11,10 +11,10 @@ import {
   embeddingTaskText,
   runEmbeddingSync,
   semanticSearch,
-  EMBED_MODEL,
 } from "../src/ai-search.ts";
 import { mockEnv } from "./row-type.ts";
 import { PGVECTOR_SHIM } from "./helpers/pgvector-shim.ts";
+import { EMBED_MODEL, inferenceFrom } from "./helpers/ai-capabilities.ts";
 
 const migration = (name: string) =>
   readFileSync(
@@ -84,7 +84,13 @@ test("selection requires a complete explicit capability and never falls through 
       /invalid/,
     );
   assert.throws(
-    () => aiConfigured(mockEnv({ AI: { run() {} }, SEMANTIC_INDEX: index })),
+    () =>
+      aiConfigured(
+        mockEnv({
+          AI_INFERENCE: inferenceFrom({ run() {} }),
+          SEMANTIC_INDEX: index,
+        }),
+      ),
     /identity differs/,
   );
   const compatible = await createPgSemanticIndex(
@@ -97,11 +103,22 @@ test("selection requires a complete explicit capability and never falls through 
     },
   );
   assert.equal(
-    aiConfigured(mockEnv({ AI: { run() {} }, SEMANTIC_INDEX: compatible })),
+    aiConfigured(
+      mockEnv({
+        AI_INFERENCE: inferenceFrom({ run() {} }),
+        SEMANTIC_INDEX: compatible,
+      }),
+    ),
     true,
   );
   assert.throws(
-    () => aiConfigured(mockEnv({ AI: { run() {} }, SEMANTIC_INDEX: {} })),
+    () =>
+      aiConfigured(
+        mockEnv({
+          AI_INFERENCE: inferenceFrom({ run() {} }),
+          SEMANTIC_INDEX: {},
+        }),
+      ),
     /invalid/,
   );
 });
@@ -340,7 +357,7 @@ test("capacity failures roll back the batch and deletes release capacity", async
   );
 });
 
-test("normal embedding sync and semantic search use the native index without Vectorize", async () => {
+test("normal embedding sync and semantic search use the native index", async () => {
   const index = await createPgSemanticIndex(
     { transaction },
     { name: "registry", model: EMBED_MODEL, dimensions: 1024, maxVectors: 10 },
@@ -349,11 +366,11 @@ test("normal embedding sync and semantic search use the native index without Vec
   const env = mockEnv({
     SEMANTIC_INDEX: index,
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
+    AI_INFERENCE: inferenceFrom({
       run: async (_model: string, input: { text: string[] }) => ({
         data: input.text.map(() => [1, ...Array(1023).fill(0)]),
       }),
-    },
+    }),
     METAGRAPH_CONTROL: {
       get: async (key: string) =>
         values.has(key) ? JSON.parse(values.get(key)!) : null,
@@ -459,13 +476,13 @@ test("a sync cut short after a stored batch resumes from it instead of starting 
   const env = mockEnv({
     SEMANTIC_INDEX: index,
     METAGRAPH_ENABLE_AI: "true",
-    AI: {
+    AI_INFERENCE: inferenceFrom({
       run: async (_model: string, input: { text: string[] }) => {
         if (failAfter-- === 0) throw new Error("model outage");
         embedded.push(input.text.length);
         return { data: input.text.map(() => [1, ...Array(1023).fill(0)]) };
       },
-    },
+    }),
     METAGRAPH_CONTROL: {
       get: async (key: string) =>
         values.has(key) ? JSON.parse(values.get(key)!) : null,

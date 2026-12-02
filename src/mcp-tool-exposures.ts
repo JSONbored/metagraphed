@@ -300,6 +300,18 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_weight_delegates: {
     operation: "subnet-weight-delegates",
   },
+  get_swap_quote: {
+    operation: "subnet-swap-quote",
+  },
+  get_stake_fee: {
+    operation: "chain-stake-fee",
+  },
+  get_account_baskets: {
+    operation: "account-baskets",
+  },
+  get_validator_basket_live: {
+    operation: "validator-basket-live",
+  },
   get_subnet_commitments: {
     operation: "subnet-commitments",
   },

@@ -368,6 +368,11 @@ import type {
   WeightDelegate,
   GammaSpend,
   GammaSpends,
+  SwapQuote,
+  AccountBaskets,
+  AccountBasketPosition,
+  ValidatorBasketLive,
+  ValidatorBasketTargets,
   AccountGamma,
   AccountGammaDeposit,
   AccountGammaSpend,
@@ -12274,4 +12279,176 @@ export const nametagIndexQuery = () =>
       return index;
     },
     staleTime: STALE_LONG,
+  });
+
+/** The runtime's simulated swap on one subnet's pool at the finalized head:
+ * `amount` rao of TAO in (tao_for_alpha) or raw alpha out (alpha_for_tao). */
+export const subnetSwapQuoteQuery = (
+  netuid: number,
+  direction: "tao_for_alpha" | "alpha_for_tao",
+  amount: string,
+) =>
+  queryOptions({
+    queryKey: k("subnet-swap-quote", netuid, direction, amount),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/swap-quote`, {
+        signal,
+        params: { direction, amount },
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const q = isRecord(d.quote) ? d.quote : null;
+      const fields = [
+        "tao_amount",
+        "alpha_amount",
+        "tao_fee",
+        "alpha_fee",
+        "tao_slippage",
+        "alpha_slippage",
+      ] as const;
+      const values = q ? fields.map((field) => unsignedText(q[field])) : [];
+      const quote =
+        q && values.every((value) => value !== null)
+          ? (Object.fromEntries(fields.map((field, i) => [field, values[i]])) as NonNullable<
+              SwapQuote["quote"]
+            >)
+          : null;
+      return {
+        data: {
+          block_number: nonNegativeInteger(d.block_number),
+          spot_price: unsignedText(d.spot_price),
+          quote,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SwapQuote>;
+    },
+    staleTime: STALE_SHORT,
+  });
+
+/** One account's Root basket positions, live from the runtime, each with what
+ * claiming it would redeem now. */
+export const accountBasketsQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-baskets", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/baskets`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const redeemable = new Map<string, string>();
+      for (const raw of Array.isArray(d.claim_previews) ? d.claim_previews : []) {
+        if (!isRecord(raw)) continue;
+        const hotkey = coerceString(raw.hotkey);
+        const tao = unsignedText(raw.redeemable_tao);
+        if (hotkey && tao !== null) redeemable.set(hotkey, tao);
+      }
+      const positions = (Array.isArray(d.positions) ? d.positions : [])
+        .map((raw): AccountBasketPosition | null => {
+          if (!isRecord(raw)) return null;
+          const hotkey = coerceString(raw.hotkey);
+          const shares = unsignedText(raw.beta);
+          const total = unsignedText(raw.beta_total);
+          const value = unsignedText(raw.value_tao);
+          const spot = unsignedText(raw.spot_value_tao);
+          if (!hotkey || shares === null || total === null || value === null || spot === null)
+            return null;
+          return {
+            hotkey,
+            shares,
+            total_shares: total,
+            value_tao: value,
+            spot_value_tao: spot,
+            redeemable_tao: redeemable.get(hotkey) ?? null,
+          };
+        })
+        .filter((row): row is AccountBasketPosition => row !== null);
+      return {
+        data: {
+          block_number: nonNegativeInteger(d.block_number),
+          owed_tao: unsignedText(d.owed_tao),
+          positions,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<AccountBaskets>;
+    },
+    staleTime: STALE_SHORT,
+  });
+
+/** One validator's Root basket, live from the runtime at the finalized head. */
+export const validatorBasketLiveQuery = (hotkey: string) =>
+  queryOptions({
+    queryKey: k("validator-basket-live", hotkey),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/validators/${ss58PathSegment(hotkey)}/basket/live`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const summary = isRecord(d.summary) ? d.summary : null;
+      const trading = isRecord(d.trading) ? d.trading : null;
+      const pricing = isRecord(d.pricing) ? d.pricing : null;
+      const holdings = (summary && Array.isArray(summary.holdings) ? summary.holdings : [])
+        .map((raw) => {
+          if (!isRecord(raw)) return null;
+          const netuid = nonNegativeInteger(raw.netuid);
+          const alpha = unsignedText(raw.alpha);
+          const spot = unsignedText(raw.spot_tao);
+          const realizable = unsignedText(raw.realizable_tao);
+          if (netuid === null || netuid > 65_535 || alpha === null) return null;
+          if (spot === null || realizable === null) return null;
+          return { netuid, alpha, spot_tao: spot, realizable_tao: realizable };
+        })
+        .filter((row): row is ValidatorBasketLive["holdings"][number] => row !== null);
+      return {
+        data: {
+          block_number: nonNegativeInteger(d.block_number),
+          nav_tao: summary ? unsignedText(summary.nav_tao) : null,
+          shares: summary ? unsignedText(summary.shares) : null,
+          holdings,
+          trading_enabled: trading ? (booleanValue(trading.enabled) ?? null) : null,
+          trading_frozen: trading ? (booleanValue(trading.frozen) ?? null) : null,
+          tao_available: trading ? unsignedText(trading.tao_available) : null,
+          budget_tao: trading ? unsignedText(trading.budget_tao) : null,
+          stake_price: pricing ? (coerceString(pricing.stake_price) ?? null) : null,
+          provisional: pricing ? (booleanValue(pricing.provisional) ?? null) : null,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ValidatorBasketLive>;
+    },
+    staleTime: STALE_SHORT,
+  });
+
+/** The hourly capture's target allocations for one validator's basket. */
+export const validatorBasketTargetsQuery = (hotkey: string) =>
+  queryOptions({
+    queryKey: k("validator-basket", hotkey),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/validators/${ss58PathSegment(hotkey)}/basket`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const capture = isRecord(d.capture) ? d.capture : null;
+      const targets = (Array.isArray(d.targets) ? d.targets : [])
+        .map((raw) => {
+          if (!isRecord(raw)) return null;
+          const netuid = nonNegativeInteger(raw.netuid);
+          const weight = nonNegativeInteger(raw.weight);
+          if (netuid === null || netuid > 65_535 || weight === null || weight > 65_535) return null;
+          return { netuid, weight };
+        })
+        .filter((row): row is ValidatorBasketTargets["targets"][number] => row !== null);
+      return {
+        data: {
+          accepted_at: capture ? (coerceString(capture.accepted_at) ?? null) : null,
+          targets,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ValidatorBasketTargets>;
+    },
+    staleTime: STALE_MED,
   });
