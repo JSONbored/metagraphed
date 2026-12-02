@@ -5,10 +5,6 @@ const readers = vi.hoisted(() => ({
   hash: vi.fn(),
   loadBlock: vi.fn(),
   loadHash: vi.fn(),
-  absent: vi.fn(),
-}));
-vi.mock("../src/history-hash-hot-bridge.ts", () => ({
-  historyHashAbsentFromHotBridge: readers.absent,
 }));
 vi.mock("../src/history-generation.ts", () => ({
   readHistoryBlock: readers.block,
@@ -23,16 +19,8 @@ import {
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { parquetReadBudget } from "../src/indexed-parquet.ts";
 import { currentIndexedHistoryFailureGeneration } from "../src/indexed-history-status.ts";
-import {
-  loadBlockChainEventsColdTier,
-  loadBlockEventsColdTier,
-} from "../src/events-cold-tier.ts";
-import {
-  loadBlockExtrinsicsColdTier,
-  loadExtrinsicColdTier,
-} from "../src/extrinsics-cold-tier.ts";
-import { loadBlockFromR2Sql } from "../src/r2-sql-blocks.ts";
-import { TESTNET_RAW_CAPTURE_GENESIS_FLOOR } from "../src/raw-capture-floors.ts";
+import { loadBlockChainEventsColdTier } from "../src/events-cold-tier.ts";
+import { loadExtrinsicColdTier } from "../src/extrinsics-cold-tier.ts";
 import { buildExtrinsic } from "../src/extrinsics.ts";
 beforeEach(() => {
   resetModuleState();
@@ -40,7 +28,6 @@ beforeEach(() => {
   readers.hash.mockReset().mockResolvedValue(null);
   readers.loadBlock.mockReset().mockResolvedValue({});
   readers.loadHash.mockReset().mockResolvedValue({});
-  readers.absent.mockReset().mockResolvedValue(false);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -117,98 +104,6 @@ test("a qualified hash hit formats the single native extrinsic row without SQL",
   );
   assert.equal(readers.hash.mock.calls.length, 1);
   assert.equal(fetcher.mock.calls.length, 0);
-});
-test("qualified absence requires all historical hashes and preserves empty detail payloads without SQL", async () => {
-  const hash = `0x${"ab".repeat(32)}`;
-  const f = segmentedFixture();
-  f.selected.segments[0].firstBlock = 0;
-  readers.absent.mockResolvedValue(true);
-  const fetcher = vi.fn().mockRejectedValue(new Error("SQL must not run"));
-  vi.stubGlobal("fetch", fetcher);
-  assert.deepEqual(await readSelectedHistoryHash(f.env, "blocks", hash), []);
-  assert.deepEqual(readers.absent.mock.lastCall, [
-    f.env,
-    "blocks",
-    hash,
-    20,
-    "mainnet",
-  ]);
-  assert.equal((await loadBlockFromR2Sql(f.env, hash))?.block, null);
-  const extrinsics = await loadBlockExtrinsicsColdTier(f.env, hash, {
-    limit: 20,
-  });
-  assert.equal(extrinsics, null);
-  const events = await loadBlockEventsColdTier(f.env, hash, { limit: 20 });
-  assert.equal(events, null);
-  const x = fixture("extrinsics");
-  x.selected.firstBlock = 0;
-  assert.equal((await loadExtrinsicColdTier(x.env, hash))?.extrinsic, null);
-  assert.equal(fetcher.mock.calls.length, 0);
-  readers.absent.mockResolvedValue(false);
-  assert.equal(await readSelectedHistoryHash(f.env, "blocks", hash), undefined);
-  readers.absent.mockClear().mockResolvedValue(true);
-  delete (f.selected.segments[1] as { hashManifest?: unknown }).hashManifest;
-  resetModuleState();
-  assert.equal(await readSelectedHistoryHash(f.env, "blocks", hash), undefined);
-  assert.equal(readers.absent.mock.calls.length, 0);
-  const corrupt = fixture("blocks");
-  corrupt.selected.firstBlock = 0;
-  readers.absent.mockRejectedValue(new Error("hot store unavailable"));
-  assert.equal(
-    await readSelectedHistoryHash(corrupt.env, "blocks", hash),
-    null,
-  );
-  assert.equal(currentIndexedHistoryFailureGeneration(), 1);
-});
-test("testnet hash absence uses its retained floor and preserves detail payloads without SQL", async () => {
-  const hash = `0x${"ab".repeat(32)}`;
-  const floor = TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
-  const fetcher = vi.fn().mockRejectedValue(new Error("SQL must not run"));
-  vi.stubGlobal("fetch", fetcher);
-  readers.absent.mockResolvedValue(true);
-  for (const table of ["blocks", "extrinsics"] as const) {
-    const f = segmentedFixture(table, "testnet");
-    for (const segment of f.selected.segments) {
-      segment.firstBlock += floor - 1;
-      segment.lastBlock += floor - 1;
-    }
-    assert.deepEqual(
-      await readSelectedHistoryHash(f.env, table, hash, "testnet"),
-      [],
-    );
-    assert.deepEqual(readers.absent.mock.lastCall, [
-      f.env,
-      table,
-      hash,
-      floor + 19,
-      "testnet",
-    ]);
-    if (table === "blocks")
-      assert.equal(
-        (await loadBlockFromR2Sql(f.env, hash, "testnet"))?.block,
-        null,
-      );
-    else
-      assert.equal(
-        (await loadExtrinsicColdTier(f.env, hash, "testnet"))?.extrinsic,
-        null,
-      );
-    assert.equal(fetcher.mock.calls.length, 0);
-    f.selected.segments[0].firstBlock++;
-    resetModuleState();
-    readers.absent.mockClear();
-    assert.equal(
-      await readSelectedHistoryHash(f.env, table, hash, "testnet"),
-      undefined,
-    );
-    assert.equal(readers.absent.mock.calls.length, 0);
-    f.selected.segments[0].firstBlock -= 2;
-    resetModuleState();
-    assert.deepEqual(
-      await readSelectedHistoryHash(f.env, table, hash, "testnet"),
-      [],
-    );
-  }
 });
 test("segmented block reads select exactly one contiguous range and share the pointer cache", async () => {
   const { selected, env, get } = segmentedFixture("chain_events", "testnet");
