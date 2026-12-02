@@ -1,10 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  AnalyticsSection,
-  DataTable,
-  FactStrip,
-  type DataTableColumn,
-} from "@jsonbored/ui-kit";
+import { AnalyticsSection, DataTable, FactStrip, type DataTableColumn } from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { useNearViewport } from "@/hooks/use-near-viewport";

@@ -2373,7 +2373,7 @@ function gapAwareBlockDetail<T>(
   return empty();
 }
 
-/** A runtime-API argument parse, its refusal as BAD_USER_INPUT. */
+/** A runtime-API argument parse, its refusal a user-input error. */
 function runtimeApiArguments<T>(parse: () => T): T {
   try {
     return parse();
@@ -3867,7 +3867,7 @@ const rootValue = {
 
   // The runtime's own answers at the finalized head: the same loaders, cache
   // and decline (block_number null) as REST and MCP. An argument the runtime
-  // cannot be asked about is BAD_USER_INPUT, as REST's 400.
+  // cannot be asked about is a user-input error, as REST's 400.
   async swap_quote(
     args: { netuid: number; direction: string; amount: string },
     context: GqlContext,

@@ -9002,10 +9002,7 @@ export async function handleSwapQuote(
   return runtimeApiResponse(request, env, async () => {
     if (netuid > 65_535)
       throw new RuntimeApiArgumentError("netuid must be 0-65535.");
-    const { direction, amount } = swapQuoteRequest({
-      direction: url.searchParams.get("direction"),
-      amount: url.searchParams.get("amount"),
-    });
+    const { direction, amount } = swapQuoteRequest(routeQuery(url));
     return loadSwapQuote(env, netuid, direction, amount);
   });
 }
@@ -9014,10 +9011,7 @@ export async function handleStakeFee(request: Request, env: Env, url: URL) {
   const limited = await runtimeApiRateLimited(request, env);
   if (limited) return limited;
   return runtimeApiResponse(request, env, async () =>
-    loadStakeFee(
-      env,
-      stakeFeeRequest(Object.fromEntries(url.searchParams.entries())),
-    ),
+    loadStakeFee(env, stakeFeeRequest(routeQuery(url))),
   );
 }
 

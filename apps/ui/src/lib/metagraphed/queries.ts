@@ -12291,10 +12291,10 @@ export const subnetSwapQuoteQuery = (
   queryOptions({
     queryKey: k("subnet-swap-quote", netuid, direction, amount),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<Record<string, unknown>>(
-        `/api/v1/subnets/${netuid}/swap-quote`,
-        { signal, params: { direction, amount } },
-      );
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/swap-quote`, {
+        signal,
+        params: { direction, amount },
+      });
       const d = isRecord(res.data) ? res.data : {};
       const q = isRecord(d.quote) ? d.quote : null;
       const fields = [

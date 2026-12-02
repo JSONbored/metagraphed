@@ -252,7 +252,8 @@ const u64AmountSchema = () =>
     .describe(
       "The amount as a decimal integer: rao of TAO (10^9 to one TAO) or raw " +
         "alpha (10^9 to one alpha), at most 18446744073709551615.",
-    );
+    )
+    .meta({ examples: ["1000000000"] });
 
 /**
  * `offset` on the two routes that genuinely enforce NO ceiling.
@@ -514,7 +515,8 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
         .describe(
           "tao_for_alpha simulates staking `amount` rao of TAO into the pool; " +
             "alpha_for_tao simulates unstaking `amount` raw alpha (10^9 to one alpha).",
-        ),
+        )
+        .meta({ examples: ["tao_for_alpha"] }),
       amount: u64AmountSchema(),
     }),
   // The runtime's stake fee for one move. A side with no hotkey is free TAO:
