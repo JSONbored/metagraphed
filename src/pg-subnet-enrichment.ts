@@ -139,8 +139,8 @@ export function createPgSubnetEnrichmentStore(
         usd_per_tao: number | null;
       }>(
         `WITH RECURSIVE days(start) AS (SELECT $1::bigint UNION ALL SELECT start+86400000 FROM days WHERE start+86400000<=$2::bigint)
-        SELECT (SELECT observed_at FROM app.tao_usd_index WHERE observed_at>=days.start AND observed_at<days.start+86400000 AND usd_per_tao IS NOT NULL ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS observed_at,
-        (SELECT usd_per_tao FROM app.tao_usd_index WHERE observed_at>=days.start AND observed_at<days.start+86400000 AND usd_per_tao IS NOT NULL ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS usd_per_tao FROM days`,
+        SELECT (SELECT observed_at FROM market.tao_usd_index WHERE observed_at>=days.start AND observed_at<days.start+86400000 AND usd_per_tao IS NOT NULL ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS observed_at,
+        (SELECT usd_per_tao FROM market.tao_usd_index WHERE observed_at>=days.start AND observed_at<days.start+86400000 AND usd_per_tao IS NOT NULL ORDER BY observed_at DESC,block_number DESC LIMIT 1) AS usd_per_tao FROM days`,
         [cutoffMs, lastDayMs],
       );
     },

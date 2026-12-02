@@ -70,6 +70,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // MET-7365: every subnet's emission split, computed live from the state
   // store -- a baked copy would freeze a split the chain moves.
   /^chain\/emission-splits\.json$/,
+  // The chain's sampled economics, computed live from the market store.
+  /^chain\/economics\.json$/,
   /^endpoints\.json$/,
   /^endpoints\/(?:\d+|\{netuid\})\.json$/,
   /^evidence\/(?:\d+|\{netuid\})\.json$/,
@@ -199,6 +201,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // MET-7365: one subnet's emission split and lifecycle state, computed live
   // from the state store, same reasoning.
   /^subnets\/(?:\d+|\{netuid\})\/emission-split\.json$/,
+  // One subnet's sampled pool storage and weight delegations, computed live
+  // from the market and state stores.
+  /^subnets\/(?:\d+|\{netuid\})\/pool\.json$/,
+  /^subnets\/(?:\d+|\{netuid\})\/weight-delegates\.json$/,
   // MET-7365: a subnet's on-chain commitments and one hotkey's, computed live
   // from the state store -- a baked copy would freeze what miners re-commit.
   /^subnets\/(?:\d+|\{netuid\})\/commitments\.json$/,

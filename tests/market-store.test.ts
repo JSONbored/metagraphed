@@ -1214,6 +1214,84 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
   });
 });
 
+describe("migration 0079: the TAO/USD index read from market.tao_usd", () => {
+  async function withApp() {
+    const fresh = new PGlite();
+    await fresh.exec("CREATE SCHEMA app");
+    const table = migration("0012_economic_history.sql").match(
+      /CREATE TABLE app\.tao_usd_index \([\s\S]*?\n\);/,
+    );
+    assert.ok(table);
+    await fresh.exec(table[0]);
+    for (const file of [
+      "0060_subnet_emission_state.sql",
+      "0061_subnet_commitments.sql",
+      "0074_market.sql",
+    ])
+      await fresh.exec(migration(file));
+    return fresh;
+  }
+
+  test("copies every reading the typed constraints admit, and the view answers in the readers' shape", async () => {
+    const fresh = await withApp();
+    await fresh.exec(`
+      INSERT INTO app.tao_usd_index (block_number, observed_at, usd_per_tao, price_basis,
+        eth_usd, pool_count, pools) VALUES
+        (100, 1796000000123, 412.25, 'wrapped_onchain_median', 3100.5, 2, '[{"address":"0xa"}]'),
+        (101, 1796000012000, NULL, 'insufficient_pools', 0, 0, 'not json'),
+        (102, 1796000024000, 0, 'wrapped_onchain_median', NULL, 1, '{}'),
+        (103, 1796000036000, 413, 'wrapped_onchain_median', NULL, 1, '{"a":1}');
+      INSERT INTO market.tao_usd (eth_block, observed_at, usd_per_tao, price_basis, eth_usd,
+        pool_count, pools) VALUES
+        (100, to_timestamp(1796000000.123), 999, 'wrapped_onchain_median', NULL, 1, '[]');`);
+    await fresh.exec(migration("0079_tao_usd_typed_reads.sql"));
+    const rows = (
+      await fresh.query<Record<string, unknown>>(
+        "SELECT block_number, observed_at, usd_per_tao, price_basis, eth_usd, pool_count, pools " +
+          "FROM market.tao_usd_index ORDER BY observed_at DESC",
+      )
+    ).rows;
+    // The zero price (102) is no reading; the row already typed (100) keeps
+    // the tick's own write; unusable pools become an empty array.
+    assert.deepEqual(
+      rows.map((r) => [
+        Number(r.block_number),
+        Number(r.observed_at),
+        r.usd_per_tao,
+        r.price_basis,
+        r.eth_usd,
+        Number(r.pool_count),
+        r.pools,
+      ]),
+      [
+        [103, 1796000036000, 413, "wrapped_onchain_median", null, 1, "[]"],
+        [101, 1796000012000, null, "insufficient_pools", null, 0, "[]"],
+        [100, 1796000000123, 999, "wrapped_onchain_median", null, 1, "[]"],
+      ],
+    );
+  });
+
+  test("the readers' window and newest-first reads use the expression index", async () => {
+    const fresh = await withApp();
+    await fresh.exec(migration("0079_tao_usd_typed_reads.sql"));
+    await fresh.exec(`
+      INSERT INTO market.tao_usd (eth_block, observed_at, usd_per_tao, price_basis, pool_count, pools)
+      SELECT b, to_timestamp(1796000000 + b * 12), 400, 'wrapped_onchain_median', 1, '[]'
+      FROM generate_series(1, 5000) b;
+      ANALYZE market.tao_usd;`);
+    const plan = (
+      await fresh.query<{ "QUERY PLAN": string }>(
+        "EXPLAIN SELECT block_number, observed_at, usd_per_tao FROM market.tao_usd_index " +
+          "WHERE observed_at >= $1 ORDER BY observed_at DESC LIMIT 2000",
+        [1796000000000 + 4900 * 12000],
+      )
+    ).rows
+      .map((r) => r["QUERY PLAN"])
+      .join("\n");
+    assert.match(plan, /tao_usd_observed_ms/);
+  });
+});
+
 describe("migration 0080: the pool half of the daily snapshots", () => {
   const DAY = Date.UTC(2026, 10, 30);
   const sample = (netuid: number, moving: string, tao: string) => ({

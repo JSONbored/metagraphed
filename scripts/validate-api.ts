@@ -1881,6 +1881,32 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/pool",
+    (body) => {
+      // No market store is bound in this harness: no sample, no history.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.latest, null);
+      assert.deepEqual(body.data.history, []);
+    },
+  ],
+  [
+    "/api/v1/chain/economics",
+    (body) => {
+      assert.equal(body.data.latest, null);
+      assert.deepEqual(body.data.history, []);
+    },
+  ],
+  [
+    "/api/v1/subnets/64/weight-delegates",
+    (body) => {
+      // Nothing observed, so no count: never a zero.
+      assert.equal(body.data.netuid, 64);
+      assert.equal(body.data.observed_block, null);
+      assert.equal(body.data.delegate_count, null);
+      assert.deepEqual(body.data.delegates, []);
+    },
+  ],
+  [
     "/api/v1/subnets/64/swap",
     (body) => {
       // #13165: no swap store is bound in this harness, so the one honest
