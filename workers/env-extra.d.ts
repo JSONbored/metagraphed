@@ -49,24 +49,42 @@ interface RuntimeSecretEnv {
   ALERT_TRIGGERS_INTERNAL_TOKEN?: string;
   API_KEY_LOOKUP_INTERNAL_TOKEN?: string;
   /**
-   * infra#629: where x402 payments settle. A PUBLIC value kept in
-   * wrangler.jsonc rather than a secret, deliberately -- it is the address a
-   * payer's funds move to, so it must not be changeable without a reviewable
-   * diff. Absent means this deployment takes no payments at all.
+   * infra#629: where x402 payments settle. A PUBLIC value kept in the native
+   * role defaults (src/native-runtime-settings.ts) rather than a secret,
+   * deliberately -- it is the address a payer's funds move to, so it must not
+   * be changeable without a reviewable diff. Absent means this deployment
+   * takes no payments at all.
    */
   X402_PAY_TO?: string;
   /** CAIP-2 network id. Defaults to Base Sepolia. */
   X402_NETWORK?: string;
+  /**
+   * Exactly "true" admits a MAINNET leg (Base `eip155:8453`, Solana
+   * `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`): real money. Anything else,
+   * including absent, keeps every mainnet leg out of quotes, discovery and
+   * settlement. A mainnet leg also needs an explicit X402_FACILITATOR_URL and
+   * the bound X402_ATTEMPT_STORE.
+   */
+  X402_MAINNET_ENABLED?: string;
   /**
    * Where Solana payments settle, base58. A SEPARATE address because the
    * chains have separate formats -- one payTo cannot serve both legs. Absent
    * means this deployment offers no Solana leg.
    */
   X402_PAY_TO_SOLANA?: string;
-  /** CAIP-2 network id for the SVM leg. Defaults to Solana MAINNET. */
+  /** Exactly "true" offers the Solana leg. Off by default: the receiving
+   * wallet needs its native USDC token account before it can be paid. */
+  X402_SOLANA_ENABLED?: string;
+  /** CAIP-2 network id for the SVM leg. Defaults to Solana devnet. */
   X402_NETWORK_SOLANA?: string;
-  /** Facilitator base URL. Defaults to the public Coinbase one. */
+  /** Facilitator base URL. Defaults to the public x402.org one (testnets). */
   X402_FACILITATOR_URL?: string;
+  /** The x402 payment-attempt journal (migration 0096), bound by the native
+   * composition. Without it no payment is verified, settled or quoted. */
+  X402_ATTEMPT_STORE?: import("../src/x402-attempt-store.ts").X402AttemptStore;
+  /** Payment attempts per client address (src/native-rate-policies.ts),
+   * admitted before the journal is read or the facilitator verifies one. */
+  X402_PAYMENT_RATE_LIMITER?: RateLimit;
   /** #11565: proves a `x-metagraph-probe` marker came from one of our own
    * scheduled sweeps. Absent on a deployment that has not provisioned it, in
    * which case no probe marker is ever honoured -- see mcpProbeName. */

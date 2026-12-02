@@ -153,6 +153,11 @@ const policies: readonly NativeRateLimitDefinition[] = [
     period: 60,
   },
   {
+    binding: "X402_PAYMENT_RATE_LIMITER",
+    limit: 30,
+    period: 60,
+  },
+  {
     binding: "REGISTRY_SYNC_RATE_LIMITER",
     limit: 30,
     period: 60,

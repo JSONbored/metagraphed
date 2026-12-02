@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
   X402_ATOMIC_UNITS_PER_COST_WEIGHT,
+  X402_DEFAULT_FACILITATOR,
   X402_DEFAULT_NETWORK,
   X402_DEFAULT_SOLANA_NETWORK,
   X402_NETWORKS,
@@ -36,11 +37,12 @@ const PAY_TO_SOL = "EQvVxQ9WShSUjSUj8rod2PFRcQfZ4Ymejx6hJLFMsx87";
 /** EVM only, which is what most of these assertions are about. */
 const env = (over: Row = {}) =>
   ({ X402_PAY_TO: PAY_TO, ...over }) as unknown as Env;
-/** Both legs, as production is configured. */
+/** Both legs, the Solana one switched on (it is off by default). */
 const bothEnv = (over: Row = {}) =>
   ({
     X402_PAY_TO: PAY_TO,
     X402_PAY_TO_SOLANA: PAY_TO_SOL,
+    X402_SOLANA_ENABLED: "true",
     ...over,
   }) as unknown as Env;
 
@@ -142,7 +144,9 @@ describe("the two legs do not contaminate each other", () => {
     // Both halves well-formed, the pair meaningless: a 0x address cannot
     // receive on Solana. Without the kind check this would quote a recipient
     // that cannot exist on the chain being quoted.
-    const config = resolveX402Config(env({ X402_PAY_TO_SOLANA: PAY_TO }));
+    const config = resolveX402Config(
+      env({ X402_PAY_TO_SOLANA: PAY_TO, X402_SOLANA_ENABLED: "true" }),
+    );
     assert.equal(config!.legs.length, 1);
     assert.equal(config!.legs[0]!.network, X402_DEFAULT_NETWORK);
   });
@@ -188,14 +192,26 @@ describe("the two legs do not contaminate each other", () => {
 describe("the Solana leg's quote", () => {
   const config = resolveX402Config(bothEnv())!;
 
-  test("carries the sponsoring feePayer, which SVM exact requires", () => {
+  test("pairs the default devnet chain with devnet USDC", () => {
+    const svm = paymentRequirements(config, "10000").find((r) =>
+      r.network.startsWith("solana:"),
+    )!;
+    assert.equal(svm.network, "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1");
+    assert.equal(svm.asset, "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+    assert.equal(
+      config.legs.find((leg) => leg.network === svm.network)!.networkLabel,
+      "Solana Devnet",
+    );
+  });
+
+  test("does not invent a provider-specific fee payer before discovery", () => {
     // Without it the payer cannot build the transaction: SVM exact is
     // fee-sponsored so the payer needs no SOL, and the sponsor's address is
     // part of the quote.
     const svm = paymentRequirements(config, "10000").find((r) =>
       r.network.startsWith("solana:"),
     )!;
-    assert.ok(svm.extra.feePayer, "feePayer must be quoted");
+    assert.deepEqual(svm.extra, {});
     assert.equal(svm.asset, X402_NETWORKS[X402_DEFAULT_SOLANA_NETWORK]!.asset);
   });
 
@@ -274,6 +290,10 @@ describe("the 402 body is x402 v2, not v1", () => {
     assert.ok(header, "PAYMENT-REQUIRED must be set");
     const decoded = JSON.parse(atob(header!)) as Row;
     assert.equal(decoded.x402Version, X402_VERSION);
+    assert.deepEqual(
+      response.headers.get("access-control-expose-headers")?.split(", "),
+      ["payment-required", "payment-response"],
+    );
   });
 
   test("is never cached", () => {
@@ -354,7 +374,10 @@ describe("verifyAndSettle", () => {
         requirements,
         impl,
       );
-      assert.equal(verdict.outcome, "rejected", label);
+      assert.ok(
+        ["rejected", "pending", "unavailable"].includes(verdict.outcome),
+        label,
+      );
     }
   });
 
@@ -380,9 +403,12 @@ describe("verifyAndSettle", () => {
         { success: false, errorReason: "nonce_reused" },
       ),
     );
-    assert.equal(unsettled.outcome, "rejected");
-    if (unsettled.outcome === "rejected")
-      assert.equal(unsettled.reason, "nonce_reused");
+    assert.equal(unsettled.outcome, "pending");
+    if (unsettled.outcome === "pending")
+      assert.equal(
+        (JSON.parse(atob(unsettled.responseHeader!)) as Row).errorReason,
+        "nonce_reused",
+      );
   });
 
   test("falls back to the verify step for the payer, then to empty", async () => {
@@ -420,7 +446,7 @@ describe("verifyAndSettle", () => {
         (async () =>
           new Response(body, { status: 200 })) as unknown as typeof fetch,
       );
-      assert.equal(verdict.outcome, "rejected", body);
+      assert.equal(verdict.outcome, "unavailable", body);
     }
   });
 
@@ -453,25 +479,133 @@ describe("the DEPLOYED configuration", () => {
     );
   });
 
+  test("Base mainnet signs the published USD Coin EIP-712 domain", () => {
+    assert.deepEqual(X402_NETWORKS["eip155:8453"]!.extra, {
+      name: "USD Coin",
+      version: "2",
+    });
+    assert.deepEqual(X402_NETWORKS["eip155:84532"]!.extra, {
+      name: "USDC",
+      version: "2",
+    });
+  });
+
+  test("ships every real-money leg switched off", () => {
+    assert.equal(vars.X402_NETWORK, "eip155:84532");
+    assert.equal(vars.X402_MAINNET_ENABLED, "false");
+    assert.equal(vars.X402_SOLANA_ENABLED, "false");
+    assert.equal(vars.X402_FACILITATOR_URL, undefined);
+  });
+
   test("pays out to a well-formed address", () => {
     assert.equal(isEvmAddress(vars.X402_PAY_TO), true);
   });
 
-  test("resolves to a complete config", () => {
-    // The end-to-end check: these two vars, read as a Worker reads them,
-    // produce a config that can quote a price.
+  test("resolves to a complete test-network config", () => {
+    // The end-to-end check: these vars, read as the application reads them,
+    // produce a config that can quote a price -- on Base Sepolia alone.
     const config = resolveX402Config(vars as unknown as Env);
     assert.ok(config, "the native defaults must produce a usable x402 config");
-    const byNetwork = new Map(config!.legs.map((l) => [l.network, l]));
-    assert.equal(
-      byNetwork.get(String(vars.X402_NETWORK))?.payTo,
-      vars.X402_PAY_TO,
+    assert.deepEqual(
+      config!.legs.map((leg) => [leg.network, leg.payTo]),
+      [["eip155:84532", vars.X402_PAY_TO]],
+      "Solana stays unadvertised until its native USDC token account exists",
     );
-    assert.equal(
-      byNetwork.get(X402_DEFAULT_SOLANA_NETWORK)?.payTo,
-      vars.X402_PAY_TO_SOLANA,
-      "the Solana leg is the one that takes real money -- it must resolve",
+    assert.equal(config!.facilitatorUrl, X402_DEFAULT_FACILITATOR);
+  });
+
+  test("enabling mainnet as documented quotes Base mainnet through PayAI", () => {
+    const config = resolveX402Config({
+      ...vars,
+      X402_NETWORK: "eip155:8453",
+      X402_MAINNET_ENABLED: "true",
+      X402_FACILITATOR_URL: "https://facilitator.payai.network",
+    } as unknown as Env)!;
+    assert.deepEqual(
+      config.legs.map((leg) => [leg.network, leg.payTo, leg.asset]),
+      [
+        [
+          "eip155:8453",
+          vars.X402_PAY_TO,
+          "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        ],
+      ],
     );
+    assert.equal(config.facilitatorUrl, "https://facilitator.payai.network");
+  });
+});
+
+describe("a mainnet leg is asked for twice", () => {
+  const mainnet = (over: Row = {}) =>
+    env({
+      X402_NETWORK: "eip155:8453",
+      X402_MAINNET_ENABLED: "true",
+      X402_FACILITATOR_URL: "https://facilitator.payai.network/",
+      ...over,
+    });
+
+  test("both the switch and a chosen facilitator resolve it", () => {
+    const config = resolveX402Config(mainnet())!;
+    assert.equal(config.legs[0]!.network, "eip155:8453");
+    // Trailing slashes trimmed: the verify and settle paths are appended.
+    assert.equal(config.facilitatorUrl, "https://facilitator.payai.network");
+  });
+
+  test("the switch alone, or the facilitator alone, resolves nothing", () => {
+    for (const over of [
+      { X402_MAINNET_ENABLED: undefined },
+      { X402_MAINNET_ENABLED: "false" },
+      { X402_MAINNET_ENABLED: "TRUE" },
+      { X402_MAINNET_ENABLED: "1" },
+      { X402_FACILITATOR_URL: undefined },
+      { X402_FACILITATOR_URL: "" },
+    ])
+      assert.equal(
+        resolveX402Config(mainnet(over)),
+        null,
+        JSON.stringify(over),
+      );
+  });
+
+  test("the Solana mainnet leg needs both switches", () => {
+    const solana = {
+      X402_PAY_TO_SOLANA: PAY_TO_SOL,
+      X402_NETWORK_SOLANA: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    };
+    assert.deepEqual(
+      resolveX402Config(mainnet(solana))!.legs.map((leg) => leg.network),
+      ["eip155:8453"],
+    );
+    assert.deepEqual(
+      resolveX402Config(
+        mainnet({ ...solana, X402_SOLANA_ENABLED: "true" }),
+      )!.legs.map((leg) => leg.network),
+      ["eip155:8453", "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"],
+    );
+    assert.deepEqual(
+      resolveX402Config(
+        bothEnv({
+          X402_NETWORK_SOLANA: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+        }),
+      )!.legs.map((leg) => leg.network),
+      [X402_DEFAULT_NETWORK],
+    );
+  });
+
+  test("a facilitator that is not a plain https URL takes no payments at all", () => {
+    for (const url of [
+      "http://facilitator.payai.network",
+      "https://user:pass@facilitator.payai.network",
+      "https://facilitator.payai.network?x=1",
+      "https://facilitator.payai.network#frag",
+      "not a url",
+    ])
+      assert.equal(
+        resolveX402Config(mainnet({ X402_FACILITATOR_URL: url })),
+        null,
+        url,
+      );
+    assert.equal(resolveX402Config(env({ X402_FACILITATOR_URL: 42 })), null);
   });
 });
 
@@ -489,6 +623,93 @@ describe("verifyAndSettle picks the leg the payer chose", () => {
       return new Response(JSON.stringify({ success: true }), { status: 200 });
     }) as unknown as typeof fetch;
   }
+
+  test.each(offered)(
+    "selects the v2 accepted offer on $network",
+    async (accepted) => {
+      const seen: Row[] = [];
+      const verdict = await verifyAndSettle(
+        both,
+        signed({ x402Version: 2, accepted, payload: {} }),
+        offered,
+        capturing(seen),
+      );
+      assert.equal(verdict.outcome, "settled");
+      assert.deepEqual(seen[0]!.paymentRequirements, accepted);
+    },
+  );
+
+  test("the v2 offer takes precedence over a conflicting legacy network", async () => {
+    const seen: Row[] = [];
+    const accepted = offered[1]!;
+    const verdict = await verifyAndSettle(
+      both,
+      signed({ accepted, network: X402_DEFAULT_NETWORK }),
+      offered,
+      capturing(seen),
+    );
+    assert.equal(verdict.outcome, "settled");
+    assert.deepEqual(seen[0]!.paymentRequirements, accepted);
+  });
+
+  const alteredOffers: Array<[string, unknown]> = [
+    ["scheme", "upto"],
+    ["network", "eip155:1"],
+    ["amount", "1"],
+    ["asset", "another-asset"],
+    ["payTo", "another-recipient"],
+    ["maxTimeoutSeconds", 600],
+    ["extra", null],
+    ["extra", []],
+    ["extra", "invalid"],
+    ["extra", { name: "USDC" }],
+    ["extra", { name: "another-token", version: "2" }],
+  ];
+  test.each(alteredOffers)(
+    "rejects an altered v2 %s before contacting the facilitator",
+    async (field, value) => {
+      const seen: Row[] = [];
+      const verdict = await verifyAndSettle(
+        both,
+        signed({
+          accepted: { ...offered[0], [field]: value },
+          network: X402_DEFAULT_NETWORK,
+        }),
+        offered,
+        capturing(seen),
+      );
+      assert.equal(verdict.outcome, "rejected");
+      assert.equal(seen.length, 0);
+    },
+  );
+
+  test.each([{ accepted: null }, { accepted: "invalid" }, { accepted: [] }])(
+    "rejects malformed v2 accepted $accepted without legacy fallback",
+    async ({ accepted }) => {
+      const seen: Row[] = [];
+      const verdict = await verifyAndSettle(
+        both,
+        signed({ accepted, network: X402_DEFAULT_NETWORK }),
+        offered,
+        capturing(seen),
+      );
+      assert.equal(verdict.outcome, "rejected");
+      assert.equal(seen.length, 0);
+    },
+  );
+
+  test("does not ignore an altered v2 offer when only one leg is configured", async () => {
+    const seen: Row[] = [];
+    const one = resolveX402Config(env())!;
+    const verdict = await verifyAndSettle(
+      one,
+      signed({ accepted: { ...offered[0], amount: "1" } }),
+      paymentRequirements(one, "10000"),
+      capturing(seen),
+    );
+    assert.equal(verdict.outcome, "rejected");
+    assert.equal(seen.length, 0);
+  });
 
   test("verifies a Solana payment against the SOLANA requirements", async () => {
     // The bug this exists for: verifying a Solana payment against Base
