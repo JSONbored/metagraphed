@@ -548,11 +548,16 @@ describe("data-api's bundle boundary", () => {
     // schemas-src/route-queries.ts, which holds the swap directions itself so
     // the route's artifact schemas stay out: +9,823 source bytes, no new
     // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
+    // /validators' memberships read once per freshness window: the memo's
+    // stale-while-revalidate window in src/coalesced-read-memo.ts, the shared
+    // read in workers/data-api.ts and the declared window's constant in
+    // src/contract-constants.ts, about +5,100 source bytes over main and no
+    // new module. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_358_850,
+      firstParty < 5_363_950,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );
