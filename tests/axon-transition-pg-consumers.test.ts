@@ -70,7 +70,13 @@ const tagged = (axon: string | null) =>
 
 beforeAll(async () => {
   db = new PGlite();
-  for (const name of ["0024_neuron_documents.sql", "0044_mechanisms.sql"])
+  // 0060 holds state.observations, which says the producer has not yet
+  // observed the metagraph, so these reads stay on the documents.
+  for (const name of [
+    "0024_neuron_documents.sql",
+    "0044_mechanisms.sql",
+    "0060_subnet_emission_state.sql",
+  ])
     await db.exec(
       readFileSync(
         new URL(`../migrations/postgres/${name}`, import.meta.url),
@@ -144,14 +150,15 @@ test("readiness is resolved once per tick, not once per read", async () => {
   // The mechanism loader used to ask its own `axonProjectionReady` after the
   // day-counts read had already asked: two round trips for one fact. The tick
   // now resolves it once and hands the builder down, so the composed store
-  // sees exactly four reads -- readiness, the two refusal probes, day counts
-  // -- plus the one mechanism read for the flagged subnet.
+  // sees exactly five reads -- the state observation and readiness, the
+  // refusal probe, day counts -- plus the one mechanism read for the flagged
+  // subnet.
   reads = 0;
   await runAxonAnnouncementWatchdog(env() as never, {
     now: () => NOW,
     recordException: async () => true,
   });
-  assert.equal(reads, 4, `expected four store reads, saw ${reads}`);
+  assert.equal(reads, 5, `expected five store reads, saw ${reads}`);
 });
 
 test("mechanism counts over the composed sequence match the shared definition", async () => {

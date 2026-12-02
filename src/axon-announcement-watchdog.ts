@@ -56,7 +56,11 @@
 
 import { readStore, type StoreEnv } from "./read-store.ts";
 import { ROUTABLE_AXON_SQL } from "./axon-routable.ts";
-import { axonSequencePgSql, axonDayCountsPgSql } from "./axon-transition-pg.ts";
+import {
+  axonSequencePgSql,
+  axonDayCountsPgSql,
+  type AxonReadings,
+} from "./axon-transition-pg.ts";
 import { selectedAxonTransitionStore } from "./axon-transition-store.ts";
 import {
   AXON_LOSS_SQL,
@@ -543,7 +547,7 @@ export async function runAxonAnnouncementWatchdog(
   // INSIDE the try, because on the composed store it is itself a query and a
   // readiness read that fails is a store failure like any other -- it has to
   // reach the stale verdict below, not escape the tick.
-  let indexed = false;
+  let indexed: AxonReadings = false;
   const sequence = composed
     ? (ids: readonly number[]) =>
         axonSequencePgSql(
@@ -556,7 +560,7 @@ export async function runAxonAnnouncementWatchdog(
   let bySubnet: Map<number, AxonDay[]>;
   try {
     if (composed) {
-      indexed = await composed.projectionReady();
+      indexed = await composed.readings();
       // Refuse rather than coerce: a reading the text unwrap cannot represent
       // would otherwise be silently rendered into a count.
       await composed.assertReadable(indexed);
