@@ -18,8 +18,6 @@ import {
 } from "./indexed-parquet.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
-import { historyHashAbsentFromHotBridge } from "./history-hash-hot-bridge.ts";
-import { TESTNET_RAW_CAPTURE_GENESIS_FLOOR } from "./raw-capture-floors.ts";
 import {
   loadRuntimeAccountCuration,
   isRuntimeCorrectedRow,
@@ -210,8 +208,8 @@ export async function readSelectedHistoryBlock(
 }
 
 /** Search newest segments first without resetting the operation's budget.
- * [] proves absence only with every historical hash index and a qualified hot
- * bridge. undefined keeps the migration fallback outside that coverage. */
+ * A hash no segment holds is undefined, which keeps the migration fallback:
+ * absence was provable only beside the retired D1 hot tier. */
 export async function readSelectedHistoryHash(
   env: unknown,
   table: "blocks" | "extrinsics",
@@ -252,19 +250,6 @@ export async function readSelectedHistoryHash(
       if (block >= selected.firstBlock && block <= selected.lastBlock)
         return normalized;
     }
-    if (
-      segments[0].firstBlock <=
-        (network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR) &&
-      segments.every((segment) => segment.hashManifest) &&
-      (await historyHashAbsentFromHotBridge(
-        env,
-        table,
-        hash,
-        segments[segments.length - 1].lastBlock,
-        network,
-      ))
-    )
-      return [];
     return undefined;
   } catch {
     recordIndexedHistoryFailure();

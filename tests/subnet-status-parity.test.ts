@@ -6,6 +6,7 @@ import { handleSubnetHyperparams } from "../workers/request-handlers/entities.ts
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { buildSubnetHyperparams } from "../src/subnet-hyperparams.ts";
+import { createD1Store } from "../src/d1-store.ts";
 
 const runtime = new Miniflare({
   modules: true,
@@ -23,8 +24,12 @@ beforeAll(async () => {
 afterAll(() => runtime.dispose());
 function env(extra: Record<string, unknown> = {}) {
   return {
-    D1_STATE: db,
-    D1_STATE_TABLES: "subnet_lifecycle",
+    // The native application's read binding, over a SQLite copy of the
+    // table: the invalidation predicate is chosen by this selection.
+    NATIVE_READ_STORE: {
+      tables: ["subnet_lifecycle"],
+      store: createD1Store(db),
+    },
     METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
     DATA_API: {
       fetch: async () => Response.json(buildSubnetHyperparams(null, 19)),
@@ -85,10 +90,12 @@ test("REST, GraphQL and MCP share the latest valid lifecycle status", async () =
   assert.equal(await cards(env()), "live");
 });
 test("missing or failed lifecycle ownership remains explicitly unknown on every surface", async () => {
+  assert.equal(await cards(env({ NATIVE_READ_STORE: undefined })), null);
   assert.equal(
-    await cards(env({ D1_STATE_TABLES: undefined, D1_STATE: undefined })),
+    await cards(
+      env({ NATIVE_READ_STORE: { tables: [], store: createD1Store(db) } }),
+    ),
     null,
   );
-  assert.equal(await cards(env({ D1_STATE: undefined })), null);
   assert.equal(await loadSubnetStatus(null, 19), null);
 });

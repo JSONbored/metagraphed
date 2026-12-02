@@ -18,7 +18,6 @@ import type {
   SubnetLifecycleEntry,
 } from "../schemas-src/routes/subnet-lifecycle.ts";
 import { readStore, recordOrNull, type ReadStoreDb } from "./read-store.ts";
-import { selectedD1Store } from "./d1-store.ts";
 import { selectedSubnetStateStore } from "./subnet-state-store.ts";
 
 /** The state schema's registrations once the producer has observed subnets
@@ -38,11 +37,10 @@ async function fromState(
   }
 }
 
-// Corrections retain the original event, timestamp and attribution. Native and
-// D1 owners have the invalidation columns; legacy reads stay portable.
+// Corrections retain the original event, timestamp and attribution. The native
+// owner has the invalidation columns; legacy reads stay portable.
 export function lifecycleValidityPredicate(env: unknown): string {
-  return recordOrNull(env)?.NATIVE_READ_STORE !== undefined ||
-    selectedD1Store(env, ["subnet_lifecycle"])
+  return recordOrNull(env)?.NATIVE_READ_STORE !== undefined
     ? "_invalidated_at IS NULL"
     : "1=1";
 }
