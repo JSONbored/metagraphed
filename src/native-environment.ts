@@ -364,11 +364,9 @@ export async function createNativeEnvironment(
             })();
         // The writer's counters are this process's, so the process that
         // records the proxy's requests is the one that judges them. The api
-        // environment is bound below, before any loop starts, and is the Env
-        // the application builds from it (checkEnvironments' own cast).
+        // environment is bound below, before any loop starts.
         const rpcUsageWatchdog = createRpcUsageStalenessWatchdog();
-        const watchRpcUsage = () =>
-          rpcUsageWatchdog(environments.api as unknown as Env);
+        const watchRpcUsage = () => rpcUsageWatchdog(environments.api);
         loops = createNativeBackgroundLoops({
           ...loopOptions,
           role: !scheduledWork

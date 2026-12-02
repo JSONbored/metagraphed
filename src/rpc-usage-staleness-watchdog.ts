@@ -54,9 +54,9 @@
 // durable lane verdict with the window's counts either way.
 import { laneHealthStore } from "./lane-health-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
-import { recordExceptionEvent } from "./usage-telemetry.ts";
+import { recordExceptionEvent, type TelemetryEnv } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import type { RpcUsageWriterStats } from "./rpc-usage-store.ts";
+import type { RpcUsageStore, RpcUsageWriterStats } from "./rpc-usage-store.ts";
 
 export interface RpcUsageWriterVerdict {
   stale: boolean;
@@ -112,6 +112,13 @@ const NO_READING: RpcUsageWriterStats = Object.freeze({
   pendingBytes: 0,
 });
 
+/** What a tick reads: the writer, and the settings its exception sink reads.
+ * Narrower than `Env`, so the native process hands over its api environment
+ * as built, and a worker's `Env` still fits. */
+interface WatchedEnv extends TelemetryEnv {
+  RPC_USAGE_STORE?: RpcUsageStore;
+}
+
 export interface RpcUsageStalenessDeps {
   /** Injectable durable sink, so a test can assert the verdict was RECORDED and
    * not merely notified — the distinction #9330/#9340 exist about. */
@@ -137,7 +144,7 @@ export function createRpcUsageStalenessWatchdog(
   const record = deps.recordException ?? recordExceptionEvent;
   let last: { store: object; stats: RpcUsageWriterStats } | undefined;
   return async (
-    env: Env | null | undefined,
+    env: WatchedEnv | null | undefined,
   ): Promise<Record<string, unknown>> => {
     const store = env?.RPC_USAGE_STORE;
     // No writer in this process is a missed report, not an alert: a process
