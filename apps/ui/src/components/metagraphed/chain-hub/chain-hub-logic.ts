@@ -1,7 +1,7 @@
 /**
  * The derivations behind /chain (#11619).
  */
-import { RESIDUAL_KEY } from "@jsonbored/ui-kit";
+import { RESIDUAL_KEY, type FactCells } from "@jsonbored/ui-kit";
 import type {
   ChainCallEntry,
   ChainFeeDay,
@@ -443,30 +443,33 @@ function wholeOf(text: string | null | undefined): number | null {
   return Number(text) / 1e9;
 }
 
-/** The chain's economics at its newest sample, as facts. Empty before one. */
-export function chainEconomicsFacts(
-  sample: ChainEconomicsSample | null | undefined,
-): { label: string; value: string }[] {
+/** The chain's economics at its newest sample, as two strips of facts. Empty
+ * before one. */
+export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefined): FactCells[] {
   if (!sample) return [];
   const v = sample.values;
   const share = (text: string | null | undefined, scale: number) =>
     text == null || !/^[0-9]+(\.[0-9]+)?$/.test(text) ? "—" : formatPct(Number(text) / scale, 2);
   return [
-    { label: "Issued", value: formatAmount(wholeOf(v.total_issuance), "τ") },
-    { label: "Staked", value: formatAmount(wholeOf(v.total_stake), "τ") },
-    { label: "Block emission", value: formatAmount(wholeOf(v.block_emission), "τ") },
-    { label: "TAO weight", value: share(v.tao_weight, 2 ** 64) },
-    { label: "Moving alpha", value: share(v.moving_alpha, 1) },
-    { label: "Root basket NAV", value: formatAmount(wholeOf(v.root_basket_nav), "τ") },
-    {
-      label: "Basket trading",
-      value:
-        sample.basket_trading_enabled === null
-          ? "—"
-          : sample.basket_trading_enabled
-            ? "Enabled"
-            : "Disabled",
-    },
+    [
+      { label: "Issued", value: formatAmount(wholeOf(v.total_issuance), "τ") },
+      { label: "Staked", value: formatAmount(wholeOf(v.total_stake), "τ") },
+      { label: "Block emission", value: formatAmount(wholeOf(v.block_emission), "τ") },
+      { label: "TAO weight", value: share(v.tao_weight, 2 ** 64) },
+    ],
+    [
+      { label: "Moving alpha", value: share(v.moving_alpha, 1) },
+      { label: "Root basket NAV", value: formatAmount(wholeOf(v.root_basket_nav), "τ") },
+      {
+        label: "Basket trading",
+        value:
+          sample.basket_trading_enabled === null
+            ? "—"
+            : sample.basket_trading_enabled
+              ? "Enabled"
+              : "Disabled",
+      },
+    ],
   ];
 }
 

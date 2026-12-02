@@ -5,6 +5,7 @@
  * sections stay declarative and the arithmetic that decides what a reader
  * sees -- a rank, a delta, a residual -- is testable without a DOM.
  */
+import type { FactCells } from "@jsonbored/ui-kit";
 import type {
   CommitmentField,
   CommitmentReveal,
@@ -568,22 +569,25 @@ function signedTao(text: string | null | undefined): string {
 }
 
 /** What the subnet's pool emits and takes in per block, and where its flow
- * stands, from its newest sample. Empty before a sample is held. */
-export function poolFlowFacts(
-  sample: SubnetPoolSample | null | undefined,
-): { label: string; value: string }[] {
+ * stands, from its newest sample, as two strips of four. Empty before a sample
+ * is held. */
+export function poolFlowFacts(sample: SubnetPoolSample | null | undefined): FactCells[] {
   if (!sample) return [];
   const v = sample.values;
   const amount = (field: string, unit: string) => formatAmount(wholeUnits(v[field]), unit);
   return [
-    { label: "TAO in / block", value: amount("tao_in_emission", "τ") },
-    { label: "Alpha in / block", value: amount("alpha_in_emission", "α") },
-    { label: "Alpha out / block", value: amount("alpha_out_emission", "α") },
-    { label: "Net TAO flow", value: signedTao(v.tao_flow) },
-    { label: "TAO flow EMA", value: signedTao(v.ema_tao_flow) },
-    { label: "Volume", value: amount("volume", "τ") },
-    { label: "Pending to validators", value: amount("pending_validator_emission", "α") },
-    { label: "Owner cut accrued", value: amount("owner_cut_accrued", "α") },
+    [
+      { label: "TAO in / block", value: amount("tao_in_emission", "τ") },
+      { label: "Alpha in / block", value: amount("alpha_in_emission", "α") },
+      { label: "Alpha out / block", value: amount("alpha_out_emission", "α") },
+      { label: "Volume", value: amount("volume", "τ") },
+    ],
+    [
+      { label: "Net TAO flow", value: signedTao(v.tao_flow) },
+      { label: "TAO flow EMA", value: signedTao(v.ema_tao_flow) },
+      { label: "Pending to validators", value: amount("pending_validator_emission", "α") },
+      { label: "Owner cut accrued", value: amount("owner_cut_accrued", "α") },
+    ],
   ];
 }
 

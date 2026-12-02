@@ -110,11 +110,13 @@ export function PoolEvidence({ netuid }: { netuid: number }) {
             context="pool emission and flow"
           />
         </div>
-      ) : flowFacts.length > 0 ? (
-        <div className="mg-section-visual">
-          <FactStrip cells={flowFacts} />
-        </div>
-      ) : null}
+      ) : (
+        flowFacts.map((cells) => (
+          <div className="mg-section-visual" key={cells[0].label}>
+            <FactStrip cells={cells} />
+          </div>
+        ))
+      )}
       <p className="mg-section-note">
         {!nearViewport
           ? "pool and alpha accounting · chain-direct"

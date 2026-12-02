@@ -603,7 +603,11 @@ describe("pool flow", () => {
 
   it("reads per-block emissions, signed flows and a volume past u64", () => {
     expect(poolFlowFacts(null)).toEqual([]);
-    const facts = Object.fromEntries(poolFlowFacts(sample).map((f) => [f.label, f.value]));
+    const facts = Object.fromEntries(
+      poolFlowFacts(sample)
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
     expect(facts["TAO in / block"]).toMatch(/^0\.50*τ$/);
     expect(facts["Net TAO flow"]).toMatch(/^−7\.00*τ$/);
     expect(facts["TAO flow EMA"]).toMatch(/^\+2\.50*τ$/);

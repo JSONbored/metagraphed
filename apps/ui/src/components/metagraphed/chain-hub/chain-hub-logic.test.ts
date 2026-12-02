@@ -517,7 +517,11 @@ describe("chain economics", () => {
 
   it("reads amounts as TAO and the weights as shares", () => {
     expect(chainEconomicsFacts(undefined)).toEqual([]);
-    const facts = Object.fromEntries(chainEconomicsFacts(sample).map((f) => [f.label, f.value]));
+    const facts = Object.fromEntries(
+      chainEconomicsFacts(sample)
+        .flat()
+        .map((f) => [f.label, f.value]),
+    );
     expect(facts["Issued"]).toBe("11.70Mτ");
     expect(facts["Staked"]).toBe("—");
     expect(facts["TAO weight"]).toBe("100.00%");
@@ -525,17 +529,15 @@ describe("chain economics", () => {
     expect(facts["Root basket NAV"]).toBe("—");
     expect(facts["Basket trading"]).toBe("Enabled");
     const off = Object.fromEntries(
-      chainEconomicsFacts({ ...sample, basket_trading_enabled: false }).map((f) => [
-        f.label,
-        f.value,
-      ]),
+      chainEconomicsFacts({ ...sample, basket_trading_enabled: false })
+        .flat()
+        .map((f) => [f.label, f.value]),
     );
     expect(off["Basket trading"]).toBe("Disabled");
     const unknown = Object.fromEntries(
-      chainEconomicsFacts({ ...sample, basket_trading_enabled: null }).map((f) => [
-        f.label,
-        f.value,
-      ]),
+      chainEconomicsFacts({ ...sample, basket_trading_enabled: null })
+        .flat()
+        .map((f) => [f.label, f.value]),
     );
     expect(unknown["Basket trading"]).toBe("—");
   });

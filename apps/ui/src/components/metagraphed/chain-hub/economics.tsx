@@ -41,11 +41,13 @@ export function ChainEconomicsEvidence() {
         <div className="mg-section-visual">
           <ErrorState error={error} onRetry={() => void refetch()} context="chain economics" />
         </div>
-      ) : facts.length > 0 ? (
-        <div className="mg-section-visual">
-          <FactStrip cells={facts} />
-        </div>
-      ) : null}
+      ) : (
+        facts.map((cells) => (
+          <div className="mg-section-visual" key={cells[0].label}>
+            <FactStrip cells={cells} />
+          </div>
+        ))
+      )}
       <p className="mg-section-note">
         {!nearViewport
           ? "chain economics · chain-direct"
