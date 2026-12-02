@@ -7,14 +7,10 @@ import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronSnapshotStore } from "../src/pg-neuron-snapshot.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { readSubnetNeuronRows } from "../src/neuron-snapshot-read.ts";
-import {
-  createD1Sql,
-  createD1Store,
-  type D1StoreBinding,
-} from "../src/d1-store.ts";
 import worker, { loadSubnetSnapshotCards } from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const url = pg18FixtureUrl().toString();
 const control = new Client({
@@ -32,49 +28,9 @@ const runtime = createPgStoreRuntime({
 });
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const native = createPgNeuronSnapshotStore(runtime, decoder);
-const source = new DatabaseSync(":memory:");
-const objects = JSON.parse(
-  readFileSync(
-    new URL("../generated/db/d1-schema.json", import.meta.url),
-    "utf8",
-  ),
-) as { type: string; name: string; sql: string }[];
-const sourceNames = new Set([
-  "neurons_documents",
-  "neurons_members",
-  "subnet_ownership",
-  "subnet_snapshots",
-]);
-const binding = {
-  prepare(text: string) {
-    let values: (string | number | null)[] = [];
-    return {
-      bind(...supplied: (string | number | null)[]) {
-        values = supplied;
-        return this;
-      },
-      async all() {
-        return {
-          results: source.prepare(text).all(...values),
-          success: true,
-          meta: {},
-        };
-      },
-    };
-  },
-  batch() {
-    throw new Error("Read fixture does not accept writes");
-  },
-} as unknown as D1StoreBinding;
-const sourceSql = createD1Sql(createD1Store(binding));
-const sourceEnv = {
-  ...dataApiEnv(),
-  D1_STATE: binding as unknown as D1Database,
-  D1_STATE_TABLES: objects
-    .filter((item) => item.type === "table" || item.type === "view")
-    .map((item) => item.name)
-    .join(",") as DataApiEnv["D1_STATE_TABLES"],
-};
+// Encodes the SQLite JSONB payloads the documents table holds.
+const binary = new DatabaseSync(":memory:");
+const reference = pg18Reference("pg-neuron-snapshot");
 const nativeEnv = { ...dataApiEnv(), NEURON_SNAPSHOT_STORE: native };
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 let ownApp = false;
@@ -107,17 +63,10 @@ describe(
             "utf8",
           ),
         );
-      for (const object of objects.filter(
-        (item) => item.type === "table" && sourceNames.has(item.name),
-      ))
-        source.exec(object.sql);
       const json =
         '{"1":{"validator_permit":1,"stake_tao":1},"1":{"validator_permit":0,"stake_tao":9,"active":1},"2":{"validator_permit":1,"stake_tao":null,"active":1},"99":{"validator_permit":1,"stake_tao":999}}';
-      const payload = source.prepare("SELECT jsonb(?) AS payload").get(json)!
+      const payload = binary.prepare("SELECT jsonb(?) AS payload").get(json)!
         .payload as Uint8Array;
-      source
-        .prepare("INSERT INTO neurons_documents VALUES(7,'',0,1000000000000,?)")
-        .run(payload);
       await control.query(
         "INSERT INTO app.neurons_documents VALUES(7,'',0,1000000000000,$1)",
         [payload],
@@ -127,17 +76,11 @@ describe(
         [1, "hot-1", "cold", 0],
         [3, "missing-shard", null, 9],
       ] as const) {
-        source
-          .prepare("INSERT INTO neurons_members VALUES(7,?,?,?,?)")
-          .run(uid, hotkey, coldkey, shard);
         await control.query(
           "INSERT INTO app.neurons_members VALUES(7,$1,$2,$3,$4)",
           [uid, hotkey, coldkey, shard],
         );
       }
-      source.exec(
-        "INSERT INTO subnet_ownership(netuid,owner_hotkey,owner_coldkey,captured_at) VALUES(7,'hot-1','cold',1000); INSERT INTO subnet_snapshots(netuid,snapshot_date,miner_burned_fraction) VALUES(7,'2001-01-01',0.25)",
-      );
       await control.query(
         "INSERT INTO app.subnet_ownership(netuid,owner_hotkey,owner_coldkey,captured_at) VALUES(7,'hot-1','cold',1000); INSERT INTO app.subnet_snapshots(netuid,snapshot_date,miner_burned_fraction) VALUES(7,'2001-01-01',0.25)",
       );
@@ -149,11 +92,12 @@ describe(
       } finally {
         await control.end();
         decoder.close();
-        source.close();
+        binary.close();
       }
+      reference.done();
     });
 
-    it("matches the existing D1 snapshot helper for last-key, filter and empty semantics", async () => {
+    it("keeps the retired D1 snapshot helper's last-key, filter and empty semantics", async () => {
       for (const netuid of [7, 8])
         for (const validatorsOnly of [false, true]) {
           assert.deepEqual(
@@ -163,12 +107,7 @@ describe(
               netuid,
               validatorsOnly,
             ),
-            await readSubnetNeuronRows(
-              sourceSql,
-              sourceEnv,
-              netuid,
-              validatorsOnly,
-            ),
+            reference.next("rows"),
           );
         }
     });
@@ -179,15 +118,13 @@ describe(
           new Request(
             `https://example.com/api/v1/subnets/7/metagraph${suffix}`,
           );
-        const expected = await worker.fetch(request(), sourceEnv, ctx);
         const observed = await worker.fetch(request(), nativeEnv, ctx);
-        assert.equal(expected.status, 200);
-        assert.equal(observed.status, expected.status);
-        assert.equal(await observed.text(), await expected.text());
+        assert.equal(observed.status, 200);
+        assert.equal(await observed.text(), reference.next("rest"));
       }
       assert.deepEqual(
         await loadSubnetSnapshotCards(runtime.sql, nativeEnv, 7),
-        await loadSubnetSnapshotCards(sourceSql, sourceEnv, 7),
+        reference.next("cards"),
       );
       assert.equal(await native.burnHotkey(7), "hot-1");
       assert.equal(await native.burnHotkey(8), null);

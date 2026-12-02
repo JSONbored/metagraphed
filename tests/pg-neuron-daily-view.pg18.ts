@@ -3,16 +3,15 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronDailyViewStore } from "../src/pg-neuron-daily-view.ts";
 import { createPgNeuronMetricStore } from "../src/pg-neuron-metrics.ts";
 import { createPgNeuronSummaryStore } from "../src/pg-neuron-summaries.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
-import worker, { neuronDailyWindowBounds } from "../workers/data-api.ts";
-import { createD1Sql, createD1Store } from "../src/d1-store.ts";
+import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -31,13 +30,7 @@ const runtime = createPgStoreRuntime({
 const codec = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const binary = new DatabaseSync(":memory:");
 const native = createPgNeuronDailyViewStore(runtime, codec);
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+const reference = pg18Reference("pg-neuron-daily-view");
 let ownApp = false;
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 const routes = [
@@ -62,23 +55,11 @@ async function insert(
   uids: number[],
 ) {
   const payload = binary.prepare("SELECT jsonb(?) AS value").get(json)!.value;
-  await db
-    .prepare(
-      "INSERT INTO neuron_daily_documents VALUES(?,?,?,1793491200000,jsonb(?))",
-    )
-    .bind(netuid, day, shard, json)
-    .run();
   await control.query(
     "INSERT INTO app.neuron_daily_documents VALUES($1,$2,$3,1793491200000,$4)",
     [netuid, day, shard, payload],
   );
   for (const uid of uids) {
-    await db
-      .prepare(
-        "INSERT INTO neuron_daily_members VALUES(?,?,?, ?,NULL,?,NULL,0)",
-      )
-      .bind(netuid, uid, day, `key-${uid}`, shard)
-      .run();
     await control.query(
       "INSERT INTO app.neuron_daily_members VALUES($1,$2,$3,$4,NULL,$5,NULL,false)",
       [netuid, uid, day, `key-${uid}`, shard],
@@ -86,11 +67,6 @@ async function insert(
   }
 }
 async function compareRoutes() {
-  const legacy = dataApiEnv({
-    D1_STATE: db,
-    D1_STATE_TABLES:
-      "neurons,neurons_passes,neuron_daily,account_position_daily,subnet_snapshots,subnet_ownership,subnet_hyperparams,validator_nominator_counts,nominator_positions,tao_usd_index,treasury_readings",
-  });
   const environment = {
     ...dataApiEnv(),
     NEURON_DAILY_VIEW_STORE: native,
@@ -99,15 +75,14 @@ async function compareRoutes() {
   };
   for (const path of routes) {
     const request = new Request(`https://example.com/api/v1/${path}`);
-    const expected = await worker.fetch(request.clone(), legacy, ctx);
     const actual = await worker.fetch(request.clone(), environment, ctx);
-    assert.equal(actual.status, expected.status, path);
-    assert.equal(await actual.text(), await expected.text(), path);
+    assert.equal(actual.status, reference.next(path), path);
+    assert.equal(await actual.text(), reference.next(path), path);
   }
 }
 
 describe(
-  "canonical daily view and data-anchored routes on PostgreSQL18 and D1",
+  "canonical daily view and data-anchored routes on PostgreSQL18 against the recorded D1 answers",
   { concurrency: false },
   () => {
     before(async () => {
@@ -133,35 +108,14 @@ describe(
           "utf8",
         ),
       );
-      db = await source.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; name: string; sql: string }[];
-      for (const type of ["table", "view"])
-        for (const object of objects.filter(
-          (row) =>
-            row.type === type &&
-            [
-              "neuron_daily_documents",
-              "neuron_daily_members",
-              "neuron_daily",
-            ].includes(row.name),
-        ))
-          await db.prepare(object.sql).run();
     });
     beforeEach(async () => {
       await control.query(
         "TRUNCATE app.neuron_daily_documents,app.neuron_daily_members",
       );
-      await db.prepare("DELETE FROM neuron_daily_documents").run();
-      await db.prepare("DELETE FROM neuron_daily_members").run();
     });
     after(async () => {
       mock.timers.reset();
-      await source.dispose();
       codec.close();
       binary.close();
       await runtime.close();
@@ -182,6 +136,7 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${table} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("matches empty history and no-window behavior", async () => {
       await compareRoutes();
@@ -211,22 +166,14 @@ describe(
         );
       }
       await compareRoutes();
-      const sql = createD1Sql(createD1Store(db));
       for (const days of [null, 0, 7, 30])
         for (const netuid of [undefined, 7, 9])
           assert.deepEqual(
             await native.window(days, netuid),
-            await neuronDailyWindowBounds(sql, days, netuid ?? null),
+            reference.next("window"),
           );
       for (const oldestFirst of [false, true])
         for (const limit of [1, 3, 50]) {
-          const order = oldestFirst ? "ASC" : "DESC";
-          const expected = await db
-            .prepare(
-              `SELECT snapshot_date,uid,hotkey,stake_tao FROM neuron_daily WHERE netuid=7 ORDER BY snapshot_date ${order}${oldestFirst ? ",uid" : ""} LIMIT ?`,
-            )
-            .bind(limit)
-            .all();
           assert.deepEqual(
             await native.rows({
               netuid: 7,
@@ -234,17 +181,16 @@ describe(
               oldestFirst,
               limit,
             }),
-            expected.results,
+            reference.next("rows"),
           );
         }
     });
     it("retains source window behavior for non-ISO stored dates", async () => {
       await insert("invalid-day", 7, 0, '{"1":{}}', [1]);
       await insert("2026-10-31", 7, 0, '{"1":{}}', [1]);
-      const sql = createD1Sql(createD1Store(db));
       assert.deepEqual(
         await native.window(7, 7),
-        await neuronDailyWindowBounds(sql, 7, 7),
+        reference.next("window-invalid-day"),
       );
     });
   },

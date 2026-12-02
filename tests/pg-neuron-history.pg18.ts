@@ -6,7 +6,6 @@ import { Client } from "pg";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronHistoryStore } from "../src/pg-neuron-history.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
-import type { D1StoreBinding } from "../src/d1-store.ts";
 import {
   loadAccountPositionHistoryColdTier,
   loadNeuronHistoryColdTier,
@@ -14,6 +13,7 @@ import {
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -31,61 +31,9 @@ const runtime = createPgStoreRuntime({
 });
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const native = createPgNeuronHistoryStore(runtime, decoder);
-const source = new DatabaseSync(":memory:");
-const objects = JSON.parse(
-  readFileSync(
-    new URL("../generated/db/d1-schema.json", import.meta.url),
-    "utf8",
-  ),
-) as { type: string; name: string; sql: string }[];
-const names = new Set([
-  "neuron_daily_documents",
-  "neuron_daily_members",
-  "neuron_daily",
-  "account_position_daily_documents",
-  "account_position_daily_members",
-  "account_position_daily",
-]);
-const binding = {
-  prepare(text: string) {
-    let values: (string | number | null)[] = [];
-    return {
-      bind(...input: (string | number | null)[]) {
-        values = input;
-        return this;
-      },
-      async all() {
-        const statement = source.prepare(text);
-        statement.setReadBigInts(true);
-        return {
-          results: statement
-            .all(...values)
-            .map((row) =>
-              Object.fromEntries(
-                Object.entries(row).map(([name, value]) => [
-                  name,
-                  typeof value === "bigint" ? Number(value) : value,
-                ]),
-              ),
-            ),
-          success: true,
-          meta: {},
-        };
-      },
-    };
-  },
-  batch() {
-    throw new Error("Read fixture does not write");
-  },
-} as unknown as D1StoreBinding;
-const sourceEnv = {
-  ...dataApiEnv(),
-  D1_STATE: binding as unknown as D1Database,
-  D1_STATE_TABLES: objects
-    .filter((o) => o.type === "table" || o.type === "view")
-    .map((o) => o.name)
-    .join(",") as DataApiEnv["D1_STATE_TABLES"],
-};
+// Encodes the SQLite JSONB payloads the documents tables hold.
+const binary = new DatabaseSync(":memory:");
+const reference = pg18Reference("pg-neuron-history");
 const nativeEnv = { ...dataApiEnv(), NEURON_HISTORY_STORE: native };
 const account = "A".repeat(48),
   accountKey = "k" + Buffer.from(account).toString("hex").toUpperCase();
@@ -118,55 +66,33 @@ describe(
           "utf8",
         ),
       );
-      for (const object of objects.filter(
-        (o) => o.type === "table" && names.has(o.name),
-      ))
-        source.exec(object.sql);
-      for (const object of objects.filter(
-        (o) => o.type === "view" && names.has(o.name),
-      ))
-        source.exec(object.sql);
       for (const [day, rank] of [
         ["2026-01-01", 0.1],
         ["2026-01-02", 0.2],
         ["2026-01-03", 0.3],
       ] as const) {
         const text = `{"2":{"rank":${rank},"active":1,"validator_permit":true,"captured_at":1767225600000,"take":0.1,"registered_at_block":9007199254740993},"2":{"rank":99},"${accountKey}":{"uid":2,"rank":${rank},"stake_tao":4,"captured_at":1767225600000},"${accountKey}":{"uid":99}}`;
-        const payload = source.prepare("SELECT jsonb(?) AS payload").get(text)!
+        const payload = binary.prepare("SELECT jsonb(?) AS payload").get(text)!
           .payload as Uint8Array;
         for (const table of [
           "neuron_daily_documents",
           "account_position_daily_documents",
         ]) {
-          source
-            .prepare(`INSERT INTO ${table} VALUES(7,?,0,1767225600000,?)`)
-            .run(day, payload);
           await control.query(
             `INSERT INTO app.${table} VALUES(7,$1,0,1767225600000,$2)`,
             [day, payload],
           );
         }
-        source
-          .prepare(
-            "INSERT INTO neuron_daily_members VALUES(7,2,?,'member-key',NULL,0,NULL,0)",
-          )
-          .run(day);
         await control.query(
           "INSERT INTO app.neuron_daily_members VALUES(7,2,$1,'member-key',NULL,0,NULL,false)",
           [day],
         );
-        source
-          .prepare("INSERT INTO account_position_daily_members VALUES(?,7,?,0)")
-          .run(account, day);
         await control.query(
           "INSERT INTO app.account_position_daily_members VALUES($1,7,$2,0)",
           [account, day],
         );
       }
-      // A member pointing at no document is absent from each source SQL view.
-      source.exec(
-        "INSERT INTO neuron_daily_members VALUES(7,2,'2026-01-04','orphan',NULL,9,NULL,0)",
-      );
+      // A member pointing at no document is absent from each history read.
       await control.query(
         "INSERT INTO app.neuron_daily_members VALUES(7,2,'2026-01-04','orphan',NULL,9,NULL,false)",
       );
@@ -174,7 +100,7 @@ describe(
     after(async () => {
       await runtime.close();
       decoder.close();
-      source.close();
+      binary.close();
       if (ownApp) await control.query("DROP SCHEMA app CASCADE");
       else
         for (const name of [
@@ -192,6 +118,7 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
 
     it("serves byte-identical REST histories using first keys and excludes unmatched shards", async () => {
@@ -202,23 +129,13 @@ describe(
         const request = new Request(
           `https://example.com/api/v1/${path}?window=all`,
         );
-        const expected = await worker.fetch(request.clone(), sourceEnv, ctx);
         const actual = await worker.fetch(request.clone(), nativeEnv, ctx);
-        assert.equal(expected.status, 200);
-        assert.equal(actual.status, expected.status);
-        assert.equal(await actual.text(), await expected.text());
+        assert.equal(actual.status, 200);
+        assert.equal(await actual.text(), reference.next("rest"));
       }
     });
 
     it("shared history readers preserve the strict seam, inclusive start and limit", async () => {
-      const expected = await loadNeuronHistoryColdTier(
-        sourceEnv,
-        7,
-        2,
-        "2026-01-02",
-        "2026-01-03",
-        1,
-      );
       const actual = await loadNeuronHistoryColdTier(
         nativeEnv,
         7,
@@ -227,7 +144,7 @@ describe(
         "2026-01-03",
         1,
       );
-      assert.deepEqual(actual, expected);
+      assert.deepEqual(actual, reference.next("neuron-history"));
       assert.equal(actual?.[0]?.rank, 0.2);
       assert.deepEqual(
         await loadAccountPositionHistoryColdTier(
@@ -238,14 +155,7 @@ describe(
           "2026-01-03",
           1,
         ),
-        await loadAccountPositionHistoryColdTier(
-          sourceEnv,
-          account,
-          7,
-          null,
-          "2026-01-03",
-          1,
-        ),
+        reference.next("account-position-history"),
       );
       assert.deepEqual(
         await native.neuronRows(7, 99, { lo: null, hi: null }, 4),

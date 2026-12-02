@@ -1,0 +1,168 @@
+[
+  {
+    "label": "daily-validators",
+    "value": [
+      {
+        "snapshot_date": "2026-01-01",
+        "netuid": 7,
+        "hotkey": "key-1",
+        "validator_permit": 1
+      },
+      {
+        "snapshot_date": "2026-01-01",
+        "netuid": 7,
+        "hotkey": "key-1",
+        "validator_permit": 1
+      },
+      {
+        "snapshot_date": "2026-01-02",
+        "netuid": 7,
+        "hotkey": null,
+        "validator_permit": 1
+      }
+    ]
+  },
+  {
+    "label": "daily-totals",
+    "value": [
+      {
+        "netuid": 7,
+        "snapshot_date": "2026-01-01",
+        "neuron_count": 3,
+        "validator_count": 3,
+        "total_stake_tao": 1,
+        "total_emission_tao": 3
+      },
+      {
+        "netuid": 7,
+        "snapshot_date": "2026-01-02",
+        "neuron_count": 1,
+        "validator_count": 1,
+        "total_stake_tao": 2,
+        "total_emission_tao": null
+      },
+      {
+        "netuid": 8,
+        "snapshot_date": "2026-01-02",
+        "neuron_count": 1,
+        "validator_count": 0,
+        "total_stake_tao": null,
+        "total_emission_tao": 3
+      }
+    ]
+  },
+  {
+    "label": "subnet-daily-history",
+    "value": [
+      {
+        "snapshot_date": "2026-01-03",
+        "neuron_count": 1,
+        "validator_count": 0,
+        "total_stake_tao": 99,
+        "total_emission_tao": null
+      },
+      {
+        "snapshot_date": "2026-01-02",
+        "neuron_count": 1,
+        "validator_count": 1,
+        "total_stake_tao": 2,
+        "total_emission_tao": null
+      },
+      {
+        "snapshot_date": "2026-01-01",
+        "neuron_count": 3,
+        "validator_count": 3,
+        "total_stake_tao": 1,
+        "total_emission_tao": 3
+      }
+    ]
+  },
+  {
+    "label": "subnet-daily-history",
+    "value": [
+      {
+        "snapshot_date": "2026-01-03",
+        "neuron_count": 1,
+        "validator_count": 0,
+        "total_stake_tao": 99,
+        "total_emission_tao": null
+      }
+    ]
+  },
+  {
+    "label": "subnet-daily-history",
+    "value": [
+      {
+        "snapshot_date": "2026-01-01",
+        "neuron_count": 3,
+        "validator_count": 3,
+        "total_stake_tao": 1,
+        "total_emission_tao": 3
+      }
+    ]
+  },
+  {
+    "label": "subnet-daily-history",
+    "value": [
+      {
+        "snapshot_date": "2026-01-01",
+        "neuron_count": 3,
+        "validator_count": 3,
+        "total_stake_tao": 1,
+        "total_emission_tao": 3
+      }
+    ]
+  },
+  {
+    "label": "complete",
+    "value": "[{\"netuid\":7,\"block_number\":3}]"
+  },
+  {
+    "label": "complete",
+    "value": "[]"
+  },
+  {
+    "label": "complete",
+    "value": "[]"
+  },
+  {
+    "label": "complete",
+    "value": "[]"
+  },
+  {
+    "label": "complete",
+    "value": "[]"
+  },
+  {
+    "label": "complete",
+    "value": "[{\"netuid\":7,\"block_number\":\"\ufffd\ufffd\ufffd\"}]"
+  },
+  {
+    "label": "complete",
+    "value": "[]"
+  },
+  {
+    "label": "nominator-counts",
+    "value": []
+  },
+  {
+    "label": "nominator-counts",
+    "value": [
+      {
+        "hotkey": "b",
+        "nominator_count": 4,
+        "scan_at": 8
+      },
+      {
+        "hotkey": "missing",
+        "nominator_count": null,
+        "scan_at": 8
+      },
+      {
+        "hotkey": "a",
+        "nominator_count": 0,
+        "scan_at": 8
+      }
+    ]
+  }
+]

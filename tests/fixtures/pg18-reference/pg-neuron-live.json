@@ -1,0 +1,114 @@
+[
+  {
+    "label": "newest",
+    "value": 4
+  },
+  {
+    "label": "economics",
+    "value": "[{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"stake_tao\":5,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"stake_tao\":\"8\",\"validator_permit\":2,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"stake_tao\":3,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":7,\"uid\":2,\"hotkey\":null,\"stake_tao\":1,\"validator_permit\":\"1\",\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":7,\"uid\":3,\"hotkey\":\"key-3\",\"stake_tao\":5,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":8,\"uid\":0,\"hotkey\":\"a\",\"stake_tao\":1,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":8,\"uid\":1,\"hotkey\":\"b\",\"stake_tao\":null,\"validator_permit\":null,\"dividends\":null,\"active\":0,\"take\":null}]"
+  },
+  {
+    "label": "economics",
+    "value": "[{\"uid\":1,\"hotkey\":\"key-1\",\"stake_tao\":999,\"validator_permit\":null,\"dividends\":null,\"active\":null,\"take\":null}]"
+  },
+  {
+    "label": "economics",
+    "value": "[{\"uid\":1,\"hotkey\":\"a\",\"stake_tao\":5,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":1,\"hotkey\":\"a\",\"stake_tao\":\"8\",\"validator_permit\":2,\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":1,\"hotkey\":\"a\",\"stake_tao\":3,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":2,\"hotkey\":null,\"stake_tao\":1,\"validator_permit\":\"1\",\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":3,\"hotkey\":\"key-3\",\"stake_tao\":5,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null}]"
+  },
+  {
+    "label": "economics",
+    "value": "[{\"uid\":0,\"hotkey\":\"a\",\"stake_tao\":1,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":1,\"hotkey\":\"b\",\"stake_tao\":null,\"validator_permit\":null,\"dividends\":null,\"active\":0,\"take\":null}]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "directory",
+    "value": "[{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"coldkey\":null,\"validator_permit\":2,\"emission_tao\":null,\"stake_tao\":\"8\",\"block_number\":null,\"captured_at\":99},{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":5,\"block_number\":null,\"captured_at\":2},{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":3,\"block_number\":null,\"captured_at\":null},{\"netuid\":8,\"uid\":0,\"hotkey\":\"a\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":1,\"block_number\":null,\"captured_at\":1000},{\"netuid\":8,\"uid\":1,\"hotkey\":\"b\",\"coldkey\":null,\"validator_permit\":null,\"emission_tao\":null,\"stake_tao\":null,\"block_number\":null,\"captured_at\":null},{\"netuid\":0,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"validator_permit\":null,\"emission_tao\":null,\"stake_tao\":999,\"block_number\":null,\"captured_at\":3},{\"netuid\":7,\"uid\":3,\"hotkey\":\"key-3\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":5,\"block_number\":null,\"captured_at\":4}]"
+  },
+  {
+    "label": "directory",
+    "value": "[{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":5,\"block_number\":null,\"captured_at\":2,\"take\":null},{\"netuid\":7,\"uid\":1,\"hotkey\":\"a\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":3,\"block_number\":null,\"captured_at\":null,\"take\":null},{\"netuid\":8,\"uid\":0,\"hotkey\":\"a\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":1,\"block_number\":null,\"captured_at\":1000,\"take\":null},{\"netuid\":7,\"uid\":3,\"hotkey\":\"key-3\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":5,\"block_number\":null,\"captured_at\":4,\"take\":null}]"
+  },
+  {
+    "label": "newest",
+    "value": 24
+  },
+  {
+    "label": "economics",
+    "value": "[{\"netuid\":7,\"uid\":1,\"hotkey\":\"key-1\",\"stake_tao\":\"\\ud800\",\"validator_permit\":1,\"dividends\":null,\"active\":1,\"take\":\"{\\\"x\\\":2}\"},{\"netuid\":7,\"uid\":2,\"hotkey\":\"key-2\",\"stake_tao\":\"\ue000\",\"validator_permit\":1,\"dividends\":null,\"active\":0,\"take\":\"[1,null]\"},{\"netuid\":8,\"uid\":1,\"hotkey\":\"key-1\",\"stake_tao\":9007199254740992,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":8,\"uid\":2,\"hotkey\":\"key-2\",\"stake_tao\":9007199254740992,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":\"\\ud800\"},{\"netuid\":8,\"uid\":3,\"hotkey\":\"key-3\",\"stake_tao\":null,\"validator_permit\":null,\"dividends\":null,\"active\":null,\"take\":null},{\"netuid\":8,\"uid\":4,\"hotkey\":\"key-4\",\"stake_tao\":\"a\\u0000b\",\"validator_permit\":null,\"dividends\":null,\"active\":null,\"take\":null}]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "economics",
+    "value": "[{\"uid\":1,\"hotkey\":\"key-1\",\"stake_tao\":\"\\ud800\",\"validator_permit\":1,\"dividends\":null,\"active\":1,\"take\":\"{\\\"x\\\":2}\"},{\"uid\":2,\"hotkey\":\"key-2\",\"stake_tao\":\"\ue000\",\"validator_permit\":1,\"dividends\":null,\"active\":0,\"take\":\"[1,null]\"}]"
+  },
+  {
+    "label": "economics",
+    "value": "[{\"uid\":1,\"hotkey\":\"key-1\",\"stake_tao\":9007199254740992,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":2,\"hotkey\":\"key-2\",\"stake_tao\":9007199254740992,\"validator_permit\":1,\"dividends\":null,\"active\":null,\"take\":\"\\ud800\"},{\"uid\":3,\"hotkey\":\"key-3\",\"stake_tao\":null,\"validator_permit\":null,\"dividends\":null,\"active\":null,\"take\":null},{\"uid\":4,\"hotkey\":\"key-4\",\"stake_tao\":\"a\\u0000b\",\"validator_permit\":null,\"dividends\":null,\"active\":null,\"take\":null}]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "directory",
+    "value": "[{\"netuid\":7,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":\"\ufffd\ufffd\ufffd\",\"block_number\":null,\"captured_at\":\"24\"},{\"netuid\":8,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":9007199254740992,\"block_number\":null,\"captured_at\":0},{\"netuid\":7,\"uid\":2,\"hotkey\":\"key-2\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":\"\ue000\",\"block_number\":null,\"captured_at\":3},{\"netuid\":8,\"uid\":2,\"hotkey\":\"key-2\",\"coldkey\":null,\"validator_permit\":1,\"emission_tao\":null,\"stake_tao\":9007199254740992,\"block_number\":null,\"captured_at\":null},{\"netuid\":8,\"uid\":3,\"hotkey\":\"key-3\",\"coldkey\":null,\"validator_permit\":null,\"emission_tao\":null,\"stake_tao\":null,\"block_number\":null,\"captured_at\":null},{\"netuid\":8,\"uid\":4,\"hotkey\":\"key-4\",\"coldkey\":null,\"validator_permit\":null,\"emission_tao\":null,\"stake_tao\":\"a\\u0000b\",\"block_number\":null,\"captured_at\":null}]"
+  },
+  {
+    "label": "directory",
+    "value": "[{\"netuid\":7,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":\"\ufffd\ufffd\ufffd\",\"block_number\":null,\"captured_at\":\"24\",\"take\":\"{\\\"x\\\":1,\\\"x\\\":2}\"},{\"netuid\":8,\"uid\":1,\"hotkey\":\"key-1\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":9007199254740992,\"block_number\":null,\"captured_at\":0,\"take\":null},{\"netuid\":7,\"uid\":2,\"hotkey\":\"key-2\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":\"\ue000\",\"block_number\":null,\"captured_at\":3,\"take\":\"[1,null]\"},{\"netuid\":8,\"uid\":2,\"hotkey\":\"key-2\",\"coldkey\":null,\"validator_trust\":null,\"emission_tao\":null,\"stake_tao\":9007199254740992,\"block_number\":null,\"captured_at\":null,\"take\":\"\ufffd\ufffd\ufffd\"}]"
+  },
+  {
+    "label": "directory-unfiltered",
+    "value": [
+      {
+        "netuid": 7,
+        "uid": 1,
+        "hotkey": "key-1",
+        "coldkey": null,
+        "validator_permit": null,
+        "emission_tao": null,
+        "stake_tao": null,
+        "block_number": null,
+        "captured_at": null
+      }
+    ]
+  },
+  {
+    "label": "newest",
+    "value": 0
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "economics",
+    "value": "[]"
+  },
+  {
+    "label": "directory",
+    "value": "[]"
+  },
+  {
+    "label": "directory",
+    "value": "[]"
+  }
+]

@@ -1,0 +1,527 @@
+[
+  {
+    "label": "subnets/7/concentration/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/concentration/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "subnets/7/turnover",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/turnover",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":30,\"window_truncated\":null,\"comparable\":false,\"validators_start\":0,\"validators_end\":0,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":null,\"neurons_start\":0,\"neurons_end\":0,\"uids_deregistered\":0,\"neuron_retention\":null,\"stability_score\":null}"
+  },
+  {
+    "label": "subnets/7/turnover?window=all&changes=true",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/turnover?window=all&changes=true",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"all\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":null,\"window_truncated\":null,\"comparable\":false,\"validators_start\":0,\"validators_end\":0,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":null,\"neurons_start\":0,\"neurons_end\":0,\"uids_deregistered\":0,\"neuron_retention\":null,\"stability_score\":null,\"changes\":{\"validators_entered_count\":0,\"validators_exited_count\":0,\"uid_reassignment_count\":0,\"validators_entered\":[],\"validators_exited\":[],\"uid_reassignments\":[]}}"
+  },
+  {
+    "label": "subnets/7/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":0,\"oldest_day\":null,\"newest_day\":null,\"days_covered\":0,\"points\":[]}"
+  },
+  {
+    "label": "subnets/7/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/history?window=all",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"all\",\"point_count\":0,\"oldest_day\":null,\"newest_day\":null,\"days_covered\":0,\"points\":[]}"
+  },
+  {
+    "label": "subnets/7/yield/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/yield/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":0,\"points\":[]}"
+  },
+  {
+    "label": "chain/turnover",
+    "value": 200
+  },
+  {
+    "label": "chain/turnover",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":30,\"window_truncated\":null,\"comparable\":false,\"subnet_count\":0,\"network\":{\"validators_start\":0,\"validators_end\":0,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":null,\"stability_score\":null},\"stability_distribution\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "subnets/movers",
+    "value": 200
+  },
+  {
+    "label": "subnets/movers",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":30,\"window_truncated\":null,\"sort\":\"stake\",\"subnet_count\":0,\"network\":{\"total_stake_start_alpha\":\"0.000000000\",\"total_stake_end_alpha\":\"0.000000000\",\"total_stake_delta_alpha\":\"0.000000000\",\"total_emission_start_alpha\":\"0.000000000\",\"total_emission_end_alpha\":\"0.000000000\",\"total_emission_delta_alpha\":\"0.000000000\",\"total_validators_start\":0,\"total_validators_end\":0,\"total_validators_delta\":0,\"gainers\":0,\"losers\":0,\"unchanged\":0},\"movers\":[]}"
+  },
+  {
+    "label": "subnets/7/turnover?window=invalid&changes=true",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/turnover?window=invalid&changes=true",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":30,\"window_truncated\":null,\"comparable\":false,\"validators_start\":0,\"validators_end\":0,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":null,\"neurons_start\":0,\"neurons_end\":0,\"uids_deregistered\":0,\"neuron_retention\":null,\"stability_score\":null,\"changes\":{\"validators_entered_count\":0,\"validators_exited_count\":0,\"uid_reassignment_count\":0,\"validators_entered\":[],\"validators_exited\":[],\"uid_reassignments\":[]}}"
+  },
+  {
+    "label": "chain/turnover?window=invalid&limit=",
+    "value": 200
+  },
+  {
+    "label": "chain/turnover?window=invalid&limit=",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":30,\"window_truncated\":null,\"comparable\":false,\"subnet_count\":0,\"network\":{\"validators_start\":0,\"validators_end\":0,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":null,\"stability_score\":null},\"stability_distribution\":null,\"subnets\":[]}"
+  },
+  {
+    "label": "subnets/movers?window=invalid&limit=3",
+    "value": 200
+  },
+  {
+    "label": "subnets/movers?window=invalid&limit=3",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":null,\"end_date\":null,\"covered_days\":null,\"requested_days\":30,\"window_truncated\":null,\"sort\":\"stake\",\"subnet_count\":0,\"network\":{\"total_stake_start_alpha\":\"0.000000000\",\"total_stake_end_alpha\":\"0.000000000\",\"total_stake_delta_alpha\":\"0.000000000\",\"total_emission_start_alpha\":\"0.000000000\",\"total_emission_end_alpha\":\"0.000000000\",\"total_emission_delta_alpha\":\"0.000000000\",\"total_validators_start\":0,\"total_validators_end\":0,\"total_validators_delta\":0,\"gainers\":0,\"losers\":0,\"unchanged\":0},\"movers\":[]}"
+  },
+  {
+    "label": "subnets/7/concentration/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/concentration/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":5,\"stake_gini\":0.166667,\"stake_nakamoto_coefficient\":1,\"stake_top_10pct_share\":0.666667,\"emission_gini\":0.1,\"emission_nakamoto_coefficient\":1,\"emission_top_10pct_share\":0.6},{\"snapshot_date\":\"2026-10-31\",\"neuron_count\":5,\"stake_gini\":0.166667,\"stake_nakamoto_coefficient\":1,\"stake_top_10pct_share\":0.666667,\"emission_gini\":0.1,\"emission_nakamoto_coefficient\":1,\"emission_top_10pct_share\":0.6},{\"snapshot_date\":\"2026-10-24\",\"neuron_count\":5,\"stake_gini\":0.166667,\"stake_nakamoto_coefficient\":1,\"stake_top_10pct_share\":0.666667,\"emission_gini\":0.1,\"emission_nakamoto_coefficient\":1,\"emission_top_10pct_share\":0.6}]}"
+  },
+  {
+    "label": "subnets/7/turnover",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/turnover",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":30,\"window_truncated\":true,\"comparable\":true,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"neurons_start\":5,\"neurons_end\":5,\"uids_deregistered\":0,\"neuron_retention\":1,\"stability_score\":100}"
+  },
+  {
+    "label": "subnets/7/turnover?window=all&changes=true",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/turnover?window=all&changes=true",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"all\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":null,\"window_truncated\":false,\"comparable\":true,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"neurons_start\":5,\"neurons_end\":5,\"uids_deregistered\":0,\"neuron_retention\":1,\"stability_score\":100,\"changes\":{\"validators_entered_count\":0,\"validators_exited_count\":0,\"uid_reassignment_count\":0,\"validators_entered\":[],\"validators_exited\":[],\"uid_reassignments\":[]}}"
+  },
+  {
+    "label": "subnets/7/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":3,\"oldest_day\":\"2026-10-24\",\"newest_day\":\"2026-11-01\",\"days_covered\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":6,\"validator_count\":2,\"total_stake_alpha\":65,\"total_emission_alpha\":2.25},{\"snapshot_date\":\"2026-10-31\",\"neuron_count\":6,\"validator_count\":2,\"total_stake_alpha\":65,\"total_emission_alpha\":2.25},{\"snapshot_date\":\"2026-10-24\",\"neuron_count\":6,\"validator_count\":2,\"total_stake_alpha\":65,\"total_emission_alpha\":2.25}]}"
+  },
+  {
+    "label": "subnets/7/history?window=all",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/history?window=all",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"all\",\"point_count\":3,\"oldest_day\":\"2026-10-24\",\"newest_day\":\"2026-11-01\",\"days_covered\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":6,\"validator_count\":2,\"total_stake_alpha\":65,\"total_emission_alpha\":2.25},{\"snapshot_date\":\"2026-10-31\",\"neuron_count\":6,\"validator_count\":2,\"total_stake_alpha\":65,\"total_emission_alpha\":2.25},{\"snapshot_date\":\"2026-10-24\",\"neuron_count\":6,\"validator_count\":2,\"total_stake_alpha\":65,\"total_emission_alpha\":2.25}]}"
+  },
+  {
+    "label": "subnets/7/yield/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/yield/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"point_count\":3,\"points\":[{\"snapshot_date\":\"2026-11-01\",\"neuron_count\":3,\"validator_count\":2,\"yield_count\":3,\"subnet_yield\":0.15,\"mean_yield\":0.18287037,\"median_yield\":0.1875,\"p25_yield\":0.111111111,\"p75_yield\":0.25,\"p90_yield\":0.25},{\"snapshot_date\":\"2026-10-31\",\"neuron_count\":3,\"validator_count\":2,\"yield_count\":3,\"subnet_yield\":0.15,\"mean_yield\":0.18287037,\"median_yield\":0.1875,\"p25_yield\":0.111111111,\"p75_yield\":0.25,\"p90_yield\":0.25},{\"snapshot_date\":\"2026-10-24\",\"neuron_count\":3,\"validator_count\":2,\"yield_count\":3,\"subnet_yield\":0.15,\"mean_yield\":0.18287037,\"median_yield\":0.1875,\"p25_yield\":0.111111111,\"p75_yield\":0.25,\"p90_yield\":0.25}]}"
+  },
+  {
+    "label": "chain/turnover",
+    "value": 200
+  },
+  {
+    "label": "chain/turnover",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":30,\"window_truncated\":true,\"comparable\":true,\"subnet_count\":2,\"network\":{\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"stability_score\":100},\"stability_distribution\":{\"count\":2,\"mean\":100,\"min\":100,\"p25\":100,\"p50\":100,\"p75\":100,\"p90\":100,\"max\":100},\"subnets\":[{\"netuid\":7,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"stability_score\":100},{\"netuid\":8,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"stability_score\":100}]}"
+  },
+  {
+    "label": "subnets/movers",
+    "value": 200
+  },
+  {
+    "label": "subnets/movers",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":30,\"window_truncated\":true,\"sort\":\"stake\",\"subnet_count\":2,\"network\":{\"total_stake_start_alpha\":\"68.000000000\",\"total_stake_end_alpha\":\"68.000000000\",\"total_stake_delta_alpha\":\"0.000000000\",\"total_emission_start_alpha\":\"2.500000000\",\"total_emission_end_alpha\":\"2.500000000\",\"total_emission_delta_alpha\":\"0.000000000\",\"total_validators_start\":3,\"total_validators_end\":3,\"total_validators_delta\":0,\"gainers\":0,\"losers\":0,\"unchanged\":2},\"movers\":[{\"netuid\":7,\"stake_start_alpha\":65,\"stake_end_alpha\":65,\"stake_delta_alpha\":0,\"stake_pct_change\":0,\"stake_share_pct\":95.59,\"emission_start_alpha\":2.25,\"emission_end_alpha\":2.25,\"emission_delta_alpha\":0,\"emission_pct_change\":0,\"emission_share_pct\":90,\"validators_start\":2,\"validators_end\":2,\"validators_delta\":0,\"neurons_start\":6,\"neurons_end\":6,\"neurons_delta\":0},{\"netuid\":8,\"stake_start_alpha\":3,\"stake_end_alpha\":3,\"stake_delta_alpha\":0,\"stake_pct_change\":0,\"stake_share_pct\":4.41,\"emission_start_alpha\":0.25,\"emission_end_alpha\":0.25,\"emission_delta_alpha\":0,\"emission_pct_change\":0,\"emission_share_pct\":10,\"validators_start\":1,\"validators_end\":1,\"validators_delta\":0,\"neurons_start\":1,\"neurons_end\":1,\"neurons_delta\":0}]}"
+  },
+  {
+    "label": "subnets/7/turnover?window=invalid&changes=true",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/turnover?window=invalid&changes=true",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"window\":\"30d\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":30,\"window_truncated\":true,\"comparable\":true,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"neurons_start\":5,\"neurons_end\":5,\"uids_deregistered\":0,\"neuron_retention\":1,\"stability_score\":100,\"changes\":{\"validators_entered_count\":0,\"validators_exited_count\":0,\"uid_reassignment_count\":0,\"validators_entered\":[],\"validators_exited\":[],\"uid_reassignments\":[]}}"
+  },
+  {
+    "label": "chain/turnover?window=invalid&limit=",
+    "value": 200
+  },
+  {
+    "label": "chain/turnover?window=invalid&limit=",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":30,\"window_truncated\":true,\"comparable\":true,\"subnet_count\":2,\"network\":{\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"stability_score\":100},\"stability_distribution\":{\"count\":2,\"mean\":100,\"min\":100,\"p25\":100,\"p50\":100,\"p75\":100,\"p90\":100,\"max\":100},\"subnets\":[{\"netuid\":7,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"stability_score\":100},{\"netuid\":8,\"validators_start\":1,\"validators_end\":1,\"validators_entered\":0,\"validators_exited\":0,\"validator_retention\":1,\"stability_score\":100}]}"
+  },
+  {
+    "label": "subnets/movers?window=invalid&limit=3",
+    "value": 200
+  },
+  {
+    "label": "subnets/movers?window=invalid&limit=3",
+    "value": "{\"schema_version\":1,\"window\":\"30d\",\"start_date\":\"2026-10-24\",\"end_date\":\"2026-11-01\",\"covered_days\":8,\"requested_days\":30,\"window_truncated\":true,\"sort\":\"stake\",\"subnet_count\":2,\"network\":{\"total_stake_start_alpha\":\"68.000000000\",\"total_stake_end_alpha\":\"68.000000000\",\"total_stake_delta_alpha\":\"0.000000000\",\"total_emission_start_alpha\":\"2.500000000\",\"total_emission_end_alpha\":\"2.500000000\",\"total_emission_delta_alpha\":\"0.000000000\",\"total_validators_start\":3,\"total_validators_end\":3,\"total_validators_delta\":0,\"gainers\":0,\"losers\":0,\"unchanged\":2},\"movers\":[{\"netuid\":7,\"stake_start_alpha\":65,\"stake_end_alpha\":65,\"stake_delta_alpha\":0,\"stake_pct_change\":0,\"stake_share_pct\":95.59,\"emission_start_alpha\":2.25,\"emission_end_alpha\":2.25,\"emission_delta_alpha\":0,\"emission_pct_change\":0,\"emission_share_pct\":90,\"validators_start\":2,\"validators_end\":2,\"validators_delta\":0,\"neurons_start\":6,\"neurons_end\":6,\"neurons_delta\":0},{\"netuid\":8,\"stake_start_alpha\":3,\"stake_end_alpha\":3,\"stake_delta_alpha\":0,\"stake_pct_change\":0,\"stake_share_pct\":4.41,\"emission_start_alpha\":0.25,\"emission_end_alpha\":0.25,\"emission_delta_alpha\":0,\"emission_pct_change\":0,\"emission_share_pct\":10,\"validators_start\":1,\"validators_end\":1,\"validators_delta\":0,\"neurons_start\":1,\"neurons_end\":1,\"neurons_delta\":0}]}"
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-10-24",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-10-24",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": null,
+      "endDate": null
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-11-01",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-11-01",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": null,
+      "endDate": null
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-10-31",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-10-31",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": null,
+      "endDate": null
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-10-24",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": "2026-10-24",
+      "endDate": "2026-11-01"
+    }
+  },
+  {
+    "label": "window",
+    "value": {
+      "startDate": null,
+      "endDate": null
+    }
+  },
+  {
+    "label": "rows",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      }
+    ]
+  },
+  {
+    "label": "rows",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      }
+    ]
+  },
+  {
+    "label": "rows",
+    "value": [
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 4,
+        "hotkey": "key-4",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 8,
+        "hotkey": "key-8",
+        "stake_tao": 4
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 4,
+        "hotkey": "key-4",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 8,
+        "hotkey": "key-8",
+        "stake_tao": 4
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 4,
+        "hotkey": "key-4",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 8,
+        "hotkey": "key-8",
+        "stake_tao": 4
+      }
+    ]
+  },
+  {
+    "label": "rows",
+    "value": [
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      }
+    ]
+  },
+  {
+    "label": "rows",
+    "value": [
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      }
+    ]
+  },
+  {
+    "label": "rows",
+    "value": [
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 4,
+        "hotkey": "key-4",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-24",
+        "uid": 8,
+        "hotkey": "key-8",
+        "stake_tao": 4
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 4,
+        "hotkey": "key-4",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-10-31",
+        "uid": 8,
+        "hotkey": "key-8",
+        "stake_tao": 4
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 1,
+        "hotkey": "key-1",
+        "stake_tao": 2
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 2,
+        "hotkey": "key-2",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 3,
+        "hotkey": "key-3",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 4,
+        "hotkey": "key-4",
+        "stake_tao": null
+      },
+      {
+        "snapshot_date": "2026-11-01",
+        "uid": 8,
+        "hotkey": "key-8",
+        "stake_tao": 4
+      }
+    ]
+  },
+  {
+    "label": "window-invalid-day",
+    "value": {
+      "startDate": "2026-10-31",
+      "endDate": "invalid-day"
+    }
+  }
+]

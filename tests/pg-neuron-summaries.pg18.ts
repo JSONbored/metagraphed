@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronSummaryStore } from "../src/pg-neuron-summaries.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
@@ -16,6 +15,7 @@ import {
 } from "../src/neuron-snapshot-read.ts";
 import type { PgSql } from "../src/pg-sql.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -34,13 +34,7 @@ const runtime = createPgStoreRuntime({
 const codec = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const binary = new DatabaseSync(":memory:");
 const native = createPgNeuronSummaryStore(runtime, codec);
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+const reference = pg18Reference("pg-neuron-summaries");
 let ownApp = false;
 
 async function insert(
@@ -53,10 +47,6 @@ async function insert(
   const payload = binary.prepare("SELECT jsonb(?) AS value").get(json)!.value;
   const documents = day ? "neuron_daily_documents" : "neurons_documents";
   const members = day ? "neuron_daily_members" : "neurons_members";
-  await db
-    .prepare(`INSERT INTO ${documents} VALUES(?,?,?,1793491200000,jsonb(?))`)
-    .bind(netuid, day, shard, json)
-    .run();
   await control.query(
     `INSERT INTO app.${documents} VALUES($1,$2,$3,1793491200000,$4)`,
     [netuid, day, shard, payload],
@@ -66,19 +56,11 @@ async function insert(
       ? member
       : [member, `key-${member}`];
     if (day) {
-      await db
-        .prepare(`INSERT INTO ${members} VALUES(?,?,?,?,NULL,?,NULL,0)`)
-        .bind(netuid, uid, day, hotkey, shard)
-        .run();
       await control.query(
         `INSERT INTO app.${members} VALUES($1,$2,$3,$4,NULL,$5,NULL,false)`,
         [netuid, uid, day, hotkey, shard],
       );
     } else {
-      await db
-        .prepare(`INSERT INTO ${members} VALUES(?,?,?,NULL,?)`)
-        .bind(netuid, uid, hotkey, shard)
-        .run();
       await control.query(
         `INSERT INTO app.${members} VALUES($1,$2,$3,NULL,$4)`,
         [netuid, uid, hotkey, shard],
@@ -87,11 +69,6 @@ async function insert(
   }
 }
 
-const legacy = () => ({
-  D1_STATE: db,
-  D1_STATE_TABLES:
-    "neurons,neurons_passes,neuron_daily,validator_nominator_counts",
-});
 const environment = { NEURON_SUMMARY_STORE: native };
 const unexpected = {} as PgSql;
 async function compareDaily() {
@@ -99,11 +76,11 @@ async function compareDaily() {
     end = "2026-01-02";
   assert.deepEqual(
     await readNeuronDailyValidators(unexpected, environment, start, end),
-    await readNeuronDailyValidators(unexpected, legacy(), start, end),
+    reference.next("daily-validators"),
   );
   assert.deepEqual(
     await readNeuronDailyTotals(unexpected, environment, start, end),
-    await readNeuronDailyTotals(unexpected, legacy(), start, end),
+    reference.next("daily-totals"),
   );
   for (const [cutoff, limit, before] of [
     [null, 10, null],
@@ -120,21 +97,12 @@ async function compareDaily() {
         limit,
         before,
       ),
-      await readSubnetDailyHistory(
-        unexpected,
-        legacy(),
-        7,
-        cutoff,
-        limit,
-        before,
-      ),
+      reference.next("subnet-daily-history"),
     );
 }
 async function compareComplete() {
-  const expected = await readCompleteNeuronRows(legacy());
   const actual = await readCompleteNeuronRows(environment);
-  assert.deepEqual(actual, expected);
-  assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+  assert.equal(JSON.stringify(actual), reference.next("complete"));
   return actual;
 }
 async function receipt(
@@ -147,14 +115,10 @@ async function receipt(
     "INSERT INTO app.neurons_passes VALUES($1,$2,$3,$4) ON CONFLICT(captured_at) DO UPDATE SET expected_rows=excluded.expected_rows,received_rows=excluded.received_rows,completed_at=excluded.completed_at",
     [captured, expected, received, completed],
   );
-  await db
-    .prepare("INSERT OR REPLACE INTO neurons_passes VALUES(?,?,?,?)")
-    .bind(captured, expected, received, completed)
-    .run();
 }
 
 describe(
-  "native neuron summaries on PostgreSQL18 and actual D1",
+  "native neuron summaries on PostgreSQL18 against the recorded D1 answers",
   { concurrency: false },
   () => {
     before(async () => {
@@ -182,43 +146,13 @@ describe(
       await control.query(
         "CREATE TABLE app.validator_nominator_counts(hotkey text PRIMARY KEY,nominator_count bigint NOT NULL,captured_at bigint NOT NULL)",
       );
-      db = await source.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; name: string; sql: string }[];
-      for (const object of objects.filter(
-        (row) =>
-          row.type === "table" &&
-          [
-            "neurons_documents",
-            "neurons_members",
-            "neuron_daily_documents",
-            "neuron_daily_members",
-            "neurons_passes",
-            "validator_nominator_counts",
-          ].includes(row.name),
-      ))
-        await db.prepare(object.sql).run();
     });
     beforeEach(async () => {
       await control.query(
         "TRUNCATE app.neurons_documents,app.neurons_members,app.neuron_daily_documents,app.neuron_daily_members,app.neurons_passes,app.validator_nominator_counts",
       );
-      for (const table of [
-        "neurons_documents",
-        "neurons_members",
-        "neuron_daily_documents",
-        "neuron_daily_members",
-        "neurons_passes",
-        "validator_nominator_counts",
-      ])
-        await db.prepare(`DELETE FROM ${table}`).run();
     });
     after(async () => {
-      await source.dispose();
       codec.close();
       binary.close();
       await runtime.close();
@@ -240,6 +174,7 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("retains daily cast-key multiplicity, strict validators and compensated totals", async () => {
       await insert(
@@ -307,10 +242,6 @@ describe(
       await control.query("UPDATE app.neurons_documents SET payload=$1", [
         binary.prepare("SELECT jsonb(?) AS value").get(json)!.value,
       ]);
-      await db
-        .prepare("UPDATE neurons_documents SET payload=jsonb(?)")
-        .bind(json)
-        .run();
       assert.deepEqual(await compareComplete(), []);
     });
     it("uses whole-table nominator stamp, deduplicates input keys and preserves missing values", async () => {
@@ -323,15 +254,11 @@ describe(
           "INSERT INTO app.validator_nominator_counts VALUES($1,$2,$3)",
           [key, count, stamp],
         );
-        await db
-          .prepare("INSERT INTO validator_nominator_counts VALUES(?,?,?)")
-          .bind(key, count, stamp)
-          .run();
       }
       for (const keys of [[], ["b", "missing", "a", "b"]])
         assert.deepEqual(
           await readDirectoryNominatorCounts(unexpected, environment, keys),
-          await readDirectoryNominatorCounts(unexpected, legacy(), keys),
+          reference.next("nominator-counts"),
         );
     });
     it("preserves integer overflow and malformed orphan validator predicate failures", async () => {
@@ -346,22 +273,9 @@ describe(
         native.dailyTotals("2026-01-01", "2026-01-02"),
         /overflow/i,
       );
-      await assert.rejects(
-        readNeuronDailyTotals(unexpected, legacy(), "2026-01-01", "2026-01-02"),
-        /overflow/i,
-      );
       await insert(8, 0, '{"1":"malformed"}', [], "2026-01-01");
       await assert.rejects(
         native.dailyValidators("2026-01-01", "2026-01-02"),
-        /malformed/i,
-      );
-      await assert.rejects(
-        readNeuronDailyValidators(
-          unexpected,
-          legacy(),
-          "2026-01-01",
-          "2026-01-02",
-        ),
         /malformed/i,
       );
     });

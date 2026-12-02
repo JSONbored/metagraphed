@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronLiveStore } from "../src/pg-neuron-live.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
@@ -13,8 +12,8 @@ import {
   readNeuronDirectoryRows,
 } from "../src/neuron-snapshot-read.ts";
 import type { PgSql } from "../src/pg-sql.ts";
-import { createD1Store } from "../src/d1-store.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -33,13 +32,7 @@ const runtime = createPgStoreRuntime({
 const codec = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const binary = new DatabaseSync(":memory:");
 const native = createPgNeuronLiveStore(runtime, codec);
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+const reference = pg18Reference("pg-neuron-live");
 let ownApp = false;
 
 async function insert(
@@ -49,12 +42,6 @@ async function insert(
   uids: (number | [number, string | null])[],
 ) {
   const payload = binary.prepare("SELECT jsonb(?) AS value").get(json)!.value;
-  await db
-    .prepare(
-      "INSERT INTO neurons_documents VALUES(?,'',?,1793491200000,jsonb(?))",
-    )
-    .bind(netuid, shard, json)
-    .run();
   await control.query(
     "INSERT INTO app.neurons_documents VALUES($1,'',$2,1793491200000,$3)",
     [netuid, shard, payload],
@@ -63,10 +50,6 @@ async function insert(
     const [uid, hotkey] = Array.isArray(member)
       ? member
       : [member, `key-${member}`];
-    await db
-      .prepare("INSERT INTO neurons_members VALUES(?,?,?,NULL,?)")
-      .bind(netuid, uid, hotkey, shard)
-      .run();
     await control.query(
       "INSERT INTO app.neurons_members VALUES($1,$2,$3,NULL,$4)",
       [netuid, uid, hotkey, shard],
@@ -74,42 +57,30 @@ async function insert(
   }
 }
 
+const unexpected = {
+  unsafe() {
+    throw new Error("Unexpected legacy SQL");
+  },
+} as unknown as PgSql;
+
 async function compare() {
-  const legacy = { D1_STATE: db, D1_STATE_TABLES: "neurons" };
   const env = { NEURON_LIVE_STORE: native };
-  const unexpected = {
-    unsafe() {
-      throw new Error("Unexpected legacy SQL");
-    },
-  } as unknown as PgSql;
   assert.equal(
     await readNewestNeuronCapture(unexpected, env),
-    await readNewestNeuronCapture(unexpected, legacy),
+    reference.next("newest"),
   );
   for (const netuid of [undefined, 0, 7, 8, 999]) {
-    const expected = await readNeuronEconomicsRows(
-      createD1Store(db),
-      legacy,
-      netuid,
-    );
     const actual = await readNeuronEconomicsRows(runtime.read, env, netuid);
-    assert.deepEqual(actual, expected);
-    assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+    assert.equal(JSON.stringify(actual), reference.next("economics"));
   }
   for (const validators of [false, true]) {
-    const expected = await readNeuronDirectoryRows(
-      unexpected,
-      legacy,
-      validators,
-    );
     const actual = await readNeuronDirectoryRows(unexpected, env, validators);
-    assert.deepEqual(actual, expected);
-    assert.equal(JSON.stringify(actual), JSON.stringify(expected));
+    assert.equal(JSON.stringify(actual), reference.next("directory"));
   }
 }
 
 describe(
-  "native live neuron reads on PostgreSQL18 and actual D1",
+  "native live neuron reads on PostgreSQL18 against the recorded D1 answers",
   { concurrency: false },
   () => {
     before(async () => {
@@ -134,27 +105,11 @@ describe(
           "utf8",
         ),
       );
-      db = await source.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; name: string; sql: string }[];
-      for (const object of objects.filter(
-        (row) =>
-          row.type === "table" &&
-          ["neurons_documents", "neurons_members"].includes(row.name),
-      ))
-        await db.prepare(object.sql).run();
     });
     beforeEach(async () => {
       await control.query("TRUNCATE app.neurons_documents,app.neurons_members");
-      await db.prepare("DELETE FROM neurons_documents").run();
-      await db.prepare("DELETE FROM neurons_members").run();
     });
     after(async () => {
-      await source.dispose();
       codec.close();
       binary.close();
       await runtime.close();
@@ -175,6 +130,7 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("preserves canonical freshness, integer-cast entries, array keys, identities and ordering", async () => {
       await insert(
@@ -223,42 +179,20 @@ describe(
     it("evaluates the validator predicate before membership, including malformed orphans", async () => {
       await insert(7, 0, '{"1":{},"2":"malformed"}', [1]);
       await insert(8, 0, '"malformed-top-level"', []);
-      const legacy = { D1_STATE: db, D1_STATE_TABLES: "neurons" };
       await assert.rejects(native.directoryRows(true), /malformed/i);
-      await assert.rejects(
-        readNeuronDirectoryRows({} as PgSql, legacy, true),
-        /malformed/i,
-      );
       assert.deepEqual(
         await native.directoryRows(false),
-        await readNeuronDirectoryRows({} as PgSql, legacy, false),
+        reference.next("directory-unfiltered"),
       );
     });
     it("keeps both empty reads and invalid selected metric failures", async () => {
       await compare();
       await insert(7, 0, '{"1":"malformed"}', [1]);
       await assert.rejects(native.newestCapture(), /malformed/i);
-      await assert.rejects(
-        readNewestNeuronCapture({} as PgSql, {
-          D1_STATE: db,
-          D1_STATE_TABLES: "neurons",
-        }),
-        /malformed/i,
-      );
       await control.query("UPDATE app.neurons_documents SET payload=$1", [
         binary.prepare("SELECT jsonb(?) AS value").get('{"1":null}')!.value,
       ]);
-      await db
-        .prepare("UPDATE neurons_documents SET payload=jsonb(?)")
-        .bind('{"1":null}')
-        .run();
       await assert.rejects(native.economicsRows());
-      await assert.rejects(
-        readNeuronEconomicsRows(createD1Store(db), {
-          D1_STATE: db,
-          D1_STATE_TABLES: "neurons",
-        }),
-      );
     });
   },
 );
