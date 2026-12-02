@@ -13,3 +13,9 @@ export const CACHE_SECONDS = {
   standard: 300,
   static: 600,
 };
+
+// How long past its max-age an API answer may still be served while it is
+// revalidated: the `stale-while-revalidate` workers/http.ts's apiHeaders
+// declares for every profile above (tests/validators-served-directory.test.ts
+// holds the two equal).
+export const STALE_WHILE_REVALIDATE_SECONDS = 300;
