@@ -3839,13 +3839,6 @@ export function neonOwnsLedger(env: DataApiEnv, lane: string): boolean {
     (t): t is string => Boolean(t),
   );
   if (!tables.length) return false;
-  if (
-    selectedD1Store(env, [
-      ...tables,
-      ...(lane === "hotkey-alpha" ? ["nominator_positions"] : []),
-    ])
-  )
-    return true;
   // the ownership term collapsed with the flag (#10051): Neon is the only
   // store, so durability is the binding question alone.
   return Boolean(env.HYPERDRIVE?.connectionString);
@@ -3853,14 +3846,6 @@ export function neonOwnsLedger(env: DataApiEnv, lane: string): boolean {
 
 export function neonOwnsNominatorPositions(env: DataApiEnv): boolean {
   if (selectedNativeWriteRunner(env, "nominator-positions")) return true;
-  if (
-    selectedD1Store(env, [
-      "nominator_positions",
-      "nominator_positions_passes",
-      "nominator_scan_receipts",
-    ])
-  )
-    return true;
   // the ownership term collapsed with the flag (#10051): Neon is the only
   // store, so durability is the binding question alone.
   return Boolean(env.HYPERDRIVE?.connectionString);
@@ -3870,8 +3855,6 @@ export function neonOwnsFamily(env: DataApiEnv, lane: string): boolean {
   if (selectedNativeWriteRunner(env, lane)) return true;
   const plan = FAMILY_MIRROR_PLANS[lane];
   if (!plan) return false;
-  if (selectedD1Store(env, [plan.latest.table, plan.history.table]))
-    return true;
   // the ownership term collapsed with the flag (#10051): Neon is the only
   // store, so durability is the binding question alone.
   return Boolean(env.HYPERDRIVE?.connectionString);
@@ -3889,8 +3872,7 @@ function captureFamilyRunner(
     plan.history.table,
   ]);
   if (native) return native;
-  const d1 = selectedD1Store(env, [plan.latest.table, plan.history.table]);
-  return d1 ? createD1Sql(d1) : createPgSql(env.HYPERDRIVE!, ctx);
+  return createPgSql(env.HYPERDRIVE!, ctx);
 }
 
 export const ALERT_TRIGGER_TABLES = [
