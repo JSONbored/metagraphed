@@ -89,6 +89,8 @@ test("a captured block is the lane's ok verdict", async () => {
                       "0x0000000000000000",
                     BetaBasketRuntimeApi_get_beta_index: "0x" + "00".repeat(32),
                     BetaBasketRuntimeApi_get_all_beta_pricing: "0x0000",
+                    SubnetRegistrationRuntimeApi_get_network_registration_cost:
+                      "0x0000000000000000",
                   }[String(params[0])] ?? "0x00")
                 : [];
     return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), {

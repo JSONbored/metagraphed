@@ -1830,6 +1830,14 @@ export type ChainSample = {
   block_number: Scalars['Int']['output'];
   /** SubnetMovingAlpha (I96F32), exact. */
   moving_alpha?: Maybe<Scalars['String']['output']>;
+  /** NetworkLastLockCost, the last registration's lock, in rao. */
+  network_last_lock_cost?: Maybe<Scalars['String']['output']>;
+  /** NetworkLockReductionInterval, the blocks over which the last lock decays. */
+  network_lock_reduction_interval?: Maybe<Scalars['String']['output']>;
+  /** NetworkMinLockCost, the floor the registration lock decays to, in rao. */
+  network_min_lock_cost?: Maybe<Scalars['String']['output']>;
+  /** What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao. */
+  network_registration_cost?: Maybe<Scalars['String']['output']>;
   observed_at: Scalars['String']['output'];
   /** The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
   root_basket_nav?: Maybe<Scalars['String']['output']>;
@@ -12249,6 +12257,10 @@ export type ChainSampleResolvers<ContextType = GqlContext, ParentType extends Re
   block_emission?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   moving_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  network_last_lock_cost?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  network_lock_reduction_interval?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  network_min_lock_cost?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  network_registration_cost?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   root_basket_nav?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;

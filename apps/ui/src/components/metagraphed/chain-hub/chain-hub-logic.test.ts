@@ -543,6 +543,7 @@ describe("chain economics", () => {
       tao_weight: "18446744073709551615",
       moving_alpha: "0.5",
       total_stake: "-1",
+      network_registration_cost: "157023008329",
     },
     basket_trading_enabled: true,
   };
@@ -559,6 +560,7 @@ describe("chain economics", () => {
     expect(facts["TAO weight"]).toBe("100.00%");
     expect(facts["Moving alpha"]).toBe("50.00%");
     expect(facts["Root basket NAV"]).toBe("—");
+    expect(facts["Registration cost"]).toBe("157.02τ");
     expect(facts["Basket trading"]).toBe("Enabled");
     const off = Object.fromEntries(
       chainEconomicsFacts({ ...sample, basket_trading_enabled: false })

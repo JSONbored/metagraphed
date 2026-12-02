@@ -483,6 +483,10 @@ export function chainEconomicsFacts(sample: ChainEconomicsSample | null | undefi
       { label: "Moving alpha", value: share(v.moving_alpha, 1) },
       { label: "Root basket NAV", value: formatAmount(wholeOf(v.root_basket_nav), "τ") },
       {
+        label: "Registration cost",
+        value: formatAmount(wholeOf(v.network_registration_cost), "τ"),
+      },
+      {
         label: "Basket trading",
         value:
           sample.basket_trading_enabled === null

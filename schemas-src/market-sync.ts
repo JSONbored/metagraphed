@@ -112,6 +112,11 @@ const ChainSampleSyncSchema = z.strictObject({
     bag_index: decimal,
     stake_index: decimal,
     basket_trading_enabled: flag,
+    // Migration 0081; a producer that does not read them sends none.
+    network_registration_cost: rao,
+    network_min_lock_cost: rao,
+    network_last_lock_cost: rao,
+    network_lock_reduction_interval: rao,
   }),
 });
 

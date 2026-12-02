@@ -60,6 +60,10 @@ const CHAIN_COLUMNS = [
     "root_basket_nav",
     "bag_index",
     "stake_index",
+    "network_registration_cost",
+    "network_min_lock_cost",
+    "network_last_lock_cost",
+    "network_lock_reduction_interval",
   ].map((column) => `${column}::text AS ${column}`),
   "basket_trading_enabled",
 ].join(", ");
