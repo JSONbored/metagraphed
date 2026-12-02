@@ -240,6 +240,7 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "candles",
     "chain_samples",
     "coverage",
+    "pool_days",
     "pool_samples",
     "tao_usd",
     "tao_usd_feeds",
