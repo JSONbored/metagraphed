@@ -1,6 +1,7 @@
 // The subnet state seam (ADR 0029 phase 2): what the subnet routes and their
 // readers ask the state schema's subnet families for -- hyperparameters,
-// identities and owners -- in the row shapes the app tables they replace
+// identities, owners, the registration cost, registrations and the
+// deregistration inputs -- in the row shapes the app tables they replace
 // served. Its PostgreSQL implementation is src/db/subnet-state.ts, kept out of
 // the routes' graph by this seam.
 //
@@ -59,6 +60,27 @@ export interface SubnetStateStore {
   burnHotkey(netuid: number): Promise<{ hotkey: string | null } | null>;
   /** Every subnet that burns, with its burn hotkey. */
   burnHotkeys(): Promise<{ netuid: number; hotkey: string }[] | null>;
+  /** One subnet's registration cost since `sinceMs`, newest first and at
+   * most `limit`, as subnet_burn_history rows: `{observed_at, burn_tao}`
+   * (epoch ms, TAO). */
+  burnHistory(
+    netuid: number,
+    sinceMs: number,
+    limit: number,
+  ): Promise<Row[] | null>;
+  /** Every subnet's registration cost now: `{netuid, burn_tao}`. */
+  latestBurns(): Promise<Row[] | null>;
+  /** Registrations and deregistrations, newest first, as subnet_lifecycle
+   * rows: `{netuid, event, block_number, observed_at, predates_capture}`.
+   * One subnet's, or (netuid null) every subnet's since `sinceMs`. */
+  lifecycle(
+    netuid: number | null,
+    page: { limit: number; offset: number; sinceMs?: number | null },
+  ): Promise<Row[] | null>;
+  /** Every subnet's deregistration inputs at the end of each UTC day from
+   * `sinceDay` (YYYY-MM-DD), oldest day first, as subnet_deregistration_daily
+   * rows. */
+  deregistrationDays(sinceDay: string): Promise<Row[] | null>;
 }
 
 const METHODS = [
@@ -73,6 +95,10 @@ const METHODS = [
   "ownerObservations",
   "burnHotkey",
   "burnHotkeys",
+  "burnHistory",
+  "latestBurns",
+  "lifecycle",
+  "deregistrationDays",
 ] as const;
 
 /** The bound store, or null where none is bound. A key present with the
