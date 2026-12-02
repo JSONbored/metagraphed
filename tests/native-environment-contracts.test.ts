@@ -177,6 +177,7 @@ test("the GitHub read tokens are optional, and are carried when supplied", () =>
     "GITHUB_TOKEN",
     "GITHUB_SIGNALS_TOKEN",
     "GITHUB_SIGNALS_TOKEN_FILE",
+    "LANE_ALARM_GITHUB_TOKEN_FILE",
   ] as const) {
     assert(
       !(NATIVE_REQUIRED_SECRETS.api as readonly string[]).includes(key),

@@ -549,7 +549,7 @@ describe("data-api's bundle boundary", () => {
     // schemas-src/route-queries.ts, which holds the swap directions itself so
     // the route's artifact schemas stay out: +9,823 source bytes, no new
     // module (measured 5,346,027 on main, 5,355,850 here). Same margin.
-    // The relations (ADR 0029 phase 5, migration 0094): about +10,300 source
+    // The relations (ADR 0029 phase 5, migration 0095): about +10,300 source
     // bytes over main -- the relation, identity, EVM and
     // storage snapshot schemas in schemas-src/state-snapshot.ts, and the two
     // routes' declarations (route and artifact entries, mainnet-only listing
@@ -576,11 +576,15 @@ describe("data-api's bundle boundary", () => {
     // src/chain-core-account-rollups.ts and the account feed's read of it
     // first in src/chain-core-account-feed.ts and src/indexed-account-feeds.ts,
     // about +16,200 source bytes over main. Same margin.
+    // table-freshness reads a native store's own relations (the document
+    // families' stamps and account_api_keys): +3,252 source bytes in
+    // src/table-freshness-watchdog.ts, no new module (measured 5,366,456 with
+    // an earlier +5,163 draft, so 5,364,545 on its own base). Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_403_450,
+      firstParty < 5_406_702,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -6,7 +6,7 @@
 
 import { RELATION_FAMILY_VALUES } from "../schemas-src/routes/account-relations.ts";
 
-/** The relation families migration 0094 derives, in its own spelling. */
+/** The relation families migration 0095 derives, in its own spelling. */
 export const RELATION_FAMILIES = RELATION_FAMILY_VALUES;
 export type RelationFamily = (typeof RELATION_FAMILIES)[number];
 

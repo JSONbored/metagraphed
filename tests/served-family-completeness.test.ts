@@ -117,14 +117,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "schemas-src/routes/subnet-services.ts",
         symbol: "SubnetServices",
       },
-      // app.gamma_events has NO READER YET, and this entry used to claim one.
-      // What exists today is forward compatibility: src/account-events.ts
-      // names the Gamma event kinds so `?kind=` accepts them the day the
-      // producer emits them, while the events themselves land raw-only in
-      // chain_detail_chain_events and the structured decode into this table
-      // lands with the engine (#13164). So the anchor is one of those kind
-      // constants -- real code, and an honest description of the surface that
-      // is actually in place.
+      // app.gamma_events never had a reader, and this entry used to claim
+      // one. It was never written either, and 0094 drops it: the Gamma
+      // events land in the chain core's events, and src/account-events.ts
+      // names their kinds so `?kind=` accepts them. So the anchor is one of
+      // those kind constants -- real code, and an honest description of the
+      // surface that is actually in place.
       { file: "src/account-events.ts", symbol: '"GammaMinted"' },
     ],
   },
@@ -667,7 +665,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // the relation state kept as validity ranges: read by the account
   // relations and admin actions routes and by the account and subnet routes
   // switched onto them, and written through the relation ranges store.
-  "0094_state_relations.sql": {
+  "0095_state_relations.sql": {
     tables: [
       "state.relation_event_kinds",
       "state.relation_events",
@@ -856,6 +854,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The child-key detail's and the locks' app tables, never written, dropped
   // once their reads moved to the state schema (ADR 0029 phase 3).
   "0091_child_keys_and_locks_dropped.sql": { tables: [], anchors: [] },
+  // The Gamma events' app table, never written, dropped once the chain
+  // core held the events it was meant to decode (ADR 0029 phase 4).
+  "0094_gamma_events_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -1,4 +1,4 @@
-// Migration 0094's derivation of accounts, identity and relations from the
+// Migration 0095's derivation of accounts, identity and relations from the
 // chain core (ADR 0029 phase 5), on the chain core's plain-PostgreSQL shape
 // (0057's partitions; tests/state-relations.tsdb.ts runs it on TimescaleDB's
 // columnstore).
@@ -66,7 +66,7 @@ interface Extrinsic {
   success?: boolean;
 }
 
-describe("migration 0094: relations derived from the chain core", () => {
+describe("migration 0095: relations derived from the chain core", () => {
   let db: PGlite;
   const kind = new Map<string, number>();
   const call = new Map<string, number>();
@@ -404,7 +404,7 @@ describe("migration 0094: relations derived from the chain core", () => {
   });
 
   test("decodes every family's keys from the shapes the chain core holds", async () => {
-    await db.exec(migration("0094_state_relations.sql"));
+    await db.exec(migration("0095_state_relations.sql"));
     await block100();
     await block101();
     const rows = await relations();
@@ -553,7 +553,7 @@ describe("migration 0094: relations derived from the chain core", () => {
 
   test("fills the rows held before it, a slice per insert, and derives a re-sent row once", async () => {
     await block100();
-    await db.exec(migration("0094_state_relations.sql"));
+    await db.exec(migration("0095_state_relations.sql"));
     const fill = await db.query(
       "SELECT network_id, first_block::int, last_block::int, pending_through::int FROM state.relation_fill",
     );
@@ -608,7 +608,7 @@ describe("migration 0094: relations derived from the chain core", () => {
   });
 
   test("a derivation that fails never fails the chain core's insert, and is retried", async () => {
-    await db.exec(migration("0094_state_relations.sql"));
+    await db.exec(migration("0095_state_relations.sql"));
     await db.exec(`
       ALTER FUNCTION state.scale_int(jsonb) RENAME TO scale_int_held;
       CREATE FUNCTION state.scale_int(v jsonb) RETURNS numeric LANGUAGE plpgsql AS $$

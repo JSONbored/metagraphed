@@ -104,7 +104,7 @@ export const QUERY_ENUMS = {
     "adapter-backed",
   ],
   // The relation families an account's relations narrow to (ADR 0029 phase
-  // 5), in migration 0094's own spelling; schemas-src/routes/
+  // 5), in migration 0095's own spelling; schemas-src/routes/
   // account-relations.ts publishes them as RELATION_FAMILY_VALUES.
   relationFamily: [
     "identity",

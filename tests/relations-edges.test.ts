@@ -1,5 +1,5 @@
 // The relation reads' refusals and degenerate inputs (ADR 0029 phase 5,
-// migration 0094), each without a database: what a store refuses before it
+// migration 0095), each without a database: what a store refuses before it
 // reads, what a builder makes of a row the derivation could hold but no
 // fixture writes, and the families a snapshot store passes on untouched.
 import assert from "node:assert/strict";

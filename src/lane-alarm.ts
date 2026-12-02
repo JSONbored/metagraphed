@@ -66,6 +66,7 @@ import {
   GithubSearchResultSchema,
 } from "../schemas-src/foreign-wire.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
+import { readGithubTokenFile } from "./link-status-core.ts";
 import { countOrZero } from "./read-store.ts";
 import type { StoreEnv } from "./read-store.ts";
 import type { TelemetryEnv } from "./usage-telemetry.ts";
@@ -83,6 +84,7 @@ type LaneAlarmEnv = StoreEnv &
   TelemetryEnv & {
     GITHUB_TOKEN?: unknown;
     LANE_ALARM_GITHUB_TOKEN?: unknown;
+    LANE_ALARM_GITHUB_TOKEN_FILE?: unknown;
     LANE_ALARM_MIN_STALE_MS?: unknown;
     LANE_ALARM_RATE_WINDOW_MS?: unknown;
     LANE_ALARM_REPO?: unknown;
@@ -1280,6 +1282,42 @@ export interface LaneAlarmDeps {
   now?: () => number;
   recordException?: typeof recordExceptionEvent;
   fetchImpl?: typeof fetch;
+  readFile?: (path: string) => Promise<string>;
+}
+
+/**
+ * The issue token, and the file it came from. LANE_ALARM_GITHUB_TOKEN_FILE is
+ * re-read every tick (a short-lived token is replaced in place) and wins; a
+ * file that yields no token is no token, never a fallback to the env values.
+ */
+export async function laneAlarmToken(
+  env: LaneAlarmEnv | null | undefined,
+  read?: (path: string) => Promise<string>,
+): Promise<{ token: string; file: string | null }> {
+  const file =
+    typeof env?.LANE_ALARM_GITHUB_TOKEN_FILE === "string"
+      ? env.LANE_ALARM_GITHUB_TOKEN_FILE.trim()
+      : "";
+  if (file) return { token: await readGithubTokenFile(file, read), file };
+  // ITS OWN SECRET, falling back to the shared one.
+  //
+  // `GITHUB_TOKEN` is declared, in workers/env-extra.d.ts, as the upgrade
+  // radar's rate-limit token: "public-repo read-only metadata", and a lane that
+  // "still runs without it". This file's header read that as "already
+  // provisioned on this Worker" and inferred it could open issues. Opening an
+  // issue needs `issues: write` on THIS repository, which a public-read token
+  // does not carry -- and the result was an alarm that has never filed one.
+  //
+  // Split for the same reason GITHUB_SIGNALS_TOKEN was split off it: the two
+  // want different scopes, and sharing one credential means the weaker
+  // requirement silently sets the ceiling. The fallback keeps this a no-op
+  // wherever the shared token does happen to have write access.
+  const token =
+    (typeof env?.LANE_ALARM_GITHUB_TOKEN === "string"
+      ? env.LANE_ALARM_GITHUB_TOKEN.trim()
+      : "") ||
+    (typeof env?.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "");
+  return { token, file: null };
 }
 
 /**
@@ -1305,23 +1343,7 @@ export async function runLaneAlarm(
   const db = laneHealthStore(env);
   if (!db) return { ok: false, reason: "no lane_health store bound" };
 
-  // ITS OWN SECRET, falling back to the shared one.
-  //
-  // `GITHUB_TOKEN` is declared, in workers/env-extra.d.ts, as the upgrade
-  // radar's rate-limit token: "public-repo read-only metadata", and a lane that
-  // "still runs without it". This file's header read that as "already
-  // provisioned on this Worker" and inferred it could open issues. Opening an
-  // issue needs `issues: write` on THIS repository, which a public-read token
-  // does not carry -- and the result was an alarm that has never filed one.
-  //
-  // Split for the same reason GITHUB_SIGNALS_TOKEN was split off it: the two
-  // want different scopes, and sharing one credential means the weaker
-  // requirement silently sets the ceiling. The fallback keeps this a no-op
-  // wherever the shared token does happen to have write access.
-  const token =
-    (typeof env?.LANE_ALARM_GITHUB_TOKEN === "string"
-      ? env.LANE_ALARM_GITHUB_TOKEN
-      : "") || (typeof env?.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN : "");
+  const { token, file: tokenFile } = await laneAlarmToken(env, deps.readFile);
   const repo =
     typeof env?.LANE_ALARM_REPO === "string" && env.LANE_ALARM_REPO
       ? env.LANE_ALARM_REPO
@@ -1437,6 +1459,20 @@ export async function runLaneAlarm(
   // Its OWN fingerprint, deliberately: filed under a lane it would hide behind
   // that lane's alarm and read as one more stale producer, when it is the
   // opposite -- the watchdog cannot report at all.
+  // Every tick, under its own code: nothing could be sent at all.
+  const tokenFileUnreadable = tokenFile !== null && !token && !deps.github;
+  if (tokenFileUnreadable) {
+    await record(env, {
+      error: new Error(
+        `LANE_ALARM_GITHUB_TOKEN_FILE ${tokenFile} holds no readable token: ` +
+          `${plan.open.length} alarming lane(s) recorded, no alarm issue opened ` +
+          "or closed this tick.",
+      ),
+      route: "watchdog:lane-alarm",
+      fingerprintDetail: "delivery",
+      errorCode: "alarm_token_file_unreadable",
+    }).catch(() => false);
+  }
   if (listUnavailable) {
     // Its own code, because the two are different problems with different
     // fixes: this one is "we could not ask GitHub what is already open", and
@@ -1459,7 +1495,8 @@ export async function runLaneAlarm(
           "GitHub accepted none. The alarm's only push channel is not working. " +
           "Opening an issue needs `issues: write` on this repository; " +
           "GITHUB_TOKEN is the upgrade radar's public-read token and does not " +
-          "carry it. Set LANE_ALARM_GITHUB_TOKEN to a credential that does.",
+          "carry it. Set LANE_ALARM_GITHUB_TOKEN, or LANE_ALARM_GITHUB_TOKEN_FILE, " +
+          "to a credential that does.",
       ),
       route: "watchdog:lane-alarm",
       fingerprintDetail: "delivery",
@@ -1520,5 +1557,6 @@ export async function runLaneAlarm(
     commented,
     delivered: Boolean(github) && !listUnavailable,
     ...(listUnavailable ? { reason: "issue_list_unavailable" } : {}),
+    ...(tokenFileUnreadable ? { reason: "token_file_unreadable" } : {}),
   };
 }

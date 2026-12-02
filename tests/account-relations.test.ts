@@ -1,5 +1,5 @@
 // The relation reads and their serving builders (ADR 0029 phase 5) over
-// migration 0094 on PostgreSQL itself (PGlite): an account's relations from
+// migration 0095 on PostgreSQL itself (PGlite): an account's relations from
 // both sides, keyset pages, the admin actions, and a multisig's signatories
 // kept only where their hash is the multisig, checked against a real finney
 // multisig (block 9,626,669, extrinsic 20).
@@ -55,7 +55,7 @@ describe("account relations and admin actions", () => {
       "0057_chain_core.sql",
       "0060_subnet_emission_state.sql",
       "0061_subnet_commitments.sql",
-      "0094_state_relations.sql",
+      "0095_state_relations.sql",
     ])
       await db.exec(migration(name));
     await db.exec(`
