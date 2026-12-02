@@ -313,6 +313,11 @@ export interface ChainSample {
   bag_index: string | null;
   stake_index: string | null;
   basket_trading_enabled: boolean | null;
+  // Migration 0081: what registering a subnet costs.
+  network_registration_cost: string | null;
+  network_min_lock_cost: string | null;
+  network_last_lock_cost: string | null;
+  network_lock_reduction_interval: string | null;
 }
 
 const GLOBALS: readonly (readonly [
@@ -326,6 +331,9 @@ const GLOBALS: readonly (readonly [
   ["tao_weight", "TaoWeight", u64],
   ["moving_alpha", "SubnetMovingAlpha", decodeI96F32],
   ["basket_trading_enabled", "BasketTradingEnabled", bool],
+  ["network_min_lock_cost", "NetworkMinLockCost", u64],
+  ["network_last_lock_cost", "NetworkLastLockCost", u64],
+  ["network_lock_reduction_interval", "NetworkLockReductionInterval", u64],
 ]);
 
 /** A runtime API call's SCALE answer at `at`, decoded; null (counted) when it
@@ -407,6 +415,17 @@ export async function loadChainSample(
     ),
     bag_index: index?.[0] ?? null,
     stake_index: index?.[1] ?? null,
+    network_registration_cost: await runtimeCall(
+      rpc,
+      "SubnetRegistrationRuntimeApi_get_network_registration_cost",
+      "0x",
+      at,
+      u64,
+      miss,
+    ),
+    network_min_lock_cost: text("network_min_lock_cost"),
+    network_last_lock_cost: text("network_last_lock_cost"),
+    network_lock_reduction_interval: text("network_lock_reduction_interval"),
   };
 }
 

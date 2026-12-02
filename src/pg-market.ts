@@ -593,6 +593,11 @@ const CHAIN_SAMPLE_COLUMNS = [
   ["bag_index", "numeric"],
   ["stake_index", "numeric"],
   ["basket_trading_enabled", "boolean"],
+  // Migration 0081.
+  ["network_registration_cost", "bigint"],
+  ["network_min_lock_cost", "bigint"],
+  ["network_last_lock_cost", "bigint"],
+  ["network_lock_reduction_interval", "bigint"],
 ] as const;
 const BASKET_COLUMNS = [
   ["nav_tao", "bigint"],

@@ -8188,6 +8188,14 @@ export interface components {
             block_number: number;
             /** @description SubnetMovingAlpha (I96F32), exact. */
             moving_alpha: string | null;
+            /** @description NetworkLastLockCost, the last registration's lock, in rao. */
+            network_last_lock_cost: string | null;
+            /** @description NetworkLockReductionInterval, the blocks over which the last lock decays. */
+            network_lock_reduction_interval: string | null;
+            /** @description NetworkMinLockCost, the floor the registration lock decays to, in rao. */
+            network_min_lock_cost: string | null;
+            /** @description What registering a subnet would lock at this block (SubnetRegistrationRuntimeApi get_network_registration_cost), in rao. */
+            network_registration_cost: string | null;
             observed_at: string;
             /** @description The beta baskets' root NAV (BetaBasketRuntimeApi get_root_basket_total_nav), in rao. */
             root_basket_nav: string | null;
@@ -32013,6 +32021,10 @@ export interface operations {
                      *             "block_emission": "example",
                      *             "block_number": 5000000,
                      *             "moving_alpha": "example",
+                     *             "network_last_lock_cost": "example",
+                     *             "network_lock_reduction_interval": "example",
+                     *             "network_min_lock_cost": "example",
+                     *             "network_registration_cost": "example",
                      *             "observed_at": "2026-06-01T00:00:00.000Z",
                      *             "root_basket_nav": "example",
                      *             "spec_version": 1,
@@ -32028,6 +32040,10 @@ export interface operations {
                      *           "block_emission": "example",
                      *           "block_number": 5000000,
                      *           "moving_alpha": "example",
+                     *           "network_last_lock_cost": "example",
+                     *           "network_lock_reduction_interval": "example",
+                     *           "network_min_lock_cost": "example",
+                     *           "network_registration_cost": "example",
                      *           "observed_at": "2026-06-01T00:00:00.000Z",
                      *           "root_basket_nav": "example",
                      *           "spec_version": 1,

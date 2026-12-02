@@ -160,6 +160,7 @@ beforeEach(async () => {
     "0061_subnet_commitments.sql",
     "0074_market.sql",
     "0078_market_economics.sql",
+    "0081_market_registration_cost.sql",
   ])
     await db.exec(migration(file));
 });
