@@ -111,3 +111,128 @@ test("expired or reset flights cannot repopulate or erase a newer null/error/val
   assert.equal(await memo.read(env, 3), "after-reset");
   assert.equal(calls, 2);
 });
+
+test("a settled value answers stale past its TTL while one background read replaces it", async () => {
+  const fresh = deferred<string | null>();
+  let calls = 0;
+  const memo = coalescedReadMemo(
+      async () => (++calls === 1 ? "old" : fresh.promise),
+      10,
+      { staleMs: 100 },
+    ),
+    env = {};
+  assert.equal(await memo.read(env, 0), "old");
+  const handed: Promise<unknown>[] = [];
+  const background = (refresh: Promise<unknown>) => handed.push(refresh);
+  // Ten reads inside the stale window: every one answers at once with the
+  // completed value, and only the first starts a replacement.
+  const stale = await Promise.all(
+    Array.from({ length: 10 }, () => memo.read(env, 50, background)),
+  );
+  assert.deepEqual(stale, Array(10).fill("old"));
+  assert.equal(calls, 2);
+  assert.equal(handed.length, 1);
+  fresh.resolve("new");
+  await handed[0];
+  // The replacement's TTL runs from when it started, not from when it landed.
+  assert.equal(await memo.read(env, 59), "new");
+  assert.equal(calls, 2);
+  assert.equal(await memo.read(env, 60), "new");
+  assert.equal(calls, 3);
+});
+
+test("a null or failed replacement keeps the stale value answering until the window closes", async () => {
+  let calls = 0;
+  const results: (string | null | Error)[] = [
+    null,
+    new Error("busy"),
+    new Error("unowned"),
+    "late",
+  ];
+  const memo = coalescedReadMemo(
+      async () => {
+        if (++calls === 1) return "old";
+        const next = results.shift()!;
+        if (next instanceof Error) throw next;
+        return next;
+      },
+      10,
+      { staleMs: 100 },
+    ),
+    env = {};
+  assert.equal(await memo.read(env, 0), "old");
+  // A null replacement is not installed; the next read retries.
+  const nullRefresh: Promise<unknown>[] = [];
+  assert.equal(
+    await memo.read(env, 20, (refresh) => nullRefresh.push(refresh)),
+    "old",
+  );
+  await nullRefresh[0];
+  // A failed replacement rejects to its owner, is observed here without one,
+  // and leaves the stale value answering.
+  const failed: Promise<unknown>[] = [];
+  assert.equal(
+    await memo.read(env, 30, (refresh) => failed.push(refresh)),
+    "old",
+  );
+  await assert.rejects(failed[0], /busy/);
+  // With no owner the rejection is still observed: no unhandled rejection.
+  assert.equal(await memo.read(env, 40), "old");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await memo.read(env, 109), "old");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await memo.read(env, 110), "late");
+  assert.equal(calls, 5);
+  // Past TTL + staleMs a read no longer answers stale: it waits for a load.
+  const waited = coalescedReadMemo(
+      async () => (++calls === 6 ? "first" : "fresh"),
+      10,
+      { staleMs: 100 },
+    ),
+    other = {};
+  assert.equal(await waited.read(other, 0), "first");
+  assert.equal(await waited.read(other, 110), "fresh");
+});
+
+test("a reset or a newer entry is never replaced by an older stale refresh", async () => {
+  const refresh = deferred<string | null>();
+  let calls = 0;
+  const memo = coalescedReadMemo(
+      async () => {
+        calls++;
+        if (calls === 1) return "old";
+        if (calls === 2) return refresh.promise;
+        return "after-reset";
+      },
+      10,
+      { staleMs: 100 },
+    ),
+    env = {};
+  assert.equal(await memo.read(env, 0), "old");
+  const handed: Promise<unknown>[] = [];
+  assert.equal(await memo.read(env, 20, (value) => handed.push(value)), "old");
+  memo.reset();
+  assert.equal(await memo.read(env, 21), "after-reset");
+  refresh.resolve("stale-refresh");
+  await handed[0];
+  assert.equal(await memo.read(env, 22), "after-reset");
+  assert.equal(calls, 3);
+});
+
+test("only a completed value answers stale: an expired pending flight is replaced as before", async () => {
+  const slow = deferred<string | null>();
+  let calls = 0;
+  const memo = coalescedReadMemo(
+      async () => (++calls === 1 ? slow.promise : "fresh"),
+      10,
+      { staleMs: 100 },
+    ),
+    env = {};
+  const first = memo.read(env, 0);
+  await Promise.resolve();
+  assert.equal(await memo.read(env, 20), "fresh");
+  slow.resolve("slow");
+  assert.equal(await first, "slow");
+  assert.equal(await memo.read(env, 21), "fresh");
+  assert.equal(calls, 2);
+});
