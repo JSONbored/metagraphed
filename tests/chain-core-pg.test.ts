@@ -828,6 +828,32 @@ test("an account is first seen at the lowest block that names it", async () => {
   );
 });
 
+test("new accounts and dimensions are inserted in key order, whatever order the batch names them in", async () => {
+  // The batch names Alice, the subnet account, then Bob; and Timestamp.set
+  // before SubtensorModule.add_stake, Deposit before StakeAdded before
+  // Withdraw. Each identity follows the key order instead, the one order
+  // every concurrent writer takes, so no two can deadlock on shared new keys.
+  await core.write("finney", batch([300]));
+  const ids = async (sql: string) =>
+    (await db.query<{ id: string }>(sql)).rows.map((row) => row.id);
+  assert.deepEqual(
+    await ids("SELECT ss58 AS id FROM chain.accounts ORDER BY account"),
+    [ALICE, BOB, SUBNET_ACCOUNT],
+  );
+  assert.deepEqual(
+    await ids(
+      "SELECT pallet || '.' || name AS id FROM chain.calls ORDER BY call",
+    ),
+    ["SubtensorModule.add_stake", "Timestamp.set"],
+  );
+  assert.deepEqual(
+    await ids(
+      "SELECT pallet || '.' || name AS id FROM chain.event_kinds ORDER BY kind",
+    ),
+    ["Balances.Deposit", "Balances.Withdraw", "SubtensorModule.StakeAdded"],
+  );
+});
+
 test("an empty batch writes nothing, and a block alone writes only the block", async () => {
   assert.deepEqual(
     await core.write("finney", {

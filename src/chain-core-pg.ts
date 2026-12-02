@@ -199,6 +199,13 @@ function resolveAddresses(rows: ChainCoreRows) {
 /**
  * Every address `addresses` names as its `chain.accounts` id, inserting the
  * ones never seen, each first seen at the lowest block that names it.
+ *
+ * New keys are inserted in public-key order. Two writers that insert some of
+ * the same new keys each wait on the other's uncommitted row for any key they
+ * share, so in batch order (A inserts x then y, B inserts y then x) they can
+ * deadlock and fail both requests. In one global order the second writer only
+ * waits for the first to commit. Concurrent backfill posts and the head writer
+ * meet here.
  */
 async function accountIds(
   tx: ChainCoreTransaction,
@@ -213,6 +220,7 @@ async function accountIds(
     `INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
      SELECT decode(k, 'hex'), s, ?, b FROM unnest(?::text[], ?::text[], ?::bigint[]) AS t(k, s, b)
      WHERE NOT EXISTS (SELECT FROM chain.accounts a WHERE a.ss58 = t.s)
+     ORDER BY 1
      ON CONFLICT (public_key) DO NOTHING`,
     [
       network,
@@ -272,10 +280,12 @@ async function dimension(
   const names = entries.map(([, n]) => n);
   await tx.query(
     // Only the missing ones: ON CONFLICT alone would draw an identity value
-    // for every row it skips, and a smallint id would run out in hours.
+    // for every row it skips, and a smallint id would run out in hours. In
+    // one order, so concurrent writers cannot deadlock (as accountIds).
     `INSERT INTO chain.${table} (pallet, name)
      SELECT p, n FROM unnest(?::text[], ?::text[]) AS t(p, n)
      WHERE NOT EXISTS (SELECT FROM chain.${table} d WHERE d.pallet = t.p AND d.name = t.n)
+     ORDER BY 1, 2
      ON CONFLICT (pallet, name) DO NOTHING`,
     [pallets, names],
   );
