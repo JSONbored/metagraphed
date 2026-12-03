@@ -1,8 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { markD1SqlExecution } from "./d1-store.ts";
-import { timed, TIMING_D1 } from "./request-timing.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import {
   historyOriginBucket,
@@ -116,12 +114,10 @@ const nativeSchema = z.strictObject({
     .min(1)
     .max(256),
 });
-type Database = Pick<D1Database, "prepare">;
 type ArchiveEnv = {
   ARCHIVE_OBJECT_STORAGE?: string;
   ARCHIVE_CATALOG_STORE?: ArchiveCatalogStore;
   ARCHIVE_CONTENT_STORE?: ArchiveContentStore;
-  D1_STATE?: Database;
   METAGRAPH_ARCHIVE?: Pick<R2Bucket, "get" | "head">;
 } & Record<string, unknown>;
 const digest = (bytes: Uint8Array, algorithm = "sha256") =>
@@ -182,54 +178,30 @@ async function exact(
   return result;
 }
 
-/** Existing D1 control rows select verified content in the existing 16 stores.
+/** Native catalog rows select verified content in the existing 16 stores.
  * Missing selected content fails closed. Only an absent pointer can use the
  * transitional legacy reader; tombstones and corruption never fall back. */
 export function archiveObjectStore(env: ArchiveEnv) {
-  const db = env.D1_STATE;
   const catalog = env.ARCHIVE_CATALOG_STORE;
   const content = env.ARCHIVE_CONTENT_STORE;
+  // The native catalog is the only manifest store since the D1 one retired.
+  if (catalog === undefined)
+    throw new Error("Archive object database is unavailable");
   if (
-    catalog !== undefined &&
-    (!catalog ||
-      typeof catalog.read !== "function" ||
-      typeof catalog.insert !== "function" ||
-      typeof catalog.replace !== "function")
+    !catalog ||
+    typeof catalog.read !== "function" ||
+    typeof catalog.insert !== "function" ||
+    typeof catalog.replace !== "function"
   )
     throw new TypeError("Invalid archive catalog store");
   if (content !== undefined && (!content || typeof content.get !== "function"))
     throw new TypeError("Invalid archive content store");
-  if (!catalog && !db?.prepare)
-    throw new Error("Archive object database is unavailable");
   const legacy =
     env.ARCHIVE_OBJECT_STORAGE === "native-read-legacy"
       ? env.METAGRAPH_ARCHIVE
       : undefined;
-  async function query(
-    sql: string,
-    params: unknown[],
-    budget?: ArtifactReadBudget,
-  ) {
-    const result = await within(budget, () =>
-      timed(TIMING_D1, () =>
-        db!
-          .prepare(sql)
-          .bind(...params)
-          .all<{ key: string; payload: string }>(),
-      ),
-    );
-    markD1SqlExecution(result);
-    if (!result.success) throw new Error("Archive object query failed");
-    return result.results;
-  }
   async function readRows(keys: string[], budget?: ArtifactReadBudget) {
-    const rows = catalog
-      ? await within(budget, () => catalog.read(keys))
-      : await query(
-          `SELECT key,payload FROM generated_artifacts WHERE key IN (${keys.map(() => "?").join(",")})`,
-          keys,
-          budget,
-        );
+    const rows = await within(budget, () => catalog.read(keys));
     if (
       rows.some((row) => !keys.includes(row.key)) ||
       new Set(rows.map((row) => row.key)).size !== rows.length
@@ -650,12 +622,7 @@ export function archiveObjectStore(env: ArchiveEnv) {
             packed.subarray(i * CHUNK, (i + 1) * CHUNK),
           ).toString("base64"),
         });
-        if (catalog) await catalog.insert(key, payload);
-        else
-          await query(
-            "INSERT INTO generated_artifacts(key,payload) VALUES(?,?) ON CONFLICT(key) DO NOTHING RETURNING key",
-            [key, payload],
-          );
+        await catalog.insert(key, payload);
         if ((await readRows([key])).get(key) !== payload)
           throw new Error("Archive immutable chunk readback differs");
       }
@@ -676,18 +643,8 @@ export function archiveObjectStore(env: ArchiveEnv) {
       id = PREFIX + key;
     const rows =
       previous.raw === undefined
-        ? catalog
-          ? await catalog.insert(id, payload)
-          : await query(
-              "INSERT INTO generated_artifacts(key,payload) VALUES(?,?) ON CONFLICT(key) DO NOTHING RETURNING key",
-              [id, payload],
-            )
-        : catalog
-          ? await catalog.replace(id, previous.raw, payload, object.modified)
-          : await query(
-              "UPDATE generated_artifacts SET payload=?,updated_at=? WHERE key=? AND payload=? RETURNING key",
-              [payload, object.modified, id, previous.raw],
-            );
+        ? await catalog.insert(id, payload)
+        : await catalog.replace(id, previous.raw, payload, object.modified);
     if (rows.length === 0 && expected !== undefined) return null;
     if (rows.length !== 1 || rows[0].key !== id)
       throw new Error("Archive selection changed during write");
