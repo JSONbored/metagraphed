@@ -209,7 +209,7 @@ describe("runNeonPrune", () => {
   test("an enabled window is pruned and recorded", async () => {
     const pg = fakeSql({ doomed: 7, survivors: 900 });
     const lane = laneSpy();
-    await runNeonPrune({ HYPERDRIVE: {} }, ctx, {
+    await runNeonPrune({}, ctx, {
       sql: pg.sql,
       laneHealthDb: lane.db,
       now: () => NOW,
@@ -230,13 +230,11 @@ describe("runNeonPrune", () => {
     // rolling window with no other writer to trim it.
     const pg = fakeSql({ doomed: 7, survivors: 900 });
     const lane = laneSpy();
-    await runNeonPrune(
-      {
-        HYPERDRIVE: {},
-      },
-      ctx,
-      { sql: pg.sql, laneHealthDb: lane.db, now: () => NOW },
-    );
+    await runNeonPrune({}, ctx, {
+      sql: pg.sql,
+      laneHealthDb: lane.db,
+      now: () => NOW,
+    });
     assert.equal(pg.deletes().length, 2, "both owned windows must be pruned");
   });
 
@@ -249,7 +247,7 @@ describe("runNeonPrune", () => {
     // table is exactly the thing somebody has to look at.
     const pg = fakeSql({ doomed: 900, survivors: 0 });
     const lane = laneSpy();
-    await runNeonPrune({ HYPERDRIVE: {} }, ctx, {
+    await runNeonPrune({}, ctx, {
       sql: pg.sql,
       laneHealthDb: lane.db,
       now: () => NOW,
@@ -257,8 +255,12 @@ describe("runNeonPrune", () => {
     assert.equal(lane.written[0]!.verdict, "stale");
   });
 
-  test("no Hyperdrive means it does not run at all", async () => {
-    const out = await runNeonPrune({}, ctx, { now: () => NOW });
+  test("no native store and no injected runner means it does not run at all", async () => {
+    const out = await runNeonPrune(
+      { HYPERDRIVE: { connectionString: "postgres://unused" } } as never,
+      ctx,
+      { now: () => NOW },
+    );
     assert.deepEqual(out, { attempted: false });
   });
 });
