@@ -161,8 +161,9 @@ function lakeFetchWithBlocks(onFail?: (sql: string) => boolean) {
     } else if (sql.includes("AS distinct_setters")) {
       // Its distinct leg, a GROUP BY subquery rather than an ungrouped
       // COUNT(DISTINCT) -- see the reader for why the ungrouped form is
-      // rejected at this scale.
-      rows = [{ distinct_setters: 0 }];
+      // rejected at this scale. One pair, matching the grouped leg: the lane
+      // stores a window only when its rows are the whole population.
+      rows = [{ distinct_setters: 1 }];
     } else if (sql.includes("event_index")) {
       // chain-deregistrations is the one lane that reads RAW registration
       // rows, and it declines on an empty pull by design (30 days with no
@@ -320,6 +321,62 @@ describe("runProjectionLane", () => {
       // window unreadable.
       assert.deepEqual(win.totals, {}, `${label} stored an empty totals`);
     }
+  });
+
+  // 2026-12-03: 1,052 setter pairs over 7d while the lane stored the top
+  // 1,000, so no subnet's slice of the artifact could be whole.
+  function setterPopulation(pairs: number, distinct: number) {
+    return (async (_u: string, init: RequestInit) => {
+      const sql = String(JSON.parse(String(init.body)).query);
+      let rows: Record<string, unknown>[] = [];
+      if (sql.includes("ORDER BY weight_sets DESC")) {
+        const limit = Number(/LIMIT (\d+)/.exec(sql)?.[1]);
+        rows = Array.from({ length: Math.min(pairs, limit) }, (_, i) => ({
+          netuid: i % 132,
+          uid: Math.floor(i / 132),
+          weight_sets: pairs - i,
+          first_set: 1,
+          last_set: 2,
+        }));
+      } else if (sql.includes("AS newest_observed"))
+        rows = [{ weight_sets: pairs, newest_observed: 2 }];
+      else if (sql.includes("AS distinct_setters"))
+        rows = [{ distinct_setters: distinct }];
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: { rows } }),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+  }
+
+  test("chain-weight-setters stores a population above 1,000 pairs whole", async () => {
+    const { puts, bucket } = archiveBucket();
+    globalThis.fetch = setterPopulation(1_052, 1_052);
+    const result = await runProjectionLane(
+      { ...LAKE_ENV, METAGRAPH_ARCHIVE: bucket } as unknown as Env,
+      laneNamed("chain-weight-setters"),
+    );
+    assert.equal(result.ok, true);
+    const body = JSON.parse(puts[0]!.value) as {
+      windows: Record<string, { rows: unknown[] }>;
+    };
+    for (const [label, win] of Object.entries(body.windows)) {
+      assert.equal(win.rows.length, 1_052, `${label} stored a page`);
+    }
+  });
+
+  test("chain-weight-setters refuses a window whose rows fall short of its population", async () => {
+    // More pairs than the rows the read returned: storing them would publish
+    // a page as the whole, and every per-subnet slice would undercount.
+    const { puts, bucket } = archiveBucket();
+    globalThis.fetch = setterPopulation(1_052, 1_053);
+    const result = await runProjectionLane(
+      { ...LAKE_ENV, METAGRAPH_ARCHIVE: bucket } as unknown as Env,
+      laneNamed("chain-weight-setters"),
+    );
+    assert.equal(result.ok, false);
+    assert.equal(puts.length, 0, "a partial population was written");
   });
 
   test("a non-null compute writes the body to the lane's key", async () => {

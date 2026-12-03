@@ -3790,7 +3790,9 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
     if (sql.includes("AS newest_observed")) {
       return [{ weight_sets: 0, newest_observed: null }];
     }
-    if (sql.includes("AS distinct_setters")) return [{ distinct_setters: 0 }];
+    // One pair, matching the grouped leg: the setters lane stores a window
+    // only when its rows are the whole population.
+    if (sql.includes("AS distinct_setters")) return [{ distinct_setters: 1 }];
     return [];
   };
 
