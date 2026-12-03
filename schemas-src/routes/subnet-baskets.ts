@@ -12,7 +12,7 @@ export const SubnetHeldBasketSchema = z
       .string()
       .nullable()
       .describe(
-        "The fund's validator hotkey (SS58). Null only when the stored account id could not be re-encoded.",
+        "The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded.",
       ),
     account_id: z.string().describe("The hotkey as raw 0x account-id hex."),
     quantity_atomic: z

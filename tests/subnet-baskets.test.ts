@@ -235,6 +235,54 @@ describe("the subnet baskets route through the router", () => {
     assert.equal((((await served.json()) as Row).data as Row).held_count, 1);
   });
 
+  test("an over-limit caller is refused before the store is read", async () => {
+    let reads = 0;
+    let limits = 0;
+    const limited = {
+      DATA_RATE_LIMITER: {
+        limit: async () => {
+          limits += 1;
+          return { success: false };
+        },
+      },
+      MARKET_STORE: marketStoreDouble({
+        subnetBaskets: async () => {
+          reads += 1;
+          return LOADED;
+        },
+      }),
+    };
+    const res = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/104/baskets", {
+        headers: { "cf-connecting-ip": "203.0.113.9" },
+      }),
+      limited as unknown as Env,
+      ctx,
+    );
+    assert.equal(res.status, 429);
+    assert.equal(
+      (((await res.json()) as Row).error as Row).code,
+      "data_rate_limited",
+    );
+    assert.equal(limits, 1);
+    assert.equal(reads, 0);
+    // Under the limit the same request spends one unit and reads once.
+    limited.DATA_RATE_LIMITER.limit = async () => {
+      limits += 1;
+      return { success: true };
+    };
+    const served = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/104/baskets", {
+        headers: { "cf-connecting-ip": "203.0.113.9" },
+      }),
+      limited as unknown as Env,
+      ctx,
+    );
+    assert.equal(served.status, 200);
+    assert.equal(limits, 2);
+    assert.equal(reads, 1);
+  });
+
   test("a query parameter and testnet are refused", async () => {
     assert.equal(
       (await get("/api/v1/subnets/104/baskets?window=7d")).status,

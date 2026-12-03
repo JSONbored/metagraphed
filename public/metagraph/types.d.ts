@@ -13855,7 +13855,7 @@ export interface components {
             account_id: string;
             /** @description The whole fund's spot NAV at the basket capture's block, in rao; null when the capture holds no sample of the fund. */
             fund_spot_nav_rao: string | null;
-            /** @description The fund's validator hotkey (SS58). Null only when the stored account id could not be re-encoded. */
+            /** @description The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded. */
             hotkey: string | null;
             /** @description The quantity held, as a u64 decimal string in quantity_unit. */
             quantity_atomic: string | null;

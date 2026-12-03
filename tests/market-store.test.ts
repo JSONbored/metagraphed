@@ -174,6 +174,7 @@ beforeEach(async () => {
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
     "0088_market_chain_params.sql",
+    "0103_basket_holdings_subnet_index.sql",
   ])
     await db.exec(migration(file));
 });
@@ -1998,5 +1999,29 @@ describe("the funds holding one subnet (#12021)", () => {
     assert.deepEqual((await market.subnetBaskets(7))?.held, []);
     await assert.rejects(market.subnetBaskets(65536), /basket subnet/);
     await assert.rejects(market.subnetBaskets(-1), /basket subnet/);
+  });
+
+  test("one subnet's read and the capture's max use migration 0103's indexes", async () => {
+    // Re-applying is a no-op: the migration is idempotent.
+    await db.exec(migration("0103_basket_holdings_subnet_index.sql"));
+    await db.exec(`
+      INSERT INTO market.basket_holdings_latest (hotkey, netuid, block_number, alpha, spot_tao, realizable_tao)
+      SELECT decode(lpad(to_hex(f), 64, '0'), 'hex'), n, 9625700, 1000, f * 7 + n, f
+      FROM generate_series(1, 64) f, generate_series(0, 127) n;
+      ANALYZE market.basket_holdings_latest;`);
+    const explain = async (sql: string) =>
+      (await db.query<{ "QUERY PLAN": string }>(`EXPLAIN ${sql}`)).rows
+        .map((r) => r["QUERY PLAN"])
+        .join("\n");
+    const subnet = await explain(
+      "SELECT hotkey, spot_tao FROM market.basket_holdings_latest " +
+        "WHERE netuid = 104 ORDER BY spot_tao DESC, hotkey LIMIT 256",
+    );
+    assert.match(subnet, /basket_holdings_latest_netuid/);
+    assert.doesNotMatch(subnet, /Seq Scan/);
+    const newest = await explain(
+      "SELECT max(block_number) FROM market.basket_holdings_latest",
+    );
+    assert.match(newest, /basket_holdings_latest_block/);
   });
 });

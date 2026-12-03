@@ -964,6 +964,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The retired stake ledgers and the D1 copy staging tables, dropped with
   // their rows once their readers moved to the state schema (MET-7467).
   "0102_stake_ledgers_dropped.sql": { tables: [], anchors: [] },
+  // Indexes on the basket holdings for one subnet's read and the holdings
+  // capture's newest block (#12021): no table, read by the market store.
+  "0103_basket_holdings_subnet_index.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-market.ts",
+        symbol: "WHERE h.netuid = ? ORDER BY h.spot_tao DESC, h.hotkey LIMIT ?",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

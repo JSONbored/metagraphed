@@ -7528,7 +7528,15 @@ async function dispatchRequest(
     );
     if (subnetBasketsMatch) {
       // #12021: the funds holding and targeting one subnet, through the
-      // market store seam.
+      // market store seam. Every request reads Postgres, so it spends the
+      // caller's data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-baskets",
+      );
+      if (limited) return limited;
       return handleSubnetBaskets(request, env, Number(subnetBasketsMatch[1]));
     }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {

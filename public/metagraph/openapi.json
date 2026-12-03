@@ -56719,7 +56719,7 @@
             ]
           },
           "hotkey": {
-            "description": "The fund's validator hotkey (SS58). Null only when the stored account id could not be re-encoded.",
+            "description": "The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded.",
             "type": [
               "string",
               "null"
