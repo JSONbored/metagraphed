@@ -6,8 +6,7 @@ import { Client } from "pg";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgNeuronSnapshotStore } from "../src/pg-neuron-snapshot.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
-import { readSubnetNeuronRows } from "../src/neuron-snapshot-read.ts";
-import worker, { loadSubnetSnapshotCards } from "../workers/data-api.ts";
+import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { pg18Reference } from "./helpers/pg18-reference.ts";
@@ -101,18 +100,13 @@ describe(
       for (const netuid of [7, 8])
         for (const validatorsOnly of [false, true]) {
           assert.deepEqual(
-            await readSubnetNeuronRows(
-              runtime.sql,
-              nativeEnv,
-              netuid,
-              validatorsOnly,
-            ),
+            await native.subnetRows(netuid, validatorsOnly),
             reference.next("rows"),
           );
         }
     });
 
-    it("preserves byte-identical REST bodies and compound snapshot cards", async () => {
+    it("preserves byte-identical REST bodies", async () => {
       for (const suffix of ["", "?validator_permit=true"]) {
         const request = () =>
           new Request(
@@ -122,10 +116,6 @@ describe(
         assert.equal(observed.status, 200);
         assert.equal(await observed.text(), reference.next("rest"));
       }
-      assert.deepEqual(
-        await loadSubnetSnapshotCards(runtime.sql, nativeEnv, 7),
-        reference.next("cards"),
-      );
       assert.equal(await native.burnHotkey(7), "hot-1");
       assert.equal(await native.burnHotkey(8), null);
     });

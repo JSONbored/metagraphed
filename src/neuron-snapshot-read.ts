@@ -85,22 +85,6 @@ export interface SubnetSnapshotPart {
   coldkey: string | null;
 }
 
-/** One statement binds documents and accepted memberships to the same snapshot. */
-export async function readSubnetNeuronRows(
-  sql: PgSql,
-  env: unknown,
-  netuid: number,
-  validatorsOnly = false,
-): Promise<Record<string, unknown>[]> {
-  const native = selectedNeuronSnapshotStore(env);
-  if (native) return native.subnetRows(netuid, validatorsOnly);
-  return sql.unsafe(
-    `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid = ?
-       ${validatorsOnly ? "AND validator_permit = TRUE" : ""} ORDER BY uid`,
-    [netuid],
-  );
-}
-
 export function subnetNeuronRowsFromParts(
   parts: SubnetSnapshotPart[],
   validatorsOnly = false,

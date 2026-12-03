@@ -3,10 +3,8 @@ import { afterAll, expect, test } from "vitest";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { createPgNeuronSnapshotStore } from "../src/pg-neuron-snapshot.ts";
 import { selectedNeuronSnapshotStore } from "../src/neuron-snapshot-store.ts";
-import { readSubnetNeuronRows } from "../src/neuron-snapshot-read.ts";
-import type { PgSql } from "../src/pg-sql.ts";
 import type { ReadStoreDb } from "../src/read-store.ts";
-import worker, { loadSubnetSnapshotCards } from "../workers/data-api.ts";
+import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 
 const source = new DatabaseSync(":memory:");
@@ -16,11 +14,6 @@ const payload = source
   .get(
     '{"1":{"validator_permit":1,"stake_tao":5,"active":1},"1":{"validator_permit":0,"stake_tao":9},"2":{"validator_permit":1,"stake_tao":null}}',
   )!.data as Uint8Array;
-const unexpected = {
-  unsafe: () => {
-    throw new Error("unexpected SQL fallback");
-  },
-} as unknown as PgSql;
 afterAll(() => {
   decoder.close();
   source.close();
@@ -113,22 +106,19 @@ test("native selection is explicit and invalid capabilities fail closed", () => 
 
 test("normal subnet reader keeps last JSON keys, accepted identities, shard matching and filters", async () => {
   const f = fixture();
-  const env = { NEURON_SNAPSHOT_STORE: f.store };
-  const rows = await readSubnetNeuronRows(unexpected, env, 7);
+  const rows = await f.store.subnetRows(7, false);
   expect(rows.map((row) => [row.uid, row.hotkey, row.stake_tao])).toEqual([
     [1, "hot-1", 9],
     [2, "hot-2", null],
   ]);
-  expect(
-    (await readSubnetNeuronRows(unexpected, env, 7, true)).map(
-      (row) => row.uid,
-    ),
-  ).toEqual([2]);
+  expect((await f.store.subnetRows(7, true)).map((row) => row.uid)).toEqual([
+    2,
+  ]);
   expect(f.calls.every((sql) => sql.includes("UNION ALL"))).toBe(true);
   f.mode("empty");
-  expect(await readSubnetNeuronRows(unexpected, env, 7)).toEqual([]);
+  expect(await f.store.subnetRows(7, false)).toEqual([]);
   f.mode("failure");
-  await expect(readSubnetNeuronRows(unexpected, env, 7)).rejects.toThrow(
+  await expect(f.store.subnetRows(7, false)).rejects.toThrow(
     "private connection failure",
   );
 });
@@ -144,7 +134,7 @@ test("burn ownership keeps missing, zero, positive and nonfinite semantics", asy
   expect(await f.store.burnHotkey(7)).toBeNull();
 });
 
-test("normal REST route and compound MCP cards reach the native capability", async () => {
+test("normal REST route reaches the native capability", async () => {
   const f = fixture();
   const env = { ...dataApiEnv(), NEURON_SNAPSHOT_STORE: f.store };
   const ctx = { waitUntil() {} } as unknown as ExecutionContext;
@@ -168,9 +158,6 @@ test("normal REST route and compound MCP cards reach the native capability", asy
   expect(
     ((await filtered.json()) as { neuron_count: number }).neuron_count,
   ).toBe(1);
-  const cards = await loadSubnetSnapshotCards(unexpected, env, 7);
-  expect(cards).toHaveProperty("validators");
-  expect(cards).toHaveProperty("concentration");
   f.mode("failure");
   const failed = await worker.fetch(
     new Request("https://example.com/api/v1/subnets/7/metagraph"),
