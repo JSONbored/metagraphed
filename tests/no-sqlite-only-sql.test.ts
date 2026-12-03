@@ -253,10 +253,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     file: "src/neuron-documents.ts",
     why: "Document-plane SQL for the D1 owner.",
   },
-  {
-    file: "src/neuron-snapshot-read.ts",
-    why: "The native branch has an explicit neurons owner check; the portable branch is exercised by the PostgreSQL route suite.",
-  },
   { file: "src/d1-store.ts", why: "The D1 store itself." },
   {
     file: "src/retained-blocks-sync.ts",
