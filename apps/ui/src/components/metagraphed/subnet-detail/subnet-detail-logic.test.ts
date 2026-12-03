@@ -41,6 +41,7 @@ import {
   poolFlowNote,
   weightDelegatesNote,
   basketsNote,
+  weightSimilarityNote,
 } from "./subnet-detail-logic";
 
 const econ = (netuid: number, emission_share: number | undefined): SubnetEconomics => ({
@@ -635,6 +636,36 @@ describe("pool flow", () => {
     expect(weightDelegatesNote({ observed_block: 12, delegate_count: null, delegates: [] })).toBe(
       "0 delegations · block 12 · chain-direct",
     );
+  });
+
+  it("says what the weight similarity measured, and declines on no capture", () => {
+    const reading = {
+      validator_count: 12,
+      pair_count: 66,
+      near_identical_threshold: 0.99,
+      mean_cosine: 0.8,
+      median_cosine: 0.8125,
+      near_identical_pairs: 3,
+      near_identical_share: 0.045455,
+      captured_at: "2026-12-02T00:00:00.000Z",
+      pairs: [],
+    };
+    expect(weightSimilarityNote(null)).toBe("No weight capture observed yet · state.weights");
+    expect(weightSimilarityNote({ ...reading, validator_count: null })).toBe(
+      "No weight capture observed yet · state.weights",
+    );
+    expect(weightSimilarityNote(reading)).toBe(
+      "12 validators · median cosine 0.813 · 3 of 66 pairs at or above 0.99 · state.weights",
+    );
+    expect(
+      weightSimilarityNote({
+        ...reading,
+        validator_count: 1,
+        pair_count: 0,
+        mean_cosine: null,
+        median_cosine: null,
+      }),
+    ).toBe("1 validator compared · state.weights");
   });
 });
 

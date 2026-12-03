@@ -206,6 +206,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // dividends store -- a baked copy would freeze an accrual the engine has
   // yet to fill.
   /^subnets\/(?:\d+|\{netuid\})\/alpha-dividends\.json$/,
+  // #9391: one subnet's weight-vector similarity, computed live from
+  // state.weights -- a baked copy would freeze a reading that moves every
+  // weight-setting epoch.
+  /^subnets\/(?:\d+|\{netuid\})\/weights\/similarity\.json$/,
   // #13164: one subnet's Gamma card and its capture series, computed live
   // from the Gamma store -- a baked copy would freeze a state the engine has
   // yet to fill.

@@ -82,6 +82,7 @@
     "subnet-wallets",
     "subnet-weight-delegates",
     "subnet-weight-setters",
+    "subnet-weight-similarity",
     "subnet-weights",
     "subnet-yield",
     "subnet-yield-history",

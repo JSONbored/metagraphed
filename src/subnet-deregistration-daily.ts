@@ -34,7 +34,7 @@ import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { projectDeregistrationRanking } from "./subnet-deregistration-ranking.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 export const SUBNET_DEREGISTRATION_DAILY_LANE = "subnet-deregistration-daily";
 

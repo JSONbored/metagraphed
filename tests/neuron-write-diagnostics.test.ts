@@ -70,7 +70,7 @@ test("the failure sample keeps fixed paths/classes and input counts, never commi
     2,
     "successful outcomes do not consume the sampling bucket",
   );
-  report({ ...outcome, writePath: "postgres-buffered" }, input);
+  report({ ...outcome, writePath: "postgres-native" }, input);
   assert.equal(events.length, 3);
   assert.ok(JSON.stringify(events).length < 2048);
 });

@@ -42,7 +42,7 @@ import {
   type HyperdriveLike,
   type WaitUntilLike,
 } from "./pg-sql.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 /** The minimal Postgres runner this needs, so a test can hand it a fake. */
 export interface ReadRunnerSql {

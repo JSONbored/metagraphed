@@ -612,7 +612,6 @@ import {
   toPositionalPlaceholders,
   type PgSql,
 } from "../src/pg-sql.ts";
-import { neonWriteRunner } from "../src/neon-write-buffer.ts";
 import { FEATURED_HOTKEY_SET } from "../generated/featured-validators.ts";
 import type { NeuronColumnsRow } from "../src/metagraph-neurons.ts";
 import type { NeuronDailyReadRow } from "../src/neuron-history.ts";
@@ -10103,17 +10102,14 @@ export async function readTaoUsdDays(
 export async function writeTaoUsdIndexRow(
   env: DataApiEnv,
   row: TaoUsdIndexRow,
-  ctx?: AppExecutionContext,
+  // Kept for the callers' shape; the Hyperdrive runner that used it retired.
+  _ctx?: AppExecutionContext,
 ): Promise<{ written: boolean; skipped?: boolean; reason?: string }> {
-  // The native writer and Neon use the same observation, JSON provenance and
-  // conflict key; Neon retains its deferred write-behind path and requires ctx
-  // to return its connection. No RETURNING (#10677): `written` reports the
-  // issued write, including a duplicate. The unchanged watchdog measures
-  // actual durable freshness.
-  const native = selectedNativeWriteRunner(env, TAO_USD_INDEX_NEON_LANE);
-  const sql =
-    native ??
-    neonWriteRunner(env, ctx ?? null, TAO_USD_INDEX_NEON_LANE, env.HYPERDRIVE);
+  // The native writer is the only writer: the Hyperdrive runner retired with
+  // phase 8. No RETURNING (#10677): `written` reports the issued write,
+  // including a duplicate. The unchanged watchdog measures actual durable
+  // freshness.
+  const sql = selectedNativeWriteRunner(env, TAO_USD_INDEX_NEON_LANE);
   if (!sql) {
     return { written: false, skipped: true, reason: "no store bound" };
   }

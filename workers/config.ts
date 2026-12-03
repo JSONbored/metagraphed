@@ -679,6 +679,9 @@ export const SUBNET_MECHANISMS_PATH_PATTERN =
 // dividends store, no static file.
 export const SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/alpha-dividends$/;
+// #9391: validator weight-vector similarity, from state.weights.
+export const SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/weights\/similarity$/;
 // One account's conviction-lock state (#13163), live from the locks store,
 // no static file. The handler validates the ss58 itself, same as the
 // sibling account routes above.

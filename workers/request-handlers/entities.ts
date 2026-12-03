@@ -95,6 +95,10 @@ import {
   loadSubnetAlphaDividends,
 } from "../../src/subnet-alpha-dividends.ts";
 import {
+  buildSubnetWeightSimilarity,
+  loadSubnetWeightVectors,
+} from "../../src/subnet-weight-similarity.ts";
+import {
   buildAccountLocks,
   loadAccountLocks,
 } from "../../src/account-locks.ts";
@@ -3240,6 +3244,34 @@ export async function handleSubnetAlphaDividends(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/weights/similarity (#9391): one subnet's
+// validator weight-vector similarity, read through the native weight-vector
+// store seam and computed per request (bounded at 256 vectors). No store
+// bound, a failed read, or an unobserved weights family is the same
+// schema-stable decline -- validator_count null, never 0 -- marked as a tier
+// fallback.
+export async function handleSubnetWeightSimilarity(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetWeightVectors(env, netuid);
+  const data = buildSubnetWeightSimilarity(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/weights/similarity.json`,
+        data.captured_at,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/accounts/{ss58}/locks (#13163): one account's conviction-lock

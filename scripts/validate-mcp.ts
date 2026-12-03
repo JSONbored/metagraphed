@@ -2575,6 +2575,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // engine's stake-v2 capture lands, so the harness can only see the decline.
   ["get_subnet_alpha_dividends", HARNESS_SERVES_NO_ROWS],
   ["get_account_locks", HARNESS_SERVES_NO_ROWS],
+  // #9391: the harness binds no weight-vector store, so it sees the decline.
+  ["get_subnet_weight_similarity", HARNESS_SERVES_NO_ROWS],
   // #13166: the coldkey-swap announcement plane has no producer until the
   // engine's swap capture lands, so the harness can only see the decline.
   ["get_pending_coldkey_swaps", HARNESS_SERVES_NO_ROWS],

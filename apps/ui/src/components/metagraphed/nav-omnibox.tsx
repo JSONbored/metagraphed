@@ -21,6 +21,7 @@ import { Kbd, safeExternalUrl } from "@jsonbored/ui-kit";
 import { loadRecent, pushRecent } from "@/lib/metagraphed/search-history";
 import { isChecksumValidSs58, isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
 import { shortHash } from "@/lib/metagraphed/blocks";
+import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
 import { pickPromotedSubnetHit, hitKind } from "@/lib/metagraphed/search-hit-score";
@@ -238,16 +239,30 @@ export function NavOmnibox({ onOpenPalette }: Props) {
       });
     }
 
-    if (/^(?:0|[1-9][0-9]{0,9})$/.test(q)) {
-      targets.push({
-        kind: "nav",
-        label: `Block #${q}`,
-        hint: "Jump to block by number",
-        to: "/blocks/$ref",
-        params: { ref: q },
-        icon: Hash,
-        badge: "block",
-      });
+    // A bare number in netuid range is a subnet AND a block (#12025); both
+    // are offered, subnet first, the same way the header palette does.
+    for (const destination of numericQueryDestinations(q)) {
+      targets.push(
+        destination.kind === "subnet"
+          ? {
+              kind: "nav",
+              label: `Subnet ${destination.netuid}`,
+              hint: "Go to subnet by netuid",
+              to: "/subnets/$netuid",
+              params: { netuid: destination.netuid },
+              icon: Layers,
+              badge: "subnet",
+            }
+          : {
+              kind: "nav",
+              label: `Block #${destination.ref}`,
+              hint: "Jump to block by number",
+              to: "/blocks/$ref",
+              params: { ref: destination.ref },
+              icon: Hash,
+              badge: "block",
+            },
+      );
     }
 
     if (isCompositeExtrinsicRef(q)) {

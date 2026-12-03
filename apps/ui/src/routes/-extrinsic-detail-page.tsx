@@ -30,6 +30,7 @@ import {
   argRows,
   eventHref,
   eventLabel,
+  extrinsicEventsEmpty,
   extrinsicFacts,
   extrinsicTitle,
   type ArgRow,
@@ -355,7 +356,7 @@ export function ExtrinsicDetailPage() {
             />
           ) : undefined
         }
-        empty="No events are decoded for this extrinsic."
+        empty={extrinsicEventsEmpty(economicEvents.length)}
       />
       {/* A raw event record can exceed the initial 50-row read. The detail
           page must offer its continuation instead of implying page one is

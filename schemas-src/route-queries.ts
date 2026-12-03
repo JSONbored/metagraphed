@@ -309,6 +309,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // bound lives in the store (SUBNET_ALPHA_DIVIDENDS_ROW_CAP), not in a
   // query parameter a caller could widen.
   "/api/v1/subnets/{netuid}/alpha-dividends",
+  // #9391: per-netuid similarity card over one bounded store read -- the
+  // vector bound lives in the store (WEIGHT_VECTOR_ROW_CAP), not in a query
+  // parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/weights/similarity",
   // #13164: per-netuid Gamma card -- one current state, not a series.
   "/api/v1/subnets/{netuid}/gamma",
   // #13164: the Gamma capture series -- the row bound lives in the store
