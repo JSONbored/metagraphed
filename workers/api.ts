@@ -705,7 +705,6 @@ import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 import { runProjectionStalenessWatchdog } from "../src/projection-staleness-watchdog.ts";
-import { runContainerLaneWatchdog } from "../src/container-lane-watchdog.ts";
 import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { isFinneySs58Address } from "../src/finney-ss58.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
@@ -816,7 +815,6 @@ import {
   EXTRINSICS_FEED_PATH_PATTERN,
   FRESHNESS_WATCHDOG_CRON,
   LANE_ALARM_CRON,
-  LAKEHOUSE_SEAM_CRON,
   SAFE_MODE_WATCHDOG_CRON,
   EMISSION_GATE_SAMPLE_CRON,
   EMISSION_GATE_SAMPLE_INTERVAL_MS,
@@ -1001,7 +999,6 @@ import { coalescedReadMemo } from "../src/coalesced-read-memo.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
 import { withAlphaUsdEconomics } from "../src/alpha-usd-overlay.ts";
 import { readTaoUsdCurrentKv } from "./tao-usd-current.ts";
-import { runLakehouseSeamWatchdog } from "../src/lakehouse-seam-watchdog.ts";
 import { runSafeModeWatchdog } from "../src/safe-mode-watchdog.ts";
 import {
   runProjectionLane,
@@ -2475,7 +2472,6 @@ export function cronLabel(cron: string): string {
   if (cron === UPGRADE_RADAR_CRON) return "upgrade-radar";
   if (cron === FRESHNESS_WATCHDOG_CRON) return "freshness-watchdog";
   if (cron === LANE_ALARM_CRON) return "lane-alarm";
-  if (cron === LAKEHOUSE_SEAM_CRON) return "lakehouse-seam-watchdog";
   if (cron === SAFE_MODE_WATCHDOG_CRON) return "safe-mode-watchdog";
   if (cron === PROJECTION_LANES_CRON) return "projection-lanes";
   if (cron === EMISSION_GATE_SAMPLE_CRON) return "emission-gate-sample";
@@ -3023,23 +3019,6 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) => runProjectionStalenessWatchdog(env),
   },
   {
-    // The five lanes inside metagraphed-infra's decode container, which no
-    // watchdog could see: `projection-staleness` iterates PROJECTION_LANES --
-    // the thirteen this Worker computes -- so anything container-written is
-    // structurally outside it. Measured 2026-08-16: `lane_health` held ZERO
-    // rows for `%summary%`, `%decode%`, `%rollup%` and `%mirror%`, and the
-    // account-summary projection had been dead 32 hours while the lanes either
-    // side of it in the same pass ran normally.
-    //
-    // HOURLY, matching the container's own pass rather than the 15/30-minute
-    // cadences around it: five R2 GETs against a lane that cannot advance
-    // faster than its cron, so a quarter-hourly tick would buy nothing but
-    // four times the reads.
-    name: "container-lanes",
-    everyMinutes: 60,
-    run: ({ env }) => runContainerLaneWatchdog(env),
-  },
-  {
     // #9478. The SOURCE side of the top-holders watchdog rather than a
     // replacement: that one watches the served artifact, this one the store
     // table it is composed from, and the two fail independently.
@@ -3151,7 +3130,6 @@ export const API_HANDLED_CRONS: readonly string[] = [
   ABUSE_SCAN_CRON,
   UPGRADE_RADAR_CRON,
   SAFE_MODE_WATCHDOG_CRON,
-  LAKEHOUSE_SEAM_CRON,
   PROJECTION_LANES_CRON,
   FRESHNESS_WATCHDOG_CRON,
   EMISSION_GATE_SAMPLE_CRON,
@@ -3640,14 +3618,6 @@ async function dispatchScheduled(
     // SafeMode is the emergency chain pause. Zero alerts is the correct steady
     // state -- it means nothing has gone wrong, not that the watchdog is idle.
     return runSafeModeWatchdog(env);
-  }
-  if (cron === LAKEHOUSE_SEAM_CRON) {
-    // The seam that routes every cold block read now follows the decode
-    // lane's published watermark, so what can break is the lane itself:
-    // stopped, losing ground to the raw capture, or publishing a height the
-    // lakehouse does not back. All three look like a healthy block list with
-    // empty block detail, which is why nothing noticed for a day.
-    return runLakehouseSeamWatchdog(env);
   }
   if (cron === PROJECTION_LANES_CRON) {
     // #9146: recompute the windowed-aggregate artifacts (every lane in
@@ -4950,11 +4920,27 @@ async function proxyToDataApi(
     }
     return errorResponse(code, unreadableMessage, 502);
   }
+  const headers = new Headers({
+    "content-type": "application/json; charset=utf-8",
+  });
+  // A refusal the data role took itself keeps the numbers it advertises.
+  if (upstream.status === 429)
+    for (const name of RATE_LIMIT_HEADERS) {
+      const value = upstream.headers.get(name);
+      if (value !== null) headers.set(name, value);
+    }
   return new Response(JSON.stringify(body), {
     status: upstream.status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers,
   });
 }
+
+const RATE_LIMIT_HEADERS = [
+  "retry-after",
+  "x-ratelimit-limit",
+  "x-ratelimit-policy",
+  "x-ratelimit-remaining",
+] as const;
 
 // Proxies POST /api/v1/internal/neurons-sync -- the write path into the
 // chain-indexer Postgres's neurons/neuron_daily tables (#4771). Mirrors
@@ -4970,14 +4956,14 @@ async function handleNeuronsSyncProxy(request: Request, env: Env) {
 
 // Proxies POST /api/v1/internal/chain-detail-sync -- the write path into the
 // chain core and the chain-detail hot tier (#9208): the poller's block
-// follower, and its backfill that fills the core down to genesis. Same
-// DATA_API service binding as neurons-sync above, and the same per-IP speed
-// bump, but in a bucket of its own: shared with every other lane of the same
+// follower, its re-post lane, and its backfill that fills the core down to
+// genesis. Same DATA_API service binding as neurons-sync above, but its speed
+// bump is not taken here: the data role takes it after the route's secret, so
+// that an authenticated lane can spend its own bucket and an unverified claim
+// to one spends the base bucket (src/chain-detail-sync-limits.ts). This
+// process does not hold that secret. Shared with every other lane of the same
 // poller, the internal-sync bucket answered the backfill 429 every two minutes
-// and each cost a minute's wait (2026-12-01: 7-10 an hour, about a seventh of
-// the fill). Its own 300 a minute still bounds a leaked secret, at 16 blocks
-// and 80,000 rows a request.
-const CHAIN_DETAIL_SYNC_BUCKET = "chain-detail-sync";
+// (2026-12-01: 7-10 an hour, about a seventh of the fill).
 async function handleChainDetailSyncProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -4985,15 +4971,18 @@ async function handleChainDetailSyncProxy(request: Request, env: Env) {
       "The chain-detail sync tier is not bound to this deployment.",
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
-    rateLimitBucket: CHAIN_DETAIL_SYNC_BUCKET,
+    rateLimited: false,
   });
 }
 
 // Proxies GET /api/v1/internal/chain-detail-sync/head -- the producer's resume
 // point (#9208). A GET rather than a POST because it reads one integer and
 // changes nothing; it carries the same token as the sync itself, so it is not a
-// public read. The backfill reads it before every pass, so it shares the
-// POST's bucket.
+// public read. Every chain lane reads it (the backfill before each pass, the
+// re-post lane and the follower when they start), a few a minute between
+// them, so it keeps a bucket of its own: shared with the backfill's POSTs, it
+// refused the re-post lane's reads behind them.
+const CHAIN_DETAIL_HEAD_BUCKET = "chain-detail-head";
 async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -5002,7 +4991,7 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
     method: "GET",
-    rateLimitBucket: CHAIN_DETAIL_SYNC_BUCKET,
+    rateLimitBucket: CHAIN_DETAIL_HEAD_BUCKET,
   });
 }
 

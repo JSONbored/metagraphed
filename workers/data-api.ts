@@ -221,6 +221,12 @@ import {
 } from "../src/explorer-directory-materialization.ts";
 import { resolveClientIp } from "./config.ts";
 import {
+  CHAIN_DETAIL_SYNC_BUCKET_RATE_LIMIT,
+  CHAIN_DETAIL_SYNC_TOTAL_BUCKET,
+  CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
+  chainDetailSyncBucket,
+} from "../src/chain-detail-sync-limits.ts";
+import {
   SUBNET_HYPERPARAMS_INSERT_COLUMNS,
   formatSubnetHyperparams,
   buildSubnetHyperparams,
@@ -1071,12 +1077,51 @@ function chainDetailSyncAuth(
   return null;
 }
 
+/** The POST's speed bump (src/chain-detail-sync-limits.ts): its bucket, then
+ * the per-client total, so a POST its bucket refuses spends none of the total.
+ * `authenticated` is the secret's verdict, the only thing that lets the lane
+ * header choose a bucket. */
+async function chainDetailSyncRateLimited(
+  request: Request,
+  env: DataApiEnv,
+  authenticated: boolean,
+): Promise<Response | null> {
+  const client = resolveClientIp(request);
+  for (const [limiter, key, policy] of [
+    [
+      env.INTERNAL_SYNC_RATE_LIMITER,
+      `${chainDetailSyncBucket(request, authenticated)}:${client}`,
+      CHAIN_DETAIL_SYNC_BUCKET_RATE_LIMIT,
+    ],
+    [
+      env.CHAIN_DETAIL_SYNC_RATE_LIMITER,
+      `${CHAIN_DETAIL_SYNC_TOTAL_BUCKET}:${client}`,
+      CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
+    ],
+  ] as const) {
+    if (!limiter?.limit || (await limiter.limit({ key })).success) continue;
+    return writeJson(
+      { error: "too many chain-detail sync requests from this client" },
+      429,
+      {
+        "retry-after": String(policy.windowSeconds),
+        "x-ratelimit-limit": String(policy.limit),
+        "x-ratelimit-policy": `${policy.limit};w=${policy.windowSeconds}`,
+        "x-ratelimit-remaining": "0",
+      },
+    );
+  }
+  return null;
+}
+
 async function handleChainDetailSync(
   request: Request,
   env: DataApiEnv,
   _ctx: AppExecutionContext,
 ) {
   const denied = chainDetailSyncAuth(request, env);
+  const limited = await chainDetailSyncRateLimited(request, env, !denied);
+  if (limited) return limited;
   if (denied) return denied;
 
   let raw: string | null;

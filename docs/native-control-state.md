@@ -20,10 +20,7 @@ the existing cold-read behavior. A write returns successfully only when its
 own key is acknowledged. The table remains `app.generated_artifacts`, shared
 with the separately selected archive catalog where appropriate.
 
-The container-lane watchdog reads its five status keys from this selected
-store with a 64 KiB per-document bound. Missing, failed or oversized native
-reads remain unavailable statuses; they do not expose an older D1 or archive
-status. Other snapshot consumers can also supply an explicit byte limit.
+Snapshot consumers can supply an explicit per-document byte limit.
 
 `SELF_HEALTH_STORE` supplies both the self-health SQL reader and the probe's
 atomic tick writer. The writer adds a daily contribution only when it inserted

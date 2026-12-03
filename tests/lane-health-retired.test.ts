@@ -23,6 +23,7 @@ import {
   RETIRED_LANE_PREFIXES,
   isRetiredLane,
   loadLatestLaneHealth,
+  type LaneHealthRecord,
 } from "../src/lane-health.ts";
 import { neonLaneKey } from "../src/neon-write.ts";
 import {
@@ -34,6 +35,11 @@ import { NEURONS_NEON_LANE } from "../src/neurons-neon-write.ts";
 import { TAO_USD_INDEX_NEON_LANE } from "../src/tao-usd-index.ts";
 import { LEDGER_MIRROR_PLANS } from "../src/ledger-neon-write.ts";
 import { EXPECTED_POLLER_LANES } from "../src/poller-lane-health.ts";
+import { LANE_PRODUCER } from "../src/producer-cadence.ts";
+import {
+  LANE_ALARM_MIN_STALE_MS,
+  laneAlarmQualified,
+} from "../src/lane-alarm.ts";
 
 /** Each retired lane, and the producer whose deletion justifies retiring it.
  * `null` marks the one entry whose producer was a KEY SPELLING rather than a
@@ -81,6 +87,13 @@ const PRODUCERS: Record<string, string | null> = {
     "src/nominator-positions-staleness-watchdog.ts",
   "validator-nominator-counts-staleness":
     "src/validator-nominator-counts-staleness-watchdog.ts",
+  // The decode container's five passes, read by one watchdog (#13592-#13596).
+  "container:": "src/container-lane-watchdog.ts",
+  // The lakehouse seam (ADR 0033, #13591).
+  "lakehouse-seam": "src/lakehouse-seam-watchdog.ts",
+  // The private poller's archive lane (#13597): its producer is not in this
+  // repository, so it is justified by the code assertion below.
+  "chain-archive": null,
 };
 
 /**
@@ -380,5 +393,104 @@ describe("retired lanes (#10222)", () => {
       ]) as unknown as Parameters<typeof loadLatestLaneHealth>[0],
     );
     assert.deepEqual(lanes, {});
+  });
+
+  test("chain-archive has no producer this repository expects", () => {
+    // Its writer is the private poller's archive lane, reporting through the
+    // permissive poller lane-health route, so no file here can be shown gone.
+    // What can be shown is that nothing here waits for it: no declared
+    // cadence, no silence floor, and no expectation that the poller reports
+    // it. The deployment that stopped starting it is subnet-ops #35350.
+    assert.equal("chain_archive" in PRODUCER_CADENCE_SECS, false);
+    assert.equal("chain-archive" in LANE_PRODUCER, false);
+    assert.equal(
+      (EXPECTED_POLLER_LANES as readonly string[]).includes("chain-archive"),
+      false,
+    );
+    assert.equal(isRetiredLane("chain-archive"), true);
+  });
+
+  test("the container family is retired by prefix and catches nothing else", () => {
+    for (const lane of [
+      "container:decode",
+      "container:daily-rollup",
+      "container:state-mirror",
+      "container:account-events-rollup",
+      "container:account-summary",
+    ])
+      assert.equal(isRetiredLane(lane), true, lane);
+    assert.equal(isRetiredLane("container"), false);
+    assert.equal(isRetiredLane("container-lanes-2"), false);
+    assert.equal(isRetiredLane("chain-detail"), false);
+    assert.equal(isRetiredLane("chain-detail-staleness"), false);
+  });
+});
+
+// What the retirement is FOR: the lane alarm (src/lane-alarm.ts) reads the
+// newest verdict per lane through loadLatestLaneHealth, and a lane whose
+// producer is gone can never write the `ok` that closes its issue. These are
+// the rows that opened #13591-#13597, each with the verdict it really carried.
+describe("a retired lane's frozen finding raises no lane alarm (#13591-#13597)", () => {
+  const NOW = 1_800_000_000_000;
+  const RUN_SINCE = NOW - 2 * LANE_ALARM_MIN_STALE_MS;
+  const RETIRED_FINDINGS: Record<string, "stale" | "unknown"> = {
+    "chain-archive": "stale",
+    "lakehouse-seam": "unknown",
+    "container:decode": "unknown",
+    "container:daily-rollup": "unknown",
+    "container:state-mirror": "unknown",
+    "container:account-events-rollup": "unknown",
+    "container:account-summary": "unknown",
+  };
+  const LIVE_LANE = "chain-detail-staleness";
+  const rows = [
+    ...Object.entries(RETIRED_FINDINGS).map(([lane, verdict]) =>
+      row(lane, verdict, NOW - 60_000),
+    ),
+    row(LIVE_LANE, "stale", NOW - 60_000),
+  ];
+
+  /** The lanes the alarm would raise for `latest`: every finding has run
+   * longer than the minimum, and none has a calibrated silence cadence. */
+  function alarming(latest: Record<string, LaneHealthRecord>): string[] {
+    const run = { since: RUN_SINCE, ticks: 8 };
+    const runsFor = (verdict: string) =>
+      Object.fromEntries(
+        rows.filter((r) => r.verdict === verdict).map((r) => [r.lane, run]),
+      );
+    return laneAlarmQualified({
+      latest,
+      runs: runsFor("stale"),
+      unknownRuns: runsFor("unknown"),
+      observedMaxGap: {},
+      nowMs: NOW,
+      minStaleMs: LANE_ALARM_MIN_STALE_MS,
+    })
+      .map((alarm) => alarm.lane)
+      .sort();
+  }
+
+  test("the same rows alarm every lane when nothing filters them", () => {
+    // The fixture is discriminating: read without the retirement rule, each
+    // retired row qualifies exactly as it did in production. So the test below
+    // can only pass because the rule dropped them, and removing any of the
+    // new RETIRED_LANES entries (or the `container:` prefix) puts that lane
+    // back into its result.
+    const unfiltered = Object.fromEntries(
+      rows.map((r) => [r.lane, r as LaneHealthRecord]),
+    );
+    assert.deepEqual(
+      alarming(unfiltered),
+      [...Object.keys(RETIRED_FINDINGS), LIVE_LANE].sort(),
+    );
+  });
+
+  test("through the serving read, only the live lane's stale row alarms", async () => {
+    for (const lane of Object.keys(RETIRED_FINDINGS))
+      assert.equal(isRetiredLane(lane), true, `${lane} is retired`);
+    const latest = await loadLatestLaneHealth(
+      fakeDb(rows) as unknown as Parameters<typeof loadLatestLaneHealth>[0],
+    );
+    assert.deepEqual(alarming(latest), [LIVE_LANE]);
   });
 });

@@ -119,9 +119,10 @@ describe("the native api schedule and its handlers", () => {
     const branched = new Set(
       [...source.matchAll(/^ {2}if \(cron === (\w+)\) \{/gm)].map((m) => m[1]),
     );
-    // 29 since the chain-detail prune retired with its tables.
+    // 28 since the chain-detail prune retired with its tables and the
+    // lakehouse-seam watchdog with the seam.
     assert.ok(
-      branched.size >= 29,
+      branched.size >= 28,
       `only ${branched.size} dispatch branches parsed -- the scan broke, so this ` +
         `test is passing on nothing`,
     );

@@ -589,11 +589,15 @@ describe("data-api's bundle boundary", () => {
     // bytes in workers/data-api.ts. The retry is the store's
     // (src/account-usage-pg.ts) and the caller scope the pool's
     // (src/pg-caller.ts), both named above. Same margin.
+    // The chain-detail sync POST's speed bump moves into the data role, after
+    // the route's secret: +3,659 source bytes, src/chain-detail-sync-limits.ts
+    // (+2,101, one new module with no imports) and the limiter in
+    // workers/data-api.ts (+1,558). The ceiling rises by the same 3,659.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
     assert.ok(
-      firstParty < 5_406_702,
+      firstParty < 5_410_361,
       `first-party source in data-api's bundle is ${firstParty} bytes; ` +
         `something large was re-imported. See the named checks above.`,
     );

@@ -8,6 +8,7 @@ import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { ProbeJobTypeSchema } from "../schemas-src/probe-jobs.ts";
 import {
   preserveSyncDeadLetter,
+  SYNC_DEAD_LETTER_MAX_BODY_BYTES,
   type SyncDeadLetterStore,
 } from "./sync-dead-letter-store.ts";
 
@@ -189,6 +190,59 @@ export function summarizeDeadLetterBatch(
   return `${messages.length} dead-lettered message(s) on ${queueName} (${named})`;
 }
 
+/** How much of a preservation failure's own message one log line may carry. */
+export const DEAD_LETTER_PRESERVATION_REASON_MAX = 200;
+
+/** The bytes a dead letter's body would preserve, or null when unmeasurable.
+ * Measured the way preservation measures it, and never thrown from: the line
+ * this feeds exists because the failure it reports was otherwise silent. */
+function deadLetterBodyBytes(body: unknown): number | null {
+  if (body instanceof ArrayBuffer || body instanceof Uint8Array)
+    return body.byteLength;
+  try {
+    const json = JSON.stringify(body);
+    return json === undefined ? null : new TextEncoder().encode(json).length;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One bounded line for a sync dead letter whose preservation failed (#13598).
+ *
+ * The failure retries the message until the dead-letter queue's retry budget
+ * parks it. From 2026-12-02T09:11Z one nominator-positions message failed
+ * preservation on each of its redeliveries for 22 hours, 101 observations in
+ * all, and nothing said why. This names the message, its size against the
+ * preservation limit, and the failure's own reason, truncated. Never the
+ * payload: only the size is taken from the body.
+ */
+export function deadLetterPreservationLine(
+  queue: string,
+  message: {
+    readonly id?: string;
+    readonly body: unknown;
+    readonly attempts?: number;
+  },
+  error: unknown,
+): string {
+  const id =
+    typeof message.id === "string" ? message.id.slice(0, 64) : "unknown";
+  const attempt = Number.isSafeInteger(message.attempts)
+    ? String(message.attempts)
+    : "unknown";
+  const bytes = deadLetterBodyBytes(message.body);
+  const raw = error instanceof Error ? error.message : String(error);
+  const reason = raw
+    .replace(/\s+/g, " ")
+    .slice(0, DEAD_LETTER_PRESERVATION_REASON_MAX);
+  return (
+    `dead-letter: ${queue} message ${id} (attempt ${attempt}) was not preserved: ` +
+    `${bytes === null ? "unmeasured" : bytes} byte(s) against a ` +
+    `${SYNC_DEAD_LETTER_MAX_BODY_BYTES}-byte limit: ${reason}`
+  );
+}
+
 /**
  * Preserve sync payloads before acknowledgment; never retry their business write.
  * Other queue families retain their existing acknowledgment policy.
@@ -230,10 +284,17 @@ export async function handleDeadLetterBatch(
       message.ack();
       continue;
     }
+    let preserved = false;
     try {
       await preserveSyncDeadLetter(quarantine, batch.queue, message);
+      preserved = true;
       message.ack();
-    } catch {
+    } catch (error) {
+      // Once per failed preservation, so a payload the retry budget parks
+      // leaves its reason behind (#13598). A failed acknowledgment of a
+      // preserved message is not a preservation failure and is not named one.
+      if (!preserved)
+        console.error(deadLetterPreservationLine(batch.queue, message, error));
       // An unconfirmed observation retries only its preservation. A failed
       // message must not consume the retry budget of its batch mates.
       try {
