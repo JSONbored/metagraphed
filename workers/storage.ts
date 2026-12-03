@@ -303,7 +303,12 @@ export async function readR2(
     if (registry) {
       return registryRead(
         env,
-        readRegistryKvShared(registry.control, registry.pointer, artifactPath),
+        readRegistryKvShared(
+          registry.control,
+          registry.pointer,
+          artifactPath,
+          r2TimeoutMs(env),
+        ),
       );
     }
   }

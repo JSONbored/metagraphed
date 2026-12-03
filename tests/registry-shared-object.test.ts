@@ -259,23 +259,35 @@ test("a shared read with no registry pointer takes the R2 path unchanged", async
   assert.equal(r2Get.mock.calls.length, 1);
 });
 
-test("a hung shared read is bounded like an R2 read", async () => {
-  const { kv, get, values } = store();
+test("a hung shared read is bounded like an R2 read, and is not the answer after the store recovers", async () => {
+  const { kv, get, values, objectReads } = store();
   values.set("metagraph:latest", pointer);
+  let hung = true;
   get.mockImplementation(async (key) =>
-    key === registryObjectKey(OBJECT) ? new Promise(() => {}) : values.get(key),
+    hung && key === registryObjectKey(OBJECT)
+      ? new Promise(() => {})
+      : (values.get(key) ?? null),
   );
   vi.useFakeTimers();
-  const pending = readArtifact(
-    mockEnv({ METAGRAPH_CONTROL: kv, METAGRAPH_R2_TIMEOUT_MS: "5" }),
-    PATH,
-    { shared: true },
-  );
+  const env = mockEnv({ METAGRAPH_CONTROL: kv, METAGRAPH_R2_TIMEOUT_MS: "5" });
+  // Two waiters on one stalled read: each gives up on its own bound, and the
+  // second finds the read already forgotten.
+  const pending = Promise.all([
+    readArtifact(env, PATH, { shared: true }),
+    readArtifact(env, PATH, { shared: true }),
+  ]);
   await vi.advanceTimersByTimeAsync(6);
-  const read = await pending;
-  assert.equal(read.ok, false);
-  if (read.ok) throw new Error("unexpected hit");
-  assert.equal(read.code, "registry_timeout");
+  for (const read of await pending) {
+    assert.equal(read.ok, false);
+    if (read.ok) throw new Error("unexpected hit");
+    assert.equal(read.code, "registry_timeout");
+  }
+  assert.equal(objectReads(), 1);
+  hung = false;
+  const recovered = await readArtifact(env, PATH, { shared: true });
+  assert.ok(recovered.ok);
+  assert.deepEqual((recovered.data as { surfaces: Row[] }).surfaces, surfaces);
+  assert.equal(objectReads(), 2);
 });
 
 test("GET /api/v1/surfaces reads its registry object once across differently-shaped requests", async () => {

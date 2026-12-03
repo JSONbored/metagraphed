@@ -210,6 +210,7 @@ async function parsedObject(
 async function sharedObject(
   kv: Pick<AppKv, "get">,
   entry: RegistryArtifact,
+  timeoutMs: number | undefined,
 ): Promise<{ data: unknown } | null> {
   if (entry.size_bytes > SHARED_OBJECT_MAX_BYTES) {
     const data = await parsedObject(kv, entry);
@@ -231,8 +232,21 @@ async function sharedObject(
     }
   }
   const current = record;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const data = await current.value;
+    // A waiter that gives up forgets the read, so a stalled store read is not
+    // the answer every later request waits on after the store recovers.
+    const data = await (timeoutMs === undefined
+      ? current.value
+      : Promise.race([
+          current.value,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("registry object read timed out")),
+              timeoutMs,
+            );
+          }),
+        ]));
     if (data !== ABSENT) return { data };
     // A gap during propagation must be read again, not pinned.
     forgetShared(entry.sha256, current);
@@ -240,6 +254,8 @@ async function sharedObject(
   } catch (error) {
     forgetShared(entry.sha256, current);
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -249,9 +265,10 @@ export async function readRegistryKvShared(
   kv: Pick<AppKv, "get">,
   pointer: RegistryKvPointer,
   artifactPath: string,
+  timeoutMs?: number,
 ): Promise<RegistryKvSharedRead> {
   const read = await readGeneration(kv, pointer, artifactPath, (entry) =>
-    sharedObject(kv, entry),
+    sharedObject(kv, entry, timeoutMs),
   );
   if (!read.ok) return read;
   return {
