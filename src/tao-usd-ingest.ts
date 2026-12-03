@@ -4,10 +4,10 @@
 // decisions -- which calls, pinned to which height, and what the answers mean
 // once combined -- live here so they are testable with a Map and no network.
 //
-// TWO REQUESTS PER TICK, NOT EIGHT. The height is fetched first, then all
-// seven `eth_call`s go out as ONE JSON-RPC batch pinned to it. That is both
+// TWO REQUESTS PER TICK, NOT ELEVEN. The height is fetched first, then all
+// ten `eth_call`s go out as ONE JSON-RPC batch pinned to it. That is both
 // politer to whatever endpoint is configured and the only way the reading is
-// coherent: seven separate `latest` calls straddle block boundaries, and an
+// coherent: ten separate `latest` calls straddle block boundaries, and an
 // index composed from two different heights is not reproducible at either.
 
 import {
@@ -25,7 +25,9 @@ import {
 export interface PoolProvenance {
   address: string;
   included: boolean;
-  /** Present only when the pool's price read cleanly. */
+  /** Present only when the pool's TWAP read cleanly: wTAO in USD. */
+  usd_per_tao?: number;
+  /** A WETH pool's own TWAP ratio, beside its USD price (MET-7458). */
   eth_per_tao?: number;
   /** Present only when both balances read cleanly. */
   liquidity_usd?: number;
@@ -113,9 +115,8 @@ export function buildIndexRow(input: {
 
   const index = computeTaoUsdIndex({
     pools: observation.pools,
-    // computeTaoUsdIndex treats a non-usable anchor as "publish nothing", so
-    // null passes through as the correct refusal rather than needing a guard.
-    ethUsd: observation.ethUsd as number,
+    // Published only: the WETH pools were priced through it upstream.
+    ethUsd: observation.ethUsd,
   });
 
   const reasonByAddress = new Map(
@@ -133,7 +134,10 @@ export function buildIndexRow(input: {
     pools.push({
       address: pool.address,
       included: reason === undefined,
-      eth_per_tao: pool.eth_per_tao,
+      usd_per_tao: pool.usd_per_tao,
+      ...(pool.eth_per_tao === undefined
+        ? {}
+        : { eth_per_tao: pool.eth_per_tao }),
       liquidity_usd: pool.liquidity_usd,
       ...(reason === undefined ? {} : { reason }),
     });

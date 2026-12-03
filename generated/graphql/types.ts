@@ -4943,7 +4943,7 @@ export type Query = {
   surfaces: SurfaceList;
   /** A simulated swap on one subnet's pool at the finalized head, from the runtime itself (SwapRuntimeApi.sim_swap_tao_for_alpha or sim_swap_alpha_for_tao, with current_alpha_price): the TAO and alpha amounts, the fee on each side and the slippage against spot, each the runtime's u64 as a decimal string. Simulated, never submitted. A failed read is the decline: block_number null and every value null. Mirrors GET /api/v1/subnets/{netuid}/swap-quote. */
   swap_quote: SwapQuoteResult;
-  /** The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median across qualifying wTAO/WETH pools with 2% outlier rejection and a two-pool quorum, multiplied through an ETH/USDC anchor -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the `oracle` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The series begins 2026-08-02, so a wide window returns everything that exists and oldest_observed_at says how far back that is. Mainnet only. Mirrors GET /api/v1/network/tao-usd. */
+  /** The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs (two wTAO/WETH through an ETH/USDC anchor, one wTAO/USDC directly) with 2% outlier rejection and a quorum of two -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the `oracle` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The series begins 2026-08-02, so a wide window returns everything that exists and oldest_observed_at says how far back that is. Mainnet only. Mirrors GET /api/v1/network/tao-usd. */
   tao_usd: TaoUsd;
   /** The largest TAO holders ranked by the chosen sort (total_tao by default), limit 1-100 (default 20). An unknown sort is a BAD_USER_INPUT error. Resolves to a schema-stable empty list when every holders tier is cold, never null. TWO TIERS (#9469): the net_flow_7d/30d/90d sorts are LIVE, recomputed daily from the account_events stake stream; the free_tao/delegated_tao/total_tao sorts are served from a fixed snapshot taken 2026-08-02 whose source scan has no writer any more, so on those captured_at/last_updated do not advance and balances are as of that date -- read that ranking as historical, and use account(ss58) for a live balance. On a flow-sorted page the three holdings columns are null, never zero. Opaque JSON, matching the get_top_holders MCP/REST shape. Mirrors GET /api/v1/accounts/top-holders. */
   top_holders?: Maybe<Scalars['JSON']['output']>;
@@ -6632,7 +6632,7 @@ export type RelationCoverage = {
 export type RevenueCoverageBasis = {
   __typename?: 'RevenueCoverageBasis';
   tao: Scalars['Float']['output'];
-  /** The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
+  /** The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
   usd?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -9784,7 +9784,7 @@ export type TaoUsd = {
   /** How many points carried a price. A gap from point_count is how a window with unpriceable blocks announces itself. */
   priced_point_count: Scalars['Int']['output'];
   schema_version: Scalars['Int']['output'];
-  /** Always `pool_composite`: the price series and `latest` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median across wTAO/WETH pools through an ETH/USDC anchor). The chain's own price, when captured, is the separate `oracle` block labelled `chain_oracle`. */
+  /** Always `pool_composite`: the price series and `latest` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs, two through an ETH/USDC anchor and one wTAO/USDC directly). The chain's own price, when captured, is the separate `oracle` block labelled `chain_oracle`. */
   source: Scalars['String']['output'];
   /** True when the newest reading is older than stale_after_ms, or carries no usable timestamp at all. A reading that cannot say WHEN it was taken counts as stale, never fresh. */
   stale: Scalars['Boolean']['output'];
@@ -9806,7 +9806,7 @@ export type TaoUsdConversion = {
 export type TaoUsdLatest = {
   __typename?: 'TaoUsdLatest';
   block_number?: Maybe<Scalars['Int']['output']>;
-  /** The ETH/USDC anchor leg the composition multiplied through. */
+  /** The ETH/USDC anchor TWAP the wTAO/WETH pools were priced through. */
   eth_usd?: Maybe<Scalars['Float']['output']>;
   observed_at?: Maybe<Scalars['String']['output']>;
   pool_count?: Maybe<Scalars['Int']['output']>;
