@@ -266,6 +266,35 @@ async function brokenLink(
   return row ? Number(row.block_number) : null;
 }
 
+/**
+ * Which of `numbers`, blocks held before this batch, are held whole: every
+ * extrinsic and event the block's row declares is held. A block in parts
+ * still arriving is held but not whole, and takes its rows as before.
+ *
+ * Each family is counted over the blocks' own range, so a read opens only
+ * the chunks that range reaches.
+ */
+async function heldWhole(
+  tx: ChainCoreTransaction,
+  network: string,
+  numbers: readonly number[],
+): Promise<Set<number>> {
+  if (numbers.length === 0) return new Set();
+  const low = String(Math.min(...numbers));
+  const high = String(Math.max(...numbers));
+  const rows = await tx.query<{ block_number: string | number }>(
+    `SELECT b.block_number FROM chain.blocks b
+     LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.extrinsics
+       WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY 1) x ON x.block_number = b.block_number
+     LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.events
+       WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY 1) e ON e.block_number = b.block_number
+     WHERE b.network_id = ? AND b.block_number = ANY(?::bigint[])
+       AND COALESCE(x.c, 0) = b.extrinsic_count AND COALESCE(e.c, 0) = b.event_count`,
+    [network, low, high, network, low, high, network, numbers.map(String)],
+  );
+  return new Set(rows.map((row) => Number(row.block_number)));
+}
+
 function pairs(rows: readonly Row[], pallet: string, name: string) {
   const seen = new Map<string, [string, string]>();
   for (const row of rows) {
@@ -499,7 +528,7 @@ export async function writeChainCoreBatch(
   // duplicate-key error on the hash.
   const parentHashes = blocks.map((row) => hexBytes(row.parent_hash));
   const authors = blocks.map((row) => text(account(row.author)));
-  await tx.query(
+  const inserted = await tx.query<{ block_number: string | number }>(
     `INSERT INTO chain.blocks AS held (network_id, block_number, block_hash, spec_version, produced_at,
        extrinsic_count, event_count, fee_rao, tip_rao, observed_at, account_event_count,
        native_transfer_rao, stake_flow_rao, issuance_rao, subnet_ids, economics_complete, synced_at,
@@ -511,7 +540,8 @@ export async function writeChainCoreBatch(
        ?::bigint[], ?::bigint[], ?::bigint[], ?::integer[], ?::bigint[], ?::bigint[], ?::bigint[], ?::text[],
        ?::boolean[], ?::bigint[], ?::text[], ?::bigint[]) AS t(n, h, v, p, x, e, f, tp, o, ae, nt, sf, iss, s, ec, sy, ph, au)
      ORDER BY n
-     ON CONFLICT DO NOTHING`,
+     ON CONFLICT DO NOTHING
+     RETURNING block_number`,
     [
       network,
       numbers.map(String),
@@ -584,8 +614,22 @@ export async function writeChainCoreBatch(
       `block ${broken}'s parent hash is not block ${broken - 1}'s hash`,
     );
 
+  // A block this batch did not insert was held before it. One held whole
+  // takes none of its extrinsics or events again, and of its account events
+  // only those the core lacks: re-posted held blocks (the chain-repost lane)
+  // otherwise send every row back through ON CONFLICT, which on a compressed
+  // chunk decompresses each batch it checks (4.5-11 s chain.events writes on
+  // 2026-12-03, one a re-posted block).
+  const fresh = new Set(inserted.map((row) => Number(row.block_number)));
+  const whole = await heldWhole(
+    tx,
+    network,
+    numbers.filter((n) => !fresh.has(n)),
+  );
+  const unwritten = (row: Row) => !whole.has(Number(row.block_number));
+
   // Extrinsics.
-  const xt = rows.extrinsicRows;
+  const xt = rows.extrinsicRows.filter(unwritten);
   if (xt.length > 0)
     await tx.query(
       `INSERT INTO chain.extrinsics (network_id, block_number, extrinsic_index, extrinsic_hash, signer,
@@ -609,10 +653,11 @@ export async function writeChainCoreBatch(
       ],
     );
 
-  // Events, and the kind each account event inherits from its own event.
-  const ev = rows.chainEventRows;
+  // Events, and the kind each account event inherits from its own event
+  // (a held block's too: its account events are written below).
+  const ev = rows.chainEventRows.filter(unwritten);
   const eventKind = new Map<string, number>();
-  for (const row of ev)
+  for (const row of rows.chainEventRows)
     eventKind.set(
       `${row.block_number}:${row.event_index}`,
       required(kinds, `${row.pallet}.${row.method}`, "event kind"),
@@ -656,7 +701,30 @@ export async function writeChainCoreBatch(
       keys.every((value) => addresses.get(value)!.pallet)
     );
   });
-  if (indexed.length > 0)
+  // A whole block's account events the core already holds.
+  const heldKeys = new Set<string>();
+  if (whole.size > 0) {
+    const held = [...whole];
+    for (const row of await tx.query<{
+      block_number: string | number;
+      event_index: string | number;
+    }>(
+      `SELECT block_number, event_index FROM chain.account_events
+       WHERE network_id = ? AND block_number BETWEEN ? AND ? AND block_number = ANY(?::bigint[])`,
+      [
+        network,
+        String(Math.min(...held)),
+        String(Math.max(...held)),
+        held.map(String),
+      ],
+    ))
+      heldKeys.add(`${Number(row.block_number)}:${Number(row.event_index)}`);
+  }
+  const lacking = indexed.filter(
+    (row) =>
+      !heldKeys.has(`${Number(row.block_number)}:${Number(row.event_index)}`),
+  );
+  if (lacking.length > 0)
     await tx.query(
       `INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index, kind,
          coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
@@ -667,10 +735,10 @@ export async function writeChainCoreBatch(
        ON CONFLICT DO NOTHING`,
       [
         network,
-        indexed.map((row) => String(row.block_number)),
-        indexed.map((row) => String(row.event_index)),
-        indexed.map((row) => text(row.extrinsic_index)),
-        indexed.map((row) =>
+        lacking.map((row) => String(row.block_number)),
+        lacking.map((row) => String(row.event_index)),
+        lacking.map((row) => text(row.extrinsic_index)),
+        lacking.map((row) =>
           String(
             required(
               eventKind,
@@ -679,12 +747,12 @@ export async function writeChainCoreBatch(
             ),
           ),
         ),
-        indexed.map((row) => text(account(row.coldkey))),
-        indexed.map((row) => text(account(row.hotkey))),
-        indexed.map((row) => text(row.netuid)),
-        indexed.map((row) => text(row.uid)),
-        indexed.map((row) => decimalToRao(row.amount_tao)),
-        indexed.map((row) => decimalToRao(row.alpha_amount)),
+        lacking.map((row) => text(account(row.coldkey))),
+        lacking.map((row) => text(account(row.hotkey))),
+        lacking.map((row) => text(row.netuid)),
+        lacking.map((row) => text(row.uid)),
+        lacking.map((row) => decimalToRao(row.amount_tao)),
+        lacking.map((row) => decimalToRao(row.alpha_amount)),
       ],
     );
 
@@ -694,8 +762,8 @@ export async function writeChainCoreBatch(
   if (part && part.index < part.count - 1)
     return {
       blocks: blocks.length,
-      extrinsics: xt.length,
-      events: ev.length,
+      extrinsics: rows.extrinsicRows.length,
+      events: rows.chainEventRows.length,
       accountEvents: indexed.length,
       accounts: ss58.length,
       coverage: null,
@@ -776,8 +844,8 @@ export async function writeChainCoreBatch(
 
   return {
     blocks: blocks.length,
-    extrinsics: xt.length,
-    events: ev.length,
+    extrinsics: rows.extrinsicRows.length,
+    events: rows.chainEventRows.length,
     accountEvents: indexed.length,
     accounts: ss58.length,
     coverage,

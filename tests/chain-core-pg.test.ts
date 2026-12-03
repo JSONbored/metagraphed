@@ -344,6 +344,79 @@ test("a batch lands typed, and re-sending it changes nothing", async () => {
   );
 });
 
+test("a re-posted block held whole writes none of its extrinsics or events, only the account events it lacks", async () => {
+  // The first post lacked the fee withdrawals (event 2), as an older
+  // parser's account index did; the re-post lane sends the blocks again.
+  const full = batch([100, 101]);
+  await core.write("finney", {
+    ...full,
+    accountEventRows: full.accountEventRows.filter(
+      (row) => row.event_index !== 2,
+    ),
+  });
+  const statements: { text: string; values: unknown[] }[] = [];
+  const recording = createPgChainCore(
+    {
+      transaction: (callback) =>
+        db.transaction((tx) =>
+          callback({
+            query: async (text, values = []) => {
+              statements.push({ text, values });
+              return (await tx.query(toPositionalPlaceholders(text), values))
+                .rows as never;
+            },
+          }),
+        ),
+    },
+    () => {},
+  );
+  /** The blocks each insert into `table` wrote rows of. */
+  const written = (table: string) =>
+    statements
+      .filter(({ text }) => text.includes(`INSERT INTO ${table} `))
+      .flatMap(({ values }) => (values[1] as string[]).map(Number));
+  const keys = () =>
+    statements
+      .filter(({ text }) => text.includes("INSERT INTO chain.account_events "))
+      .flatMap(({ values }) =>
+        (values[1] as string[]).map(
+          (n, i) => `${n}:${(values[2] as string[])[i]}`,
+        ),
+      );
+  const count = async (table: string, n: number) =>
+    (
+      await one<{ c: number }>(
+        `SELECT count(*)::int AS c FROM ${table} WHERE block_number = $1`,
+        [n],
+      )
+    ).c;
+
+  // Blocks 100 and 101 again, beside block 102, new.
+  const outcome = await recording.write("finney", batch([100, 101, 102]));
+  assert.deepEqual(new Set(written("chain.events")), new Set([102]));
+  assert.deepEqual(new Set(written("chain.extrinsics")), new Set([102]));
+  assert.deepEqual(keys().sort(), ["100:2", "101:2", "102:1", "102:2"]);
+  for (const n of [100, 101, 102]) {
+    assert.equal(await count("chain.events", n), 3);
+    assert.equal(await count("chain.extrinsics", n), 2);
+    assert.equal(await count("chain.account_events", n), 2);
+  }
+  assert.deepEqual(outcome.coverage, { from: 100, through: 102 });
+  // Its counts are still the batch's rows.
+  assert.equal(outcome.events, 9);
+
+  // A held block missing an event its row declares is not whole, and takes
+  // its rows again.
+  await db.query(
+    "DELETE FROM chain.events WHERE block_number = 101 AND event_index = 0",
+  );
+  statements.length = 0;
+  await recording.write("finney", batch([101]));
+  assert.deepEqual(written("chain.events"), [101, 101, 101]);
+  assert.equal(await count("chain.events", 101), 3);
+  assert.deepEqual(keys(), ["101:1", "101:2"]);
+});
+
 test("pallet accounts' bookkeeping is kept out of the account index, not out of the events", async () => {
   await core.write("finney", batch([100]));
   const indexed = await db.query<{ event_index: number }>(
