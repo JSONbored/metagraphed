@@ -51,7 +51,6 @@ import {
   type ObservationsSql,
 } from "./observations-neon.ts";
 import { observationsReadDb } from "./observations-read-runner.ts";
-import { createPgSql } from "./pg-sql.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { recordSubnetIdentityChanges } from "./subnet-identity-history.ts";
@@ -76,7 +75,6 @@ import { emptyStatusCounts } from "./endpoint-score.ts";
 import { readLiveSurfaceStatus } from "./health-status-live.ts";
 import { LIVE_CRON_PROBER } from "./field-provenance.ts";
 import {
-  hyperdriveConnectionString,
   recordOrNull,
   recordsOrEmpty,
 } from "./read-store.ts";
@@ -509,26 +507,11 @@ interface RunHealthProberOverrides {
  * a store surface_checks that nothing fills any more -- and that failure is a
  * schema-stable empty, not an error.
  *
- * `ctx` is a precondition, not a nicety: createPgSql hands the connection back
- * to Hyperdrive through ctx.waitUntil, and without one every sweep would leak a
- * connection. Absent ctx therefore keeps the whole family on the store rather than
- * writing to Neon by another route.
+ * The native observation store is the only one: the Hyperdrive runner retired
+ * with phase 8, so an env without it keeps the family on no store.
  */
-function observationsRunner(
-  env: Env,
-  ctx?: AppExecutionContext,
-): ObservationsSql | null {
-  const native = selectedObservationsStore(env);
-  if (native) return native;
-  if (!ctx) return null;
-  // ONE check, not two. `neonOwnsObservations` is now literally
-  // `hyperdriveConnectionString(env) !== null`, so asking both left the
-  // compiler unable to see that the string was already proven -- which is what
-  // the `env.HYPERDRIVE as unknown as HyperdriveLike` cast here was covering
-  // for (#11339).
-  const connectionString = hyperdriveConnectionString(env);
-  if (!connectionString) return null;
-  return createPgSql({ connectionString }, ctx);
+function observationsRunner(env: Env): ObservationsSql | null {
+  return selectedObservationsStore(env) ?? null;
 }
 
 // Run one full probe sweep and persist results. Returns a small summary object.
@@ -721,7 +704,7 @@ export async function runHealthProber(
   if (changedNetuids.length > 0) {
     await notifySubnetStatusChanged(env, changedNetuids);
   }
-  const probeSql = observationsRunner(env, ctx);
+  const probeSql = observationsRunner(env);
   if (probeSql) {
     await persistProbesToNeon(
       probeSql,
@@ -951,7 +934,7 @@ export async function rollupDailyUptime(
   // Both rollups take the same store as the raw checks they read: they are
   // INSERT ... SELECT FROM surface_checks, so aggregating in the store that no
   // longer receives probes would roll up an empty window and report success.
-  const rollupSql = observationsRunner(env, overrides.ctx);
+  const rollupSql = observationsRunner(env);
   const uptimeRollup = rollupSql
     ? await rollupUptimeDailyToNeon(rollupSql, days, runAt).then((r) => ({
         rolled: r.ok,
@@ -1009,7 +992,7 @@ export async function pruneHealthHistory(
     // The prune follows the rows: deleting the store's raw window while Neon holds
     // the checks would drop nothing that matters, but deleting Neon's while D1
     // holds them would orphan the aggregate the gate above just wrote.
-    const pruneSql = observationsRunner(env, overrides.ctx);
+    const pruneSql = observationsRunner(env);
     if (pruneSql) await pruneChecksNeon(pruneSql, cutoff);
   }
   return { pruned: true, cutoff };
@@ -1083,7 +1066,6 @@ export async function writeSubnetSnapshotRows(
     chainState,
     date,
     capturedAt,
-    ctx,
   }: {
     ctx?: AppExecutionContext;
     profiles?: Row[];
@@ -1104,7 +1086,7 @@ export async function writeSubnetSnapshotRows(
   // there, ready to run.
   // Gated on a store, not on a binding (#10158). The write below goes through
   // observationsRunner, so this asks the same question the write does.
-  if (!observationsRunner(env, ctx)) {
+  if (!observationsRunner(env)) {
     return { synced: false, reason: "unavailable" };
   }
   if (!Array.isArray(profiles) || profiles.length === 0) {
@@ -1159,7 +1141,7 @@ export async function writeSubnetSnapshotRows(
       };
     });
   if (!rows.length) return { synced: false, reason: "no_rows" };
-  const snapshotSql = observationsRunner(env, ctx);
+  const snapshotSql = observationsRunner(env);
   if (!snapshotSql) return { synced: false, reason: "unavailable" };
   const write = upsertSubnetSnapshotsToNeon(
     snapshotSql,
@@ -1191,8 +1173,7 @@ interface WriteSubnetSnapshotOverrides {
    * D1 and a real PostHog token. */
   laneHealthDb?: LaneHealthDb;
   recordExceptionEvent?: typeof recordExceptionEvent;
-  /** Needed to reach Neon: createPgSql returns the pooled connection through
-   * ctx.waitUntil, so without one this lane has no store. */
+  /** Kept for the callers' shape; the native observation store needs none. */
   ctx?: AppExecutionContext;
 }
 
