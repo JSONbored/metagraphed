@@ -251,7 +251,7 @@ export function pgMockEnv(
  * operation, as the retired Hyperdrive read handle was: so a suite still sees
  * every read in `control.queries`, `$n` and all.
  */
-export function mockReadStore() {
+function mockReadStore() {
   return {
     async query<Row = Record<string, unknown>>(
       text: string,
@@ -270,7 +270,7 @@ export function mockReadStore() {
 
 /** The native observation store over the mocked `pg` client. Its writes are
  * the native ones: the ops schema's typed probe tables (migration 0098). */
-export function mockObservationsStore(): ObservationsSql {
+function mockObservationsStore(): ObservationsSql {
   const store: ObservationsSql = {
     nativePostgres: true,
     unsafe: mockQuery,
