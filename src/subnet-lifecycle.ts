@@ -38,7 +38,7 @@ import {
   NEURONS_COVERAGE_FLOOR_NETUIDS,
   NEURONS_PASS_WINDOW_MS,
 } from "./neurons-staleness-watchdog.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 import { readCompleteNeuronRows } from "./neuron-snapshot-read.ts";
 import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
 import { selectedNativeProducerStore } from "./native-producer-store.ts";

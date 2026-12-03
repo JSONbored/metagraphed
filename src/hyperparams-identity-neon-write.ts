@@ -28,18 +28,14 @@ import {
   IDENTITY_FIELDS,
 } from "./account-identity.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import { type HyperdriveLike, type WaitUntilLike } from "./pg-sql.ts";
-import {
-  neonWriteBufferEnabled,
-  neonWriteRunner,
-} from "./neon-write-buffer.ts";
+import type { WaitUntilLike } from "./pg-sql.ts";
 import {
   pruneCardOutsideKeySet,
   recordNeonWriteVerdict,
   writeRowsToNeon,
   type NeonWriteResult,
 } from "./neon-write.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 // ---------------------------------------------------------------------------
 // Moved here when D1 was deleted (#10179). These describe the TABLE -- its
@@ -299,7 +295,8 @@ export interface FamilyMirrorOutcome {
  */
 export async function mirrorFamilyToNeon(
   env: NeonWriteEnv | null | undefined,
-  ctx: WaitUntilLike | null | undefined,
+  // Kept for the callers' shape; the Hyperdrive runner that used it retired.
+  _ctx: WaitUntilLike | null | undefined,
   lane: string,
   input: FamilyMirrorInput,
   deps: FamilyMirrorDeps = {},
@@ -315,16 +312,10 @@ export async function mirrorFamilyToNeon(
   // no-arm means "do not persist" is not a cutover control any more, it is an
   // off switch nothing should be holding.
 
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  // #10659: buffered when the lane is flagged, direct otherwise. Defaults OFF
-  // (empty lane list), so this changes nothing until a lane is named.
-  const sql = deps.sql ?? native ?? neonWriteRunner(env, ctx, lane, hyperdrive);
+  // The native write runner is the only writer: the Hyperdrive runner and
+  // the write buffer in front of it retired with phase 8.
+  const sql = deps.sql ?? native ?? null;
   const laneDb = laneHealthStore(env, deps.laneHealthDb);
-  // #10690: a buffered SUCCESS records no verdict here -- the flush owns the
-  // honest per-lane one. A buffered FAILURE still does: that is the enqueue
-  // being refused, which nothing else reports. Only a runner we BUILT counts,
-  // since an injected deps.sql went wherever the caller pointed it.
-  const buffered = !deps.sql && neonWriteBufferEnabled(env, lane);
   const now = deps.now ?? Date.now;
 
   if (!sql) {
@@ -333,9 +324,9 @@ export async function mirrorFamilyToNeon(
     await recordNeonWriteVerdict(
       laneDb,
       lane,
-      { ok: false, rows: 0, statements: 0, reason: "hyperdrive unbound" },
+      { ok: false, rows: 0, statements: 0, reason: "unbound" },
       now(),
-      buffered,
+      false,
     );
     // ... and the miss is IN-BAND now (#10051): with the dual-write gate gone
     // this arm is the only "not durable" left, and returning empty results
@@ -351,7 +342,7 @@ export async function mirrorFamilyToNeon(
         ok: false,
         rows: 0,
         statements: 0,
-        reason: "hyperdrive unbound",
+        reason: "unbound",
       };
     }
     return { attempted: true, results };
@@ -392,13 +383,7 @@ export async function mirrorFamilyToNeon(
       plan.history.guard,
     );
   }
-  await recordNeonWriteVerdict(
-    laneDb,
-    lane,
-    summarise(results),
-    now(),
-    buffered,
-  );
+  await recordNeonWriteVerdict(laneDb, lane, summarise(results), now(), false);
   return { attempted: true, results };
 }
 

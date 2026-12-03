@@ -34,17 +34,13 @@ import {
   type NeonWriteResult,
 } from "./neon-write.ts";
 import { NEURON_INSERT_COLUMNS } from "./metagraph-neurons.ts";
-import { type HyperdriveLike, type WaitUntilLike } from "./pg-sql.ts";
-import {
-  neonWriteBufferEnabled,
-  neonWriteRunner,
-} from "./neon-write-buffer.ts";
+import type { WaitUntilLike } from "./pg-sql.ts";
 import type { LaneHealthDb } from "./lane-health.ts";
 import {
   writePassTallyToNeon,
   type PassTallyInput,
 } from "./pass-completeness.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 import { selectedNeuronCaptureStore } from "./neuron-capture-store.ts";
 
 // ---------------------------------------------------------------------------
@@ -370,8 +366,7 @@ export interface NeuronMirrorOutcome {
   /** False when the lane is not enabled, or Hyperdrive is unbound. Distinct
    * from a failed attempt: "we did not try" is not "we tried and it broke". */
   attempted: boolean;
-  writePath:
-    "postgres-native" | "postgres-direct" | "postgres-buffered" | "unbound";
+  writePath: "postgres-native" | "postgres-direct" | "unbound";
   results: Record<string, NeonWriteResult>;
   /** The deregistration prune, kept OUT of `results` on purpose -- see the
    * write path. Absent when there were no cutoffs to prune on, or when a table
@@ -474,28 +469,21 @@ export async function mirrorNeuronSnapshotToNeon(
       ...(prune ? { prune } : {}),
     };
   }
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  // #10659: buffered when the lane is flagged, direct otherwise. Defaults OFF
-  // (empty lane list), so this changes nothing until a lane is named.
-  const sql =
-    deps.sql ?? neonWriteRunner(env, ctx, NEURONS_NEON_LANE, hyperdrive);
+  // Past the native branch above only an injected runner writes: the
+  // Hyperdrive runner and the write buffer in front of it retired with phase 8.
+  const sql = deps.sql ?? null;
   // Enabled but unbound is a MISCONFIGURATION, not a quiet no-op: somebody
   // named the lane and the binding is missing, and that deserves a verdict
   // rather than silence. It is recorded under the lane so #9698 reports it.
   const laneDb = laneHealthStore(env, deps.laneHealthDb);
-  // #10690: a buffered SUCCESS records no verdict here -- the flush owns the
-  // honest per-lane one. A buffered FAILURE still does: that is the enqueue
-  // being refused, which nothing else reports. Only a runner we BUILT counts,
-  // since an injected deps.sql went wherever the caller pointed it.
-  const buffered = !deps.sql && neonWriteBufferEnabled(env, NEURONS_NEON_LANE);
   const now = deps.now ?? Date.now;
   if (!sql) {
     await recordNeonWriteVerdict(
       laneDb,
       NEURONS_NEON_LANE,
-      { ok: false, rows: 0, statements: 0, reason: "hyperdrive unbound" },
+      { ok: false, rows: 0, statements: 0, reason: "unbound" },
       now(),
-      buffered,
+      false,
     );
     // ... and the miss is IN-BAND now (#10051): with the dual-write gate gone
     // this arm is the only "not durable" left, and empty results let a sync
@@ -506,7 +494,7 @@ export async function mirrorNeuronSnapshotToNeon(
         ok: false,
         rows: 0,
         statements: 0,
-        reason: "hyperdrive unbound",
+        reason: "unbound",
       };
     }
     return { attempted: true, writePath: "unbound", results: unbound };
@@ -548,7 +536,7 @@ export async function mirrorNeuronSnapshotToNeon(
       name,
       result,
       now(),
-      buffered,
+      false,
       name !== NEURONS_NEON_LANE,
     );
   }
@@ -591,7 +579,7 @@ export async function mirrorNeuronSnapshotToNeon(
       `${NEURONS_NEON_LANE}-prune`,
       prune,
       now(),
-      buffered,
+      false,
       // ONCE PER PASS (#10826), and this argument has been dropped once
       // already. #10908 added it here; #10917 removed it four hours later
       // while rewriting the surrounding read handles, and production's last
@@ -636,7 +624,7 @@ export async function mirrorNeuronSnapshotToNeon(
       `${NEURONS_NEON_LANE}-pass`,
       verdict,
       now(),
-      buffered,
+      false,
       // ONCE PER PASS -- see the prune's note above, which this lane shares
       // verbatim: same buffered runner, same missing flush attribution, same
       // five days of `unknown` while `neurons_passes` took a row every pass.
@@ -646,7 +634,7 @@ export async function mirrorNeuronSnapshotToNeon(
   }
   return {
     attempted: true,
-    writePath: buffered ? "postgres-buffered" : "postgres-direct",
+    writePath: "postgres-direct",
     results,
     ...(prune ? { prune } : {}),
   };

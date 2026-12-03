@@ -39,7 +39,7 @@ import type { WaitUntilLike } from "./pg-sql.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { HISTORY_RETENTION_MS } from "./health-prober.ts";
 import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 import { selectedNativeRetentionStore } from "./native-retention-store.ts";
 
 export const NEON_PRUNE_LANE = "neon-prune";
