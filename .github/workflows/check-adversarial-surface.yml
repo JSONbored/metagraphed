@@ -56,8 +56,10 @@ jobs:
       - name: Probe the surface
         env:
           MCP_PROBE_TOKEN: ${{ secrets.MCP_PROBE_TOKEN }}
-          # /mcp requires an account (#12592); absent, the run fails by name.
-          MCP_PROBE_API_KEY: ${{ secrets.MCP_PROBE_API_KEY }}
+          # /mcp requires an authenticated caller (#12592): a deployment-declared
+          # client-credentials client. Absent, the run fails by name.
+          MCP_PROBE_CLIENT_ID: ${{ vars.MCP_PROBE_CLIENT_ID }}
+          MCP_PROBE_CLIENT_SECRET: ${{ secrets.MCP_PROBE_CLIENT_SECRET }}
         shell: bash
         run: |
           node scripts/check-adversarial-surface.ts | tee adversarial.log

@@ -31,7 +31,7 @@
 // mcp-smoke-sweep.ts, which is a deliberately noisy TRIAGE list where a SUSPECT
 // flag never fails. "The response does not match the schema we publish" needs
 // no judgement to confirm, so it is an error rather than a flag.
-import { mcpProbeRequest } from "./mcp-probe-request.ts";
+import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 // Live MCP JSON-RPC payloads, read for reporting. Same `Row` precedent as
@@ -372,6 +372,7 @@ if (
   process.argv[1] &&
   import.meta.url.endsWith(process.argv[1].split("/").pop() ?? "")
 ) {
+  await prepareMcpProbe(ENDPOINT);
   mcpProbeRequest(ENDPOINT, "mcp-conformance");
   const report = await run({
     onResult: (evidence) =>
