@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 /**
  * An exact value with a bar beside it (#12013): the BlockMachine table
@@ -22,16 +23,15 @@ export function ShareBar({
   /** The exact value as text; always shown. */
   label: string;
 }) {
-  const width = shareBarWidth(value, largest);
+  // The server sends the number alone: the bar repeats it, so a long table's
+  // HTML does not grow by a mark per row. After hydration the bar is the
+  // span's own background (`.mg-share` in styles.css), one element per cell.
+  const hydrated = useHydrated();
+  if (!hydrated) return label;
+  const width = Math.round(shareBarWidth(value, largest) * 1000) / 10;
   return (
-    <span className="inline-grid w-full min-w-20 justify-items-end gap-1 tabular-nums">
-      <span>{label}</span>
-      <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded bg-border">
-        <span
-          className="block h-full w-[var(--mg-share-fill)] rounded bg-accent"
-          style={{ "--mg-share-fill": `${width * 100}%` } as CSSProperties}
-        />
-      </span>
+    <span className="mg-share" style={{ "--mg-share": `${width}%` } as CSSProperties}>
+      {label}
     </span>
   );
 }
