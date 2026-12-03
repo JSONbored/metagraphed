@@ -113,7 +113,7 @@ export async function handleRootBasketExport(
     });
     const keys = plan.keys.map((key) => `t.${key}`).join(",");
     const rows = await db.query<ExportRow>(
-      `SELECT ${fields.join(",")},${native ? `json_build_array(${keys})::text` : `json_array(${keys})`} AS _cursor
+      `SELECT ${fields.join(",")},json_build_array(${keys})::text AS _cursor
       FROM ${value.table} t JOIN root_basket_captures c ON c.capture_id=t.capture_id
       JOIN root_basket_capture_completions r ON r.capture_id=c.capture_id
       WHERE ${SCOPE} AND c.capture_id=?
