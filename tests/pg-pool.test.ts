@@ -188,6 +188,22 @@ describe("pooled PostgreSQL statements", () => {
     f.emitIdleError(error);
     assert.deepEqual(errors, [error]);
   });
+
+  test("a connection ending after shutdown begins is not reported as a fault", async () => {
+    const f = fixture();
+    const errors: Error[] = [];
+    const runtime = createPooledPgRuntime(
+      { ...options, onIdleError: (error) => errors.push(error) },
+      () => f.pool,
+    );
+    const before = new Error("idle connection failed");
+    f.emitIdleError(before);
+    await runtime.close();
+    f.emitIdleError(
+      new Error("terminating connection due to administrator command"),
+    );
+    assert.deepEqual(errors, [before]);
+  });
 });
 
 describe("pooled transaction ownership", () => {
