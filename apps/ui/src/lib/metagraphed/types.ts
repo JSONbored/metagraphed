@@ -5475,6 +5475,22 @@ export interface ValidatorBasketLive {
   provisional: boolean | null;
 }
 
+/** One validator's basket returns (`/validators/{hotkey}/basket/history`):
+ * the 1d/7d/30d windows, each served only where two samples of one fund life
+ * bracket it; otherwise its status says why. */
+export interface ValidatorBasketReturns {
+  methodology_version: number | null;
+  windows: {
+    window: string;
+    status: string;
+    start_block: string | null;
+    end_block: string | null;
+    staker_return: string | null;
+    display_price_return: string | null;
+    provisional: boolean | null;
+  }[];
+}
+
 /** The hourly capture's target allocations for one validator's basket
  * (`/validators/{hotkey}/basket`). */
 export interface ValidatorBasketTargets {

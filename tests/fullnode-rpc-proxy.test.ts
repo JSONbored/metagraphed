@@ -11,6 +11,10 @@
 // verified identity and fresh ledger state each test needs, matching the
 // contract workers/data-api.ts's handleApiKeyVerify actually returns.
 import assert from "node:assert/strict";
+import {
+  usageDataPoint,
+  type RpcUsageEvent,
+} from "../src/rpc-usage-capture.ts";
 import { ErrorEnvelopeSchema } from "../schemas-src/envelope.ts";
 import { ChainRpcEnvelopeSchema } from "../schemas-src/chain-rpc-envelope.ts";
 import { afterEach, beforeEach, describe, test } from "vitest";
@@ -1018,16 +1022,10 @@ describe("PostHog usage telemetry", () => {
 // since B3. Capturing both into one dataset is only safe because every point
 // carries the pool discriminator and the reader filters on it; a point written
 // without that tag would silently move a published number.
-describe("Analytics Engine usage capture (#9228)", () => {
-  test("native capture receives fullnode events while the legacy dataset remains unused", async () => {
+describe("native usage capture (#9228)", () => {
+  test("native capture receives fullnode events", async () => {
     const events: { pool: string; network: string }[] = [];
-    let legacy = 0;
     const { env, key } = makeValidatedKeyEnv({
-      RPC_USAGE_ANALYTICS: {
-        writeDataPoint() {
-          legacy++;
-        },
-      },
       RPC_USAGE_STORE: {
         record(value: { pool: string; network: string }) {
           events.push(value);
@@ -1052,7 +1050,6 @@ describe("Analytics Engine usage capture (#9228)", () => {
       Response.json({ jsonrpc: "2.0", id: 1, result: "ok" });
     const result = await callGate(env, key);
     assert.equal(result.status, 200);
-    assert.equal(legacy, 0);
     assert.equal(events.length, 1);
     assert.equal(events[0].pool, "fullnode");
     assert.equal(events[0].network, "fullnode");
@@ -1062,12 +1059,22 @@ describe("Analytics Engine usage capture (#9228)", () => {
       [];
     return {
       points,
-      writeDataPoint(point: {
-        blobs: string[];
-        doubles: number[];
-        indexes: string[];
-      }) {
-        points.push(point);
+      record(event: RpcUsageEvent) {
+        points.push(usageDataPoint(event));
+        return true;
+      },
+      async load() {
+        return null;
+      },
+      stats() {
+        return {
+          accepted: 0,
+          persisted: 0,
+          rejected: 0,
+          failures: 0,
+          pending: 0,
+          pendingBytes: 0,
+        };
       },
     };
   }
@@ -1082,7 +1089,7 @@ describe("Analytics Engine usage capture (#9228)", () => {
   test("tags every point pool=fullnode so it can never reach the public rollup", async () => {
     const dataset = captureDataset();
     const { env, key } = makeValidatedKeyEnv({
-      RPC_USAGE_ANALYTICS: dataset,
+      RPC_USAGE_STORE: dataset,
     });
     globalThis.fetch = async () =>
       new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "ok" }), {
@@ -1110,7 +1117,7 @@ describe("Analytics Engine usage capture (#9228)", () => {
     // attribution the code does not have.
     const dataset = captureDataset();
     const { env, key } = makeValidatedKeyEnv({
-      RPC_USAGE_ANALYTICS: dataset,
+      RPC_USAGE_STORE: dataset,
       FULLNODE_RPC_RATE_LIMITER: { limit: async () => ({ success: false }) },
     });
     const res = await callGate(env, key);
@@ -1131,7 +1138,7 @@ describe("Analytics Engine usage capture (#9228)", () => {
     // of, and counting it as proxy usage would inflate the gate's volume
     // with traffic it never proxied.
     const dataset = captureDataset();
-    const { env } = makeValidatedKeyEnv({ RPC_USAGE_ANALYTICS: dataset });
+    const { env } = makeValidatedKeyEnv({ RPC_USAGE_STORE: dataset });
     const request = req("/rpc/v1/fullnode", {
       body: { jsonrpc: "2.0", id: 1, method: "system_health" },
     });

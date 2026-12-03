@@ -722,6 +722,10 @@ export const SUBNET_BASKETS_PATH_PATTERN =
 // the same store. The handler validates the ss58 itself.
 export const VALIDATOR_BASKET_PATH_PATTERN =
   /^\/api\/v1\/validators\/([^/]+)\/basket$/;
+// One validator's Root basket history and comparable returns (#12020), live
+// from the market store, no static file. The handler validates the ss58.
+export const VALIDATOR_BASKET_HISTORY_PATH_PATTERN =
+  /^\/api\/v1\/validators\/([^/]+)\/basket\/history$/;
 // One subnet's Gamma capture series (#13164), live from the Gamma store, no
 // static file. Dispatched BEFORE SUBNET_GAMMA (same ordering convention as
 // SUBNET_WEIGHT_SETTERS before SUBNET_WEIGHTS).

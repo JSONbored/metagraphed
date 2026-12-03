@@ -378,6 +378,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // basket fund ceiling, not a query parameter a caller could widen.
   "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  // #12020: the history's span is the longest return window, fixed so every
+  // answer's windows share one rule (methodology.version).
+  "/api/v1/validators/{hotkey}/basket/history",
   // One account's basket positions and one validator's basket, live from
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",

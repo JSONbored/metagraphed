@@ -56,6 +56,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // live from the Root basket capture store -- a baked copy would freeze a
   // capture the lane supersedes.
   /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket\.json$/,
+  // #12020: one validator's basket history and returns, computed live from
+  // the market store's samples -- a baked copy would freeze the windows.
+  /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket\/history\.json$/,
   // #13163: every validator's Root basket fund at the newest completed
   // capture, computed live from the same store.
   /^chain\/baskets\.json$/,

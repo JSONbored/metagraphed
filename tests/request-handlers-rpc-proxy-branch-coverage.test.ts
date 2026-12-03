@@ -4,6 +4,10 @@
 // usage-telemetry `?? null` arms that the primary suite leaves uncovered.
 
 import assert from "node:assert/strict";
+import {
+  usageDataPoint,
+  type RpcUsageEvent,
+} from "../src/rpc-usage-capture.ts";
 import { describe, test, beforeEach } from "vitest";
 import {
   configureRpcProxy,
@@ -117,20 +121,30 @@ function fakeCache() {
   };
 }
 
-// #9228: AE double capturing every data point recordRpcUsage emitted. The
-// slot LAYOUT those points use is asserted positionally in
+// #9228: a native-store double capturing every event recordRpcUsage emitted,
+// in the positional layout. The slot LAYOUT those points use is asserted positionally in
 // tests/rpc-usage-capture.test.ts; here only the wiring matters.
 function captureDataset() {
   const points: { blobs: string[]; doubles: number[]; indexes: string[] }[] =
     [];
   return {
     points,
-    writeDataPoint(point: {
-      blobs: string[];
-      doubles: number[];
-      indexes: string[];
-    }) {
-      points.push(point);
+    record(event: RpcUsageEvent) {
+      points.push(usageDataPoint(event));
+      return true;
+    },
+    async load() {
+      return null;
+    },
+    stats() {
+      return {
+        accepted: 0,
+        persisted: 0,
+        rejected: 0,
+        failures: 0,
+        pending: 0,
+        pendingBytes: 0,
+      };
     },
   };
 }
@@ -292,7 +306,7 @@ describe("handleRpcProxyRequest telemetry + cache path", () => {
       const res = await handleRpcProxyRequest(
         rpcPost({ jsonrpc: "2.0", id: 1, method: "system_health" }),
         rpcEnv(poolWith(ep("a", SAFE_A), ep("b", SAFE_B)), {
-          RPC_USAGE_ANALYTICS: dataset,
+          RPC_USAGE_STORE: dataset,
         }),
         url("/rpc/v1/finney"),
         ctx,
@@ -341,7 +355,7 @@ describe("handleRpcProxyRequest telemetry + cache path", () => {
             ep("c", "https://entrypoint-finney.opentensor.ai"),
             ep("d", "https://lite.chain.opentensor.ai"),
           ),
-          { RPC_USAGE_ANALYTICS: dataset },
+          { RPC_USAGE_STORE: dataset },
         ),
         url("/rpc/v1/finney"),
         ctx,
@@ -517,15 +531,14 @@ describe("handleRpcProxyRequest telemetry + cache path", () => {
   });
 });
 
-// #9228: recordRpcUsage is unexported, so these drive its AE wiring the same
+// #9228: recordRpcUsage is unexported, so these drive its store wiring the same
 // way the telemetry test above does -- through a guaranteed-502
 // handleRpcProxyRequest call (both upstreams throw) that deterministically
 // reaches the served-event write. Each arm matters on its own: a telemetry
 // write that reaches the request path, or one that silently stops firing, is
 // precisely the failure #9228 documents.
-describe("AE usage capture wiring (#9228)", () => {
-  test("native capture receives the ordinary public proxy event without an AE write", async () => {
-    const dataset = captureDataset();
+describe("native usage capture wiring (#9228)", () => {
+  test("native capture receives the ordinary public proxy event", async () => {
     const events: unknown[] = [];
     const original = globalThis.fetch;
     globalThis.fetch = async () =>
@@ -534,7 +547,6 @@ describe("AE usage capture wiring (#9228)", () => {
       const res = await handleRpcProxyRequest(
         rpcPost({ jsonrpc: "2.0", id: 1, method: "system_health" }),
         rpcEnv(poolWith(ep("a", SAFE_A)), {
-          RPC_USAGE_ANALYTICS: dataset,
           RPC_USAGE_STORE: {
             record(value: unknown) {
               events.push(value);
@@ -560,7 +572,6 @@ describe("AE usage capture wiring (#9228)", () => {
       );
       assert.equal(res.status, 200);
       assert.equal(events.length, 1);
-      assert.equal(dataset.points.length, 0);
       assert.equal((events[0] as { pool: string }).pool, "public");
     } finally {
       globalThis.fetch = original;
@@ -587,7 +598,7 @@ describe("AE usage capture wiring (#9228)", () => {
     );
 
   test("writes without deferring anything to ctx.waitUntil", async () => {
-    // The structural half of the latency guarantee: writeDataPoint is
+    // The structural half of the latency guarantee: the store's record is
     // non-blocking, so nothing is handed to waitUntil and the request is not
     // extended by telemetry at all. Every prior implementation of this writer
     // needed a deferred fetch; this one does not.
@@ -604,7 +615,7 @@ describe("AE usage capture wiring (#9228)", () => {
       const res = await handleRpcProxyRequest(
         rpcPost({ jsonrpc: "2.0", id: 1, method: "system_health" }),
         rpcEnv(poolWith(ep("a", SAFE_A), ep("b", SAFE_B)), {
-          RPC_USAGE_ANALYTICS: dataset,
+          RPC_USAGE_STORE: dataset,
         }),
         url("/rpc/v1/finney"),
         ctx,
@@ -628,7 +639,7 @@ describe("AE usage capture wiring (#9228)", () => {
       await handleRpcProxyRequest(
         rpcPost({ jsonrpc: "2.0", id: 1, method: "system_health" }),
         rpcEnv(poolWith(ep("a", SAFE_A), ep("b", SAFE_B)), {
-          RPC_USAGE_ANALYTICS: dataset,
+          RPC_USAGE_STORE: dataset,
         }),
         url("/rpc/v1/finney"),
       );

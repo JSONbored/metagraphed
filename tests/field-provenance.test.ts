@@ -50,6 +50,8 @@ import {
   economicsFieldSources,
 } from "../src/economics-field-sources.ts";
 import { AccountBalanceArtifactSchema } from "../schemas-src/routes/account-balance.ts";
+import { ValidatorBasketHistoryArtifactSchema } from "../schemas-src/routes/validator-baskets.ts";
+import { VALIDATOR_BASKET_HISTORY_FIELD_SOURCES } from "../src/validator-baskets.ts";
 import { AccountRootClaimArtifactSchema } from "../schemas-src/routes/account-root-claim.ts";
 import { EvmAddressMappingArtifactSchema } from "../schemas-src/routes/network-singletons.ts";
 import {
@@ -157,6 +159,11 @@ const SURFACES: {
     name: "GET /api/v1/subnets/{netuid}/lease",
     schema: SubnetLeaseArtifactSchema,
     sources: SUBNET_LEASE_FIELD_SOURCES,
+  },
+  {
+    name: "GET /api/v1/validators/{hotkey}/basket/history",
+    schema: ValidatorBasketHistoryArtifactSchema,
+    sources: VALIDATOR_BASKET_HISTORY_FIELD_SOURCES,
   },
   {
     name: "GET /api/v1/crowdloans",

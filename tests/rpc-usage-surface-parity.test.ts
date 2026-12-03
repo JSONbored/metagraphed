@@ -27,6 +27,8 @@ import {
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { mockEnv } from "./row-type.ts";
+import { formatRpcUsage } from "../src/health-serving.ts";
+import { RPC_USAGE_BUCKETS } from "../workers/config.ts";
 import type { Row } from "./row-type.ts";
 
 import { gunzipSync } from "node:zlib";
@@ -96,7 +98,18 @@ describe("no surface owns the tier cascade", () => {
 
 const ENV = {
   NATIVE_PROJECTIONS: "enabled",
-  ANALYTICS_ENGINE_SQL_TOKEN: "test-token",
+  RPC_USAGE_STORE: {
+    record: () => true,
+    load: async (window: string) => liveWindow(window),
+    stats: () => ({
+      accepted: 0,
+      persisted: 0,
+      rejected: 0,
+      failures: 0,
+      pending: 0,
+      pendingBytes: 0,
+    }),
+  },
   NATIVE_HISTORY_FIXTURE: "legacy-must-not-be-used",
   METAGRAPH_ARCHIVE: {
     async get(key: string) {
@@ -113,58 +126,43 @@ const ENV = {
   },
 };
 
-/** Analytics Engine's four rollups, in the order the hot tier issues them. */
-const AE_RESULTS: Row[][] = [
-  [
-    {
+/** The native store's live window: the last two hours of the 7d label, with
+ * measured percentiles, as src/pg-rpc-usage-reader.ts formats it. */
+function liveWindow(window: string): Row {
+  const from = Math.trunc((NOW - 2 * HOUR) / 1000) * 1000;
+  const at = Math.trunc(NOW / 1000) * 1000;
+  const counts = { requests: 100, ok_count: 98, avg_latency_ms: 50 };
+  return formatRpcUsage({
+    window,
+    observedAt: at,
+    bucketGranularity: RPC_USAGE_BUCKETS["7d"].granularity,
+    totals: {
       total: 100,
       ok_count: 98,
       failover_count: 1,
       cache_hits: 20,
-      latency_sum: 5_000,
-      p50: 41,
-      p95: 190,
-      observed_from_s: Math.trunc((NOW - 2 * HOUR) / 1000),
-      observed_at_s: Math.trunc(NOW / 1000),
+      avg_latency_ms: 50,
     },
-  ],
-  [
-    {
-      endpoint_id: "alpha",
-      provider: "acme",
-      network: "finney",
-      requests: 100,
-      ok_count: 98,
-      latency_sum: 5_000,
+    latency: { p50: 41, p95: 190 },
+    coverage: {
+      segments: [{ source: "postgresql", start: from, end: at }],
+      latency: { start: from, end: at },
     },
-  ],
-  [{ network: "finney", requests: 100, ok_count: 98, latency_sum: 5_000 }],
-  [
-    {
-      ts: Math.trunc(NOW / 1000),
-      requests: 100,
-      ok_count: 98,
-      latency_sum: 5_000,
-    },
-  ],
-];
-
-/** HTTP is reserved for Analytics Engine; cold telemetry uses real immutable objects. */
-function bothStores(): typeof fetch {
-  let aeIndex = 0;
-  return (async (url: string, _init: RequestInit) => {
-    if (String(url).includes("/analytics_engine/sql")) {
-      const data = AE_RESULTS[aeIndex] ?? [];
-      aeIndex += 1;
-      return Response.json({ meta: [], data, rows: data.length });
-    }
-    throw Error(`Unexpected network request: ${url}`);
-  }) as unknown as typeof fetch;
+    endpointRows: [
+      { ...counts, endpoint_id: "alpha", provider: "acme", network: "finney" },
+    ],
+    networkRows: [{ ...counts, network: "finney" }],
+    bucketRows: [{ ...counts, ts: at, errors: 2 }],
+  });
 }
 
+/** No HTTP at all: the live tier is the native store, and cold telemetry uses
+ * real immutable objects. */
 async function withBothStores<T>(run: () => Promise<T>): Promise<T> {
   const original = globalThis.fetch;
-  globalThis.fetch = bothStores();
+  globalThis.fetch = (async (url: string) => {
+    throw Error(`Unexpected network request: ${url}`);
+  }) as unknown as typeof fetch;
   try {
     return await run();
   } finally {
@@ -221,7 +219,8 @@ describe("all three surfaces publish the same card", () => {
     const mcp = await withBothStores(mcpCard);
     const graphql = await withBothStores(graphqlCard);
 
-    // Independently count the physical weighted fixture rows before AE's floor.
+    // Independently count the physical weighted fixture rows before the live
+    // window's floor.
     const rows: unknown[][] = nativeFixture.rows.filter(
       (r: unknown[]) =>
         Number(r[0]) >= NOW - 7 * 24 * HOUR &&
@@ -255,8 +254,8 @@ describe("all three surfaces publish the same card", () => {
         (card.endpoints as Row[]).length > 1,
         `${surface} endpoint count`,
       );
-      // Percentiles are Analytics Engine's, on every surface, scoped to the
-      // span AE measured rather than to the whole 7d label.
+      // Percentiles are the native store's, on every surface, scoped to the
+      // span it measured rather than to the whole 7d label.
       assert.equal((summary.latency_ms as Row).p50, 41, `${surface} p50`);
       const coverage = card.coverage as Row;
       assert.equal(
@@ -266,7 +265,7 @@ describe("all three surfaces publish the same card", () => {
       );
       assert.deepEqual(
         (coverage.segments as Row[]).map((segment) => segment.source),
-        ["lakehouse", "analytics-engine"],
+        ["lakehouse", "postgresql"],
         `${surface} coverage sources`,
       );
       assert.equal(

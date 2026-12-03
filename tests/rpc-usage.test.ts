@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import {
+  usageDataPoint,
+  type RpcUsageEvent,
+} from "../src/rpc-usage-capture.ts";
 import { describe, test } from "vitest";
 import { handleRequest } from "../workers/api.ts";
 import { formatRpcUsage } from "../src/health-serving.ts";
@@ -253,27 +257,37 @@ describe("RPC proxy usage telemetry (recordRpcUsage)", () => {
     });
   }
 
-  // #9228: the write target is a Workers Analytics Engine dataset. This
-  // double records the data points the writer emitted; the slot LAYOUT those
+  // #9228: the write target is the native store (RPC_USAGE_STORE). This
+  // double records the events the writer emitted, as positional points; the slot LAYOUT those
   // points use is asserted positionally in tests/rpc-usage-capture.test.ts.
   function captureDataset() {
     const points: { blobs: string[]; doubles: number[]; indexes: string[] }[] =
       [];
     return {
       points,
-      writeDataPoint(point: {
-        blobs: string[];
-        doubles: number[];
-        indexes: string[];
-      }) {
-        points.push(point);
+      record(event: RpcUsageEvent) {
+        points.push(usageDataPoint(event));
+        return true;
+      },
+      async load() {
+        return null;
+      },
+      stats() {
+        return {
+          accepted: 0,
+          persisted: 0,
+          rejected: 0,
+          failures: 0,
+          pending: 0,
+          pendingBytes: 0,
+        };
       },
     };
   }
 
   test("records a served request (endpoint, ok, latency, bypass cache)", async () => {
     const dataset = captureDataset();
-    const env = { ...baseEnv(), RPC_USAGE_ANALYTICS: dataset };
+    const env = { ...baseEnv(), RPC_USAGE_STORE: dataset };
     await withFetch(
       (async () =>
         new Response(
@@ -308,7 +322,7 @@ describe("RPC proxy usage telemetry (recordRpcUsage)", () => {
   });
 
   test("the write is off the request path entirely -- no ctx.waitUntil needed", async () => {
-    // The structural half of the latency guarantee: writeDataPoint is
+    // The structural half of the latency guarantee: the store's record is
     // non-blocking, so there is no deferred promise for a request to wait on.
     // A ctx-less invocation must still capture, which is the difference from
     // every previous implementation of this writer.
@@ -322,7 +336,7 @@ describe("RPC proxy usage telemetry (recordRpcUsage)", () => {
       async () => {
         const res = await handleRequest(
           reqFor("system_health"),
-          { ...baseEnv(), RPC_USAGE_ANALYTICS: dataset } as unknown as Env,
+          { ...baseEnv(), RPC_USAGE_STORE: dataset } as unknown as Env,
           { waitUntil: (p: Promise<unknown>) => waits.push(p) },
         );
         assert.equal(res.status, 200);
@@ -335,9 +349,10 @@ describe("RPC proxy usage telemetry (recordRpcUsage)", () => {
   test("a telemetry write that throws never breaks the proxied call", async () => {
     const env = {
       ...baseEnv(),
-      RPC_USAGE_ANALYTICS: {
-        writeDataPoint() {
-          throw new Error("dataset unavailable");
+      RPC_USAGE_STORE: {
+        ...captureDataset(),
+        record() {
+          throw new Error("store unavailable");
         },
       },
     };
@@ -357,7 +372,7 @@ describe("RPC proxy usage telemetry (recordRpcUsage)", () => {
     );
   });
 
-  test("no dataset binding is a no-op, and the proxy still serves", async () => {
+  test("no usage store is a no-op, and the proxy still serves", async () => {
     await withFetch(
       (async () =>
         new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x1" }), {
@@ -388,7 +403,7 @@ describe("RPC proxy usage telemetry (recordRpcUsage)", () => {
           };
         },
       },
-      RPC_USAGE_ANALYTICS: dataset,
+      RPC_USAGE_STORE: dataset,
     };
     const res = await handleRequest(
       reqFor("system_health"),

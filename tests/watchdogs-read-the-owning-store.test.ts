@@ -28,6 +28,14 @@ import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-sta
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 
 const HYPERDRIVE = { connectionString: "postgresql://example/db" };
+const unreachableLaneStore = {
+  async query(): Promise<unknown[]> {
+    throw new Error("lane store unreachable");
+  },
+  async run(): Promise<{ changes: number }> {
+    throw new Error("lane store unreachable");
+  },
+};
 
 /** Each watchdog, the tables it reads, and the refusal it gives with no store.
  *  The table list is the one the module hands readStore -- if they ever
@@ -64,6 +72,9 @@ describe("with Neon owning its tables and no D1 bound", () => {
     test(`${name} reaches a store`, async () => {
       const result = await run({
         HYPERDRIVE,
+        // The lane store is native-only now; an unreachable one still proves
+        // the watchdog found it.
+        LANE_HEALTH_STORE: unreachableLaneStore,
       });
       assert.notEqual(
         result.reason,
