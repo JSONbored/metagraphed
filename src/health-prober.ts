@@ -76,6 +76,13 @@ import { emptyStatusCounts } from "./endpoint-score.ts";
 import { readLiveSurfaceStatus } from "./health-status-live.ts";
 import { LIVE_CRON_PROBER } from "./field-provenance.ts";
 import {
+  inspectTlsHosts,
+  selectTlsInspector,
+  tlsHostKey,
+  type TlsInspector,
+  type TlsState,
+} from "./tls-inspect.ts";
+import {
   hyperdriveConnectionString,
   recordOrNull,
   recordsOrEmpty,
@@ -499,6 +506,10 @@ interface RunHealthProberOverrides {
   /** The per-surface slot deadline, injected so a test can prove a stuck probe
    * releases its slot without waiting the real ceiling (metagraphed#9769). */
   probeDeadlineMs?: (surface: ProbeSurface) => number;
+  /** The TLS handshake reader (#11069). Defaults to a real handshake only when
+   * the probe is real too: a run with a substituted probe dials no real host,
+   * so it dials none for TLS either. */
+  inspectTls?: TlsInspector | null;
 }
 
 /**
@@ -687,6 +698,8 @@ export async function runHealthProber(
       // whole fix. persistProbesToStore binds explicit columns, so the extra
       // field on this object is inert for that writer.
       error: base.error ?? null,
+      // #11069: filled per host after the sweep, below; null until then.
+      tls: null as TlsState | null,
     };
   };
 
@@ -701,6 +714,37 @@ export async function runHealthProber(
   sanitizeRpcLatestBlocks(probed);
 
   const priorCurrent = await readHealthCurrentSnapshot(kv);
+
+  // TLS certificate state per HTTPS host (#11069), reusing the last sweep's
+  // reading while it is younger than TLS_RECHECK_MS. Best-effort: a failed or
+  // skipped handshake is `tls: null` on the row, never a failed sweep.
+  const inspectTls = selectTlsInspector(
+    overrides.inspectTls,
+    Boolean(overrides.probeSurface),
+    now,
+  );
+  if (inspectTls) {
+    const priorTls = new Map<string, TlsState>();
+    for (const row of (priorCurrent?.surfaces as Row[] | undefined) ?? []) {
+      const key = tlsHostKey(row.url);
+      if (key && row.tls && typeof row.tls === "object")
+        priorTls.set(key, row.tls as TlsState);
+    }
+    const tlsByHost = await inspectTlsHosts(
+      probed.map((row) => row.url),
+      {
+        prior: priorTls,
+        inspect: inspectTls,
+        isUnsafe: probeOptions.isUnsafeUrl as
+          ((url: string) => boolean | Promise<boolean>) | undefined,
+        now: runAt,
+      },
+    );
+    for (const row of probed) {
+      const key = tlsHostKey(row.url);
+      row.tls = key ? (tlsByHost.get(key) ?? null) : null;
+    }
+  }
   // One D1 read per run (#9357). The pool used to break ties on a single probe's
   // latency, which -- when every candidate is `ok`, the normal case -- WAS the ranking,
   // taken against an 87-byte response. Measured, that preferred the slowest upstream in
@@ -791,6 +835,7 @@ async function persistToKv(
     status_code: row.status_code,
     last_checked: iso(row.checked_at_ms),
     last_ok: iso(row.last_ok_ms),
+    tls: (row.tls as TlsState | null | undefined) ?? null,
   }));
 
   const byNetuid = new Map<unknown, Row[]>();

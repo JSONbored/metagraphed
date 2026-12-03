@@ -914,15 +914,6 @@
     },
     {
       "contract_version": "2026-07-03.2",
-      "id": "subnet-baskets",
-      "path": "/metagraph/subnets/{netuid}/baskets.json",
-      "retirement": null,
-      "schema_ref": "#/components/schemas/SubnetBasketsArtifact",
-      "status": "live",
-      "storage_tier": "r2"
-    },
-    {
-      "contract_version": "2026-07-03.2",
       "id": "chain-baskets",
       "path": "/metagraph/chain/baskets.json",
       "retirement": null,
@@ -2921,7 +2912,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 209,
+    "mainnet_only_route_count": 208,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -9173,22 +9164,6 @@
           }
         }
       ]
-    },
-    {
-      "artifact_path": "/metagraph/subnets/{netuid}/baskets.json",
-      "cache": "short",
-      "description": "Fetch the Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021) -- a holding is what a fund owns, a target what it steers toward, and neither is inferred from the other. Holding funds come from the newest holdings capture (its block is holdings_block, named apart from the basket capture's), largest spot value first then by account id, each with its quantity, spot and realizable value in rao and whole-fund spot NAV; targeting funds carry their weight out of 65,535, and v497's funds hold none, so targeted is a measured empty list. Served live from the market store; a null capture with null counts is the decline.",
-      "id": "subnet-baskets",
-      "mainnet_only": true,
-      "method": "GET",
-      "networks": [
-        "mainnet"
-      ],
-      "path": "/api/v1/subnets/{netuid}/baskets",
-      "public": true,
-      "query_collection": null,
-      "query_filter_names": [],
-      "query_parameters": []
     },
     {
       "artifact_path": "/metagraph/chain/baskets.json",

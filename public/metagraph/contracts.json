@@ -1115,17 +1115,6 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
-      "description": "The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021): each holding fund's quantity, spot and realizable value in rao and whole-fund spot NAV, largest spot value first then by account id, from the newest holdings capture whose block is named beside the basket capture's; and each targeting fund's weight. v497's funds hold no target weights, so targeted is a measured empty list. Served live from the market store at /api/v1/subnets/{netuid}/baskets (no static file). A null capture with null counts is the decline; held_count null with a capture means no holdings capture is held yet.",
-      "id": "subnet-baskets",
-      "path": "/metagraph/subnets/{netuid}/baskets.json",
-      "retirement": null,
-      "schema_ref": "#/components/schemas/SubnetBasketsArtifact",
-      "status": "live",
-      "storage_tier": "r2"
-    },
-    {
-      "content_type": "application/json",
-      "contract_version": "2026-07-03.2",
       "description": "Every validator's Root basket fund at the newest completed capture (#13163) — shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp — served live from the Root basket capture store at /api/v1/chain/baskets (no static file). capture: null with fund_count: null is the decline (no store, or no completed capture); fund_count: 0 appears only as a real measurement from a completed capture.",
       "id": "chain-baskets",
       "path": "/metagraph/chain/baskets.json",
@@ -3464,7 +3453,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 209,
+    "mainnet_only_route_count": 208,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

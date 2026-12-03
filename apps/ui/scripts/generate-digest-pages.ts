@@ -195,13 +195,22 @@ function digestPage(digest: WeeklyDigest): string {
   ].join("\n");
 }
 
+/** How many of the newest weeks the index leads with. */
+const LATEST_DIGESTS = 12;
+
+/** The network first, then subnets by netuid -- the sidebar's order too. */
+const subjectOrder = (netuid: number | null) => (netuid === null ? -1 : netuid);
+
 /**
  * The archive index.
  *
- * Requirement 4 asks for archive pages that paginate rather than duplicate.
- * With the current volume one page is the honest answer — pagination over a
- * handful of entries would be structure without content. The grouping below is
- * what pagination would split on when it is needed.
+ * #12031: the index used to list every published week of every subject, in
+ * lexical subject order (1, 10, 100 ...), which ran to about 15,000 pixels
+ * and put the newest week wherever its subject happened to sort. It now leads
+ * with the newest weeks across every subject, then lists each subject once --
+ * network first, then subnets by netuid -- with its week count and newest
+ * week. Each subject's own archive page (subjectIndexPage) still lists every
+ * week, so no digest is more than one link from here.
  */
 function indexPage(digests: WeeklyDigest[]): string {
   const bySubject = new Map<string, WeeklyDigest[]>();
@@ -211,21 +220,43 @@ function indexPage(digests: WeeklyDigest[]): string {
     if (bucket) bucket.push(digest);
     else bySubject.set(segment, [digest]);
   }
+  const sources = (digest: WeeklyDigest) =>
+    `${digest.sources.length} source${digest.sources.length === 1 ? "" : "s"}`;
 
-  const sections = [...bySubject.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
+  const latest = [...digests]
+    .sort(
+      (a, b) =>
+        b.year - a.year || b.week - a.week || subjectOrder(a.netuid) - subjectOrder(b.netuid),
+    )
+    .slice(0, LATEST_DIGESTS)
+    .map(
+      (digest) =>
+        `- [${subjectLabel(digest.netuid)} · ${weekLabel(digest)}](/news/${subjectSegment(digest.netuid)}/${digest.slug}) — ${sources(digest)}`,
+    )
+    .join("\n");
+
+  const subjects = [...bySubject.entries()]
+    .sort((a, b) => subjectOrder(a[1][0].netuid) - subjectOrder(b[1][0].netuid))
     .map(([segment, entries]) => {
-      const sorted = [...entries].sort((a, b) => b.slug.localeCompare(a.slug));
-      const label = subjectLabel(sorted[0].netuid);
-      const links = sorted
-        .map(
-          (digest) =>
-            `- [${weekLabel(digest)}](/news/${segment}/${digest.slug}) — ${digest.sources.length} source${digest.sources.length === 1 ? "" : "s"}`,
-        )
-        .join("\n");
-      return `### ${label}\n\n${links}`;
+      const newest = [...entries].sort((a, b) => b.slug.localeCompare(a.slug))[0];
+      const week = entries.length === 1 ? "week" : "weeks";
+      return `- [${subjectLabel(newest.netuid)}](/news/${segment}) — ${entries.length} ${week}, latest [${weekLabel(newest)}](/news/${segment}/${newest.slug})`;
     })
-    .join("\n\n");
+    .join("\n");
+
+  const sections = [
+    "## Latest",
+    "",
+    "The newest weeks across every subject.",
+    "",
+    latest,
+    "",
+    "## Every subject",
+    "",
+    "One archive per subject, the network first and then each subnet by netuid. Each archive lists every published week, newest first.",
+    "",
+    subjects,
+  ].join("\n");
 
   const empty =
     "No digests have been published yet. A week is only written up once it has ended and carries enough substantive activity to be worth reading.";

@@ -10,6 +10,7 @@ const { pg } = await vi.hoisted(async () => ({
 }));
 vi.mock("pg", () => pg.module);
 import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { HealthSubnetSurfaceSchema } from "../schemas-src/routes/health-surfaces.ts";
 import { loadReliabilityAggregate } from "../src/reliability-badge.ts";
 import {
   OPERATIONAL_KINDS,
@@ -119,6 +120,48 @@ describe("overlaySubnetHealth", () => {
     assert.equal(merged.summary.status, "ok"); // recomputed over live set
     assert.equal(merged.summary.ok_count, 1);
     assert.equal(merged.operational_observed_at, "2026-06-11T00:00:00.000Z");
+  });
+
+  test("carries the host's TLS state, and null where there is none (#11069)", () => {
+    const tls = {
+      not_after: "2026-12-11T12:00:00.000Z",
+      expires_in_days: 9,
+      issuer: "Let's Encrypt",
+      san_match: true,
+      self_signed: false,
+      authorized: true,
+      protocol: "TLSv1.3",
+      cipher: "TLS_AES_256_GCM_SHA384",
+      checked_at: "2026-12-02T00:00:00.000Z",
+    };
+    const live = (id: string, extra: Row) => ({
+      surface_id: id,
+      netuid: 7,
+      kind: "subnet-api",
+      provider: "acme",
+      url: `https://${id}.example.dev`,
+      status: "ok",
+      ...extra,
+    });
+    const merged = overlaySubnetHealth(
+      null,
+      {
+        last_run_at: "2026-12-02T00:00:00.000Z",
+        surfaces: [live("a", { tls }), live("b", { tls: null }), live("c", {})],
+      },
+      7,
+    ) as Row;
+    const byId = new Map<string, Row>(
+      merged.surfaces.map((row: Row): [string, Row] => [row.surface_id, row]),
+    );
+    assert.deepEqual(byId.get("a")!.tls, tls);
+    assert.equal(byId.get("b")!.tls, null);
+    assert.equal(byId.get("c")!.tls, null);
+    for (const row of byId.values())
+      assert.ok(
+        HealthSubnetSurfaceSchema.safeParse(row).success,
+        row.surface_id,
+      );
   });
 
   test("returns null with no live snapshot (caller falls back to static)", () => {
