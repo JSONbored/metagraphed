@@ -22,11 +22,10 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 
 /** Ported in #10148. Each still owns its own table declaration; this only
- *  checks that the declaration covers the SQL. */
-const PORTED = [
-  "src/account-summary-card.ts",
-  "src/account-feeds-cold-tier.ts",
-];
+ *  checks that the declaration covers the SQL. src/account-summary-card.ts
+ *  left the list when its registrations moved to the native neuron view: it
+ *  hands readStore nothing and runs no SQL of its own. */
+const PORTED = ["src/account-feeds-cold-tier.ts"];
 
 /** The module's STRING LITERALS, with comments removed first.
  *

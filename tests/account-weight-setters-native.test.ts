@@ -378,14 +378,13 @@ test("cold-tier integration uses the canonical builder and never scans SQL for a
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(Error("SQL forbidden"));
   try {
-    pg.control.onQuery = () => {
-      pg.control.rows = slots;
-    };
     const s = store(),
       env = {
         NATIVE_PROJECTIONS: "enabled",
         ...pgMockEnv(),
         ...s.env,
+        // The hotkey's slots come from the native neuron view alone.
+        NEURON_VIEW_STORE: { rows: async () => slots },
         [NATIVE_FIXTURE_ENV]: "fixture-token",
       };
     const result = await loadAccountWeightSettersColdTier(env, fixture.hotkey, {
@@ -406,7 +405,6 @@ test("cold-tier integration uses the canonical builder and never scans SQL for a
   } finally {
     date.mockRestore();
     fetch.mockRestore();
-    pg.control.onQuery = null;
   }
 });
 
