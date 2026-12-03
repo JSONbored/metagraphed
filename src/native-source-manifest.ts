@@ -178,6 +178,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "networks",
     "subnet_owner_change_fill",
     "subnet_owner_changes",
+    "transfer_pair_fill",
+    "transfer_pair_spans",
     "weight_set_fill",
     "weight_set_spans",
   ]),
