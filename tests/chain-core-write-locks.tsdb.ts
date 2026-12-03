@@ -12,8 +12,9 @@
 //   adjacent ranges), two ascending and two descending, every batch with the
 //   same 24 calls and a call, an event kind and an account new to the round:
 //   none deadlocks, and the call spans are what the extrinsics fold to;
-// - the same writers with 0064's call-span insert put in each writer's own
-//   order (half ascending, half descending) deadlock;
+// - two batches in one span whose call-span inserts take time between keys
+//   deadlock when each takes the keys in its own order (one ascending, one
+//   descending), and queue when both take them in 0106's one order;
 // - a batch that reaches a new chunk while another transaction holds a
 //   catalogue table's RowExclusiveLock waits for it before inserting
 //   anything, so that transaction's insert of a key the batch also brings
@@ -339,31 +340,75 @@ describe("the chain core's concurrent writes on TimescaleDB", () => {
     await callSpansMatch();
   });
 
-  it("the call spans' insert in each writer's own order deadlocks", async () => {
+  it("two batches in one span meeting their call spans in opposite orders deadlock, and in one order queue", async () => {
     const ordered = await procedure("chain.index_extrinsics()");
-    // 0106's function with the call spans inserted in an order the writer
-    // chooses (half the writers ascending, half descending), as 0064's hash
-    // order chose one per statement.
-    const unordered = ordered.replace(
-      /SELECT DISTINCT network_id, call, \(block_number \/ 100\)::integer FROM inserted\s+WHERE call IS NOT NULL\s+ORDER BY 1, 2, 3\b(?!,)/,
-      "SELECT network_id, call, (block_number / 100)::integer FROM inserted " +
-        "WHERE call IS NOT NULL GROUP BY 1, 2, 3 " +
-        "ORDER BY CASE WHEN current_setting('chain.lock_order_probe', true) = 'desc' THEN -call ELSE call END",
-    );
-    assert.notEqual(unordered, ordered);
-    await client.query(unordered);
-    let deadlocks = 0;
-    let rounds = 0;
-    try {
-      while (deadlocks === 0 && rounds < 30) {
-        deadlocks += (await race()).deadlocks;
-        rounds += 1;
+    // 0106's function with the call spans inserted a key at a time, 50 ms
+    // apart, as a large batch's insert takes time between its keys: in each
+    // writer's own order (writer 0 ascending, writer 1 descending), or in
+    // the one order 0106 gives them.
+    const looped = (order: string) => `
+      CREATE OR REPLACE FUNCTION chain.index_extrinsics() RETURNS trigger
+      LANGUAGE plpgsql SET search_path = pg_catalog, chain AS $$
+      DECLARE k record;
+      BEGIN
+        INSERT INTO chain.extrinsic_signers (network_id, signer, block_number, extrinsic_index)
+        SELECT network_id, signer, block_number, extrinsic_index FROM inserted
+        WHERE signer IS NOT NULL ORDER BY 1, 2, 3, 4 ON CONFLICT DO NOTHING;
+        INSERT INTO chain.extrinsic_hashes (network_id, hash_prefix, block_number, extrinsic_index)
+        SELECT network_id, chain.hash_prefix(extrinsic_hash), block_number, extrinsic_index FROM inserted
+        WHERE extrinsic_hash IS NOT NULL ORDER BY 1, 2, 3, 4 ON CONFLICT DO NOTHING;
+        FOR k IN SELECT network_id, call, (block_number / 100)::integer AS span FROM inserted
+          WHERE call IS NOT NULL GROUP BY 1, 2, 3 ORDER BY ${order} LOOP
+          INSERT INTO chain.extrinsic_call_spans (network_id, call, span)
+          VALUES (k.network_id, k.call, k.span) ON CONFLICT DO NOTHING;
+          PERFORM pg_sleep(0.05);
+        END LOOP;
+        RETURN NULL;
+      END $$`;
+    const [ascending, descending] = writers as [Writer, Writer];
+    assert.equal(ascending.probe, "asc");
+    assert.equal(descending.probe, "desc");
+    let next = BASE + 2_000_000;
+    /** Two adjacent batches in a new span at once, its chunk already made and
+     * every catalogue entry already held, so the call spans are the first
+     * keys the two share. The span starts a chunk (800 blocks is five chunks
+     * and eight spans). */
+    const meet = async (order: string) => {
+      next += 800;
+      const first = next;
+      await ascending.core.write(
+        "finney",
+        batch(first + 99, first + 99, 1, "asc"),
+      );
+      await client.query(looped(order));
+      try {
+        const settled = await Promise.allSettled([
+          ascending.core.write("finney", batch(first, first + 15, 1, "asc")),
+          descending.core.write(
+            "finney",
+            batch(first + 16, first + 31, 1, "asc"),
+          ),
+        ]);
+        const failed = settled.flatMap((result) =>
+          result.status === "rejected" ? [result.reason as unknown] : [],
+        );
+        assert.deepEqual(
+          failed.filter((error) => !deadlocked(error)),
+          [],
+        );
+        return failed.length;
+      } finally {
+        await client.query(ordered);
       }
-    } finally {
-      await client.query(ordered);
-    }
-    measured.unordered = { rounds, deadlocks };
-    assert.ok(deadlocks > 0, `no deadlock in ${rounds} rounds`);
+    };
+    const each = await meet(
+      "CASE WHEN current_setting('chain.lock_order_probe', true) = 'desc' THEN -call ELSE call END",
+    );
+    const one = await meet("call");
+    measured.call_spans = { each_writers_order: each, one_order: one };
+    assert.equal(each, 1);
+    assert.equal(one, 0);
+    await callSpansMatch();
   });
 
   it("a batch that makes a chunk takes the catalogue's locks before anything else, so it never waits on a writer that waits on it", async () => {
