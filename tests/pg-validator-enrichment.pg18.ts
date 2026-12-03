@@ -49,7 +49,6 @@ const relational = [
   "subnet_snapshots",
   "subnet_hyperparams",
   "account_identity",
-  "validator_nominator_counts",
 ];
 const docTables = [
   "_audit_neuron_docs_20260922",
@@ -66,7 +65,19 @@ const docTables = [
 ];
 const view = createPgNeuronViewStore(runtime, codec);
 const live = createPgNeuronLiveStore(runtime, codec);
-const summary = createPgNeuronSummaryStore(runtime, codec);
+// Nominator counts are the state read's (withStateNominatorCounts) since the
+// app ledger retired (MET-7467). The selector requires the composed store's
+// whole surface, so this one answers the count the recorded routes saw.
+const nominatorCounts = new Map<string, number>();
+const summary = {
+  ...createPgNeuronSummaryStore(runtime, codec),
+  nominatorCounts: async (hotkeys: readonly string[]) =>
+    hotkeys.map((hotkey) => ({
+      hotkey,
+      nominator_count: nominatorCounts.get(hotkey) ?? null,
+      scan_at: nominatorCounts.has(hotkey) ? stamp : null,
+    })),
+};
 // The coldkey identities come from the state schema (ADR 0029 phase 5): the
 // relation state fixture's database holds ALICE's current IdentitiesV2 row,
 // and app.account_identity is seeded with the same identity, so the joins
@@ -171,9 +182,7 @@ async function seed() {
   await control.query(
     `INSERT INTO app.account_identity(account,name,url,github,image,discord,description,additional,captured_at) VALUES(${IDENTITY_VALUES})`,
   );
-  await control.query(
-    `INSERT INTO app.validator_nominator_counts(hotkey,nominator_count,captured_at) VALUES('key-1',3,${stamp})`,
-  );
+  nominatorCounts.set("key-1", 3);
   await control.query(
     `INSERT INTO app.neurons_passes(captured_at,expected_rows,received_rows,completed_at) VALUES(${stamp},3,3,${stamp})`,
   );
@@ -231,7 +240,6 @@ describe(
         ["subnet_snapshots", "0022_closed_day_revisions.sql"],
         ["subnet_hyperparams", "0012_economic_history.sql"],
         ["account_identity", "0014_account_observations.sql"],
-        ["validator_nominator_counts", "0014_account_observations.sql"],
       ]) {
         const definition = sql(file).match(
           new RegExp(`CREATE TABLE app\\.${name} \\([\\s\\S]*?\\n\\);`),
@@ -241,6 +249,7 @@ describe(
       }
     });
     beforeEach(async () => {
+      nominatorCounts.clear();
       await control.query(
         `TRUNCATE ${["neurons_documents", "neurons_members", "neurons_passes", ...relational].map((name) => `app.${name}`).join(",")}`,
       );
@@ -275,16 +284,6 @@ describe(
           ],
         }),
         reference.next("hotkey-rows"),
-      );
-      const counts = await summary.nominatorCounts(keys);
-      assert.deepEqual(
-        counts.map((row) => [row.hotkey, row.nominator_count]),
-        [
-          ["key-1", 3],
-          ["key-1\0suffix", null],
-          ["\ud800", null],
-          ["key-2", null],
-        ],
       );
     });
     it("matches directory publication and preserves prior materialization during incomplete capture", async () => {

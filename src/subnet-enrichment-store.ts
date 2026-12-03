@@ -5,7 +5,7 @@ import type {
 
 /** One coldkey's share of one hotkey's stake on a subnet, from the
  * chain-derived state tables (src/db/state-stake-reads.ts). */
-export interface OwnerPosition {
+export interface OwnerPosition extends Record<string, unknown> {
   coldkey: string;
   hotkey: string;
   share_fraction: number | null;

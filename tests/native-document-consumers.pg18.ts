@@ -62,7 +62,12 @@ const environment = {
   NEURON_VIEW_STORE: createPgNeuronViewStore(runtime, decoder),
   NEURON_LIVE_STORE: createPgNeuronLiveStore(runtime, decoder),
   NEURON_METRIC_STORE: createPgNeuronMetricStore(runtime, decoder),
-  NEURON_SUMMARY_STORE: createPgNeuronSummaryStore(runtime, decoder),
+  // The state read composes nominatorCounts (withStateNominatorCounts) since
+  // the app ledger retired (MET-7467); the selector requires the whole surface.
+  NEURON_SUMMARY_STORE: {
+    ...createPgNeuronSummaryStore(runtime, decoder),
+    nominatorCounts: async () => [],
+  },
 };
 const stamp = 1793491200000;
 const day = "2026-10-31";
