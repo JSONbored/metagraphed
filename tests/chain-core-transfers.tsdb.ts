@@ -1,4 +1,4 @@
-// Migration 0104 on TimescaleDB itself: the transfer projections' 7-day
+// Migration 0105 on TimescaleDB itself: the transfer projections' 7-day
 // window from the transfer spans, against the same window read from the rows
 // (the whole-window statements that ran into the 30 s statement timeout on
 // 2026-12-03), in the engine the fleet runs.
@@ -6,11 +6,11 @@
 // A synthetic account index shaped like finney's (10 account events a block,
 // one a transfer from one of 1,500 senders to one of 500 recipients), over 8
 // chunks of 5,040 blocks (a tenth of the fleet's chunk), all but the newest
-// compressed as chain.compress_covered_chunks would, BEFORE 0104 exists.
+// compressed as chain.compress_covered_chunks would, BEFORE 0105 exists.
 // Blocks are 16 s apart, so the 7-day window starts inside the oldest,
 // compressed chunk and part-way through a span. Then:
 //
-// - 0104's own cost on that table, and the writer's fill of it, a slice at a
+// - 0105's own cost on that table, and the writer's fill of it, a slice at a
 //   time; the spans must equal what the rows fold to;
 // - chain-transfers and chain-transfer-pairs computed by the lanes through the
 //   spans and through the rows (a pending fill forces the rows): the same
@@ -213,7 +213,7 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
       "SELECT kind FROM chain.event_kinds WHERE name = 'Transfer'",
     );
     assert.equal(kind.rows[0]!.kind, TRANSFER);
-    // The window as it stood before 0104: written, then compressed but the
+    // The window as it stood before 0105: written, then compressed but the
     // newest chunk, then the chain core's 16-block writes with no trigger
     // yet, timed. The newest blocks arrive after it, through its trigger.
     for (let at = 0; at < BLOCKS - 504; at += 504)
@@ -226,7 +226,7 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
       ms_per_16_block_write_without_trigger: await writes(BLOCKS - 504, 10),
     };
     measured.migration = {
-      ms: await time(migration("0104_chain_core_transfer_pairs.sql")),
+      ms: await time(migration("0105_chain_core_transfer_pairs.sql")),
     };
   });
 
@@ -380,7 +380,7 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
       // own row order, as an unordered upsert may take them. Opposite block
       // orders then cycle, and the server breaks the cycle by refusing a
       // write.
-      const ordered = migration("0104_chain_core_transfer_pairs.sql");
+      const ordered = migration("0105_chain_core_transfer_pairs.sql");
       const trigger = ordered.slice(
         ordered.indexOf("CREATE FUNCTION chain.index_transfer_pairs()"),
         ordered.indexOf("REVOKE ALL ON FUNCTION chain.index_transfer_pairs()"),

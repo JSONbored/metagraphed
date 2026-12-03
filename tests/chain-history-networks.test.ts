@@ -540,7 +540,7 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The weights lanes' WeightsSet spans (migration 0092) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-weight-sets.ts",
-  // The transfer lanes' transfer spans (migration 0104) and their window's
+  // The transfer lanes' transfer spans (migration 0105) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
   // The ownership lane's SubnetOwnerChanged stream, read by its event kind

@@ -1,5 +1,5 @@
 // The transfer projections' windows from the chain core's transfer spans
-// (migration 0104).
+// (migration 0105).
 //
 // /chain/transfers and /chain/transfer-pairs fold a window's Transfer events.
 // Read through the lanes' derived account_events table
@@ -34,7 +34,7 @@ import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 
-/** Blocks per row of chain.transfer_pair_spans (migration 0104). */
+/** Blocks per row of chain.transfer_pair_spans (migration 0105). */
 export const CHAIN_CORE_TRANSFER_SPAN = 1000;
 
 type Row = Record<string, unknown>;
