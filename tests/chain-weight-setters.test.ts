@@ -168,6 +168,25 @@ describe("buildChainWeightSetters", () => {
     );
   });
 
+  test("a resolved hotkey keeps its pair's subnet: the row is still one (netuid, uid)", () => {
+    // The lane names each pair's holder at its last set; one hotkey on two
+    // subnets is two setters, each under its own subnet.
+    const d = buildChainWeightSetters(
+      [
+        { hotkey: "5Grw...alice", netuid: 1, uid: 7, weight_sets: 3 },
+        { hotkey: "5Grw...alice", netuid: 2, uid: 4, weight_sets: 2 },
+      ],
+      { weight_sets: 5, distinct_setters: 2 },
+    );
+    assert.deepEqual(
+      d.setters.map(({ hotkey, netuid, uid }) => ({ hotkey, netuid, uid })),
+      [
+        { hotkey: "5Grw...alice", netuid: 1, uid: 7 },
+        { hotkey: "5Grw...alice", netuid: 2, uid: 4 },
+      ],
+    );
+  });
+
   test("share is null when the network total is zero", () => {
     const d = buildChainWeightSetters(
       [{ hotkey: "5x", uid: 1, weight_sets: 0 }],

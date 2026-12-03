@@ -17,8 +17,8 @@
 // WEIGHTSSET HAS NO HOTKEY. `account_events.hotkey` is NULL on all 50,890,747
 // WeightsSet rows, so the identity is `uid` and the grouping is the
 // (netuid, uid) PAIR -- a uid is unique only within a subnet. The lane stores
-// whatever the rollup produced, so those semantics are the rollup's and do not
-// change by being precomputed.
+// the rollup's rows with one addition, each pair's hotkey: the UID's holder at
+// the pair's last set, from the registrations (src/uid-hotkeys-store.ts).
 
 import {
   buildChainWeightSetters,

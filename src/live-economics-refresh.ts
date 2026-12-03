@@ -52,8 +52,11 @@
 
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
-import { alphaPriceHistoryQuery } from "../scripts/lib/load-alpha-price-history.ts";
-import { indexAlphaPriceHistoryByNetuid } from "./alpha-price-change.ts";
+import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
+import {
+  ALPHA_PRICE_DAYS_SQL,
+  indexAlphaPriceHistoryByNetuid,
+} from "./alpha-price-change.ts";
 import { CONTRACT_VERSION } from "./contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "./kv-keys.ts";
 import {
@@ -567,7 +570,9 @@ export async function refreshLiveEconomics(
     // `now` threaded, not defaulted: every other timestamp in this tick comes
     // from the injected clock, and a cutoff read off Date.now would put the
     // window on a different clock from the rows it bounds.
-    const historyRows = await db.query(alphaPriceHistoryQuery(undefined, now));
+    const historyRows = await db.query(ALPHA_PRICE_DAYS_SQL, [
+      alphaPriceHistoryCutoff(undefined, now),
+    ]);
     const priceHistoryByNetuid = indexAlphaPriceHistoryByNetuid(historyRows);
 
     const economicsByNetuid = new Map<number, Row>();
