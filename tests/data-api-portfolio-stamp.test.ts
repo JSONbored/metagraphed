@@ -77,7 +77,12 @@ async function portfolio(ss58: string, passStamp: number | null) {
     ctx,
   );
   assert.equal(response.status, 200);
-  return { body: await response.json(), stampReads: fixture.stampReads.count };
+  const body = (await response.json()) as {
+    captured_at: string | null;
+    position_count: number;
+    positions: unknown[];
+  };
+  return { body, stampReads: fixture.stampReads.count };
 }
 
 test("an unregistered hotkey's card is stamped with the pass that found nothing", async () => {
