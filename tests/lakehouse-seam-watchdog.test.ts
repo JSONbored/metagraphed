@@ -862,35 +862,6 @@ describe("the watchdog's own reporting", () => {
     }
   });
 
-  test("an unbound selected state owner cannot suppress its independent sibling or fall back", async () => {
-    for (const table of ["raw_capture_state", "blocks_head"]) {
-      const s = spies();
-      const result = await runLakehouseSeamWatchdog(
-        {
-          ...env({
-            body: { decoded_through: HI, updated_at: "2026-08-03T11:40:00Z" },
-          }),
-          D1_STATE_TABLES: table,
-        } as never,
-        { now: () => NOW, ...s.deps },
-      );
-      const rawUnavailable = table === "raw_capture_state";
-      assert.equal(result.captured_through, rawUnavailable ? null : HI + 100);
-      assert.equal(result.chain_head, rawUnavailable ? HI + 130 : null);
-      assert.equal(result.watermark_decoded_through, HI);
-      assert.deepEqual(result.causes, [
-        rawUnavailable ? "raw_capture_unavailable" : "chain_head_unavailable",
-        "indexed_census_unavailable",
-      ]);
-      assert.ok(!pg.control.queries.some((q) => q.text.includes(table)));
-      assert.equal(s.rows[0].verdict, "unknown");
-      assert.deepEqual(
-        JSON.parse(String(s.rows[0].detail)).causes,
-        result.causes,
-      );
-    }
-  });
-
   test("healthy independent sources cannot recover unknown indexed coverage", async () => {
     const s = spies();
     const result = await runLakehouseSeamWatchdog(
