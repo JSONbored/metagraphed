@@ -27,7 +27,7 @@ const ChainWeightSetterSchema = z
   })
   .strict()
   .describe(
-    "One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet).",
+    "One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet); a uid-only row also has a null netuid when its sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet.",
   );
 
 export const ChainWeightSettersArtifactSchema = z
