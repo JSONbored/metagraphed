@@ -45,10 +45,12 @@ complete one serving, and `stale` says so instead of the routes going dark.
   and its history route still answers them. Zero shares are stored (`shares` admits 0).
 - Fund life is the pricing baseline `first_block`; a changed baseline breaks a return window (`fund_life_changed`)
   instead of joining two lives. `'0'` is the provisional placeholder and is served as null.
-- Holder positions are not captured. The holder portfolio call scans at most 256 relationships with no cursor, so it
-  cannot certify a complete portfolio; positions are read live per account in bounded batches
-  (`src/runtime-api-reads.ts`) and never stored as a complete list. Position discovery beyond active root seats is
-  out of scope until the runtime offers a complete enumeration.
+- Holder positions are not captured (owner decision, 2026-12-03): they are read live per account
+  (`/api/v1/accounts/{ss58}/baskets`, `src/runtime-api-reads.ts`) and cost no storage. `get_beta_portfolio` visits
+  at most 256 of the account's staking relationships with no cursor, so the answer carries the account's
+  `StakingHotkeys` count from the same block and `beta_positions_complete: false` past 256: an incomplete list is
+  labelled, never presented as the whole portfolio. Position discovery beyond the account's own staking
+  relationships is out of scope until the runtime offers a complete enumeration.
 
 ## Keys, indexes, retention and rollback
 
