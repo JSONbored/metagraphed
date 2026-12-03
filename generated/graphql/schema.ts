@@ -9955,7 +9955,7 @@ type ChainWeightSetters {
 }
 
 """
-One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet); a uid-only row also has a null netuid when its sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet.
+One weight setter in the window: a (netuid, uid) pair, since the WeightsSet event names its setter by those alone. hotkey is the UID's holder at the pair's last set, null where the registrations do not record one; netuid is null when the sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet.
 """
 type ChainWeightSetter {
   hotkey: String

@@ -25,12 +25,11 @@ export const DEFAULT_CHAIN_WEIGHT_SETTERS_WINDOW = "7d";
 export const CHAIN_WEIGHT_SETTERS_LIMIT_DEFAULT = 20;
 export const CHAIN_WEIGHT_SETTERS_LIMIT_MAX = 100;
 
-// WeightsSet ingestion can omit hotkey, so a setter is identified by its hotkey when present
-// (a hotkey is a network-wide identity, so this correctly merges one validator's activity across
-// every subnet it sets weights on), else by its (netuid, uid) — a uid alone has no meaning outside
-// its own subnet, so a uid-only setter stays scoped to the subnet it was observed on, exactly
-// mirroring the sibling subnet-weight-setters.ts identity. Rows whose identity is NULL (no hotkey
-// AND no uid) are excluded from the leaderboard rather than collapsed into one bogus setter.
+// A setter is a (netuid, uid) pair: the WeightsSet event names it by those alone, and a uid has no
+// meaning outside its own subnet. Each row keeps its netuid, and its hotkey is the UID's holder at
+// the pair's last set, which the projection lane resolves from the registrations
+// (src/uid-hotkeys-store.ts), or null where they do not record one. Rows whose identity is NULL (no
+// uid) are excluded from the leaderboard rather than collapsed into one bogus setter.
 
 // Round a share to a stable 4dp precision WITHOUT letting a sub-1 share round up to an exact 1 —
 // a setter that drove < 100% of the network's weight-setting must not read as a flat 1 while
@@ -131,7 +130,7 @@ export function buildChainWeightSetters(
       const weightSets = toCount(row?.weight_sets);
       return {
         hotkey: toHotkey(row?.hotkey),
-        netuid: toHotkey(row?.hotkey) == null ? toNetuid(row?.netuid) : null,
+        netuid: toNetuid(row?.netuid),
         uid: toUid(row?.uid),
         weight_sets: weightSets,
         share: totalSets > 0 ? roundBelowOne(weightSets / totalSets) : null,

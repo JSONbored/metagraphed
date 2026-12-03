@@ -9,10 +9,10 @@
 // every WeightsSet row, because the chain event emits [netuid, uid] and carries
 // no hotkey — so a hotkey-keyed leaderboard reads as "resolve uid -> hotkey
 // against the neurons table first". It is not needed:
-// buildChainWeightSetters already publishes a hotkey-less row under (netuid,
-// uid) identity and only reaches for `netuid` when `hotkey` is absent
-// (src/chain-weight-setters.ts). The event's own identity is what gets
-// published, and nothing invents a hotkey.
+// buildChainWeightSetters publishes a row under its (netuid, uid) identity
+// (src/chain-weight-setters.ts). The projection lane, which serves first,
+// names each pair's hotkey from the registrations at its last set
+// (src/uid-hotkeys-store.ts); this request-time fallback publishes none.
 //
 // Same single-implementation shape as chain-weights-loader.ts and
 // chain-serving-loader.ts: one loader, three callers, so a surface cannot be

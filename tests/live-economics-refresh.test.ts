@@ -44,7 +44,8 @@ import {
   refreshLiveEconomics,
   subnetHasChainData,
 } from "../src/live-economics-refresh.ts";
-import { alphaPriceHistoryQuery } from "../scripts/lib/load-alpha-price-history.ts";
+import { alphaPriceHistoryCutoff } from "../scripts/lib/load-alpha-price-history.ts";
+import { ALPHA_PRICE_DAYS_SQL } from "../src/alpha-price-change.ts";
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
 import { CONTRACT_VERSION } from "../src/contracts.ts";
 import { KV_ECONOMICS_CURRENT } from "../src/kv-keys.ts";
@@ -249,6 +250,7 @@ interface HarnessOptions {
 function harness(options: HarnessOptions = {}) {
   const puts: { key: string; value: string }[] = [];
   const queries: string[] = [];
+  const bound: unknown[][] = [];
   // The neuron aggregate is the native state's (`NEURON_AGGREGATE_STORE`); the
   // only SQL left is the alpha-price history, matched by its text.
   const aggregateCalls: number[] = [];
@@ -257,12 +259,15 @@ function harness(options: HarnessOptions = {}) {
   pg.control.queries.length = 0;
   pg.control.answers = [
     {
-      match: "FROM subnet_snapshots",
+      match: "FROM market.pool_days",
       rows:
         ("historyRows" in options ? options.historyRows : HISTORY_ROWS) ?? [],
     },
   ];
-  pg.control.onQuery = (q) => queries.push(q.text);
+  pg.control.onQuery = (q) => {
+    queries.push(q.text);
+    bound.push(q.values);
+  };
   const env: Row = {
     ...(options.kv === false
       ? {}
@@ -299,6 +304,7 @@ function harness(options: HarnessOptions = {}) {
     readArtifact,
     puts,
     queries,
+    bound,
     aggregateCalls,
   };
 }
@@ -504,7 +510,7 @@ describe("live-economics decoders", () => {
 
 describe("refreshLiveEconomics", () => {
   test("publishes a blob whose shape matches the R2 builder and the contract", async () => {
-    const { env, readArtifact, puts, queries } = harness();
+    const { env, readArtifact, puts, queries, bound } = harness();
     const { impl, calls } = chainFetch(defaultChain());
     const result = await refreshLiveEconomics(env, {
       readArtifact,
@@ -597,8 +603,8 @@ describe("refreshLiveEconomics", () => {
     assert.equal(chutes.miner_count, 235);
     assert.equal(chutes.total_stake_alpha, 3895629.026);
     assert.equal(chutes.max_stake_alpha, 2114915.958);
-    // #7227 change fields come from subnet_snapshots over the D1 BINDING --
-    // the read the Actions path 403'd on, which nulled all four (#9189).
+    // #7227 change fields come from market.pool_days through the read store
+    // (#9189 nulled all four when the read 403'd).
     assert.equal(chutes.alpha_price_change_1d, 12.5);
 
     // The sparse subnet takes every absent-value default.
@@ -633,47 +639,29 @@ describe("refreshLiveEconomics", () => {
     // 23 before #10285 added two netuid maps and one plain value.
     assert.equal(reads.length, 26);
     for (const call of reads) assert.equal(call.params[1], BLOCK_HASH);
-    // The two statements, verbatim, as they reach the store. Pinned as TEXT
-    // rather than by count, because the text is the part that has to be right
-    // and the store no longer tells anyone when it is not.
-    //
-    // THE CUTOFF IS THE PART THAT HAD TO CHANGE. This used to read
-    // `date('now','-40 days')` -- SQLite's spelling, and `function
-    // date(unknown, unknown) does not exist` on the only store that is left.
-    // The read sits inside refreshLiveEconomics's own try, so the throw took
-    // the WHOLE tick: KV `economics:current` stopped advancing while the last
-    // good blob kept being served, which is exactly what made it look healthy.
-    // alphaPriceHistoryQuery now inlines a JS-computed 'YYYY-MM-DD' literal,
-    // which compares correctly on both engines, so the assertion that carries
-    // the fix is that NO SQL date function survives in the text at all.
-    //
-    // Everything but the ten date characters is still pinned character for
-    // character; those ten are a function of the tick's OWN clock, so they are
-    // matched by shape and then checked against the shared builder driven by
-    // that same clock -- which also says the refresh does not roll a window of
-    // its own, and that the window is on the same clock as the rows it bounds.
+    // The statement as it reaches the store, pinned as TEXT: the text is the
+    // part that has to be right, and the store does not say when it is not.
+    // It once read `date('now','-40 days')`, SQLite's spelling, which threw
+    // inside refreshLiveEconomics's own try on Postgres and took the whole
+    // tick, so no SQL date function may come back. The cutoff is bound, from
+    // the shared builder on the tick's own clock, so the refresh rolls no
+    // window of its own and the window shares the clock of the rows it bounds.
     assert.equal(queries.length, 1);
-    assert.match(
-      queries[0]!,
-      // #9449: captured_at is selected because the %-change windows are
-      // measured in elapsed time, not by subtracting snapshot dates.
-      //
-      // Matched by SHAPE and then checked against the shared builder driven by
-      // this tick's own clock. The cutoff is a YYYY-MM-DD literal computed in
-      // JS, not `date('now','-40 days')` -- that spelling is SQLite's, and this
-      // read goes to Postgres through readStore, where "function date(unknown,
-      // unknown) does not exist" took the WHOLE tick and left KV
-      // economics:current frozen with the last good blob still being served.
-      /^SELECT netuid, snapshot_date, alpha_price_tao, captured_at FROM subnet_snapshots WHERE snapshot_date >= '\d{4}-\d{2}-\d{2}' ORDER BY netuid ASC, snapshot_date ASC$/,
-    );
+    // market.pool_days, never the app.subnet_snapshots view: the view holds a
+    // day only where the registry measured the subnet (0087), which on the
+    // fleet began 2026-11-27, so 7d and 1m found no prior point and every
+    // subnet served them null. #9449: captured_at is selected because the
+    // windows are measured in elapsed time, not by subtracting dates.
+    assert.equal(queries[0]!.replace(/\$1\b/, "?"), ALPHA_PRICE_DAYS_SQL);
+    assert.doesNotMatch(queries[0]!, /subnet_snapshots/);
     assert.doesNotMatch(
       queries[0]!,
       /\bdate\s*\(/i,
       "a SQL date function is the defect this query had; it must stay absent",
     );
-    // The builder on the SAME clock, which also says the refresh does not roll
-    // a window of its own and that the window and the rows it bounds agree.
-    assert.equal(queries[0], alphaPriceHistoryQuery(undefined, NOW));
+    // The cutoff is bound, a YYYY-MM-DD computed on the tick's own clock, so
+    // the window and the rows it bounds agree.
+    assert.deepEqual(bound[0], [alphaPriceHistoryCutoff(undefined, NOW)]);
   });
 
   test("a set emission-gate exponent decodes to the small integer h", async () => {
@@ -965,7 +953,7 @@ test("native live economics reads the aggregate capability before relational own
   const queries: string[] = [];
   const query = async <Row>(text: string) => {
     queries.push(text);
-    assert(text.includes("FROM subnet_snapshots"));
+    assert(text.includes("FROM market.pool_days"));
     return HISTORY_ROWS as Row[];
   };
   const { env, readArtifact, puts } = harness({

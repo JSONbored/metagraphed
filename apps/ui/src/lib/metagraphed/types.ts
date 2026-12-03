@@ -2159,7 +2159,7 @@ export interface SubnetWeightSetter {
 
 /** One validator's network-wide weight-setting activity over the window (#3470). */
 export interface ChainWeightSetter extends SubnetWeightSetter {
-  /** Subnet scope for uid-only setters; null when a network-wide hotkey identifies the setter. */
+  /** The subnet of the setter's (netuid, uid) pair; null when its sets were on a secondary mechanism. */
   netuid: number | null;
 }
 
