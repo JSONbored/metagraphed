@@ -12,6 +12,7 @@ import {
   nominatorRail,
   shortKey,
   validatorBasketFacts,
+  validatorBasketReturnRows,
   validatorBasketRows,
 } from "./validator-detail-logic";
 
@@ -147,5 +148,61 @@ describe("validator basket, live", () => {
     expect(rows[0].target).toBe(1);
     expect(rows[1].target).toBeNull();
     expect(validatorBasketRows(null, null)).toEqual([]);
+  });
+});
+
+describe("validatorBasketReturnRows", () => {
+  const window = (overrides: Record<string, unknown>) => ({
+    window: "1d",
+    status: "served",
+    start_block: "9992800",
+    end_block: "10000000",
+    staker_return: "0.012345678901234568",
+    display_price_return: "-0.250000000000000000",
+    provisional: false,
+    ...overrides,
+  });
+
+  it("is nothing before the route answers or on its decline", () => {
+    expect(validatorBasketReturnRows(undefined)).toEqual([]);
+    expect(validatorBasketReturnRows({ methodology_version: 1, windows: [] })).toEqual([]);
+  });
+
+  it("serves a window's returns as percentages, flagging a provisional baseline", () => {
+    const [row] = validatorBasketReturnRows({
+      methodology_version: 1,
+      windows: [window({ provisional: true })],
+    });
+    expect(row).toEqual({
+      window: "1d",
+      staker: "1.23% (provisional)",
+      holder: "-25.00% (provisional)",
+      staker_value: 0.012345678901234568,
+      holder_value: -0.25,
+      baseline: "block 9992800",
+    });
+  });
+
+  it("names why a window is not served instead of showing a zero", () => {
+    const rows = validatorBasketReturnRows({
+      methodology_version: 1,
+      windows: [
+        window({ window: "7d", status: "insufficient_history", start_block: null, staker_return: null }),
+        window({ window: "30d", status: "fund_life_changed", staker_return: null }),
+        window({ window: "1d", status: "unstamped_fund_life" }),
+        window({ window: "1d", status: "no_samples", start_block: null }),
+        window({ window: "1d", status: "something_new" }),
+        window({ window: "1d", staker_return: null }),
+      ],
+    });
+    expect(rows.map((row) => [row.window, row.staker, row.holder, row.baseline])).toEqual([
+      ["7d", "Not enough history", "Not enough history", "—"],
+      ["30d", "Fund restarted", "Fund restarted", "block 9992800"],
+      ["1d", "Baseline not stamped", "Baseline not stamped", "block 9992800"],
+      ["1d", "No samples", "No samples", "—"],
+      ["1d", "Unavailable", "Unavailable", "block 9992800"],
+      ["1d", "—", "-25.00%", "block 9992800"],
+    ]);
+    expect(rows[0]!.staker_value).toBeNull();
   });
 });

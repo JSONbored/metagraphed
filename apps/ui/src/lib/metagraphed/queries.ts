@@ -372,6 +372,7 @@ import type {
   AccountBaskets,
   AccountBasketPosition,
   ValidatorBasketLive,
+  ValidatorBasketReturns,
   ValidatorBasketTargets,
   AccountGamma,
   AccountGammaDeposit,
@@ -12419,6 +12420,48 @@ export const validatorBasketLiveQuery = (hotkey: string) =>
       } as ApiResult<ValidatorBasketLive>;
     },
     staleTime: STALE_SHORT,
+  });
+
+/** One validator's basket returns over its hourly samples (#12020). */
+export const validatorBasketReturnsQuery = (hotkey: string) =>
+  queryOptions({
+    queryKey: k("validator-basket-history", hotkey),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/validators/${ss58PathSegment(hotkey)}/basket/history`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const methodology = isRecord(d.methodology) ? d.methodology : null;
+      const decimal = (value: unknown) =>
+        typeof value === "string" && /^-?(0|[1-9][0-9]*)\.[0-9]+$/.test(value) ? value : null;
+      const windows = (Array.isArray(d.returns) ? d.returns : [])
+        .map((raw) => {
+          if (!isRecord(raw)) return null;
+          const window = coerceString(raw.window);
+          const status = coerceString(raw.status);
+          if (!window || !status) return null;
+          return {
+            window,
+            status,
+            start_block: unsignedText(raw.start_block),
+            end_block: unsignedText(raw.end_block),
+            staker_return: decimal(raw.staker_return),
+            display_price_return: decimal(raw.display_price_return),
+            provisional: booleanValue(raw.provisional) ?? null,
+          };
+        })
+        .filter((row): row is ValidatorBasketReturns["windows"][number] => row !== null);
+      return {
+        data: {
+          methodology_version: methodology ? nonNegativeInteger(methodology.version) : null,
+          windows,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ValidatorBasketReturns>;
+    },
+    staleTime: STALE_MED,
   });
 
 /** The hourly capture's target allocations for one validator's basket. */

@@ -1691,6 +1691,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "validator-basket-history",
+    "/metagraph/validators/{hotkey}/basket/history.json",
+    "One validator's Root basket history and comparable returns (#12020): its hourly samples (NAV, shares, deposit/redemption watermarks, the display, stake and staker-TWR marks as Q64.64 bits, fund life and provisional flags) over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample, each with its start and end blocks, both TWR marks, the staker return (the TWR ratio) and the display-price return, served only where two samples of one fund life bracket the window and otherwise null with the status saying why. Served live from the market store at /api/v1/validators/{hotkey}/basket/history (no static file). A null capture with a null point_count is the decline.",
+    "ValidatorBasketHistoryArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-metagraph",
     "/metagraph/subnets/{netuid}/metagraph.json",
     "Per-UID metagraph (stake, trust, consensus, incentive, dividends, emission, validator_permit, rank, axon) for one subnet, served live from the neurons store at /api/v1/subnets/{netuid}/metagraph (no static file).",
@@ -3942,6 +3949,17 @@ export const API_ROUTES = [
     [{ name: "hotkey", schema: { type: "string" } }],
   ),
   route(
+    "validator-basket-history",
+    "GET",
+    "/api/v1/validators/{hotkey}/basket/history",
+    "/metagraph/validators/{hotkey}/basket/history.json",
+    "Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey.",
+    "short",
+    ["validators", "analytics"],
+    [],
+    [{ name: "hotkey", schema: { type: "string" } }],
+  ),
+  route(
     "subnet-metagraph",
     "GET",
     "/api/v1/subnets/{netuid}/metagraph",
@@ -6113,6 +6131,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // advertise captures the lane does not take for it.
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  "/api/v1/validators/{hotkey}/basket/history",
   // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
   // app.subnet_services have no network column -- a testnet-addressed
   // request would be served MAINNET Gamma state the day the captures fill.

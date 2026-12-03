@@ -2011,6 +2011,22 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/validators/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/basket/history",
+    (body) => {
+      // #12020: no market store is bound in this harness, so the history
+      // declines -- capture and point_count NULL, no points or returns.
+      assert.equal(body.data.capture, null);
+      assert.equal(body.data.point_count, null);
+      assert.deepEqual(body.data.points, []);
+      assert.deepEqual(body.data.returns, []);
+      assert.equal(body.data.methodology.version, 1);
+      assert.equal(
+        body.data.hotkey,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+    },
+  ],
+  [
     "/api/v1/accounts/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/locks",
     (body) => {
       // #13163: no locks store is bound in this harness, so the one honest

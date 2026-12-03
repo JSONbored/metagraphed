@@ -123,8 +123,10 @@ import {
 import {
   basketAccountHex,
   buildValidatorBasket,
+  buildValidatorBasketHistory,
   buildValidatorBaskets,
   loadValidatorBasket,
+  loadValidatorBasketHistory,
   loadValidatorBaskets,
 } from "../../src/validator-baskets.ts";
 import {
@@ -3529,6 +3531,44 @@ export async function handleValidatorBasket(
       meta: await metagraphMeta(
         env,
         `/metagraph/validators/${hotkey}/basket.json`,
+        capture?.accepted_at ?? null,
+      ),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/validators/{hotkey}/basket/history (#12020): one validator's
+// basket samples and 1d/7d/30d returns, read from the market store. No store
+// bound, a misbound one, no capture yet or a failed read is the same
+// schema-stable decline -- capture null, point_count null, no points or
+// returns -- marked as a tier fallback.
+export async function handleValidatorBasketHistory(
+  request: Request,
+  env: Env,
+  hotkey: string,
+) {
+  const accountHex = isFinneySs58Address(hotkey)
+    ? basketAccountHex(hotkey)
+    : null;
+  if (accountHex === null) {
+    return errorResponse(
+      "invalid_ss58",
+      "hotkey must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const loaded = await loadValidatorBasketHistory(env, accountHex);
+  const data = buildValidatorBasketHistory(loaded, hotkey);
+  const capture = data.capture as Record<string, unknown> | null;
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/validators/${hotkey}/basket/history.json`,
         capture?.accepted_at ?? null,
       ),
     },
