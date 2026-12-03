@@ -172,6 +172,28 @@ describe("verify on a registry surface outside the operational catalog", () => {
     assert.equal(status, 422);
   });
 
+  test("a registry object whose body cannot be read is a 404, never a 500", async () => {
+    const env = verifyEnv();
+    (env as unknown as Row).METAGRAPH_ARCHIVE = {
+      async get(key: string) {
+        if (!key.endsWith("/surfaces.json")) return null;
+        return {
+          ...r2Object({}),
+          json: async () => {
+            throw new SyntaxError("truncated object");
+          },
+        };
+      },
+    };
+    const { status, body, fetched } = await verify(
+      "bittensor-networks-docs",
+      env,
+    );
+    assert.equal(status, 404);
+    assert.equal(errorOf(body).code, "surface_not_found");
+    assert.equal(fetched, false);
+  });
+
   test("an id in neither artifact stays a 404", async () => {
     const { status, body } = await verify("zzz-not-real");
     assert.equal(status, 404);
@@ -192,6 +214,64 @@ describe("verify on a registry surface outside the operational catalog", () => {
 });
 
 describe("findRegistrySurface", () => {
+  test("a null row in the registry is skipped, not dereferenced", () => {
+    const rows = [null, ...REGISTRY.surfaces];
+    assert.equal(
+      findRegistrySurface(rows, "sn-99-bare")?.key,
+      "srf-bare000000000",
+    );
+    assert.equal(
+      findRegistrySurface(rows, "old-id", {
+        aliases: [{ deprecated_id: "old-id", current_id: "sn-99-bare" }],
+      })?.key,
+      "srf-bare000000000",
+    );
+  });
+
+  test("an alias with only a stable key resolves by it, and a keyless row never matches a keyless alias", () => {
+    assert.equal(
+      findRegistrySurface(REGISTRY.surfaces, "old-id", {
+        aliases: [
+          { deprecated_id: "old-id", surface_key: "srf-docs000000000" },
+        ],
+      })?.id,
+      "bittensor-networks-docs",
+    );
+    assert.equal(
+      findRegistrySurface([{ id: "keyless" }], "old-id", {
+        aliases: [{ deprecated_id: "old-id", current_id: "elsewhere" }],
+      }),
+      null,
+    );
+  });
+
+  test("an alias resolves by its current id when its stable key matches no row", () => {
+    assert.equal(
+      findRegistrySurface(REGISTRY.surfaces, "old-id", {
+        aliases: [
+          {
+            deprecated_id: "old-id",
+            surface_key: "srf-retired0000000",
+            current_id: "sn-45-health",
+          },
+        ],
+      })?.key,
+      "srf-uncat00000000",
+    );
+    assert.equal(
+      findRegistrySurface(REGISTRY.surfaces, "old-id", {
+        aliases: [
+          {
+            deprecated_id: "old-id",
+            surface_key: "srf-retired0000000",
+            current_id: "gone",
+          },
+        ],
+      }),
+      null,
+    );
+  });
+
   test("matches the registry's id and key, never the catalog's field names", () => {
     const rows = REGISTRY.surfaces;
     assert.equal(

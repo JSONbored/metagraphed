@@ -65,15 +65,22 @@ export function findRegistrySurface(
   aliasArtifact: Row | null = null,
 ): Row | null {
   if (!Array.isArray(surfaces) || typeof surfaceId !== "string") return null;
-  const rows = surfaces as Row[];
+  const rows = (surfaces as unknown[]).filter(
+    (row): row is Row => typeof row === "object" && row !== null,
+  );
   const direct =
-    rows.find((row) => row?.id === surfaceId || row?.key === surfaceId) ?? null;
+    rows.find((row) => row.id === surfaceId || row.key === surfaceId) ?? null;
   if (direct) return direct;
   const alias = resolveSurfaceAlias(aliasArtifact, surfaceId);
   if (!alias) return null;
+  // Only a field the alias names can match: an alias without a stable key
+  // must not match every row that has none either.
+  const { surface_key: key, current_id: current } = alias;
   return (
     rows.find(
-      (row) => row?.key === alias.surface_key || row?.id === alias.current_id,
+      (row) =>
+        (key !== undefined && row.key === key) ||
+        (current !== undefined && row.id === current),
     ) ?? null
   );
 }
