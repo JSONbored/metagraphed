@@ -30,6 +30,10 @@
 // the `.results` shaping happens above, in pgReadStore.
 import { DatabaseSync } from "node:sqlite";
 import type { LaneHealthDb } from "../../src/lane-health.ts";
+import type {
+  ProducerStatement,
+  ProducerStore,
+} from "../../src/producer-store.ts";
 
 export interface RecordedQuery {
   text: string;
@@ -374,3 +378,61 @@ export const ALL_TABLES = [
   "providers",
   "surface_history",
 ] as const;
+
+/**
+ * The native producer bindings over the mocked `pg` client: a producer store
+ * owning `tables` and one write runner per named lane, each statement sent
+ * verbatim to `control` like the retired Hyperdrive runners' were. `pg` is
+ * imported at call time for the reason `vi.hoisted` gives above.
+ */
+export function mockNativeProducer(
+  tables: readonly string[],
+  lanes: readonly string[] = [],
+) {
+  const exec = async (text: string, values: unknown[] = []) => {
+    const Client =
+      activeMockClient ??
+      ((await import("pg")).Client as unknown as MockClientClass);
+    const client = new Client({ connectionString: "postgresql://mock/db" });
+    try {
+      await client.connect();
+      return ((await client.query(dollarPlaceholders(text), values))?.rows ??
+        []) as Record<string, unknown>[];
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  };
+  const store: Omit<ProducerStore, "close"> = {
+    async query<Row = Record<string, unknown>>(
+      text: string,
+      values?: unknown[],
+    ) {
+      return (await exec(text, values)) as Row[];
+    },
+    async first<Row = Record<string, unknown>>(
+      text: string,
+      values?: unknown[],
+    ) {
+      return ((await exec(text, values))[0] ?? null) as Row | null;
+    },
+    async run(text: string, values?: unknown[]) {
+      await exec(text, values);
+      return { changes: 0 };
+    },
+    async transaction(statements: readonly ProducerStatement[]) {
+      const results: { changes: number }[] = [];
+      for (const statement of statements) {
+        await exec(statement.text, statement.values);
+        results.push({ changes: 0 });
+      }
+      return results;
+    },
+  };
+  const runner = { unsafe: exec };
+  return {
+    NATIVE_PRODUCER_STORE: { tables: [...tables], store },
+    NATIVE_WRITE_RUNNERS: Object.fromEntries(
+      lanes.map((lane) => [lane, runner]),
+    ),
+  };
+}
