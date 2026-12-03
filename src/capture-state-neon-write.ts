@@ -85,7 +85,7 @@ async function runner(
   // Only a runner we BUILT can be buffered: an injected deps.sql is whatever
   // the caller handed us, and calling it buffered would suppress its verdict on
   // a write that went straight to a test double or a real connection.
-  const buffered = !deps.sql && !d1 && neonWriteBufferEnabled(env, lane);
+  const buffered = !deps.sql && neonWriteBufferEnabled(env, lane);
   return { sql, laneDb, now, attempted: true, buffered };
 }
 

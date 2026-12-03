@@ -371,15 +371,8 @@ test("the prune lane selects native storage and preserves health verdicts", asyn
         return [{ table: "surface_checks", deleted: 2 }];
       },
     },
-    D1_STATE_TABLES: "surface_checks,subnet_burn_history",
-    D1_STATE: {
-      prepare() {
-        throw new Error("legacy selected");
-      },
-      async batch() {
-        throw new Error("legacy selected");
-      },
-    },
+    // No PostgreSQL binding: the native store alone carries the prune.
+    HYPERDRIVE: undefined,
   };
   const deps = {
     now: () => 42,

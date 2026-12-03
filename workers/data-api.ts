@@ -36,7 +36,6 @@ import {
   type AccountStateStore,
 } from "../src/account-state-store.ts";
 import { withArchiveObjects } from "../src/archive-object-store.ts";
-import { createD1Sql, selectedD1Store } from "../src/d1-store.ts";
 import { selectedNeuronSnapshotStore } from "../src/neuron-snapshot-store.ts";
 import { selectedNeuronHistoryStore } from "../src/neuron-history-store.ts";
 import { selectedNeuronMetricStore } from "../src/neuron-metric-store.ts";
