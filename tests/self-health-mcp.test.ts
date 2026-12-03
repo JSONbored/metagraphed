@@ -215,9 +215,9 @@ describe("self-health-mcp", () => {
   });
 
   test("no waitUntil means skip Neon, not fail — the cold tier still answers", async () => {
-    // createPgSql returns its client through waitUntil, so a caller without
-    // one cannot read Neon. Skipping is correct; a throw would take the whole
-    // tool down for direct-call tests and any entry point without a ctx.
+    // The Hyperdrive runner returns its client through waitUntil, so a caller
+    // without one cannot read Neon. Skipping is correct; a throw would take the
+    // whole tool down for direct-call tests and any entry point without a ctx.
     pg.control.answers = neonAnswers();
     const out = (await loadSelfHealth({
       env: pgMockEnv() as unknown as Env,
