@@ -338,6 +338,7 @@ import {
 } from "./account-edge-cache.ts";
 import { parseRouteQuery, routeQuery, routeText } from "../src/route-query.ts";
 import {
+  DataApiTierCapacityError,
   readExplorerDirectoryCacheStamp,
   hasNeuronCapitalPolicy,
   normalizeNeuronCapitalForRoute,
@@ -5789,7 +5790,30 @@ export async function handleRequest(
     try {
       return await dispatchCached(request, env, ctx);
     } catch (error) {
+      // The data tier refused for capacity: a fast 503 the caller may retry,
+      // never a degraded body or a second ask inside this request.
+      if (error instanceof DataApiTierCapacityError)
+        return errorResponse(
+          "data_tier_at_capacity",
+          error.message,
+          503,
+          {},
+          {
+            "retry-after": "1",
+          },
+        );
       if (!(error instanceof RetainedHistoryUnavailableError)) throw error;
+      // A 503 that names no route and no cause left nothing to diagnose: the
+      // 2026-12-03 core audit found four routes answering history_unavailable
+      // and not one line in the API's log about any of them. Recorded like
+      // every other caught fault, so the runtime with no PostHog project
+      // writes one throttled stderr line per route and cause.
+      scheduleExceptionEvent(env, ctx, recordExceptionEvent, {
+        error,
+        // Null outside the labelled API; the recorder logs it as "unknown".
+        route: usageRouteLabel(new URL(request.url)),
+        errorCode: "history_unavailable",
+      });
       return errorResponse("history_unavailable", error.message, 503);
     }
   });

@@ -16,9 +16,9 @@ import { beforeEach, describe, test, vi } from "vitest";
 
 // One test below runs the DEFAULT wiring -- no injected runner, no injected
 // lane sink -- and both of those now reach Postgres through `new Client(...)`
-// (createPgSql for the mirror, lane-health-store for the verdicts). Mocking the
-// `pg` module is the seam; see tests/helpers/pg-mock.ts for why it is a module
-// mock and why the controller has to be built inside vi.hoisted.
+// (the Hyperdrive runner for the mirror, the lane store for the verdicts).
+// Mocking the `pg` module is the seam; see tests/helpers/pg-mock.ts for why it
+// is a module mock and why the controller has to be built inside vi.hoisted.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));

@@ -68,7 +68,7 @@ import {
   SUBNETS_WITHOUT_A_DECLARATION,
 } from "./compute-declaration-figures.ts";
 import { isMcpCorePath } from "./github-oauth.ts";
-import { loadSubnetWeightSettersColdTier } from "./subnet-weight-setters-loader.ts";
+import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
 import { clampToolLimit } from "../workers/request-params.ts";
 import { serveWithSdk } from "./mcp-sdk-adapter.ts";
 import { z } from "zod";
@@ -1672,7 +1672,6 @@ import {
   DEFAULT_SUBNET_WEIGHT_SETTERS_WINDOW,
   SUBNET_WEIGHT_SETTERS_LIMIT,
   SUBNET_WEIGHT_SETTERS_WINDOWS,
-  buildSubnetWeightSetters,
 } from "./subnet-weight-setters.ts";
 import { loadSubnetWeights } from "./subnet-weights-loader.ts";
 import { loadSubnetEventCardColdTier } from "./subnet-event-card-loader.ts";
@@ -9083,11 +9082,11 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
         // resolved to null before it could touch DATA_API.
-        (await loadSubnetWeightSettersColdTier(ctx.env, netuid, {
+        await loadSubnetWeightSetters(ctx.env, netuid, {
           windowLabel: window,
           windowDays: SUBNET_WEIGHT_SETTERS_WINDOWS[window] ?? 7,
           limit: SUBNET_WEIGHT_SETTERS_LIMIT,
-        })) ?? buildSubnetWeightSetters([], null, netuid, { window })
+        })
       );
     },
   },

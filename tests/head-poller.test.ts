@@ -334,9 +334,9 @@ function hubWith(env: Record<string, unknown>, storage: Map<string, unknown>) {
     // touches that path -- and until the constructor was typed against
     // ChainFirehoseHubState, the `as never` below meant nothing said so.
     acceptWebSocket: () => {},
-    // A DurableObjectState IS the waitUntil handle -- createPgSql hands the
-    // pooled connection back through it, so a stub without one turns every
-    // mirror write into a TypeError swallowed as a lane verdict.
+    // A DurableObjectState IS the waitUntil handle, and deferred work is parked
+    // on it, so a stub without one turns that call into a TypeError swallowed
+    // as a lane verdict.
     waitUntil: (promise: Promise<unknown>) => void promise?.catch?.(() => {}),
     storage: {
       get: async (k: string) => storage.get(k),

@@ -1188,7 +1188,7 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     kind: "ms",
     maxAgeMs: null,
     reason:
-      "retained ledger; 0086 gave it no native successor and nothing writes it",
+      "written by 0027's closed-day triggers when a past day of subnet_snapshots, neuron_daily_* or account_position_daily_* changes; event-driven, so no age is meaningful",
   },
   rpc_usage_events: {
     column: "",

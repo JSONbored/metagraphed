@@ -13,7 +13,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "vitest";
 import { loadChainWeightSettersColdTier } from "../src/chain-weight-setters-loader.ts";
-import { loadChainEventIdentityRollup } from "../src/chain-event-rollup-cold-tier.ts";
+import {
+  IDENTITY_POPULATION_BOUND,
+  loadChainEventIdentityRollup,
+} from "../src/chain-event-rollup-cold-tier.ts";
 
 type Row = Record<string, unknown>;
 
@@ -332,7 +335,10 @@ describe("loadChainEventIdentityRollup guards", () => {
       limit: 99_999,
       query: e.query as never,
     });
-    assert.match(e.grouped(), /LIMIT 1000/);
+    assert.match(
+      e.grouped(),
+      new RegExp(`LIMIT ${IDENTITY_POPULATION_BOUND}\\b`),
+    );
   });
 
   test("declines when the totals query returns no row at all", async () => {
