@@ -486,7 +486,7 @@ type Query {
   indexer_lag: IndexerLag!
 
   """
-  The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median across qualifying wTAO/WETH pools with 2% outlier rejection and a two-pool quorum, multiplied through an ETH/USDC anchor -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the \`oracle\` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The series begins 2026-08-02, so a wide window returns everything that exists and oldest_observed_at says how far back that is. Mainnet only. Mirrors GET /api/v1/network/tao-usd.
+  The USD price of one TAO with the derivation behind it, plus the recent series. Composed per ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs (two wTAO/WETH through an ETH/USDC anchor, one wTAO/USDC directly) with 2% outlier rejection and a quorum of two -- and labelled source pool_composite. The chain's own TaoUsdPrice (runtime v490) rides beside it as the \`oracle\` block, labelled source chain_oracle with its TaoUsdPriceFed history (#13164), and stays NULL until an oracle capture is observed -- an absent capture is never served as a price. A null usd_per_tao is a STATED OUTCOME (price_basis insufficient_pools), never a zero price. window is 1h, 24h (default), 7d or 30d. The series begins 2026-08-02, so a wide window returns everything that exists and oldest_observed_at says how far back that is. Mainnet only. Mirrors GET /api/v1/network/tao-usd.
   """
   tao_usd(window: String, include_points: Boolean): TaoUsd!
 
@@ -5584,7 +5584,7 @@ type TaoUsd {
   point_count: Int!
 
   """
-  Always \`pool_composite\`: the price series and \`latest\` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median across wTAO/WETH pools through an ETH/USDC anchor). The chain's own price, when captured, is the separate \`oracle\` block labelled \`chain_oracle\`.
+  Always \`pool_composite\`: the price series and \`latest\` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs, two through an ETH/USDC anchor and one wTAO/USDC directly). The chain's own price, when captured, is the separate \`oracle\` block labelled \`chain_oracle\`.
   """
   source: String!
 
@@ -5632,7 +5632,7 @@ type TaoUsdLatest {
   """Stated even when the price is null -- it is what says why."""
   price_basis: String
 
-  """The ETH/USDC anchor leg the composition multiplied through."""
+  """The ETH/USDC anchor TWAP the wTAO/WETH pools were priced through."""
   eth_usd: Float
   block_number: Int
   observed_at: String
@@ -9103,7 +9103,7 @@ type RevenueCoverageBasis {
   tao: Float!
 
   """
-  The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive \`tao\` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed.
+  The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive \`tao\` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed.
   """
   usd: Float
 }

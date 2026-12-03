@@ -4097,7 +4097,7 @@ export interface paths {
         };
         /**
          * Fetch the TAO/USD index
-         * @description Fetch the TAO/USD index. The TAO/USD index (#9609) -- the current USD price of one TAO with the derivation that produced it, plus the recent series, labelled source `pool_composite` -- COMPOSED off-chain per ADR 0025 (src/tao-usd-index.ts): a LIQUIDITY-WEIGHTED median across qualifying wTAO/WETH pools, rejecting any pool more than 2% from the unweighted median, refusing to publish below a two-pool quorum, multiplied through an ETH/USDC anchor leg. Composed rather than read from a wTAO/USDC pool deliberately: measured 2026-07-31 all three such pools traded $81k/day combined against WETH/USDC's $118M, ~1,455x deeper, and the thin pools demonstrably misprice -- two well-priced hops beat one badly-priced one. `latest` carries the whole reading together (price, price_basis, eth_usd, block_number, pool_count and the per-pool breakdown) so the number and its audit trail always describe the same block. A NULL usd_per_tao is a STATED OUTCOME, not a gap: the producer writes price_basis `insufficient_pools` when the quorum was not met, and the schema enforces that pairing as a CHECK constraint -- read it as 'not priceable at that block', never as a zero price. ?window=1h|24h|7d|30d (default 24h), newest first, capped at 2000 points; change_usd/change_pct describe the movement across the RETURNED window over PRICED points only, and are null when there is nothing to compare against. point_count and priced_point_count are reported separately: a gap between them is how a window with unpriceable blocks announces itself. The chain's own TaoUsdPrice (runtime v490) rides beside the index as the `oracle` block, labelled source `chain_oracle` with its TaoUsdPriceFed history (#13164); it is NULL until an oracle capture is observed -- an absent capture is never served as a price. THE SERIES BEGINS 2026-08-02 and accrues about one point per minute, so a 30d window today returns everything that exists rather than a month -- `oldest_observed_at` says exactly how far back the answer reaches. Mainnet-only: wrapped TAO on Ethereum has no testnet counterpart.
+         * @description Fetch the TAO/USD index. The TAO/USD index (#9609) -- the current USD price of one TAO with the derivation that produced it, plus the recent series, labelled source `pool_composite` -- COMPOSED off-chain per ADR 0025 (src/tao-usd-index.ts): a LIQUIDITY-WEIGHTED median across three wTAO pools, each read as its 30-minute TWAP rather than a spot price -- two wTAO/WETH pools priced through an ETH/USDC anchor TWAP, and the wTAO/USDC 1% pool priced directly -- rejecting any pool more than 2% from the unweighted median and refusing to publish below a quorum of two pools. The direct USDC pool joined by an ADR 0025 amendment (MET-7458): measured 2026-12-03 it held $898k TVL and traded $211k/day, where on 2026-07-31 all three wTAO/USDC pools traded $81k/day combined and the thin ones mispriced. `latest` carries the whole reading together (price, price_basis, eth_usd, block_number, pool_count and the per-pool breakdown) so the number and its audit trail always describe the same block. A NULL usd_per_tao is a STATED OUTCOME, not a gap: the producer writes price_basis `insufficient_pools` when the quorum was not met, and the schema enforces that pairing as a CHECK constraint -- read it as 'not priceable at that block', never as a zero price. ?window=1h|24h|7d|30d (default 24h), newest first, capped at 2000 points; change_usd/change_pct describe the movement across the RETURNED window over PRICED points only, and are null when there is nothing to compare against. point_count and priced_point_count are reported separately: a gap between them is how a window with unpriceable blocks announces itself. The chain's own TaoUsdPrice (runtime v490) rides beside the index as the `oracle` block, labelled source `chain_oracle` with its TaoUsdPriceFed history (#13164); it is NULL until an oracle capture is observed -- an absent capture is never served as a price. THE SERIES BEGINS 2026-08-02 and accrues about one point per minute, so a 30d window today returns everything that exists rather than a month -- `oldest_observed_at` says exactly how far back the answer reaches. Mainnet-only: wrapped TAO on Ethereum has no testnet counterpart.
          */
         get: operations["taoUsd"];
         put?: never;
@@ -9348,13 +9348,13 @@ export interface components {
                     alternates: {
                         alpha_out_priced: {
                             tao: number;
-                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
+                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
                             usd: number | null;
                         } | null;
                         /** @description The owner's share of the same denominator, at the subnet's declared owner share (its emission split's owner slot since runtime 497). NULL when its split is not observed, never an assumed 18%. */
                         owner_take: {
                             tao: number;
-                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
+                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
                             usd: number | null;
                         } | null;
                     };
@@ -15982,13 +15982,13 @@ export interface components {
                     alternates: {
                         alpha_out_priced: {
                             tao: number;
-                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
+                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
                             usd: number | null;
                         } | null;
                         /** @description The owner's share of the same denominator, at the subnet's declared owner share (its emission split's owner slot since runtime 497). NULL when its split is not observed, never an assumed 18%. */
                         owner_take: {
                             tao: number;
-                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
+                            /** @description The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed. */
                             usd: number | null;
                         } | null;
                     };
@@ -16953,7 +16953,7 @@ export interface components {
             priced_point_count: number;
             schema_version: number;
             /**
-             * @description Always `pool_composite`: the price series and `latest` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median across wTAO/WETH pools through an ETH/USDC anchor). The chain's own price, when captured, is the separate `oracle` block labelled `chain_oracle`.
+             * @description Always `pool_composite`: the price series and `latest` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs, two through an ETH/USDC anchor and one wTAO/USDC directly). The chain's own price, when captured, is the separate `oracle` block labelled `chain_oracle`.
              * @constant
              */
             source: "pool_composite";
@@ -16966,7 +16966,7 @@ export interface components {
         /** @description The newest reading with the derivation that produced it, kept together so both describe the same block. */
         TaoUsdLatest: {
             block_number: number | null;
-            /** @description The ETH/USDC anchor leg the composition multiplied through. */
+            /** @description The ETH/USDC anchor TWAP the wTAO/WETH pools were priced through. */
             eth_usd: number | null;
             observed_at: string | null;
             pool_count: number | null;
