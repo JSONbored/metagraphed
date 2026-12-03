@@ -116,7 +116,7 @@ describe("runSelfHealthProbe", () => {
     const pg = recorder();
     const lane = laneSpy();
     const out = await runSelfHealthProbe(
-      { HYPERDRIVE: {} },
+      {},
       { waitUntil: () => undefined },
       {
         sql: pg.sql,
@@ -143,7 +143,7 @@ describe("runSelfHealthProbe", () => {
     // history to the tick retention the first time anything was pruned.
     const pg = recorder();
     await runSelfHealthProbe(
-      { HYPERDRIVE: {} },
+      {},
       { waitUntil: () => undefined },
       { sql: pg.sql, laneHealthDb: laneSpy().db, fetch: okFetch },
     );
@@ -162,7 +162,7 @@ describe("runSelfHealthProbe", () => {
     // endpoint exists to resolve.
     const pg = recorder();
     const out = await runSelfHealthProbe(
-      { HYPERDRIVE: {} },
+      {},
       { waitUntil: () => undefined },
       {
         sql: pg.sql,
@@ -183,7 +183,7 @@ describe("runSelfHealthProbe", () => {
     // outage is already reported -- by the data this lane just stored.
     const lane = laneSpy();
     await runSelfHealthProbe(
-      { HYPERDRIVE: {} },
+      {},
       { waitUntil: () => undefined },
       {
         sql: recorder().sql,
@@ -203,7 +203,7 @@ describe("runSelfHealthProbe", () => {
     // measure, whatever the probe returned.
     const lane = laneSpy();
     await runSelfHealthProbe(
-      { HYPERDRIVE: {} },
+      {},
       { waitUntil: () => undefined },
       {
         sql: recorder(/self_health_checks/).sql,

@@ -12,14 +12,14 @@
 // six spellings compared it to a number. An adapter alone would have moved the
 // reads onto a store that rejects them.
 //
-// `createPgSql().unsafe` already rewrites `?` -> `$n` (#9821), so the statement
-// text carries over verbatim -- which is the point: a difference between the
-// two stores cannot come from asking them different questions.
+// The native runner rewrites `?` -> `$n`, so the statement text carries over
+// verbatim -- which is the point: a difference between stores cannot come
+// from asking them different questions.
 //
 // ## Why the whole family or none
 //
-// `neonOwnsObservations` requires all five tables together, and this follows
-// it rather than deciding per table. Two of the writes are
+// The native observation store owns all five tables together, and this
+// follows it rather than deciding per table. Two of the writes are
 // `INSERT ... SELECT FROM surface_checks` -- they aggregate INSIDE the store --
 // so a split family would have a rollup reading one store and its source rows
 // living in the other, and the rollup would quietly aggregate nothing.
@@ -32,17 +32,8 @@
 // back to the store silently, which is NOT true of the write path in
 // src/observations-neon.ts -- a probe not stored is gone.
 import type { ObservationsReadDb } from "./analytics-live.ts";
-import {
-  neonOwnsObservations,
-  selectedObservationsStore,
-  type ObservationsSql,
-} from "./observations-neon.ts";
-import {
-  createPgSql,
-  type HyperdriveLike,
-  type WaitUntilLike,
-} from "./pg-sql.ts";
-import type { NeonWriteEnv } from "./neon-write.ts";
+import { selectedObservationsStore } from "./observations-neon.ts";
+import type { WaitUntilLike } from "./pg-sql.ts";
 
 /** The minimal Postgres runner this needs, so a test can hand it a fake. */
 export interface ReadRunnerSql {
@@ -77,35 +68,18 @@ export interface ObservationsReadDeps {
 }
 
 /**
- * The store that should answer observation reads.
- *
- * Neon once it is declared to own the family, Hyperdrive is bound, and there
- * is a `ctx` to park the connection teardown on. `undefined` otherwise, which
- * the read helpers already treat as zero rows.
+ * The store that should answer observation reads: the native observation
+ * store, or an injected runner. `undefined` otherwise, which the read helpers
+ * already treat as zero rows.
  */
 export function observationsReadDb(
-  env:
-    | (NeonWriteEnv & { OBSERVATIONS_STORE?: ObservationsSql })
-    | null
-    | undefined,
-  // Optional-`waitUntil` on purpose: the serving handlers pass an EdgeCacheCtx,
-  // whose waitUntil is itself optional, and a ctx that cannot defer work is not
-  // a ctx for this purpose -- see the guard below.
-  ctx?: Partial<WaitUntilLike> | null,
+  env: object | null | undefined,
+  // Kept for the serving handlers' shape: the Hyperdrive runner that parked
+  // its teardown on a ctx retired with phase 8.
+  _ctx?: Partial<WaitUntilLike> | null,
   deps: ObservationsReadDeps = {},
 ): ObservationsReadDb | undefined {
   const native = selectedObservationsStore(env);
   if (native) return pgObservationsReadDb(native);
-  if (!neonOwnsObservations(env)) return undefined;
-  const injected = deps.sql;
-  if (injected) return pgObservationsReadDb(injected);
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  // neonOwnsObservations already proved the connection string is there; the
-  // ctx is the part it cannot see. createPgSql returns its connection via
-  // waitUntil, so an absent one leaks a connection per request rather than
-  // releasing it -- and a leak on a serving path is worse than a stale read.
-  // `{}` reaches here from every handler defaulting `ctx: EdgeCacheCtx = {}`,
-  // which is why this tests the METHOD and not just the object.
-  if (typeof ctx?.waitUntil !== "function") return undefined;
-  return pgObservationsReadDb(createPgSql(hyperdrive!, ctx as WaitUntilLike));
+  return deps.sql ? pgObservationsReadDb(deps.sql) : undefined;
 }

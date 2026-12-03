@@ -171,7 +171,7 @@ describe("the runner's unbound cases", () => {
     // The Hyperdrive runner retired with phase 8: only the native lane runner
     // (or an injected one) writes, and without one the lane says so.
     const out = await mirrorBlocksHeadToNeon(
-      { HYPERDRIVE: HD },
+      { HYPERDRIVE: HD } as never,
       ctx,
       block,
       {},
