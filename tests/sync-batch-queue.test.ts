@@ -35,7 +35,7 @@ import {
 import { decompressSyncBatchMessage } from "../src/sync-batch-compress.ts";
 
 const OK = {
-  lane: "hotkey-alpha",
+  lane: "subnet-hyperparams",
   captured_at: 1_785_970_245_474,
   pass_total: 46_998,
   rows: [{ hotkey: "5A", netuid: 7, total_alpha: 1.5, captured_at: 1 }],
@@ -97,14 +97,14 @@ describe("validSyncBatchMessage", () => {
     // Its message holds one key by construction, so refusing it as "oversized"
     // dropped the whole coldkey as malformed.
     const group = (n: number) => ({
-      lane: "nominator-positions",
+      lane: "neurons",
       captured_at: 1_796_090_520_000,
       key_complete: true,
-      key_column: "coldkey",
+      key_column: "netuid",
       key_value: `5${"C".repeat(47)}`,
       rows: Array.from({ length: n }, (_, i) => ({
         hotkey: `5${String(i).padStart(47, "H")}`,
-        netuid: i % 129,
+        uid: i % 129,
         share_fraction: 0.5,
         captured_at: 1_796_090_520_000,
       })),
@@ -126,7 +126,7 @@ describe("validSyncBatchMessage", () => {
     assert.equal(
       validSyncBatchMessage({
         ...unkeyed,
-        rows: unkeyed.rows.map((row) => ({ ...row, coldkey: _v })),
+        rows: unkeyed.rows.map((row) => ({ ...row, netuid: _v })),
       }),
       false,
     );
@@ -134,7 +134,7 @@ describe("validSyncBatchMessage", () => {
     assert.equal(
       validSyncBatchMessage({
         ...group(SYNC_BATCH_MAX_ROWS + 1),
-        lane: "hotkey-alpha",
+        lane: "subnet-hyperparams",
         key_column: "hotkey",
       }),
       false,
@@ -160,7 +160,7 @@ describe("validSyncBatchMessage", () => {
       42,
       "msg",
       [],
-      { lane: "hotkey-alpha" },
+      { lane: "subnet-hyperparams" },
     ]) {
       assert.equal(validSyncBatchMessage(bad), false, JSON.stringify(bad));
     }
@@ -213,24 +213,30 @@ describe("syncLaneUsesQueue", () => {
     // A lane cannot be routed to a queue that is not bound, and reading the
     // flag alone would send it nowhere.
     assert.equal(
-      syncLaneUsesQueue({ SYNC_QUEUE_LANES: "hotkey-alpha" }, "hotkey-alpha"),
+      syncLaneUsesQueue(
+        { SYNC_QUEUE_LANES: "subnet-hyperparams" },
+        "subnet-hyperparams",
+      ),
       false,
     );
   });
 
   test("off when the flag is absent, so an un-opted deployment is unchanged", () => {
-    assert.equal(syncLaneUsesQueue(bound, "hotkey-alpha"), false);
+    assert.equal(syncLaneUsesQueue(bound, "subnet-hyperparams"), false);
   });
 
   test("selects per lane, so a cutover is one lane at a time", () => {
-    const env = { ...bound, SYNC_QUEUE_LANES: "hotkey-alpha" };
-    assert.equal(syncLaneUsesQueue(env, "hotkey-alpha"), true);
+    const env = { ...bound, SYNC_QUEUE_LANES: "subnet-hyperparams" };
+    assert.equal(syncLaneUsesQueue(env, "subnet-hyperparams"), true);
     assert.equal(syncLaneUsesQueue(env, "account-balances"), false);
   });
 
   test("tolerates spacing in the list", () => {
-    const env = { ...bound, SYNC_QUEUE_LANES: " hotkey-alpha , neurons " };
-    assert.equal(syncLaneUsesQueue(env, "hotkey-alpha"), true);
+    const env = {
+      ...bound,
+      SYNC_QUEUE_LANES: " subnet-hyperparams , neurons ",
+    };
+    assert.equal(syncLaneUsesQueue(env, "subnet-hyperparams"), true);
     assert.equal(syncLaneUsesQueue(env, "neurons"), true);
   });
 
@@ -246,7 +252,7 @@ describe("syncLaneUsesQueue", () => {
     // retrying the same oversized batch forever.
     assert.equal(
       syncLaneUsesQueue(
-        { ...bound, SYNC_QUEUE_LANES: "chain-detail,hotkey-alpha" },
+        { ...bound, SYNC_QUEUE_LANES: "chain-detail,subnet-hyperparams" },
         "chain-detail",
       ),
       false,
@@ -254,8 +260,8 @@ describe("syncLaneUsesQueue", () => {
     // And it refuses only that lane -- a co-named healthy one still routes.
     assert.equal(
       syncLaneUsesQueue(
-        { ...bound, SYNC_QUEUE_LANES: "chain-detail,hotkey-alpha" },
-        "hotkey-alpha",
+        { ...bound, SYNC_QUEUE_LANES: "chain-detail,subnet-hyperparams" },
+        "subnet-hyperparams",
       ),
       true,
     );
@@ -295,7 +301,7 @@ describe("writeSyncBatch", () => {
     await writeSyncBatch(
       OK as never,
       {
-        "hotkey-alpha": async (rows, pass) => {
+        "subnet-hyperparams": async (rows, pass) => {
           seen.push({ rows: rows.length, expected: pass?.expectedRows });
         },
       },
@@ -310,7 +316,7 @@ describe("writeSyncBatch", () => {
     // with nothing explaining why.
     await assert.rejects(
       () => writeSyncBatch(OK as never, {}, 1),
-      /no writer for lane hotkey-alpha/,
+      /no writer for lane subnet-hyperparams/,
     );
   });
 
@@ -321,7 +327,7 @@ describe("writeSyncBatch", () => {
     // move off an ordered HTTP sequence at all.
     const totals: number[] = [];
     const writers = {
-      "hotkey-alpha": async (rows: Record<string, unknown>[]) => {
+      "subnet-hyperparams": async (rows: Record<string, unknown>[]) => {
         totals.push(rows.length);
       },
     };
@@ -339,7 +345,7 @@ describe("writeSyncBatch", () => {
 
 describe("pruning lanes must declare key-completeness", () => {
   const positions = {
-    lane: "nominator-positions",
+    lane: "neurons",
     captured_at: 1_785_990_000_000,
     rows: [{ coldkey: "5C", hotkey: "5H", netuid: 7, captured_at: 1 }],
   };
@@ -368,8 +374,10 @@ describe("pruning lanes must declare key-completeness", () => {
     // the flag everywhere would be ceremony that teaches people to set it
     // reflexively -- which is how a real guarantee becomes a habit.
     assert.equal(validSyncBatchMessage(OK), true);
-    assert.equal(PRUNING_LANES.includes("hotkey-alpha"), false);
-    assert.equal(PRUNING_LANES.includes("nominator-positions"), true);
+    assert.equal(PRUNING_LANES.includes("subnet-hyperparams"), false);
+    assert.equal(PRUNING_LANES.includes("neurons"), true);
+    // nominator-positions pruned per coldkey until it retired (MET-7467).
+    assert.equal(PRUNING_LANES.includes("nominator-positions"), false);
   });
 });
 
@@ -407,7 +415,7 @@ describe("packSyncBatchMessages", () => {
     // the rest of the test proves nothing, so assert first that the payload
     // really is over the cap -- this is the measurement the bug turned on.
     const unsplit = JSON.stringify({
-      lane: "hotkey-alpha",
+      lane: "subnet-hyperparams",
       captured_at: 1_785_970_245_474,
       pass_total: 47_032,
       rows,
@@ -415,7 +423,7 @@ describe("packSyncBatchMessages", () => {
     assert.equal(unsplit > QUEUE_MESSAGE_MAX_BYTES * 20, true);
 
     const messages = packSyncBatchMessages({
-      lane: "hotkey-alpha",
+      lane: "subnet-hyperparams",
       capturedAt: 1_785_970_245_474,
       passTotal: 47_032,
       rows,
@@ -436,7 +444,7 @@ describe("packSyncBatchMessages", () => {
   test("loses no row and reorders none, so the tally still sums", () => {
     const rows = realisticChunk(5_000);
     const messages = packSyncBatchMessages({
-      lane: "hotkey-alpha",
+      lane: "subnet-hyperparams",
       capturedAt: 1_785_970_245_474,
       passTotal: 47_032,
       rows,
@@ -451,7 +459,7 @@ describe("packSyncBatchMessages", () => {
 
   test("carries no pass declaration when the producer made none", () => {
     const messages = packSyncBatchMessages({
-      lane: "validator-nominator-counts",
+      lane: "account-balances",
       capturedAt: 1_785_970_245_474,
       rows: realisticChunk(10),
     });
@@ -464,7 +472,7 @@ describe("packSyncBatchMessages", () => {
     // guaranteed reject on the queue.
     assert.deepEqual(
       packSyncBatchMessages({
-        lane: "hotkey-alpha",
+        lane: "subnet-hyperparams",
         capturedAt: 1,
         rows: [],
       }),
@@ -480,7 +488,7 @@ describe("packSyncBatchMessages", () => {
     assert.throws(
       () =>
         packSyncBatchMessages({
-          lane: "hotkey-alpha",
+          lane: "subnet-hyperparams",
           capturedAt: 1_785_970_245_474,
           rows: realisticChunk(25_000),
           maxBytes: QUEUE_MESSAGE_MAX_BYTES * 100,
@@ -497,7 +505,7 @@ describe("packSyncBatchMessages", () => {
     // positions, ~108 KB against a 96 KB budget) unpackable, and the lane 502'd
     // on its first tick.
     const messages = packSyncBatchMessages({
-      lane: "hotkey-alpha",
+      lane: "subnet-hyperparams",
       capturedAt: 1,
       rows: [{ blob: "x".repeat(5_000) }, { small: 1 }],
       maxBytes: 1_024,
@@ -519,7 +527,7 @@ describe("packSyncBatchMessages", () => {
     assert.throws(
       () =>
         packSyncBatchMessages({
-          lane: "hotkey-alpha",
+          lane: "subnet-hyperparams",
           capturedAt: 1,
           rows: [{ blob: "x".repeat(QUEUE_MESSAGE_MAX_BYTES + 1_000) }],
         }),
@@ -528,31 +536,32 @@ describe("packSyncBatchMessages", () => {
   });
 
   test("a real 722-position coldkey packs, which is the case that broke", () => {
-    // The measured shape: nominator-positions' largest coldkey. Rows carry a
-    // coldkey, a hotkey, a netuid, an alpha and a captured_at -- ~150 bytes --
-    // so 722 of them is ~108 KB: over the 96 KB budget, under the 128 KB cap.
+    // The measured shape: the retired nominator-positions lane's largest
+    // coldkey, carried here as one neurons key group of the same byte size
+    // (~182 bytes a row, so 722 of them is ~131 KB: over the cap until the
+    // key is hoisted).
     const coldkey = `5${"C".repeat(47)}`;
     const rows = Array.from({ length: 722 }, (_, i) => ({
-      coldkey,
+      netuid: coldkey,
       hotkey: `5${String(i).padStart(47, "H")}`,
-      netuid: i % 129,
-      alpha: 1234.56789 + i,
+      uid: i % 129,
+      stake_tao: 1234.56789 + i,
       captured_at: 1_785_970_245_474,
     }));
     // 722 x 200 bytes is ~141 KB -- over the 128 KB cap -- so this only fits
     // because the coldkey is hoisted off the rows.
     const messages = packSyncBatchMessages({
-      lane: "nominator-positions",
+      lane: "neurons",
       capturedAt: 1_785_970_245_474,
       rows,
     });
     assert.equal(messages.length, 1, "one coldkey, one message");
     assert.equal(messages[0]!.rows.length, 722, "not one row dropped");
     assert.equal(messages[0]!.key_complete, true);
-    assert.equal(messages[0]!.key_column, "coldkey", "the key was hoisted");
+    assert.equal(messages[0]!.key_column, "netuid", "the key was hoisted");
     assert.equal(messages[0]!.key_value, coldkey);
     // Hoisted means ABSENT from the rows -- two copies could disagree.
-    assert.equal("coldkey" in messages[0]!.rows[0]!, false);
+    assert.equal("netuid" in messages[0]!.rows[0]!, false);
     assert.equal(
       JSON.stringify(messages[0]).length <= QUEUE_MESSAGE_MAX_BYTES,
       true,
@@ -564,7 +573,7 @@ describe("packSyncBatchMessages", () => {
     // untouched by the wire encoding.
     const rebuilt = syncBatchRows(messages[0]!);
     assert.equal(rebuilt.length, 722);
-    assert.equal(rebuilt[0]!.coldkey, coldkey);
+    assert.equal(rebuilt[0]!.netuid, coldkey);
     assert.deepEqual(rebuilt[0], rows[0]);
   });
 
@@ -585,12 +594,12 @@ describe("packSyncBatchMessages", () => {
     // Two copies of one value can disagree, and the consumer would have to pick.
     assert.equal(
       validSyncBatchMessage({
-        lane: "nominator-positions",
+        lane: "neurons",
         captured_at: 1,
         key_complete: true,
-        key_column: "coldkey",
+        key_column: "netuid",
         key_value: "5A",
-        rows: [{ coldkey: "5B", netuid: 1 }],
+        rows: [{ netuid: "5B", uid: 1 }],
       }),
       false,
     );
@@ -600,7 +609,7 @@ describe("packSyncBatchMessages", () => {
     // It is the PRUNE key that is constant across a group. Nothing else is.
     assert.equal(
       validSyncBatchMessage({
-        lane: "hotkey-alpha",
+        lane: "subnet-hyperparams",
         captured_at: 1,
         key_column: "hotkey",
         key_value: "5A",
@@ -613,12 +622,12 @@ describe("packSyncBatchMessages", () => {
   test("a hoisted key must name the lane's OWN prune column", () => {
     assert.equal(
       validSyncBatchMessage({
-        lane: "nominator-positions",
+        lane: "neurons",
         captured_at: 1,
         key_complete: true,
-        key_column: "netuid",
-        key_value: "7",
-        rows: [{ hotkey: "5A" }],
+        key_column: "hotkey",
+        key_value: "5A",
+        rows: [{ uid: 1 }],
       }),
       false,
     );
@@ -629,7 +638,7 @@ describe("packSyncBatchMessages", () => {
     // row-count bound.
     const rows = Array.from({ length: 20 }, (_, i) => ({ i }));
     const messages = packSyncBatchMessages({
-      lane: "hotkey-alpha",
+      lane: "subnet-hyperparams",
       capturedAt: 1,
       rows,
       maxRows: 7,
@@ -642,15 +651,17 @@ describe("packSyncBatchMessages", () => {
 });
 
 describe("packSyncBatchMessages: the pruning lanes", () => {
-  // `nominator-positions` DELETES rows for a coldkey older than the newest
-  // captured_at it saw for that coldkey. Applied to a message holding only some
-  // of a coldkey's rows, that deletes rows the message never carried -- and no
-  // retry undoes a delete. So the packer may never split a coldkey.
+  // A pruning lane DELETES rows for a key older than the newest captured_at it
+  // saw for that key. Applied to a message holding only some of a key's rows,
+  // that deletes rows the message never carried -- and no retry undoes a
+  // delete. So the packer may never split a key. The measured shapes below are
+  // the retired nominator-positions lane's coldkeys (MET-7467), carried on the
+  // one pruning lane left, `neurons`, keyed by its prune column.
   const positions = (coldkeys: number, per: number) =>
     Array.from({ length: coldkeys * per }, (_, i) => ({
-      coldkey: ss58(Math.floor(i / per)),
+      netuid: ss58(Math.floor(i / per)),
       hotkey: ss58(1000 + (i % per)),
-      netuid: i % 129,
+      uid: i % 129,
       alpha: 1234.5678 + i,
       captured_at: 1_785_970_245_474,
     }));
@@ -658,7 +669,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
   test("never splits a coldkey across messages", () => {
     const rows = positions(400, 30);
     const messages = packSyncBatchMessages({
-      lane: "nominator-positions",
+      lane: "neurons",
       capturedAt: 1_785_970_245_474,
       rows,
     });
@@ -669,7 +680,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     const seen = new Map<string, number>();
     for (const [index, message] of messages.entries()) {
       for (const row of message.rows) {
-        const key = row.coldkey as string;
+        const key = row.netuid as string;
         const previous = seen.get(key);
         // Every row for a coldkey must sit in the SAME message.
         if (previous !== undefined) assert.equal(previous, index);
@@ -681,7 +692,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
 
   test("asserts key_complete on every message, because it made it true", () => {
     const messages = packSyncBatchMessages({
-      lane: "nominator-positions",
+      lane: "neurons",
       capturedAt: 1_785_970_245_474,
       rows: positions(50, 10),
     });
@@ -696,7 +707,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     // such property, and asserting it anyway would make the field meaningless
     // the day a third lane reads it.
     const [message] = packSyncBatchMessages({
-      lane: "hotkey-alpha",
+      lane: "subnet-hyperparams",
       capturedAt: 1,
       rows: realisticChunk(3),
     });
@@ -709,7 +720,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     // hoisted, over the cap, and the sender measures it again compressed.
     const rows = positions(1, 2_000);
     const messages = packSyncBatchMessages({
-      lane: "nominator-positions",
+      lane: "neurons",
       capturedAt: 1,
       rows,
       maxBytes: 4_096,
@@ -717,7 +728,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     assert.equal(messages.length, 1, "one coldkey, one message");
     assert.equal(messages[0]!.rows.length, rows.length);
     assert.equal(messages[0]!.key_complete, true);
-    assert.equal(messages[0]!.key_column, "coldkey");
+    assert.equal(messages[0]!.key_column, "netuid");
     // The fixture must be over the cap, or this proves nothing about it.
     assert.ok(JSON.stringify(messages[0]).length > QUEUE_MESSAGE_MAX_BYTES);
     assert.equal(validSyncBatchMessage(messages[0]), true);
@@ -727,20 +738,20 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     // Under the byte budget, over `maxRows`: it cannot be combined and cannot be
     // split, and only a hoisted key tells the consumer it is one key's group.
     const messages = packSyncBatchMessages({
-      lane: "nominator-positions",
+      lane: "neurons",
       capturedAt: 1,
       rows: [
         ...positions(1, 50),
         ...positions(3, 2).map((row, i) => ({
           ...row,
-          coldkey: ss58(900 + Math.floor(i / 2)),
+          netuid: ss58(900 + Math.floor(i / 2)),
         })),
       ],
       maxRows: 10,
     });
     const big = messages.filter((m) => m.rows.length === 50);
     assert.equal(big.length, 1, "the 50-row coldkey stayed whole");
-    assert.equal(big[0]!.key_column, "coldkey");
+    assert.equal(big[0]!.key_column, "netuid");
     assert.equal(big[0]!.key_value, ss58(0));
     assert.equal(
       messages.reduce((n, m) => n + m.rows.length, 0),
@@ -758,7 +769,7 @@ describe("packSyncBatchMessages: the pruning lanes", () => {
     assert.throws(
       () =>
         packSyncBatchMessages({
-          lane: "nominator-positions",
+          lane: "neurons",
           capturedAt: 1,
           rows: realisticChunk(2),
           pruningKeys: {},
@@ -783,7 +794,7 @@ describe("enqueueSyncBatch", () => {
     const count = await enqueueSyncBatch(
       { send: async (body) => void sent.push(body) },
       {
-        lane: "hotkey-alpha",
+        lane: "subnet-hyperparams",
         capturedAt: 1_785_970_245_474,
         passTotal: 47_032,
         rows: realisticChunk(3_000),
@@ -799,9 +810,9 @@ describe("enqueueSyncBatch", () => {
     // queue carries 1 MiB a message.
     const coldkey = `5${"C".repeat(47)}`;
     const rows = Array.from({ length: 7_968 }, (_, i) => ({
-      coldkey,
+      netuid: coldkey,
       hotkey: `5${String(i % 62).padStart(47, "H")}`,
-      netuid: 1 + (i % 128),
+      uid: 1 + (i % 128),
       share_fraction: 0.000123456789 + i / 1e9,
       shares: String(18446744073709551616n * BigInt(1000 + i * 7919)),
       captured_at: 1_796_090_520_000,
@@ -814,7 +825,7 @@ describe("enqueueSyncBatch", () => {
         send: async (body, options) => void sent.push({ body, options }),
       },
       {
-        lane: "nominator-positions",
+        lane: "neurons",
         capturedAt: 1_796_090_520_000,
         passTotal: rows.length,
         rows,
@@ -849,7 +860,7 @@ describe("enqueueSyncBatch", () => {
         maxMessageBytes: 1024 * 1024,
         send: async (body, options) => void sent.push({ body, options }),
       },
-      { lane: "hotkey-alpha", capturedAt: 1, rows: realisticChunk(10) },
+      { lane: "subnet-hyperparams", capturedAt: 1, rows: realisticChunk(10) },
     );
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.options, undefined);
@@ -860,9 +871,9 @@ describe("enqueueSyncBatch", () => {
     // The loud failure stays: the route answers 502 and the producer keeps the
     // chunk, rather than any part of a coldkey being written alone.
     const rows = Array.from({ length: 2_000 }, (_, i) => ({
-      coldkey: `5${"C".repeat(47)}`,
+      netuid: `5${"C".repeat(47)}`,
       hotkey: `5${String(i).padStart(47, "H")}`,
-      netuid: i % 129,
+      uid: i % 129,
       share_fraction: Math.random(),
       captured_at: 1,
     }));
@@ -870,7 +881,7 @@ describe("enqueueSyncBatch", () => {
     await assert.rejects(
       enqueueSyncBatch(
         { maxMessageBytes: 4_096, send: async (body) => void sent.push(body) },
-        { lane: "nominator-positions", capturedAt: 1, rows },
+        { lane: "neurons", capturedAt: 1, rows },
       ),
       /PRODUCER must post a smaller batch/,
     );
@@ -884,7 +895,7 @@ describe("enqueueSyncBatch", () => {
       enqueueSyncBatch(
         { send: async () => Promise.reject(new Error("over capacity")) },
         {
-          lane: "hotkey-alpha",
+          lane: "subnet-hyperparams",
           capturedAt: 1,
           rows: realisticChunk(10),
         },
@@ -1054,7 +1065,7 @@ describe("multi-family messages (metagraphed-infra#359)", () => {
   test("refuses families from a lane that does not declare them", () => {
     assert.equal(
       validSyncBatchMessage({
-        lane: "hotkey-alpha",
+        lane: "subnet-hyperparams",
         captured_at: 1,
         families: { blockRows: [{ a: 1 }] },
       }),
@@ -1158,15 +1169,15 @@ test("an indivisible group larger than Cloudflare's cap goes whole on a queue th
   // its key hoisted) on 2026-11-27: over Cloudflare's 128 KB, which refused it,
   // and well inside the native queue's 1 MiB.
   const rows = Array.from({ length: 1338 }, (_, i) => ({
-    coldkey: "5C".padEnd(48, "c"),
+    netuid: "5C".padEnd(48, "c"),
     hotkey: "5H".padEnd(48, String(i % 10)),
-    netuid: i % 128,
+    uid: i % 128,
     share_fraction: 0.0123456789,
     shares: "1844674407370955161600000000",
     captured_at: 1795772859640,
   }));
   const input = {
-    lane: "nominator-positions" as const,
+    lane: "neurons" as const,
     capturedAt: 1795772859640,
     passTotal: rows.length,
     rows,
@@ -1175,7 +1186,7 @@ test("an indivisible group larger than Cloudflare's cap goes whole on a queue th
   // the sender to compress; it is never split.
   const atCloudflare = packSyncBatchMessages(input);
   assert.equal(atCloudflare.length, 1);
-  assert.equal(atCloudflare[0]!.key_column, "coldkey");
+  assert.equal(atCloudflare[0]!.key_column, "netuid");
   assert.ok(JSON.stringify(atCloudflare[0]).length > QUEUE_MESSAGE_MAX_BYTES);
   const messages = packSyncBatchMessages({
     ...input,

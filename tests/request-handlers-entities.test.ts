@@ -3154,45 +3154,6 @@ describe("cold tier answers when Postgres misses (lakehouse-backed handlers)", (
     assert.equal(defaulted.data.window, "30d");
   });
 
-  test("handleAccountPositions prices the lakehouse ledger off the neurons store", async () => {
-    const q = lakeFetch([
-      {
-        hotkey: COUNTERPARTY,
-        netuid: 18,
-        share_fraction: 0.5,
-        captured_at: 1_785_634_702_670,
-      },
-    ]);
-    // Per statement, because the two legs must answer differently: the HOT
-    // ledger is empty (this test is about the COLD one being served) and the
-    // stake read is what prices it. One shared row set would let the hot leg
-    // answer and the cold tier would never run.
-    pg.control.answers = [
-      { match: /FROM nominator_positions/i, rows: [] },
-      {
-        match: /FROM neurons/i,
-        rows: [{ hotkey: COUNTERPARTY, netuid: 18, stake_tao: 100 }],
-      },
-    ];
-    const envWithD1 = {
-      ...LAKE_ENV,
-      ...pgMockEnv(["neurons", "nominator_positions"]),
-    } as unknown as Env;
-    const body = await json(
-      await handleAccountPositions(
-        req(`/api/v1/accounts/${ADDR}/positions`),
-        envWithD1,
-        ADDR,
-      ),
-    );
-    assert.equal(body.data.position_count, 1);
-    assert.equal(body.data.positions[0].stake_tao, 50);
-    assert.equal(body.data.total_stake_alpha, 50);
-    const pageRead = q.find((query) => query.includes("coldkey ="));
-    assert.match(pageRead!, /FROM chain\.nominator_positions/);
-    assert.match(pageRead!, new RegExp(`coldkey = '${ADDR}'`));
-  });
-
   test("handleAccountPositions keeps the empty card when the stake leg is unreadable", async () => {
     // No D1 binding: the reader declines rather than pricing a partial set,
     // and the route serves the schema-stable empty it already had.
@@ -6574,7 +6535,7 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // than the clean hot-leg answer below -- and the capture it would have
     // fired is the thing this test exists to keep out of production.
     let dataApiCalls = 0;
-    const { env, captures } = dbWith({});
+    const { env } = dbWith({});
     env.METAGRAPH_NEURONS_SOURCE = "data-api";
     env.DATA_API = {
       fetch: async () => {
@@ -6591,23 +6552,19 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     );
     assert.equal(dataApiCalls, 0, "the DATA_API leg is gone, not merely quiet");
     assert.equal(body.data.ss58, SS58);
-    assert.ok(
-      captures.sql.some((sql: string) => /FROM nominator_positions/.test(sql)),
-      "the hot leg is consulted first and directly, with no doomed hop before it",
-    );
   });
 
   test("handleAccountPositions: every tier declines and the empty card is LABELLED (#9273)", async () => {
-    // The chain is D1 hot -> lakehouse cold -> labelled empty. This stub's D1
-    // had no nominator_positions ledger and there is no R2 SQL token, so every
-    // tier declines -- and the card that comes back now SAYS so rather than
-    // publishing a confident `total_stake_alpha: 0`, which is the #9260/#9263
-    // defect class this route shared.
+    // The chain is the state store -> labelled empty since the positions
+    // ledger and its lakehouse tier retired (MET-7467). This stub selects no
+    // state store, so the read declines -- and the card that comes back SAYS so
+    // rather than publishing a confident `total_stake_alpha: 0`, which is the
+    // #9260/#9263 defect class this route shared.
     //
     // `tier_unavailable` still being the reason is the point worth keeping:
     // dropping the DATA_API leg removed a hop that could never answer, not the
     // route's ability to admit that it cannot answer.
-    const { env, captures } = dbWith({});
+    const { env } = dbWith({});
     env.METAGRAPH_NEURONS_SOURCE = "data-api";
     const body = await json(
       await handleAccountPositions(
@@ -6622,10 +6579,6 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     assert.equal(body.data.position_count, 0);
     assert.equal(body.data.total_stake_alpha, 0);
     assert.equal(body.data.degraded.reason, "tier_unavailable");
-    assert.ok(
-      captures.sql.some((sql: string) => /FROM nominator_positions/.test(sql)),
-      "the D1 hot leg is consulted before the lakehouse -- it is the only tier that can be current",
-    );
   });
 
   test("handleAccountsList: flag=postgres uses Postgres data, the store never queried", async () => {

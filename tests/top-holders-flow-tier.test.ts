@@ -12,12 +12,10 @@ import assert from "node:assert/strict";
 import * as nativeFlow from "../src/top-holders-native-flow.ts";
 const nativeFlowReader = vi.spyOn(nativeFlow, "loadNativeTopHoldersFlow");
 import { beforeEach, describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
 
-// One store since #10179: the HOLDINGS leg reaches it through a selector that
-// builds `new Client(...)` itself, and `computeTopHoldersFlow(env, network)`
-// cannot be handed a binding. See tests/helpers/pg-mock.ts for why the seam is
-// a module mock and why the controller is built inside vi.hoisted.
+// The HOLDINGS leg answers from the stake state seam since MET-7467; the module
+// mock keeps any PostgreSQL client the module graph builds offline. See
+// tests/helpers/pg-mock.ts for why the controller is built inside vi.hoisted.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -81,59 +79,29 @@ function holdings(
 }
 
 /**
- * A D1 stub whose one statement returns `rows` (or throws).
- *
- * Also answers the completeness probe (#9511), which runs BEFORE the balance
- * query: `topHoldersBalances` declines outright unless a pass has been recorded
- * complete, so a stub without it would make every balance test vacuously assert
- * the decline path. `pass` defaults to a completed one so the existing tests
- * keep testing what they were written to test; pass `null` for the ledger state
- * that must be refused.
+ * The store behind the holdings leg: the stake state seam, whose topHoldings
+ * answers `rows` stamped with the leg's vintage, or null (not yet observed)
+ * when `rows` is null. `seen` records each read, so a caller can prove a leg
+ * was never consulted.
  */
-/**
- * The store behind the holdings leg: a completeness pass that answers the two
- * probes, and `rows` for the ranking query.
- *
- * The dispatch runs in the double's `onQuery`, which fires before it consults
- * its canned answers -- so assigning `control.rows` there is what lets one
- * double answer both statements. A subscription rather than a read-back
- * because callers hold `seen` across the compute call; see
- * tests/helpers/pg-mock.ts.
- */
-function d1With(
-  rows: unknown[] | null,
-  opts: {
-    throws?: boolean;
-    pass?: Record<string, unknown> | null;
-  } = {},
-) {
-  const seen: { sql: string; params: unknown[] }[] = [];
-  const pass =
-    opts.pass === undefined
-      ? {
-          captured_at: 1_785_900_000_000,
-          expected_rows: 364_266,
-          received_rows: 364_266,
-        }
-      : opts.pass;
-  pg.control.queries.length = 0;
-  pg.control.answers = [];
-  pg.control.rows = null;
-  pg.control.failNext = null;
-  pg.control.onQuery = ({ text, values }) => {
-    seen.push({ sql: text, params: values });
-    pg.control.failNext = null;
-    if (text.includes("_passes")) {
-      pg.control.rows = pass === null ? [] : [pass];
-      return;
-    }
-    if (opts.throws) {
-      pg.control.failNext = new Error("no such table");
-      return;
-    }
-    pg.control.rows = rows === null ? ("not-an-array" as never) : rows;
-  };
-  return { seen, env: { ...pgMockEnv() } as unknown as Env };
+function d1With(rows: unknown[] | null) {
+  const seen: { cap: number }[] = [];
+  const unused = async () => null;
+  const env = {
+    STAKE_STATE_STORE: {
+      subnetHolders: unused,
+      chainHolders: unused,
+      validatorNominators: unused,
+      accountPositions: unused,
+      topHoldings: async (cap: number) => {
+        seen.push({ cap });
+        return rows === null
+          ? null
+          : { rows, capturedAt: HOLDINGS_CAPTURED_AT };
+      },
+    },
+  } as unknown as Env;
+  return { seen, env };
 }
 
 describe("topHoldersFlowSql", () => {

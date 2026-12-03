@@ -21,25 +21,6 @@ import { round9OrNull, nonNegativeCellOrNull } from "./lib/rao.ts";
 // consumers withhold unsupported amounts until a separately qualified source
 // establishes the quantity basis. See schemas-src/routes/account-positions.ts.
 
-export const NOMINATOR_POSITION_INSERT_COLUMNS = [
-  "coldkey",
-  "hotkey",
-  "netuid",
-  "share_fraction",
-  // The raw u128 the chain holds, added so `share_fraction` stops being the
-  // ONLY thing we keep (metagraphed-infra#414). A fraction is normalised across
-  // every row in a (hotkey, netuid) pool, so no single row can produce it --
-  // which is why the poller buffers the whole 762,577-row keyspace before it
-  // may write anything. Keeping the raw value moves that normalisation to one
-  // statement after the prune and lets the producer stream.
-  //
-  // Optional on the wire: the producer that sends it does not exist yet, and
-  // the normalisation skips a row without it. That is what makes this shippable
-  // ahead of the poller.
-  "shares",
-  "captured_at",
-];
-
 // A finite, non-negative legacy numeric cell; this does not certify TAO units.
 // Blank Postgres cells coerce via Number("") -> 0; skip those rather than
 // joining a phantom zero-stake hotkey (mirrors buildGlobalValidators/
@@ -260,26 +241,6 @@ function ownAlpha(row: Record<string, unknown>): number | null | undefined {
   return nonNegativeCellOrNull(row.alpha);
 }
 
-// Distinct, order-stable, non-empty hotkeys referenced by a coldkey's
-// position rows that need the neuron join -- the input to
-// neuronStakeByHotkeys' IN-list query. A row carrying its own alpha needs no
-// neuron, so a read of the state tables asks for none.
-export function distinctHotkeys(
-  positionRows: Array<Record<string, unknown>> | null | undefined,
-): string[] {
-  const seen = new Set<string>();
-  for (const row of Array.isArray(positionRows) ? positionRows : []) {
-    if (
-      typeof row?.hotkey === "string" &&
-      row.hotkey.length > 0 &&
-      ownAlpha(row) === undefined
-    ) {
-      seen.add(row.hotkey);
-    }
-  }
-  return [...seen];
-}
-
 /**
  * The empty card served when EVERY tier declined -- labelled as such (#9273).
  *
@@ -382,20 +343,4 @@ export function annotatePositionsSnapshot(
     };
   }
   return annotated;
-}
-
-// Postgres neurons rows (hotkey, netuid, stake_tao) -> a "hotkey|netuid" ->
-// stake_tao Map, for buildAccountPositions' join above.
-export function stakeByHotkeyNetuid(
-  neuronRows: Array<Record<string, unknown>> | null | undefined,
-): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const row of Array.isArray(neuronRows) ? neuronRows : []) {
-    const hotkey = typeof row?.hotkey === "string" ? row.hotkey : null;
-    const netuid = nonNegativeInt(row?.netuid);
-    const stake = nonNegativeCellOrNull(row?.stake_tao);
-    if (!hotkey || netuid == null || stake == null) continue;
-    map.set(`${hotkey}|${netuid}`, stake);
-  }
-  return map;
 }

@@ -36,7 +36,7 @@ import { compressSyncBatchMessage } from "./sync-batch-compress.ts";
 
 /** One chunk of a lane's pass, as producers enqueue it. */
 export interface SyncBatchMessage {
-  /** Which lane produced it -- `hotkey-alpha`, `account-balances`, … */
+  /** Which lane produced it -- `account-balances`, `neurons`, … */
   lane: string;
   /** The pass this chunk belongs to, stamped once by the producer at scan
    * start and repeated across every chunk. The completeness contract keys on
@@ -82,8 +82,8 @@ export interface SyncBatchMessage {
    * saw for that key. Computed from a partial chunk, that would delete rows the
    * chunk simply did not carry -- silent data loss, not a slowdown.
    *
-   * WHICH key is the lane's own business -- `nominator-positions` prunes per
-   * `coldkey`, `neurons` per netuid -- so the flag is deliberately named for
+   * WHICH key is the lane's own business -- `neurons` prunes per netuid --
+   * so the flag is deliberately named for
    * the property rather than for the column. A per-column field would have to
    * be renamed the moment the second pruning lane moved, and renaming a wire
    * field after cutover is not free.
@@ -145,11 +145,8 @@ export type SyncBatchRowsMessage = SyncBatchMessage & {
  * list is what the consumer can accept, not what is currently routed.
  */
 export const SYNC_BATCH_LANES = [
-  "hotkey-alpha",
   "account-balances",
   "neurons",
-  "nominator-positions",
-  "validator-nominator-counts",
   "account-identity",
   "chain-detail",
   "subnet-hyperparams",
@@ -165,7 +162,6 @@ export const SYNC_BATCH_LANES = [
  * this says which lanes have earned the claim.
  */
 export const PRUNING_LANES: readonly string[] = [
-  "nominator-positions",
   // metagraphed-infra#357. It prunes per netuid, and it can assert
   // key-completeness for a reason worth stating precisely: `pack_netuid_chunks`
   // never SPLITS a netuid across two requests, so every message really does
@@ -209,9 +205,9 @@ export const SYNC_BATCH_MAX_ROWS = 5_000;
  * pass refused it: the consumer would have dropped any message over 5,000 rows
  * as malformed even had the transport carried it. A message whose key is
  * hoisted holds exactly one key by construction, so it answers to this bound
- * instead: the most rows the route admits in one request
- * (NOMINATOR_POSITIONS_SYNC_MAX_ROWS in workers/data-api.ts), since a group
- * cannot span two requests and no larger one can reach the packer.
+ * instead: the most rows a ledger sync route admits in one request (the
+ * retired nominator-positions route's 25,000), since a group cannot span two
+ * requests and no larger one can reach the packer.
  */
 export const SYNC_BATCH_MAX_KEY_GROUP_ROWS = 25_000;
 
@@ -339,7 +335,6 @@ export const MULTI_FAMILY_LANE_ROW_FAMILIES: Readonly<
 };
 
 export const PRUNING_LANE_KEYS: Readonly<Record<string, string>> = {
-  "nominator-positions": "coldkey",
   neurons: "netuid",
 };
 

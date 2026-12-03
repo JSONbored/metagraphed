@@ -3970,8 +3970,6 @@ describe("internal sync routes reach DATA_API through handleRequest", () => {
     "/api/v1/internal/neurons-sync",
     "/api/v1/internal/account-identity-sync",
     "/api/v1/internal/subnet-hyperparams-sync",
-    "/api/v1/internal/validator-nominator-counts-sync",
-    "/api/v1/internal/nominator-positions-sync",
     "/api/v1/internal/account-balances-sync",
   ];
 
@@ -4000,6 +3998,35 @@ describe("internal sync routes reach DATA_API through handleRequest", () => {
         405,
         `${path} fell through to the generic method-not-allowed handler`,
       );
+    });
+  }
+
+  // The stake ledgers' four sync routes retired with their lanes (MET-7467):
+  // their readers answer from the chain-derived state tables, so a stray
+  // producer's POST must no longer reach a writer.
+  for (const path of [
+    "/api/v1/internal/validator-nominator-counts-sync",
+    "/api/v1/internal/nominator-positions-sync",
+    "/api/v1/internal/self-stake-sync",
+    "/api/v1/internal/hotkey-alpha-sync",
+  ]) {
+    test(`POST ${path} is retired and never reaches DATA_API`, async () => {
+      let received = false;
+      const env = {
+        ...createLocalArtifactEnv(),
+        DATA_API: {
+          fetch() {
+            received = true;
+            return Response.json({ ok: true });
+          },
+        },
+      };
+      await handleRequest(
+        req(path, { method: "POST", headers: { "x-test-token": "x" } }),
+        env as unknown as Env,
+        {},
+      );
+      assert.equal(received, false, `${path} still reaches DATA_API`);
     });
   }
 });

@@ -419,7 +419,6 @@ import {
   loadCounterpartyRelationshipColdTier,
   loadValidatorNominatorsColdTier,
 } from "../../src/account-feeds-cold-tier.ts";
-import { loadAccountPositionsColdTier } from "../../src/nominator-positions-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "../../src/nominator-positions-hot-tier.ts";
 import { loadSubnetHyperparamsHistoryColdTier } from "../../src/subnet-hyperparams-cold-tier.ts";
 import { loadAccountIdentityHistoryColdTier } from "../../src/account-identity-cold-tier.ts";
@@ -652,7 +651,6 @@ import {
 } from "../../src/read-store.ts";
 import { laneHealthStore } from "../../src/lane-health-store.ts";
 import {
-  ALPHA_PRICING_TABLES,
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
@@ -1739,11 +1737,7 @@ export async function handleValidatorNominators(
     }
     const positionsLimit = pageLimit(url);
     const positionsOffset = routeInt(url, "offset") ?? 0;
-    const read = await loadNominatorPositions(
-      readStore(env, ALPHA_PRICING_TABLES),
-      hotkey,
-      env,
-    );
+    const read = await loadNominatorPositions(hotkey, env);
     const positionsData = buildNominatorPositions(read, hotkey, {
       limit: positionsLimit,
       offset: positionsOffset,
@@ -6512,8 +6506,8 @@ export async function handleAccountPortfolio(
 // The capture is deliberately NOT suppressed instead. #4686 added it so a tier
 // that is supposed to work cannot fail silently, and that signal is worth
 // keeping sharp -- an unforwarded route simply has nothing to report. MCP's
-// get_account_positions already resolved this chain hot → cold → empty-card
-// with no DATA_API leg; REST now agrees with it rather than contradicting it.
+// get_account_positions resolves this chain state → empty-card with no
+// DATA_API leg; REST agrees with it rather than contradicting it.
 export async function handleAccountPositions(
   request: Request,
   env: Env,
@@ -6521,7 +6515,6 @@ export async function handleAccountPositions(
 ) {
   const data =
     (await loadAccountPositionsFromStore(env, ss58)) ??
-    (await loadAccountPositionsColdTier(env, ss58)) ??
     unavailableAccountPositions(ss58);
   return accountEnvelopeResponse(
     request,
@@ -7155,12 +7148,12 @@ export async function handleSubnetBurnHistory(
 
 // GET /api/v1/subnets/{netuid}/holders (#9557): who owns this subnet's alpha.
 //
-// The reverse of /accounts/{ss58}/positions, which reads the same ledger one
-// coldkey (one account) at a time. /subnets/{netuid}/concentration answers the
-// neighbouring question off `neurons` and therefore sees registered UIDs only;
-// this reads `nominator_positions`, which is keyed on (coldkey, hotkey, netuid)
-// whether or not that hotkey holds a UID, so alpha parked on UNREGISTERED
-// hotkeys is included -- the part no other public source carries.
+// The reverse of /accounts/{ss58}/positions, which reads the same stake state
+// one coldkey (one account) at a time. /subnets/{netuid}/concentration answers
+// the neighbouring question off `neurons` and therefore sees registered UIDs
+// only; this reads `state.stake_shares`, which is keyed on (coldkey, hotkey,
+// netuid) whether or not that hotkey holds a UID, so alpha parked on
+// UNREGISTERED hotkeys is included -- the part no other public source carries.
 //
 // Declines rather than serving an empty ranking in two states (no complete pool
 // pass, and root) -- see src/subnet-holders.ts for why an empty leaderboard here
@@ -7182,12 +7175,7 @@ export async function handleSubnetHolders(
   if (validationError) return analyticsQueryError(validationError);
   const limit = pageLimit(url);
 
-  const read = await loadSubnetHolders(
-    readStore(env, ALPHA_PRICING_TABLES),
-    netuid,
-    { limit: limit },
-    env,
-  );
+  const read = await loadSubnetHolders(netuid, { limit: limit }, env);
   const data = buildSubnetHolders(read, netuid, { limit: limit });
   return envelopeResponse(
     request,
@@ -7344,10 +7332,7 @@ export async function handleChainHolders(request: Request, env: Env, url: URL) {
   }
   const limit = pageLimit(url);
 
-  const read = await loadChainHolders(
-    readStore(env, ALPHA_PRICING_TABLES),
-    env,
-  );
+  const read = await loadChainHolders(env);
   const data = buildChainHolders(read, { sort, limit: limit });
   return envelopeResponse(
     request,

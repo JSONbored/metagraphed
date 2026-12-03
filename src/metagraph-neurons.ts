@@ -771,11 +771,11 @@ function buildGlobalValidatorEntry(
     ...unavailableValidatorCapital(),
     stake_dominance: null,
     total_emission_tao: round9NonNegative(raoBigToTao(entry.emissionTotalRao)),
-    // #2549: from the separate validator_nominator_counts side table, joined
-    // by hotkey. Null when that table has no row for this hotkey yet (cold
-    // table, or a hotkey the last low-frequency scan hasn't covered) --
-    // never fabricated as 0, which would misreport "confirmed zero
-    // nominators" as opposed to "unknown."
+    // #2549: the distinct coldkeys staked to this hotkey, from the state
+    // tables' stake shares (src/db/state-stake-reads.ts), joined by hotkey.
+    // Null when the read has no count for this hotkey (stake not yet
+    // observed, or a stale pass) -- never fabricated as 0, which would
+    // misreport "confirmed zero nominators" as opposed to "unknown."
     nominator_count: nominatorCounts.get(entry.hotkey) ?? null,
     ...unavailableRealizedReturns(),
     avg_validator_trust: round(avgTrust),
@@ -818,10 +818,9 @@ export function buildGlobalValidators(
     featuredHotkeys = new Set<string>(),
     priceByNetuid,
     identityByColdkey = new Map<string, Row>(),
-    // hotkey -> nominator_count (#2549), sourced from the separate
-    // validator_nominator_counts side table -- see that migration's own
-    // comment for why this can't be a neurons-tier column. A cold/absent
-    // map (e.g. the D1-retired fallback below, which never has one) leaves
+    // hotkey -> nominator_count (#2549), counted from the state tables'
+    // stake shares rather than a neurons-tier column. A cold/absent map
+    // (e.g. the D1-retired fallback below, which never has one) leaves
     // every entry's nominator_count null, never throws.
     nominatorCounts = new Map<string, number>(),
   }: BuildGlobalValidatorsOptions,
@@ -1143,10 +1142,9 @@ export function buildValidatorDetail(
   {
     identityByColdkey = new Map<string, Row>(),
     priceByNetuid,
-    // #2549: from the separate validator_nominator_counts side table (looked
-    // up by the caller, since this function has no DB access of its own).
-    // Null when that table has no row for this hotkey yet -- never fabricated
-    // as 0.
+    // #2549: counted from the state tables' stake shares (looked up by the
+    // caller, since this function has no DB access of its own). Null when the
+    // read has no count for this hotkey -- never fabricated as 0.
     nominatorCount = null,
   }: BuildValidatorDetailOptions,
 ): Row {

@@ -207,12 +207,12 @@ export function createNativeStateBindings(
       createPgValidatorHistoryStore(app, decoder, limits.validatorHistory),
       limits.validatorHistory,
     ),
-    SUBNET_ENRICHMENT_STORE: withStateOwnerPositions(
-      stake,
-      withStateOwnerColdkey(
+    SUBNET_ENRICHMENT_STORE: withStateOwnerColdkey(
+      withStateOwnerPositions(
+        stake,
         createPgSubnetEnrichmentStore(app, decoder),
-        subnets,
       ),
+      subnets,
     ),
     SUBNET_MECHANISMS_STORE: createStateSubnetMechanismsStore(
       state.read,

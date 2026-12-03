@@ -57,9 +57,9 @@ test("real probe and sync consumers retain malformed-body acknowledgments", asyn
 
 test("real sync writer refusal retries the original message instead of acknowledging it", async () => {
   const body = {
-    lane: "hotkey-alpha",
+    lane: "account-balances",
     captured_at: 1000,
-    rows: [{ hotkey: "fixture", alpha: "1" }],
+    rows: [{ ss58: "fixture", free_tao: 1 }],
   };
   await fixture.transport.binding("sync-batches").send(body);
   await fixture.flush("sync-batches");

@@ -321,7 +321,6 @@ import {
   loadCounterpartyRelationshipColdTier,
   loadValidatorNominatorsColdTier,
 } from "./account-feeds-cold-tier.ts";
-import { loadAccountPositionsColdTier } from "./nominator-positions-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "./nominator-positions-hot-tier.ts";
 import {
   loadAccountEventsColdTier,
@@ -2066,7 +2065,6 @@ import {
 } from "./validator-nominator-positions.ts";
 import { numberOrNull, readStore, recordOrNull } from "./read-store.ts";
 import {
-  ALPHA_PRICING_TABLES,
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   COMPARE_SUBNETS_TABLES,
   EMISSION_CHANGES_TABLES,
@@ -10770,11 +10768,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           }
         }
         return buildNominatorPositions(
-          await loadNominatorPositions(
-            readStore(ctx.env, ALPHA_PRICING_TABLES),
-            hotkey,
-            ctx.env,
-          ),
+          await loadNominatorPositions(hotkey, ctx.env),
           hotkey,
           // Its own page expressions rather than ones shared with the flow
           // path below, matching how handleValidatorNominators splits the two
@@ -11911,10 +11905,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         CHAIN_HOLDERS_LIMIT_DEFAULT,
         CHAIN_HOLDERS_LIMIT_MAX,
       );
-      const read = await loadChainHolders(
-        readStore(ctx.env, ALPHA_PRICING_TABLES),
-        ctx.env,
-      );
+      const read = await loadChainHolders(ctx.env);
       return buildChainHolders(read, { sort, limit });
     },
   },
@@ -12243,12 +12234,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         SUBNET_HOLDERS_LIMIT_DEFAULT,
         SUBNET_HOLDERS_LIMIT_MAX,
       );
-      const read = await loadSubnetHolders(
-        readStore(ctx.env, ALPHA_PRICING_TABLES),
-        netuid,
-        { limit },
-        ctx.env,
-      );
+      const read = await loadSubnetHolders(netuid, { limit }, ctx.env);
       return buildSubnetHolders(read, netuid, { limit });
     },
   },
@@ -12852,7 +12838,6 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // is the one thing keeping this tool's shape identical to its REST twin's.
       return shapeForwardedPositions(
         (await loadAccountPositionsFromStore(ctx.env, ss58)) ??
-          (await loadAccountPositionsColdTier(ctx.env, ss58)) ??
           unavailableAccountPositions(ss58),
       );
     },
@@ -12936,7 +12921,6 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           (async () =>
             shapeForwardedPositions(
               (await loadAccountPositionsFromStore(ctx.env, ss58)) ??
-                (await loadAccountPositionsColdTier(ctx.env, ss58)) ??
                 unavailableAccountPositions(ss58),
             ))(),
           // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired"

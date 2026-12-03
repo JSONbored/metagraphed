@@ -14,7 +14,6 @@ import { createPgNeuronSummaryStore } from "../src/pg-neuron-summaries.ts";
 import { createPgNeuronAggregateStore } from "../src/pg-neuron-aggregates.ts";
 import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { loadAccountRegistrationsFromStore } from "../src/account-summary-card.ts";
-import { loadAccountPositionsColdTier } from "../src/nominator-positions-cold-tier.ts";
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { loadSubnetLifecycle } from "../src/subnet-lifecycle-read.ts";
 import {
@@ -47,7 +46,6 @@ const runtime = createPgStoreRuntime({
 });
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const relational = [
-  "nominator_positions",
   "subnet_lifecycle",
   "subnet_hyperparams",
   "subnet_hyperparams_history",
@@ -64,7 +62,12 @@ const environment = {
   NEURON_VIEW_STORE: createPgNeuronViewStore(runtime, decoder),
   NEURON_LIVE_STORE: createPgNeuronLiveStore(runtime, decoder),
   NEURON_METRIC_STORE: createPgNeuronMetricStore(runtime, decoder),
-  NEURON_SUMMARY_STORE: createPgNeuronSummaryStore(runtime, decoder),
+  // The state read composes nominatorCounts (withStateNominatorCounts) since
+  // the app ledger retired (MET-7467); the selector requires the whole surface.
+  NEURON_SUMMARY_STORE: {
+    ...createPgNeuronSummaryStore(runtime, decoder),
+    nominatorCounts: async () => [],
+  },
 };
 const stamp = 1793491200000;
 const day = "2026-10-31";
@@ -190,10 +193,6 @@ describe(
       await control.query("INSERT INTO app.neurons_passes VALUES($1,2,2,$1)", [
         stamp,
       ]);
-      await control.query(
-        "INSERT INTO app.nominator_positions(coldkey,hotkey,netuid,share_fraction,captured_at) VALUES($1,$1,7,0.25,$2)",
-        [account, stamp],
-      );
     });
     after(async () => {
       globalThis.fetch = originalFetch;
@@ -205,7 +204,7 @@ describe(
       await admin.end();
     });
 
-    it("returns real registrations and prices real positions without logical table ownership", async () => {
+    it("returns real registrations without logical table ownership", async () => {
       const registrations = await loadAccountRegistrationsFromStore(
         environment as never,
         account,
@@ -215,12 +214,6 @@ describe(
         [7, 8],
       );
       assert.equal(registrations?.[0]?.stake_tao, 5000);
-      const positions = await loadAccountPositionsColdTier(
-        environment,
-        account,
-      );
-      assert.equal(positions?.position_count, 1);
-      assert.equal(positions?.total_stake_alpha, 1250);
     });
 
     it("composes each validator economics family with real native and relational reads", async () => {

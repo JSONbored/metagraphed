@@ -90,16 +90,10 @@ describe("the staleness watchdog registry", () => {
         "chain-detail-staleness": 15,
         // was 2,32
         "projection-staleness": 30,
-        // was 8,38
-        "nominator-positions-staleness": 30,
-        // was 19,49
-        "validator-nominator-counts-staleness": 30,
         // was 4,34
         "account-balances-staleness": 30,
         // was 22,52
         "top-holders-flow-staleness": 30,
-        // was 54
-        "hotkey-alpha-staleness": 60,
         // NOT one of the eight, and it never had a cron of its own: it was
         // added because the five lanes in metagraphed-infra's decode container
         // had NO watchdog at all -- `lane_health` held zero rows for them, and
@@ -166,7 +160,9 @@ describe("the staleness watchdog registry", () => {
     );
     // Eight consolidated lanes plus `container-lanes`, which joined the
     // heartbeat rather than claiming a ninth cron minute -- the whole point of
-    // the registry being the place a lane's cadence lives.
-    assert.equal(STALENESS_WATCHDOGS.length, 9);
+    // the registry being the place a lane's cadence lives. Three of the eight
+    // (hotkey-alpha, nominator-positions, validator-nominator-counts) retired
+    // with their sync lanes (MET-7467).
+    assert.equal(STALENESS_WATCHDOGS.length, 6);
   });
 });

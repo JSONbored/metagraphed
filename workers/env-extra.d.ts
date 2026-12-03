@@ -52,7 +52,6 @@ interface RuntimeSecretEnv {
   ACCOUNT_IDENTITY_SYNC_SECRET?: string;
   SUBNET_IDENTITY_SYNC_SECRET?: string;
   SUBNET_OWNERSHIP_SYNC_SECRET?: string;
-  SELF_STAKE_SYNC_SECRET?: string;
   /** Existing archive credential also gates private native publication readback. */
   STATE_EXPORT_SECRET?: string;
   ACCOUNT_TIER_PROMOTE_INTERNAL_TOKEN?: string;
@@ -207,21 +206,6 @@ interface RuntimeSecretEnv {
    */
   ETH_RPC_URL?: string;
   HEALTH_CHECKS_SYNC_SECRET?: string;
-  /** #9502: gates POST /api/v1/internal/hotkey-alpha-sync -- the write path
-   * into hotkey_alpha, the (hotkey, netuid) alpha-pool totals delegated_tao
-   * values a position against.
-   *
-   * ONE Worker, not two: `wrangler secret put HOTKEY_ALPHA_SYNC_SECRET --name
-   * metagraphed-data-api`. api.ts only PROXIES this route -- it forwards the
-   * caller's header untouched and never reads the secret itself -- so setting
-   * it there does nothing. (The sibling comments above say "BOTH Workers"
-   * because their routes are checked in both; this one is not.)
-   *
-   * The producer needs the SAME value as `hotkey_alpha_sync_secret` in the
-   * metagraphed-infra vault. It is a shared secret with no external issuer:
-   * any high-entropy random string works, and until both sides hold it the
-   * poller logs "job will not run" rather than failing quietly. */
-  HOTKEY_ALPHA_SYNC_SECRET?: string;
   POLLER_LANE_HEALTH_SYNC_SECRET?: string;
   /** The sync-batches producer binding (metagraphed-infra#346). Absent means
    * every lane writes D1 inline, exactly as before. */
@@ -264,7 +248,6 @@ interface RuntimeSecretEnv {
   MCP_SURFACE_CREDENTIAL_SECRET?: string;
   NEURON_DAILY_BACKFILL_SECRET?: string;
   NEURONS_SYNC_SECRET?: string;
-  NOMINATOR_POSITIONS_SYNC_SECRET?: string;
   /** Optional authentication for the bounded internal capture receiver. */
   ROOT_BASKET_CAPTURE_SYNC_SECRET?: string;
   /** Authentication for the fixed-table native D1 archive export. */
@@ -304,7 +287,6 @@ interface RuntimeSecretEnv {
   SUBNET_HYPERPARAMS_SYNC_SECRET?: string;
   SUBNET_IDENTITY_SYNC_SECRET?: string;
   SUBNET_OWNERSHIP_SYNC_SECRET?: string;
-  SELF_STAKE_SYNC_SECRET?: string;
   SUBNET_LOCKS_SYNC_SECRET?: string;
   SUBNET_SNAPSHOT_SYNC_SECRET?: string;
   TELEGRAM_BOT_TOKEN?: string;
@@ -330,7 +312,6 @@ interface RuntimeSecretEnv {
   VAPID_PRIVATE_KEY?: string;
   /** RFC 8292 §2.1 contact: `mailto:` or `https:`. */
   VAPID_SUBJECT?: string;
-  VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET?: string;
   WALLET_SESSION_SECRET?: string;
   WATCH_TRIGGER_TOKEN_SECRET?: string;
 }

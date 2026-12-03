@@ -22,7 +22,6 @@ import {
 
 import {
   selectedNeuronSummaryStore,
-  type DirectoryNominatorRow,
   type NeuronDailyRollup,
 } from "./neuron-summary-store.ts";
 
@@ -326,37 +325,6 @@ export async function readCompleteNeuronRows(
   SELECT n.netuid,MAX(n.block_number) AS block_number
   FROM current n JOIN complete p ON p.captured_at=n.captured_at
   GROUP BY n.netuid ORDER BY n.netuid`);
-}
-
-// The D1 caller has already read the permitted validator memberships. Bind
-// their keys as one JSON value instead of scanning the neurons view again.
-// LEFT JOIN and the whole-table scan stamp preserve confirmed-zero semantics.
-export async function readDirectoryNominatorCounts(
-  sql: PgSql,
-  env: unknown,
-  hotkeys: readonly string[],
-): Promise<DirectoryNominatorRow[]> {
-  const native = selectedNeuronSummaryStore(env);
-  if (native) return native.nominatorCounts(hotkeys);
-  const store = selectedD1Store(env, ["neurons", "validator_nominator_counts"]);
-  if (store) {
-    return store.query(
-      `SELECT k.value AS hotkey, c.nominator_count AS nominator_count,
-        (SELECT MAX(captured_at) FROM validator_nominator_counts) AS scan_at
-       FROM json_each(?) k
-       LEFT JOIN validator_nominator_counts c ON c.hotkey = k.value`,
-      [JSON.stringify([...new Set(hotkeys)])],
-    );
-  }
-  return sql<DirectoryNominatorRow>`
-    SELECT n.hotkey AS hotkey,
-           c.nominator_count AS nominator_count,
-           (SELECT MAX(captured_at) FROM validator_nominator_counts) AS scan_at
-    FROM (
-      SELECT DISTINCT hotkey FROM neurons
-      WHERE validator_permit = TRUE AND hotkey IS NOT NULL
-    ) n
-    LEFT JOIN validator_nominator_counts c ON c.hotkey = n.hotkey`;
 }
 
 /** Boundary snapshots expand each stored document once, as directory reads do. */

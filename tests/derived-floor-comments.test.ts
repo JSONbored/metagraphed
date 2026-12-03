@@ -4,8 +4,6 @@ import { readFileSync } from "node:fs";
 
 import { ACCOUNT_BALANCES_COVERAGE_FLOOR_ROWS } from "../src/account-balances-staleness-watchdog.ts";
 import { NEURONS_COVERAGE_FLOOR_NETUIDS } from "../src/neurons-staleness-watchdog.ts";
-import { NOMINATOR_POSITIONS_COVERAGE_FLOOR_COLDKEYS } from "../src/nominator-positions-staleness-watchdog.ts";
-import { VALIDATOR_NOMINATOR_COUNTS_COVERAGE_FLOOR_ROWS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 
 // A FLOOR RESTATED IN PROSE GOES STALE ON THE NEXT RE-PIN (#11384).
 //
@@ -30,16 +28,6 @@ import { VALIDATOR_NOMINATOR_COUNTS_COVERAGE_FLOOR_ROWS } from "../src/validator
 // there.
 
 const FLOORS = [
-  {
-    file: "src/nominator-scan-coverage.ts",
-    name: "NOMINATOR_POSITIONS_COVERAGE_FLOOR_COLDKEYS",
-    value: NOMINATOR_POSITIONS_COVERAGE_FLOOR_COLDKEYS,
-  },
-  {
-    file: "src/validator-nominator-counts-staleness-watchdog.ts",
-    name: "VALIDATOR_NOMINATOR_COUNTS_COVERAGE_FLOOR_ROWS",
-    value: VALIDATOR_NOMINATOR_COUNTS_COVERAGE_FLOOR_ROWS,
-  },
   {
     file: "src/account-balances-staleness-watchdog.ts",
     name: "ACCOUNT_BALANCES_COVERAGE_FLOOR_ROWS",

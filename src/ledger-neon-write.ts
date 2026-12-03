@@ -1,30 +1,29 @@
-// The three flat ledgers' Neon mirror (metagraphed-infra#336).
+// The flat account-balances ledger's Neon mirror (metagraphed-infra#336).
 //
-// `account_balances`, `hotkey_alpha` and `validator_nominator_counts` share one
-// module because they share one shape: a natural key, a handful of value
-// columns, and a `captured_at`. No prune, no derived siblings, no second table
-// computed from the same body. They are the simplest tables left on the list,
-// and giving each its own file would be three copies of the same twelve lines.
+// `account_balances` is a natural key, a handful of value columns and a
+// `captured_at`: no prune, no derived siblings, no second table computed from
+// the same body. `hotkey_alpha` and `validator_nominator_counts` shared this
+// module until their lanes retired (ADR 0029 phase 3): the state schema's
+// stake passes hold what they wrote.
 //
-// ## Each has TWO writers, and both mirror
+// ## It has TWO writers, and both mirror
 //
 // #9728 was ONE unmirrored writer -- the neuron-daily backfill route -- leaving
 // `account_position_daily` 92 rows short in Neon while the row count looked
-// nearly right. Every table here writes from an inline sync branch AND from the
+// nearly right. The table writes from an inline sync branch AND from the
 // sync-batches queue consumer, so both call this. A mirror covering one of two
 // is a lie the moment traffic takes the other.
 //
 // ## No prune, and that is a property of the data rather than an omission
 //
-// Unlike `nominator_positions`, none of these is a latest-only ledger whose
-// absent rows must be deleted. An account that stops holding TAO keeps a row
-// with a zero balance; a hotkey that leaves a subnet keeps its last reading
-// with an ageing `captured_at`. The readers over them already treat staleness
-// as the signal, so a delete would remove information rather than correct it.
+// It is not a latest-only ledger whose absent rows must be deleted. An account
+// that stops holding TAO keeps a row with a zero balance; its readers already
+// treat staleness as the signal, so a delete would remove information rather
+// than correct it.
 //
-// The out-of-order guard still applies to all three: these lanes retry, and a
-// retried chunk arriving after a newer pass must be a no-op rather than a
-// silent regression -- both writes would otherwise succeed.
+// The out-of-order guard still applies: the lane retries, and a retried chunk
+// arriving after a newer pass must be a no-op rather than a silent regression
+// -- both writes would otherwise succeed.
 
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
@@ -38,7 +37,6 @@ import {
   writeRowsToNeon,
   type NeonWriteResult,
 } from "./neon-write.ts";
-import { VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS } from "./validator-nominator-summary.ts";
 import { type HyperdriveLike, type WaitUntilLike } from "./pg-sql.ts";
 import {
   neonWriteBufferEnabled,
@@ -58,12 +56,10 @@ import type { NeonWriteEnv } from "./neon-write-buffer.ts";
  * validator, the migration's drift test and the producer's payload all agree
  * against.
  *
- * It lives HERE rather than in a reader module -- unlike
- * NOMINATOR_POSITION_INSERT_COLUMNS (src/account-nominator-positions.ts) or
- * VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS (src/validator-nominator-summary.ts)
- * -- because this table has no reader of its own yet: the leaderboard that will
- * consume it composes three separate sources and is a different change. The
- * writer owns the write contract until something reads it.
+ * It lives HERE rather than in a reader module because this table has no
+ * reader of its own yet: the leaderboard that will consume it composes three
+ * separate sources and is a different change. The writer owns the write
+ * contract until something reads it.
  */
 export const ACCOUNT_BALANCE_INSERT_COLUMNS = [
   "ss58",
@@ -72,47 +68,10 @@ export const ACCOUNT_BALANCE_INSERT_COLUMNS = [
   "captured_at",
 ];
 
-// ---------------------------------------------------------------------------
-// Moved here when D1 was deleted (#10179). These describe the TABLE -- its
-// column list, its conflict key, its derivations -- not the store that used to
-// hold it, and this module is now the only writer.
-// ---------------------------------------------------------------------------
-
-/**
- * The writer's exact column list and order, and the single source the route's
- * validator, the migration's drift test and the producer's payload all agree
- * against.
- *
- * `total_alpha` is ALPHA, not TAO. Converting needs the subnet's alpha price
- * (daily, from `subnet_snapshots`) and belongs to the reader that prices a
- * position, not to this write path -- storing the unit the producer measured
- * keeps the column one hop from the chain.
- */
-export const HOTKEY_ALPHA_INSERT_COLUMNS = [
-  "hotkey",
-  "netuid",
-  "total_alpha",
-  "captured_at",
-];
-
 interface LedgerPlan {
   table: string;
   columns: readonly string[];
   conflict: readonly string[];
-  /** A SQL predicate rows must satisfy to be inserted, over the `src` alias
-   * buildPgUpsert gives the VALUES list. Present only where the store writer
-   * filters too -- a mirror that stores MORE than its source is a mirror in
-   * name only (#9832). */
-  filter?: string;
-  /**
-   * Target types for the columns the FILTERED form selects (#10121).
-   *
-   * Only the filtered form needs them: `FROM (VALUES ...) AS src (...)` is a
-   * standalone relation whose columns have no declared types, so every untyped
-   * parameter falls back to TEXT and the insert fails against any non-text
-   * column. The unfiltered form takes its types from the target columns.
-   */
-  columnTypes?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -127,55 +86,6 @@ export const LEDGER_MIRROR_PLANS: Readonly<Record<string, LedgerPlan>> = {
     table: "account_balances",
     columns: ACCOUNT_BALANCE_INSERT_COLUMNS,
     conflict: ["ss58"],
-  },
-  "hotkey-alpha": {
-    table: "hotkey_alpha",
-    columns: HOTKEY_ALPHA_INSERT_COLUMNS,
-    conflict: ["hotkey", "netuid"],
-    // THE FILTER D1 HAS HAD SINCE #9558, finally on this side too.
-    //
-    // D1 stored only pools a `nominator_positions` row references, because
-    // `TotalHotkeyAlpha` has ~762,577 entries and the positions name ~17,900
-    // -- the other 43x is "written every pass, read by nothing" and saturated
-    // D1 outright. The mirror never had the predicate, so Neon accumulated
-    // 47,320 rows against the store's 17,867 (#9832).
-    //
-    // Postgres spelling of the same EXISTS the store writer passes to
-    // chunkStatements; `src` is the alias buildPgUpsert gives the VALUES list.
-    //
-    // `::int` IS LOad BEARING, and its absence broke this lane outright. A
-    // bare parameter inside a `VALUES` list has no type context, so Postgres
-    // resolves every one of `src`'s columns to TEXT. `np.hotkey = src.hotkey`
-    // is text = text and passes; `np.netuid = src.netuid` is `integer = text`
-    // and there is no such operator, so the whole statement throws before a
-    // single row is written.
-    //
-    // Measured, not inferred: lane_health has `neon:hotkey-alpha` reporting
-    // `0 row(s) written before failure: operator does not exist: integer =
-    // text` on every pass since this filter shipped. The lane did not degrade,
-    // it stopped -- and `neon-parity` read the resulting divergence as the
-    // KNOWN one this filter was added to fix, which is why it looked like
-    // progress.
-    //
-    // Cast on the src side rather than the column side: `np.netuid::text`
-    // would also typecheck and would silently discard the index on
-    // nominator_positions.
-    filter:
-      "EXISTS (SELECT 1 FROM nominator_positions np" +
-      " WHERE np.hotkey = src.hotkey AND np.netuid = src.netuid::int)",
-    // EVERY non-text column, not just the one the error happened to name.
-    // Postgres reports the FIRST mismatch, so fixing them one error at a time
-    // is three deploys; hotkey is text on both sides and needs no cast.
-    columnTypes: {
-      netuid: "int",
-      total_alpha: "double precision",
-      captured_at: "bigint",
-    },
-  },
-  "validator-nominator-counts": {
-    table: "validator_nominator_counts",
-    columns: VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS,
-    conflict: ["hotkey"],
   },
 };
 
@@ -251,8 +161,6 @@ export async function mirrorLedgerToNeon(
     rows,
     plan.conflict,
     `${plan.table}.captured_at < EXCLUDED.captured_at`,
-    plan.filter,
-    plan.columnTypes,
   );
   await recordNeonWriteVerdict(laneDb, lane, result, now(), buffered);
 

@@ -25,8 +25,8 @@
 // would rot the moment a subnet registers or is pruned, and the dangerous
 // direction (a floor quietly below the real count) is invisible.
 //
-// This is the same reasoning src/hotkey-alpha-staleness-watchdog.ts uses for
-// its own floor, and it matters more here than it looks: subnet count is not
+// The retired hotkey-alpha staleness watchdog derived its floor the same way,
+// and it matters more here than it looks: subnet count is not
 // stable. The network sits AT `SubnetLimit`, so every new registration evicts
 // one (#10285), and a hand-set 129 would be wrong on the first churn.
 //

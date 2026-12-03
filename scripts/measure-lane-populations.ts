@@ -40,8 +40,6 @@ import { fileURLToPath } from "node:url";
 import { storageMapPrefix, twox128 } from "../src/twox-storage-key.ts";
 import { ACCOUNT_BALANCES_EXPECTED_ACCOUNTS } from "../src/account-balances-staleness-watchdog.ts";
 import { NEURONS_EXPECTED_NETUIDS } from "../src/neurons-staleness-watchdog.ts";
-import { NOMINATOR_POSITIONS_EXPECTED_COLDKEYS } from "../src/nominator-positions-staleness-watchdog.ts";
-import { VALIDATOR_NOMINATOR_COUNTS_EXPECTED_HOTKEYS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 
 const NODE = process.env.CHAIN_RPC_URL ?? "https://archive.chain.opentensor.ai";
 const PAGE = 1000;
@@ -176,45 +174,6 @@ async function main(): Promise<void> {
       measured: total,
       note: "SubtensorModule::TotalNetworks -- NETUIDS, so subnets + root (netuid 0)",
     });
-  }
-
-  const needsAlpha =
-    wants("validator-nominator-counts") || wants("nominator-positions");
-  if (needsAlpha) {
-    const prefix = prefixOf("SubtensorModule", "Alpha");
-    process.stdout.write("walking SubtensorModule::Alpha ...\n");
-    const { keys, finalPage } = await walkKeys(prefix, at, (n) => {
-      if (n % 40_000 === 0) process.stdout.write(`  ...${n}\n`);
-    });
-    const ended =
-      finalPage < PAGE
-        ? `ended on a SHORT page (${finalPage}) -- clean end of iteration`
-        : `ended on a FULL page -- possibly TRUNCATED, do not anchor on this`;
-    const hotkeys = new Set<string>();
-    const coldkeysNonRoot = new Set<string>();
-    for (const key of keys) {
-      const { hotkey, coldkey, netuid } = decodeAlphaKey(key);
-      hotkeys.add(hotkey);
-      if (netuid !== 0) coldkeysNonRoot.add(coldkey);
-    }
-    if (wants("validator-nominator-counts")) {
-      rows.push({
-        lane: "validator-nominator-counts",
-        declared: VALIDATOR_NOMINATOR_COUNTS_EXPECTED_HOTKEYS,
-        measured: hotkeys.size,
-        note: `distinct hotkeys over ${keys.length} Alpha entries; ${ended}`,
-      });
-    }
-    if (wants("nominator-positions")) {
-      rows.push({
-        lane: "nominator-positions",
-        declared: NOMINATOR_POSITIONS_EXPECTED_COLDKEYS,
-        measured: coldkeysNonRoot.size,
-        note:
-          `distinct coldkeys with netuid != 0; the sink also filters shares > 0, ` +
-          `which removed NOTHING when measured 2026-08-14 (zero such entries)`,
-      });
-    }
   }
 
   if (wants("account-balances")) {

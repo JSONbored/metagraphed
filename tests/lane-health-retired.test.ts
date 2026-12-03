@@ -32,6 +32,8 @@ import {
 import { RAW_CAPTURE_STATE_NEON_LANE } from "../src/capture-state-neon-write.ts";
 import { NEURONS_NEON_LANE } from "../src/neurons-neon-write.ts";
 import { TAO_USD_INDEX_NEON_LANE } from "../src/tao-usd-index.ts";
+import { LEDGER_MIRROR_PLANS } from "../src/ledger-neon-write.ts";
+import { EXPECTED_POLLER_LANES } from "../src/poller-lane-health.ts";
 
 /** Each retired lane, and the producer whose deletion justifies retiring it.
  * `null` marks the one entry whose producer was a KEY SPELLING rather than a
@@ -57,6 +59,28 @@ const PRODUCERS: Record<string, string | null> = {
   "validator-nominator-counts": null,
   "neon:buffer-flush": null,
   "neon:tao-usd-index": null,
+  // The stake sync lanes (MET-7467). The poller's own scan verdicts had an
+  // external producer, so they are justified by the code assertion below: no
+  // cadence is declared for them and the poller is no longer expected to
+  // report them.
+  "hotkey-alpha": null,
+  "validator-nominators": null,
+  "self-stake": null,
+  // The ledger mirror still exists for account-balances alone: justified by
+  // the assertion that it plans no write for these.
+  "neon:hotkey-alpha": null,
+  "neon:hotkey-alpha-pass": null,
+  "neon:validator-nominator-counts": null,
+  "neon:validator-nominator-counts-pass": null,
+  "neon:nominator-positions": "src/nominator-positions-neon-write.ts",
+  "neon:nominator-positions-pass": "src/nominator-positions-neon-write.ts",
+  "neon:nominator-positions-prune": "src/nominator-positions-neon-write.ts",
+  "neon:self-stake": "src/nominator-positions-neon-write.ts",
+  "hotkey-alpha-staleness": "src/hotkey-alpha-staleness-watchdog.ts",
+  "nominator-positions-staleness":
+    "src/nominator-positions-staleness-watchdog.ts",
+  "validator-nominator-counts-staleness":
+    "src/validator-nominator-counts-staleness-watchdog.ts",
 };
 
 /**
@@ -136,6 +160,28 @@ describe("retired lanes (#10222)", () => {
     }
   });
 
+  test("the retired stake lanes have no producer left to write them", () => {
+    // The poller lanes: no declared cadence and no expectation that the poller
+    // reports them, so a verdict under their names has no writer.
+    for (const lane of ["hotkey-alpha", "validator-nominators", "self-stake"]) {
+      assert.equal(lane.replaceAll("-", "_") in PRODUCER_CADENCE_SECS, false);
+      assert.equal(
+        (EXPECTED_POLLER_LANES as readonly string[]).includes(lane),
+        false,
+        lane,
+      );
+      assert.equal(isRetiredLane(lane), true, lane);
+    }
+    // The ledger mirror plans account-balances alone, so it can file no
+    // verdict under the retired plans' keys -- and the survivor stays watched.
+    assert.deepEqual(Object.keys(LEDGER_MIRROR_PLANS), ["account-balances"]);
+    for (const lane of ["hotkey-alpha", "validator-nominator-counts"]) {
+      assert.equal(isRetiredLane(neonLaneKey(lane)), true, lane);
+      assert.equal(isRetiredLane(`${neonLaneKey(lane)}-pass`), true, lane);
+    }
+    assert.equal(isRetiredLane(neonLaneKey("account-balances")), false);
+  });
+
   test("a dead-letter lane whose QUEUE was deleted cannot be written", () => {
     // #11254 collapsed four probe dead letters into one `probe-jobs-dlq` and
     // deleted `revenue-probes` from the account. `handleDeadLetterBatch` is the
@@ -180,6 +226,11 @@ describe("retired lanes (#10222)", () => {
     // affected producer happens to run at.
     const fossils: string[] = [];
     const live: string[] = [];
+    const STAKE_LEDGERS = [
+      "hotkey-alpha",
+      "nominator-positions",
+      "validator-nominator-counts",
+    ];
     assert.deepEqual(bufferedLanes(), []);
     // Keep the measured legacy aliases covered after production stops
     // buffering; removing a connection must not silently mute producer alerts.
@@ -203,11 +254,12 @@ describe("retired lanes (#10222)", () => {
           ? `${lane} is written by the poller under its bare name -- retiring it would be suppression`
           : `${lane} is buffered and has no producer of its own name, so since #10851 nothing writes the bare spelling: retire it in RETIRED_LANES`,
       );
-      // TAO/USD writes directly to D1 and no longer emits a flush verdict.
+      // TAO/USD writes directly to D1 and no longer emits a flush verdict,
+      // and the stake ledgers' writers retired with their lanes (MET-7467).
       // Other prefixed writers still record their own durable write result.
       assert.equal(
         isRetiredLane(neonLaneKey(lane)),
-        lane === TAO_USD_INDEX_NEON_LANE,
+        lane === TAO_USD_INDEX_NEON_LANE || STAKE_LEDGERS.includes(lane),
         `${neonLaneKey(lane)} follows the current writer`,
       );
     }
@@ -221,7 +273,9 @@ describe("retired lanes (#10222)", () => {
     // `neonLaneKey`, so the bare spelling still has no writer -- it is simply
     // out of scope for a rule about buffered lanes. The test just below still
     // pins the bare key as retired.
+    // `hotkey-alpha` was live until its poller lane retired (MET-7467).
     assert.deepEqual(fossils, [
+      "hotkey-alpha",
       "neurons",
       "nominator-positions",
       "tao-usd-index",
@@ -230,7 +284,6 @@ describe("retired lanes (#10222)", () => {
     assert.deepEqual(live, [
       "account-balances",
       "account-identity",
-      "hotkey-alpha",
       "subnet-hyperparams",
       "subnet-identity",
     ]);
@@ -267,12 +320,12 @@ describe("retired lanes (#10222)", () => {
   });
 
   test("the POLLER's own bare lanes are NOT retired", () => {
-    // The distinction this list turns on. `account-balances` and
-    // `validator-nominators` carry the poller's own scan outcome under their
-    // bare names ("558009 scanned, 366107 written"), so those spellings have a
-    // live writer and retiring them would be suppression, not cleanup.
-    assert.equal(isRetiredLane("account-balances"), false);
-    assert.equal(isRetiredLane("validator-nominators"), false);
+    // The distinction this list turns on. The poller carries its own scan
+    // outcome under each lane's bare name ("558009 scanned, 366107 written"),
+    // so every lane it is still expected to report has a live writer and
+    // retiring it would be suppression, not cleanup.
+    for (const lane of EXPECTED_POLLER_LANES)
+      assert.equal(isRetiredLane(lane), false, lane);
   });
 
   test("raw-capture-state (bare) cannot be written by the live writer", () => {
@@ -296,7 +349,7 @@ describe("retired lanes (#10222)", () => {
     // The live `neon:<lane>` mirrors share a prefix with the retired backfills and
     // must NOT be caught: src/neon-write.ts builds them as `neon:${lane}`, and they
     // are the only writers left for those tables.
-    assert.equal(isRetiredLane("neon:hotkey-alpha"), false);
+    assert.equal(isRetiredLane("neon:account-balances"), false);
     assert.equal(isRetiredLane("neon:neurons-prune"), false);
     assert.equal(isRetiredLane("neon:backfill"), false);
     assert.equal(isRetiredLane("neon-parity-2"), false);
@@ -309,17 +362,17 @@ describe("retired lanes (#10222)", () => {
         row("neon-parity"),
         row("neon-mirror-lag", "ok"),
         row("neon:backfill:tao_usd_index"),
-        row("neon:hotkey-alpha"),
+        row("neon:account-balances"),
         row("table-freshness", "ok"),
       ]) as unknown as Parameters<typeof loadLatestLaneHealth>[0],
     );
     assert.deepEqual(Object.keys(lanes).sort(), [
-      "neon:hotkey-alpha",
+      "neon:account-balances",
       "table-freshness",
     ]);
     // Not a blanket mute: a live lane's `stale` still arrives, which is what makes
     // dropping the retired ones something other than suppression.
-    assert.equal(lanes["neon:hotkey-alpha"]?.verdict, "stale");
+    assert.equal(lanes["neon:account-balances"]?.verdict, "stale");
   });
 
   test("a retired lane cannot make stale_lane_count non-zero on its own", async () => {

@@ -8,9 +8,10 @@
 //
 // NOT /chain/concentration. That route computes Gini/HHI/Nakamoto off
 // `neurons.stake_tao`, so it sees REGISTERED UIDs only -- on netuid 74 that is
-// 10 of the 92 hotkeys actually carrying positions. This reads the position
-// ledger, so it sees the whole holder set including alpha parked on hotkeys
-// that hold no UID. The two answer different questions and disagree by design.
+// 10 of the 92 hotkeys actually carrying positions. This reads every staked
+// position (state.stake_shares), so it sees the whole holder set including
+// alpha parked on hotkeys that hold no UID. The two answer different questions
+// and disagree by design.
 //
 // ## ALPHA IS NOT SUMMABLE ACROSS SUBNETS, AND THAT SHAPES THE ROLLUP
 //
@@ -28,14 +29,12 @@
 // cross-subnet total must price each subnet's alpha through its own
 // `alpha_price_tao` first -- which is what /accounts/top-holders does.
 //
-// Gated on the same proven pool pass as its per-subnet twin: a partial
-// `hotkey_alpha` underprices holders rather than dropping them, so a ranking
-// built on it is plausible and wrong. See src/hotkey-alpha-completeness.ts.
+// It answers from the chain-derived state tables (ADR 0029 phase 3) alone, and
+// only once the producer has observed both stake families whole: a partial
+// pool table underprices holders rather than dropping them, so a ranking built
+// on one is plausible and wrong. The app ledgers it read before retired with
+// their sync lanes (MET-7467).
 
-import {
-  latestCompleteHotkeyAlphaPass,
-  mayPriceHotkeyAlpha,
-} from "./hotkey-alpha-completeness.ts";
 import {
   CHAIN_HOLDERS_LIMIT_DEFAULT,
   CHAIN_HOLDERS_LIMIT_MAX,
@@ -65,11 +64,6 @@ export const DEFAULT_CHAIN_HOLDERS_SORT = "top1_share";
  * measured alpha -- the fact the rollup counts. */
 export const MAJORITY_SHARE = 0.5;
 
-export interface ChainHoldersDb {
-  query?<Row>(text: string, values?: unknown[]): Promise<Row[]>;
-  first?(text: string, values?: unknown[]): Promise<unknown>;
-}
-
 export type ChainHoldersDecline = "pool_totals_unproven" | "unavailable";
 
 export interface ChainHoldersRead {
@@ -78,47 +72,12 @@ export interface ChainHoldersRead {
   decline: ChainHoldersDecline | null;
 }
 
-/**
- * One statement: every subnet's holder set, ranked within the subnet, rolled to
- * per-subnet totals and prefix sums.
+/** Every subnet's holder concentration, or a decline. Never throws.
  *
- * ROW_NUMBER() OVER (PARTITION BY netuid ORDER BY alpha DESC) is what makes the
- * prefix sums possible in a single pass -- the per-subnet route uses nested
- * LIMIT subqueries instead, which is correct for ONE subnet and would need 129
- * of them here. Verified against production D1 before this shipped; SQLite has
- * had window functions since 3.25 and D1 supported them.
- *
- * Exported because the scoping, the partitioning and the prefix boundaries are
- * the whole contract and all three are decidable from the string.
- */
-export function chainHoldersSql(alphaCapturedAt: number): string {
-  const prefixes = CHAIN_HOLDERS_RANKS.map(
-    (n) => `SUM(CASE WHEN rn <= ${n} THEN alpha ELSE 0 END) AS top${n}_alpha`,
-  ).join(", ");
-  return (
-    "WITH holder AS (" +
-    "SELECT np.netuid AS netuid, np.coldkey AS coldkey," +
-    " SUM(np.share_fraction * ha.total_alpha) AS alpha," +
-    " MAX(np.captured_at) AS positions_captured_at" +
-    " FROM nominator_positions np" +
-    " JOIN hotkey_alpha ha ON ha.hotkey = np.hotkey" +
-    " AND ha.netuid = np.netuid" +
-    ` AND ha.captured_at = ${alphaCapturedAt}` +
-    " GROUP BY np.netuid, np.coldkey), " +
-    "ranked AS (SELECT netuid, coldkey, alpha, positions_captured_at," +
-    " ROW_NUMBER() OVER (PARTITION BY netuid ORDER BY alpha DESC) AS rn" +
-    " FROM holder) " +
-    "SELECT netuid, COUNT(*) AS holder_count, SUM(alpha) AS total_alpha," +
-    ` ${prefixes},` +
-    " MAX(CASE WHEN rn = 1 THEN coldkey END) AS top_holder," +
-    " MAX(positions_captured_at) AS positions_captured_at" +
-    " FROM ranked GROUP BY netuid"
-  );
-}
-
-/** Every subnet's holder concentration, or a decline. Never throws. */
+ * No stake state store, or a failed read, is `unavailable`; a store whose
+ * producer has not yet observed both stake families is `pool_totals_unproven`,
+ * the decline the retired ledger gave before its first complete pool pass. */
 export async function loadChainHolders(
-  db: ChainHoldersDb | null | undefined,
   env?: unknown,
 ): Promise<ChainHoldersRead> {
   const declined = (decline: ChainHoldersDecline): ChainHoldersRead => ({
@@ -126,32 +85,11 @@ export async function loadChainHolders(
     capturedAt: null,
     decline,
   });
-  // The state tables answer once the producer has observed stake (ADR 0029
-  // phase 3); their failure is this route's, not a reason to read the ledger.
   const state = selectedStakeStateStore(env);
-  if (state) {
-    try {
-      const held = await state.chainHolders();
-      if (held) return { ...held, decline: null };
-    } catch {
-      return declined("unavailable");
-    }
-  }
-  if (!db?.query) return declined("unavailable");
-
-  const alpha = await latestCompleteHotkeyAlphaPass(db);
-  if (!mayPriceHotkeyAlpha(alpha)) {
-    return declined(
-      alpha.reason === "unavailable" ? "unavailable" : "pool_totals_unproven",
-    );
-  }
+  if (!state) return declined("unavailable");
   try {
-    const rows = await db.query!<Row>(chainHoldersSql(alpha.capturedAt));
-    return {
-      rows,
-      capturedAt: alpha.capturedAt,
-      decline: null,
-    };
+    const held = await state.chainHolders();
+    return held ? { ...held, decline: null } : declined("pool_totals_unproven");
   } catch {
     return declined("unavailable");
   }

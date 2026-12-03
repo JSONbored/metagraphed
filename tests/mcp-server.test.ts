@@ -17609,62 +17609,6 @@ describe("MCP block-explorer tools — lakehouse cold tier answers when Postgres
     assert.match(queries[0]!, /GROUP BY coldkey/);
     assert.match(queries[0]!, /ORDER BY last_observed DESC, coldkey ASC/);
   });
-
-  test("get_account_positions prices the lakehouse ledger off the neurons store", async () => {
-    const queries = lakeFetch([
-      {
-        hotkey: LAKE_EXTRINSIC.signer,
-        netuid: 18,
-        share_fraction: 0.5,
-        captured_at: 1785634702670,
-      },
-    ]);
-    // Per statement, because the two legs must answer differently: the HOT
-    // ledger is empty (the point of the test is that the LAKEHOUSE one is
-    // served) and the `neurons` read is what prices it. One shared row set
-    // would let the hot leg answer and the cold tier would never run.
-    pg.control.answers = [
-      { match: /FROM nominator_positions/i, rows: [] },
-      {
-        match: /FROM neurons/i,
-        rows: [{ hotkey: LAKE_EXTRINSIC.signer, netuid: 18, stake_tao: 100 }],
-      },
-    ];
-    const envWithD1 = {
-      ...LAKE_ENV,
-      ...pgMockEnv(["neurons", "nominator_positions"]),
-    };
-    const res = await callTool(
-      "get_account_positions",
-      { ss58: LAKE_EXTRINSIC.signer },
-      { env: envWithD1 },
-    );
-    const data = res.body.result.structuredContent;
-    assert.equal(data.position_count, 1);
-    assert.equal(data.positions[0].stake_tao, 50);
-    assert.equal(data.total_stake_alpha, 50);
-    assert.match(queries[0]!, /FROM chain\.nominator_positions/);
-
-    // The compound card resolves through the SAME chain, so it cannot
-    // disagree with the single-facet tool about what this coldkey holds.
-    lakeFetch([
-      {
-        hotkey: LAKE_EXTRINSIC.signer,
-        netuid: 18,
-        share_fraction: 0.5,
-        captured_at: 1785634702670,
-      },
-    ]);
-    const snapshot = await callTool(
-      "get_account_snapshot",
-      { ss58: LAKE_EXTRINSIC.signer },
-      { env: envWithD1 },
-    );
-    assert.equal(
-      snapshot.body.result.structuredContent.positions.position_count,
-      1,
-    );
-  });
 });
 
 // #9146: the two windowed-aggregate tools, proving the projection tier the
@@ -23448,22 +23392,6 @@ describe("MCP get_account_snapshot", () => {
     };
     globalThis.fetch = (async (_url: string, init?: RequestInit) => {
       const body = String(init?.body ?? "");
-      if (body.includes("chain.nominator_positions"))
-        return Response.json({
-          success: true,
-          result: {
-            rows: body.includes("MAX(captured_at)")
-              ? [{ latest: 1750000000000 }]
-              : [
-                  {
-                    hotkey: POSITION_HOTKEY,
-                    netuid: 7,
-                    share_fraction: 0.25,
-                    captured_at: 1750000000000,
-                  },
-                ],
-          },
-        });
       if (body.includes("chain.account_events")) {
         return {
           ok: true,
@@ -23489,33 +23417,32 @@ describe("MCP get_account_snapshot", () => {
         }),
       };
     }) as unknown as typeof globalThis.fetch;
-    // The positions view's own store (#10808). THREE reads, not one, and the
-    // order matters -- `answers` is first-match. The loader issues the position
-    // page and the ledger stamp together (an empty stamp is the pre-cutover
-    // state and DECLINES), then side-loads the hotkeys' stake off `neurons` to
-    // price the shares. Miss any of the three and it falls through to the cold
-    // tier and then to the unavailable card.
+    // The positions view's own store: the stake state seam (MET-7467), which
+    // prices each position from its own alpha. A null capturedAt would decline
+    // and the card would fall to the unavailable one.
     const POSITION_HOTKEY = "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3";
-    pg.control.answers = [
-      { match: /MAX\(captured_at\)/i, rows: [{ latest: 1_750_000_000_000 }] },
-      {
-        match: /FROM neurons/i,
-        rows: [{ hotkey: POSITION_HOTKEY, netuid: 7, stake_tao: 100 }],
-      },
-      {
-        match: /FROM nominator_positions/i,
+    const unused = async () => null;
+    const STAKE_STATE_STORE = {
+      subnetHolders: unused,
+      chainHolders: unused,
+      validatorNominators: unused,
+      topHoldings: unused,
+      accountPositions: async () => ({
         rows: [
           {
             hotkey: POSITION_HOTKEY,
             netuid: 7,
             share_fraction: 0.25,
+            alpha: 25,
             captured_at: 1_750_000_000_000,
           },
         ],
-      },
-    ];
+        capturedAt: 1_750_000_000_000,
+      }),
+    };
     const env = {
-      ...pgMockEnv(["nominator_positions", "neurons"]),
+      ...pgMockEnv(["neurons"]),
+      STAKE_STATE_STORE,
       METAGRAPH_NEURONS_SOURCE: "data-api",
       METAGRAPH_ACCOUNT_EVENTS_SOURCE: "data-api",
       ...LAKEHOUSE_ENV,
@@ -23571,8 +23498,8 @@ describe("MCP get_account_snapshot", () => {
           // positions forward (DATA_API has no handler for it, so it 503'd every
           // time) and #10190 retired the events flag -- so a path served here is
           // one production never gets an answer from. Positions reads
-          // nominator_positions in the live store, events reads the lakehouse;
-          // both are wired above.
+          // the stake state store, events reads the lakehouse; both are wired
+          // above.
           throw new Error(`unexpected DATA_API path: ${url.pathname}`);
         },
       },

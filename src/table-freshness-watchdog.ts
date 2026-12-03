@@ -295,8 +295,8 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   // THE FIX. This read 12 hours against an 86,400s producer -- half a tick --
   // so `table-freshness` reported `stale` for the back half of every cycle on
   // a lane whose own verdict for the same pass was `ok | 129 scanned, 456
-  // written, 0 error(s)`. 2.5 ticks is what its 24-hour sibling hotkey_alpha
-  // already uses, so the two lanes on one cadence now share one ratio.
+  // written, 0 error(s)`. 2.5 ticks is what its retired 24-hour sibling
+  // hotkey_alpha used, so the two lanes on one cadence shared one ratio.
   account_identity: {
     column: "captured_at",
     kind: "ms",
@@ -307,12 +307,11 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
 
   // --- slow ledgers -------------------------------------------------------
   //
-  // The header this replaced said "12h/30h/48h producers". NONE of those three
-  // numbers is a cadence this poller has: account_balances is 21,600s (6h),
-  // the nominator pair 86,400s (24h), hotkey_alpha 86,400s (24h). Every bound
-  // still landed somewhere safe, but the stated basis for each was a producer
-  // that does not exist -- and prose is what the next bound gets sized
-  // against, which is exactly how account_identity got its.
+  // The header this replaced said "12h/30h/48h producers". NONE of those
+  // numbers was a cadence this poller had: account_balances is 21,600s (6h).
+  // The stated basis for a bound must be a producer that exists -- prose is
+  // what the next bound gets sized against, which is exactly how
+  // account_identity got its.
   account_balances: {
     column: "captured_at",
     kind: "ms",
@@ -329,58 +328,51 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     reason: "written with account_balances",
     producer: "account_balances",
   },
+  // The stake ledgers retired with their sync lanes (MET-7467): nothing
+  // writes or reads them, their readers answer from the chain-derived state
+  // tables, and a migration drops them once the code that wrote them is gone
+  // from every serving image. Unwritten, so no age is meaningful.
   hotkey_alpha: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("hotkey_alpha", 2.5),
-    reason: "2.5 ticks of HOTKEY_ALPHA_POLL_SECS (24h)",
-    producer: "hotkey_alpha",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
   },
   hotkey_alpha_passes: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("hotkey_alpha", 2.5),
-    reason: "written with hotkey_alpha",
-    producer: "hotkey_alpha",
-  },
-  // Added by 0029 while this map was being written -- which is the coverage
-  // test doing its job: a new table arrived and was unwatched until named.
-  // Pass ledgers are written with their parent table, so they share its
-  // cadence.
-  nominator_positions_passes: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: missedTicksMs("validator_nominators", 1.5),
-    reason: "written with nominator_positions",
-    producer: "validator_nominators",
-  },
-  nominator_scan_receipts: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: missedTicksMs("validator_nominators", 1.5),
-    reason: "full-scan delivery receipts, independent of self-stake refreshes",
-    producer: "validator_nominators",
-  },
-  validator_nominator_counts_passes: {
-    column: "captured_at",
-    kind: "ms",
-    maxAgeMs: missedTicksMs("validator_nominators", 1.5),
-    reason: "written with validator_nominator_counts",
-    producer: "validator_nominators",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
   },
   nominator_positions: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("validator_nominators", 1.5),
-    reason: "1.5 ticks of VALIDATOR_NOMINATORS_POLL_SECS (24h)",
-    producer: "validator_nominators",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
+  },
+  nominator_positions_passes: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
+  },
+  nominator_scan_receipts: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
   },
   validator_nominator_counts: {
-    column: "captured_at",
+    column: "",
     kind: "ms",
-    maxAgeMs: missedTicksMs("validator_nominators", 1.5),
-    reason: "written with nominator_positions",
-    producer: "validator_nominators",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
+  },
+  validator_nominator_counts_passes: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "retired with the stake sync lanes (MET-7467)",
   },
 
   // --- probe/rollup lanes -------------------------------------------------

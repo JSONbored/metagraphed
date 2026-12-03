@@ -12,12 +12,10 @@ import { round9 } from "./lib/rao.ts";
 // exists because the per-subnet view was reading `neurons` and missing everyone
 // not registered there. Here the flow window is what does the missing.
 //
-// The position ledger holds the standing answer. `nominator_positions` is keyed
-// (coldkey, hotkey, netuid), so filtering by HOTKEY -- the one direction no
-// route reads it in -- gives every coldkey currently delegating to this
-// validator and how much, whenever they staked. `idx_nominator_positions_hotkey_netuid`
-// was added by #9558 for the sink's own EXISTS check and is used by no route;
-// this is the read it was shaped for.
+// The chain-derived stake state holds the standing answer. `state.stake_shares`
+// is keyed (coldkey, hotkey, netuid), so filtering by HOTKEY gives every
+// coldkey currently delegating to this validator and how much, whenever they
+// staked (src/db/state-stake-reads.ts).
 //
 // ## THE TWO BASES ARE DIFFERENT QUESTIONS, NOT TWO QUALITIES OF ONE ANSWER
 //
@@ -28,14 +26,10 @@ import { round9 } from "./lib/rao.ts";
 // response says which one it answered. Silently switching the default would
 // change what every existing caller's numbers mean.
 //
-// Gated on the same completeness proof as its siblings: a partial `hotkey_alpha`
-// underprices a nominator rather than dropping them, so a ranking built on it
-// is plausible and wrong.
+// Gated like its siblings on a whole observation of both stake families: a
+// partial pool table underprices a nominator rather than dropping them, so a
+// ranking built on it is plausible and wrong.
 
-import {
-  latestCompleteHotkeyAlphaPass,
-  mayPriceHotkeyAlpha,
-} from "./hotkey-alpha-completeness.ts";
 import { selectedStakeStateStore } from "./stake-state-store.ts";
 
 type Row = Record<string, unknown>;
@@ -43,11 +37,6 @@ type Row = Record<string, unknown>;
 /** The two questions this route can answer. */
 export const NOMINATOR_BASES = ["flow", "positions"] as const;
 export const DEFAULT_NOMINATOR_BASIS = "flow";
-
-export interface NominatorPositionsDb {
-  query?<Row>(text: string, values?: unknown[]): Promise<Row[]>;
-  first?(text: string, values?: unknown[]): Promise<unknown>;
-}
 
 export type NominatorPositionsDecline = "pool_totals_unproven" | "unavailable";
 
@@ -57,67 +46,24 @@ export interface NominatorPositionsRead {
   decline: NominatorPositionsDecline | null;
 }
 
-/**
- * Every coldkey currently delegating to one hotkey, with the alpha each holds
- * per subnet folded into a per-coldkey total.
+/** One validator's current delegators, or a decline. Never throws.
  *
- * Alpha is summed PER SUBNET into `subnets[]` and never across them: each
- * subnet's alpha is a different token, and #8803 is what a cross-subnet alpha
- * sum produced last time. The per-coldkey ordering key is therefore the number
- * of subnets and then the largest single-subnet holding, not a total.
- */
-export function nominatorPositionsSql(alphaCapturedAt: number): string {
-  return (
-    "SELECT np.coldkey AS coldkey, np.netuid AS netuid," +
-    " SUM(np.share_fraction * ha.total_alpha) AS alpha," +
-    " MAX(np.captured_at) AS positions_captured_at" +
-    " FROM nominator_positions np" +
-    " JOIN hotkey_alpha ha ON ha.hotkey = np.hotkey" +
-    " AND ha.netuid = np.netuid" +
-    ` AND ha.captured_at = ${alphaCapturedAt}` +
-    " WHERE np.hotkey = ?" +
-    " GROUP BY np.coldkey, np.netuid" +
-    " ORDER BY alpha DESC"
-  );
-}
-
-/** One validator's current delegators, or a decline. Never throws. */
+ * One row per (coldkey, netuid) with the alpha that coldkey holds there.
+ * Alpha is summed PER SUBNET and never across them: each subnet's alpha is a
+ * different token, and #8803 is what a cross-subnet alpha sum produced last
+ * time. */
 export async function loadNominatorPositions(
-  db: NominatorPositionsDb | null | undefined,
   hotkey: string,
   env?: unknown,
 ): Promise<NominatorPositionsRead> {
   const declined = (
     decline: NominatorPositionsDecline,
   ): NominatorPositionsRead => ({ rows: [], capturedAt: null, decline });
-  // The state tables answer once the producer has observed stake (ADR 0029
-  // phase 3); their failure is this route's, not a reason to read the ledger.
   const state = selectedStakeStateStore(env);
-  if (state) {
-    try {
-      const held = await state.validatorNominators(hotkey);
-      if (held) return { ...held, decline: null };
-    } catch {
-      return declined("unavailable");
-    }
-  }
-  if (!db?.query) return declined("unavailable");
-
-  const alpha = await latestCompleteHotkeyAlphaPass(db);
-  if (!mayPriceHotkeyAlpha(alpha)) {
-    return declined(
-      alpha.reason === "unavailable" ? "unavailable" : "pool_totals_unproven",
-    );
-  }
+  if (!state) return declined("unavailable");
   try {
-    const rows = await db.query<Row>(nominatorPositionsSql(alpha.capturedAt), [
-      hotkey,
-    ]);
-    return {
-      rows,
-      capturedAt: alpha.capturedAt,
-      decline: null,
-    };
+    const held = await state.validatorNominators(hotkey);
+    return held ? { ...held, decline: null } : declined("pool_totals_unproven");
   } catch {
     return declined("unavailable");
   }

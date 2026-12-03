@@ -106,8 +106,9 @@ describe("every internal sync route is reachable from the public host", () => {
     // producer sees the same status either way, and the main Worker's logs
     // show a request it handled.
     const forwarded = dataApiProxiedRoutes();
+    // Nine since the four stake sync routes retired (MET-7467).
     assert.ok(
-      forwarded.size >= 10,
+      forwarded.size >= 9,
       `only ${forwarded.size} data-api proxy(ies) resolved -- the handler scan broke`,
     );
     const dangling = [...forwarded].filter((path) => !served.has(path)).sort();

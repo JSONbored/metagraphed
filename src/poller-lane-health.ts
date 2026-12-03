@@ -44,10 +44,8 @@ export const EXPECTED_POLLER_LANES = [
   "account-balances",
   "account-identity",
   "chain-detail",
-  "hotkey-alpha",
   "metagraph",
   "subnet-hyperparams",
-  "validator-nominators",
 ] as const;
 
 /** One reported tick, in the shape the poller posts. */
