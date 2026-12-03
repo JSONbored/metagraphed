@@ -51,8 +51,8 @@ export function tlsHostKey(url: unknown): string | null {
     return null;
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "wss:") return null;
+  // https: and wss: are special schemes, so a parsed URL always has a host.
   const host = parsed.hostname.replace(/^\[(.*)\]$/, "$1").toLowerCase();
-  if (!host) return null;
   return `${host}:${parsed.port || "443"}`;
 }
 
@@ -123,7 +123,13 @@ export type TlsInspector = (hostKey: string) => Promise<TlsState | null>;
 export function nodeTlsInspector({
   now = () => Date.now(),
   timeoutMs = TLS_HANDSHAKE_TIMEOUT_MS,
-}: { now?: () => number; timeoutMs?: number } = {}): TlsInspector {
+  connectTls = connect,
+}: {
+  now?: () => number;
+  timeoutMs?: number;
+  /** node:tls connect; replaced only by tests, to drive each socket event. */
+  connectTls?: typeof connect;
+} = {}): TlsInspector {
   return (hostKey) =>
     new Promise((resolve) => {
       const { host, port } = splitHostKey(hostKey);
@@ -139,7 +145,7 @@ export function nodeTlsInspector({
         socket.destroy();
         resolve(value);
       };
-      const socket = connect({
+      const socket = connectTls({
         host,
         port,
         servername: /^[\d.]+$|:/.test(host) ? undefined : host,
@@ -232,4 +238,19 @@ export async function inspectTlsHosts(
     Array.from({ length: Math.min(concurrency, due.length) }, worker),
   );
   return result;
+}
+
+/**
+ * The inspector a sweep uses: the caller's override when it names one (null
+ * turns inspection off), none when the probe itself is overridden -- a test
+ * sweep's surfaces are fixtures, never hosts to dial -- and otherwise a real
+ * node:tls inspector.
+ */
+export function selectTlsInspector(
+  override: TlsInspector | null | undefined,
+  probeOverridden: boolean,
+  now: () => number,
+): TlsInspector | null {
+  if (override !== undefined) return override;
+  return probeOverridden ? null : nodeTlsInspector({ now });
 }

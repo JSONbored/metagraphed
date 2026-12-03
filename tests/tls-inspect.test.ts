@@ -1,11 +1,13 @@
 // TLS certificate state for probed surfaces (#11069).
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createServer, type Socket } from "node:net";
-import type { PeerCertificate } from "node:tls";
+import type { connect, PeerCertificate } from "node:tls";
 import { describe, test } from "vitest";
 import {
   inspectTlsHosts,
   nodeTlsInspector,
+  selectTlsInspector,
   TLS_RECHECK_MS,
   tlsHostKey,
   tlsStateFrom,
@@ -123,6 +125,34 @@ describe("tlsStateFrom", () => {
     assert.equal(read?.expires_in_days, -2);
   });
 
+  test("the issuer is its organisation, else its first common name, else null", () => {
+    const session = { authorized: true, protocol: null, cipher: null };
+    const issuerOf = (issuer: unknown) =>
+      tlsStateFrom(
+        "api.example.org",
+        { ...session, certificate: certificate({ issuer } as never) },
+        NOW,
+      )?.issuer;
+    assert.equal(issuerOf({ O: ["Org A", "Org B"], CN: "R11" }), "Org A");
+    assert.equal(issuerOf({ CN: "  R11  " }), "R11");
+    assert.equal(issuerOf({ C: "US", O: "  " }), null);
+    assert.equal(issuerOf(undefined), null);
+  });
+
+  test("a certificate without a subject is not self-signed", () => {
+    const read = tlsStateFrom(
+      "api.example.org",
+      {
+        certificate: certificate({ subject: undefined } as never),
+        authorized: true,
+        protocol: null,
+        cipher: null,
+      },
+      NOW,
+    );
+    assert.equal(read?.self_signed, false);
+  });
+
   test("no certificate, or no readable expiry, is null rather than a zeroed state", () => {
     const session = { authorized: false, protocol: null, cipher: null };
     assert.equal(
@@ -211,6 +241,34 @@ describe("inspectTlsHosts", () => {
     assert.equal(result.get("10.0.0.1:443"), null);
   });
 
+  test("a reading stamped in the future is not trusted, it is re-read", async () => {
+    const asked: string[] = [];
+    await inspectTlsHosts(["https://a.example.org"], {
+      prior: new Map([
+        [
+          "a.example.org:443",
+          state({ checked_at: new Date(NOW + DAY).toISOString() }),
+        ],
+      ]),
+      inspect: async (key) => {
+        asked.push(key);
+        return state();
+      },
+      now: NOW,
+    });
+    assert.deepEqual(asked, ["a.example.org:443"]);
+  });
+
+  test("a host the SSRF guard passes is dialled", async () => {
+    const result = await inspectTlsHosts(["https://a.example.org"], {
+      prior: new Map(),
+      inspect: async () => state(),
+      isUnsafe: async () => false,
+      now: NOW,
+    });
+    assert.deepEqual(result.get("a.example.org:443"), state());
+  });
+
   test("a throwing inspector is a null reading, never a failed sweep", async () => {
     const result = await inspectTlsHosts(["https://a.example.org"], {
       prior: new Map(),
@@ -287,5 +345,137 @@ describe("nodeTlsInspector", () => {
 
   test("a malformed key is null without dialling", async () => {
     assert.equal(await nodeTlsInspector()("no-port"), null);
+  });
+});
+
+/** A tls socket stand-in that emits whatever a test scripts. */
+class FakeSocket extends EventEmitter {
+  destroyed = false;
+  authorized = true;
+  cipher: { name: string } | null = { name: "TLS_AES_256_GCM_SHA384" };
+  throwOnCertificate = false;
+  destroy() {
+    this.destroyed = true;
+    return this;
+  }
+  getPeerCertificate() {
+    if (this.throwOnCertificate) throw new Error("socket gone");
+    return certificate();
+  }
+  getProtocol() {
+    return "TLSv1.3";
+  }
+  getCipher() {
+    return this.cipher;
+  }
+}
+
+function scripted(script: (socket: FakeSocket) => void) {
+  const options: Array<Record<string, unknown>> = [];
+  const sockets: FakeSocket[] = [];
+  const connectTls = ((given: Record<string, unknown>) => {
+    options.push(given);
+    const socket = new FakeSocket();
+    sockets.push(socket);
+    queueMicrotask(() => script(socket));
+    return socket;
+  }) as unknown as typeof connect;
+  return { options, sockets, connectTls };
+}
+
+describe("nodeTlsInspector's handshake", () => {
+  test("reads the session once it is up, without verifying, and closes the socket", async () => {
+    const fake = scripted((socket) => socket.emit("secureConnect"));
+    const read = await nodeTlsInspector({
+      now: () => NOW,
+      connectTls: fake.connectTls,
+    })("api.example.org:443");
+    assert.deepEqual(read, state());
+    assert.equal(fake.options[0].servername, "api.example.org");
+    assert.equal(fake.options[0].rejectUnauthorized, false);
+    assert.equal(fake.options[0].port, 443);
+    assert.equal(fake.sockets[0].destroyed, true);
+  });
+
+  test("no negotiated cipher is a null cipher", async () => {
+    const fake = scripted((socket) => {
+      socket.cipher = null;
+      socket.emit("secureConnect");
+    });
+    const read = await nodeTlsInspector({
+      now: () => NOW,
+      connectTls: fake.connectTls,
+    })("api.example.org:443");
+    assert.equal(read?.cipher, null);
+  });
+
+  test("a certificate that cannot be read is null", async () => {
+    const fake = scripted((socket) => {
+      socket.throwOnCertificate = true;
+      socket.emit("secureConnect");
+    });
+    const read = await nodeTlsInspector({ connectTls: fake.connectTls })(
+      "api.example.org:443",
+    );
+    assert.equal(read, null);
+    assert.equal(fake.sockets[0].destroyed, true);
+  });
+
+  test("a socket error is null, and a later event changes nothing", async () => {
+    const fake = scripted((socket) => {
+      socket.emit("error", new Error("reset"));
+      socket.emit("secureConnect");
+    });
+    const read = await nodeTlsInspector({ connectTls: fake.connectTls })(
+      "api.example.org:443",
+    );
+    assert.equal(read, null);
+  });
+
+  test("an IP literal is dialled without SNI", async () => {
+    for (const [key, host] of [
+      ["192.0.2.1:443", "192.0.2.1"],
+      ["2001:db8::1:8443", "2001:db8::1"],
+    ]) {
+      const fake = scripted((socket) => socket.emit("error", new Error("x")));
+      await nodeTlsInspector({ connectTls: fake.connectTls })(key);
+      assert.equal(fake.options[0].host, host);
+      assert.equal(fake.options[0].servername, undefined);
+    }
+  });
+
+  test("a key with no host is null without dialling", async () => {
+    const fake = scripted(() => {});
+    assert.equal(
+      await nodeTlsInspector({ connectTls: fake.connectTls })(":443"),
+      null,
+    );
+    assert.equal(fake.options.length, 0);
+  });
+});
+
+describe("selectTlsInspector", () => {
+  const inspector = async () => null;
+
+  test("an override wins, and null turns inspection off", () => {
+    assert.equal(
+      selectTlsInspector(inspector, true, () => NOW),
+      inspector,
+    );
+    assert.equal(
+      selectTlsInspector(null, false, () => NOW),
+      null,
+    );
+  });
+
+  test("an overridden probe dials nothing; otherwise a real inspector", () => {
+    assert.equal(
+      selectTlsInspector(undefined, true, () => NOW),
+      null,
+    );
+    assert.equal(
+      typeof selectTlsInspector(undefined, false, () => NOW),
+      "function",
+    );
   });
 });

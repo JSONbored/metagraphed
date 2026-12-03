@@ -77,7 +77,7 @@ import { readLiveSurfaceStatus } from "./health-status-live.ts";
 import { LIVE_CRON_PROBER } from "./field-provenance.ts";
 import {
   inspectTlsHosts,
-  nodeTlsInspector,
+  selectTlsInspector,
   tlsHostKey,
   type TlsInspector,
   type TlsState,
@@ -718,12 +718,11 @@ export async function runHealthProber(
   // TLS certificate state per HTTPS host (#11069), reusing the last sweep's
   // reading while it is younger than TLS_RECHECK_MS. Best-effort: a failed or
   // skipped handshake is `tls: null` on the row, never a failed sweep.
-  const inspectTls =
-    overrides.inspectTls !== undefined
-      ? overrides.inspectTls
-      : overrides.probeSurface
-        ? null
-        : nodeTlsInspector({ now });
+  const inspectTls = selectTlsInspector(
+    overrides.inspectTls,
+    Boolean(overrides.probeSurface),
+    now,
+  );
   if (inspectTls) {
     const priorTls = new Map<string, TlsState>();
     for (const row of (priorCurrent?.surfaces as Row[] | undefined) ?? []) {
