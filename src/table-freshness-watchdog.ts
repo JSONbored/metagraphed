@@ -135,9 +135,11 @@ export interface FreshnessExpectation {
  * not from what the producer claims. A threshold under one producer interval
  * alarms forever; one at ten times it never alarms at all.
  *
- * THE CENSUS IS db/schema.sql UNION migrations/neon -- the snapshot of the live
- * Neon schema, plus every table a committed migration declares. It has been
- * wrong in both directions:
+ * THE CENSUS IS db/schema.sql UNION the app tables migrations/postgres
+ * declares -- the snapshot of the retired Neon schema, plus every native-store
+ * table a committed migration declares (the migration half read migrations/neon
+ * until it retired; the app tables nobody has classified yet are named in the
+ * test). It has been wrong in both directions:
  *
  *   Until #10817 it was tests/fixtures/sqlite-schema, the FROZEN D1-era
  *   migration set. That names 49 tables, which were exactly the 49 this map

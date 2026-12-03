@@ -36,7 +36,7 @@ const now = 1_800_000_000_000;
 beforeAll(async () => {
   db = new PGlite();
   const schema = readFileSync(
-    "migrations/neon/0005_remaining_d1_tables.sql",
+    "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
     "utf8",
   );
   await db.exec(
@@ -46,7 +46,10 @@ beforeAll(async () => {
     ),
   );
   await db.exec(
-    readFileSync("migrations/neon/0038_api_key_revocation_intent.sql", "utf8"),
+    readFileSync(
+      "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
+      "utf8",
+    ),
   );
   pg.control.postgres = async (text, values) => {
     if (

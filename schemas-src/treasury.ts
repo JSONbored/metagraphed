@@ -77,6 +77,7 @@ export const TreasuryEvidenceSchema = z
 // does not live here. The extractor runs in metagraphed-infra against
 // DATABASE_URL with no route in front of it, so a Zod schema in this repo could
 // not gate it -- the enforcement that actually fires is the CHECK constraints
-// in migrations/neon/0028_treasury_readings.sql, which refuse a finding with
+// on `app.treasury_readings` in migrations/postgres/0012_economic_history.sql,
+// which refuse a finding with
 // nothing found and a non-finding carrying a share. A copy here would be a
 // second statement of the same rules that nothing validates against.
