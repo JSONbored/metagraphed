@@ -554,10 +554,10 @@ describe("what it hands back", () => {
     // subnets at every N, and ?limit=1 an entirely empty card beside a
     // subnet_count of 129.
     //
-    // The NETWORK query must stay unfiltered. It counts distinct participants,
-    // and a participant whose subnet the export did not record is still a
-    // participant -- narrowing it would drop real ones to fix a per-subnet
-    // problem.
+    // A hotkey-keyed NETWORK query stays unfiltered. It counts distinct
+    // participants, and a hotkey whose subnet the export did not record is
+    // still a participant -- narrowing it would drop real ones to fix a
+    // per-subnet problem.
     const { engine, result } = load();
     await result;
     assert.match(engine.rowsSql()!, /netuid IS NOT NULL/);
@@ -567,6 +567,18 @@ describe("what it hands back", () => {
       /netuid IS NOT NULL/,
       "the participant count is not a per-subnet question",
     );
+  });
+
+  test("a uid-keyed network total counts no pair without a subnet", async () => {
+    // A uid is a neuron only within its subnet: (no subnet, uid 0) is no
+    // participant, so the network's counts drop it as the rows do (MET-7458).
+    const engine = fakeEngine();
+    await loadChainEventRollup({} as never, CHAIN_WEIGHTS_ROLLUP, {
+      windowDays: 7,
+      now: NOW,
+      query: engine.query,
+    } as never);
+    assert.match(engine.networkSql()!, /netuid IS NOT NULL/);
   });
 
   test("a missing subnet count degrades to null, it does not decline", async () => {

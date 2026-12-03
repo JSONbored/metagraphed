@@ -40,13 +40,15 @@ export const CHAIN_CORE_WEIGHT_SPAN = 1000;
 
 type Row = Record<string, unknown>;
 
-/** (network x3, cutoff ms, network): the events family's floor, whether the
- * fill is done, the window's first block (as the lanes' reader computes it)
- * and the WeightsSet kind. */
+/** (network x4, cutoff ms, network): the events family's floor, whether the
+ * fill and 0113's refill are done, the window's first block (as the lanes'
+ * reader computes it) and the WeightsSet kind. */
 const WINDOW_SQL =
   "SELECT (SELECT complete_from FROM chain.coverage WHERE network_id = ? AND family = 'events') AS floor, " +
   "NOT EXISTS (SELECT FROM chain.weight_set_fill f WHERE f.network_id = ? " +
-  "AND f.pending_through >= f.first_block) AS keyed, " +
+  "AND f.pending_through >= f.first_block) " +
+  "AND NOT EXISTS (SELECT FROM chain.weight_set_refill r WHERE r.network_id = ? " +
+  "AND r.pending_through >= r.first_block) AS keyed, " +
   "COALESCE((SELECT block_number FROM chain.blocks WHERE network_id = ? " +
   "AND produced_at >= to_timestamp(?::float8 / 1000) ORDER BY produced_at LIMIT 1), " +
   "(SELECT COALESCE(max(block_number) + 1, 0) FROM chain.blocks WHERE network_id = ?)) AS first_block, " +
@@ -54,7 +56,8 @@ const WINDOW_SQL =
 
 /** (network, first whole span, network, first block, first whole span's first
  * block, kind, network, network): every (subnet, uid) the window holds, its
- * count and its first and last reading. */
+ * count and its first and last reading. A pair with no subnet is no neuron
+ * (a uid is one only within its subnet), so it is in no total either. */
 const PAIRS_SQL =
   "WITH pairs AS (SELECT netuid, uid, sum(n)::bigint AS n, min(first_block) AS first_block, " +
   "max(last_block) AS last_block FROM (" +
@@ -63,7 +66,7 @@ const PAIRS_SQL =
   "UNION ALL SELECT chain.weight_set_netuid(e.args), chain.weight_set_position(e.args, 1), " +
   "count(*), min(e.block_number), max(e.block_number) FROM chain.events e " +
   "WHERE e.network_id = ? AND e.block_number >= ? AND e.block_number < ? AND e.kind = ? " +
-  "GROUP BY 1, 2) p GROUP BY netuid, uid), " +
+  "GROUP BY 1, 2) p WHERE netuid IS NOT NULL GROUP BY netuid, uid), " +
   "timed AS (SELECT p.netuid, p.uid, p.n, " +
   "chain.epoch_ms(COALESCE(f.produced_at, f.observed_at)) AS first_at, " +
   "chain.epoch_ms(COALESCE(l.produced_at, l.observed_at)) AS last_at FROM pairs p " +
@@ -119,7 +122,7 @@ async function windowParams(
     keyed?: unknown;
     first_block?: unknown;
     kind?: unknown;
-  }>(WINDOW_SQL, [core, core, core, cutoff, core]);
+  }>(WINDOW_SQL, [core, core, core, core, cutoff, core]);
   const floor = wholeNumber(window?.floor);
   const first = wholeNumber(window?.first_block);
   if (floor === null || first === null || window?.keyed !== true) return null;
