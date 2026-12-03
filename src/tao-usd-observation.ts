@@ -94,10 +94,12 @@ export const MIN_POOL_TVL_USD = 250_000;
  * The window every price is averaged over: 30 minutes of each pool's own
  * oracle, the anchor included (ADR 0025 amendment, MET-7458).
  *
- * Chosen against the ring buffers measured 2026-12-03: every pool read here
- * answered `observe` six hours back, so 30 minutes is well inside what each
- * one keeps. A pool that cannot answer the whole window is excluded as
- * `twap_unavailable` -- never priced from spot.
+ * Chosen against the ring buffers measured 2026-12-03. A pool writes at most
+ * one observation a block, so 1,800 s needs at most 151. The anchor holds 723
+ * and the USDC pool 300, so they always cover the window. The WETH pools hold
+ * 60 and 128, against at most 16 and 11 writing blocks in any 150 over 30 h.
+ * A pool that cannot answer the whole window is excluded as `twap_unavailable`.
+ * It is never priced from spot, and no shorter window is substituted.
  */
 export const TWAP_WINDOW_SECONDS = 1_800;
 

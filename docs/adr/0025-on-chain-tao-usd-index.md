@@ -258,8 +258,34 @@ TWAP moves only by a price held against arbitrage for part of the window, and a 
 block being read contributes nothing.
 
 A pool whose observation buffer cannot answer the whole window reverts (`OLD`). It is excluded
-as `twap_unavailable` and is **never priced from spot**. Measured 2026-12-03, every pool read
-here answered `observe` six hours back.
+as `twap_unavailable` and is **never priced from spot**. No shorter window is substituted.
+
+A pool writes at most one observation per block. With 12-second slots, a 1,800-second window
+therefore needs at most 151 observations. Measured 2026-12-03:
+
+- `slot0` at blocks 26,550,741 and 26,550,716;
+- Swap, Mint and Burn logs over the 9,000 blocks before. These are the events that write an
+  observation.
+
+| pool                   | cardinality (next) | oldest observation | most writing blocks in any 150 |
+| ---------------------- | -----------------: | -----------------: | -----------------------------: |
+| anchor WETH/USDC 0.05% |          723 (723) |              3.3 h |             not needed (≥ 151) |
+| wTAO/WETH 1%           |            60 (60) |        11.6–17.9 h |                             16 |
+| wTAO/WETH 0.3%         |          128 (128) |             16.2 h |                             11 |
+| wTAO/USDC 1%           |          300 (300) |             72.7 h |                             30 |
+
+What the measurements show:
+
+- **The anchor and the USDC pool always cover the window.** Each holds more than 151
+  observations, so trading volume cannot exhaust it. In particular, a short buffer can never take
+  out the anchor, and with it both WETH pools at once.
+- **The two WETH pools are covered by a wide margin.** Their window runs out only if 60 (for the
+  1% pool) or 128 (for the 0.3% pool) of 150 consecutive blocks write to them. The busiest
+  30 minutes in 30 hours wrote 16 and 11.
+- **No pool is spot-only**, so no fallback to a shorter window is built.
+- Raising a pool's cardinality costs gas, so it is not done.
+
+The per-pool `twap_unavailable` rate is measured over the first 24 hours live.
 
 ### Unchanged, and open
 
