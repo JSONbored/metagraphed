@@ -121,6 +121,67 @@ describe("relation validity ranges", () => {
     );
   });
 
+  test("a NUL in any identity field is removed, never the batch's failure", async () => {
+    // As finney held on 2026-12-03: a discord opening with a NUL, beside an
+    // image URL. Here every field carries one, and another identity rides
+    // the same batch.
+    const hostile = {
+      coldkey: A,
+      name: "n\u0000ame",
+      url: "https://a.example/\u0000",
+      github_repo: "\u0000org/repo",
+      image: "https://a.example/brand/profile.png\u0000",
+      discord: "\u0000handle",
+      description: "de\u0000scr\u0000iption",
+      additional: "\u0000",
+    };
+    const plain = { ...identity("b"), coldkey: B };
+    await observe({
+      family: "identities",
+      ...read(100),
+      rows: [hostile, plain],
+    });
+    assert.deepEqual(
+      await rows(
+        "SELECT encode(coldkey, 'hex') AS coldkey, name, url, github_repo, image, discord, description, additional " +
+          `FROM identities WHERE valid_to IS NULL AND coldkey = decode('${publicKeyHex(A)}', 'hex')`,
+      ),
+      [
+        {
+          coldkey: publicKeyHex(A),
+          name: "name",
+          url: "https://a.example/",
+          github_repo: "org/repo",
+          image: "https://a.example/brand/profile.png",
+          discord: "handle",
+          description: "description",
+          additional: "",
+        },
+      ],
+    );
+    assert.deepEqual(
+      await rows(
+        `SELECT name FROM identities WHERE valid_to IS NULL AND coldkey = decode('${publicKeyHex(B)}', 'hex')`,
+      ),
+      [{ name: "b" }],
+    );
+    // The same NULs on the next read are no change.
+    await observe({
+      family: "identities",
+      ...read(200),
+      rows: [hostile, plain],
+    });
+    assert.deepEqual(
+      await rows(
+        "SELECT valid_from::int, valid_to::int FROM identities ORDER BY coldkey, valid_from",
+      ),
+      [
+        { valid_from: 100, valid_to: null },
+        { valid_from: 100, valid_to: null },
+      ],
+    );
+  });
+
   test("a read the family has already passed changes nothing", async () => {
     await observe({
       family: "identities",
@@ -390,6 +451,45 @@ describe("relation validity ranges", () => {
     assert.deepEqual(await rows("SELECT entries FROM storage_observations"), [
       { entries: 2 },
     ]);
+  });
+
+  test("a NUL in a storage entry's decoded key or value is removed, never the batch's failure", async () => {
+    assert.deepEqual(
+      await observe({
+        family: "storage",
+        ...read(100),
+        pallet: "SubtensorModule",
+        item: "IdentitiesV2",
+        entries: [
+          {
+            key_suffix: "0xaa",
+            key: [`${A}\u0000`],
+            value: { discord: "\u0000handle", list: ["x\u0000"] },
+            digest: `0x${"1".repeat(64)}`,
+          },
+          {
+            key_suffix: "0xbb",
+            key: [B],
+            value: { discord: "plain" },
+            digest: `0x${"2".repeat(64)}`,
+          },
+        ],
+      }),
+      { "state.storage_entries": 2 },
+    );
+    assert.deepEqual(
+      await rows(
+        "SELECT encode(key_suffix, 'hex') AS k, key, value FROM storage_entries ORDER BY 1",
+      ),
+      [
+        {
+          k: "aa",
+          key: [A],
+          value: { discord: "handle", list: ["x"] },
+        },
+        { k: "bb", key: [B], value: { discord: "plain" } },
+      ],
+    );
   });
 
   test("the snapshot store keeps the app tables and the ranges both, the app first", async () => {

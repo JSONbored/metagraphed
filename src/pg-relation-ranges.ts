@@ -10,6 +10,7 @@
 // store has already passed (a re-sent pass, or one the producer took before a
 // newer one landed) change nothing.
 import type { StateSnapshot } from "../schemas-src/state-snapshot.ts";
+import { jsonbParam } from "./jsonb-param.ts";
 import { IDENTITY_FIELDS } from "./relations-store.ts";
 import { decodeSs58 } from "./ss58.ts";
 import {
@@ -298,7 +299,7 @@ async function writeStorage(
       "INSERT INTO storage_entries (pallet, item, key_suffix, valid_from, key, value, digest) " +
         "SELECT ?, ?, decode(r.key_suffix, 'hex'), ?, r.key, COALESCE(r.value, 'null'::jsonb), decode(r.digest, 'hex') " +
         "FROM jsonb_to_recordset(?::jsonb) AS r(key_suffix text, key jsonb, value jsonb, digest text)",
-      [pallet, item, snapshot.block_number, JSON.stringify(rows)],
+      [pallet, item, snapshot.block_number, jsonbParam(rows)],
     );
   await tx.query(
     "INSERT INTO storage_observations (pallet, item, block_number, observed_at, entries) " +

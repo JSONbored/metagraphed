@@ -98,18 +98,20 @@ const shares = z
   .string()
   .regex(/^(0|[1-9][0-9]{0,59})(\.[0-9]{1,100})?$/)
   .refine((value) => /[1-9]/.test(value), "shares are positive");
-/** Chain text the producer decoded as UTF-8: no NUL, which PostgreSQL text
- * cannot hold, and bounded in bytes. */
+/** Chain text the producer decoded as UTF-8, bounded in bytes. Its NULs,
+ * which PostgreSQL text cannot hold, are removed rather than refused: the
+ * chain lets anyone set a NUL in their own identity, and a refusal would
+ * fail the whole pass for every other row. Text that was nothing but NULs
+ * is no text (null). */
 const text = (bytes: number) =>
   z
     .string()
     .min(1)
     .refine(
-      (value) =>
-        !value.includes("\u0000") &&
-        new TextEncoder().encode(value).byteLength <= bytes,
-      "text must be NUL-free and bounded",
+      (value) => new TextEncoder().encode(value).byteLength <= bytes,
+      "text must be bounded",
     )
+    .transform((value) => value.replaceAll("\u0000", "") || null)
     .nullable();
 const list = <T extends z.ZodType>(item: T) =>
   z.array(item).max(STATE_SYNC_MAX_ROWS);

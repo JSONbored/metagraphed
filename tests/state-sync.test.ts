@@ -77,12 +77,6 @@ describe("the state-sync contract", () => {
       rows: [],
     });
     refused({
-      family: "subnet-identities",
-      ...read(1),
-      range: whole,
-      rows: [{ ...identity(1), subnet_name: "a\u0000b" }],
-    });
-    refused({
       family: "subnet-hyperparams",
       ...read(1),
       range: whole,
@@ -357,6 +351,72 @@ describe("the writer lands passes in the state schema", () => {
       rows: [],
     });
     assert.deepEqual([done.applied, done.complete], [false, true]);
+  });
+
+  test("a NUL in any chain text is removed, never the pass's failure", async () => {
+    const fields = [
+      "subnet_name",
+      "github_repo",
+      "subnet_contact",
+      "subnet_url",
+      "discord",
+      "description",
+      "logo_url",
+      "additional",
+    ] as const;
+    const hostile = {
+      ...identity(1),
+      ...Object.fromEntries(fields.map((f) => [f, `\u0000${f}\u0000x`])),
+      additional: "\u0000\u0000",
+    };
+    const result = await write({
+      family: "subnet-identities",
+      ...read(100),
+      range: whole,
+      rows: [hostile, identity(2)],
+    });
+    assert.deepEqual([result.opened, result.complete], [2, true]);
+    assert.deepEqual(
+      await sql(
+        `SELECT ${fields.join(", ")} FROM subnet_identities WHERE netuid = 1 AND valid_to IS NULL`,
+      ),
+      [
+        {
+          ...Object.fromEntries(fields.map((f) => [f, `${f}x`])),
+          // Nothing but NULs is no text.
+          additional: null,
+        },
+      ],
+    );
+    // The same NULs on the next pass are no change.
+    const again = await write({
+      family: "subnet-identities",
+      ...read(200),
+      range: whole,
+      rows: [hostile, identity(2)],
+    });
+    assert.deepEqual([again.opened, again.closed], [0, 0]);
+    // A subnet's token name and symbol are chain text too.
+    const subnets = parse({
+      family: "subnets",
+      ...read(1),
+      range: whole,
+      rows: [
+        {
+          netuid: 1,
+          registered_at_block: 3,
+          owner_hotkey: k(1),
+          owner_coldkey: k(2),
+          token_name: "al\u0000pha",
+          token_symbol: "\u0000",
+        },
+      ],
+    });
+    assert.ok(subnets.family === "subnets");
+    assert.deepEqual(
+      [subnets.rows[0]!.token_name, subnets.rows[0]!.token_symbol],
+      ["alpha", null],
+    );
   });
 
   test("an older block, or a pass declared otherwise, is refused", async () => {

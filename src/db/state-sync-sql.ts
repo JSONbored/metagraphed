@@ -2,6 +2,7 @@
 // src/db/state-sync-census.ts): validity-range diffs inside a chunk's key
 // range, the parameter dimension, typed arrays from JSON, and the refusals.
 
+import { jsonbParam } from "../jsonb-param.ts";
 import {
   STATE_SYNC_CONFLICT,
   STATE_SYNC_INVALID,
@@ -54,7 +55,7 @@ export async function applyRanges(
   rows: readonly object[],
   block: number,
 ): Promise<{ opened: number; closed: number }> {
-  const json = JSON.stringify(rows);
+  const json = jsonbParam(rows);
   const keyMatch = spec.keys
     .map(([column, expression]) => `t.${column} = ${expression}`)
     .join(" AND ");
