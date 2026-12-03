@@ -542,6 +542,7 @@ describe("the summary's read on a store's answers", () => {
     window: Row | undefined,
     kinds: Row[] = [],
     newest: Row[] = [],
+    blocks: Row = { low: 2000, high: 4500 },
   ) => {
     const sent: { text: string; values: unknown[] }[] = [];
     return {
@@ -553,7 +554,7 @@ describe("the summary's read on a store's answers", () => {
               sent.push({ text, values });
               if (text.includes("chain.coverage"))
                 return window ? [window] : [];
-              if (text.includes("AS high")) return [{ low: 2000, high: 4500 }];
+              if (text.includes("AS high")) return [blocks];
               if (text.includes("WITH k AS")) return kinds;
               if (text.includes("GROUP BY span")) return newest;
               if (text.includes("CROSS JOIN LATERAL")) return [];
@@ -634,6 +635,18 @@ describe("the summary's read on a store's answers", () => {
       text.includes("CROSS JOIN LATERAL"),
     )!;
     assert.equal(narrow.text.split("UNION ALL").length, 2);
+  });
+
+  test("a window of whole spans with no events reads no rows", async () => {
+    // Blocks 2000 to 3999 are spans 2 and 3 exactly: no edge at either end,
+    // and no span holds an event, so nothing is left to read.
+    const empty = fake(WINDOW, [KIND], [], { low: 2000, high: 3999 });
+    const answer = await read(empty.env);
+    assert.equal(answer?.recent.length, 0);
+    assert.equal(answer?.kinds.length, 1);
+    assert.ok(
+      empty.sent.every(({ text }) => !text.includes("CROSS JOIN LATERAL")),
+    );
   });
 
   test("an unreadable cell fails the read, logged", async () => {
