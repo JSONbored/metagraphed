@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "./client";
 import { apiFetch } from "./client";
-import { chainEconomicsQuery, subnetPoolQuery, subnetWeightDelegatesQuery } from "./queries";
+import {
+  chainEconomicsQuery,
+  subnetPoolQuery,
+  subnetWeightDelegatesQuery,
+  subnetWeightSimilarityQuery,
+} from "./queries";
 
 vi.mock("./client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./client")>();
@@ -124,6 +129,60 @@ describe("subnetWeightDelegatesQuery", () => {
       observed_block: null,
       delegate_count: null,
       delegates: [],
+    });
+  });
+});
+
+describe("subnetWeightSimilarityQuery", () => {
+  const PAIR = {
+    uid_a: 3,
+    hotkey_a: "5HmYnmUYT6qe3yFMg1Ad8WLLqDvnwtjYakXBpDvoRW1Qqzb8",
+    uid_b: 9,
+    hotkey_b: null,
+    cosine: 0.995,
+  };
+
+  it("keeps the summary and the pairs, and drops a pair that names nothing", async () => {
+    resolveWith("/api/v1/subnets/3/weights/similarity", {
+      validator_count: 4,
+      pair_count: 6,
+      near_identical_threshold: 0.99,
+      captured_at: "2026-12-02T00:00:00.000Z",
+      summary: {
+        mean_cosine: 0.5,
+        median_cosine: 0.4,
+        near_identical_pairs: 1,
+        near_identical_share: 0.166667,
+      },
+      pairs: [PAIR, { ...PAIR, uid_a: -1 }, { ...PAIR, cosine: "high" }, 4],
+    });
+    const result = await run(subnetWeightSimilarityQuery(3));
+    expect(mockedApiFetch.mock.calls.at(-1)?.[0]).toBe("/api/v1/subnets/3/weights/similarity");
+    expect(result.data).toEqual({
+      validator_count: 4,
+      pair_count: 6,
+      near_identical_threshold: 0.99,
+      mean_cosine: 0.5,
+      median_cosine: 0.4,
+      near_identical_pairs: 1,
+      near_identical_share: 0.166667,
+      captured_at: "2026-12-02T00:00:00.000Z",
+      pairs: [PAIR],
+    });
+  });
+
+  it("keeps the decline a decline", async () => {
+    resolveWith("/api/v1/subnets/3/weights/similarity", "nope");
+    expect((await run(subnetWeightSimilarityQuery(3))).data).toEqual({
+      validator_count: null,
+      pair_count: null,
+      near_identical_threshold: 0.99,
+      mean_cosine: null,
+      median_cosine: null,
+      near_identical_pairs: null,
+      near_identical_share: null,
+      captured_at: null,
+      pairs: [],
     });
   });
 });

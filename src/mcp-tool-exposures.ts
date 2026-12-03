@@ -249,6 +249,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_alpha_dividends: {
     operation: "subnet-alpha-dividends",
   },
+  get_subnet_weight_similarity: {
+    operation: "subnet-weight-similarity",
+  },
   get_account_locks: {
     operation: "account-locks",
   },

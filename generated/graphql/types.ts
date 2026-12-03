@@ -4890,6 +4890,8 @@ export type Query = {
   subnet_weight_delegates: SubnetWeightDelegates;
   /** Per-subnet weight-setter leaderboard over a 7d/30d window (default 7d): the individual validators behind /weights ranked by WeightsSet activity, each with count, share, and first/last set times; a subnet with no events resolves to a schema-stable empty leaderboard, never null. Mirrors GET /api/v1/subnets/{netuid}/weights/setters. */
   subnet_weight_setters: SubnetWeightSetters;
+  /** Validator weight-vector similarity on one subnet (#9391): the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), with the distribution's mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs. Until the producer has observed the weights family this resolves to the schema-stable decline -- validator_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity. */
+  subnet_weight_similarity: SubnetWeightSimilarity;
   /** Per-subnet validator weight-setting activity over a 7d/30d window (distinct weight-setters, WeightsSet count, and sets per setter); a subnet with no events in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/subnets/{netuid}/weights. */
   subnet_weights: SubnetWeights;
   /** Per-subnet emission-per-stake yield over the current metagraph snapshot: each UID's yield plus the subnet-wide aggregate and p25/median/p75/p90 distribution; a subnet with no neurons resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/subnets/{netuid}/yield. */
@@ -6418,6 +6420,11 @@ export type QuerySubnet_Weight_DelegatesArgs = {
 export type QuerySubnet_Weight_SettersArgs = {
   netuid: Scalars['Int']['input'];
   window?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QuerySubnet_Weight_SimilarityArgs = {
+  netuid: Scalars['Int']['input'];
 };
 
 
@@ -9515,6 +9522,33 @@ export type SubnetWeightSetters = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
+/** Validator weight-vector similarity on one subnet (#9391): the pairwise cosine of every validator's current mechanism-0 weights, self-weight excluded. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity. */
+export type SubnetWeightSimilarity = {
+  __typename?: 'SubnetWeightSimilarity';
+  /** When the producer last observed the weights family whole; null on the decline. */
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** Weight rows left out because no weight remained once the self-weight was dropped: a zero vector has no direction to compare. */
+  excluded_count?: Maybe<Scalars['Int']['output']>;
+  /** The mechanism whose weights are compared; mechanism 0's storage index is the netuid. */
+  mechanism: Scalars['Int']['output'];
+  /** The cosine at or above which a pair counts as near-identical. */
+  near_identical_threshold: Scalars['Float']['output'];
+  netuid: Scalars['Int']['output'];
+  /** validator_count * (validator_count - 1) / 2. */
+  pair_count?: Maybe<Scalars['Int']['output']>;
+  /** The 100 most similar pairs, highest cosine first. */
+  pairs: Array<WeightSimilarityPair>;
+  schema_version: Scalars['Int']['output'];
+  /** Null when fewer than two validators were compared. */
+  summary?: Maybe<WeightSimilaritySummary>;
+  /** True when the subnet held more weight rows than the 256 one reading compares; the lowest UIDs are compared. */
+  truncated: Scalars['Boolean']['output'];
+  /** Validators compared -- those holding a weight on any UID other than their own. NULL when no store answered or the weights family has not been observed. */
+  validator_count?: Maybe<Scalars['Int']['output']>;
+  /** Every compared validator, most similar nearest neighbour first. */
+  validators: Array<WeightSimilarityValidator>;
+};
+
 export type SubnetWeights = {
   __typename?: 'SubnetWeights';
   degraded?: Maybe<DegradedInfo>;
@@ -10156,6 +10190,43 @@ export type WeightDelegate = {
   since_block: Scalars['Int']['output'];
 };
 
+/** Two validators and the cosine of their weight vectors. */
+export type WeightSimilarityPair = {
+  __typename?: 'WeightSimilarityPair';
+  cosine: Scalars['Float']['output'];
+  hotkey_a?: Maybe<Scalars['String']['output']>;
+  hotkey_b?: Maybe<Scalars['String']['output']>;
+  uid_a: Scalars['Int']['output'];
+  uid_b: Scalars['Int']['output'];
+};
+
+/** The distribution of pairwise cosines across the subnet. */
+export type WeightSimilaritySummary = {
+  __typename?: 'WeightSimilaritySummary';
+  /** Mean cosine over every compared pair. */
+  mean_cosine: Scalars['Float']['output'];
+  /** Median cosine over every compared pair. */
+  median_cosine: Scalars['Float']['output'];
+  /** Pairs whose cosine is at or above near_identical_threshold. */
+  near_identical_pairs: Scalars['Int']['output'];
+  /** near_identical_pairs / pair_count. */
+  near_identical_share: Scalars['Float']['output'];
+};
+
+/** One validator and the validator it most resembles. */
+export type WeightSimilarityValidator = {
+  __typename?: 'WeightSimilarityValidator';
+  /** The UID's current hotkey (SS58), or null when its registration is not held. */
+  hotkey?: Maybe<Scalars['String']['output']>;
+  nearest_cosine?: Maybe<Scalars['Float']['output']>;
+  nearest_hotkey?: Maybe<Scalars['String']['output']>;
+  /** The validator whose vector is most like this one; null when it is the only one compared. */
+  nearest_uid?: Maybe<Scalars['Int']['output']>;
+  /** How many UIDs this validator weights, its own UID excluded. */
+  target_count: Scalars['Int']['output'];
+  uid: Scalars['Int']['output'];
+};
+
 /** Distribution of the per-neuron emission/stake return rate across the network. */
 export type YieldDistribution = {
   __typename?: 'YieldDistribution';
@@ -10763,6 +10834,7 @@ export type ResolversTypes = ResolversObject<{
   SubnetWeightDelegates: ResolverTypeWrapper<SubnetWeightDelegates>;
   SubnetWeightSetter: ResolverTypeWrapper<SubnetWeightSetter>;
   SubnetWeightSetters: ResolverTypeWrapper<SubnetWeightSetters>;
+  SubnetWeightSimilarity: ResolverTypeWrapper<SubnetWeightSimilarity>;
   SubnetWeights: ResolverTypeWrapper<SubnetWeights>;
   SubnetYield: ResolverTypeWrapper<SubnetYield>;
   SubnetYieldHistory: ResolverTypeWrapper<SubnetYieldHistory>;
@@ -10806,6 +10878,9 @@ export type ResolversTypes = ResolversObject<{
   ValidatorSubnet: ResolverTypeWrapper<ValidatorSubnet>;
   ValidatorTakeDistribution: ResolverTypeWrapper<ValidatorTakeDistribution>;
   WeightDelegate: ResolverTypeWrapper<WeightDelegate>;
+  WeightSimilarityPair: ResolverTypeWrapper<WeightSimilarityPair>;
+  WeightSimilaritySummary: ResolverTypeWrapper<WeightSimilaritySummary>;
+  WeightSimilarityValidator: ResolverTypeWrapper<WeightSimilarityValidator>;
   YieldDistribution: ResolverTypeWrapper<YieldDistribution>;
 }>;
 
@@ -11328,6 +11403,7 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetWeightDelegates: SubnetWeightDelegates;
   SubnetWeightSetter: SubnetWeightSetter;
   SubnetWeightSetters: SubnetWeightSetters;
+  SubnetWeightSimilarity: SubnetWeightSimilarity;
   SubnetWeights: SubnetWeights;
   SubnetYield: SubnetYield;
   SubnetYieldHistory: SubnetYieldHistory;
@@ -11371,6 +11447,9 @@ export type ResolversParentTypes = ResolversObject<{
   ValidatorSubnet: ValidatorSubnet;
   ValidatorTakeDistribution: ValidatorTakeDistribution;
   WeightDelegate: WeightDelegate;
+  WeightSimilarityPair: WeightSimilarityPair;
+  WeightSimilaritySummary: WeightSimilaritySummary;
+  WeightSimilarityValidator: WeightSimilarityValidator;
   YieldDistribution: YieldDistribution;
 }>;
 
@@ -14908,6 +14987,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet_volume?: Resolver<ResolversTypes['SubnetVolume'], ParentType, ContextType, RequireFields<QuerySubnet_VolumeArgs, 'netuid'>>;
   subnet_weight_delegates?: Resolver<ResolversTypes['SubnetWeightDelegates'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_DelegatesArgs, 'netuid'>>;
   subnet_weight_setters?: Resolver<ResolversTypes['SubnetWeightSetters'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SettersArgs, 'netuid'>>;
+  subnet_weight_similarity?: Resolver<ResolversTypes['SubnetWeightSimilarity'], ParentType, ContextType, RequireFields<QuerySubnet_Weight_SimilarityArgs, 'netuid'>>;
   subnet_weights?: Resolver<ResolversTypes['SubnetWeights'], ParentType, ContextType, RequireFields<QuerySubnet_WeightsArgs, 'netuid'>>;
   subnet_yield?: Resolver<ResolversTypes['SubnetYield'], ParentType, ContextType, RequireFields<QuerySubnet_YieldArgs, 'netuid'>>;
   subnet_yield_history?: Resolver<ResolversTypes['SubnetYieldHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Yield_HistoryArgs, 'netuid'>>;
@@ -17145,6 +17225,21 @@ export type SubnetWeightSettersResolvers<ContextType = GqlContext, ParentType ex
   window?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
+export type SubnetWeightSimilarityResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeightSimilarity'] = ResolversParentTypes['SubnetWeightSimilarity']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  excluded_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  near_identical_threshold?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pair_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pairs?: Resolver<Array<ResolversTypes['WeightSimilarityPair']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  summary?: Resolver<Maybe<ResolversTypes['WeightSimilaritySummary']>, ParentType, ContextType>;
+  truncated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  validator_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  validators?: Resolver<Array<ResolversTypes['WeightSimilarityValidator']>, ParentType, ContextType>;
+}>;
+
 export type SubnetWeightsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetWeights'] = ResolversParentTypes['SubnetWeights']> = ResolversObject<{
   degraded?: Resolver<Maybe<ResolversTypes['DegradedInfo']>, ParentType, ContextType>;
   distinct_setters?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17606,6 +17701,30 @@ export type WeightDelegateResolvers<ContextType = GqlContext, ParentType extends
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   mechanism?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightSimilarityPairResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightSimilarityPair'] = ResolversParentTypes['WeightSimilarityPair']> = ResolversObject<{
+  cosine?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  hotkey_a?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  hotkey_b?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  uid_a?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  uid_b?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type WeightSimilaritySummaryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightSimilaritySummary'] = ResolversParentTypes['WeightSimilaritySummary']> = ResolversObject<{
+  mean_cosine?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  median_cosine?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  near_identical_pairs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  near_identical_share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type WeightSimilarityValidatorResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['WeightSimilarityValidator'] = ResolversParentTypes['WeightSimilarityValidator']> = ResolversObject<{
+  hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  nearest_cosine?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  nearest_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  nearest_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  target_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type YieldDistributionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['YieldDistribution'] = ResolversParentTypes['YieldDistribution']> = ResolversObject<{
@@ -18134,6 +18253,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetWeightDelegates?: SubnetWeightDelegatesResolvers<ContextType>;
   SubnetWeightSetter?: SubnetWeightSetterResolvers<ContextType>;
   SubnetWeightSetters?: SubnetWeightSettersResolvers<ContextType>;
+  SubnetWeightSimilarity?: SubnetWeightSimilarityResolvers<ContextType>;
   SubnetWeights?: SubnetWeightsResolvers<ContextType>;
   SubnetYield?: SubnetYieldResolvers<ContextType>;
   SubnetYieldHistory?: SubnetYieldHistoryResolvers<ContextType>;
@@ -18177,6 +18297,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   ValidatorSubnet?: ValidatorSubnetResolvers<ContextType>;
   ValidatorTakeDistribution?: ValidatorTakeDistributionResolvers<ContextType>;
   WeightDelegate?: WeightDelegateResolvers<ContextType>;
+  WeightSimilarityPair?: WeightSimilarityPairResolvers<ContextType>;
+  WeightSimilaritySummary?: WeightSimilaritySummaryResolvers<ContextType>;
+  WeightSimilarityValidator?: WeightSimilarityValidatorResolvers<ContextType>;
   YieldDistribution?: YieldDistributionResolvers<ContextType>;
 }>;
 

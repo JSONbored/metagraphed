@@ -1771,6 +1771,18 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/weights/similarity",
+    (body) => {
+      // #9391: no weight-vector store is bound in this harness, so the one
+      // honest body is the decline -- a NULL validator_count, never 0.
+      assert.equal(body.data.validator_count, null);
+      assert.equal(body.data.pair_count, null);
+      assert.equal(body.data.summary, null);
+      assert.deepEqual(body.data.pairs, []);
+      assert.equal(body.data.netuid, 64);
+    },
+  ],
+  [
     "/api/v1/subnets/64/gamma",
     (body) => {
       // #13164: no Gamma store is bound in this harness, so the one honest

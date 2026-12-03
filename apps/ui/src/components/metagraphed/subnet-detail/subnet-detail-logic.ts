@@ -22,6 +22,7 @@ import type {
   SubnetSwapState,
   SubnetPoolSample,
   SubnetWeightDelegates,
+  SubnetWeightSimilarity,
   SwapQuote,
   Surface,
   Uptime,
@@ -641,6 +642,21 @@ export function poolFlowNote(sample: SubnetPoolSample | null | undefined): strin
 }
 
 /** What the weight-delegate capture says, in a line. */
+export function weightSimilarityNote(data: SubnetWeightSimilarity | null | undefined): string {
+  if (!data || data.validator_count === null)
+    return "No weight capture observed yet · state.weights";
+  const count = data.validator_count;
+  const validators = `${formatNumber(count)} ${count === 1 ? "validator" : "validators"}`;
+  if (data.pair_count === null || data.pair_count === 0 || data.mean_cosine === null)
+    return `${validators} compared · state.weights`;
+  return `${validators} · median cosine ${formatDecimal(data.median_cosine, 3)} · ${formatNumber(
+    data.near_identical_pairs,
+  )} of ${formatNumber(data.pair_count)} pairs at or above ${formatDecimal(
+    data.near_identical_threshold,
+    2,
+  )} · state.weights`;
+}
+
 export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefined): string {
   if (!data || data.observed_block === null)
     return "No weight-delegate capture observed yet · chain-direct";
