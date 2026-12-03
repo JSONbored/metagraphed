@@ -119,10 +119,9 @@ export async function loadSubnetWeightSetters(
       limit,
       query,
     })) ?? {
-      ...buildSubnetWeightSetters(null, null, netuid, {
-        window: windowLabel,
-        tempo: await loadSubnetTempo(env, netuid),
-      }),
+      // No leaderboard to judge overdue against, so no tempo read either:
+      // the handler's answer when no tier can speak touches no store.
+      ...buildSubnetWeightSetters(null, null, netuid, { window: windowLabel }),
       degraded: { reason: DEGRADED_UNAVAILABLE },
     }
   );

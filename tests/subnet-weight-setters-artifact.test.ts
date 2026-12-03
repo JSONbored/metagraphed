@@ -122,7 +122,10 @@ describe("loadSubnetWeightSettersFromArtifact", () => {
 
   test("a measured quiet window is a whole zero, not a decline", async () => {
     const slice = await loadSubnetWeightSettersFromArtifact(
-      envWith({ windows: { "7d": { days: 7, totals: {}, rows: [] } } }),
+      envWith({
+        schema_version: 1,
+        windows: { "7d": { days: 7, totals: {}, rows: [] } },
+      }),
       1,
       { window: "7d", limit: 50 },
     );
