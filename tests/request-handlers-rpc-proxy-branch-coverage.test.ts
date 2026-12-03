@@ -531,15 +531,14 @@ describe("handleRpcProxyRequest telemetry + cache path", () => {
   });
 });
 
-// #9228: recordRpcUsage is unexported, so these drive its AE wiring the same
+// #9228: recordRpcUsage is unexported, so these drive its store wiring the same
 // way the telemetry test above does -- through a guaranteed-502
 // handleRpcProxyRequest call (both upstreams throw) that deterministically
 // reaches the served-event write. Each arm matters on its own: a telemetry
 // write that reaches the request path, or one that silently stops firing, is
 // precisely the failure #9228 documents.
-describe("AE usage capture wiring (#9228)", () => {
-  test("native capture receives the ordinary public proxy event without an AE write", async () => {
-    const dataset = captureDataset();
+describe("native usage capture wiring (#9228)", () => {
+  test("native capture receives the ordinary public proxy event", async () => {
     const events: unknown[] = [];
     const original = globalThis.fetch;
     globalThis.fetch = async () =>
@@ -548,7 +547,6 @@ describe("AE usage capture wiring (#9228)", () => {
       const res = await handleRpcProxyRequest(
         rpcPost({ jsonrpc: "2.0", id: 1, method: "system_health" }),
         rpcEnv(poolWith(ep("a", SAFE_A)), {
-          RPC_USAGE_STORE: dataset,
           RPC_USAGE_STORE: {
             record(value: unknown) {
               events.push(value);
@@ -574,7 +572,6 @@ describe("AE usage capture wiring (#9228)", () => {
       );
       assert.equal(res.status, 200);
       assert.equal(events.length, 1);
-      assert.equal(dataset.points.length, 0);
       assert.equal((events[0] as { pool: string }).pool, "public");
     } finally {
       globalThis.fetch = original;
