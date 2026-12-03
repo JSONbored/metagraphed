@@ -2931,6 +2931,7 @@
               "subnet_ids": [
                 1
               ],
+              "tao_usd_age_seconds": 1,
               "tao_usd_basis": "example",
               "tao_usd_block": 5000000,
               "tao_usd_observed_at": "2026-06-01T00:00:00.000Z",
@@ -3572,6 +3573,7 @@
               "price_basis": "example",
               "usd_per_tao": 0.5
             },
+            "tao_usd_age_seconds": 1,
             "tao_usd_unavailable": "no_index_reading",
             "usd_pricing_basis": "window_close_rate",
             "volume_distribution": {
@@ -6814,6 +6816,7 @@
               "price_basis": "example",
               "usd_per_tao": 0.5
             },
+            "tao_usd_age_seconds": 1,
             "tao_usd_unavailable": "no_index_reading"
           },
           "meta": {
@@ -11023,6 +11026,7 @@
               "price_basis": "example",
               "usd_per_tao": 0.5
             },
+            "tao_usd_age_seconds": 1,
             "tao_usd_unavailable": "no_index_reading",
             "total_volume_alpha": 0.5,
             "total_volume_tao": 0.5,
@@ -26844,6 +26848,12 @@
                     },
                     "type": "array"
                   },
+                  "tao_usd_age_seconds": {
+                    "description": "Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "tao_usd_basis": {
                     "type": [
                       "string",
@@ -27418,6 +27428,12 @@
                     "type": "integer"
                   },
                   "type": "array"
+                },
+                "tao_usd_age_seconds": {
+                  "description": "Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within.",
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "tao_usd_basis": {
                   "type": [
@@ -28633,6 +28649,12 @@
               "price_basis"
             ],
             "type": "object"
+          },
+          "tao_usd_age_seconds": {
+            "description": "Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
           "tao_usd_unavailable": {
             "description": "Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.",
@@ -38147,6 +38169,12 @@
               "price_basis"
             ],
             "type": "object"
+          },
+          "tao_usd_age_seconds": {
+            "description": "Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
           "tao_usd_unavailable": {
             "description": "Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.",
@@ -53345,6 +53373,12 @@
               "price_basis"
             ],
             "type": "object"
+          },
+          "tao_usd_age_seconds": {
+            "description": "Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
           },
           "tao_usd_unavailable": {
             "description": "Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.",

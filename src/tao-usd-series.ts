@@ -136,15 +136,18 @@ export async function loadTaoUsdSeries(
  * owner-cut price one scalar each and would otherwise pull 2000 rows to read
  * the first. `LIMIT 1` on the same index the series query already uses.
  *
- * Returns the newest row WITHOUT skipping unpriced ones. A row carrying
- * `price_basis: insufficient_pools` is the current state of the index, and
- * stepping back to an older priced row would serve a rate past its freshness
- * bound while looking healthy -- the failure ADR 0025 published the basis to
- * make visible. `taoUsdUsable` tells `index_unpriced` from `index_stale`; this
- * function's job is to report, not to choose.
+ * Returns the newest PRICED row (MET-7458). An unpriced tick
+ * (`insufficient_pools`) is not a newer price, and taking it as the reading
+ * declined every USD leg whenever the most recent minute missed quorum -- about
+ * half of all minutes on 2026-12-03 -- although a price minutes old was right
+ * behind it. Stepping back cannot serve a frozen rate: the row carries its own
+ * `observed_at`, and `taoUsdUsable` refuses it past TAO_USD_MAX_AGE_MS as
+ * `index_stale`, so the bound is what decides, not which tick came last. The
+ * KV mirror holds the same reading for the same reason (writeTaoUsdCurrentKv
+ * in workers/data-api.ts).
  *
- * Null means the read failed or the table is empty, which is a third state
- * again (`no_index_reading`) and equally not a price.
+ * Null means the read failed or no priced row exists (`no_index_reading`),
+ * which is equally not a price.
  */
 export async function loadLatestTaoUsdReading(
   db: TaoUsdSeriesDb | null | undefined,
@@ -154,6 +157,7 @@ export async function loadLatestTaoUsdReading(
     const rows = await db.query<Row>(
       `SELECT block_number, observed_at, usd_per_tao, price_basis` +
         ` FROM ${TAO_USD_TABLE}` +
+        ` WHERE usd_per_tao > 0` +
         ` ORDER BY observed_at DESC LIMIT 1`,
     );
     const row = rows?.[0];

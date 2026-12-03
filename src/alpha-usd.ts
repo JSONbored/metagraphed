@@ -139,6 +139,32 @@ export function taoUsdUsable(
 }
 
 /**
+ * How old the reading behind a decline is, in whole seconds (MET-7458).
+ *
+ * Published beside `tao_usd_unavailable` so a decline says not only why but
+ * how old the refused price is. The KV mirror and the store reader both hold
+ * the last PRICED reading through declined ticks, so under `index_stale` this
+ * is that price's own age -- how long the index has gone without a price --
+ * to set against TAO_USD_MAX_AGE_MS (7,200 s), the bound it was refused by.
+ * Empty when there is no reading or its stamp does not parse: an age we cannot
+ * state is omitted, never invented.
+ */
+export function taoUsdDeclineAge(
+  reading: TaoUsdReading | null | undefined,
+  nowMs: number,
+): { tao_usd_age_seconds?: number } {
+  const observedMs = reading?.observed_at
+    ? Date.parse(reading.observed_at)
+    : NaN;
+  if (!Number.isFinite(observedMs)) return {};
+  // Floored at zero: a stamp a few ms ahead of this isolate's clock is clock
+  // skew, not a reading from the future.
+  return {
+    tao_usd_age_seconds: Math.max(0, Math.floor((nowMs - observedMs) / 1000)),
+  };
+}
+
+/**
  * One alpha price in USD, or the reason there is none.
  *
  * `alphaTao` is a price, market cap, FDV or volume already denominated in TAO

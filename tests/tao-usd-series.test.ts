@@ -38,12 +38,14 @@ import {
   buildTaoUsdSeries,
   loadLatestTaoUsdReading,
   loadTaoUsdSeries,
+  usdPerTaoOrNull,
 } from "../src/tao-usd-series.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 import { TAO_USD_MAX_AGE_MS, taoUsdUsable } from "../src/alpha-usd.ts";
+import { loadSubnetRevenue } from "../src/revenue-load.ts";
 
 // The real DDL, so the CHECK constraint that pairs a null price with
 // `insufficient_pools` is enforced in the fixtures too — a test that could
@@ -194,17 +196,67 @@ describe("loadLatestTaoUsdReading", () => {
     assert.equal(taoUsdUsable(r, NOW).ok, true);
   });
 
-  test("an unpriced newest row declines rather than falling back to an older price", async () => {
+  // MET-7458: about half of all ticks miss quorum, and taking the newest row
+  // regardless of price declined every revenue and owner-cut USD leg on each
+  // of those minutes although a price minutes old sat right behind it.
+  test("a decline after a priced tick keeps serving the priced reading inside the bound", async () => {
     reading(60 * 60 * 1000, 196.2, 99);
+    reading(30 * 60 * 1000, null, 100);
+    reading(0, null, 101);
+    const r = await loadLatestTaoUsdReading(storeHandle());
+    assert.equal(r?.usd_per_tao, 196.2);
+    assert.equal(r?.block_number, 99);
+    assert.equal(r?.price_basis, "wrapped_onchain_median");
+    // Its OWN stamp, not the decline's: the age is the price's age.
+    assert.equal(r?.observed_at, new Date(NOW - 60 * 60 * 1000).toISOString());
+    assert.equal(taoUsdUsable(r, NOW).ok, true);
+    assert.equal(await usdPerTaoOrNull(storeHandle(), NOW), 196.2);
+  });
+
+  test("the held priced reading declines as stale once it is past the bound", async () => {
+    reading(TAO_USD_MAX_AGE_MS + 60_000, 196.2, 99);
     reading(0, null, 100);
     const r = await loadLatestTaoUsdReading(storeHandle());
-    // Stepping back to the older priced row would serve a rate the index has
-    // since withdrawn, while looking healthy.
-    assert.equal(r?.usd_per_tao, null);
-    assert.equal(r?.price_basis, "insufficient_pools");
+    assert.equal(r?.usd_per_tao, 196.2);
     const graded = taoUsdUsable(r, NOW);
     assert.equal(graded.ok, false);
-    assert.equal(graded.ok === false && graded.reason, "index_unpriced");
+    assert.equal(graded.ok === false && graded.reason, "index_stale");
+    assert.equal(await usdPerTaoOrNull(storeHandle(), NOW), null);
+  });
+
+  test("revenue prices emission through the held reading, and declines it past the bound", async () => {
+    // The revenue and owner-cut handlers price through exactly this call
+    // (usdPerTaoOrNull over the store), so the held reading is what reaches
+    // `emission.usd` on a minute whose tick missed quorum.
+    const revenue = (usd: number | null) =>
+      loadSubnetRevenue({
+        netuid: 64,
+        window_days: 1,
+        economics: { tao_in_emission_tao: 0.1, excess_tao: 0 },
+        surfaces: [],
+        usd_per_tao: usd,
+        observations: null,
+        owner_share: null,
+      });
+    reading(30 * 60 * 1000, 196.2, 99);
+    reading(0, null, 100);
+    const held = revenue(await usdPerTaoOrNull(storeHandle(), NOW));
+    assert.ok((held.emission.usd ?? 0) > 0);
+    assert.ok(
+      Math.abs((held.emission.usd ?? 0) - held.emission.tao * 196.2) < 1e-3,
+    );
+    const later = NOW + TAO_USD_MAX_AGE_MS;
+    assert.equal(
+      revenue(await usdPerTaoOrNull(storeHandle(), later)).emission.usd,
+      null,
+    );
+  });
+
+  test("a series of declines alone is no reading, never a price", async () => {
+    reading(60_000, null, 99);
+    reading(0, null, 100);
+    assert.equal(await loadLatestTaoUsdReading(storeHandle()), null);
+    assert.equal(await usdPerTaoOrNull(storeHandle(), NOW), null);
   });
 
   test("a stale newest row is graded stale, not fresh", async () => {

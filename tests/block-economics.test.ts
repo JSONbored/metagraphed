@@ -203,10 +203,18 @@ describe("summarizeBlockEconomics", () => {
       block_number: 8_948_000,
       price_basis: "wrapped_onchain_median",
     };
-    assert.equal(
-      blockEconomicsUsd("2.5", reading, Date.parse("2026-08-29T05:00:00.000Z"))
-        .tao_usd_unavailable,
-      "index_stale",
+    // The decline says why and how old the refused price is (MET-7458).
+    assert.deepEqual(
+      blockEconomicsUsd("2.5", reading, Date.parse("2026-08-29T05:00:00.000Z")),
+      {
+        economic_activity_usd: null,
+        usd_per_tao: null,
+        tao_usd_block: null,
+        tao_usd_observed_at: null,
+        tao_usd_basis: null,
+        tao_usd_unavailable: "index_stale",
+        tao_usd_age_seconds: 4 * 3600,
+      },
     );
     assert.deepEqual(
       blockEconomicsUsd(

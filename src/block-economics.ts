@@ -4,6 +4,7 @@
 // not interchangeable merely because an event row carries a number.
 
 import {
+  taoUsdDeclineAge,
   taoUsdUsable,
   type AlphaUsdUnavailable,
   type TaoUsdReading,
@@ -45,6 +46,7 @@ export interface BlockEconomicsUsd {
   tao_usd_observed_at: string | null;
   tao_usd_basis: string | null;
   tao_usd_unavailable?: AlphaUsdUnavailable;
+  tao_usd_age_seconds?: number;
 }
 
 function scaledDecimal(value: unknown): bigint | null {
@@ -153,6 +155,7 @@ export function blockEconomicsUsd(
       tao_usd_observed_at: null,
       tao_usd_basis: null,
       tao_usd_unavailable: usable.reason,
+      ...taoUsdDeclineAge(reading, nowMs),
     };
   }
 

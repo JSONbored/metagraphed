@@ -55,6 +55,7 @@ describe("the warehouse/wire seam is real, not a duplicate (#11008)", () => {
         "native_transfer_tao",
         "stake_flow_tao",
         "subnet_ids",
+        "tao_usd_age_seconds",
         "tao_usd_basis",
         "tao_usd_block",
         "tao_usd_observed_at",

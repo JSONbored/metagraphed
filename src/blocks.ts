@@ -86,6 +86,7 @@ export interface BlockApi {
   tao_usd_observed_at: string | null;
   tao_usd_basis: string | null;
   tao_usd_unavailable?: string;
+  tao_usd_age_seconds?: number;
 }
 
 function decimalOrNull(value: unknown): number | null {
@@ -147,6 +148,11 @@ export function formatBlock(
       typeof row.tao_usd_basis === "string" ? row.tao_usd_basis : null,
     ...(typeof row.tao_usd_unavailable === "string"
       ? { tao_usd_unavailable: row.tao_usd_unavailable }
+      : {}),
+    ...(typeof row.tao_usd_age_seconds === "number" &&
+    Number.isInteger(row.tao_usd_age_seconds) &&
+    row.tao_usd_age_seconds >= 0
+      ? { tao_usd_age_seconds: row.tao_usd_age_seconds }
       : {}),
   };
 }
