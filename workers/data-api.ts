@@ -6513,8 +6513,9 @@ async function loadStoreAlphaPricesByNetuid(
       ) latest
         ON latest.netuid = s.netuid AND latest.snapshot_date = s.snapshot_date`;
     // #9408 follow-up: mark at SPOT, derived from the reserves on this same row,
-    // rather than at the snapshot's alpha_price_tao -- which carried the chain's
-    // MOVING price until 2026-12-03, so the older rows still hold the average.
+    // rather than at the snapshot's alpha_price_tao -- market.pool_days'
+    // SubnetMovingPrice, the chain's MOVING price (the live economics
+    // alpha_price_tao is the runtime's price since #13609).
     //
     // The difference is not academic. Measured on netuid 64's own snapshots:
     //

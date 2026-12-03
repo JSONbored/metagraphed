@@ -3,10 +3,9 @@
 // candles bucketed by time interval. Each row is one executed trade carrying
 // alpha_amount (alpha bought/sold) and amount_tao (TAO spent/received) --
 // price = amount_tao / alpha_amount for that single trade. This is genuine
-// tick-level data, not a sampled price (unlike subnet_snapshots'
-// alpha_price_tao -- SubnetMovingPrice before 2026-12-03, the runtime's current
-// price since -- which carries no real high/low range) -- see #5304's scoping
-// comment for the full data-source analysis.
+// tick-level data, not a derived moving average (unlike subnet_snapshots'
+// alpha_price_tao, which is SubnetMovingPrice and carries no real high/low
+// range) -- see #5304's scoping comment for the full data-source analysis.
 //
 // Pure shaping (buildSubnetOhlc) over RAW, unaggregated rows -- deliberately
 // mirrors chain-alpha-volume.ts's own pure-shaping convention rather than
