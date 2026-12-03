@@ -11921,10 +11921,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch the USD price of one TAO (#9609) with the derivation behind it, " +
       "plus the recent series. Use this to convert any TAO-denominated figure " +
       "in this API into USD. The series is COMPOSED off-chain (source " +
-      "pool_composite): a liquidity-weighted median across qualifying " +
-      "wTAO/WETH pools, rejecting pools more than 2% from the unweighted " +
-      "median, refusing to publish below a two-pool quorum, multiplied " +
-      "through an ETH/USDC anchor leg (ADR 0025). The chain's own " +
+      "pool_composite): a liquidity-weighted median across three wTAO " +
+      "pools, each read as its 30-minute TWAP -- two wTAO/WETH pools " +
+      "priced through an ETH/USDC anchor, one wTAO/USDC pool priced " +
+      "directly -- rejecting pools more than 2% from the unweighted " +
+      "median and refusing to publish below a quorum of two (ADR 0025, " +
+      "amended). The chain's own " +
       "TaoUsdPrice (runtime v490) rides beside it as the `oracle` block, " +
       "labelled source chain_oracle with its TaoUsdPriceFed history " +
       "(#13164); it is NULL until an oracle capture is observed -- an " +

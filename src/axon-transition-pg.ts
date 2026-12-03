@@ -53,10 +53,15 @@ const STATE_AXON =
   "CASE WHEN a.port > 0 THEN ':' || a.port ELSE '' END END";
 
 // Bounded by index probes, not a scan of the epoch history: every day from a
-// subnet's first epoch on is a row of a series, the caller's day cutoff (and
-// any netuid narrowing) is pushed onto that series by the planner, and only
-// the surviving days probe the (netuid, block_time) index for their last
-// epoch.
+// subnet's first epoch on is a row of a series, and only the days the read
+// keeps probe the (netuid, block_time) index for their last epoch. A sequence
+// over these readings filters `snapshot_date` and `netuid` ABOVE the
+// subquery, which leaves the bound to the planner's pushdown; the removals
+// loader states it at the source instead (`boundedStateSequencePgSql`): the
+// subnet set is the one subnet before any probe runs, and each subnet's
+// series starts at the last day it has an epoch before the window. Measured
+// on 2026-12-03, before that: a 7d read walked 31 days, at 2.4 to 3.5 s p50
+// whether it asked for one subnet or all of them.
 //
 // The hotkey at each UID, and the axon it served, are each ONE probe of a
 // primary key read backward from the day's block (#13581): the newest
@@ -66,11 +71,26 @@ const STATE_AXON =
 // churn, growing for as long as the chain runs -- and fetched each row to
 // test its end. A slot's ranges never overlap, so the newest one begun is
 // the only one that can hold.
-const STATE_READINGS = `(SELECT n.netuid, r.uid, to_char(g.day, 'YYYY-MM-DD') AS snapshot_date,
+function stateReadingsSql(bounded = false, oneSubnet = false): string {
+  const subnet = oneSubnet ? " WHERE netuid = ?" : "";
+  const firstDay =
+    "(SELECT (min(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_epochs WHERE netuid = n.netuid)";
+  // Bounded: the subnet's last epoch day before the window's first day,
+  // searched no further back than the cap. GREATEST skips a NULL, so a
+  // subnet with no epoch in that span starts at the cap, as the unbounded
+  // read does, and one with no epoch at all walks days that find none.
+  const lastBefore =
+    "(SELECT (max(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_epochs WHERE netuid = n.netuid" +
+    " AND block_time >= (?::date)::timestamp AT TIME ZONE 'UTC'" +
+    " AND block_time < (?::date)::timestamp AT TIME ZONE 'UTC')";
+  const start = bounded
+    ? `GREATEST(${firstDay}, ?::date, ${lastBefore})`
+    : firstDay;
+  return `(SELECT n.netuid, r.uid, to_char(g.day, 'YYYY-MM-DD') AS snapshot_date,
  encode(r.hotkey, 'hex') AS hotkey, ${STATE_AXON} AS axon
- FROM (SELECT netuid FROM state.subnets UNION SELECT netuid FROM state.metagraph_current) n
+ FROM (SELECT netuid FROM state.subnets${subnet} UNION SELECT netuid FROM state.metagraph_current${subnet}) n
  CROSS JOIN LATERAL generate_series(
-   (SELECT (min(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_epochs WHERE netuid = n.netuid)::timestamp,
+   ${start}::timestamp,
    (SELECT (max(block_time) AT TIME ZONE 'UTC')::date FROM state.metagraph_current)::timestamp,
    interval '1 day') g(day)
  CROSS JOIN LATERAL (SELECT block_number, uids FROM state.metagraph_epochs m
@@ -84,6 +104,8 @@ const STATE_READINGS = `(SELECT n.netuid, r.uid, to_char(g.day, 'YYYY-MM-DD') AS
  LEFT JOIN LATERAL (SELECT a.ip, a.port, a.valid_to FROM state.axons a
    WHERE a.netuid = n.netuid AND a.hotkey = r.hotkey AND a.valid_from <= d.block_number
    ORDER BY a.valid_from DESC LIMIT 1) a ON a.valid_to IS NULL OR a.valid_to > d.block_number) readings`;
+}
+const STATE_READINGS = stateReadingsSql();
 
 /** Which readings a native read runs over: the indexed members (true), the
  * decoder's projections (false), or the state schema's metagraph. */
@@ -103,6 +125,32 @@ export function axonSequencePgSql(
   indexed: AxonReadings = true,
 ): string {
   return axonSequenceSql(extraWhere, readingsOf(indexed));
+}
+
+/**
+ * The removals loader's state sequence, bounded where the readings are made.
+ *
+ * Each subnet's series starts at its last epoch day before the window's first
+ * day (the reading a transition on that first day is measured against), or at
+ * the cap when it has none since the cap. Every row on or after the window's
+ * first day, with its LAG, is the unbounded sequence's row from the cap: a
+ * slot's reading before the window is on the subnet's epoch days, and the
+ * last of those is kept. Before the window it keeps only that day. The one
+ * slot whose LAG can differ is a UID missing from that day while present on
+ * an earlier one (a subnet whose UID count shrank, then grew back): it starts
+ * at its first reading in the window, where the unbounded read measured it
+ * against a reading from before the shrink.
+ *
+ * Its placeholders LEAD the statement, in this order: the netuid twice (one
+ * per arm of the subnet set) when `oneSubnet`, the cap, the cap again and the
+ * window's first day; then the sequence's own `snapshot_date >= ?` (the cap)
+ * and `extraWhere`'s.
+ */
+export function boundedStateSequencePgSql(
+  extraWhere: string,
+  oneSubnet: boolean,
+): string {
+  return axonSequenceSql(extraWhere, stateReadingsSql(true, oneSubnet));
 }
 
 /** The slots one hotkey held from a day on (`?` the hotkey, then the day):

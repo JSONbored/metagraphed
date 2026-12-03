@@ -31,7 +31,7 @@ export const CoverageBasisSchema = z
     tao: z.number(),
     usd: z.number().nullable().meta({
       description:
-        "The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its two-pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed.",
+        "The TAO leg priced through the TAO/USD index, or NULL when that moment is not priceable — an index below its pool quorum, a reading past its two-hour freshness bound, or no reading at all. NEVER 0: a zero here next to a positive `tao` claims the emission is worthless rather than unpriced, which is what this field published for all 129 subnets until the TAO/USD wiring was fixed.",
     }),
   })
   .strict();

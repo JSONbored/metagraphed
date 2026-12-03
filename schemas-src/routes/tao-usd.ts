@@ -3,7 +3,7 @@
 //
 // `usd_per_tao` is NULLABLE throughout, and that is the contract rather than
 // laxity: the producer writes `price_basis: insufficient_pools` with a null
-// price when the two-pool quorum was not met, and 0004_user_state.sql enforces
+// price when the two-of-three pool quorum was not met, and 0004_user_state.sql enforces
 // the pairing as a CHECK. Null means "not priceable at that block"; a zero
 // would mean TAO is worthless.
 import { z } from "zod";
@@ -32,12 +32,14 @@ export const TaoUsdLatestSchema = z
       .string()
       .nullable()
       .describe("Stated even when the price is null -- it is what says why."),
-    /** The ETH/USDC anchor leg the composition multiplied through. */
+    /** The ETH/USDC anchor TWAP the wTAO/WETH pools were priced through. */
     eth_usd: z
       .number()
       .positive()
       .nullable()
-      .describe("The ETH/USDC anchor leg the composition multiplied through."),
+      .describe(
+        "The ETH/USDC anchor TWAP the wTAO/WETH pools were priced through.",
+      ),
     block_number: z.int().nullable(),
     observed_at: z.iso.datetime().nullable(),
     pool_count: z.int().min(0).nullable(),
@@ -129,7 +131,7 @@ export const TaoUsdArtifactSchema = z
     source: z
       .literal("pool_composite")
       .describe(
-        "Always `pool_composite`: the price series and `latest` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median across wTAO/WETH pools through an ETH/USDC anchor). The chain's own price, when captured, is the separate `oracle` block labelled `chain_oracle`.",
+        "Always `pool_composite`: the price series and `latest` on this card are the composed off-chain index (ADR 0025 -- a liquidity-weighted median of three wTAO pools' 30-minute TWAPs, two through an ETH/USDC anchor and one wTAO/USDC directly). The chain's own price, when captured, is the separate `oracle` block labelled `chain_oracle`.",
       ),
     // STALENESS IS STATED, NOT INFERRED (#8601 requirement 3). A consumer that
     // has to parse observed_at, know the bound, and compare correctly has three

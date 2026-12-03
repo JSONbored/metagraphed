@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import {
   createPgCronScheduler,
+  PG_CRON_CLOCK_SQL,
   type NativeCronDefinition,
   type NativeCronLimits,
 } from "../../src/pg-cron.ts";
@@ -23,17 +24,24 @@ export const cronLimits: NativeCronLimits = {
   maxAttempts: 3,
   historyLimit: 2,
 };
+/** `clock` pins the scheduler's database clock: while it returns a number,
+ * the scheduler reads that instant instead of clock_timestamp(). */
 export async function cronFixture(
   db: PGlite,
   definitions = cronDefinitions,
   limits = cronLimits,
+  clock: () => number | undefined = () => undefined,
 ) {
   await db.exec("DROP SCHEMA IF EXISTS jobs CASCADE");
   await db.exec(cronMigration);
   const transaction: PgTransactionRunner = (callback) =>
     db.transaction(async (tx) => {
-      const query = async <Row>(text: string, values: unknown[] = []) =>
-        (await tx.query<Row>(toPositionalPlaceholders(text), values)).rows;
+      const query = async <Row>(text: string, values: unknown[] = []) => {
+        const pinned = text === PG_CRON_CLOCK_SQL ? clock() : undefined;
+        if (pinned !== undefined) return [{ now: String(pinned) }] as Row[];
+        return (await tx.query<Row>(toPositionalPlaceholders(text), values))
+          .rows;
+      };
       return callback({
         query,
         first: async <Row>(text: string, values?: unknown[]) =>

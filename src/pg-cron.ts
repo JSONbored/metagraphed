@@ -47,11 +47,13 @@ interface ClaimRow extends ScheduleRow {
   active_at_ms: string | number | null;
   attempts: number | null;
 }
-const clockSql =
+/** The scheduler's only clock: the database's, read in each transaction, so
+ * every peer plans the same minute. Exported for tests that pin it. */
+export const PG_CRON_CLOCK_SQL =
   "SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now";
 const key = ({ owner, cron }: NativeCronDefinition) => `${owner}:${cron}`;
 const clock = async (tx: PgTransaction) =>
-  Number((await tx.first<{ now: string | number }>(clockSql))!.now);
+  Number((await tx.first<{ now: string | number }>(PG_CRON_CLOCK_SQL))!.now);
 const isBoolean = (value: unknown): value is boolean =>
   typeof value === "boolean";
 function resultFlags(result: unknown) {
