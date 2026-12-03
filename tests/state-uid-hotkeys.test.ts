@@ -128,10 +128,11 @@ describe("the UID holder at a block", () => {
   });
 
   test("a read past the setter population's bound is refused, not truncated", async () => {
-    const pairs = Array.from(
-      { length: UID_HOTKEYS_READ_CAP + 1 },
-      (_, i) => ({ netuid: 1, uid: i % 65536, block: 1 }),
-    );
+    const pairs = Array.from({ length: UID_HOTKEYS_READ_CAP + 1 }, (_, i) => ({
+      netuid: 1,
+      uid: i % 65536,
+      block: 1,
+    }));
     await assert.rejects(
       store().hotkeysAt(pairs),
       /Too many native UID hotkey pairs/,
