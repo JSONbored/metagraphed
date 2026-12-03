@@ -361,6 +361,87 @@ describe("an account's claims from their keys", () => {
   });
 });
 
+describe("the keyed read on a store's answers", () => {
+  test("the plan's days are read newest first in whatever order they arrive, a day both sides hold together", async () => {
+    const day = (side: number, day: string, lo: number, n: number) => ({
+      rolled: true,
+      keyed: false,
+      account: "7",
+      kinds: "40,41",
+      side,
+      day,
+      lo,
+      hi: lo + 49,
+      n,
+    });
+    const read: unknown[][] = [];
+    const planned: ChainViewsStore = {
+      query: async (text: string, values: unknown[] = []) => {
+        if (text.includes("AS rolled"))
+          // Both sides' claims on the newest day first, then the oldest day,
+          // then the day between them.
+          return [
+            day(1, "2026-11-03", 3000, 1),
+            day(2, "2026-11-03", 3050, 1),
+            day(1, "2026-11-01", 1000, 3),
+            day(1, "2026-11-02", 2000, 2),
+          ] as never;
+        read.push(values);
+        return [] as never;
+      },
+    };
+    assert.deepEqual(
+      await loadAccountKindEventsKeyed(
+        planned,
+        "finney",
+        COLD,
+        ROOT_CLAIM_BASKET_EVENT_KINDS,
+        3,
+        COLUMNS,
+      ),
+      [],
+    );
+    // The newest day's two claims and the next day's two reach the page of
+    // three: those days' blocks are read, on both sides, and the oldest
+    // day's never is. Read in arrival order, the oldest day's three would
+    // have reached it first, and every day would be read.
+    assert.equal(read.length, 1);
+    const [values] = read as [unknown[]];
+    for (const lo of [2000, 3000, 3050])
+      assert.ok(values.includes(lo), `${lo} unread`);
+    assert.ok(!values.includes(1000), "the oldest day was read");
+  });
+
+  test("a failed read that throws no Error is logged by its value and declines", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const refusing: ChainViewsStore = {
+        query: async () => {
+          throw "connection refused";
+        },
+      };
+      assert.equal(
+        await loadAccountKindEventsKeyed(
+          refusing,
+          "finney",
+          COLD,
+          ROOT_CLAIM_BASKET_EVENT_KINDS,
+          100,
+          COLUMNS,
+        ),
+        undefined,
+      );
+      assert.deepEqual(JSON.parse(String(error.mock.calls[0]![0])), {
+        event: "chain-core-basket-claims",
+        ok: false,
+        reason: "connection refused",
+      });
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
+
 describe("boundedRanges", () => {
   test("joins a column's nearest ranges until they fit, and covers every block it was given", () => {
     const ranges = Array.from({ length: 10 }, (_, i) => ({
