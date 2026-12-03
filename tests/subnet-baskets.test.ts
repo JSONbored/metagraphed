@@ -97,6 +97,7 @@ describe("buildSubnetBaskets", () => {
           { hotkey: "0x" + "44".repeat(32), weight: 65535 },
           { hotkey: "0x" + "44".repeat(32), weight: 65536 },
           { hotkey: "nope", weight: 1 },
+          { hotkey: "0x" + "55".repeat(32), weight: "x" },
         ],
       },
       104,
@@ -112,6 +113,12 @@ describe("buildSubnetBaskets", () => {
     assert.equal(second.quantity_unit, null);
     assert.equal(body.target_count, 1);
     assert.equal((body.targeted as Row[])[0].weight, 65535);
+    // netuid 0's slot is held in rao.
+    const tao = buildSubnetBaskets(
+      { ...LOADED, held: [{ ...HELD, quantity_unit: "rao" }] },
+      0,
+    );
+    assert.equal((tao.held as Row[])[0].quantity_unit, "rao");
   });
 });
 
