@@ -30,6 +30,13 @@
 // value calls. The value calls now go ten to a JSON-RPC batch, so the read
 // takes 60. Measured the same day against the entrypoint, one such batch
 // carried 5,000 values (1.9 MB) whole in 7.2 s.
+//
+// The read goes to the deployment's chain endpoint (CHAIN_HEAD_RPC_URL), as the
+// market capture's archive anchor does, and to the network's public entrypoint
+// only where none is set. The entrypoint's per-request limit is shared by
+// every reader behind one address: from about 21:30Z on 2026-12-02 each
+// hourly read drew `batch(10): HTTP 429` there, and the lane recorded
+// `stale` every hour while the chain moved on.
 
 import { chainRpc, chainRpcBatch } from "./chain-rpc.ts";
 import {
@@ -237,13 +244,29 @@ const byPair = (
   // No two pairs of one snapshot are equal: a map keys each pair once.
   a.netuid - b.netuid || (a.hotkey < b.hotkey ? -1 : 1);
 
-/** The network's endpoint: single calls, and JSON-RPC batches whose every
- * call must answer. */
-function chainTransport(network: ChainNetworkId): {
+/** The endpoint a capture reads: the deployment's chain endpoint
+ * (CHAIN_HEAD_RPC_URL) for mainnet when one is set, the network's public
+ * entrypoint otherwise. The setting names mainnet's endpoint alone, so another
+ * network never reads it. */
+export function commitmentsRpcUrl(
+  env: unknown,
+  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+): string {
+  const configured =
+    network === DEFAULT_CHAIN_NETWORK
+      ? (env as { CHAIN_HEAD_RPC_URL?: unknown } | null)?.CHAIN_HEAD_RPC_URL
+      : undefined;
+  return typeof configured === "string" && configured.trim() !== ""
+    ? configured.trim()
+    : rpcUrlForNetwork(network);
+}
+
+/** One endpoint: single calls, and JSON-RPC batches whose every call must
+ * answer. */
+function chainTransport(url: string): {
   rpc: Rpc;
   batch: RpcBatch;
 } {
-  const url = rpcUrlForNetwork(network);
   return {
     rpc: (method, params) =>
       chainRpc(url, method, params, { timeoutMs: RPC_TIMEOUT_MS }),
@@ -266,7 +289,9 @@ function chainTransport(network: ChainNetworkId): {
  * values go in batches. */
 export async function loadCommitmentsSnapshot(
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
-  { rpc, batch }: { rpc: Rpc; batch: RpcBatch } = chainTransport(network),
+  { rpc, batch }: { rpc: Rpc; batch: RpcBatch } = chainTransport(
+    rpcUrlForNetwork(network),
+  ),
 ): Promise<CommitmentsSnapshot> {
   const { at, block } = await finalizedAt(rpc);
   const commitmentKeys = await enumerate(rpc, KEY.commitments, at, MAX_PAGES);
@@ -427,12 +452,16 @@ export interface CommitmentsWriter {
 /** Persist one capture. Never throws: returns what happened for the lane's
  * verdict. */
 export async function captureCommitments(
-  _env: unknown,
+  env: unknown,
   {
     store,
     now = Date.now,
     network,
-    load = loadCommitmentsSnapshot,
+    load = (chain) =>
+      loadCommitmentsSnapshot(
+        chain,
+        chainTransport(commitmentsRpcUrl(env, chain)),
+      ),
   }: {
     store?: CommitmentsWriter | null;
     now?: () => number;
