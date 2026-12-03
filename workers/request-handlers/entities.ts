@@ -293,7 +293,6 @@ import {
   loadAccountParents,
 } from "../../src/child-hotkey-delegation.ts";
 import { loadSudoKey } from "../../src/sudo-key.ts";
-import {} from "../../src/neuron-snapshot-read.ts";
 import { H160_PATTERN, loadAddressMapping } from "../../src/address-mapping.ts";
 import { loadNetworkParameters } from "../../src/network-parameters.ts";
 import { loadOwnerShare, loadOwnerShares } from "../../src/owner-share.ts";

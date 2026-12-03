@@ -5580,7 +5580,9 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // this env does not bind: nothing reads the Neon `neuron_daily` table (not
     // in the native schema) or account_events in its place.
     assert.deepEqual(
-      captures.sql.filter((q) => /neuron_daily|account_events/.test(String(q))),
+      captures.sql.filter((q: unknown) =>
+        /neuron_daily|account_events/.test(String(q)),
+      ),
       [],
     );
   });
@@ -5624,7 +5626,9 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // this env does not bind; the Neon `neuron_daily` fallback is retired, so
     // nothing reads it or account_events in its place.
     assert.deepEqual(
-      captures.sql.filter((q) => /neuron_daily|account_events/.test(String(q))),
+      captures.sql.filter((q: unknown) =>
+        /neuron_daily|account_events/.test(String(q)),
+      ),
       [],
     );
   });

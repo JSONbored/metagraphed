@@ -193,11 +193,9 @@ describe("buildSubnetValidatorEconomicsPayload", () => {
       7,
       deps(),
     );
-    assert.deepEqual(data.composition, {
-      permitted: 0,
-      active: 0,
-      earning: 0,
-    });
+    // No neurons is the degraded answer, never zero counts read off a
+    // relation the native schema does not create.
+    assert.equal(data.composition, null);
     assert.deepEqual(neuronTableReads(sql), []);
   });
 
@@ -1345,11 +1343,14 @@ describe("validator economics read the state schema's hyperparameters", () => {
     const sql: string[] = [];
     pg.control.onQuery = (query) => {
       sql.push(query.text);
-      pg.control.rows = /subnet_burn_history|subnet_hyperparams/.test(
-        query.text,
-      )
-        ? []
-        : [
+      pg.control.rows = [];
+    };
+    const { data } = await buildValidatorEconomicsRankingPayload(
+      withState(
+        {
+          ...pgMockEnv(),
+          // The neurons come from the native live store alone.
+          NEURON_LIVE_STORE: liveStore([
             {
               netuid: 5,
               uid: 0,
@@ -1359,11 +1360,8 @@ describe("validator economics read the state schema's hyperparameters", () => {
               active: 1,
               take: 0.18,
             },
-          ];
-    };
-    const { data } = await buildValidatorEconomicsRankingPayload(
-      withState(
-        { ...pgMockEnv() },
+          ]),
+        },
         subnetStateStub({
           allHyperparams: async () => [
             { netuid: 5, min_childkey_take_ratio: 0.3 },

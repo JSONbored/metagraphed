@@ -289,14 +289,15 @@ describe("the lane tick", () => {
 
   test("a read store without a native writer writes nothing and says so", async () => {
     answer([1]);
-    const result = (await runSubnetLifecycleLane(
-      {
-        ...pgMockEnv(["subnet_lifecycle", "lane_health"]),
-        ...NO_NATIVE_WRITERS,
-        NEURON_SUMMARY_STORE: summaryStore(),
-      },
-      { coverageFloor: 1, now: () => 1_800_000_000_000 },
-    )) as { ok: boolean; reason?: string; detail?: string };
+    const readOnly = {
+      ...pgMockEnv(["subnet_lifecycle", "lane_health"]),
+      ...NO_NATIVE_WRITERS,
+      NEURON_SUMMARY_STORE: summaryStore(),
+    };
+    const result = (await runSubnetLifecycleLane(readOnly, {
+      coverageFloor: 1,
+      now: () => 1_800_000_000_000,
+    })) as { ok: boolean; reason?: string; detail?: string };
     assert.equal(result.ok, false);
     assert.match(result.detail ?? "", /Native lifecycle writer is unavailable/);
     assert.equal(inserts().length, 0);
