@@ -87,7 +87,11 @@ describe("chain detail scenarios (#12027)", () => {
       "netuid",
       "amount_staked",
     ]);
-    expect(facts(success)).toMatchObject({ block: "#5000000", result: "ok", fee: "0.0002τ" });
+    expect(facts(success)).toMatchObject({
+      block: `#${success.block_number}`,
+      result: "ok",
+      fee: "0.0002τ",
+    });
   });
 
   it("failed: the result says failed, and the fee charged is still shown", () => {
@@ -113,7 +117,7 @@ describe("chain detail scenarios (#12027)", () => {
   it("pending decode: no result is claimed and the title falls back to the identifier", () => {
     expect(extrinsicTitle(pendingDecode, "0xab…cd")).toBe("0xab…cd");
     expect(argRows(pendingDecode.call_args)).toEqual([]);
-    expect(facts(pendingDecode)).toEqual({ block: "#5000001" });
+    expect(facts(pendingDecode)).toEqual({ block: `#${pendingDecode.block_number}` });
   });
 
   it("no economic effect: the empty raw-event table does not claim a contradiction", () => {
