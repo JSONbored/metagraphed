@@ -541,6 +541,18 @@ export async function upsertSubnetSnapshotsToNeon(
   );
 }
 
+/** The five tables this family writes, as one list, so the sole-store gate is
+ * all-or-nothing over the unit that actually moves. Two of the writes
+ * aggregate INSIDE the store, so a half-listed group would leave a rollup
+ * reading a table nothing fills. */
+export const OBSERVATION_TABLES = [
+  "surface_checks",
+  "surface_status",
+  "surface_uptime_daily",
+  "surface_failure_daily",
+  "subnet_snapshots",
+] as const;
+
 /** True when Neon solely owns every observation table AND Hyperdrive is bound.
  * Skipping the D1 write with nowhere to put the rows would drop a probe sweep
  * silently, and a probe not stored is gone. */
