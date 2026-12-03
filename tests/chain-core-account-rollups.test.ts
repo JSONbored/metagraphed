@@ -303,12 +303,13 @@ describe("the rollup's trigger and the writer's fill", () => {
       },
     ]);
     // The hole, inside the range the fill has not reached: its rows are the
-    // fill's to count, and a later slice reaches them. A re-send of rows the
-    // fill has not reached inserts nothing, so the trigger sees nothing.
+    // fill's to count, and a later slice reaches them. A re-send of blocks
+    // held whole writes no account event, so no trigger fires and no slice
+    // rides on it.
     await core.write("finney", range(400, 409));
     assert.equal((await fill(db))[0]!.pending_through, String(BASE + 549));
     await core.write("finney", range(200, 210));
-    assert.equal((await fill(db))[0]!.pending_through, String(BASE + 299));
+    assert.equal((await fill(db))[0]!.pending_through, String(BASE + 549));
     // The backfill below the fill's first block: the trigger's to count.
     await core.write("finney", range(0, 99));
     const reached = [(await fill(db))[0]!.pending_through];
@@ -318,7 +319,7 @@ describe("the rollup's trigger and the writer's fill", () => {
       reached.push((await fill(db))[0]!.pending_through);
     }
     assert.deepEqual(reached, [
-      String(BASE + 99),
+      String(BASE + 299),
       String(BASE + 99),
       String(BASE + 99),
     ]);
