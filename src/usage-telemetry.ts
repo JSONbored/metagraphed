@@ -1,6 +1,6 @@
 import { sha256Hex } from "./sha256-hex.ts";
 import { acceptedMcpConversationId } from "./mcp-conversation.ts";
-import { TIMING_CORE, type TimingMark } from "./request-timing.ts";
+import type { TimingMark } from "./request-timing.ts";
 // Typed PostHog usage-event wrapper for the Worker backend (#6030 / #366).
 //
 // Single chokepoint for product-usage capture: callers pass an allowlisted
@@ -1669,8 +1669,10 @@ export async function recordMcpToolCallEvent(
     // Never emit arbitrary boundary names or pretend an unmeasured zero is a
     // latency. Counts remain useful even when Workers' clock did not advance.
     // The chain core's PostgreSQL views are the native boundary; the D1
-    // names retired with D1.
-    for (const name of [TIMING_CORE] as const) {
+    // names retired with D1. A literal, type-checked against the timing
+    // marks, so this module keeps request-timing's AsyncLocalStorage out of
+    // the websocket bundle.
+    for (const name of ["core"] as const satisfies readonly TimingMark[]) {
       const timing = event.backendTimings?.get(name);
       if (
         !timing ||
