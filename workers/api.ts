@@ -338,6 +338,7 @@ import {
 } from "./account-edge-cache.ts";
 import { parseRouteQuery, routeQuery, routeText } from "../src/route-query.ts";
 import {
+  DataApiTierCapacityError,
   readExplorerDirectoryCacheStamp,
   hasNeuronCapitalPolicy,
   normalizeNeuronCapitalForRoute,
@@ -5789,6 +5790,18 @@ export async function handleRequest(
     try {
       return await dispatchCached(request, env, ctx);
     } catch (error) {
+      // The data tier refused for capacity: a fast 503 the caller may retry,
+      // never a degraded body or a second ask inside this request.
+      if (error instanceof DataApiTierCapacityError)
+        return errorResponse(
+          "data_tier_at_capacity",
+          error.message,
+          503,
+          {},
+          {
+            "retry-after": "1",
+          },
+        );
       if (!(error instanceof RetainedHistoryUnavailableError)) throw error;
       return errorResponse("history_unavailable", error.message, 503);
     }
