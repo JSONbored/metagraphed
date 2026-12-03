@@ -71,5 +71,7 @@ describe("digest filters", () => {
     expect(digestSubjectLabel("network")).toBe("The network");
     expect(digestSubjectLabel(19)).toBe("Subnet 19");
     expect(digestMonthLabel("2026-11")).toBe("November 2026");
+    expect(digestMonthLabel("2026-01")).toBe("January 2026");
+    expect(digestMonthLabel("2026-13")).toBe("2026-13");
   });
 });

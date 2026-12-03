@@ -80,12 +80,24 @@ export function digestSubjectLabel(subject: DigestEntry["subject"]): string {
   return subject === "network" ? "The network" : `Subnet ${subject}`;
 }
 
-/** "November 2026" for "2026-11". */
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** "November 2026" for "2026-11"; the value itself if it is not a month. */
 export function digestMonthLabel(month: string): string {
-  const [year, value] = month.split("-").map(Number);
-  return new Date(Date.UTC(year!, value! - 1, 1)).toLocaleString("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  const name = match ? MONTH_NAMES[Number(match[2]) - 1] : undefined;
+  return match && name ? `${name} ${match[1]}` : month;
 }
