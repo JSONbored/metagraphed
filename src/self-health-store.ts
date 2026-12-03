@@ -1,16 +1,11 @@
-import { canWaitUntil, createPgSql } from "./pg-sql.ts";
 import { selectedNativeSelfHealthStore } from "./native-self-health-store.ts";
-import { hyperdriveConnectionString } from "./read-store.ts";
 
-/** REST, GraphQL, MCP and the producer must use the same complete family. */
+/** REST, GraphQL, MCP and the producer must use the same complete family:
+ * the native self-health store, or none. The Hyperdrive runner retired with
+ * phase 8. */
 export function selfHealthSql(
   env: unknown,
-  ctx?: { waitUntil?: (promise: Promise<unknown>) => void } | null,
+  _ctx?: { waitUntil?: (promise: Promise<unknown>) => void } | null,
 ) {
-  const native = selectedNativeSelfHealthStore(env);
-  if (native) return native.sql;
-  const connectionString = hyperdriveConnectionString(env);
-  return connectionString && canWaitUntil(ctx)
-    ? createPgSql({ connectionString }, ctx)
-    : null;
+  return selectedNativeSelfHealthStore(env)?.sql ?? null;
 }

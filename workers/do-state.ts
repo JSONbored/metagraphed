@@ -22,8 +22,8 @@
  *
  * ## The shape of the fix
  *
- * Each hub names the surface it depends on, following `WaitUntilLike` and
- * `HyperdriveLike` in src/pg-sql.ts. A real `DurableObjectState` satisfies
+ * Each hub names the surface it depends on, following `WaitUntilLike` in
+ * src/pg-sql.ts. A real `DurableObjectState` satisfies
  * these structurally, so the runtime is unaffected and Cloudflare still
  * constructs the classes exactly as before. A double now has to implement what
  * the hub calls -- and when a hub starts calling something new, the double

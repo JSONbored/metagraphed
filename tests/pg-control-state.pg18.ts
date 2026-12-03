@@ -290,7 +290,7 @@ describe(
     });
 
     it("retains atomic duplicate ticks, daily counters and self-health reader bytes", async () => {
-      const native = { SELF_HEALTH_STORE: health, HYPERDRIVE: undefined };
+      const native = { SELF_HEALTH_STORE: health };
       const laneHealthDb = {
         async query() {
           return [];
@@ -304,7 +304,7 @@ describe(
         [stamp, 503],
         [stamp + 60000, 503],
       ]) {
-        await runSelfHealthProbe(native, null, {
+        await runSelfHealthProbe(native as never, null, {
           now: () => time!,
           fetch: async () => new Response(null, { status }),
           wait: () => new Promise<void>(() => {}),

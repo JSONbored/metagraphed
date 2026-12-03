@@ -22,7 +22,6 @@
 // shared places a request can spend real time here, and each has ONE
 // function in front of it:
 //
-//   neon    `pgReadStore`'s runner      src/read-store.ts
 //   r2sql   `r2SqlQuery`                src/history-readers.ts
 //   r2      the projection's `readJson` src/account-summary-projection.ts
 //
@@ -30,7 +29,7 @@
 // covered without its author doing anything.
 //
 // The tier that answered falls out of the same data rather than needing a
-// mechanism of its own: `r2sql;count=0` beside `neon;count=2` IS "served from
+// mechanism of its own: `r2sql;count=0` beside `core;count=2` IS "served from
 // the hot tier", and no separate header can disagree with it.
 //
 // ## AsyncLocalStorage, and why it is safe here
@@ -153,7 +152,6 @@ export function serverTimingHeader(
 }
 
 /** The boundary names, so a reader and a writer cannot drift. */
-export const TIMING_NEON = "neon";
 export const TIMING_R2_SQL = "r2sql";
 export const TIMING_R2 = "r2";
 /** The chain core's read-only views (src/chain-core-read.ts). */

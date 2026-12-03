@@ -149,7 +149,7 @@ describe("buildSubnetValidatorEconomicsPayload", () => {
   test("reads only the columns the derivation needs", async () => {
     const { env, sql } = envWith({ neurons: [permitted(0)] });
     await buildSubnetValidatorEconomicsPayload(env, 7, deps());
-    // `$n`, not `?`: pgReadStore rewrites the loader's SQLite-shaped `?` on the
+    // `$n`, not `?`: the read store rewrites the loader's SQLite-shaped `?` on the
     // way to Postgres. #9821 is what happens when it does not -- six routes
     // served zero rows because `?` reached Postgres unrewritten.
     assert.match(sql[0], /FROM neurons WHERE netuid = \$\d/);
@@ -218,7 +218,7 @@ describe("buildSubnetValidatorEconomicsPayload", () => {
 
   // "treats a result set with no rows array as empty, not as a crash" was
   // DELETED here. Its subject was D1's `.all()` envelope arriving without a
-  // `results` key -- a shape src/read-store.ts's pgReadStore cannot produce,
+  // `results` key -- a shape the read store cannot produce,
   // because it BUILDS that envelope itself from `rows ?? []`. Restating it as
   // "an empty read degrades with a stated reason" would only duplicate the
   // no-store case below.
@@ -695,7 +695,7 @@ describe("buildValidatorEconomicsRankingPayload", () => {
   });
 
   // "tolerates a scan result carrying no rows array" was DELETED here, for the
-  // same reason as its per-subnet twin: pgReadStore constructs the `{ results }`
+  // same reason as its per-subnet twin: the read store constructs the `{ results }`
   // envelope itself, so the shape it guarded against is unreachable, and the
   // no-store case above already covers an empty scan.
 
@@ -935,7 +935,7 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
   test("reads the daily rollups, bounded by the window and a row cap", async () => {
     const { env, sql, binds } = historyEnv([dayRow("2026-08-01")]);
     await buildSubnetValidatorEconomicsHistoryPayload(env, 7, "7d");
-    // `$n`, not `?`: pgReadStore rewrites the loader's SQLite-shaped `?` on the
+    // `$n`, not `?`: the read store rewrites the loader's SQLite-shaped `?` on the
     // way to Postgres, and #9821 is what happens when it does not.
     assert.match(
       sql[0],
@@ -1110,7 +1110,7 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
   });
 
   // "tolerates a result set with no rows array" was DELETED here, for the same
-  // reason as its two siblings above: pgReadStore builds the `{ results }`
+  // reason as its two siblings above: the read store builds the `{ results }`
   // envelope itself from `rows ?? []`, so a result object without that key
   // cannot reach these readers, and the no-store case above already covers an
   // empty series.

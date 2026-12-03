@@ -23,7 +23,7 @@ import {
 import { MCP_INSTRUCTIONS, MCP_TOOLS } from "../src/mcp-server.ts";
 import type { StorageReadResult } from "../workers/storage.ts";
 import { mockEnv, type Row } from "./row-type.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockSelfHealthStore, pgMockEnv } from "./helpers/pg-mock.ts";
 import { assertValid } from "./helpers/assert-valid.ts";
 
 type ReadArtifact = (env: Env, path: string) => Promise<StorageReadResult>;
@@ -154,7 +154,11 @@ describe("self-health-mcp", () => {
   // not a shape convenient to the test -- that inversion is what let #8987
   // pass green for a month.
   const neonCtx = (extra: Row = {}) => ({
-    env: { ...pgMockEnv(), ...extra } as unknown as Env,
+    env: {
+      ...pgMockEnv(),
+      SELF_HEALTH_STORE: mockSelfHealthStore(),
+      ...extra,
+    } as unknown as Env,
     executionCtx: { waitUntil: () => {} },
     readArtifact: (async () => ({
       ok: false,
@@ -231,7 +235,10 @@ describe("self-health-mcp", () => {
     // selfHealth field silently keeps the bug this change fixes.
     pg.control.answers = neonAnswers();
     const out = (await loadSelfHealth({
-      env: pgMockEnv() as unknown as Env,
+      env: {
+        ...pgMockEnv(),
+        SELF_HEALTH_STORE: mockSelfHealthStore(),
+      } as unknown as Env,
       ctx: { waitUntil: () => {} },
       readArtifact: (async () => ({
         ok: false,

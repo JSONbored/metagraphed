@@ -28,9 +28,9 @@
 //    that is already gone."
 //
 // Postgres has interactive transactions, so that window closes again. The reads
-// below run INSIDE the same transaction as the writes, which is why this file
-// does not reuse createPgSql: that runner opens a fresh connection per
-// statement, and a transaction spanning two connections is not a transaction.
+// below run INSIDE the same transaction as the writes: a runner that opens a
+// fresh connection per statement could not hold them, and a transaction
+// spanning two connections is not a transaction.
 //
 // ## The dialect differences, each verified against the live database
 //

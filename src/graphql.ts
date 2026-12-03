@@ -1096,9 +1096,7 @@ export interface GqlContext {
    */
   readArtifact: (env: Env, path: string) => ReturnType<typeof readArtifact>;
   request?: Request;
-  /** The request's ExecutionContext, threaded so resolvers can select a store
-   * (#10086). createPgSql returns its connection via waitUntil, so a resolver
-   * without one cannot read Neon and correctly falls back to the store. */
+  /** The request's ExecutionContext, threaded to the resolvers (#10086). */
   ctx?: { waitUntil?: (promise: Promise<unknown>) => void };
   clientIp?: string | null;
   graphqlWsConnection?: unknown;
