@@ -266,7 +266,7 @@ import type {
   FixtureLookup,
   TopHolders,
   TopHolder,
-  RootClaim,
+  AccountBasketClaims,
   ValidatorEconomics,
   ValidatorEconomicsRow,
   ExcludedSubnet,
@@ -6221,17 +6221,30 @@ export const topHoldersQuery = (limit = 25) =>
   });
 
 /**
- * Legacy Root-claim compatibility at one finalized block (#12017).
- *
- * Keep the generated contract intact: null is unsupported or unavailable,
- * while an empty hotkey list is a supported empty legacy result. This does
- * not describe native Root basket holdings or entitlement.
+ * One account's Root basket claims (#12024), from `/root-claim`'s
+ * `basket_claims`. Its legacy v440 fields (claim type, per-subnet rates) are
+ * not read: Root Reborn retired that storage, and a fallback to it would show
+ * accounting no claim uses. Null is the server's decline (no event store
+ * bound, or a failed read); an empty list is a measurement since
+ * `covered_since`.
  */
-export const accountRootClaimQuery = (ss58: string) =>
+export const accountBasketClaimsQuery = (ss58: string) =>
   queryOptions({
-    queryKey: k("account-root-claim", ss58),
-    queryFn: ({ signal }) =>
-      apiFetch<RootClaim>(`/api/v1/accounts/${encodeURIComponent(ss58)}/root-claim`, { signal }),
+    queryKey: k("account-basket-claims", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/root-claim`,
+        { signal },
+      );
+      const block = isRecord(res.data) ? res.data.basket_claims : null;
+      const data: AccountBasketClaims | null = isRecord(block)
+        ? {
+            claims: normalizeAccountEvents(block.claims),
+            covered_since: firstString(block.covered_since) ?? null,
+          }
+        : null;
+      return { data, meta: res.meta, url: res.url } as ApiResult<AccountBasketClaims | null>;
+    },
     staleTime: STALE_MED,
   });
 
@@ -12434,12 +12447,19 @@ export const accountBasketsQuery = (ss58: string) =>
         { signal },
       );
       const d = isRecord(res.data) ? res.data : {};
-      const redeemable = new Map<string, string>();
+      const previews = new Map<
+        string,
+        { redeemable: string | null; accrued: string | null; forfeited: string | null }
+      >();
       for (const raw of Array.isArray(d.claim_previews) ? d.claim_previews : []) {
         if (!isRecord(raw)) continue;
         const hotkey = coerceString(raw.hotkey);
-        const tao = unsignedText(raw.redeemable_tao);
-        if (hotkey && tao !== null) redeemable.set(hotkey, tao);
+        if (!hotkey) continue;
+        previews.set(hotkey, {
+          redeemable: unsignedText(raw.redeemable_tao),
+          accrued: unsignedText(raw.accrued_tao),
+          forfeited: unsignedText(raw.forfeited_tao_est),
+        });
       }
       const positions = (Array.isArray(d.positions) ? d.positions : [])
         .map((raw): AccountBasketPosition | null => {
@@ -12457,7 +12477,9 @@ export const accountBasketsQuery = (ss58: string) =>
             total_shares: total,
             value_tao: value,
             spot_value_tao: spot,
-            redeemable_tao: redeemable.get(hotkey) ?? null,
+            redeemable_tao: previews.get(hotkey)?.redeemable ?? null,
+            accrued_tao: previews.get(hotkey)?.accrued ?? null,
+            forfeited_tao_est: previews.get(hotkey)?.forfeited ?? null,
           };
         })
         .filter((row): row is AccountBasketPosition => row !== null);
@@ -12466,6 +12488,8 @@ export const accountBasketsQuery = (ss58: string) =>
           block_number: nonNegativeInteger(d.block_number),
           owed_tao: unsignedText(d.owed_tao),
           positions,
+          positions_complete:
+            typeof d.beta_positions_complete === "boolean" ? d.beta_positions_complete : null,
         },
         meta: res.meta,
         url: res.url,
