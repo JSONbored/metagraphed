@@ -66,6 +66,7 @@ const ops = scopedSource(
     state: owner,
     market: owner,
     ops: owner,
+    registry: owner,
   }).find((definition) => definition.name === "ops")!,
 );
 const lanes = createPgLaneHealth(ops);
