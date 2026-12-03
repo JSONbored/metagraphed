@@ -59,6 +59,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // #13163: every validator's Root basket fund at the newest completed
   // capture, computed live from the same store.
   /^chain\/baskets\.json$/,
+  // #12021: the funds holding and targeting one subnet, computed live from
+  // the market store.
+  /^subnets\/(?:\d+|\{netuid\})\/baskets\.json$/,
   // #13164: the chain-wide Gamma state, computed live from the Gamma store --
   // a baked copy would freeze a state the engine has yet to fill.
   /^chain\/gamma\.json$/,

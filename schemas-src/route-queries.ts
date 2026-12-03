@@ -374,6 +374,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // bound lives in the capture receiver's own fund ceiling, not in a query
   // parameter a caller could widen; the per-validator card takes none either.
   "/api/v1/chain/baskets",
+  // #12021: the funds holding and targeting one subnet -- bounded by the
+  // basket fund ceiling, not a query parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/validators/{hotkey}/basket",
   // One account's basket positions and one validator's basket, live from
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.

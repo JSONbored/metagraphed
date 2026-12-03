@@ -1934,3 +1934,69 @@ describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () 
     );
   });
 });
+
+describe("the funds holding one subnet (#12021)", () => {
+  const T = 1_796_000_000_000;
+  const hex = (byte: number) => byte.toString(16).repeat(32);
+
+  test("held apart from targeted, ordered by value then account, NAV from the basket capture", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal(await market.subnetBaskets(104), null);
+    const end = 9_626_000;
+    await db.query(
+      `INSERT INTO market.chain_samples (block_number, block_hash, spec_version, observed_at)
+       VALUES (${end}, decode('${"ab".repeat(32)}', 'hex'), 497, to_timestamp(${T / 1000}))`,
+    );
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at, nav_tao,
+         spot_nav_tao, shares, deposited_tao, redeemed_tao, holdings_count, trading_frozen)
+       VALUES (decode('${hex(0x22)}', 'hex'), ${end}, to_timestamp(${T / 1000}), 9, 900, 1, 0, 0, 2, false),
+              (decode('${hex(0x33)}', 'hex'), ${end}, to_timestamp(${T / 1000}), 9, 700, 1, 0, 0, 1, false)`,
+    );
+    // A capture with no holdings capture names no fund as holding anything.
+    assert.deepEqual(await market.subnetBaskets(104), {
+      capture: (await market.baskets())!.capture,
+      holdings_block: null,
+      held: [],
+      targeted: [],
+    });
+    await db.query(
+      `INSERT INTO market.basket_holdings_latest (hotkey, netuid, block_number, alpha, spot_tao, realizable_tao)
+       VALUES (decode('${hex(0x22)}', 'hex'), 104, ${end - 300}, 80867, 368, 360),
+              (decode('${hex(0x33)}', 'hex'), 104, ${end - 300}, 1000, 368, 300),
+              (decode('${hex(0x44)}', 'hex'), 104, ${end - 300}, 50, 500, 490),
+              (decode('${hex(0x22)}', 'hex'), 0, ${end - 300}, 100, 100, 100)`,
+    );
+    const answer = await market.subnetBaskets(104);
+    assert.equal(answer?.holdings_block, String(end - 300));
+    assert.deepEqual(answer?.targeted, []);
+    assert.deepEqual(
+      answer?.held.map((row) => [
+        row.hotkey,
+        row.quantity_unit,
+        row.spot_value_rao,
+        row.fund_spot_nav_rao,
+      ]),
+      [
+        // 0x44 holds most, and the capture holds no sample of its fund.
+        ["0x" + hex(0x44), "alpha_atomic", "500", null],
+        // Equal values fall back to the account id.
+        ["0x" + hex(0x22), "alpha_atomic", "368", "900"],
+        ["0x" + hex(0x33), "alpha_atomic", "368", "700"],
+      ],
+    );
+    const tao = await market.subnetBaskets(0);
+    assert.deepEqual(
+      tao?.held.map((row) => [
+        row.hotkey,
+        row.quantity_unit,
+        row.quantity_atomic,
+      ]),
+      [["0x" + hex(0x22), "rao", "100"]],
+    );
+    // A subnet no fund holds is a measured empty list.
+    assert.deepEqual((await market.subnetBaskets(7))?.held, []);
+    await assert.rejects(market.subnetBaskets(65536), /basket subnet/);
+    await assert.rejects(market.subnetBaskets(-1), /basket subnet/);
+  });
+});

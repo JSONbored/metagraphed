@@ -1572,6 +1572,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-baskets",
+    "/metagraph/subnets/{netuid}/baskets.json",
+    "The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021): each holding fund's quantity, spot and realizable value in rao and whole-fund spot NAV, largest spot value first then by account id, from the newest holdings capture whose block is named beside the basket capture's; and each targeting fund's weight. v497's funds hold no target weights, so targeted is a measured empty list. Served live from the market store at /api/v1/subnets/{netuid}/baskets (no static file). A null capture with null counts is the decline; held_count null with a capture means no holdings capture is held yet.",
+    "SubnetBasketsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-baskets",
     "/metagraph/chain/baskets.json",
     "Every validator's Root basket fund at the newest completed capture (#13163) — shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp — served live from the Root basket capture store at /api/v1/chain/baskets (no static file). capture: null with fund_count: null is the decline (no store, or no completed capture); fund_count: 0 appears only as a real measurement from a completed capture.",
@@ -3750,6 +3757,17 @@ export const API_ROUTES = [
     ["validators", "analytics"],
     [],
     [{ name: "hotkey", schema: { type: "string" } }],
+  ),
+  route(
+    "subnet-baskets",
+    "GET",
+    "/api/v1/subnets/{netuid}/baskets",
+    "/metagraph/subnets/{netuid}/baskets.json",
+    "Fetch the Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021) -- a holding is what a fund owns, a target what it steers toward, and neither is inferred from the other. Holding funds come from the newest holdings capture (its block is holdings_block, named apart from the basket capture's), largest spot value first then by account id, each with its quantity, spot and realizable value in rao and whole-fund spot NAV; targeting funds carry their weight out of 65,535, and v497's funds hold none, so targeted is a measured empty list. Served live from the market store; a null capture with null counts is the decline.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
     "chain-baskets",
@@ -6111,6 +6129,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // #13163: the basket routes serve the newest completed FINNEY capture by
   // construction (the loader pins network='finney'); a testnet twin would
   // advertise captures the lane does not take for it.
+  "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
   // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
@@ -7074,6 +7093,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-multisigs": "List every multisig an account belongs to",
   "account-relations": "List one account's relations over time",
   "admin-actions": "List the chain's admin actions",
+  "subnet-baskets": "List the basket funds holding or targeting a subnet",
   "chain-baskets": "Fetch every validator's Root basket fund",
   "validator-basket": "Fetch one validator's Root basket detail",
   "subnet-health": "Fetch probe-derived health for one subnet",

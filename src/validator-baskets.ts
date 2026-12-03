@@ -391,3 +391,102 @@ export async function loadValidatorBasket(
     return null;
   }
 }
+
+// ── Funds by subnet (#12021) ────────────────────────────────────────────────
+//
+// GET /api/v1/subnets/{netuid}/baskets: the funds HOLDING a subnet and the
+// funds TARGETING it, kept apart -- a holding is what a fund owns at the
+// newest holdings capture, a target is the weight it is steering toward, and
+// one is never inferred from the other. v497's funds hold no target weights,
+// so `targeted` is a measured empty list. The holdings' block is served beside
+// the basket capture's, since the two captures are separate generations.
+
+function formatHeldFund(row: Row): Row | null {
+  const accountId =
+    typeof row?.hotkey === "string" && ACCOUNT_HEX.test(row.hotkey)
+      ? row.hotkey
+      : null;
+  if (accountId === null) return null;
+  return {
+    hotkey: hexToSs58(accountId),
+    account_id: accountId,
+    quantity_atomic: decimalTextOrNull(row?.quantity_atomic, U64_MAX),
+    quantity_unit:
+      row?.quantity_unit === "rao" || row?.quantity_unit === "alpha_atomic"
+        ? row.quantity_unit
+        : null,
+    spot_value_rao: decimalTextOrNull(row?.spot_value_rao, U64_MAX),
+    realizable_value_rao: decimalTextOrNull(row?.realizable_value_rao, U64_MAX),
+    fund_spot_nav_rao: decimalTextOrNull(row?.fund_spot_nav_rao, U64_MAX),
+  };
+}
+
+function formatTargetingFund(row: Row): Row | null {
+  const accountId =
+    typeof row?.hotkey === "string" && ACCOUNT_HEX.test(row.hotkey)
+      ? row.hotkey
+      : null;
+  const weight = nonNegativeInt(row?.weight);
+  if (accountId === null || weight === null || weight > 65535) return null;
+  return { hotkey: hexToSs58(accountId), account_id: accountId, weight };
+}
+
+export function buildSubnetBaskets(
+  loaded: {
+    capture: Row | null;
+    holdings_block?: string | null;
+    held?: Row[];
+    targeted?: Row[];
+  } | null,
+  netuid: number,
+): Row {
+  const capture = formatBasketCapture(loaded?.capture ?? null);
+  if (capture === null) {
+    return {
+      schema_version: 1,
+      netuid,
+      capture: null,
+      holdings_block: null,
+      held_count: null,
+      held: [],
+      target_count: null,
+      targeted: [],
+    };
+  }
+  const holdingsBlock = decimalTextOrNull(loaded?.holdings_block, U64_MAX);
+  const held =
+    holdingsBlock === null
+      ? []
+      : (loaded?.held ?? [])
+          .map((row) => formatHeldFund(row))
+          .filter((row): row is Row => row !== null);
+  const targeted = (loaded?.targeted ?? [])
+    .map((row) => formatTargetingFund(row))
+    .filter((row): row is Row => row !== null);
+  return {
+    schema_version: 1,
+    netuid,
+    capture,
+    holdings_block: holdingsBlock,
+    held_count: holdingsBlock === null ? null : held.length,
+    held,
+    target_count: targeted.length,
+    targeted,
+  };
+}
+
+/** The funds holding and targeting one subnet, from the market store. No
+ * store bound, a misbound one or a failed read is the decline (null). */
+export async function loadSubnetBaskets(
+  env: unknown,
+  netuid: number,
+): Promise<{
+  capture: Row;
+  holdings_block: string | null;
+  held: Row[];
+  targeted: Row[];
+} | null> {
+  const market = marketStore(env);
+  if (!market) return null;
+  return readMarket(() => market.subnetBaskets(netuid));
+}

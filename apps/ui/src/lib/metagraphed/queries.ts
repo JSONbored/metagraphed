@@ -355,6 +355,8 @@ import type {
   SubnetMechanism,
   SubnetMechanisms,
   SubnetService,
+  SubnetBaskets,
+  SubnetHeldBasket,
   SubnetServices,
   ChainGamma,
   ChainGammaSubnet,
@@ -9884,6 +9886,51 @@ export const subnetMechanismsQuery = (netuid: number) =>
   });
 
 /** The service URLs a subnet's hotkeys bind on chain (MET-7365). */
+/** The basket funds holding and targeting one subnet (#12021). */
+export const subnetBasketsQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-baskets", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/baskets`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const held = (Array.isArray(d.held) ? d.held : [])
+        .map((raw): SubnetHeldBasket | null => {
+          const hotkey = isRecord(raw) ? coerceString(raw.hotkey) : undefined;
+          if (!isRecord(raw) || !hotkey) return null;
+          return {
+            hotkey,
+            quantity_atomic: unsignedText(raw.quantity_atomic),
+            spot_value_rao: unsignedText(raw.spot_value_rao),
+            realizable_value_rao: unsignedText(raw.realizable_value_rao),
+            fund_spot_nav_rao: unsignedText(raw.fund_spot_nav_rao),
+          };
+        })
+        .filter((row): row is SubnetHeldBasket => row !== null);
+      const targeted = (Array.isArray(d.targeted) ? d.targeted : [])
+        .map((raw) => {
+          const hotkey = isRecord(raw) ? coerceString(raw.hotkey) : undefined;
+          const weight = isRecord(raw) ? nonNegativeInteger(raw.weight) : null;
+          if (!hotkey || weight === null || weight > 65_535) return null;
+          return { hotkey, weight };
+        })
+        .filter((row): row is SubnetBaskets["targeted"][number] => row !== null);
+      return {
+        data: {
+          holdings_block: unsignedText(d.holdings_block),
+          held_count: nonNegativeInteger(d.held_count),
+          held,
+          target_count: nonNegativeInteger(d.target_count),
+          targeted,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetBaskets>;
+    },
+    staleTime: STALE_MED,
+  });
+
 export const subnetServicesQuery = (netuid: number) =>
   queryOptions({
     queryKey: k("subnet-services", netuid),

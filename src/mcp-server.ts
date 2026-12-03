@@ -1481,6 +1481,10 @@ import {
   GetValidatorBasketsOutputSchema,
 } from "../schemas-src/mcp-tools/get-validator-baskets.ts";
 import {
+  GetSubnetBasketsInputSchema,
+  GetSubnetBasketsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-baskets.ts";
+import {
   GetSubnetGammaInputSchema,
   GetSubnetGammaOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-gamma.ts";
@@ -1569,7 +1573,9 @@ import {
   GetSubnetLimitOrdersOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-limit-orders.ts";
 import {
+  buildSubnetBaskets,
   buildValidatorBaskets,
+  loadSubnetBaskets,
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
@@ -9910,6 +9916,35 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_baskets",
+    title: "Get the basket funds holding or targeting a subnet",
+    description:
+      "Fetch the Root basket funds holding one subnet and the funds " +
+      "targeting it, as two distinct lists (#12021): a holding is what a " +
+      "fund owns, a target what it steers toward, and neither is inferred " +
+      "from the other. Holding funds come from the newest holdings capture " +
+      "(holdings_block, named apart from the basket capture's block), " +
+      "largest spot value first then by account id, each with its quantity, " +
+      "spot and realizable value in rao and whole-fund spot NAV. Targeting " +
+      "funds carry their weight out of 65,535; v497's funds hold none, so " +
+      "targeted is a measured empty list. With no market store bound or no " +
+      "capture yet the response is the decline: capture NULL with both " +
+      "counts NULL. Mirrors GET /api/v1/subnets/{netuid}/baskets.",
+    inputSchema: inputJsonSchema(GetSubnetBasketsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetBasketsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      // Same loadSubnetBaskets -> buildSubnetBaskets contract as the REST
+      // handler.
+      return buildSubnetBaskets(
+        await loadSubnetBaskets(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_validator_baskets",
     title: "Get every validator's Root basket fund",
     description:
@@ -16735,6 +16770,7 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_account_relations: () =>
     outputJsonSchema(GetAccountRelationsOutputSchema),
   get_admin_actions: () => outputJsonSchema(GetAdminActionsOutputSchema),
+  get_subnet_baskets: () => outputJsonSchema(GetSubnetBasketsOutputSchema),
   get_validator_baskets: () =>
     outputJsonSchema(GetValidatorBasketsOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),

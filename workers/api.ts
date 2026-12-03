@@ -436,6 +436,7 @@ import {
   handleAccountRelations,
   handleAdminActions,
   handleChainBaskets,
+  handleSubnetBaskets,
   handleValidatorBasket,
   handleSubnetGamma,
   handleSubnetGammaHistory,
@@ -910,6 +911,7 @@ import {
   ACCOUNT_RELATIONS_PATH_PATTERN,
   ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
+  SUBNET_BASKETS_PATH_PATTERN,
   VALIDATOR_BASKET_PATH_PATTERN,
   SUBNET_GAMMA_HISTORY_PATH_PATTERN,
   SUBNET_GAMMA_PATH_PATTERN,
@@ -7521,6 +7523,14 @@ async function dispatchRequest(
       // gamma ledger store seam.
       return handleAccountGamma(request, env, accountGammaMatch[1]);
     }
+    const subnetBasketsMatch = SUBNET_BASKETS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (subnetBasketsMatch) {
+      // #12021: the funds holding and targeting one subnet, through the
+      // market store seam.
+      return handleSubnetBaskets(request, env, Number(subnetBasketsMatch[1]));
+    }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {
       // #13163: every validator's Root basket fund at the newest completed
       // capture -- one bounded read through the capture store seam,
@@ -8760,6 +8770,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_RELATIONS_PATH_PATTERN.test(pathname) ||
     pathname === ADMIN_ACTIONS_PATH ||
     // #13163: the basket loaders pin network='finney' by construction.
+    SUBNET_BASKETS_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_BASKETS_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
     // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /

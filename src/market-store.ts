@@ -37,6 +37,7 @@ export function selectedMarketStore(env: unknown): MarketStore | null {
     "sampledRange",
     "baskets",
     "basket",
+    "subnetBaskets",
     "buildCandles",
     "buildTaoUsdFeeds",
     "coverage",

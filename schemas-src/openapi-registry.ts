@@ -448,6 +448,11 @@ import {
   ValidatorBasketArtifactSchema,
 } from "./routes/validator-baskets.ts";
 import {
+  SubnetBasketsArtifactSchema,
+  SubnetHeldBasketSchema,
+  SubnetTargetingBasketSchema,
+} from "./routes/subnet-baskets.ts";
+import {
   AccountSummaryArtifactSchema,
   AccountSubnetsArtifactSchema,
 } from "./routes/account-summary.ts";
@@ -1086,6 +1091,9 @@ register(BasketHoldingSchema, "BasketHolding");
 register(BasketTargetSchema, "BasketTarget");
 register(ValidatorBasketsArtifactSchema, "ValidatorBasketsArtifact");
 register(ValidatorBasketArtifactSchema, "ValidatorBasketArtifact");
+register(SubnetHeldBasketSchema, "SubnetHeldBasket");
+register(SubnetTargetingBasketSchema, "SubnetTargetingBasket");
+register(SubnetBasketsArtifactSchema, "SubnetBasketsArtifact");
 register(SubnetWeightSettersArtifactSchema, "SubnetWeightSettersArtifact");
 register(AccountAxonRemovalsArtifactSchema, "AccountAxonRemovalsArtifact");
 register(

@@ -1985,6 +1985,19 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/baskets",
+    (body) => {
+      // #12021: no market store is bound in this harness, so the one honest
+      // body is the decline -- a NULL capture with both counts NULL.
+      assert.equal(body.data.capture, null);
+      assert.equal(body.data.held_count, null);
+      assert.equal(body.data.target_count, null);
+      assert.deepEqual(body.data.held, []);
+      assert.deepEqual(body.data.targeted, []);
+      assert.equal(body.data.netuid, 64);
+    },
+  ],
+  [
     "/api/v1/chain/baskets",
     (body) => {
       // #13163: no capture store is bound in this harness, so the one honest

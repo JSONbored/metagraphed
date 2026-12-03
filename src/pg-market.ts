@@ -702,6 +702,15 @@ export interface MarketStore {
     holdings: Record<string, unknown>[];
     targets: Record<string, unknown>[];
   } | null>;
+  /** Every fund holding one subnet at the newest holdings capture, largest
+   * spot value first, with the newest basket capture's identity; null before
+   * a capture. v497's funds hold no target weights, so none target it. */
+  subnetBaskets(netuid: number): Promise<{
+    capture: Record<string, unknown>;
+    holdings_block: string | null;
+    held: Record<string, unknown>[];
+    targeted: Record<string, unknown>[];
+  } | null>;
   /** The newest capture's holding values, replacing the last capture's. */
   replaceBasketHoldings(
     block: number,
@@ -920,6 +929,35 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       );
       // v497's funds hold no target weights: none is a measurement.
       return { capture, fund, holdings, targets: [] };
+    },
+    async subnetBaskets(netuid: number) {
+      if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+        throw new TypeError("Invalid market basket subnet");
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      // The holdings table keeps one capture whole (replaceBasketHoldings),
+      // so its newest block is every row's; none held means no holdings
+      // capture yet, which names no fund as holding anything.
+      const [{ block }] = await database.read.query<{ block: string | null }>(
+        "SELECT max(block_number)::text AS block FROM basket_holdings_latest",
+      );
+      if (block === null)
+        return { capture, holdings_block: null, held: [], targeted: [] };
+      // The fund's own NAV is read at the basket capture's block, which the
+      // response names apart from the holdings' block.
+      const held = await database.read.query(
+        "SELECT '0x' || encode(h.hotkey, 'hex') AS hotkey, " +
+          "h.alpha::text AS quantity_atomic, " +
+          "CASE WHEN h.netuid = 0 THEN 'rao' ELSE 'alpha_atomic' END AS quantity_unit, " +
+          "h.spot_tao::text AS spot_value_rao, h.realizable_tao::text AS realizable_value_rao, " +
+          "s.spot_nav_tao::text AS fund_spot_nav_rao " +
+          "FROM basket_holdings_latest h LEFT JOIN basket_samples s " +
+          "ON s.hotkey = h.hotkey AND s.block_number = ? " +
+          "WHERE h.netuid = ? ORDER BY h.spot_tao DESC, h.hotkey LIMIT ?",
+        [capture.finalized_block, netuid, BASKET_FUND_CAP],
+      );
+      // v497's funds hold no target weights: none is a measurement.
+      return { capture, holdings_block: block, held, targeted: [] };
     },
     async anchorTaoUsdFeed(state: TaoUsdFeedState) {
       return database.transaction(async (tx) => {

@@ -18,6 +18,7 @@ import type {
   SubnetAlphaAssetsState,
   SubnetGammaState,
   SubnetMechanisms,
+  SubnetBaskets,
   SubnetServices,
   SubnetSwapState,
   SubnetPoolSample,
@@ -648,4 +649,24 @@ export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefin
   return `${formatNumber(count)} ${count === 1 ? "delegation" : "delegations"} · block ${formatNumber(
     data.observed_block,
   )} · chain-direct`;
+}
+
+/** What the subnet's basket evidence says, keeping "no fund holds it" apart
+ * from "no holdings capture yet", and the target list apart from holdings. */
+export function basketsNote(baskets: SubnetBaskets | null | undefined): string {
+  const held = baskets?.held_count ?? null;
+  const targeted = baskets?.target_count ?? null;
+  if (held === null && targeted === null) return "No basket capture observed yet · chain-direct";
+  const holding =
+    held === null
+      ? "No holdings capture yet"
+      : held === 0
+        ? "No fund holds this subnet"
+        : `${formatNumber(held)} ${held === 1 ? "fund holds" : "funds hold"} this subnet`;
+  const at = held !== null && baskets?.holdings_block ? ` at block ${baskets.holdings_block}` : "";
+  const targets =
+    targeted === null || targeted === 0
+      ? "none targets it"
+      : `${formatNumber(targeted)} ${targeted === 1 ? "targets" : "target"} it`;
+  return `${holding}${at} · ${targets} · chain-direct`;
 }

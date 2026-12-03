@@ -267,6 +267,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_admin_actions: {
     operation: "admin-actions",
   },
+  get_subnet_baskets: {
+    operation: "subnet-baskets",
+  },
   get_validator_baskets: {
     operation: "chain-baskets",
   },

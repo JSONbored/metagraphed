@@ -3413,6 +3413,25 @@ export interface SubnetMechanisms {
 }
 
 /** One on-chain service binding of a subnet (MET-7365). */
+/** One fund holding a subnet (`/subnets/{netuid}/baskets`). */
+export interface SubnetHeldBasket {
+  hotkey: string;
+  quantity_atomic: string | null;
+  spot_value_rao: string | null;
+  realizable_value_rao: string | null;
+  fund_spot_nav_rao: string | null;
+}
+
+/** The basket funds holding and targeting one subnet: two lists, never one
+ * inferred from the other. A null count is the decline. */
+export interface SubnetBaskets {
+  holdings_block: string | null;
+  held_count: number | null;
+  held: SubnetHeldBasket[];
+  target_count: number | null;
+  targeted: { hotkey: string; weight: number }[];
+}
+
 export interface SubnetService {
   hotkey: string;
   /** Verbatim as the key's owner published it: untrusted, never an unvetted href. */
