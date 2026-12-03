@@ -90,6 +90,10 @@ import {
   validateSyncRows,
 } from "../schemas-src/sync-rows.ts";
 import { readJsonObjectBody } from "../schemas-src/json-request.ts";
+import {
+  CAPACITY_REFUSAL_HEADER,
+  PgRuntimeAtCapacityError,
+} from "../src/pg-admission.ts";
 import { spotPriceTao } from "../src/stake-quote.ts";
 import { recordExceptionEvent } from "../src/usage-telemetry.ts";
 import { isPathUnder } from "./http.ts";
@@ -2837,6 +2841,23 @@ async function handlePollerLaneHealthSync(request: Request, env: DataApiEnv) {
     },
     complete ? 200 : 503,
   );
+}
+
+/**
+ * A failed store read. The process pool refusing admission is capacity, not a
+ * fault: no statement ran, and asking again inside this request only adds to
+ * the load that refused it, so it answers a distinct 503 the API tier will not
+ * retry (#13571). Everything else stays the opaque 502 that never leaks
+ * database detail.
+ */
+function queryFailed(error: unknown): Response {
+  if (!(error instanceof PgRuntimeAtCapacityError))
+    return json({ error: "data query failed" }, 502);
+  const refused = json({ error: "capacity" }, 503);
+  refused.headers.set("cache-control", "no-store");
+  refused.headers.set("retry-after", "1");
+  refused.headers.set(CAPACITY_REFUSAL_HEADER, "1");
+  return refused;
 }
 
 function json(data: unknown, status: number = 200) {
@@ -7117,7 +7138,7 @@ async function readStateHyperparams(
   } catch (err) {
     console.error("data-api subnet state query failed:", err);
     await captureDataApiError(err, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(err);
   }
 }
 
@@ -7287,7 +7308,7 @@ async function readNativeSubnetSnapshot(
   } catch (err) {
     console.error("data-api neurons query failed:", err);
     await captureDataApiError(err, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(err);
   }
 }
 
@@ -7337,7 +7358,7 @@ async function readNativeDailyHistory(
   } catch (err) {
     console.error("data-api neurons query failed:", err);
     await captureDataApiError(err, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(err);
   }
 }
 
@@ -7487,7 +7508,7 @@ async function readNativeEnrichedRoutes(
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(error);
   }
 }
 
@@ -7529,7 +7550,7 @@ async function readNativeValidatorHistory(
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(error);
   }
 }
 
@@ -7700,7 +7721,7 @@ async function readNativeNeuronView(
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(error);
   }
 }
 
@@ -7742,7 +7763,7 @@ async function readNativeAccountIdentity(
   if (answer.status === "cold") return storeTierCold();
   console.error("data-api account identity query failed:", answer.error);
   await captureDataApiError(answer.error, maskRouteParams(url.pathname), env);
-  return json({ error: "data query failed" }, 502);
+  return queryFailed(answer.error);
 }
 
 /**
@@ -7917,7 +7938,7 @@ async function readNativeSubnetEnrichmentRoutes(
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(error);
   }
 }
 
@@ -8109,7 +8130,7 @@ async function readNativeDailyViewRoutes(
   } catch (error) {
     console.error("data-api neurons query failed:", error);
     await captureDataApiError(error, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(error);
   }
 }
 
@@ -8152,7 +8173,7 @@ async function readNativeNeuronMetrics(
   } catch (err) {
     console.error("data-api neurons query failed:", err);
     await captureDataApiError(err, maskRouteParams(url.pathname), env);
-    return json({ error: "data query failed" }, 502);
+    return queryFailed(err);
   }
 }
 
@@ -8520,7 +8541,7 @@ async function dispatchDataApiRequest(
         } catch (err) {
           console.error("data-api health-status store query failed:", err);
           await captureDataApiError(err, maskRouteParams(url.pathname), env);
-          return json({ error: "data query failed" }, 502);
+          return queryFailed(err);
         }
       }
     }
@@ -8546,7 +8567,7 @@ async function dispatchDataApiRequest(
             err,
           );
           await captureDataApiError(err, maskRouteParams(url.pathname), env);
-          return json({ error: "data query failed" }, 502);
+          return queryFailed(err);
         }
       }
     }
