@@ -6,7 +6,11 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
 
-import { acceptedAfter, createPgMarketStore } from "../src/pg-market.ts";
+import {
+  BASKET_HISTORY_SPAN_BLOCKS,
+  acceptedAfter,
+  createPgMarketStore,
+} from "../src/pg-market.ts";
 import { createPgGammaStateStore } from "../src/pg-gamma-state.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -1234,6 +1238,56 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       { alpha: "80867", valid_to: "11" },
       { alpha: "90000", valid_to: null },
     ]);
+  });
+
+  test("one fund's history: its own span, oldest first, marks exact (#12020)", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const hex = (byte: number) => "0x" + byte.toString(16).repeat(32);
+    assert.equal(await market.basketHistory(hex(0x22)), null);
+    const end = 9_626_000;
+    assert.equal(await market.writeChainSample(end, T, chainSample), true);
+    // Hourly samples reaching an hour past the span; 0x33 stops a day early.
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT decode(h, 'hex'), b, to_timestamp(b), 1, 1, 1, 0, 0, 1,
+         0.95833333333333335104196881726323908878839574754238128662109375,
+         1 + b::numeric / 1048576, 8767561, false, false
+       FROM (VALUES ('${"22".repeat(32)}', ${end}::bigint),
+                    ('${"33".repeat(32)}', ${end - 7_200}::bigint)) AS f(h, newest),
+         LATERAL generate_series(
+           newest - ${BASKET_HISTORY_SPAN_BLOCKS + 300}, newest, 300) AS b`,
+    );
+    const history = await market.basketHistory(hex(0x22));
+    assert.equal(history?.capture.finalized_block, String(end));
+    const blocks = history!.points.map((p) => Number(p.block_number));
+    assert.equal(blocks.length, BASKET_HISTORY_SPAN_BLOCKS / 300 + 1);
+    assert.equal(blocks[0], end - BASKET_HISTORY_SPAN_BLOCKS);
+    assert.equal(blocks.at(-1), end);
+    assert.ok(blocks.every((b, i) => i === 0 || b > blocks[i - 1]!));
+    const newest = history!.points.at(-1)!;
+    assert.equal(newest.display_price_q64_bits, "17678129737304987292");
+    // 1 + 9,626,000 / 2^20 as U64F64 bits: 2^64 + 9,626,000 * 2^44.
+    assert.equal(
+      newest.staker_twr_q64_bits,
+      String((1n << 64n) + 9_626_000n * (1n << 44n)),
+    );
+    assert.equal(newest.first_block, "8767561");
+    assert.equal(newest.provisional, 0);
+    assert.equal(newest.trading_frozen, 0);
+    assert.equal(newest.observed_at_ms, String(end * 1000));
+    // Another fund's span ends at its own newest sample, not the capture's.
+    const other = await market.basketHistory(hex(0x33));
+    assert.equal(other?.points.at(-1)?.block_number, String(end - 7_200));
+    assert.equal(
+      other?.points[0]?.block_number,
+      String(end - 7_200 - BASKET_HISTORY_SPAN_BLOCKS),
+    );
+    // A hotkey with no sample is a capture with no points.
+    assert.deepEqual((await market.basketHistory(hex(0x44)))?.points, []);
+    await assert.rejects(market.basketHistory("5Fnot"), /basket identity/);
   });
 });
 

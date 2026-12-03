@@ -437,6 +437,7 @@ import {
   handleAdminActions,
   handleChainBaskets,
   handleValidatorBasket,
+  handleValidatorBasketHistory,
   handleSubnetGamma,
   handleSubnetGammaHistory,
   handleChainGamma,
@@ -911,6 +912,7 @@ import {
   ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
   VALIDATOR_BASKET_PATH_PATTERN,
+  VALIDATOR_BASKET_HISTORY_PATH_PATTERN,
   SUBNET_GAMMA_HISTORY_PATH_PATTERN,
   SUBNET_GAMMA_PATH_PATTERN,
   CHAIN_GAMMA_PATH,
@@ -7527,6 +7529,17 @@ async function dispatchRequest(
       // dispatched directly like the sibling cards above.
       return handleChainBaskets(request, env);
     }
+    const validatorBasketHistoryMatch =
+      VALIDATOR_BASKET_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
+    if (validatorBasketHistoryMatch) {
+      // #12020: one validator's basket samples and comparable returns,
+      // through the market store seam.
+      return handleValidatorBasketHistory(
+        request,
+        env,
+        validatorBasketHistoryMatch[1],
+      );
+    }
     const validatorBasketMatch = VALIDATOR_BASKET_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8762,6 +8775,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13163: the basket loaders pin network='finney' by construction.
     pathname === CHAIN_BASKETS_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
+    VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /
     // app.subnet_services carry no network dimension.
     SUBNET_GAMMA_HISTORY_PATH_PATTERN.test(pathname) ||
