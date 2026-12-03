@@ -12,9 +12,10 @@
 //   adjacent ranges), two ascending and two descending, every batch with the
 //   same 24 calls and a call, an event kind and an account new to the round:
 //   none deadlocks, and the call spans are what the extrinsics fold to;
-// - two batches in one span whose call-span inserts take time between keys
-//   deadlock when each takes the keys in its own order (one ascending, one
-//   descending), and queue when both take them in 0106's one order;
+// - two batches in one span, each holding its first call-span key before
+//   either takes a second (a barrier the test holds), deadlock when each
+//   takes the keys in its own order (one ascending, one descending), and
+//   queue when both take them in 0106's one order;
 // - a batch that reaches a new chunk while another transaction holds a
 //   catalogue table's RowExclusiveLock waits for it before inserting
 //   anything, so that transaction's insert of a key the batch also brings
@@ -346,10 +347,17 @@ describe("the chain core's concurrent writes on TimescaleDB", () => {
     // apart, as a large batch's insert takes time between its keys: in each
     // writer's own order (writer 0 ascending, writer 1 descending), or in
     // the one order 0106 gives them.
+    const BARRIER = 4_242_424;
+    // 0106's function with the call spans inserted a key at a time in each
+    // writer's own order (writer 0 ascending, writer 1 descending) or in the
+    // one order 0106 gives them. After its first key a batch waits at a
+    // barrier the test holds, so both batches hold their first key before
+    // either takes a second: in opposite orders each then needs the key the
+    // other holds, whatever the runner's speed.
     const looped = (order: string) => `
       CREATE OR REPLACE FUNCTION chain.index_extrinsics() RETURNS trigger
       LANGUAGE plpgsql SET search_path = pg_catalog, chain AS $$
-      DECLARE k record;
+      DECLARE k record; waited boolean := false;
       BEGIN
         INSERT INTO chain.extrinsic_signers (network_id, signer, block_number, extrinsic_index)
         SELECT network_id, signer, block_number, extrinsic_index FROM inserted
@@ -361,34 +369,73 @@ describe("the chain core's concurrent writes on TimescaleDB", () => {
           WHERE call IS NOT NULL GROUP BY 1, 2, 3 ORDER BY ${order} LOOP
           INSERT INTO chain.extrinsic_call_spans (network_id, call, span)
           VALUES (k.network_id, k.call, k.span) ON CONFLICT DO NOTHING;
-          PERFORM pg_sleep(0.05);
+          IF NOT waited THEN
+            PERFORM pg_advisory_xact_lock_shared(${BARRIER});
+            waited := true;
+          END IF;
         END LOOP;
         RETURN NULL;
       END $$`;
     const [ascending, descending] = writers as [Writer, Writer];
     assert.equal(ascending.probe, "asc");
     assert.equal(descending.probe, "desc");
+    const pids = await Promise.all(
+      [ascending, descending].map(
+        async (w) =>
+          (
+            await w.client.query<{ pid: number }>(
+              "SELECT pg_backend_pid() AS pid",
+            )
+          ).rows[0]!.pid,
+      ),
+    );
     let next = BASE + 2_000_000;
-    /** Two adjacent batches in a new span at once, its chunk already made and
-     * every catalogue entry already held, so the call spans are the first
-     * keys the two share. The span starts a chunk (800 blocks is five chunks
-     * and eight spans). */
+    /** Two adjacent batches in a new span at once, its chunk already made (by
+     * a block in the chunk's next span) and every catalogue entry already
+     * held, so the call spans are the first keys the two share. The span
+     * starts a chunk (800 blocks is five chunks and eight spans). */
     const meet = async (order: string) => {
       next += 800;
       const first = next;
       await ascending.core.write(
         "finney",
-        batch(first + 99, first + 99, 1, "asc"),
+        batch(first + 150, first + 150, 1, "asc"),
       );
+      // The keys are new to the span: what makes the two batches meet.
+      const { rows: held } = await client.query<{ n: string }>(
+        "SELECT count(*) AS n FROM chain.extrinsic_call_spans WHERE span = $1",
+        [first / 100],
+      );
+      assert.equal(Number(held[0]!.n), 0);
       await client.query(looped(order));
+      await client.query(`SELECT pg_advisory_lock(${BARRIER})`);
+      let released = false;
+      const release = async () => {
+        if (released) return;
+        released = true;
+        await client.query(`SELECT pg_advisory_unlock(${BARRIER})`);
+      };
       try {
-        const settled = await Promise.allSettled([
+        const writes = Promise.allSettled([
           ascending.core.write("finney", batch(first, first + 15, 1, "asc")),
           descending.core.write(
             "finney",
             batch(first + 16, first + 31, 1, "asc"),
           ),
         ]);
+        // Both batches stopped on a lock: at the barrier, or (in one order)
+        // the second on the first's key.
+        for (let at = 0; ; at += 1) {
+          const { rows } = await client.query<{ waiting: string }>(
+            "SELECT count(*) AS waiting FROM pg_stat_activity WHERE pid = ANY($1) AND wait_event_type = 'Lock'",
+            [pids],
+          );
+          if (Number(rows[0]!.waiting) === 2) break;
+          assert.ok(at < 1000, "the batches never both waited");
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await release();
+        const settled = await writes;
         const failed = settled.flatMap((result) =>
           result.status === "rejected" ? [result.reason as unknown] : [],
         );
@@ -398,6 +445,7 @@ describe("the chain core's concurrent writes on TimescaleDB", () => {
         );
         return failed.length;
       } finally {
+        await release();
         await client.query(ordered);
       }
     };
