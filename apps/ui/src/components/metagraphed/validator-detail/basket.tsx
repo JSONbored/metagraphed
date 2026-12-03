@@ -8,9 +8,19 @@ import {
   validatorBasketReturnsQuery,
   validatorBasketTargetsQuery,
 } from "@/lib/metagraphed/queries";
+import {
+  basketPeriod,
+  basketPeriodQuery,
+  basketReach,
+  basketReachFacts,
+  basketReachQuery,
+  basketStandingTable,
+  type BasketStandingRow,
+} from "@/lib/metagraphed/basket-period-queries";
 import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { atomicToWhole } from "@/lib/metagraphed/units";
 import {
+  shortKey,
   validatorBasketFacts,
   validatorBasketReturnRows,
   validatorBasketRows,
@@ -38,6 +48,35 @@ const RETURN_COLUMNS: DataTableColumn<ReturnRow>[] = [
   { key: "baseline", label: "Baseline", value: (row) => row.baseline },
 ];
 
+const STANDING_COLUMNS: DataTableColumn<BasketStandingRow>[] = [
+  { key: "rank", label: "Rank", value: (row) => row.rank },
+  {
+    key: "hotkey",
+    label: "Fund",
+    kind: "link",
+    value: (row) => row.hotkey,
+    format: (_, row) => (row.self ? "This validator" : shortKey(row.hotkey)),
+    href: (row) => `/validators/${row.hotkey}`,
+  },
+  {
+    key: "staker",
+    label: "Staker return (TWR)",
+    kind: "number",
+    value: (row) => row.staker_value,
+    format: (_, row) => row.staker,
+  },
+  {
+    key: "holder",
+    label: "Holder return (display price)",
+    kind: "number",
+    value: (row) => row.holder_value,
+    format: (_, row) => row.holder,
+  },
+];
+
+/** The shared period every fund is compared over on this page. */
+const STANDING_WINDOW = "7d" as const;
+
 /**
  * The validator's Root basket: its NAV, trading state and holdings read live
  * from the runtime (`BetaBasketRuntimeApi`), each holding beside the target
@@ -56,7 +95,16 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
     enabled: nearViewport,
     retry: 0,
   });
+  const period = useQuery({
+    ...basketPeriodQuery(STANDING_WINDOW),
+    enabled: nearViewport,
+    retry: 0,
+  });
+  const coverage = useQuery({ ...basketReachQuery(), enabled: nearViewport, retry: 0 });
   const returnRows = validatorBasketReturnRows(history.data?.data);
+  const shared = basketPeriod(period.data?.data);
+  const standingRows = basketStandingTable(shared, hotkey);
+  const reachFacts = basketReachFacts(basketReach(coverage.data?.data), hotkey);
   const loading = nearViewport && live.isPending;
   const facts = loading ? null : validatorBasketFacts(live.data?.data);
   const rows = loading ? [] : validatorBasketRows(live.data?.data, targets.data?.data);
@@ -135,6 +183,25 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 dense
               />
             ) : null}
+            {standingRows.length > 0 && shared ? (
+              <DataTable
+                rows={standingRows}
+                columns={STANDING_COLUMNS}
+                rowKey={(row) => row.key}
+                caption={`Every fund over the same ${shared.window} blocks${
+                  shared.start_block && shared.end_block
+                    ? ` (${formatNumber(Number(shared.start_block))} to ${formatNumber(Number(shared.end_block))})`
+                    : ""
+                }: the leaders${
+                  shared.ranked_count === null ? "" : ` of ${shared.ranked_count} ranked`
+                }, and this fund`}
+                link={RouterLink}
+                source="chain-basket-returns"
+                mobile="scroll"
+                dense
+              />
+            ) : null}
+            {reachFacts ? <FactStrip cells={reachFacts} /> : null}
           </>
         ) : null
       }

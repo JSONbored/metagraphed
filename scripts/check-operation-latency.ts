@@ -39,7 +39,7 @@
 //
 // Out of band, like its siblings: it needs production, and a check that cannot
 // run on a pull request should not pretend to.
-import { mcpProbeRequest } from "./mcp-probe-request.ts";
+import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { buildSchema } from "graphql";
 import { QUERY_BINDINGS } from "../schemas-src/graphql/published-names.ts";
 import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
@@ -878,6 +878,7 @@ export function formatReport(report: LatencyReport): string {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  await prepareMcpProbe(MCP_ENDPOINT);
   mcpProbeRequest(MCP_ENDPOINT, "operation-latency");
   const report = await run();
   console.log(formatReport(report));

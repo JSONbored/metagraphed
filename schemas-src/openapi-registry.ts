@@ -457,6 +457,15 @@ import {
   BasketReturnWindowSchema,
   BasketReturnMethodologySchema,
   ValidatorBasketHistoryArtifactSchema,
+  BasketGapSchema,
+  BasketFundLifeSchema,
+  BasketFundCoverageSchema,
+  BasketBenchmarkSchema,
+  BasketBenchmarkFundSchema,
+  BasketReturnsArtifactSchema,
+  BasketStoreCoverageSchema,
+  BasketCoverageFundSchema,
+  BasketCoverageArtifactSchema,
 } from "./routes/validator-baskets.ts";
 import {
   SubnetBasketsArtifactSchema,
@@ -1116,6 +1125,15 @@ register(SubnetBasketsArtifactSchema, "SubnetBasketsArtifact");
 register(BasketHistoryPointSchema, "BasketHistoryPoint");
 register(BasketReturnWindowSchema, "BasketReturnWindow");
 register(BasketReturnMethodologySchema, "BasketReturnMethodology");
+register(BasketGapSchema, "BasketGap");
+register(BasketFundLifeSchema, "BasketFundLife");
+register(BasketFundCoverageSchema, "BasketFundCoverage");
+register(BasketBenchmarkSchema, "BasketBenchmark");
+register(BasketBenchmarkFundSchema, "BasketBenchmarkFund");
+register(BasketReturnsArtifactSchema, "BasketReturnsArtifact");
+register(BasketStoreCoverageSchema, "BasketStoreCoverage");
+register(BasketCoverageFundSchema, "BasketCoverageFund");
+register(BasketCoverageArtifactSchema, "BasketCoverageArtifact");
 register(
   ValidatorBasketHistoryArtifactSchema,
   "ValidatorBasketHistoryArtifact",

@@ -52,6 +52,10 @@ jobs:
       - name: Compare the three surfaces
         env:
           MCP_PROBE_TOKEN: ${{ secrets.MCP_PROBE_TOKEN }}
+          # /mcp requires an authenticated caller (#12592): a deployment-declared
+          # client-credentials client. Absent, the run fails by name.
+          MCP_PROBE_CLIENT_ID: ${{ vars.MCP_PROBE_CLIENT_ID }}
+          MCP_PROBE_CLIENT_SECRET: ${{ secrets.MCP_PROBE_CLIENT_SECRET }}
         shell: bash
         run: |
           node scripts/check-cross-surface-values.ts | tee cross-surface.log
