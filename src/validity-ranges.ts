@@ -17,6 +17,8 @@
 // a JavaScript number. The column names are this module's callers' constants,
 // never input.
 
+import { jsonbParam } from "./jsonb-param.ts";
+
 export type RangeColumnType =
   "integer" | "bigint" | "numeric" | "boolean" | "text" | "bytea";
 
@@ -120,7 +122,7 @@ export async function writeValidityRanges(
   rows: readonly Record<string, unknown>[],
 ): Promise<RangeWriteOutcome> {
   const f = checked(family);
-  const json = JSON.stringify(rows);
+  const json = jsonbParam(rows);
   const closed = await tx.query<{ n: number }>(
     `WITH r AS ${incoming(f)}, closed AS (UPDATE ${f.table} t SET valid_to = ? ` +
       `WHERE t.valid_to IS NULL AND NOT EXISTS (SELECT 1 FROM r WHERE ` +

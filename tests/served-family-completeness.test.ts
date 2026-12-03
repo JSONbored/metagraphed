@@ -916,6 +916,22 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // The chain core's insert-path functions and its compress job, replaced in
   // place so neither waits on the other: no table and nothing served.
   "0099_chain_core_compress_locks.sql": { tables: [], anchors: [] },
+  // The SubnetOwnerChanged events beside the columnstore, kept by 0100's
+  // trigger, and the record of the writer's fill of the rows held before it:
+  // the chain-ownership lane reads the stream from them.
+  "0100_chain_core_owner_changes.sql": {
+    tables: ["chain.subnet_owner_changes", "chain.subnet_owner_change_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-ownership.ts",
+        symbol: "FROM chain.subnet_owner_changes",
+      },
+      {
+        file: "src/chain-core-ownership.ts",
+        symbol: "FROM chain.subnet_owner_change_fill",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
