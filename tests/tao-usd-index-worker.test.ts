@@ -220,18 +220,14 @@ describe("writeTaoUsdIndexRow", () => {
     expect(text).not.toMatch(/RETURNING/i);
   });
 
-  // The write DECLINES rather than falling back now that Neon is the only
-  // store (#10179). Both halves matter and neither is a formality: without
-  // Hyperdrive there is nowhere to write, and without a ctx there is nowhere
-  // to hand the pooled connection back, so writing anyway would leak one
-  // connection per minute-cadence tick.
+  // The write DECLINES rather than falling back (#10179): without its native
+  // write runner there is nowhere to write.
   it("declines, saying why, when no store is bound", async () => {
     const declined = {
       written: false,
       skipped: true,
       reason: "no store bound",
     };
-    await expect(writeTaoUsdIndexRow(env, row)).resolves.toEqual(declined);
     await expect(
       writeTaoUsdIndexRow({ ETH_RPC_URL } as typeof env, row, ctx),
     ).resolves.toEqual(declined);

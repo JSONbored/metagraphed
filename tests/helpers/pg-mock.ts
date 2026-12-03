@@ -511,3 +511,11 @@ export function mockNativeWriters() {
     },
   };
 }
+
+/** Spread after `mockNativeWriters()` to leave a suite with no native writer
+ * at all: the "no store bound" case. */
+export const NO_NATIVE_WRITERS = {
+  NATIVE_PRODUCER_STORE: undefined,
+  NATIVE_WRITE_RUNNERS: undefined,
+  NEURON_CAPTURE_STORE: undefined,
+};

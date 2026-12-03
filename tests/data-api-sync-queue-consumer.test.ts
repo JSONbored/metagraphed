@@ -15,7 +15,11 @@ import { gzipSync } from "node:zlib";
 import { beforeEach, describe, test, vi } from "vitest";
 
 import { syncDeadLetterKv } from "./helpers/sync-dead-letter-kv.ts";
-import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
+import {
+  NO_NATIVE_WRITERS,
+  mockNativeWriters,
+  pgMockEnv,
+} from "./helpers/pg-mock.ts";
 
 // The store is Postgres now (#10179). The consumer reaches it through
 // `new Client(...)` several layers down, so the module is the only injectable
@@ -249,7 +253,7 @@ describe("the sync queue consumer", () => {
     // meant an EMPTY writer map, and an empty map acks every message for every
     // lane and drops the rows. The Neon writers never needed that binding.
     const m = positionMessage();
-    await consume([m], { HYPERDRIVE: undefined });
+    await consume([m], { HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS });
     assert.deepEqual(m.calls, ["retry"]);
   });
 
