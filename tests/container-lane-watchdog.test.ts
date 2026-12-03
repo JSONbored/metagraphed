@@ -4,7 +4,6 @@
 // dead for 32 hours while `lane_health` held not one stale row for it, but NO
 // row at all.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "vitest";
 import {
   CONTAINER_LANES,
@@ -312,192 +311,65 @@ describe("runContainerLaneWatchdog", () => {
     );
   });
 
-  test("D1 statuses preserve failures and run without an R2 binding", async () => {
-    const sql = new DatabaseSync(":memory:");
-    try {
-      sql.exec(
-        "CREATE TABLE generated_artifacts(key TEXT PRIMARY KEY, payload TEXT)",
-      );
-      const calls: string[] = [];
-      const state = {
-        prepare(text: string) {
-          calls.push(text);
-          return {
-            bind: (...values: string[]) => ({
-              all: async () => ({
-                success: true,
-                results: sql.prepare(text).all(...values),
-              }),
-            }),
-          };
-        },
-      } as unknown as D1Database;
-      for (const { key, lane } of CONTAINER_LANES) {
-        sql.prepare("INSERT INTO generated_artifacts VALUES(?,?)").run(
-          "container-status/v1/" + key,
-          JSON.stringify(
-            lane === "container:daily-rollup"
-              ? {
-                  checked_at: FRESH,
-                  ok: false,
-                  failures: { table: "missing day" },
-                }
-              : { checked_at: FRESH, ok: true },
-          ),
-        );
-      }
-      const spy = laneSpy();
-      const events: string[] = [];
-      const result = await runContainerLaneWatchdog(
-        { D1_STATE: state },
-        {
-          now: () => NOW,
-          laneHealthDb: spy.db,
-          recordException: async (_env, event) => {
-            events.push(String(event.error));
-            return true;
-          },
-        },
-      );
-      assert.equal(result.stale, true);
-      assert.equal(
-        calls.length,
-        1,
-        "all five primary-key reads share one query",
-      );
-      assert.deepEqual(
-        spy.rows.map((row) => row[1]),
-        ["ok", "stale", "ok", "ok", "ok"],
-      );
-      assert.match(events[0]!, /missing day/);
+  test("native statuses preserve failures; malformed or oversized ones read as unknown", async () => {
+    const bodies: Record<string, unknown> = Object.fromEntries(
+      CONTAINER_LANES.map(({ key, lane }) => [
+        key,
+        lane === "container:daily-rollup"
+          ? { checked_at: FRESH, ok: false, failures: { table: "missing day" } }
+          : { checked_at: FRESH, ok: true },
+      ]),
+    );
+    const spy = laneSpy();
+    const events: string[] = [];
+    const result = await runContainerLaneWatchdog(storeWith(bodies), {
+      now: () => NOW,
+      laneHealthDb: spy.db,
+      recordException: async (_env, event) => {
+        events.push(String(event.error));
+        return true;
+      },
+    });
+    assert.equal(result.stale, true);
+    assert.deepEqual(
+      spy.rows.map((row) => row[1]),
+      ["ok", "stale", "ok", "ok", "ok"],
+    );
+    assert.match(events[0]!, /missing day/);
 
-      // A selected but invalid or oversized D1 document must not expose an
-      // older healthy copy during the producer rollout.
-      for (const payload of [
-        "{",
-        "[]",
-        JSON.stringify({ detail: "x".repeat(65536) }),
-      ]) {
-        sql.prepare("UPDATE generated_artifacts SET payload=?").run(payload);
-        let reads = 0;
-        const broken = laneSpy();
-        await runContainerLaneWatchdog(
-          {
-            D1_STATE: state,
-            ...bucketWith(
-              Object.fromEntries(
-                CONTAINER_LANES.map(({ key }) => [
-                  key,
-                  { ok: true, checked_at: FRESH },
-                ]),
-              ),
-            ),
-            METAGRAPH_ARCHIVE: {
-              get: async () => {
-                reads++;
-                throw new Error("unexpected fallback");
-              },
-            },
-          } as unknown as Parameters<typeof runContainerLaneWatchdog>[0],
-          {
-            now: () => NOW,
-            laneHealthDb: broken.db,
-            recordException: async () => true,
-          },
-        );
-        assert.equal(reads, 0);
-        assert.deepEqual(
-          broken.rows.map((row) => row[1]),
-          Array(5).fill("unknown"),
-        );
-      }
-
-      sql.exec("DELETE FROM generated_artifacts");
-      const legacy = laneSpy();
+    for (const payload of [[], { detail: "x".repeat(65536) }]) {
+      const broken = laneSpy();
       await runContainerLaneWatchdog(
-        {
-          D1_STATE: state,
-          ...bucketWith(
-            Object.fromEntries(
-              CONTAINER_LANES.map(({ key }) => [
-                key,
-                { ok: true, checked_at: FRESH },
-              ]),
-            ),
-          ),
-        },
+        storeWith(
+          Object.fromEntries(CONTAINER_LANES.map(({ key }) => [key, payload])),
+        ),
         {
           now: () => NOW,
-          laneHealthDb: legacy.db,
+          laneHealthDb: broken.db,
           recordException: async () => true,
         },
       );
       assert.deepEqual(
-        legacy.rows.map((row) => row[1]),
-        Array(5).fill("ok"),
-      );
-
-      sql.exec("DROP TABLE generated_artifacts");
-      const failed = laneSpy();
-      let reads = 0;
-      await runContainerLaneWatchdog(
-        {
-          D1_STATE: state,
-          METAGRAPH_ARCHIVE: {
-            get: async () => {
-              reads++;
-              throw new Error("unexpected fallback");
-            },
-          },
-        } as unknown as Parameters<typeof runContainerLaneWatchdog>[0],
-        {
-          now: () => NOW,
-          laneHealthDb: failed.db,
-          recordException: async () => true,
-        },
-      );
-      assert.equal(reads, 0);
-      assert.deepEqual(
-        failed.rows.map((row) => row[1]),
+        broken.rows.map((row) => row[1]),
         Array(5).fill("unknown"),
       );
-      const rejected = laneSpy();
-      const rejectedState = {
-        prepare: () => ({
-          bind: () => ({ all: async () => ({ success: false, results: [] }) }),
-        }),
-      } as unknown as D1Database;
-      await runContainerLaneWatchdog(
-        { D1_STATE: rejectedState },
-        {
-          now: () => NOW,
-          laneHealthDb: rejected.db,
-          recordException: async () => true,
-        },
-      );
-      assert.deepEqual(
-        rejected.rows.map((row) => row[1]),
-        Array(5).fill("unknown"),
-      );
-    } finally {
-      sql.close();
     }
   });
 
-  /** A bucket serving the given bodies by key; anything else is absent. */
-  function bucketWith(bodies: Record<string, unknown>) {
+  /** The generated-artifact store serving the given bodies by status key. */
+  function storeWith(bodies: Record<string, unknown>) {
+    const prefix = "container-status/v1/";
     return {
-      METAGRAPH_ARCHIVE: {
+      GENERATED_ARTIFACT_STORE: {
         async get(key: string) {
-          if (!(key in bodies)) return null;
-          return {
-            async json() {
-              return bodies[key];
-            },
-          };
+          const name = key.startsWith(prefix) ? key.slice(prefix.length) : key;
+          return name in bodies ? bodies[name] : null;
+        },
+        async put() {
+          throw new Error("watchdog must not write snapshots");
         },
       },
-    } as unknown as Record<string, unknown>;
+    } as unknown as Parameters<typeof runContainerLaneWatchdog>[0];
   }
 
   /** Records what was written to lane_health. */
@@ -549,7 +421,7 @@ describe("runContainerLaneWatchdog", () => {
       expected: "stale",
     },
     {
-      name: "a fresh summary scan preserves its start time through R2 parsing",
+      name: "a fresh summary scan preserves its start time through status parsing",
       lane: "container:account-summary",
       body: { started_at: FRESH, ok: null, phase: "scanning" },
       expected: "ok",
@@ -600,7 +472,7 @@ describe("runContainerLaneWatchdog", () => {
         ]),
       );
       const spy = laneSpy();
-      await runContainerLaneWatchdog(bucketWith(bodies), {
+      await runContainerLaneWatchdog(storeWith(bodies), {
         now: () => NOW,
         recordException: (async () => true) as never,
         laneHealthDb: spy.db,
@@ -617,7 +489,7 @@ describe("runContainerLaneWatchdog", () => {
     const bodies = Object.fromEntries(
       CONTAINER_LANES.map(({ key }) => [key, { checked_at: FRESH, ok: true }]),
     );
-    const result = (await runContainerLaneWatchdog(bucketWith(bodies), {
+    const result = (await runContainerLaneWatchdog(storeWith(bodies), {
       now: () => NOW,
       recordException: (async () => true) as never,
       laneHealthDb: spy.db,
@@ -642,7 +514,7 @@ describe("runContainerLaneWatchdog", () => {
           : { checked_at: FRESH, ok: true },
       ]),
     );
-    const result = (await runContainerLaneWatchdog(bucketWith(bodies), {
+    const result = (await runContainerLaneWatchdog(storeWith(bodies), {
       now: () => NOW,
       recordException: (async (_env: unknown, ev: { error?: unknown }) => {
         messages.push(String((ev.error as Error)?.message));
@@ -671,7 +543,7 @@ describe("runContainerLaneWatchdog", () => {
         ({ key }) => [key, { checked_at: FRESH, ok: true }],
       ),
     );
-    const result = (await runContainerLaneWatchdog(bucketWith(bodies), {
+    const result = (await runContainerLaneWatchdog(storeWith(bodies), {
       now: () => NOW,
       recordException: (async () => true) as never,
       laneHealthDb: spy.db,
@@ -689,17 +561,11 @@ describe("runContainerLaneWatchdog", () => {
     // that can fail -- a status key holding a string, or an array, which is
     // what a half-written or wrong-keyed object looks like from here.
     const spy = laneSpy();
-    const notObjects = {
-      METAGRAPH_ARCHIVE: {
-        async get() {
-          return {
-            async json() {
-              return "not a status object";
-            },
-          };
-        },
-      },
-    } as unknown as Record<string, unknown>;
+    const notObjects = storeWith(
+      Object.fromEntries(
+        CONTAINER_LANES.map(({ key }) => [key, "not a status object"]),
+      ),
+    );
     const result = (await runContainerLaneWatchdog(notObjects, {
       now: () => NOW,
       recordException: (async () => true) as never,
@@ -724,7 +590,7 @@ describe("runContainerLaneWatchdog", () => {
         { checked_at: "2026-08-15T06:26:33Z", ok: true },
       ]),
     );
-    const result = (await runContainerLaneWatchdog(bucketWith(bodies), {
+    const result = (await runContainerLaneWatchdog(storeWith(bodies), {
       now: () => NOW,
       recordException: (async () => {
         throw new Error("posthog quota exhausted");
@@ -745,15 +611,16 @@ describe("runContainerLaneWatchdog", () => {
     assert.match(result.reason ?? "", /status storage unavailable/);
   });
 
-  test("a throwing bucket reads as absent rather than taking the tick down", async () => {
+  test("a throwing store reads as absent rather than taking the tick down", async () => {
     const spy = laneSpy();
     const throwing = {
-      METAGRAPH_ARCHIVE: {
+      GENERATED_ARTIFACT_STORE: {
         async get() {
-          throw new Error("r2 unreachable");
+          throw new Error("store unreachable");
         },
+        async put() {},
       },
-    } as unknown as Record<string, unknown>;
+    } as unknown as Parameters<typeof runContainerLaneWatchdog>[0];
     const result = (await runContainerLaneWatchdog(throwing, {
       now: () => NOW,
       recordException: (async () => true) as never,

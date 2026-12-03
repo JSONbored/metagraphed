@@ -1,8 +1,6 @@
 // Monitor the five sequential container lanes without querying their archives.
-// Producers publish bounded status documents to D1; R2 is read only until each
-// lane has its first D1 publication. Status age and failures remain observable.
-import { type ArtifactStoreEnv, artifactBucket } from "./projection-store.ts";
-
+// Producers publish bounded status documents to the generated-artifact store.
+// Status age and failures remain observable.
 import { ContainerLaneStatusSchema } from "../schemas-src/artifacts/container-lane-status.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
@@ -14,13 +12,7 @@ import {
   type GeneratedArtifactEnv,
 } from "./generated-artifact-store.ts";
 
-// `ArtifactStoreEnv` because this watchdog READS the lane status objects out
-// of the archive. It used to reach them through a cast, which left the env
-// type claiming the function touched no bucket at all.
-type ContainerLaneWatchdogEnv = StoreEnv &
-  TelemetryEnv &
-  ArtifactStoreEnv &
-  GeneratedArtifactEnv;
+type ContainerLaneWatchdogEnv = StoreEnv & TelemetryEnv & GeneratedArtifactEnv;
 
 /** One container-written lane: what to call it, and where it says how it went. */
 export interface ContainerLane {
@@ -306,65 +298,29 @@ export async function runContainerLaneWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  const bucket = artifactBucket(env);
-  const state = env?.D1_STATE;
+  // The generated-artifact store is the only owner of the five status keys.
+  // The D1 table and the R2 objects that preceded it retired with phase 8.
   const native =
     env?.GENERATED_ARTIFACT_STORE === undefined
       ? undefined
       : selectedGeneratedArtifactStore(env);
-  if (!native && !bucket && !state?.prepare)
-    return { ok: false, reason: "status storage unavailable" };
+  if (!native) return { ok: false, reason: "status storage unavailable" };
   const thresholdMs = deps.thresholdMs ?? CONTAINER_LANE_THRESHOLD_MS;
 
-  // Native selection owns all five status keys, including absent or failed
-  // reads. In the legacy path, a committed D1 status owns this lane.
-  // Failed reads and invalid payloads
-  // must never reveal an older, healthy R2 verdict. Absent rows retain the
-  // legacy owner only while the producer is rolling over to D1.
   const prefix = "container-status/v1/";
-  const stored = new Map<string, string | null>();
-  let stateFailed = false;
-  if (!native && state?.prepare) {
-    try {
-      const result = await state
-        .prepare(
-          "SELECT key, CASE WHEN length(CAST(payload AS BLOB))<=65536 " +
-            "THEN payload ELSE NULL END AS payload FROM generated_artifacts " +
-            "WHERE key IN (?,?,?,?,?)",
-        )
-        .bind(...CONTAINER_LANES.map(({ key }) => prefix + key))
-        .all<{ key: string; payload: string | null }>();
-      if (!result.success) throw new Error("Container status read failed");
-      for (const row of result.results) stored.set(row.key, row.payload);
-    } catch {
-      stateFailed = true;
-    }
-  }
-
   const statuses: ContainerLaneStatus[] = [];
   for (const { lane, key, successIntervalMs } of CONTAINER_LANES) {
     // Declared without an initialiser: both arms below assign it, so a `= null`
     // here is a value nothing reads (`no-useless-assignment`).
     let body: ContainerLaneStatus["body"];
     try {
-      let value: unknown = null;
-      if (native) {
-        value = await native.get(prefix + key, 65536);
-        const text = JSON.stringify(value);
-        if (
-          text === undefined ||
-          new TextEncoder().encode(text).byteLength > 65536
-        )
-          value = null;
-      } else if (!stateFailed) {
-        if (stored.has(prefix + key)) {
-          const payload = stored.get(prefix + key);
-          value = typeof payload === "string" ? JSON.parse(payload) : null;
-        } else {
-          const object = await bucket?.get(key);
-          value = object ? await object.json() : null;
-        }
-      }
+      let value: unknown = await native.get(prefix + key, 65536);
+      const text = JSON.stringify(value);
+      if (
+        text === undefined ||
+        new TextEncoder().encode(text).byteLength > 65536
+      )
+        value = null;
       const parsed = ContainerLaneStatusSchema.safeParse(value);
       body = parsed?.success ? parsed.data : null;
     } catch {

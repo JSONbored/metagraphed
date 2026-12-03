@@ -1668,7 +1668,11 @@ export async function recordMcpToolCallEvent(
     // Fixed custom dimensions complement PostHog's native elapsed duration.
     // Never emit arbitrary boundary names or pretend an unmeasured zero is a
     // latency. Counts remain useful even when Workers' clock did not advance.
-    for (const name of ["d1", "d1_sql"] as const) {
+    // The chain core's PostgreSQL views are the native boundary; the D1
+    // names retired with D1. A literal (request-timing's TIMING_CORE), so this
+    // module keeps request-timing's AsyncLocalStorage out of the websocket
+    // bundle.
+    for (const name of ["core"] as const) {
       const timing = event.backendTimings?.get(name);
       if (
         !timing ||

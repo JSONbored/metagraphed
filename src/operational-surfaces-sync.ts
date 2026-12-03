@@ -230,7 +230,7 @@ export interface OperationalSurfacesSyncResult {
  * (generated_at excluded — the same content-only gate the retired workflow got
  * from git-diff).
  *
- * WITHOUT the D1_STATE D1 binding this no-ops LOUDLY — console.error
+ * WITHOUT a generated-artifact store this no-ops LOUDLY — console.error
  * plus one recordExceptionEvent. It never degrades to "write nothing and
  * report success": a lane whose whole purpose is to end silent staleness must
  * not itself go quiet when it cannot write.
@@ -243,13 +243,13 @@ export async function runOperationalSurfacesSync(
   const store = selectedGeneratedArtifactStore(env);
   if (!store) {
     console.error(
-      "[operational-surfaces-sync] D1_STATE is not bound; the " +
+      "[operational-surfaces-sync] no generated-artifact store is bound; the " +
         "prober's surface list cannot be refreshed and will age against the " +
         "committed cold-start copy until this is fixed.",
     );
     const pending = Promise.resolve(
       (deps.recordException ?? recordExceptionEvent)(env, {
-        error: new Error("D1_STATE not bound"),
+        error: new Error("generated-artifact store not bound"),
         route: "cron:operational-surfaces-sync",
         errorCode: "operational_surfaces_artifact_store_missing",
       }),

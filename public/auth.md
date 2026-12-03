@@ -1,4 +1,4 @@
-# Authentication
+# auth.md: Metagraphed authentication
 
 The public, read-only REST API at `api.metagraph.sh` remains **public by default and
 read-only**. Authentication is optional for public REST reads and

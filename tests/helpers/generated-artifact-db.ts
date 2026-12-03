@@ -1,43 +1,31 @@
-/** The D1 store port's table, as the retired migrations/d1/0027 declared it.
- * The port still reads it until the D1_STATE fallback leaves the store.
- */
-export const GENERATED_ARTIFACTS_SQLITE_DDL = `CREATE TABLE generated_artifacts (
-  key TEXT PRIMARY KEY NOT NULL,
-  payload TEXT NOT NULL CHECK(json_valid(payload) AND json_type(payload)='object'),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-) WITHOUT ROWID;`;
+import type { GeneratedArtifactStore } from "../../src/generated-artifact-store.ts";
 
-/** Bridge existing cron fault-injection fixtures to the small D1 store port.
- * The real SQL and constraints are covered by generated-artifact-store.test.ts.
+/** Bridge the cron fault-injection bucket fixtures to the generated-artifact
+ * store port. A read failure reads as absent, as the stores' callers expect;
+ * a write failure rejects. The real SQL is covered by the ops store's pg18
+ * suite (tests/generated-artifact-runtime.pg18.ts).
  */
-export function generatedArtifactDb(
-  store: unknown,
-): Pick<D1Database, "prepare"> | undefined {
-  const bucket = store as
+export function generatedArtifactStoreFrom(
+  bucket: unknown,
+): GeneratedArtifactStore | undefined {
+  const source = bucket as
     | {
         get?: (key: string) => Promise<{ json(): Promise<unknown> } | null>;
         put?: (key: string, value: string) => Promise<unknown>;
       }
     | undefined;
-  if (!bucket?.get || !bucket.put) return undefined;
+  if (!source?.get || !source.put) return undefined;
   return {
-    prepare(sql: string) {
-      return {
-        bind(key: string, payload?: string) {
-          return {
-            async first() {
-              if (sql.startsWith("SELECT")) {
-                const value = await bucket.get!(key);
-                return value
-                  ? { payload: JSON.stringify(await value.json()) }
-                  : null;
-              }
-              await bucket.put!(key, payload!);
-              return { key };
-            },
-          };
-        },
-      };
+    async get(key: string) {
+      try {
+        const value = await source.get!(key);
+        return value ? JSON.parse(JSON.stringify(await value.json())) : null;
+      } catch {
+        return null;
+      }
     },
-  } as unknown as Pick<D1Database, "prepare">;
+    async put(key: string, payload: string) {
+      await source.put!(key, payload);
+    },
+  };
 }
