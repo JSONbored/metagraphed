@@ -42357,6 +42357,68 @@
                 "surface_id": {
                   "type": "string"
                 },
+                "tls": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "authorized": {
+                          "type": "boolean"
+                        },
+                        "checked_at": {
+                          "type": "string"
+                        },
+                        "cipher": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "expires_in_days": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "issuer": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "not_after": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "san_match": {
+                          "type": "boolean"
+                        },
+                        "self_signed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "not_after",
+                        "expires_in_days",
+                        "issuer",
+                        "san_match",
+                        "self_signed",
+                        "authorized",
+                        "protocol",
+                        "cipher",
+                        "checked_at"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "url": {
                   "type": "string"
                 }
