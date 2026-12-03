@@ -236,13 +236,17 @@ describe("the removals loader's state readings on TimescaleDB", () => {
         history,
       })}`,
     );
+    // The counts are the fixture's, not the machine's: two CI runs read the
+    // same pages to the page. Eightfold history took the range's index plan
+    // from 329,925 to 510,586 pages (1.55x) and the probe from 108,030 to
+    // 123,390 (1.14x, a deeper index). The two bounds sit between those, so
+    // a revert to the range fails the probe's.
     assert.ok(
-      history.indexed.pages >= recent.indexed.pages * 2,
+      history.indexed.pages >= recent.indexed.pages * 1.4,
       `the range's index pages did not grow with history: ${recent.indexed.pages} -> ${history.indexed.pages}`,
     );
-    // A deeper index adds a page to a probe; the history itself adds none.
     assert.ok(
-      history.probe.pages <= recent.probe.pages * 1.5,
+      history.probe.pages <= recent.probe.pages * 1.25,
       `the probe's pages grew with history: ${recent.probe.pages} -> ${history.probe.pages}`,
     );
   });
