@@ -7,8 +7,6 @@ import * as daily from "../../src/account-history-indexed.ts";
 import * as subnet from "../../src/subnet-indexed-aggregates.ts";
 import * as weights from "../../src/account-weight-setters-native.ts";
 import * as nominators from "../../src/validator-nominators-indexed.ts";
-import * as stores from "../../src/d1-store.ts";
-import { createProducerStore } from "../../src/producer-store.ts";
 import { nativeAccountRow } from "./native-account-row.ts";
 import { timed, TIMING_R2 } from "../../src/request-timing.ts";
 import * as lease from "../../src/lease-presence-native.ts";
@@ -23,7 +21,7 @@ type Row = Record<string, unknown>;
  * inspect filters. These strings are diagnostics produced from actual native
  * arguments, never production queries. Formatters, routers, guards and cursor
  * composition execute unchanged. Native physical reads and complete folds are
- * independently covered by immutable Parquet, SQLite-oracle and real D1 tests. */
+ * independently covered by immutable Parquet and SQLite-oracle tests. */
 export function installNativeSurfaceFixtures() {
   const originals = {
     page: accounts.loadIndexedAccountFeedPage,
@@ -37,7 +35,6 @@ export function installNativeSurfaceFixtures() {
     summary: subnet.loadIndexedSubnetEventSummaryRows,
     weights: weights.loadNativeAccountWeightSetters,
     nominators: nominators.loadIndexedValidatorNominators,
-    store: stores.selectedD1Store,
   };
   const restores: (() => void)[] = [];
   const active = (env: unknown) =>
@@ -360,32 +357,6 @@ export function installNativeSurfaceFixtures() {
             totalCount: Number(total?.[0]?.n ?? total?.[0]?.c ?? found.length),
           };
         }).mockRestore,
-    );
-    restores.push(
-      vi.spyOn(stores, "selectedD1Store").mockImplementation((env, tables) => {
-        if (!active(env) || !tables.includes("nominator_positions"))
-          return originals.store(env, tables);
-        return createProducerStore("native-fixture", {
-          clientFactory: () => ({
-            connect: async () => {},
-            end: async () => {},
-            query: async (sql, values) => {
-              const text = sql.replace(
-                /\$(\d+)/g,
-                (_, n) => `'${values?.[Number(n) - 1]}'`,
-              );
-              const result = await rows(
-                text.replaceAll(
-                  "FROM nominator_positions",
-                  "FROM chain.nominator_positions",
-                ),
-              );
-              if (result === null) throw Error("selected fixture unavailable");
-              return { rows: result };
-            },
-          }),
-        });
-      }).mockRestore,
     );
   });
   afterEach(() => {

@@ -25,7 +25,6 @@
 //   neon    `pgReadStore`'s runner      src/read-store.ts
 //   r2sql   `r2SqlQuery`                src/history-readers.ts
 //   r2      the projection's `readJson` src/account-summary-projection.ts
-//   d1      the owned read/producer adapter src/d1-store.ts
 //
 // Instrument those and every route -- including ones written next year -- is
 // covered without its author doing anything.
