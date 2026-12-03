@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 import { selectedNativeStateExport } from "../src/native-state-export.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
-import { exportProjectionSource } from "../scripts/generate-export-projection.ts";
+import { D1_EXPORT_COLUMNS } from "../src/d1-export-columns.ts";
+import { EXPORT_PROJECTION } from "../generated/db/export-projection.ts";
 import { handleStateExport } from "../src/state-export.ts";
 
 describe("native export selection and policy", () => {
@@ -53,13 +53,26 @@ describe("native export selection and policy", () => {
       ).toBe(503);
   });
 
-  it("keeps the committed metadata derived from the pinned source schema", () => {
-    expect(
-      readFileSync(
-        new URL("../generated/db/export-projection.ts", import.meta.url),
-        "utf8",
-      ),
-    ).toBe(exportProjectionSource());
+  it("keeps the frozen projection to exactly the approved tables and columns", () => {
+    const tables = EXPORT_PROJECTION.tables as Record<
+      string,
+      readonly (readonly [string, string, number, number])[]
+    >;
+    expect(Object.keys(tables).sort()).toEqual(
+      Object.keys(D1_EXPORT_TABLES).sort(),
+    );
+    for (const [table, columns] of Object.entries(tables)) {
+      const approved = D1_EXPORT_COLUMNS[table]!.split(" ");
+      const names = columns.map(([name]) => name);
+      // Physical column order; nominator_positions predates its last two
+      // approved fields, the one shortfall the generator allowed.
+      expect([...names].sort()).toEqual(
+        (table === "nominator_positions" && names.length === approved.length - 2
+          ? approved.slice(0, -2)
+          : approved
+        ).sort(),
+      );
+    }
   });
 
   it("requires an explicit complete native capability", () => {

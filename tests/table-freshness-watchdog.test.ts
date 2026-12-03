@@ -14,7 +14,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, test } from "vitest";
-import { tablesInMigrations } from "../scripts/validate-declared-tables-exist.ts";
+import { tablesInMigrations } from "../scripts/lib/migration-tables.ts";
 import {
   actualStampSql,
   crossCheckSql,
@@ -117,10 +117,10 @@ function fakeDb(
  * watchdog to end.
  *
  * So the census is the UNION with the migrations, which name a table from the
- * commit that declares it. `tablesInMigrations` is IMPORTED from the validator
- * that already parses them rather than re-implemented here: it strips comments
- * first, because several migrations discuss tables they do not create, and a
- * second scanner is a second chance to get that wrong.
+ * commit that declares it. `tablesInMigrations` is IMPORTED from the shared
+ * scanner (scripts/lib/migration-tables.ts) rather than re-implemented here: it
+ * strips comments first, because several migrations discuss tables they do not
+ * create, and a second scanner is a second chance to get that wrong.
  *
  * The union is safe in the other direction too -- no migration in this repo
  * drops or renames a table, so nothing in it names something that stopped

@@ -37,10 +37,10 @@ The exporter checks the required trigger identities, enabled state, arguments
 and source column types. Missing or incompatible ownership fails closed. Source
 tables and columns remain the fixed approved export set; requests supply no SQL.
 
-`scripts/generate-export-projection.ts` derives the column metadata from the
-committed source schema using the pinned SQLite runtime in an offline fixture.
-Its `--check` mode detects stale generated metadata. The native application loads
-only the generated metadata, not a SQLite schema or a second persistent database.
+`generated/db/export-projection.ts` holds the column metadata, frozen from the
+D1 source schema when that schema and its generator retired; a unit test keeps
+it to exactly the approved tables and columns. The native application loads
+only this metadata, not a SQLite schema or a second persistent database.
 The existing read-only decoder handles original binary JSON document values.
 
 ## Bounds and identities
