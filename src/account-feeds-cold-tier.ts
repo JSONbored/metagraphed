@@ -59,6 +59,7 @@ import {
   NOMINATOR_WINDOWS,
 } from "./validator-nominators.ts";
 import { storeAll } from "./analytics-live.ts";
+import { loadAccountCounterpartiesKeyed } from "./chain-core-counterparties.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { safeBlockNumber, safeSs58Literal } from "./history-readers.ts";
 import { loadAccountSummaryProjection } from "./account-summary-projection.ts";
@@ -672,7 +673,9 @@ export async function loadValidatorNominatorsColdTier(
 /**
  * GET /api/v1/accounts/{ss58}/counterparties (list mode) -- who this account
  * transacts native TAO with, aggregated client-side from the capped scan by
- * the same builder every tier feeds.
+ * the same builder every tier feeds. The chain core's transfer spans answer
+ * first (src/chain-core-counterparties.ts), from the account's own keys; the
+ * rows are read only where the spans cannot give the card they would.
  */
 export async function loadAccountCounterpartiesColdTier(
   env: HistoryReadEnv | null | undefined,
@@ -681,6 +684,8 @@ export async function loadAccountCounterpartiesColdTier(
 ): Promise<ReturnType<typeof buildCounterparties> | null> {
   const addr = safeSs58Literal(ss58);
   if (addr === null) return null;
+  const keyed = await loadAccountCounterpartiesKeyed(env, ss58, query.limit);
+  if (keyed) return keyed;
   const indexed = await loadIndexedAccountFeedPage(
     env,
     [
