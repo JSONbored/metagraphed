@@ -10923,6 +10923,71 @@
           "schema_version": 1
         }
       },
+      "SubnetBasketsArtifactResponse": {
+        "value": {
+          "data": {
+            "capture": {
+              "accepted_at": "2026-06-01T00:00:00.000Z",
+              "decoder_version": "2026-06-29.1",
+              "finalized_block": "example",
+              "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "runtime_spec_version": 1
+            },
+            "held": [
+              {
+                "account_id": "example",
+                "fund_spot_nav_rao": "example",
+                "hotkey": "example",
+                "quantity_atomic": "example",
+                "quantity_unit": "rao",
+                "realizable_value_rao": "example",
+                "spot_value_rao": "example"
+              }
+            ],
+            "held_count": 1,
+            "holdings_block": "example",
+            "netuid": 7,
+            "schema_version": 1,
+            "target_count": 1,
+            "targeted": [
+              {
+                "account_id": "example",
+                "hotkey": "example",
+                "weight": 1
+              }
+            ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetBurnArtifactResponse": {
         "value": {
           "data": {
@@ -52371,6 +52436,91 @@
         ],
         "type": "object"
       },
+      "SubnetBasketsArtifact": {
+        "additionalProperties": false,
+        "description": "The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021). Mirrors GET /api/v1/subnets/{netuid}/baskets.",
+        "properties": {
+          "capture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BasketCapture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest basket capture. NULL is the decline: no market store bound, or no capture yet."
+          },
+          "held": {
+            "description": "The funds holding the subnet, largest spot value first, then by account id; at most 2,048.",
+            "items": {
+              "$ref": "#/components/schemas/SubnetHeldBasket"
+            },
+            "type": "array"
+          },
+          "held_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "held.length. NULL with no capture or no holdings capture; 0 is a measurement that no fund holds the subnet."
+          },
+          "holdings_block": {
+            "description": "The block of the newest holdings capture every held row comes from (u64 decimal string). Null while no holdings capture is held, with held_count null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "target_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "targeted.length. NULL with no capture. v497's funds hold no target weights, so 0 is the measurement today."
+          },
+          "targeted": {
+            "description": "The funds whose target allocation names the subnet. Never inferred from holdings.",
+            "items": {
+              "$ref": "#/components/schemas/SubnetTargetingBasket"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "capture",
+          "holdings_block",
+          "held_count",
+          "held",
+          "target_count",
+          "targeted"
+        ],
+        "type": "object"
+      },
       "SubnetBurnArtifact": {
         "additionalProperties": false,
         "description": "Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.",
@@ -57058,6 +57208,76 @@
           "netuid",
           "priorities",
           "enrichment_queue"
+        ],
+        "type": "object"
+      },
+      "SubnetHeldBasket": {
+        "additionalProperties": false,
+        "description": "One fund holding the subnet at the newest holdings capture.",
+        "properties": {
+          "account_id": {
+            "description": "The hotkey as raw 0x account-id hex.",
+            "type": "string"
+          },
+          "fund_spot_nav_rao": {
+            "description": "The whole fund's spot NAV at the basket capture's block, in rao; null when the capture holds no sample of the fund.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hotkey": {
+            "description": "The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity_atomic": {
+            "description": "The quantity held, as a u64 decimal string in quantity_unit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rao",
+                  "alpha_atomic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rao on netuid 0 (the TAO slot); alpha_atomic on every subnet."
+          },
+          "realizable_value_rao": {
+            "description": "What selling the holding would realize, in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spot_value_rao": {
+            "description": "The holding's value at spot, in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hotkey",
+          "account_id",
+          "quantity_atomic",
+          "quantity_unit",
+          "spot_value_rao",
+          "realizable_value_rao",
+          "fund_spot_nav_rao"
         ],
         "type": "object"
       },
@@ -64351,6 +64571,33 @@
           "alpha_reservoir",
           "fee_rate",
           "captured_at"
+        ],
+        "type": "object"
+      },
+      "SubnetTargetingBasket": {
+        "additionalProperties": false,
+        "description": "One fund whose target allocation names the subnet.",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weight": {
+            "description": "The fund's target weight for the subnet, out of 65,535.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hotkey",
+          "account_id",
+          "weight"
         ],
         "type": "object"
       },
@@ -108334,6 +108581,117 @@
           }
         },
         "summary": "Fetch one subnet's axon-removal activity",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/baskets": {
+      "get": {
+        "description": "Fetch the Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021) -- a holding is what a fund owns, a target what it steers toward, and neither is inferred from the other. Holding funds come from the newest holdings capture (its block is holdings_block, named apart from the basket capture's), largest spot value first then by account id, each with its quantity, spot and realizable value in rao and whole-fund spot NAV; targeting funds carry their weight out of 65,535, and v497's funds hold none, so targeted is a measured empty list. Served live from the market store; a null capture with null counts is the decline.",
+        "operationId": "subnetBaskets",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetBasketsArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetBasketsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetBasketsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List the basket funds holding or targeting a subnet",
         "tags": [
           "subnets",
           "analytics"

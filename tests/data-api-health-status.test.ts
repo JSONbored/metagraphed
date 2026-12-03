@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, test, vi } from "vitest";
 import type { Row } from "./row-type.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { pgMockEnv, routeFallbackReads } from "./helpers/pg-mock.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { DataApiWorkerEnv } from "../workers/types.ts";
 
@@ -61,6 +61,7 @@ let db: PGlite;
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    ...routeFallbackReads(),
     ...overrides,
   });
 }

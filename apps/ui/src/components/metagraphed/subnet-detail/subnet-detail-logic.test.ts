@@ -40,6 +40,7 @@ import {
   poolFlowFacts,
   poolFlowNote,
   weightDelegatesNote,
+  basketsNote,
   weightSimilarityNote,
 } from "./subnet-detail-logic";
 
@@ -701,5 +702,31 @@ describe("swap quotes", () => {
   it("names the block, or says the runtime gave no quote", () => {
     expect(swapQuoteNote(stake)).toBe("Quoted by the runtime at block 7,000,000");
     expect(swapQuoteNote({ ...stake, block_number: null })).toBe("No quote from the runtime");
+  });
+});
+
+describe("basketsNote", () => {
+  const base = { holdings_block: "9625700", held: [], targeted: [] };
+
+  it("keeps the decline, a missing holdings capture and a measured zero apart", () => {
+    expect(basketsNote(undefined)).toBe("No basket capture observed yet · chain-direct");
+    expect(basketsNote({ ...base, held_count: null, target_count: null })).toBe(
+      "No basket capture observed yet · chain-direct",
+    );
+    expect(basketsNote({ ...base, holdings_block: null, held_count: null, target_count: 0 })).toBe(
+      "No holdings capture yet · none targets it · chain-direct",
+    );
+    expect(basketsNote({ ...base, held_count: 0, target_count: 0 })).toBe(
+      "No fund holds this subnet at block 9625700 · none targets it · chain-direct",
+    );
+  });
+
+  it("counts holders and targeters separately", () => {
+    expect(basketsNote({ ...base, held_count: 1, target_count: 1 })).toBe(
+      "1 fund holds this subnet at block 9625700 · 1 targets it · chain-direct",
+    );
+    expect(basketsNote({ ...base, held_count: 12, target_count: 3 })).toBe(
+      "12 funds hold this subnet at block 9625700 · 3 target it · chain-direct",
+    );
   });
 });
