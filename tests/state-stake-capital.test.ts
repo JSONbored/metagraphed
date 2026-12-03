@@ -149,6 +149,23 @@ describe("stake capital from the state tables", () => {
     assert.equal(card.positions[0]!.stake_alpha, 0);
   });
 
+  test("many coldkeys' holdings in one read match each one's own", async () => {
+    const one = (await store().accountHoldings(ss58(C)))!;
+    const many = (await store().accountsHoldings([ss58(C), ss58(D), ss58(C)]))!;
+    assert.deepEqual([...many.byColdkey.keys()], [ss58(C)]);
+    const byNetuid = (rows: readonly { netuid: number }[]) =>
+      [...rows].sort((a, b) => a.netuid - b.netuid);
+    assert.deepEqual(
+      byNetuid(many.byColdkey.get(ss58(C))!),
+      byNetuid(one.rows),
+    );
+    const pools = (await store().hotkeyPools([ss58(V)]))!;
+    assert.equal(many.networkTao, pools.networkTao);
+    const none = (await store().accountsHoldings([]))!;
+    assert.equal(none.byColdkey.size, 0);
+    assert.equal(none.networkTao, pools.networkTao);
+  });
+
   test("a validator's total is the sum of its pools, and its dominance is over every pool", async () => {
     const pools = await store().hotkeyPools([ss58(V)]);
     assert.ok(pools);
@@ -208,5 +225,6 @@ describe("stake capital from the state tables", () => {
     await db.exec("DELETE FROM observations WHERE family = 'hotkey_alpha'");
     assert.equal(await store().accountHoldings(ss58(C)), null);
     assert.equal(await store().hotkeyPools([ss58(V)]), null);
+    assert.equal(await store().accountsHoldings([ss58(C)]), null);
   });
 });
