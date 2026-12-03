@@ -819,15 +819,11 @@ describe("/health readiness", () => {
     assert.match(requiredHeader(res, "cache-control"), /max-age=/);
   });
 
-  /** A reachable store answering the two aggregates the heartbeat reads
-   * (#8700), returned as the env fragment that makes it reachable.
-   *
-   * `health_db` in the /health payload is now HYPERDRIVE's connection string
-   * rather than a store binding, and that flag is what gates the whole
-   * chain_events block -- so arming the answers and binding the store are one
-   * step here, or a test would arm rows nothing ever reads. */
-  /** The heartbeat is the chain core's newest block; the pg double stays
-   * bound for the rest of /health. */
+  /** A reachable native chain read store answering the heartbeat (#8700),
+   * returned as the env fragment that makes it reachable. Its binding is what
+   * `health_db` reports and what gates the whole chain_events block, so arming
+   * the answers and binding the store are one step here. The pg double stays
+   * bound to show it gates nothing. */
   function healthDb(row: { head: unknown; latest: unknown } | null) {
     pg.control.db = null;
     pg.control.failNext = null;
@@ -909,6 +905,35 @@ describe("/health readiness", () => {
     assert.equal(body.chain_events.latest_indexed_block, null);
     assert.equal(body.chain_events.latest_event_at, null);
     assert.equal(body.chain_events.age_seconds, null);
+  });
+
+  test("the native chain read store alone reports chain_events, with no PostgreSQL binding", async () => {
+    const atMs = Date.now() - 18_000;
+    const env = createLocalArtifactEnv({
+      METAGRAPH_CONTROL: makeKv({
+        "metagraph:latest": { published_at: new Date().toISOString() },
+      }),
+      NATIVE_CHAIN_READ_STORE: {
+        store: { query: async () => [{ head: 8461200, latest: atMs }] },
+      },
+    });
+    const res = await handleRequest(req("/health"), env as unknown as Env, {});
+    assert.equal(res.status, 200);
+    const body: unknown = await res.json();
+    assertJsonObject(body);
+    assertJsonObject(body.bindings);
+    assert.equal(body.bindings.health_db, true);
+    assertJsonObject(body.chain_events);
+    assert.equal(body.chain_events.latest_indexed_block, 8461200);
+    assert.equal(body.chain_events.stale, false);
+  });
+
+  test("chain_events is null when only PostgreSQL is bound", async () => {
+    const env = createLocalArtifactEnv({ ...pgMockEnv() });
+    const res = await handleRequest(req("/health"), env as unknown as Env, {});
+    const body: unknown = await res.json();
+    assertJsonObject(body);
+    assert.equal(body.chain_events, null);
   });
 
   test("chain_events is null when no store is bound (#1361, #5357)", async () => {

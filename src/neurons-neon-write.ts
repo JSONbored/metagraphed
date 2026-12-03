@@ -45,8 +45,6 @@ import {
   type PassTallyInput,
 } from "./pass-completeness.ts";
 import type { NeonWriteEnv } from "./neon-write-buffer.ts";
-import { selectedD1Store } from "./d1-store.ts";
-import { writeNeuronDocuments } from "./neuron-documents.ts";
 import { selectedNeuronCaptureStore } from "./neuron-capture-store.ts";
 
 // ---------------------------------------------------------------------------
@@ -373,11 +371,7 @@ export interface NeuronMirrorOutcome {
    * from a failed attempt: "we did not try" is not "we tried and it broke". */
   attempted: boolean;
   writePath:
-    | "d1"
-    | "postgres-native"
-    | "postgres-direct"
-    | "postgres-buffered"
-    | "unbound";
+    "postgres-native" | "postgres-direct" | "postgres-buffered" | "unbound";
   results: Record<string, NeonWriteResult>;
   /** The deregistration prune, kept OUT of `results` on purpose -- see the
    * write path. Absent when there were no cutoffs to prune on, or when a table
@@ -413,21 +407,11 @@ export async function mirrorNeuronSnapshotToNeon(
   const native = selectedNeuronCaptureStore(env);
   if (!native && env?.NATIVE_WRITE_RUNNERS !== undefined)
     throw new Error("Native neuron capture store is required");
-  const d1 = native
-    ? undefined
-    : selectedD1Store(env, [
-        "neurons",
-        "neuron_daily",
-        "account_position_daily",
-        "neurons_passes",
-      ]);
-  if (native || d1) {
+  if (native) {
     let statements = 0;
     let reason: string | undefined;
     try {
-      statements = native
-        ? await native.write(input, ctx?.signal)
-        : await writeNeuronDocuments(d1!, input);
+      statements = await native.write(input, ctx?.signal);
     } catch (error) {
       reason = classifyLaneHealthWriteError(error);
     }
@@ -485,7 +469,7 @@ export async function mirrorNeuronSnapshotToNeon(
     }
     return {
       attempted: true,
-      writePath: native ? "postgres-native" : "d1",
+      writePath: "postgres-native",
       results,
       ...(prune ? { prune } : {}),
     };
