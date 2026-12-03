@@ -1,4 +1,5 @@
 // #8600: turn one batch of Ethereum `eth_call` results into an index reading.
+// MET-7458: three pools, read as 30-minute TWAPs.
 //
 // Everything here is pure. The Worker in workers/data-api.ts owns the two HTTP
 // requests (a block height, then one batch pinned to it) and the Postgres
@@ -20,10 +21,12 @@
 
 import {
   decodeFirstWord,
+  decodeObserveTickCumulatives,
   encodeBalanceOf,
-  priceToken1PerToken0,
+  encodeObserve,
+  meanTick,
+  priceAtTick,
   scaleBalance,
-  UNISWAP_V3_SELECTORS,
 } from "./uniswap-v3.ts";
 import type { PoolReading } from "./tao-usd-index.ts";
 
@@ -54,16 +57,49 @@ export const WETH_USDC_POOL = {
 } as const;
 
 /**
- * The TAO leg. wTAO (0x77e0…) sorts below WETH (0xc02a…), so wTAO is token0
- * in both, and `priceToken1PerToken0` yields ETH per wTAO directly.
+ * The TAO leg: three pools, two quoted in WETH and one directly in USDC
+ * (ADR 0025 amendment, MET-7458). wTAO (0x77e0…) sorts below both WETH
+ * (0xc02a…) and USDC (0xa0b8…), so wTAO is token0 in every one and the pool's
+ * own price is the quote token per wTAO.
+ *
+ * The USDC pool is priced DIRECTLY in USD, without the ETH anchor. Measured
+ * 2026-12-03 it held $897,944 TVL, $25,849 of in-range depth per 2% move and
+ * $211k of 24h volume, priced 0.54% from the composed index -- the thinness
+ * that kept USDC pools out on 2026-07-31 ($81k/day for all three combined) no
+ * longer describes it. A direct leg is also the one source that does not
+ * share the anchor's failure mode.
  */
-export const WTAO_WETH_POOLS = [
-  { address: "0x433a00819c771b33fa7223a5b3499b24fbcd1bbc", fee: 10_000 },
-  { address: "0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae", fee: 3_000 },
+export const TAO_POOLS = [
+  {
+    address: "0x433a00819c771b33fa7223a5b3499b24fbcd1bbc",
+    fee: 10_000,
+    quote: "weth",
+  },
+  {
+    address: "0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae",
+    fee: 3_000,
+    quote: "weth",
+  },
+  {
+    address: "0xf763bb342eb3d23c02ccb86312422fe0c1c17e94",
+    fee: 10_000,
+    quote: "usdc",
+  },
 ] as const;
 
 /** ADR 0025 criterion 2b: a pool below this TVL does not qualify. */
 export const MIN_POOL_TVL_USD = 250_000;
+
+/**
+ * The window every price is averaged over: 30 minutes of each pool's own
+ * oracle, the anchor included (ADR 0025 amendment, MET-7458).
+ *
+ * Chosen against the ring buffers measured 2026-12-03: every pool read here
+ * answered `observe` six hours back, so 30 minutes is well inside what each
+ * one keeps. A pool that cannot answer the whole window is excluded as
+ * `twap_unavailable` -- never priced from spot.
+ */
+export const TWAP_WINDOW_SECONDS = 1_800;
 
 /** One `eth_call` to make, tagged so the decoder never trusts array order. */
 export interface ObservationCall {
@@ -72,23 +108,22 @@ export interface ObservationCall {
   data: string;
 }
 
+const OBSERVE = encodeObserve(TWAP_WINDOW_SECONDS);
+
 /**
- * Every call one observation needs: the anchor pool's price, and each TAO
- * pool's price plus both token balances (the TVL that becomes its weight).
+ * Every call one observation needs: the anchor pool's TWAP, and each TAO
+ * pool's TWAP plus both token balances (the TVL that becomes its weight).
+ * No `slot0`: a spot read is what one block's trade can set.
  */
 export function buildObservationCalls(): ObservationCall[] {
   const calls: ObservationCall[] = [
-    {
-      id: "anchor:slot0",
-      to: WETH_USDC_POOL.address,
-      data: UNISWAP_V3_SELECTORS.slot0,
-    },
+    { id: "anchor:observe", to: WETH_USDC_POOL.address, data: OBSERVE },
   ];
-  for (const pool of WTAO_WETH_POOLS) {
+  for (const pool of TAO_POOLS) {
     calls.push({
-      id: `${pool.address}:slot0`,
+      id: `${pool.address}:observe`,
       to: pool.address,
-      data: UNISWAP_V3_SELECTORS.slot0,
+      data: OBSERVE,
     });
     calls.push({
       id: `${pool.address}:wtao`,
@@ -96,8 +131,8 @@ export function buildObservationCalls(): ObservationCall[] {
       data: encodeBalanceOf(pool.address),
     });
     calls.push({
-      id: `${pool.address}:weth`,
-      to: TOKENS.weth.address,
+      id: `${pool.address}:quote`,
+      to: TOKENS[pool.quote].address,
       data: encodeBalanceOf(pool.address),
     });
   }
@@ -105,12 +140,24 @@ export function buildObservationCalls(): ObservationCall[] {
 }
 
 export interface Observation {
-  /** ETH priced in USD, from the anchor pool. Null if it did not read. */
+  /** ETH priced in USD, the anchor's TWAP. Null if it did not read. */
   ethUsd: number | null;
   /** Pools that read cleanly and clear the TVL floor. */
   pools: PoolReading[];
   /** Pools that read but did not qualify, and why — never silently dropped. */
   rejected: { address: string; reason: string }[];
+}
+
+/** A pool's TWAP, token1 per token0, or null when the window is not covered. */
+function twap(
+  result: unknown,
+  decimals0: number,
+  decimals1: number,
+): number | null {
+  const cumulatives = decodeObserveTickCumulatives(result);
+  if (cumulatives === null) return null;
+  const tick = meanTick(cumulatives, TWAP_WINDOW_SECONDS);
+  return tick === null ? null : priceAtTick(tick, decimals0, decimals1);
 }
 
 /**
@@ -121,39 +168,35 @@ export interface Observation {
  * that one failing read must not fail the run, and the natural way to honour
  * that is for every read to be independently optional here rather than for the
  * caller to wrap the whole batch in a try.
+ *
+ * A reverted `observe` -- the pool's buffer does not reach back the window --
+ * arrives as a missing entry and excludes the pool as `twap_unavailable`.
  */
 export function decodeObservation(
   results: ReadonlyMap<string, unknown>,
 ): Observation {
   const rejected: { address: string; reason: string }[] = [];
 
-  // USDC per WETH. The anchor pool quotes token1-per-token0 = WETH per USDC,
-  // so the leg we want is its reciprocal.
-  const anchorWord = decodeFirstWord(results.get("anchor:slot0"));
-  const wethPerUsdc =
-    anchorWord === null
-      ? null
-      : priceToken1PerToken0(
-          anchorWord,
-          TOKENS.usdc.decimals,
-          TOKENS.weth.decimals,
-        );
-  const ethUsd =
-    wethPerUsdc !== null && wethPerUsdc > 0 ? 1 / wethPerUsdc : null;
+  // USDC per WETH. The anchor quotes token1-per-token0 = WETH per USDC, so
+  // the leg we want is its reciprocal.
+  const wethPerUsdc = twap(
+    results.get("anchor:observe"),
+    TOKENS.usdc.decimals,
+    TOKENS.weth.decimals,
+  );
+  const ethUsd = wethPerUsdc !== null ? 1 / wethPerUsdc : null;
 
   const pools: PoolReading[] = [];
-  for (const pool of WTAO_WETH_POOLS) {
-    const priceWord = decodeFirstWord(results.get(`${pool.address}:slot0`));
-    const ethPerTao =
-      priceWord === null
-        ? null
-        : priceToken1PerToken0(
-            priceWord,
-            TOKENS.wtao.decimals,
-            TOKENS.weth.decimals,
-          );
-    if (ethPerTao === null) {
-      rejected.push({ address: pool.address, reason: "price_unreadable" });
+  for (const pool of TAO_POOLS) {
+    const quote = TOKENS[pool.quote];
+    // Quote token per wTAO over the window.
+    const quotePerTao = twap(
+      results.get(`${pool.address}:observe`),
+      TOKENS.wtao.decimals,
+      quote.decimals,
+    );
+    if (quotePerTao === null) {
+      rejected.push({ address: pool.address, reason: "twap_unavailable" });
       continue;
     }
 
@@ -161,26 +204,30 @@ export function decodeObservation(
       decodeFirstWord(results.get(`${pool.address}:wtao`)),
       TOKENS.wtao.decimals,
     );
-    const wethBalance = scaleBalance(
-      decodeFirstWord(results.get(`${pool.address}:weth`)),
-      TOKENS.weth.decimals,
+    const quoteBalance = scaleBalance(
+      decodeFirstWord(results.get(`${pool.address}:quote`)),
+      quote.decimals,
     );
-    if (taoBalance === null || wethBalance === null) {
+    if (taoBalance === null || quoteBalance === null) {
       rejected.push({ address: pool.address, reason: "balance_unreadable" });
       continue;
     }
 
-    // TVL both sides, valued in ETH by the pool's OWN ratio and then in USD by
-    // the anchor. Not circular: nothing here uses the index being computed,
-    // only the two readings this pool and the anchor already produced. Without
-    // the anchor there is no USD to compare against the floor, so the pool is
-    // rejected on that basis rather than admitted on an unchecked one.
-    const tvlEth = taoBalance * ethPerTao + wethBalance;
-    if (ethUsd === null) {
+    // USD per quote token: 1 for USDC (the anchor's own assumption), the
+    // anchor's TWAP for WETH. Without the anchor a WETH pool has no USD to
+    // price in or to compare against the floor, so it is rejected on that
+    // basis rather than admitted on an unchecked one; the USDC pool does not
+    // depend on it.
+    const usdPerQuote = pool.quote === "usdc" ? 1 : ethUsd;
+    if (usdPerQuote === null) {
       rejected.push({ address: pool.address, reason: "anchor_unavailable" });
       continue;
     }
-    const liquidityUsd = tvlEth * ethUsd;
+
+    // TVL both sides, valued by the pool's OWN averaged ratio and then in USD.
+    // Not circular: nothing here uses the index being computed.
+    const liquidityUsd =
+      (taoBalance * quotePerTao + quoteBalance) * usdPerQuote;
     if (!(liquidityUsd >= MIN_POOL_TVL_USD)) {
       rejected.push({ address: pool.address, reason: "below_tvl_floor" });
       continue;
@@ -188,8 +235,11 @@ export function decodeObservation(
 
     pools.push({
       address: pool.address,
-      eth_per_tao: ethPerTao,
+      usd_per_tao: quotePerTao * usdPerQuote,
       liquidity_usd: liquidityUsd,
+      // The pool's own ratio, kept for a WETH pool so the composition stays
+      // checkable against the published anchor.
+      ...(pool.quote === "weth" ? { eth_per_tao: quotePerTao } : {}),
     });
   }
 

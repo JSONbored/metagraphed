@@ -3,6 +3,9 @@
 - **Status:** Proposed
 - **Supersedes:** [ADR 0024](0024-first-party-tao-usd-index.md) — same goal, different basis.
 - **Date:** 2026-07-31
+- **Amended:** 2026-12-03 (MET-7458) — a third, direct wTAO/USDC pool, a two-of-three quorum,
+  and 30-minute TWAP reads. See [the amendment](#amendment-2026-12-03-met-7458); it overrides
+  decisions 1, 3 and 4 where they differ.
 - **Relates to:** #8598 / #8599 (the survey whose findings forced this),
   #8600–#8602 (the implementation chain), #8603 (monitoring),
   `src/price-at-tx.ts` (the `price_basis` convention this extends).
@@ -187,8 +190,90 @@ consumers move in one change and `market.functions.ts` is deleted (#8602).
   unlike the CEX basis this index _can_ be backfilled. Whether it should be is
   #8600's call.
 
+## Amendment 2026-12-03 (MET-7458)
+
+### What failed
+
+With only two pools above the floor, the quorum hung on the thinner one. The wTAO/WETH 0.3% pool
+(`0x2982…`) held about \$250k: 759 wTAO and 71.3 WETH, valued in dollars, against a \$250,000
+floor. On 2026-12-03 TAO and ETH drifted down and it crossed below at 05:26Z. The index then
+published nothing on any tick until about 15:30Z: 0 of about 600, where every hour before had
+priced. Its Mint/Burn logs show no liquidity moved across the crossing, so this was price drift,
+and any fixed floor will be crossed again the same way. The pool had held \$297k at this ADR's
+survey, with TAO near 195; on 2026-12-03 TAO was near 179.
+
+Two more facts surfaced:
+
+- **The two-pool median never used the second pool's price.** At 88% of the weight, the 1% pool's
+  price was always the weighted median. The second pool only supplied the quorum.
+- **The outlier rule could only stop publication, never reject one pool.** With two pools the
+  median is their midpoint, so the rule could fire only when they were more than 4% apart, and
+  then it removed both.
+
+### Measured candidates, 2026-12-03
+
+Every wTAO pool on Uniswap v3, Uniswap v2 and Sushi, read at the chain head:
+
+| pool                       |         TVL | in-range depth, 2% move | 24h volume |  price | vs index |
+| -------------------------- | ----------: | ----------------------: | ---------: | -----: | -------: |
+| wTAO/WETH 1% `0x433a…`     | \$1,935,881 |               \$195,551 |     \$492k | 179.45 |        — |
+| wTAO/WETH 0.3% `0x2982…`   |   \$250,716 |                 \$8,941 |     \$133k | 179.07 |   −0.21% |
+| **wTAO/USDC 1% `0xf763…`** |   \$897,944 |                \$25,849 |     \$211k | 178.48 |   −0.54% |
+| wTAO/USDC 0.3% `0x08c8…`   |   \$137,575 |                 \$3,735 |      \$83k | 178.12 |   −0.74% |
+
+Every other pool (WETH 0.01% and 0.05%, the v2 WETH and USDC pairs, Sushi, USDT 1%) held under
+\$25. Uniswap v4 pools were not enumerated.
+
+### Decision 1, amended: the wTAO/USDC 1% pool is a direct-USD source
+
+Decision 1 refused USDC pools because, on 2026-07-31, all three together traded \$81k a day and a
+\$55k one mispriced by 0.85%. Neither fact describes the 1% pool today:
+
+- its TVL is 3.6× the floor and its depth is 2.9× the 0.3% WETH pool's;
+- its 24h volume is 4× criterion 2c's \$50k;
+- its price sits 0.54% from the composed index, inside the 2% outlier band.
+
+It is priced directly in USD (USDC = \$1, the anchor's own assumption), so it is also the one
+source that does not share the ETH anchor's failure mode. The WETH pools are still composed
+through the anchor, and the 0.3% USDC pool stays out: it is below the floor.
+
+### Decisions 3 and 4, amended: two of three, with a true median
+
+Each pool is priced in USD before aggregation, and the liquidity-weighted median and the 2%
+outlier rule run on those USD prices. Publication needs two of the three pools.
+
+- **Losing any one pool still prices.** The ETH anchor failing excludes both WETH pools, so the
+  USDC pool alone is below quorum and nothing publishes.
+- **An outlier is now rejected while the other two still price.** With three pools the
+  unweighted median is a real pool's price rather than a midpoint.
+
+### New decision 3a: every price is a 30-minute TWAP
+
+Each pool's price, the anchor's included, is its own oracle's time-weighted mean tick over 1,800
+seconds (`observe([1800, 0])`, rounded as Uniswap's OracleLibrary rounds it). `slot0` is no
+longer read.
+
+A spot read is the price at the end of the last block, which one block's trade can set. The
+TWAP moves only by a price held against arbitrage for part of the window, and a push inside the
+block being read contributes nothing.
+
+A pool whose observation buffer cannot answer the whole window reverts (`OLD`). It is excluded
+as `twap_unavailable` and is **never priced from spot**. Measured 2026-12-03, every pool read
+here answered `observe` six hours back.
+
+### Unchanged, and open
+
+- The \$250k TVL floor stays.
+- **Open:** a floor on in-range depth instead of `balanceOf` TVL. TVL counts liquidity outside
+  the current range, which does not defend the price: the 0.3% WETH pool shows \$250k of TVL but
+  \$8.9k moves it 2%. Deciding this needs depth history. The per-tick `pools` provenance holds
+  each pool's TVL since 2026-08-02, but the API serves it only on `latest`, so measuring the
+  history needs it served or otherwise readable.
+
 ## Links/resources
 
 - [`docs/tao-usd-venue-survey.md`](../tao-usd-venue-survey.md) — the measurements
 - Uniswap v3 WETH/USDC 0.05%: `0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640`
 - wTAO/WETH (deepest): `0x433a00819C771b33FA7223a5B3499b24FBCd1bBC`
+- wTAO/WETH 0.3%: `0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae`
+- wTAO/USDC 1% (amendment): `0xf763bb342eb3d23c02ccb86312422fe0c1c17e94`

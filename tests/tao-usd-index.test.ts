@@ -1,4 +1,5 @@
-// Tests for src/tao-usd-index.ts (#8600).
+// Tests for src/tao-usd-index.ts (#8600; pools in USD and a 2-of-3 quorum since
+// MET-7458).
 //
 // Requirement 2 asks for a TOTAL function: every degenerate input has a
 // defined, tested return and nothing throws. Each case the issue lists has a
@@ -6,8 +7,8 @@
 // rejection must never manufacture a quorum, and weighting is by liquidity
 // rather than by count.
 //
-// The anchor case is a real reading: the pools and the ETH leg measured on
-// 2026-07-31 must reproduce the price observed at that instant.
+// The anchor case is a real reading: the three pools measured at Ethereum
+// block 26,550,702 (2026-12-03) must reproduce the price observed there.
 
 import { describe, expect, it } from "vitest";
 import {
@@ -17,18 +18,25 @@ import {
   type PoolReading,
 } from "../src/tao-usd-index.ts";
 
-/** wTAO/WETH pools and the WETH/USDC leg, read from chain 2026-07-31. */
-const ETH_USD = 1906.46;
+/** The three pools' 30-minute TWAPs in USD, read at block 26,550,702. */
+const ETH_USD = 1605.569;
 const LIVE_POOLS: PoolReading[] = [
   {
-    address: "0x433a00819C771b33FA7223a5B3499b24FBCd1bBC",
-    eth_per_tao: 195.68 / ETH_USD,
-    liquidity_usd: 2_099_938,
+    address: "0x433a00819c771b33fa7223a5b3499b24fbcd1bbc",
+    usd_per_tao: 179.3504,
+    eth_per_tao: 179.3504 / ETH_USD,
+    liquidity_usd: 1_935_172,
   },
   {
-    address: "0x2982d3295A0E1a99e6E88Ece0E93FfDfc5c761ae",
-    eth_per_tao: 195.94 / ETH_USD,
-    liquidity_usd: 297_133,
+    address: "0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae",
+    usd_per_tao: 179.0457,
+    eth_per_tao: 179.0457 / ETH_USD,
+    liquidity_usd: 250_393,
+  },
+  {
+    address: "0xf763bb342eb3d23c02ccb86312422fe0c1c17e94",
+    usd_per_tao: 178.4737,
+    liquidity_usd: 893_620,
   },
 ];
 
@@ -38,29 +46,48 @@ const pool = (
   liquidity: number,
 ): PoolReading => ({
   address,
-  eth_per_tao: usdPrice / ETH_USD,
+  usd_per_tao: usdPrice,
   liquidity_usd: liquidity,
 });
 
 describe("the live chain reading", () => {
   it("reproduces the observed price from real pool state", () => {
     const index = computeTaoUsdIndex({ pools: LIVE_POOLS, ethUsd: ETH_USD });
-    // Liquidity-weighted median of two pools, the deeper at 195.68.
-    expect(index.usd_per_tao).toBeCloseTo(195.68, 2);
+    // Liquidity-weighted median of three pools; the 1% WETH pool holds 63%.
+    expect(index.usd_per_tao).toBeCloseTo(179.3504, 4);
     expect(index.price_basis).toBe("wrapped_onchain_median");
-    expect(index.pool_count).toBe(2);
+    expect(index.pool_count).toBe(3);
     expect(index.pools_excluded).toEqual([]);
     expect(index.eth_usd).toBe(ETH_USD);
   });
 
   it("publishes the anchor leg so the composition is checkable", () => {
-    // The index is a product of two readings; a consumer that cannot see both
-    // cannot verify either.
+    // A WETH pool's USD price is its ratio times the anchor; a consumer that
+    // cannot see the anchor cannot verify it.
     const index = computeTaoUsdIndex({ pools: LIVE_POOLS, ethUsd: ETH_USD });
+    expect(index.eth_usd).toBe(ETH_USD);
     expect(index.usd_per_tao! / index.eth_usd!).toBeCloseTo(
-      LIVE_POOLS[0].eth_per_tao,
+      LIVE_POOLS[0].eth_per_tao!,
       6,
     );
+  });
+
+  it("losing any one of the three still prices; losing two declines", () => {
+    for (const lost of LIVE_POOLS) {
+      const index = computeTaoUsdIndex({
+        pools: LIVE_POOLS.filter((p) => p !== lost),
+        ethUsd: ETH_USD,
+      });
+      expect(index.price_basis, lost.address).toBe("wrapped_onchain_median");
+      expect(index.pool_count, lost.address).toBe(2);
+    }
+    for (const kept of LIVE_POOLS) {
+      const index = computeTaoUsdIndex({ pools: [kept], ethUsd: ETH_USD });
+      expect(index.usd_per_tao, kept.address).toBeNull();
+      expect(index.exclusions).toEqual([
+        { address: kept.address, reason: "below_quorum" },
+      ]);
+    }
   });
 });
 
@@ -98,10 +125,10 @@ describe("degenerate inputs are total, never thrown", () => {
       pools: [
         pool("0xa", 195.5, 1_000_000),
         pool("0xb", 195.6, 900_000),
-        { address: "0xzero", eth_per_tao: 0, liquidity_usd: 100 },
-        { address: "0xneg", eth_per_tao: -1, liquidity_usd: 100 },
-        { address: "0xnan", eth_per_tao: NaN, liquidity_usd: 100 },
-        { address: "0xinf", eth_per_tao: Infinity, liquidity_usd: 100 },
+        { address: "0xzero", usd_per_tao: 0, liquidity_usd: 100 },
+        { address: "0xneg", usd_per_tao: -1, liquidity_usd: 100 },
+        { address: "0xnan", usd_per_tao: NaN, liquidity_usd: 100 },
+        { address: "0xinf", usd_per_tao: Infinity, liquidity_usd: 100 },
       ],
       ethUsd: ETH_USD,
     });
@@ -119,7 +146,7 @@ describe("degenerate inputs are total, never thrown", () => {
       pools: [
         pool("0xa", 195.5, 1_000_000),
         pool("0xb", 195.6, 900_000),
-        { address: "0xnoliq", eth_per_tao: 0.1, liquidity_usd: 0 },
+        { address: "0xnoliq", usd_per_tao: 190, liquidity_usd: 0 },
       ],
       ethUsd: ETH_USD,
     });
@@ -145,17 +172,17 @@ describe("degenerate inputs are total, never thrown", () => {
   });
 });
 
-describe("the anchor leg is required", () => {
-  it("publishes nothing without a usable ETH price", () => {
-    // Without it the number would be denominated in ETH while claiming USD —
-    // the one error a consumer could not detect from the payload.
+describe("the anchor leg is published, not multiplied", () => {
+  it("prices pools already in USD, and publishes an unusable anchor as null", () => {
+    // Every pool arrives in USD (the WETH pools were priced through the anchor
+    // upstream, where a missing anchor excludes them), so the anchor here is
+    // provenance: an unusable value is published as null, never as a price.
     for (const ethUsd of [0, -1, NaN, Infinity, undefined, null]) {
       const index = computeTaoUsdIndex({
         pools: LIVE_POOLS,
         ethUsd: ethUsd as number,
       });
-      expect(index.usd_per_tao).toBeNull();
-      expect(index.price_basis).toBe("insufficient_pools");
+      expect(index.usd_per_tao).toBeCloseTo(179.3504, 4);
       expect(index.eth_usd).toBeNull();
     }
   });
@@ -315,7 +342,7 @@ describe("exclusions carry a reason", () => {
       pools: [
         pool("0xa", 195.5, 1_000_000),
         pool("0xb", 195.6, 900_000),
-        { address: "0xnan", eth_per_tao: NaN, liquidity_usd: 100 },
+        { address: "0xnan", usd_per_tao: NaN, liquidity_usd: 100 },
         pool("0xwild", 260, 50_000),
       ],
       ethUsd: ETH_USD,
@@ -355,7 +382,7 @@ describe("exclusions carry a reason", () => {
     const index = computeTaoUsdIndex({
       pools: [
         pool("0xa", 195.5, 1_000_000),
-        { address: "0xnan", eth_per_tao: NaN, liquidity_usd: 100 },
+        { address: "0xnan", usd_per_tao: NaN, liquidity_usd: 100 },
       ],
       ethUsd: ETH_USD,
     });
@@ -365,17 +392,6 @@ describe("exclusions carry a reason", () => {
     );
     expect(byAddress.get("0xnan")).toBe("unusable_reading");
     expect(byAddress.get("0xa")).toBe("below_quorum");
-    sameSet(index);
-  });
-
-  it("says anchor_unavailable when there is no ETH leg", () => {
-    const index = computeTaoUsdIndex({
-      pools: LIVE_POOLS,
-      ethUsd: NaN,
-    });
-    expect(
-      index.exclusions.every((e) => e.reason === "anchor_unavailable"),
-    ).toBe(true);
     sameSet(index);
   });
 
@@ -398,7 +414,7 @@ describe("exclusions carry a reason", () => {
         pools: [
           pool("0xa", 195.5, 1_000),
           pool("0xb", 195.6, 1_000),
-          { address: "0xbad", eth_per_tao: 0, liquidity_usd: 1 },
+          { address: "0xbad", usd_per_tao: 0, liquidity_usd: 1 },
         ],
         ethUsd: ETH_USD,
       },

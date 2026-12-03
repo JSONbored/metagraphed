@@ -29,8 +29,9 @@ import { round9 } from "./lib/rao.ts";
 // existed anywhere in the system, and the product's only fiat price was a live
 // third-party ticker read in the browser. Both facts changed. `tao_usd_index`
 // has been written about once a minute since 2026-08-02, it is FIRST-PARTY --
-// a liquidity-weighted median across qualifying wTAO/WETH pools through an
-// ETH/USDC anchor, per ADR 0025, not a venue quote -- and the UI stopped
+// a liquidity-weighted median of three wTAO pools' 30-minute TWAPs, two
+// through an ETH/USDC anchor and one wTAO/USDC directly, per ADR 0025 as
+// amended (MET-7458), not a venue quote -- and the UI stopped
 // calling coinpaprika entirely.
 //
 // So the objection that stood was never "USD is unknowable from chain data".

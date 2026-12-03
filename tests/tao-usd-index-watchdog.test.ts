@@ -181,6 +181,19 @@ describe("requirement 2 — divergence, warned before it becomes a stop", () => 
     ]) as number;
     assert.ok(d < 0.01);
   });
+
+  test("a three-pool row is measured in USD, the direct USDC pool included", () => {
+    // MET-7458: the USDC pool has no ETH ratio. Reading eth_per_tao would
+    // silently drop it from the spread; the USD price is what every pool
+    // carries and what the aggregator rejects on.
+    const d = poolDeviation([
+      { address: A, included: true, usd_per_tao: 180, eth_per_tao: 0.112 },
+      { address: B, included: true, usd_per_tao: 179, eth_per_tao: 0.1114 },
+      { address: "0xusdc", included: true, usd_per_tao: 175.42 },
+    ]) as number;
+    // Median 179; the USDC pool sits 2% below it.
+    assert.ok(Math.abs(d - 0.02) < 1e-9);
+  });
 });
 
 describe("requirement 1 — per-pool health, by last success", () => {

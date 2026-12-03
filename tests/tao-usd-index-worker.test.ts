@@ -7,9 +7,12 @@
 // #10179 eliminated D1) and fetch narrowly instead, so what each test asserts
 // about the tick is not entangled with a route it never calls.
 //
-// The batch fixture is the same real capture the aggregator tests use —
-// Ethereum mainnet block 25,650,836, 2026-07-31.
+// The batch fixture is the same real capture the ingestion tests use —
+// Ethereum mainnet block 26,550,702, 2026-12-03 (MET-7458's three-pool TWAP
+// call plan).
 
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
@@ -49,51 +52,21 @@ const env = {
 } as unknown as Parameters<typeof ingestTaoUsdIndex>[0];
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 
-const LIVE_HEADER = { number: "0x1876694", timestamp: "0x6a6c36af" };
-const LIVE_BATCH = [
-  {
-    jsonrpc: "2.0",
-    id: 0,
-    result:
-      "0x000000000000000000000000000000000000599837c9d8bdfbdbc116a36146e60000000000000000000000000000000000000000000000000000000000031073000000000000000000000000000000000000000000000000000000000000023000000000000000000000000000000000000000000000000000000000000002d300000000000000000000000000000000000000000000000000000000000002d300000000000000000000000000000000000000000000000000000000000000440000000000000000000000000000000000000000000000000000000000000001",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 1,
-    result:
-      "0x000000000000000000000000000000000000279de80f0b82f03e7bee2f0fc034000000000000000000000000000000000000000000000000000000000002d0b10000000000000000000000000000000000000000000000000000000000000037000000000000000000000000000000000000000000000000000000000000003c000000000000000000000000000000000000000000000000000000000000003c00000000000000000000000000000000000000000000000000000000000000660000000000000000000000000000000000000000000000000000000000000001",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 2,
-    result:
-      "0x000000000000000000000000000000000000000000000000000006abe01f11b4",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 3,
-    result:
-      "0x000000000000000000000000000000000000000000000012ec16ce3057dd3239",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 4,
-    result:
-      "0x00000000000000000000000000000000000027a9a2652abcf572ad1d4fb89843000000000000000000000000000000000000000000000000000000000002d0c800000000000000000000000000000000000000000000000000000000000000520000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000660000000000000000000000000000000000000000000000000000000000000001",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 5,
-    result:
-      "0x00000000000000000000000000000000000000000000000000000100484d6a46",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 6,
-    result:
-      "0x0000000000000000000000000000000000000000000000025090174b3b0aa7c1",
-  },
-];
+// The real header and the real batch response at Ethereum block 26,550,702
+// (2026-12-03): three pools' 30-minute TWAPs, their balances and the anchor's
+// TWAP (MET-7458). Shared with tests/tao-usd-ingest.test.ts.
+const LIVE_HEADER = { number: "0x19521ae", timestamp: "0x6b119397" };
+const LIVE_BATCH = (
+  JSON.parse(
+    fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "tests/fixtures/tao-usd-twap-batch-26550702.json",
+      ),
+      "utf8",
+    ),
+  ) as { response: { jsonrpc: string; id: number; result?: string }[] }
+).response;
 
 /** Answers the header call first, then the batch — the tick's real order. */
 function stubRpc(
@@ -129,9 +102,9 @@ beforeEach(() => {
 describe("decodeBlockHeader", () => {
   it("reads a real header", () => {
     expect(decodeBlockHeader({ result: LIVE_HEADER })).toEqual({
-      blockTag: "0x1876694",
-      blockNumber: 25_650_836,
-      timestampSeconds: 1_785_476_783,
+      blockTag: "0x19521ae",
+      blockNumber: 26_550_702,
+      timestampSeconds: 1_796_314_007,
     });
   });
 
@@ -163,8 +136,8 @@ describe("decodeBlockHeader", () => {
 
 describe("writeTaoUsdIndexRow", () => {
   const row = rowFromBatch({
-    blockNumber: 25_650_836,
-    blockTimestampSeconds: 1_785_476_783,
+    blockNumber: 26_550_702,
+    blockTimestampSeconds: 1_796_314_007,
     response: LIVE_BATCH,
   })!;
 
@@ -182,7 +155,7 @@ describe("writeTaoUsdIndexRow", () => {
       // because Postgres does not recognise it as a placeholder at all.
       expect(sqlCalls[0].text).toMatch(/VALUES \(\s*\$1,/);
       const pools = JSON.parse(String(sqlCalls[0].values[6]));
-      expect(pools).toHaveLength(2);
+      expect(pools).toHaveLength(3);
       expect(pools[0].included).toBe(true);
     });
   });
@@ -348,11 +321,11 @@ describe("the ingestion tick", () => {
     expect(result).toMatchObject({
       ok: true,
       written: true,
-      block_number: 25_650_836,
+      block_number: 26_550_702,
       price_basis: "wrapped_onchain_median",
       pool_count: 2,
     });
-    expect(result.usd_per_tao).toBeCloseTo(195.52, 2);
+    expect(result.usd_per_tao).toBeCloseTo(179.35, 2);
 
     // Two requests per tick, and every call in the second one carries the
     // height from the first — seven `latest` calls would straddle blocks.
@@ -360,7 +333,7 @@ describe("the ingestion tick", () => {
     const batchBody = requests[1] as { params: [unknown, string] }[];
     expect(batchBody).toHaveLength(7);
     for (const entry of batchBody) {
-      expect(entry.params[1]).toBe("0x1876694");
+      expect(entry.params[1]).toBe("0x19521ae");
     }
   });
 
@@ -370,8 +343,8 @@ describe("the ingestion tick", () => {
     const insert = sqlCalls.find((c) =>
       c.text.includes("INSERT INTO tao_usd_index"),
     )!;
-    expect(insert.values[0]).toBe(25_650_836);
-    expect(insert.values[1]).toBe(1_785_476_783_000);
+    expect(insert.values[0]).toBe(26_550_702);
+    expect(insert.values[1]).toBe(1_796_314_007_000);
   });
 
   it("reports a re-ingested height without failing", async () => {
@@ -401,7 +374,7 @@ describe("the ingestion tick", () => {
       c.text.includes("INSERT INTO tao_usd_index"),
     )!;
     const pools = JSON.parse(String(insert.values[6]));
-    expect(pools).toHaveLength(2);
+    expect(pools).toHaveLength(3);
     expect(pools.every((p: Row) => p.included === false)).toBe(true);
   });
 
@@ -465,7 +438,7 @@ describe("the cron entrypoint", () => {
       env as never,
       ctx,
     );
-    expect(result).toMatchObject({ ok: true, block_number: 25_650_836 });
+    expect(result).toMatchObject({ ok: true, block_number: 26_550_702 });
   });
 
   it("ignores a schedule it does not own", async () => {

@@ -1,14 +1,18 @@
 // #8600: compute the TAO/USD index from on-chain pool readings.
 //
-// The method is ADR 0025's, exactly: a liquidity-weighted median across
-// qualifying wTAO/WETH pools, multiplied by an ETH/USDC anchor leg, with 2%
-// outlier rejection and a two-pool floor below which nothing publishes.
+// The method is ADR 0025's, as amended for MET-7458: a liquidity-weighted
+// median across qualifying wTAO pools, each already priced in USD -- the two
+// wTAO/WETH pools through the ETH/USDC anchor, the wTAO/USDC pool directly --
+// with 2% outlier rejection and a quorum of two of the three below which
+// nothing publishes. Every price arriving here is its pool's 30-minute TWAP
+// (src/tao-usd-observation.ts), never a spot read.
 //
-// WHY COMPOSED RATHER THAN A DIRECT USD POOL. Reading wTAO/USDC looks simpler
-// and is worse: measured 2026-07-31, all three such pools traded $81k/day
-// combined while Uniswap v3's WETH/USDC traded $118M -- roughly 1,455x deeper.
-// The thin USDC pools also demonstrably misprice (a $55k pool quoted 197.17
-// against a 195.5 consensus). Two well-priced hops beat one badly-priced one.
+// WHY THE DIRECT USDC POOL NOW, WHEN 2026-07-31 REFUSED IT. Then, all three
+// wTAO/USDC pools traded $81k/day combined and a $55k one mispriced by 0.85%.
+// Measured 2026-12-03 the 1% pool alone held $898k TVL and traded $211k/day,
+// 0.54% from the composed index; and with only two WETH pools above the floor
+// the quorum hung on the thinner one's TVL hovering at $250k, which declined
+// every tick from 05:26Z to 15:30Z that day. See the ADR amendment.
 //
 // TOTAL BY CONSTRUCTION. Every degenerate input has a defined return and this
 // never throws: no pools, one pool, unanimous pools, a wild outlier, a pool
@@ -22,20 +26,22 @@ export const TAO_USD_INDEX_NEON_LANE = "tao-usd-index";
 /** How a `usd_per_tao` was arrived at, or why there isn't one. */
 export type FiatPriceBasis = "wrapped_onchain_median" | "insufficient_pools";
 
-/** ADR 0025 decision 4: below this many qualifying pools, publish nothing. */
+/** ADR 0025 decision 4 (amended): two of the three pools, or publish nothing. */
 export const MIN_QUALIFYING_POOLS = 2;
 
 /** ADR 0025 decision 3: reject a pool more than this far from the median. */
 export const OUTLIER_THRESHOLD = 0.02;
 
-/** One wTAO/WETH pool reading. `tao_per_eth` is the pool's own ratio. */
+/** One wTAO pool reading, already in USD. */
 export interface PoolReading {
   /** Pool contract address — published in `pools_excluded`, so it must be real. */
   address: string;
-  /** wTAO priced in ETH. */
-  eth_per_tao: number;
+  /** wTAO priced in USD: the pool's TWAP, times the anchor for a WETH pool. */
+  usd_per_tao: number;
   /** Pool TVL in USD, the weight. ADR 0025 weights by liquidity, not volume. */
   liquidity_usd: number;
+  /** A WETH pool's own ratio, kept so the composition stays checkable. */
+  eth_per_tao?: number;
 }
 
 /** Why a pool that was read did not end up contributing. */
@@ -45,9 +51,7 @@ export type ExclusionReason =
   /** Further than OUTLIER_THRESHOLD from the unweighted median. */
   | "outlier"
   /** Survived rejection, but too few others did for anything to publish. */
-  | "below_quorum"
-  /** The anchor leg was missing, so no pool could be used at all. */
-  | "anchor_unavailable";
+  | "below_quorum";
 
 export interface PoolExclusion {
   address: string;
@@ -68,7 +72,9 @@ export interface TaoUsdIndex {
    * mean re-implementing the rejection rules to guess at them.
    */
   exclusions: PoolExclusion[];
-  /** The anchor leg, published so a consumer can check the composition. */
+  /** The anchor leg, published so a consumer can check the composition.
+   * Null when it did not read -- the WETH pools are then already excluded
+   * upstream, and the USDC pool alone is below quorum. */
   eth_usd: number | null;
 }
 
@@ -115,13 +121,14 @@ function median(values: readonly number[]): number {
 /**
  * Compute the index, or say why it cannot be computed.
  *
- * `ethUsd` is the anchor leg (ADR 0025's WETH/USDC pool). It is required: an
- * index without it would be denominated in ETH while claiming to be in USD,
- * which is the one error a consumer could not detect from the payload.
+ * Every pool arrives priced in USD, so `ethUsd` is not a multiplier here: it
+ * is the anchor the WETH pools were priced through, published beside the
+ * index so the composition stays checkable. A missing anchor has already
+ * excluded the WETH pools in src/tao-usd-observation.ts.
  */
 export function computeTaoUsdIndex(input: {
   pools: readonly PoolReading[];
-  ethUsd: number;
+  ethUsd: number | null;
 }): TaoUsdIndex {
   const pools = Array.isArray(input.pools) ? input.pools : [];
   const ethUsd = usable(input.ethUsd) ? input.ethUsd : null;
@@ -132,7 +139,7 @@ export function computeTaoUsdIndex(input: {
   const usableReadings: PoolReading[] = [];
   const excluded: string[] = [];
   for (const pool of pools) {
-    if (usable(pool?.eth_per_tao) && usable(pool?.liquidity_usd)) {
+    if (usable(pool?.usd_per_tao) && usable(pool?.liquidity_usd)) {
       usableReadings.push(pool);
     } else if (typeof pool?.address === "string") {
       excluded.push(pool.address);
@@ -159,20 +166,19 @@ export function computeTaoUsdIndex(input: {
     };
   };
 
-  if (ethUsd === null) return unavailable("anchor_unavailable");
   if (usableReadings.length < MIN_QUALIFYING_POOLS)
     return unavailable("below_quorum");
 
   // Outliers are located against the UNWEIGHTED median, so a single huge pool
   // cannot define "normal" and evict the pools disagreeing with it.
-  const reference = median(usableReadings.map((p) => p.eth_per_tao));
+  const reference = median(usableReadings.map((p) => p.usd_per_tao));
   const exclusions: PoolExclusion[] = excluded.map((address) => ({
     address,
     reason: "unusable_reading",
   }));
   const survivors: PoolReading[] = [];
   for (const pool of usableReadings) {
-    const deviation = Math.abs(pool.eth_per_tao - reference) / reference;
+    const deviation = Math.abs(pool.usd_per_tao - reference) / reference;
     if (deviation > OUTLIER_THRESHOLD)
       exclusions.push({ address: pool.address, reason: "outlier" });
     else survivors.push(pool);
@@ -199,15 +205,15 @@ export function computeTaoUsdIndex(input: {
     };
   }
 
-  const ethPerTao = weightedMedian(
+  const usdPerTao = weightedMedian(
     survivors.map((pool) => ({
-      value: pool.eth_per_tao,
+      value: pool.usd_per_tao,
       weight: pool.liquidity_usd,
     })),
   );
 
   return {
-    usd_per_tao: ethPerTao * ethUsd,
+    usd_per_tao: usdPerTao,
     price_basis: "wrapped_onchain_median",
     pool_count: survivors.length,
     pools_excluded: exclusions.map((e) => e.address),

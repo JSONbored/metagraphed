@@ -1,27 +1,38 @@
-// Tests for the TAO/USD ingestion path (#8600): src/uniswap-v3.ts,
+// Tests for the TAO/USD ingestion path (#8600, MET-7458): src/uniswap-v3.ts,
 // src/tao-usd-observation.ts, src/tao-usd-ingest.ts.
 //
-// EVERY FIXTURE BELOW IS A REAL CAPTURE, not a hand-written approximation of
-// one. LIVE_BATCH is the verbatim JSON-RPC response to the batch this code
-// builds, taken from Ethereum mainnet at block 25,650,836 on 2026-07-31, and
-// LIVE_HEADER is that block's real header. Typing plausible-looking words by
-// hand would have tested the decoder against my belief about Uniswap's
-// encoding rather than against Uniswap's encoding.
+// THE BATCH FIXTURE IS A REAL CAPTURE, not a hand-written approximation of
+// one: the verbatim JSON-RPC response to the call plan this code builds --
+// three pools' `observe([1800, 0])` plus their balances and the anchor's
+// TWAP -- taken from Ethereum mainnet at block 26,550,702 on 2026-12-03.
+// Typing plausible-looking words by hand would have tested the decoder against
+// a belief about Uniswap's encoding rather than against Uniswap's encoding.
+//
+// The manipulation cases are built FROM that capture: a push is the real
+// accumulators with a different tick charged for the seconds it was held, so
+// what moves is exactly what a held price would move and nothing else.
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   decodeAddress,
   decodeFirstWord,
+  decodeObserveTickCumulatives,
   encodeBalanceOf,
-  priceToken1PerToken0,
+  encodeObserve,
+  meanTick,
+  priceAtTick,
   scaleBalance,
+  UNISWAP_V3_SELECTORS,
 } from "../src/uniswap-v3.ts";
 import {
   buildObservationCalls,
   decodeObservation,
   MIN_POOL_TVL_USD,
+  TAO_POOLS,
   TOKENS,
-  WTAO_WETH_POOLS,
+  TWAP_WINDOW_SECONDS,
 } from "../src/tao-usd-observation.ts";
 import {
   buildIndexRow,
@@ -30,136 +41,68 @@ import {
   rowFromBatch,
 } from "../src/tao-usd-ingest.ts";
 
-/** Ethereum mainnet block 25,650,836, captured 2026-07-31T05:46:23Z. */
-const LIVE_BLOCK_NUMBER = 25_650_836;
-const LIVE_TIMESTAMP_SECONDS = 1_785_476_783;
+const CAPTURE = JSON.parse(
+  fs.readFileSync(
+    path.join(process.cwd(), "tests/fixtures/tao-usd-twap-batch-26550702.json"),
+    "utf8",
+  ),
+) as {
+  block_number: number;
+  timestamp_seconds: number;
+  response: { jsonrpc: string; id: number; result?: string }[];
+};
+const LIVE_BATCH = CAPTURE.response;
+const LIVE_BLOCK_NUMBER = CAPTURE.block_number;
+const LIVE_TIMESTAMP_SECONDS = CAPTURE.timestamp_seconds;
 
 const DEEP_POOL = "0x433a00819c771b33fa7223a5b3499b24fbcd1bbc";
 const SECOND_POOL = "0x2982d3295a0e1a99e6e88ece0e93ffdfc5c761ae";
+const USDC_POOL = "0xf763bb342eb3d23c02ccb86312422fe0c1c17e94";
+const ALL_POOLS = [DEEP_POOL, SECOND_POOL, USDC_POOL];
 
-/** The verbatim batch response at that height. Ids match the call plan. */
-const LIVE_BATCH = [
-  {
-    jsonrpc: "2.0",
-    id: 0,
-    result:
-      "0x000000000000000000000000000000000000599837c9d8bdfbdbc116a36146e60000000000000000000000000000000000000000000000000000000000031073000000000000000000000000000000000000000000000000000000000000023000000000000000000000000000000000000000000000000000000000000002d300000000000000000000000000000000000000000000000000000000000002d300000000000000000000000000000000000000000000000000000000000000440000000000000000000000000000000000000000000000000000000000000001",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 1,
-    result:
-      "0x000000000000000000000000000000000000279de80f0b82f03e7bee2f0fc034000000000000000000000000000000000000000000000000000000000002d0b10000000000000000000000000000000000000000000000000000000000000037000000000000000000000000000000000000000000000000000000000000003c000000000000000000000000000000000000000000000000000000000000003c00000000000000000000000000000000000000000000000000000000000000660000000000000000000000000000000000000000000000000000000000000001",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 2,
-    result:
-      "0x000000000000000000000000000000000000000000000000000006abe01f11b4",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 3,
-    result:
-      "0x000000000000000000000000000000000000000000000012ec16ce3057dd3239",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 4,
-    result:
-      "0x00000000000000000000000000000000000027a9a2652abcf572ad1d4fb89843000000000000000000000000000000000000000000000000000000000002d0c800000000000000000000000000000000000000000000000000000000000000520000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000660000000000000000000000000000000000000000000000000000000000000001",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 5,
-    result:
-      "0x00000000000000000000000000000000000000000000000000000100484d6a46",
-  },
-  {
-    jsonrpc: "2.0",
-    id: 6,
-    result:
-      "0x0000000000000000000000000000000000000000000000025090174b3b0aa7c1",
-  },
-];
-
+/** A pool's real `observe` reply at the captured height, failing loudly if
+ * the fixture stopped carrying one. */
 const liveResults = () => indexBatchResults(LIVE_BATCH);
+const observeOf = (address: string) =>
+  liveResults().get(`${address}:observe`) as string;
+
+/** `observe` return bytes for two accumulators, ABI-encoded as the pool does:
+ * (int56[] tickCumulatives, uint160[] secondsPerLiquidityCumulativeX128s). */
+function observeResult(oldest: bigint, newest: bigint): string {
+  const word = (n: bigint) =>
+    (n < 0n ? (1n << 256n) + n : n).toString(16).padStart(64, "0");
+  return (
+    "0x" +
+    word(64n) + // offset of the tick array
+    word(160n) + // offset of the seconds-per-liquidity array
+    word(2n) +
+    word(oldest) +
+    word(newest) +
+    word(2n) +
+    word(0n) +
+    word(0n)
+  );
+}
+
+/**
+ * The real reply with `pushTicks` more charged for the last `heldSeconds` of
+ * the window: what the accumulator reads after a price pushed that far was
+ * held that long before the block being read.
+ */
+function pushed(address: string, pushTicks: number, heldSeconds: number) {
+  const [oldest, newest] = decodeObserveTickCumulatives(observeOf(address))!;
+  return observeResult(
+    oldest,
+    newest + BigInt(pushTicks) * BigInt(heldSeconds),
+  );
+}
 
 describe("Uniswap v3 word decoding", () => {
-  it("reads sqrtPriceX96 out of a real slot0 return", () => {
-    // slot0 returns seven values; sqrtPriceX96 is the first word.
-    const word = decodeFirstWord(LIVE_BATCH[1].result);
-    expect(word).toBe(BigInt("803524614767681913262939889975348"));
-  });
-
   it("returns null rather than throwing for unreadable results", () => {
     // A reverted call returns "0x"; an unreachable node can return nothing.
     for (const bad of ["0x", "", "0xzz", null, undefined, 42, {}]) {
       expect(decodeFirstWord(bad)).toBeNull();
     }
-  });
-
-  it("recovers a price from the real wTAO/WETH pool", () => {
-    const word = decodeFirstWord(LIVE_BATCH[1].result)!;
-    const price = priceToken1PerToken0(
-      word,
-      TOKENS.wtao.decimals,
-      TOKENS.weth.decimals,
-    );
-    // wTAO is token0 (0x77e0… sorts below WETH's 0xc02a…), so this is ETH per
-    // wTAO directly.
-    expect(price).toBeCloseTo(0.10285826704, 10);
-  });
-
-  it("recovers the anchor leg from the real WETH/USDC pool", () => {
-    const word = decodeFirstWord(LIVE_BATCH[0].result)!;
-    const wethPerUsdc = priceToken1PerToken0(
-      word,
-      TOKENS.usdc.decimals,
-      TOKENS.weth.decimals,
-    )!;
-    // USDC is token0 here, so the leg we want is the reciprocal.
-    expect(1 / wethPerUsdc).toBeCloseTo(1900.887, 2);
-  });
-
-  it("keeps precision a float square would have lost", () => {
-    // The naive form -- (Number(sqrt) / 2 ** 96) ** 2 -- discards low bits of
-    // both the value and its square. The bigint path must not agree with it
-    // to full double precision, or there was nothing to protect against.
-    const sqrt = decodeFirstWord(LIVE_BATCH[0].result)!;
-    const naive = (Number(sqrt) / 2 ** 96) ** 2 * 10 ** (6 - 18);
-    const exact = priceToken1PerToken0(sqrt, 6, 18)!;
-    expect(exact).toBeCloseTo(naive, 12);
-    expect(exact).not.toBe(naive);
-  });
-
-  it("refuses an uninitialised pool instead of returning zero", () => {
-    // Zero would survive a naive `>= 0` check and then quietly drag a median.
-    expect(priceToken1PerToken0(0n, 18, 18)).toBeNull();
-    expect(priceToken1PerToken0(-1n, 18, 18)).toBeNull();
-  });
-
-  it("refuses decimals outside the ERC-20 range", () => {
-    const sqrt = decodeFirstWord(LIVE_BATCH[1].result)!;
-    for (const bad of [-1, 37, 1.5, NaN]) {
-      expect(priceToken1PerToken0(sqrt, bad, 18)).toBeNull();
-      expect(priceToken1PerToken0(sqrt, 9, bad)).toBeNull();
-    }
-  });
-
-  it("returns null when the ratio underflows the retained precision", () => {
-    // 36 decimals against 0 puts the price below 1e-18, past what the single
-    // integer division keeps -- reported as no reading, not as zero.
-    expect(priceToken1PerToken0(1n, 0, 36)).toBeNull();
-  });
-
-  it("scales real balances without losing the integer part", () => {
-    // 350-odd WETH at 18 decimals is ~3.5e20 raw: the exact place a float
-    // divide would start shedding digits.
-    const weth = scaleBalance(decodeFirstWord(LIVE_BATCH[3].result), 18);
-    expect(weth).toBeCloseTo(349.0534046762384, 10);
-    const wtao = scaleBalance(decodeFirstWord(LIVE_BATCH[2].result), 9);
-    expect(wtao).toBeCloseTo(7335.269306804, 8);
   });
 
   it("rejects a word that is the right length but not hex", () => {
@@ -169,13 +112,26 @@ describe("Uniswap v3 word decoding", () => {
     expect(decodeFirstWord("0x" + "g".repeat(64))).toBeNull();
   });
 
+  it("scales real balances without losing the integer part", () => {
+    // ~591 WETH at 18 decimals is ~5.9e20 raw: the exact place a float divide
+    // would start shedding digits.
+    const results = liveResults();
+    const weth = scaleBalance(
+      decodeFirstWord(results.get(`${DEEP_POOL}:quote`)),
+      18,
+    );
+    expect(weth).toBeCloseTo(590.931306834827259923, 10);
+    const wtao = scaleBalance(
+      decodeFirstWord(results.get(`${DEEP_POOL}:wtao`)),
+      9,
+    );
+    expect(wtao).toBeCloseTo(5499.798935393, 8);
+  });
+
   it("returns null rather than Infinity when a balance overflows a double", () => {
-    // A balance past ~1e308 makes the float conversion non-finite. Reported as
-    // no reading: an Infinity weight would take over the weighted median
-    // outright, which is the worst possible way for a bad read to land.
-    // The ceiling is ~1e290, not ~1e308: the retained-precision scaling
-    // multiplies by 1e18 before the conversion, so the overflow arrives 18
-    // orders of magnitude sooner than a bare Number(raw) would suggest.
+    // An Infinity weight would take over the weighted median outright. The
+    // ceiling is ~1e290, not ~1e308: the retained-precision scaling multiplies
+    // by 1e18 before the conversion.
     expect(scaleBalance(10n ** 291n, 0)).toBeNull();
     expect(scaleBalance(10n ** 280n, 0)).toBeGreaterThan(0);
   });
@@ -214,32 +170,123 @@ describe("Uniswap v3 word decoding", () => {
   });
 });
 
-describe("the call plan", () => {
-  it("asks for a price and both balances per TAO pool, plus the anchor", () => {
-    const calls = buildObservationCalls();
-    expect(calls).toHaveLength(1 + WTAO_WETH_POOLS.length * 3);
-    expect(calls[0].id).toBe("anchor:slot0");
-    for (const pool of WTAO_WETH_POOLS) {
-      expect(calls.some((c) => c.id === `${pool.address}:slot0`)).toBe(true);
-      expect(calls.some((c) => c.id === `${pool.address}:wtao`)).toBe(true);
-      expect(calls.some((c) => c.id === `${pool.address}:weth`)).toBe(true);
+describe("the TWAP oracle read", () => {
+  it("encodes observe([seconds, 0]) as one dynamic uint32 array", () => {
+    expect(encodeObserve(1800)).toBe(
+      UNISWAP_V3_SELECTORS.observe +
+        (32).toString(16).padStart(64, "0") +
+        (2).toString(16).padStart(64, "0") +
+        (1800).toString(16).padStart(64, "0") +
+        "0".repeat(64),
+    );
+    for (const bad of [0, -1, 1.5, 2 ** 32, NaN]) {
+      expect(() => encodeObserve(bad)).toThrow(RangeError);
     }
   });
 
+  it("decodes the two accumulators out of a real reply, signs included", () => {
+    expect(decodeObserveTickCumulatives(observeOf(DEEP_POOL))).toEqual([
+      22_250_097_865_584n,
+      22_250_431_447_596n,
+    ]);
+    // The USDC pool's tick is negative, so its accumulators are too: read as
+    // two's complement, not as a 2^256-sized positive number.
+    expect(decodeObserveTickCumulatives(observeOf(USDC_POOL))).toEqual([
+      -1_763_230_650_744n,
+      -1_763_261_671_944n,
+    ]);
+  });
+
+  it("refuses anything that is not two accumulators", () => {
+    const real = observeOf(DEEP_POOL);
+    for (const bad of [
+      "0x",
+      null,
+      42,
+      real.slice(0, -1), // not whole words
+      real.slice(0, 2 + 64 * 4), // array runs past the data
+      "0x" + "zz".repeat(32 * 8),
+      // offset not word-aligned
+      "0x" + (63).toString(16).padStart(64, "0") + real.slice(66),
+      // an array of three
+      "0x" +
+        real.slice(2, 2 + 128) +
+        (3).toString(16).padStart(64, "0") +
+        real.slice(2 + 192),
+    ]) {
+      expect(decodeObserveTickCumulatives(bad)).toBeNull();
+    }
+  });
+
+  it("rounds the mean tick toward negative infinity, as OracleLibrary does", () => {
+    expect(meanTick([0n, 1n], 1800)).toBe(0);
+    expect(meanTick([0n, -1n], 1800)).toBe(-1);
+    expect(meanTick([0n, -3600n], 1800)).toBe(-2);
+    expect(meanTick([0n, -3601n], 1800)).toBe(-3);
+    expect(meanTick([10n, 3610n], 1800)).toBe(2);
+    expect(meanTick([0n, 887_273n * 1800n], 1800)).toBeNull();
+    expect(meanTick([0n, 1n], 0)).toBeNull();
+    expect(meanTick([0n, 1n], 1.5)).toBeNull();
+  });
+
+  it("prices a tick in the quote token, decimals corrected", () => {
+    expect(priceAtTick(0, 18, 18)).toBe(1);
+    // The captured USDC pool: wTAO (9) per USDC (6) at mean tick -17,234.
+    expect(priceAtTick(-17_234, 9, 6)).toBeCloseTo(178.4737, 3);
+    for (const [tick, d0, d1] of [
+      [1.5, 9, 6],
+      [0, -1, 6],
+      [0, 9, 37],
+    ]) {
+      expect(priceAtTick(tick, d0, d1)).toBeNull();
+    }
+  });
+});
+
+describe("the call plan", () => {
+  it("asks for a TWAP and both balances per TAO pool, plus the anchor's TWAP", () => {
+    const calls = buildObservationCalls();
+    expect(calls).toHaveLength(1 + TAO_POOLS.length * 3);
+    expect(calls[0].id).toBe("anchor:observe");
+    for (const pool of TAO_POOLS) {
+      for (const leg of ["observe", "wtao", "quote"]) {
+        expect(calls.some((c) => c.id === `${pool.address}:${leg}`)).toBe(true);
+      }
+    }
+    expect(TAO_POOLS.map((p) => p.address)).toEqual(ALL_POOLS);
+  });
+
+  it("reads no spot price at all: every price call is the 30-minute observe", () => {
+    // `slot0` is what one block's trade sets. Its selector appearing anywhere
+    // in the plan is the regression this pins.
+    const window = encodeObserve(TWAP_WINDOW_SECONDS);
+    expect(TWAP_WINDOW_SECONDS).toBe(1800);
+    const priced = buildObservationCalls().filter(
+      (c) => !c.data.startsWith("0x70a08231"),
+    );
+    expect(priced).toHaveLength(1 + TAO_POOLS.length);
+    for (const call of priced) expect(call.data).toBe(window);
+    for (const call of buildObservationCalls())
+      expect(call.data.startsWith("0x3850c7bd")).toBe(false);
+  });
+
+  it("reads the USDC pool's quote balance from USDC, not WETH", () => {
+    const quote = buildObservationCalls().find(
+      (c) => c.id === `${USDC_POOL}:quote`,
+    )!;
+    expect(quote.to).toBe(TOKENS.usdc.address);
+  });
+
   it("pins every call in the batch to one height", () => {
-    // Seven separate `latest` calls straddle block boundaries, and an index
-    // composed from two heights is reproducible at neither.
-    const batch = buildObservationBatch("0x1876694");
+    const batch = buildObservationBatch("0x1951f6e");
     expect(batch).toHaveLength(buildObservationCalls().length);
     for (const entry of batch) {
       expect(entry.method).toBe("eth_call");
-      expect(entry.params[1]).toBe("0x1876694");
+      expect(entry.params[1]).toBe("0x1951f6e");
     }
   });
 
   it("matches results by id, not by array position", () => {
-    // JSON-RPC permits a batch response in any order. Position-trust here
-    // would price wTAO with a USDC balance after one reordering proxy.
     const shuffled = [...LIVE_BATCH].reverse();
     expect(indexBatchResults(shuffled)).toEqual(indexBatchResults(LIVE_BATCH));
   });
@@ -252,7 +299,7 @@ describe("the call plan", () => {
     );
     const results = indexBatchResults(withError);
     expect(results.has(`${DEEP_POOL}:wtao`)).toBe(false);
-    expect(results.has(`${DEEP_POOL}:slot0`)).toBe(true);
+    expect(results.has(`${DEEP_POOL}:observe`)).toBe(true);
   });
 
   it("ignores malformed or out-of-range entries", () => {
@@ -265,64 +312,78 @@ describe("the call plan", () => {
 });
 
 describe("decoding a real observation", () => {
-  it("reproduces the live reading at block 25,650,836", () => {
+  it("reproduces the live reading at block 26,550,702", () => {
     const observation = decodeObservation(liveResults());
-    expect(observation.ethUsd).toBeCloseTo(1900.887, 2);
+    expect(observation.ethUsd).toBeCloseTo(1605.569, 2);
     expect(observation.rejected).toEqual([]);
-    expect(observation.pools).toHaveLength(2);
-    const [deep, second] = observation.pools;
-    expect(deep.address).toBe(DEEP_POOL);
-    expect(deep.eth_per_tao * observation.ethUsd!).toBeCloseTo(195.52, 1);
-    expect(Math.round(deep.liquidity_usd)).toBe(2_097_718);
-    expect(Math.round(second.liquidity_usd)).toBe(296_879);
-    // Both clear ADR 0025 criterion 2b at this height.
-    expect(deep.liquidity_usd).toBeGreaterThan(MIN_POOL_TVL_USD);
-    expect(second.liquidity_usd).toBeGreaterThan(MIN_POOL_TVL_USD);
+    expect(observation.pools.map((p) => p.address)).toEqual(ALL_POOLS);
+    const [deep, second, usdc] = observation.pools;
+    expect(deep.usd_per_tao).toBeCloseTo(179.3504, 3);
+    expect(deep.eth_per_tao).toBeCloseTo(0.1117052, 6);
+    expect(second.usd_per_tao).toBeCloseTo(179.0457, 3);
+    // Priced DIRECTLY: no anchor in its price, and no ETH ratio recorded.
+    expect(usdc.usd_per_tao).toBeCloseTo(178.4737, 3);
+    expect(usdc.eth_per_tao).toBeUndefined();
+    expect(Math.round(deep.liquidity_usd)).toBe(1_935_172);
+    expect(Math.round(second.liquidity_usd)).toBe(250_393);
+    expect(Math.round(usdc.liquidity_usd)).toBe(893_620);
+    for (const pool of observation.pools)
+      expect(pool.liquidity_usd).toBeGreaterThanOrEqual(MIN_POOL_TVL_USD);
   });
 
-  it("costs only its own pool when one price does not read", () => {
-    const results = liveResults();
-    results.delete(`${DEEP_POOL}:slot0`);
-    const observation = decodeObservation(results);
-    expect(observation.pools.map((p) => p.address)).toEqual([SECOND_POOL]);
+  it("excludes a pool whose observe reverts OLD, and never prices it from spot", () => {
+    // The real revert a pool returns when its buffer does not reach back the
+    // window (captured on the 0.3% pool for a 60-day window at this height).
+    const reverted = LIVE_BATCH.map((entry) =>
+      entry.id === 4
+        ? {
+            jsonrpc: "2.0",
+            id: 4,
+            error: {
+              code: 3,
+              message: "execution reverted: OLD",
+              data: "0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000034f4c440000000000000000000000000000000000000000000000000000000000",
+            },
+          }
+        : entry,
+    );
+    const observation = decodeObservation(indexBatchResults(reverted));
     expect(observation.rejected).toEqual([
-      { address: DEEP_POOL, reason: "price_unreadable" },
+      { address: SECOND_POOL, reason: "twap_unavailable" },
     ]);
-    // The anchor and the other pool are untouched.
-    expect(observation.ethUsd).toBeCloseTo(1900.887, 2);
+    // Its balances still read; nothing about them is turned into a price.
+    expect(observation.pools.map((p) => p.address)).toEqual([
+      DEEP_POOL,
+      USDC_POOL,
+    ]);
   });
 
   it("rejects a pool whose balances do not read", () => {
     const results = liveResults();
-    results.delete(`${DEEP_POOL}:weth`);
-    const observation = decodeObservation(results);
-    expect(observation.rejected).toEqual([
+    results.delete(`${DEEP_POOL}:quote`);
+    expect(decodeObservation(results).rejected).toEqual([
       { address: DEEP_POOL, reason: "balance_unreadable" },
     ]);
   });
 
-  it("rejects every pool when the anchor leg is missing", () => {
-    // Without USD there is nothing to compare against the TVL floor, so a
-    // pool is rejected on that basis rather than admitted on an unchecked one.
+  it("without the anchor, rejects both WETH pools but still reads the USDC pool", () => {
     const results = liveResults();
-    results.delete("anchor:slot0");
+    results.delete("anchor:observe");
     const observation = decodeObservation(results);
     expect(observation.ethUsd).toBeNull();
-    expect(observation.pools).toEqual([]);
-    expect(observation.rejected.map((r) => r.reason)).toEqual([
-      "anchor_unavailable",
-      "anchor_unavailable",
+    expect(observation.rejected).toEqual([
+      { address: DEEP_POOL, reason: "anchor_unavailable" },
+      { address: SECOND_POOL, reason: "anchor_unavailable" },
     ]);
+    expect(observation.pools.map((p) => p.address)).toEqual([USDC_POOL]);
   });
 
   it("rejects a pool below the TVL floor and names why", () => {
-    // Replace the deep pool's wTAO balance with a dust amount: its price is
-    // unchanged, its TVL collapses below ADR 0025 criterion 2b.
+    const dust = "0x" + 1n.toString(16).padStart(64, "0");
     const results = liveResults();
-    results.set(`${DEEP_POOL}:wtao`, "0x" + 1n.toString(16).padStart(64, "0"));
-    results.set(`${DEEP_POOL}:weth`, "0x" + 1n.toString(16).padStart(64, "0"));
-    const observation = decodeObservation(results);
-    expect(observation.rejected).toEqual([
+    results.set(`${DEEP_POOL}:wtao`, dust);
+    results.set(`${DEEP_POOL}:quote`, dust);
+    expect(decodeObservation(results).rejected).toEqual([
       { address: DEEP_POOL, reason: "below_tvl_floor" },
     ]);
   });
@@ -331,13 +392,93 @@ describe("decoding a real observation", () => {
     const observation = decodeObservation(new Map());
     expect(observation.ethUsd).toBeNull();
     expect(observation.pools).toEqual([]);
-    expect(observation.rejected).toHaveLength(WTAO_WETH_POOLS.length);
+    expect(observation.rejected).toHaveLength(TAO_POOLS.length);
+  });
+});
+
+/** The row for one set of results at the captured height. */
+const rowOf = (results: Map<string, unknown>) =>
+  buildIndexRow({
+    observation: decodeObservation(results),
+    blockNumber: LIVE_BLOCK_NUMBER,
+    blockTimestampSeconds: LIVE_TIMESTAMP_SECONDS,
+  })!;
+
+describe("manipulation resistance (MET-7458)", () => {
+  const live = () => rowOf(liveResults()).usd_per_tao!;
+
+  it("a one-block spot push barely moves the index", () => {
+    // +20% on the dominant pool (1,823 ticks), held for one 12 s block before
+    // the read. A spot read would publish it whole; the 30-minute mean moves
+    // by 12/1800 of it.
+    const results = liveResults();
+    results.set(`${DEEP_POOL}:observe`, pushed(DEEP_POOL, 1_823, 12));
+    const moved = rowOf(results).usd_per_tao!;
+    expect(Math.abs(moved / live() - 1)).toBeLessThan(0.0015);
+    expect(Math.pow(1.0001, 1_823) - 1).toBeGreaterThan(0.199);
   });
 
-  it("treats a zero anchor price as no anchor", () => {
+  it("a push inside the block being read does not move it at all", () => {
+    // The accumulator charges a tick for the seconds it was current: zero.
     const results = liveResults();
-    results.set("anchor:slot0", "0x" + "0".repeat(64));
-    expect(decodeObservation(results).ethUsd).toBeNull();
+    results.set(`${DEEP_POOL}:observe`, pushed(DEEP_POOL, 1_823, 0));
+    expect(rowOf(results).usd_per_tao).toBe(live());
+  });
+
+  it("the window is really read: a price held the whole window moves it fully", () => {
+    // Guards the guard. If the decoder ignored the accumulators, the cases
+    // above would pass on a constant.
+    const results = liveResults();
+    results.set(`${DEEP_POOL}:observe`, pushed(DEEP_POOL, 100, 1_800));
+    expect(rowOf(results).usd_per_tao! / live()).toBeCloseTo(
+      Math.pow(1.0001, 100),
+      6,
+    );
+  });
+
+  it("losing any one pool still prices", () => {
+    for (const lost of ALL_POOLS) {
+      const results = liveResults();
+      results.delete(`${lost}:observe`);
+      const row = rowOf(results);
+      expect(row.price_basis, lost).toBe("wrapped_onchain_median");
+      expect(row.pool_count, lost).toBe(2);
+      expect(row.usd_per_tao, lost).toBeGreaterThan(0);
+      expect(row.pools.find((p) => p.address === lost)).toEqual({
+        address: lost,
+        included: false,
+        reason: "twap_unavailable",
+      });
+    }
+  });
+
+  it("losing two declines", () => {
+    for (const kept of ALL_POOLS) {
+      const results = liveResults();
+      for (const lost of ALL_POOLS.filter((a) => a !== kept))
+        results.delete(`${lost}:observe`);
+      const row = rowOf(results);
+      expect(row.usd_per_tao, kept).toBeNull();
+      expect(row.price_basis, kept).toBe("insufficient_pools");
+      expect(row.pools.find((p) => p.address === kept)?.reason).toBe(
+        "below_quorum",
+      );
+    }
+  });
+
+  it("with three pools an outlier is rejected and the other two still price", () => {
+    // The USDC pool's whole-window TWAP held 5% high: past the 2% band from
+    // the median, which with three pools is a real pool's price.
+    const results = liveResults();
+    results.set(`${USDC_POOL}:observe`, pushed(USDC_POOL, 488, 1_800));
+    const row = rowOf(results);
+    expect(row.price_basis).toBe("wrapped_onchain_median");
+    expect(row.pool_count).toBe(2);
+    expect(row.pools.find((p) => p.address === USDC_POOL)).toMatchObject({
+      included: false,
+      reason: "outlier",
+    });
+    expect(row.usd_per_tao).toBe(live());
   });
 });
 
@@ -349,19 +490,22 @@ describe("the stored row", () => {
       response: LIVE_BATCH,
     })!;
     expect(row.block_number).toBe(LIVE_BLOCK_NUMBER);
-    expect(row.usd_per_tao).toBeCloseTo(195.52, 2);
+    // The liquidity-weighted median: the 1% WETH pool carries 63% of it.
+    expect(row.usd_per_tao).toBeCloseTo(179.3504, 3);
     expect(row.price_basis).toBe("wrapped_onchain_median");
-    expect(row.pool_count).toBe(2);
-    expect(row.eth_usd).toBeCloseTo(1900.887, 2);
+    expect(row.pool_count).toBe(3);
+    expect(row.eth_usd).toBeCloseTo(1605.569, 2);
     expect(row.pools.every((p) => p.included)).toBe(true);
+    expect(row.pools.map((p) => p.usd_per_tao! > 0)).toEqual([
+      true,
+      true,
+      true,
+    ]);
   });
 
   it("times the row by the block, never by the wall clock", () => {
-    // This is what makes a re-run collide on the primary key instead of
-    // inserting a near-duplicate the constraint cannot see. Asserted against a
-    // deliberately OLD height: a live block's timestamp is within seconds of
-    // `now`, so a test using the real one would pass either way and prove
-    // nothing about which of the two the code actually read.
+    // Asserted against a deliberately OLD height: a live block's timestamp is
+    // within seconds of `now`, so the real one would pass either way.
     const backfill = rowFromBatch({
       blockNumber: 20_000_000,
       blockTimestampSeconds: 1_500_000_000,
@@ -385,52 +529,20 @@ describe("the stored row", () => {
     expect(JSON.stringify(twice)).toBe(JSON.stringify(once));
   });
 
-  it("records every pool it looked at, with a reason for each absence", () => {
-    const results = liveResults();
-    results.delete(`${DEEP_POOL}:slot0`);
-    const row = buildIndexRow({
-      observation: decodeObservation(results),
-      blockNumber: LIVE_BLOCK_NUMBER,
-      blockTimestampSeconds: LIVE_TIMESTAMP_SECONDS,
-    })!;
-    // One pool left, which is below the two-pool floor: nothing publishes,
-    // and both pools are still accounted for in the provenance.
-    expect(row.usd_per_tao).toBeNull();
-    expect(row.price_basis).toBe("insufficient_pools");
-    expect(row.pools).toHaveLength(2);
-    const byAddress = new Map(row.pools.map((p) => [p.address, p]));
-    expect(byAddress.get(DEEP_POOL)).toEqual({
-      address: DEEP_POOL,
-      included: false,
-      reason: "price_unreadable",
-    });
-    const survivor = byAddress.get(SECOND_POOL)!;
-    expect(survivor.included).toBe(false);
-    expect(survivor.reason).toBe("below_quorum");
-    // It still carries the numbers it was read with — the row has to explain
-    // the refusal, not just assert it.
-    expect(survivor.eth_per_tao).toBeGreaterThan(0);
-    expect(survivor.liquidity_usd).toBeGreaterThan(0);
-  });
-
   it("records a pool once when a caller reports it twice", () => {
-    // decodeObservation never puts an address in both lists, but buildIndexRow
-    // takes an Observation from anywhere. A pool named in both must appear
-    // once, keeping the reading rather than the bare rejection — otherwise the
-    // provenance would show two conflicting entries for one pool.
     const observation = decodeObservation(liveResults());
-    const withOverlap = {
-      ...observation,
-      rejected: [{ address: DEEP_POOL, reason: "price_unreadable" }],
-    };
     const row = buildIndexRow({
-      observation: withOverlap,
+      observation: {
+        ...observation,
+        rejected: [{ address: DEEP_POOL, reason: "twap_unavailable" }],
+      },
       blockNumber: LIVE_BLOCK_NUMBER,
       blockTimestampSeconds: LIVE_TIMESTAMP_SECONDS,
     })!;
     expect(row.pools.filter((p) => p.address === DEEP_POOL)).toHaveLength(1);
     expect(row.pools.find((p) => p.address === DEEP_POOL)).toMatchObject({
       included: true,
+      usd_per_tao: expect.any(Number),
       eth_per_tao: expect.any(Number),
     });
   });
@@ -457,29 +569,26 @@ describe("the stored row", () => {
     }
   });
 
-  it("still writes a row when the anchor is gone", () => {
-    // A null-with-a-reason row is the record that the tick ran and found
-    // nothing publishable — strictly more useful than a gap in the series.
+  it("still writes a row when the anchor is gone, every pool accounted for", () => {
+    // The USDC pool alone is one of three: below quorum, and said so.
     const results = liveResults();
-    results.delete("anchor:slot0");
-    const row = buildIndexRow({
-      observation: decodeObservation(results),
-      blockNumber: LIVE_BLOCK_NUMBER,
-      blockTimestampSeconds: LIVE_TIMESTAMP_SECONDS,
-    })!;
+    results.delete("anchor:observe");
+    const row = rowOf(results);
     expect(row.usd_per_tao).toBeNull();
     expect(row.eth_usd).toBeNull();
     expect(row.price_basis).toBe("insufficient_pools");
     expect(row.pool_count).toBe(0);
-    expect(row.pools).toHaveLength(2);
-    expect(row.pools.every((p) => p.reason === "anchor_unavailable")).toBe(
-      true,
-    );
+    expect(
+      Object.fromEntries(row.pools.map((p) => [p.address, p.reason])),
+    ).toEqual({
+      [USDC_POOL]: "below_quorum",
+      [DEEP_POOL]: "anchor_unavailable",
+      [SECOND_POOL]: "anchor_unavailable",
+    });
   });
 
   it("holds the invariant the table's CHECK constraint enforces", () => {
-    // "null iff insufficient_pools" — the DB refuses anything else, so the
-    // builder must never produce it.
+    // "null iff insufficient_pools" — the DB refuses anything else.
     for (const response of [LIVE_BATCH, [], LIVE_BATCH.slice(0, 1)]) {
       const row = rowFromBatch({
         blockNumber: LIVE_BLOCK_NUMBER,

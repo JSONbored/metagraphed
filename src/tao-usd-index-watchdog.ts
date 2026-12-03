@@ -151,7 +151,10 @@ function parsePools(value: unknown): Row[] {
 export function poolDeviation(pools: Row[]): number | null {
   const priced = pools
     .filter((p) => p?.included === true)
-    .map((p) => num(p?.eth_per_tao))
+    // USD since MET-7458, which every pool -- the direct USDC one included --
+    // carries; a row written before it holds only the WETH pools' ETH ratio,
+    // and within one row the two never mix.
+    .map((p) => num(p?.usd_per_tao) ?? num(p?.eth_per_tao))
     .filter((n): n is number => n !== null && n > 0);
   if (priced.length < 2) return null;
   // `priced` is already filtered to finite positives, so the median of it is
@@ -281,11 +284,12 @@ export function evaluateTaoUsdIndex({
 
   // Requirement 2: a persistently diverging pool means either that pool is
   // broken or our reading of it is, and both need a human. Warned on DEVIATION
-  // rather than on the rejection it eventually causes, because with the
-  // observed two-pool set the rejection is not a rejection -- it is a stop.
+  // rather than on the rejection it eventually causes, because whenever only
+  // two pools qualify the rejection is not a rejection -- it is a stop. With
+  // all three (MET-7458) it discards the one pool, and the other two price.
   if (maxDeviation !== null && maxDeviation >= POOL_DEVIATION_WARN) {
     alerts.push(
-      `tao_usd_index pool deviation reached ${(maxDeviation * 100).toFixed(3)}% (warn ${(POOL_DEVIATION_WARN * 100).toFixed(2)}%, rejection ${(OUTLIER_THRESHOLD * 100).toFixed(2)}%). With ${MIN_QUALIFYING_POOLS} qualifying pools, crossing the rejection threshold removes BOTH and stops publication rather than discarding one.`,
+      `tao_usd_index pool deviation reached ${(maxDeviation * 100).toFixed(3)}% (warn ${(POOL_DEVIATION_WARN * 100).toFixed(2)}%, rejection ${(OUTLIER_THRESHOLD * 100).toFixed(2)}%). With three qualifying pools a pool past the rejection threshold is discarded and the other two still price; with only ${MIN_QUALIFYING_POOLS}, crossing it removes BOTH and stops publication rather than discarding one.`,
     );
   }
 

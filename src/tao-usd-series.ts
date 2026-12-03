@@ -11,9 +11,10 @@ import { round9 } from "./lib/rao.ts";
 // ## THE PRICE IS DERIVED, SO THE DERIVATION IS PART OF THE ANSWER
 //
 // There is no TAO/USD pair on chain. Per ADR 0025 the producer takes a
-// LIQUIDITY-WEIGHTED median across qualifying wTAO/WETH pools, rejects pools
-// more than 2% from the unweighted median, refuses to publish below a two-pool
-// floor, and multiplies through an ETH/USDC anchor leg. A bare scalar would be
+// LIQUIDITY-WEIGHTED median of three wTAO pools' 30-minute TWAPs -- two
+// wTAO/WETH pools through an ETH/USDC anchor, one wTAO/USDC directly (the
+// MET-7458 amendment) -- rejects pools more than 2% from the unweighted
+// median, and refuses to publish below a quorum of two. A bare scalar would be
 // a number a caller has no way to audit, so `price_basis`, `eth_usd`,
 // `pool_count` and the stored per-pool breakdown ride along with the latest
 // reading.
