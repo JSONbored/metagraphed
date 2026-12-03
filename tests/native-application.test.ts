@@ -563,7 +563,11 @@ describe("native application composition", () => {
 
   test("bounds empty response chunks and yields to deadlines", async () => {
     const f = fixture();
-    f.options.internal.timeoutMillis = 2000;
+    // The deadline must sit far above the chunk limit's own cost: 65,536 reads
+    // with a timer yield every 128 take about two seconds on a loaded runner,
+    // and a 2 s deadline then won the race (#13500's run). Deadline expiry
+    // has its own tests below, at 5 ms.
+    f.options.internal.timeoutMillis = 60_000;
     vi.spyOn(data, "fetch").mockImplementation(
       async () =>
         new Response(
