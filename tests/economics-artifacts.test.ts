@@ -284,6 +284,7 @@ describe("buildEconomicsArtifact", () => {
           1,
           {
             alpha_price_tao: 0.04,
+            moving_price_pinned: 0.04,
             max_uids: 256,
             validator_count: 9,
             miner_count: 200,
@@ -331,8 +332,22 @@ describe("buildEconomicsArtifact", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(0), econSubnet(1)],
       economicsByNetuid: new Map([
-        [0, { alpha_price_tao: 1.0, total_stake_alpha: 500 }],
-        [1, { alpha_price_tao: 0.04, total_stake_alpha: 1000 }],
+        [
+          0,
+          {
+            alpha_price_tao: 1.0,
+            moving_price_pinned: 1.0,
+            total_stake_alpha: 500,
+          },
+        ],
+        [
+          1,
+          {
+            alpha_price_tao: 0.04,
+            moving_price_pinned: 0.04,
+            total_stake_alpha: 1000,
+          },
+        ],
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
@@ -349,7 +364,14 @@ describe("buildEconomicsArtifact", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1), econSubnet(2)],
       economicsByNetuid: new Map([
-        [1, { alpha_price_tao: 0.04, total_stake_alpha: 5 }],
+        [
+          1,
+          {
+            alpha_price_tao: 0.04,
+            moving_price_pinned: 0.04,
+            total_stake_alpha: 5,
+          },
+        ],
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
@@ -361,12 +383,47 @@ describe("buildEconomicsArtifact", () => {
     assert.equal(artifact.summary.with_economics_count, 1);
   });
 
+  test("emission_share is the MOVING price's share, never the alpha price's (ADR 0023 stage 1)", () => {
+    // The two prices disagree here, as they did on every subnet on 2026-12-03:
+    // the runtime's price says sn1 is worth 3x sn2, the moving average says
+    // the reverse. Emission is weighted by the average, so the share follows
+    // it, while the market cap is marked at the runtime's price.
+    const artifact = buildEconomicsArtifact({
+      subnets: [econSubnet(1), econSubnet(2)],
+      economicsByNetuid: new Map([
+        [
+          1,
+          { alpha_price_tao: 3, moving_price_pinned: 1, total_stake_alpha: 10 },
+        ],
+        [
+          2,
+          { alpha_price_tao: 1, moving_price_pinned: 3, total_stake_alpha: 10 },
+        ],
+      ]),
+      generatedAt: "2026-12-03T00:00:00.000Z",
+    });
+    const byNetuid = new Map<number, Row>(
+      artifact.subnets.map((row: Row) => [row.netuid as number, row]),
+    );
+    assert.equal(byNetuid.get(1)!.emission_share, 0.25);
+    assert.equal(byNetuid.get(2)!.emission_share, 0.75);
+    assert.equal(byNetuid.get(1)!.alpha_market_cap_tao, 30);
+    assert.equal(byNetuid.get(2)!.alpha_market_cap_tao, 10);
+    // A row priced by the runtime but with no moving price has no share.
+    const unweighted = buildEconomicsArtifact({
+      subnets: [econSubnet(1)],
+      economicsByNetuid: new Map([[1, { alpha_price_tao: 3 }]]),
+      generatedAt: "2026-12-03T00:00:00.000Z",
+    });
+    assert.equal(unweighted.subnets[0].emission_share, null);
+  });
+
   test("rows sort by emission_share descending", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1), econSubnet(2)],
       economicsByNetuid: new Map([
-        [1, { alpha_price_tao: 1 }],
-        [2, { alpha_price_tao: 3 }],
+        [1, { alpha_price_tao: 1, moving_price_pinned: 1 }],
+        [2, { alpha_price_tao: 3, moving_price_pinned: 3 }],
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
@@ -383,9 +440,9 @@ describe("buildEconomicsArtifact", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(3), econSubnet(1), econSubnet(2)],
       economicsByNetuid: new Map([
-        [3, { alpha_price_tao: 1 }],
-        [1, { alpha_price_tao: 1 }],
-        [2, { alpha_price_tao: 1 }],
+        [3, { alpha_price_tao: 1, moving_price_pinned: 1 }],
+        [1, { alpha_price_tao: 1, moving_price_pinned: 1 }],
+        [2, { alpha_price_tao: 1, moving_price_pinned: 1 }],
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
@@ -404,7 +461,7 @@ describe("buildEconomicsArtifact", () => {
       economicsByNetuid: new Map([
         [5, { total_stake_alpha: 10 }], // no alpha price → null share
         [3, { total_stake_alpha: 10 }], // no alpha price → null share
-        [1, { alpha_price_tao: 0.04 }], // priced → sorts first
+        [1, { alpha_price_tao: 0.04, moving_price_pinned: 0.04 }], // priced → sorts first
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
@@ -421,7 +478,9 @@ describe("buildEconomicsArtifact", () => {
   test("emission_share is null when the total alpha price is zero", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1)],
-      economicsByNetuid: new Map([[1, { alpha_price_tao: 0 }]]),
+      economicsByNetuid: new Map([
+        [1, { alpha_price_tao: 0, moving_price_pinned: 0 }],
+      ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
     assert.equal(artifact.subnets[0].emission_share, null);
@@ -433,11 +492,12 @@ describe("buildEconomicsArtifact", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1), econSubnet(2)],
       economicsByNetuid: new Map([
-        [1, { alpha_price_tao: 0.01 }], // no max_uids → open_slots null
+        [1, { alpha_price_tao: 0.01, moving_price_pinned: 0.01 }], // no max_uids → open_slots null
         [
           2,
           {
             alpha_price_tao: 0.02,
+            moving_price_pinned: 0.02,
             max_uids: 10,
             validator_count: 8,
             miner_count: 9,
@@ -456,7 +516,9 @@ describe("buildEconomicsArtifact", () => {
   test("passes through network and captured_at metadata", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1)],
-      economicsByNetuid: new Map([[1, { alpha_price_tao: 0.04 }]]),
+      economicsByNetuid: new Map([
+        [1, { alpha_price_tao: 0.04, moving_price_pinned: 0.04 }],
+      ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
       network: "test",
       capturedAt: "2026-06-24T00:00:00.000Z",
@@ -469,8 +531,22 @@ describe("buildEconomicsArtifact", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1), econSubnet(2)],
       economicsByNetuid: new Map([
-        [1, { alpha_price_tao: 0.01, registration_allowed: true }],
-        [2, { alpha_price_tao: 0.02, registration_allowed: false }],
+        [
+          1,
+          {
+            alpha_price_tao: 0.01,
+            moving_price_pinned: 0.01,
+            registration_allowed: true,
+          },
+        ],
+        [
+          2,
+          {
+            alpha_price_tao: 0.02,
+            moving_price_pinned: 0.02,
+            registration_allowed: false,
+          },
+        ],
       ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
     });
@@ -480,7 +556,9 @@ describe("buildEconomicsArtifact", () => {
   test("attaches alpha_price_change_* from priceHistoryByNetuid (#7227)", () => {
     const artifact = buildEconomicsArtifact({
       subnets: [econSubnet(1)],
-      economicsByNetuid: new Map([[1, { alpha_price_tao: 1.5 }]]),
+      economicsByNetuid: new Map([
+        [1, { alpha_price_tao: 1.5, moving_price_pinned: 1.5 }],
+      ]),
       generatedAt: "2026-06-25T00:00:00.000Z",
       priceHistoryByNetuid: new Map([
         [

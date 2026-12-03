@@ -14,7 +14,8 @@ import { isIsoDay } from "./iso-date-window.ts";
  * its default interval (OHLC_INTERVALS, src/subnet-ohlc.ts), so an intraday
  * price is available. It is still not wired in here, because OHLC is built
  * from stake add/remove EVENTS -- a traded price -- while these windows are
- * built from `alpha_price_tao`, the pinned moving average. Filling 1h from
+ * built from `alpha_price_tao` -- the moving average in rows before 2026-12-03,
+ * the runtime's current price from then on. Filling 1h from
  * OHLC would make one member of a four-field family answer a different
  * question from its siblings, which is worse than a null: a reader comparing
  * 1h against 1d would be comparing two different prices without being told.

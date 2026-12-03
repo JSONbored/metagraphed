@@ -71,6 +71,7 @@ describe("buildEconomicsArtifact", () => {
         1,
         {
           alpha_price_tao: 0.25,
+          moving_price_pinned: 0.25,
           validator_count: 3,
           miner_count: 10,
           total_stake_alpha: 100,
@@ -81,6 +82,7 @@ describe("buildEconomicsArtifact", () => {
         2,
         {
           alpha_price_tao: 0.75,
+          moving_price_pinned: 0.75,
           validator_count: 5,
           miner_count: 20,
           total_stake_alpha: 300,
@@ -110,8 +112,8 @@ describe("buildEconomicsArtifact", () => {
         { netuid: 2, slug: "b", name: "B" },
       ],
       economicsByNetuid: new Map([
-        [1, { alpha_price_tao: 0.4 }],
-        [2, { alpha_price_tao: null }],
+        [1, { alpha_price_tao: 0.4, moving_price_pinned: 0.4 }],
+        [2, { alpha_price_tao: null, moving_price_pinned: null }],
       ]),
       ...base,
     });
@@ -142,11 +144,21 @@ describe("buildEconomicsArtifact", () => {
         // equal price → equal share → tiebreak on netuid; null stake → 0 in sum
         [
           5,
-          { alpha_price_tao: 0.5, total_stake_alpha: null, validator_count: 1 },
+          {
+            alpha_price_tao: 0.5,
+            moving_price_pinned: 0.5,
+            total_stake_alpha: null,
+            validator_count: 1,
+          },
         ],
         [
           2,
-          { alpha_price_tao: 0.5, total_stake_alpha: 40, validator_count: 1 },
+          {
+            alpha_price_tao: 0.5,
+            moving_price_pinned: 0.5,
+            total_stake_alpha: 40,
+            validator_count: 1,
+          },
         ],
       ]),
       ...base,
@@ -167,8 +179,8 @@ describe("buildEconomicsArtifact", () => {
       ],
       // total alpha price is 0 → the price/Σprice guard yields null for all
       economicsByNetuid: new Map([
-        [1, { alpha_price_tao: 0 }],
-        [2, { alpha_price_tao: null }],
+        [1, { alpha_price_tao: 0, moving_price_pinned: 0 }],
+        [2, { alpha_price_tao: null, moving_price_pinned: null }],
       ]),
       ...base,
     });
@@ -181,7 +193,9 @@ describe("buildEconomicsArtifact", () => {
   test("defaults network and captured_at to null when omitted", () => {
     const out = buildEconomicsArtifact({
       subnets: [{ netuid: 1, slug: "a", name: "A" }],
-      economicsByNetuid: new Map([[1, { alpha_price_tao: 0.1 }]]),
+      economicsByNetuid: new Map([
+        [1, { alpha_price_tao: 0.1, moving_price_pinned: 0.1 }],
+      ]),
       generatedAt: "1970-01-01T00:00:00.000Z",
     });
     assert.equal(out.network, null);

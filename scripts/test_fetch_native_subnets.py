@@ -27,6 +27,8 @@ decode_le_uint = _fns.decode_le_uint
 decode_optional_bool = _fns.decode_optional_bool
 normalize_pipeline = _fns.normalize_pipeline
 fetch_pipeline_state = _fns.fetch_pipeline_state
+decode_subnet_prices = _fns.decode_subnet_prices
+ALPHA_PRICE_RUNTIME_CALL = _fns.ALPHA_PRICE_RUNTIME_CALL
 U96F32_SCALE = _fns.U96F32_SCALE
 U64F64_SCALE = _fns.U64F64_SCALE
 
@@ -161,7 +163,7 @@ def _le_hex(value, byte_len):
     return "0x" + int(value).to_bytes(byte_len, "little").hex()
 
 
-def _pipeline_state(**overrides):
+def _pipeline_state(alpha_prices=None, **overrides):
     """A pipeline read set shaped like fetch_pipeline_state's return."""
     by_item = {
         "miner_burned": {1: _le_hex(round(0.10682435240596533 * U96F32_SCALE), 16)},
@@ -188,6 +190,9 @@ def _pipeline_state(**overrides):
             "emission_gate_exponent": None,
         },
         "by_item": by_item,
+        # The runtime's price for netuid 1, deliberately not the 0.25 moving
+        # price above, so a row that took the wrong one fails.
+        "alpha_prices": {1: 84_668_599} if alpha_prices is None else alpha_prices,
     }
 
 
@@ -265,9 +270,10 @@ class FetchPipelineStateTests(unittest.TestCase):
     class _FakeSubstrate:
         """Answers the three RPCs fetch_pipeline_state makes."""
 
-        def __init__(self, changes_by_item=None, reversed_order=False):
+        def __init__(self, changes_by_item=None, reversed_order=False, prices="0x0401000100000000000000"):
             self.changes_by_item = changes_by_item or {}
             self.reversed_order = reversed_order
+            self.prices = prices
             self.requests = []
 
         def get_chain_head(self):
@@ -279,6 +285,10 @@ class FetchPipelineStateTests(unittest.TestCase):
                 return {"result": {"number": "0x855bb5"}}
             if method == "state_getStorage":
                 return {"result": "0xb7d6eeb1b2b92700"}
+            if method == "state_call":
+                if isinstance(self.prices, Exception):
+                    raise self.prices
+                return {"result": self.prices}
             keys = params[0]
             changes = [[key, "0x0100000000000000"] for key in keys]
             if self.reversed_order:
@@ -295,6 +305,17 @@ class FetchPipelineStateTests(unittest.TestCase):
         for method, params in sub.requests:
             if method in ("state_queryStorageAt", "state_getStorage"):
                 self.assertEqual(params[1], "0xhead")
+        self.assertIn(
+            ("state_call", [ALPHA_PRICE_RUNTIME_CALL, "0x", "0xhead"]), sub.requests
+        )
+        self.assertEqual(state["alpha_prices"], {1: 1})
+
+    def test_a_failed_price_call_costs_the_price_alone(self):
+        state = fetch_pipeline_state(self._FakeSubstrate(prices=RuntimeError("no")), [1])
+        self.assertIsNone(state["alpha_prices"])
+        self.assertIn("excess_tao", state["by_item"])
+        row = normalize_pipeline(state, 1)
+        self.assertIsNone(row["alpha_price_tao"])
 
     def test_recovers_netuids_from_the_key_not_the_order(self):
         # state_queryStorageAt may answer in any order; trusting position
@@ -323,14 +344,50 @@ class PinnedPipelineInputTests(unittest.TestCase):
         row = normalize_pipeline(_pipeline_state(), 1)
         self.assertAlmostEqual(row["moving_price_pinned"], 0.25, places=12)
 
-    def test_moving_price_is_a_separate_field_from_alpha_price(self):
-        # alpha_price_tao keeps its bulk-call source and its published meaning
-        # (ADR 0023 decision 1). This is a second, pinned reading -- if the two
-        # ever collapse into one key, the published field silently changes
-        # provenance.
+    def test_alpha_price_is_the_runtimes_not_the_moving_price(self):
+        # 2026-12-03: alpha_price_tao carried SubnetMovingPrice and differed
+        # from the runtime's current_alpha_price on every subnet. The price is
+        # the runtime's; the moving average is moving_price_pinned.
         row = normalize_pipeline(_pipeline_state(), 1)
-        self.assertIn("moving_price_pinned", row)
-        self.assertNotIn("alpha_price_tao", row)
+        self.assertEqual(row["alpha_price_tao"], 0.084668599)
+        self.assertAlmostEqual(row["moving_price_pinned"], 0.25, places=12)
+        # A subnet the runtime reported no price for has none.
+        self.assertIsNone(normalize_pipeline(_pipeline_state(alpha_prices={}), 1)["alpha_price_tao"])
+
+    def test_economics_never_takes_metagraph_info_moving_price(self):
+        info = types.SimpleNamespace(
+            validator_permit=[], num_uids=0, max_uids=0, max_validators=0,
+            registration_allowed=False, burn=None, moving_price=FakeBalance(250_000_000),
+            total_stake=[], tao_in=None, alpha_in=None, alpha_out=None,
+            subnet_volume=None, owner_hotkey="", owner_coldkey="",
+        )
+        self.assertIsNone(normalize_economics(info, None)["alpha_price_tao"])
+        merged = normalize_economics(info, normalize_pipeline(_pipeline_state(), 1))
+        self.assertEqual(merged["alpha_price_tao"], 0.084668599)
+
+
+class DecodeSubnetPricesTests(unittest.TestCase):
+    def test_decodes_a_real_answers_shape(self):
+        # Root at 1 TAO and netuid 1 at 5,227,075 rao (2026-12-03).
+        raw = "0x08" + "0000" + "00ca9a3b00000000" + "0100" + "43c24f0000000000"
+        self.assertEqual(decode_subnet_prices(raw), {0: 1_000_000_000, 1: 5_227_075})
+
+    def test_two_and_four_byte_length_prefixes(self):
+        entries = "".join(
+            n.to_bytes(2, "little").hex() + (n * 1000).to_bytes(8, "little").hex()
+            for n in range(133)
+        )
+        prefix = ((133 << 2) | 1).to_bytes(2, "little").hex()
+        prices = decode_subnet_prices("0x" + prefix + entries)
+        self.assertEqual(len(prices), 133)
+        self.assertEqual(prices[132], 132_000)
+        self.assertEqual(
+            decode_subnet_prices("0x06000000" + "4000" + "0100000000000000"), {64: 1}
+        )
+
+    def test_refuses_what_it_cannot_account_for(self):
+        for bad in (None, "", "0x", "zz", "0xzz", "0x03", "0x01", "0x02", "0x044000", "0x04" + "00" * 11):
+            self.assertIsNone(decode_subnet_prices(bad), bad)
 
     def test_absent_moving_price_is_none_not_zero(self):
         # Zero is a real price share; absent is not captured. Collapsing them
