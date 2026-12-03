@@ -3,6 +3,8 @@ import { Buffer } from "node:buffer";
 
 export const SYNC_QUARANTINE_PREFIX = "sync-quarantine:v1:";
 export const SYNC_QUARANTINE_MAX_BYTES = 192 * 1024;
+/** The most body one preserved dead letter may carry, before its envelope. */
+export const SYNC_DEAD_LETTER_MAX_BODY_BYTES = 128 * 1024;
 export type SyncDeadLetterStore = Pick<KVNamespace, "get" | "put" | "list">;
 
 export function syncDeadLetterObservationKey(
@@ -118,7 +120,7 @@ export async function preserveSyncDeadLetter(
   const binary = body instanceof Uint8Array;
   if (!binary) assertJson(body);
   const bytes = Buffer.from(binary ? body : JSON.stringify(body));
-  if (bytes.length > 128 * 1024)
+  if (bytes.length > SYNC_DEAD_LETTER_MAX_BODY_BYTES)
     throw new Error("Sync dead letter exceeds 128 KiB");
   const envelope = Buffer.from(
     JSON.stringify({

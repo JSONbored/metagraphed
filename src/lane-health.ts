@@ -188,6 +188,19 @@ export const RETIRED_LANES: readonly string[] = [
   "hotkey-alpha-staleness",
   "nominator-positions-staleness",
   "validator-nominator-counts-staleness",
+  // The lakehouse seam's watchdog, deleted with the seam it measured (ADR
+  // 0033: every block is in the one PostgreSQL, so no seam routes a read). From
+  // 2026-11-26T20:24Z it recorded `unknown` every tick, its four sources all
+  // unreadable, and that run opened #13591.
+  "lakehouse-seam",
+  // The private poller's archive lane, which filled the Garage archive tier
+  // the chain core replaces. Its deployment stopped starting it on 2026-12-01
+  // (subnet-ops #35350), after it spent every 30 s refused (413) on one block,
+  // #3,014,340. Its last verdict is that refusal, frozen, which opened #13597.
+  // The producer is not in this repository, so the retirement test justifies
+  // it in code: no declared cadence and no expectation that the poller
+  // reports it.
+  "chain-archive",
 ];
 
 /**
@@ -199,8 +212,17 @@ export const RETIRED_LANES: readonly string[] = [
  * `stale` while its own detail says "0 date(s) / 0 row(s) still behind". A prefix
  * rather than 24 names because the family is defined by its producer, not its members:
  * a table nobody ever named cannot come back.
+ *
+ * `container:<lane>` was the five passes of metagraphed-infra's decode
+ * container, read from the status objects it published. The container retired
+ * with the lakehouse, src/container-lane-watchdog.ts with it, and from
+ * 2026-11-26T20:24Z every one of the five recorded `unknown` ("no status
+ * object published"), which opened #13592-#13596.
  */
-export const RETIRED_LANE_PREFIXES: readonly string[] = ["neon:backfill:"];
+export const RETIRED_LANE_PREFIXES: readonly string[] = [
+  "neon:backfill:",
+  "container:",
+];
 
 /** Whether `lane`'s producer has been deleted. */
 export function isRetiredLane(lane: string): boolean {

@@ -2103,7 +2103,7 @@ describe("lane registry", () => {
   test("the cron constant is in the native schedule", async () => {
     // A constant with no matching schedule entry never fires at all, and an
     // entry with no matching constant falls through to the health prober.
-    // Both are silent (the lakehouse-seam watchdog's own guard).
+    // Both are silent.
     const { PROJECTION_LANES_CRON } = await import("../workers/config.ts");
     const { scheduledCrons } = await import("./helpers/native-schedule.ts");
     assert.ok(

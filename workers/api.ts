@@ -705,7 +705,6 @@ import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 import { runProjectionStalenessWatchdog } from "../src/projection-staleness-watchdog.ts";
-import { runContainerLaneWatchdog } from "../src/container-lane-watchdog.ts";
 import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { isFinneySs58Address } from "../src/finney-ss58.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
@@ -816,7 +815,6 @@ import {
   EXTRINSICS_FEED_PATH_PATTERN,
   FRESHNESS_WATCHDOG_CRON,
   LANE_ALARM_CRON,
-  LAKEHOUSE_SEAM_CRON,
   SAFE_MODE_WATCHDOG_CRON,
   EMISSION_GATE_SAMPLE_CRON,
   EMISSION_GATE_SAMPLE_INTERVAL_MS,
@@ -1001,7 +999,6 @@ import { coalescedReadMemo } from "../src/coalesced-read-memo.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
 import { withAlphaUsdEconomics } from "../src/alpha-usd-overlay.ts";
 import { readTaoUsdCurrentKv } from "./tao-usd-current.ts";
-import { runLakehouseSeamWatchdog } from "../src/lakehouse-seam-watchdog.ts";
 import { runSafeModeWatchdog } from "../src/safe-mode-watchdog.ts";
 import {
   runProjectionLane,
@@ -2475,7 +2472,6 @@ export function cronLabel(cron: string): string {
   if (cron === UPGRADE_RADAR_CRON) return "upgrade-radar";
   if (cron === FRESHNESS_WATCHDOG_CRON) return "freshness-watchdog";
   if (cron === LANE_ALARM_CRON) return "lane-alarm";
-  if (cron === LAKEHOUSE_SEAM_CRON) return "lakehouse-seam-watchdog";
   if (cron === SAFE_MODE_WATCHDOG_CRON) return "safe-mode-watchdog";
   if (cron === PROJECTION_LANES_CRON) return "projection-lanes";
   if (cron === EMISSION_GATE_SAMPLE_CRON) return "emission-gate-sample";
@@ -3023,23 +3019,6 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) => runProjectionStalenessWatchdog(env),
   },
   {
-    // The five lanes inside metagraphed-infra's decode container, which no
-    // watchdog could see: `projection-staleness` iterates PROJECTION_LANES --
-    // the thirteen this Worker computes -- so anything container-written is
-    // structurally outside it. Measured 2026-08-16: `lane_health` held ZERO
-    // rows for `%summary%`, `%decode%`, `%rollup%` and `%mirror%`, and the
-    // account-summary projection had been dead 32 hours while the lanes either
-    // side of it in the same pass ran normally.
-    //
-    // HOURLY, matching the container's own pass rather than the 15/30-minute
-    // cadences around it: five R2 GETs against a lane that cannot advance
-    // faster than its cron, so a quarter-hourly tick would buy nothing but
-    // four times the reads.
-    name: "container-lanes",
-    everyMinutes: 60,
-    run: ({ env }) => runContainerLaneWatchdog(env),
-  },
-  {
     // #9478. The SOURCE side of the top-holders watchdog rather than a
     // replacement: that one watches the served artifact, this one the store
     // table it is composed from, and the two fail independently.
@@ -3151,7 +3130,6 @@ export const API_HANDLED_CRONS: readonly string[] = [
   ABUSE_SCAN_CRON,
   UPGRADE_RADAR_CRON,
   SAFE_MODE_WATCHDOG_CRON,
-  LAKEHOUSE_SEAM_CRON,
   PROJECTION_LANES_CRON,
   FRESHNESS_WATCHDOG_CRON,
   EMISSION_GATE_SAMPLE_CRON,
@@ -3640,14 +3618,6 @@ async function dispatchScheduled(
     // SafeMode is the emergency chain pause. Zero alerts is the correct steady
     // state -- it means nothing has gone wrong, not that the watchdog is idle.
     return runSafeModeWatchdog(env);
-  }
-  if (cron === LAKEHOUSE_SEAM_CRON) {
-    // The seam that routes every cold block read now follows the decode
-    // lane's published watermark, so what can break is the lane itself:
-    // stopped, losing ground to the raw capture, or publishing a height the
-    // lakehouse does not back. All three look like a healthy block list with
-    // empty block detail, which is why nothing noticed for a day.
-    return runLakehouseSeamWatchdog(env);
   }
   if (cron === PROJECTION_LANES_CRON) {
     // #9146: recompute the windowed-aggregate artifacts (every lane in

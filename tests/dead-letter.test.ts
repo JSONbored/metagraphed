@@ -6,16 +6,18 @@
 // them apart is the only thing standing between "record the loss" and "attempt
 // the failing write a sixth time".
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
 import { syncDeadLetterKv } from "./helpers/sync-dead-letter-kv.ts";
 import {
   DEAD_LETTER_LANES,
   DEAD_LETTER_MAX_NAMED_SUBJECTS,
+  DEAD_LETTER_PRESERVATION_REASON_MAX,
   handleDeadLetterBatch,
   isDeadLetterQueue,
   summarizeDeadLetterBatch,
 } from "../src/dead-letter.ts";
 import type { LaneHealthRecord } from "../src/lane-health.ts";
+import { SYNC_DEAD_LETTER_MAX_BODY_BYTES } from "../src/sync-dead-letter-store.ts";
 
 function quarantine() {
   return syncDeadLetterKv().kv;
@@ -243,6 +245,110 @@ describe("handleDeadLetterBatch", () => {
     assert.deepEqual(first.calls, ["ack", "retry"]);
     assert.deepEqual(suffix.calls, ["ack"]);
     assert.equal(f.values.size, 4);
+  });
+
+  // #13598: a preservation failure retried its message for 22 hours and said
+  // nothing about why. Each failure now leaves one bounded line.
+  const notPreserved = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls
+      .map((call) => String(call[0]))
+      .filter((line) => line.includes("was not preserved"));
+
+  test("a failed preservation logs one bounded line with its size and limit, never its payload", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const f = syncDeadLetterKv();
+      const marker = "PAYLOAD-MARKER-13598";
+      const body = { lane: "nominator-positions", rows: [{ marker }] };
+      const failing = message(body);
+      const neighbor = message({ lane: "account-balances", rows: [] });
+      f.hooks.beforePut = (_key, value) => {
+        if (JSON.parse(value).message_id === failing.id)
+          throw new Error(`store unavailable\n${"x".repeat(1_000)}`);
+      };
+      await handleDeadLetterBatch(
+        batch("sync-batches-dlq", [failing, neighbor]),
+        undefined,
+        1,
+        f.kv,
+      );
+      assert.deepEqual(failing.calls, ["retry"]);
+      assert.deepEqual(neighbor.calls, ["ack"]);
+      const lines = notPreserved(spy);
+      assert.equal(lines.length, 1, "once per failure, none for the neighbor");
+      const [line] = lines;
+      const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
+      assert.ok(
+        line!.startsWith(
+          `dead-letter: sync-batches-dlq message ${failing.id} (attempt 1) ` +
+            `was not preserved: ${bytes} byte(s) against a ` +
+            `${SYNC_DEAD_LETTER_MAX_BODY_BYTES}-byte limit: store unavailable x`,
+        ),
+        line,
+      );
+      assert.equal(line!.includes(marker), false, "the payload never leaks");
+      assert.equal(line!.includes("\n"), false, "one line");
+      const reason = line!.slice(line!.lastIndexOf("limit: ") + 7);
+      assert.equal(reason.length, DEAD_LETTER_PRESERVATION_REASON_MAX);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("an oversized dead letter names its size against the limit", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const big = message({
+        lane: "nominator-positions",
+        rows: ["y".repeat(SYNC_DEAD_LETTER_MAX_BODY_BYTES)],
+      });
+      await handleDeadLetterBatch(
+        batch("sync-batches-dlq", [big]),
+        undefined,
+        1,
+        quarantine(),
+      );
+      assert.deepEqual(big.calls, ["retry"]);
+      const lines = notPreserved(spy);
+      assert.equal(lines.length, 1);
+      const bytes = new TextEncoder().encode(JSON.stringify(big.body)).length;
+      assert.ok(bytes > SYNC_DEAD_LETTER_MAX_BODY_BYTES);
+      assert.ok(
+        lines[0]!.endsWith(
+          `${bytes} byte(s) against a ${SYNC_DEAD_LETTER_MAX_BODY_BYTES}-byte ` +
+            "limit: Sync dead letter exceeds 128 KiB",
+        ),
+        lines[0],
+      );
+      assert.equal(
+        lines[0]!.includes("yyyy"),
+        false,
+        "the payload never leaks",
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("a preserved message whose acknowledgment fails is not logged as unpreserved", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const m = message({ lane: "account-balances", rows: [] });
+      m.ack = () => {
+        m.calls.push("ack");
+        throw new Error("acknowledgment failed");
+      };
+      await handleDeadLetterBatch(
+        batch("sync-batches-dlq", [m]),
+        undefined,
+        1,
+        quarantine(),
+      );
+      assert.deepEqual(m.calls, ["ack", "retry"]);
+      assert.deepEqual(notPreserved(spy), []);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("failed retry registrations reject after processing the suffix", async () => {
