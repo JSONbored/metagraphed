@@ -103,12 +103,20 @@ it("preserves verified ordering, nullable counts, cursor requests and network-sc
   expect(next.data[0].event_count).toBeNull();
   expect(new Set([...first.data, ...next.data].map((b) => b.block_hash)).size).toBe(3);
   const mainnetKey = blocksQuery({ limit: 2 }).queryKey;
-  setNetwork("testnet");
-  const testnet = await runQuery(blocksQuery({ limit: 2 }));
-  expect(testnet.data.map((b) => b.block_number)).toEqual([22, 21]);
-  expect(blocksQuery({ limit: 2 }).queryKey).not.toEqual(mainnetKey);
   expect(paths).toContain(`/api/v1/blocks?limit=2&cursor=${corpus.first_cursor}`);
-  expect(paths).toContain("/api/v1/testnet/blocks?limit=2");
+  // Chain history is mainnet-only while no other network is ingested: testnet
+  // gets the API's network-partition 404 without a request being issued, and
+  // its key stays distinct so no mainnet page can answer it.
+  setNetwork("testnet");
+  const requested = paths.length;
+  await expect(runQuery(blocksQuery({ limit: 2 }))).rejects.toMatchObject({
+    status: 404,
+    code: "not_found",
+    network: "testnet",
+  });
+  expect(paths.length).toBe(requested);
+  expect(paths.some((p) => p.includes("/testnet/"))).toBe(false);
+  expect(blocksQuery({ limit: 2 }).queryKey).not.toEqual(mainnetKey);
 });
 
 it("keeps verified empty successful and propagates an unavailable restored owner as an error", async () => {

@@ -1,4 +1,5 @@
-import { getApiBase, getNetworkPrefix } from "./config";
+import { getApiBase, getNetwork, getNetworkPrefix } from "./config";
+import { chainHistoryUnservedOffMainnet } from "./chain-history-network.ts";
 import { recordApiLatency } from "./api-latency.ts";
 import type { ApiEnvelope, ApiMeta } from "./types";
 
@@ -99,6 +100,18 @@ export async function apiFetch<T>(
   opts: { params?: QueryParams; signal?: AbortSignal; init?: RequestInit } = {},
 ): Promise<ApiResult<T>> {
   const url = buildUrl(path, opts.params);
+  // Chain history the API does not serve off mainnet is never requested there:
+  // the same network-partition `not_found` the API would answer, without the
+  // round trip (lib/metagraphed/chain-history-network.ts).
+  if (getNetworkPrefix() !== "" && chainHistoryUnservedOffMainnet(path)) {
+    const network = getNetwork().id;
+    throw new ApiError(`${path} is only available on mainnet, not the ${network} network.`, {
+      status: 404,
+      code: "not_found",
+      url,
+      network,
+    });
+  }
   // Every call is a real round trip to the API's own origin, so timing it here
   // is what lets the footer health dot stop issuing a probe of its own -- see
   // lib/metagraphed/api-latency.ts. Recorded on BOTH paths: a failure is the
