@@ -29,6 +29,10 @@
 // caller in src/ reads `.rows` from this object, so that is what it returns --
 // the `.results` shaping happens above, in pgReadStore.
 import { DatabaseSync } from "node:sqlite";
+import type {
+  ProducerStatement,
+  ProducerStore,
+} from "../../src/producer-store.ts";
 
 export interface RecordedQuery {
   text: string;
@@ -313,7 +317,7 @@ export function mockNativeProducer(
   tables: readonly string[],
   lanes: readonly string[] = [],
 ) {
-  const query = async (text: string, values: unknown[] = []) => {
+  const exec = async (text: string, values: unknown[] = []) => {
     const { Client } = await import("pg");
     const client = new Client({ connectionString: "postgresql://mock/db" });
     try {
@@ -326,28 +330,33 @@ export function mockNativeProducer(
       await client.end().catch(() => undefined);
     }
   };
-  interface MockProducerStore {
-    query: typeof query;
-    first(
+  const store: Omit<ProducerStore, "close"> = {
+    async query<Row = Record<string, unknown>>(
       text: string,
       values?: unknown[],
-    ): Promise<Record<string, unknown> | null>;
-    run(text: string, values?: unknown[]): Promise<{ changes: number }>;
-    transaction<T>(
-      callback: (scope: MockProducerStore) => Promise<T>,
-    ): Promise<T>;
-  }
-  const store: MockProducerStore = {
-    query,
-    first: async (text: string, values?: unknown[]) =>
-      (await query(text, values))[0] ?? null,
-    run: async (text: string, values?: unknown[]) => {
-      await query(text, values);
+    ) {
+      return (await exec(text, values)) as Row[];
+    },
+    async first<Row = Record<string, unknown>>(
+      text: string,
+      values?: unknown[],
+    ) {
+      return ((await exec(text, values))[0] ?? null) as Row | null;
+    },
+    async run(text: string, values?: unknown[]) {
+      await exec(text, values);
       return { changes: 0 };
     },
-    transaction: async (callback) => callback(store),
+    async transaction(statements: readonly ProducerStatement[]) {
+      const results: { changes: number }[] = [];
+      for (const statement of statements) {
+        await exec(statement.text, statement.values);
+        results.push({ changes: 0 });
+      }
+      return results;
+    },
   };
-  const runner = { unsafe: query };
+  const runner = { unsafe: exec };
   return {
     NATIVE_PRODUCER_STORE: { tables: [...tables], store },
     NATIVE_WRITE_RUNNERS: Object.fromEntries(
