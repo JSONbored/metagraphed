@@ -16,7 +16,7 @@ import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import type { Row } from "./row-type.ts";
@@ -76,6 +76,7 @@ const IDENTITY_SECRET = "test-account-identity-sync-secret";
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    ...mockNativeWriters(),
     // Both writes run through mirrorFamilyToNeon, which is a no-op unless the
     // lane is named here -- so a suite that left this out would assert an empty
     // table and call it a passing write.

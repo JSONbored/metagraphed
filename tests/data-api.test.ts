@@ -12,7 +12,7 @@
 // module -- see tests/helpers/pg-mock.ts for why that rather than an injection
 // point, and for why the controller has to be built inside vi.hoisted.
 import { beforeEach, test, expect, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
@@ -52,6 +52,7 @@ const env = {
   // latest-hash state before writing, and an empty result set means "cold
   // history", so every row diffs as changed.
   ...pgMockEnv(),
+  ...mockNativeWriters(),
   // The read families flag-switch on these (neuronsServedFromStore /
   // matchHyperparamsIdentityStoreRoute): "postgres" keeps every read route in
   // this suite OFF the D1 lane, which since #9193 means it falls through to

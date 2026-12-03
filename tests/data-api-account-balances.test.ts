@@ -24,7 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, describe, test, vi } from "vitest";
 import { validSyncBatchMessage } from "../src/sync-batch-queue.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { DataApiWorkerEnv } from "../workers/types.ts";
@@ -72,6 +72,7 @@ let enqueued: Record<string, unknown>[] = [];
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    ...mockNativeWriters(),
     // The consumer's write runs through mirrorLedgerToNeon, which is a no-op
     // unless the lane is named here -- so a suite that left this out would
     // assert an empty table and call it a passing write.

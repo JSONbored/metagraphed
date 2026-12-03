@@ -11,7 +11,7 @@
 // Ethereum mainnet block 25,650,836, 2026-07-31.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
 import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
@@ -44,6 +44,7 @@ const { rowFromBatch } = await import("../src/tao-usd-ingest.ts");
 const ETH_RPC_URL = "https://eth-rpc.example/test";
 const env = {
   ...pgMockEnv(),
+  ...mockNativeWriters(),
   ETH_RPC_URL,
 } as unknown as Parameters<typeof ingestTaoUsdIndex>[0];
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
@@ -332,6 +333,7 @@ describe("the ingestion tick", () => {
     await expect(
       ingestTaoUsdIndex({
         ...pgMockEnv(),
+        ...mockNativeWriters(),
       } as unknown as typeof env),
     ).resolves.toEqual({
       ok: false,
