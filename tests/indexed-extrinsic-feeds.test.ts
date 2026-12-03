@@ -349,6 +349,22 @@ describe("qualified native extrinsic feeds", () => {
         ok: false,
       });
       expect(logged.reason).toContain("census");
+      // A store that throws something other than an Error says what.
+      const whole = archive();
+      const get = whole.env.METAGRAPH_ARCHIVE.get;
+      const odd = {
+        METAGRAPH_ARCHIVE: {
+          get: (key: string, ...rest: unknown[]) => {
+            if (key.endsWith("/source-ceiling.json")) throw "connection reset";
+            return (get as (...args: unknown[]) => unknown)(key, ...rest);
+          },
+        },
+      };
+      expect(await loadIndexedExtrinsicFeedPage(odd, {}, 5)).toBeNull();
+      expect(JSON.parse(String(error.mock.calls.at(-1)?.[0]))).toMatchObject({
+        event: "indexed-extrinsic-feed",
+        reason: "connection reset",
+      });
     } finally {
       error.mockRestore();
     }

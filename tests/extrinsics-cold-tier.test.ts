@@ -373,6 +373,26 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
           ok: false,
           reason: "canceling statement due to statement timeout",
         });
+      // A driver that throws something other than an Error says what.
+      error.mockClear();
+      await loadExtrinsicFeedColdTier(
+        {
+          ...TOKEN,
+          NATIVE_CHAIN_READ_STORE: {
+            store: {
+              query: async () => {
+                throw "connection reset";
+              },
+            },
+          },
+        } as never,
+        { limit: 5 },
+      );
+      assert.ok(
+        error.mock.calls.some(
+          ([line]) => JSON.parse(String(line)).reason === "connection reset",
+        ),
+      );
     } finally {
       error.mockRestore();
     }
