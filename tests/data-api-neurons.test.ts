@@ -26,6 +26,15 @@ import {
   KV_EXPLORER_VALIDATOR_DIRECTORY_CURRENT,
 } from "../src/kv-keys.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
+import {
+  readNeuronDirectoryRows,
+  readNewestNeuronCapture,
+} from "../src/neuron-snapshot-read.ts";
+import {
+  pgStatementText,
+  toPositionalPlaceholders,
+  type PgSql,
+} from "../src/pg-sql.ts";
 import type { DataApiWorkerEnv } from "../workers/types.ts";
 
 // The store is Postgres now (#10179), reached through `new Client(...)` inside
@@ -143,9 +152,50 @@ const seed = async (sql: string, params: unknown[] = []) => {
 const SYNC_SECRET = "test-neurons-sync-secret";
 const BACKFILL_SECRET = "test-neuron-daily-backfill-secret";
 
+/** A runner over this suite's engine, looked up per statement so a test that
+ * wraps `pg.control.postgres` sees every read. */
+const engineSql = Object.assign(
+  (strings: TemplateStringsArray, ...values: unknown[]) =>
+    pg.control.postgres!(pgStatementText(strings), values),
+  {
+    unsafe: (text: string, values: unknown[] = []) =>
+      pg.control.postgres!(toPositionalPlaceholders(text), values),
+  },
+) as unknown as PgSql;
+
+/** The native neuron reads the directory refresh folds, over the suite's
+ * tables: the live snapshot and the completed-pass receipt. Prices, tempos and
+ * identities answer empty, as this suite seeds none. */
+const nativeNeuronReads = () => ({
+  NEURON_LIVE_STORE: {
+    newestCapture: () => readNewestNeuronCapture(engineSql, {}),
+    economicsRows: async () => [],
+    directoryRows: (validatorsOnly?: boolean) =>
+      readNeuronDirectoryRows(engineSql, {}, validatorsOnly),
+  },
+  VALIDATOR_ENRICHMENT_STORE: {
+    prices: async () => [],
+    tempos: async () => [],
+    identities: async () => [],
+    async latestCompletedCapture() {
+      const rows = (await engineSql.unsafe(
+        `SELECT captured_at FROM neurons_passes
+         WHERE completed_at IS NOT NULL
+         ORDER BY completed_at DESC
+         LIMIT 1`,
+      )) as { captured_at: number | string | null }[];
+      const capturedAt = Number(rows[0]?.captured_at);
+      return Number.isSafeInteger(capturedAt) && capturedAt > 0
+        ? capturedAt
+        : null;
+    },
+  },
+});
+
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    ...nativeNeuronReads(),
     // Both write paths run through mirrorNeuronSnapshotToNeon, which is a no-op
     // unless the lane is named here -- so a suite that left this out would
     // assert an empty table and call it a passing write.

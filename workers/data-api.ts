@@ -660,7 +660,6 @@ import type {
   ApiUsageRollup,
   GithubAccounts,
   NeuronDaily,
-  Neurons,
   RpcAccounts,
   SubnetHyperparams,
   SubnetHyperparamsHistory,
@@ -1799,7 +1798,7 @@ const SUBNET_HYPERPARAMS_BACKFILL_MAX_ROWS = 500;
 async function handleSubnetHyperparamsBackfill(
   request: Request,
   env: DataApiEnv,
-  ctx: AppExecutionContext,
+  _ctx: AppExecutionContext,
 ): Promise<Response> {
   const provided =
     request.headers.get(SUBNET_HYPERPARAMS_SYNC_TOKEN_HEADER) || "";

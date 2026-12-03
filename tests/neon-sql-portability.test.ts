@@ -264,7 +264,13 @@ function stripComments(source: string): string {
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1 ");
 }
 
-/** The matcher body, which is where the inline route SQL lives. */
+/** The store route matchers data-api.ts declares and dispatches, by name: a
+ * set, so one retired and another added cannot leave the scan green. */
+const STORE_ROUTE_MATCHERS = [
+  "matchHealthStatusStoreRoute",
+  "matchHyperparamsIdentityStoreRoute",
+] as const;
+
 /**
  * Every store route matcher in workers/data-api.ts, concatenated.
  *
@@ -281,9 +287,10 @@ function matcherSource(): string {
   const names = [...src.matchAll(/^function (match\w*StoreRoute)\b/gm)].map(
     (m) => m[1]!,
   );
-  assert.ok(
-    names.length >= 3,
-    `only ${names.length} store route matchers found -- the discovery regex stopped working`,
+  assert.deepEqual(
+    names.sort(),
+    [...STORE_ROUTE_MATCHERS],
+    "the store route matchers changed -- or the discovery regex stopped working",
   );
   return names
     .map((name) => {
@@ -443,10 +450,11 @@ describe("Neon-movable SQL is portable", () => {
     const dispatched = [...src.matchAll(/=\s*(match\w+)\(url\)/g)].map(
       (m) => m[1]!,
     );
-    assert.ok(
-      dispatched.length >= 3,
-      `only ${dispatched.length} dispatched matchers found -- the extraction ` +
-        `stopped working, so this test is passing on nothing`,
+    assert.deepEqual(
+      [...dispatched].sort(),
+      [...STORE_ROUTE_MATCHERS],
+      "the dispatched matchers changed -- or the extraction stopped working, " +
+        "so this test is passing on nothing",
     );
     const scanned = new Set(
       [...src.matchAll(/^function (match\w*StoreRoute)\b/gm)].map((m) => m[1]!),
