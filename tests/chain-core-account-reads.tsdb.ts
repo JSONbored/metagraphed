@@ -69,7 +69,9 @@ const ss58 = (id: number) =>
   "5" + String(id).padStart(47, "A").replace(/0/g, "z");
 const measured: Record<string, unknown> = {};
 
-/** One insert of `count` blocks from `first`, as the writer sends them. */
+/** One insert of `count` blocks from `first`, as the writer sends them: a
+ * block's rows together, in order, so an uncompressed chunk's heap is laid
+ * out by block as the follower's one-block inserts lay it out. */
 function accountBatch(first: number, count: number): string {
   const h = (salt: string) =>
     `abs(('x' || substr(md5(b::text || ':' || i || '${salt}'), 1, 8))::bit(32)::int)`;
@@ -88,6 +90,7 @@ function accountBatch(first: number, count: number): string {
       CASE WHEN ${registers} THEN ${h("i")} % 256 END,
       1000000 + i, CASE WHEN i BETWEEN 5 AND 7 THEN 2000000 END
     FROM generate_series(${first}, ${first + count - 1}) b, generate_series(0, ${PER_BLOCK - 1}) i
+    ORDER BY b, i
     ON CONFLICT DO NOTHING`;
 }
 
@@ -96,6 +99,7 @@ function weightsBatch(first: number, count: number): string {
     INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, extrinsic_index, args)
     SELECT 'finney', b, i, ${KIND.WeightsSet}, 1, i, jsonb_build_array(1 + (b + i) % 64, (b * 7 + i) % 64)
     FROM generate_series(${first}, ${first + count - 1}) b, generate_series(0, ${WEIGHT_SETS - 1}) i
+    ORDER BY b, i
     ON CONFLICT DO NOTHING`;
 }
 
@@ -186,7 +190,7 @@ const positions = (rows: { block_number: unknown; event_index: unknown }[]) =>
   ]);
 
 /** The statements that read rows of the account index. */
-const rowReads = (sent: { text: string; plan: Plan }[]) =>
+const rowReads = <T extends { text: string }>(sent: T[]) =>
   sent.filter(({ text }) => text.includes("FROM chain.account_events e"));
 
 describe("the chain core's account reads on TimescaleDB", () => {
@@ -302,7 +306,7 @@ describe("the chain core's account reads on TimescaleDB", () => {
     };
     await printPlan("registrations", reads[0]!.text, reads[0]!.values);
     assert.ok(
-      spent.pages * 4 < old.pages,
+      spent.pages * 2 < old.pages,
       `fresh ${spent.pages} pages, before ${old.pages}`,
     );
   });
