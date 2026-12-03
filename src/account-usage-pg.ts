@@ -7,6 +7,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { boundLockWaits } from "./pg-lock-bounds.ts";
 import { isPgConnectionError as connectionFailure } from "./pg-connection-error.ts";
+import { PgRuntimeAtCapacityError } from "./pg-admission.ts";
 import { asAccountKind, type AccountKind } from "./account-kind.ts";
 import { shiftIsoDate } from "./iso-date-window.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
@@ -15,6 +16,21 @@ import type { UsageRollupBucket } from "./usage-rollup.ts";
 
 /** How long a batch's receipt is honoured: a replay after it is refused. */
 const RECEIPT_TTL_MS = 600_000;
+
+/**
+ * How long a rollup refused at admission waits before its one retry: 1 to 2 s.
+ *
+ * A refusal ran no statement, so the retry cannot double a count. The pool is
+ * full in bursts every 20 minutes that each last a few seconds, held by chain
+ * writes of 0.5 to 2 s (2026-12-03), so a retry a second or two later usually
+ * finds a slot; the fire-and-forget caller is never held more than 2 s for it.
+ */
+export function capacityRetryMs(random: () => number = Math.random): number {
+  return 1_000 + Math.floor(random() * 1_000);
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** The most buckets one batch may carry. */
 const MAX_BATCH_BUCKETS = 10_000;
 
@@ -98,7 +114,11 @@ export function createPgAccountUsage(
 
     async writeRollup(
       buckets: readonly UsageRollupBucket[],
-      deps: { batchId?: string; now?: () => number } = {},
+      deps: {
+        batchId?: string;
+        now?: () => number;
+        wait?: (ms: number) => Promise<void>;
+      } = {},
     ): Promise<void> {
       if (buckets.length > MAX_BATCH_BUCKETS)
         throw new RangeError("Usage batch exceeds its bucket bound");
@@ -205,9 +225,12 @@ export function createPgAccountUsage(
         // This receipt-guarded operation is safe even when COMMIT succeeded
         // but its reply was lost. Every retry keeps the original ID, payload
         // hash and expiry; other account mutations never retry implicitly.
-        if (!connectionFailure(error)) throw error;
-        await new Promise((resolve) =>
-          setTimeout(resolve, 250 + Math.floor(Math.random() * 250)),
+        // A refusal at admission reached nothing, and waits longer, for the
+        // pool's holders to turn over. Either way the batch retries once.
+        const refused = error instanceof PgRuntimeAtCapacityError;
+        if (!refused && !connectionFailure(error)) throw error;
+        await (deps.wait ?? sleep)(
+          refused ? capacityRetryMs() : 250 + Math.floor(Math.random() * 250),
         );
         await apply();
       }

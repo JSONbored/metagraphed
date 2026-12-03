@@ -129,6 +129,7 @@ describe("data-api's bundle boundary", () => {
     "src/projection-write-store.ts",
     "src/root-basket-pg.ts",
     "src/pg-pool.ts",
+    "src/pg-caller.ts",
     "src/pg-store-runtime.ts",
     "src/native-mcp-sessions.ts",
     "src/pg-mcp-session-store.ts",
@@ -584,6 +585,10 @@ describe("data-api's bundle boundary", () => {
     // bytes in
     // src/axon-removals-loader.ts and src/axon-transition-pg.ts, no new
     // module. Same margin.
+    // A usage rollup the pool refuses twice is dropped by name: +1,010 source
+    // bytes in workers/data-api.ts. The retry is the store's
+    // (src/account-usage-pg.ts) and the caller scope the pool's
+    // (src/pg-caller.ts), both named above. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
