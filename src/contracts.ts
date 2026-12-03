@@ -8053,18 +8053,25 @@ const UNAVAILABLE_VALIDATOR_EXAMPLE_FIELDS = new Set([
   "realized_return_1m",
   "realized_return_1m_as_of",
 ]);
-const UNAVAILABLE_ACCOUNT_EXAMPLE_ROUTES = new Set([
+// The routes whose capital the stake pools fill (MET-7467): their examples
+// sample it, and clear only the fields no source fills.
+const STAKE_POOLS_EXAMPLE_ROUTES = new Set([
+  "global-validators",
+  "validator-detail",
+  "compare-validators",
+  "validator-operator-directory",
   "accounts-list",
   "account-holder-directory",
+  "account-portfolio",
 ]);
-const UNAVAILABLE_ACCOUNT_EXAMPLE_FIELDS = new Set([
-  "total_stake_tao",
-  "stake_dominance",
-  "priced_registered_stake_tao",
-  "stake_alpha",
-  "yield",
-  "overall_yield",
+const ALWAYS_NULL_EXAMPLE_FIELDS = new Set([
   "stake_concentration",
+  "realized_return_1d",
+  "realized_return_1d_as_of",
+  "realized_return_1w",
+  "realized_return_1w_as_of",
+  "realized_return_1m",
+  "realized_return_1m_as_of",
 ]);
 
 // Nullable compatibility schemas also accept old payloads. Their worked examples
@@ -8073,25 +8080,21 @@ const UNAVAILABLE_ACCOUNT_EXAMPLE_FIELDS = new Set([
 function unavailableCapitalExample(
   value: unknown,
   fields: Set<string>,
-  omitStakeRanking = false,
 ): unknown {
   if (Array.isArray(value)) {
-    return value.map((cell) =>
-      unavailableCapitalExample(cell, fields, omitStakeRanking),
-    );
+    return value.map((cell) => unavailableCapitalExample(cell, fields));
   }
   const row = rowOf(value);
   if (!row) return value;
   return Object.fromEntries(
     Object.entries(row).map(([key, cell]) => [
       key,
-      omitStakeRanking && key === "stake"
-        ? []
-        : fields.has(key)
-          ? null
-          : key === "apy_estimate_eligible_subnet_count"
-            ? 0
-            : unavailableCapitalExample(cell, fields, omitStakeRanking),
+      fields.has(key)
+        ? null
+        : key === "apy_estimate_eligible_subnet_count" &&
+            fields.has("apy_estimate")
+          ? 0
+          : unavailableCapitalExample(cell, fields),
     ]),
   );
 }
@@ -8116,12 +8119,8 @@ function openApiExampleForRoute(
       UNAVAILABLE_VALIDATOR_EXAMPLE_FIELDS,
     );
   }
-  if (UNAVAILABLE_ACCOUNT_EXAMPLE_ROUTES.has(entry.id)) {
-    return unavailableCapitalExample(
-      example,
-      UNAVAILABLE_ACCOUNT_EXAMPLE_FIELDS,
-      entry.id === "account-holder-directory",
-    );
+  if (STAKE_POOLS_EXAMPLE_ROUTES.has(entry.id)) {
+    return unavailableCapitalExample(example, ALWAYS_NULL_EXAMPLE_FIELDS);
   }
   if (entry.id !== "fixture-detail") {
     return example;

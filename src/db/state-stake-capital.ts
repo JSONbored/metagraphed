@@ -86,7 +86,8 @@ export const ACCOUNTS_HOLDINGS_SQL =
   GROWTH +
   " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
   "LEFT JOIN before o ON o.netuid = s.netuid AND o.hotkey = s.hotkey " +
-  "WHERE s.coldkey = ANY(?::bytea[]) AND s.valid_to IS NULL " +
+  "WHERE s.coldkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
+  "AND s.valid_to IS NULL " +
   "ORDER BY s.coldkey, s.netuid, s.hotkey LIMIT ?";
 
 export const HOTKEY_POOLS_SQL =
@@ -94,7 +95,8 @@ export const HOTKEY_POOLS_SQL =
   " SELECT encode(p.hotkey, 'hex') AS hotkey, p.netuid, (p.alpha / 1e9)::float8 AS alpha, " +
   GROWTH +
   " FROM pool p LEFT JOIN before o ON o.netuid = p.netuid AND o.hotkey = p.hotkey " +
-  "WHERE p.hotkey = ANY(?::bytea[]) ORDER BY p.hotkey, p.netuid";
+  "WHERE p.hotkey = ANY(ARRAY(SELECT decode(h, 'hex') FROM unnest(?::text[]) h)) " +
+  "ORDER BY p.hotkey, p.netuid";
 
 /** Every subnet's pools summed, for the dominance denominator. */
 export const SUBNET_POOL_TOTALS_SQL =
@@ -208,7 +210,7 @@ export function createStateStakeCapital(
           ? Promise.resolve([] as (PoolRow & { coldkey: string })[])
           : state.query<PoolRow & { coldkey: string }>(ACCOUNTS_HOLDINGS_SQL, [
               YIELD_WINDOW_DAYS,
-              keys.map((hex) => `\\x${hex}`),
+              keys,
               STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1,
             ]),
         networkTao(priced),
@@ -237,10 +239,7 @@ export function createStateStakeCapital(
       const [rows, total] = await Promise.all([
         keys.length === 0
           ? Promise.resolve([] as PoolRow[])
-          : state.query<PoolRow>(HOTKEY_POOLS_SQL, [
-              YIELD_WINDOW_DAYS,
-              keys.map((hex) => `\\x${hex}`),
-            ]),
+          : state.query<PoolRow>(HOTKEY_POOLS_SQL, [YIELD_WINDOW_DAYS, keys]),
         networkTao(priced),
       ]);
       return {

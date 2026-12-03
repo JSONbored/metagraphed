@@ -14,7 +14,7 @@
 // component key becomes fully orphaned.
 import { z } from "zod";
 import {
-  STAKE_CAPITAL_PROVENANCE,
+  STAKE_CAPITAL_PROVENANCE_OPTIONAL,
   VALIDATOR_ALPHA_STAKE_DESCRIPTION,
   VALIDATOR_APY_COUNT_DESCRIPTION,
   VALIDATOR_APY_DESCRIPTION,
@@ -150,7 +150,7 @@ export const ValidatorDetailArtifactSchema = z
     max_validator_trust: z.number().nullable(),
     captured_at: z.string().nullable(),
     block_number: z.int().min(0).nullable(),
-    ...STAKE_CAPITAL_PROVENANCE,
+    ...STAKE_CAPITAL_PROVENANCE_OPTIONAL,
     subnets: z
       .array(ValidatorDetailSubnetSchema)
       .describe(

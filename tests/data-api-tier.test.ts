@@ -921,11 +921,16 @@ test.each([false, true])(
     const body = wrapped
       ? { data: portfolio, meta: { source: "capture" } }
       : portfolio;
+    // An unmarked body is legacy: its capital is unavailable, and it says so.
     const expected = {
       ...portfolio,
       total_stake_tao: null,
       overall_yield: null,
       stake_concentration: null,
+      capital_source: null,
+      stake_captured_at: null,
+      stake_priced_at: null,
+      yield_window_days: 7,
       positions: [portfolio.positions[1], portfolio.positions[0]].map(
         (position) => ({
           ...position,

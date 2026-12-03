@@ -13,7 +13,7 @@
 // becomes fully orphaned.
 import { z } from "zod";
 import {
-  STAKE_CAPITAL_PROVENANCE,
+  STAKE_CAPITAL_PROVENANCE_OPTIONAL,
   VALIDATOR_ALPHA_STAKE_DESCRIPTION,
   VALIDATOR_APY_COUNT_DESCRIPTION,
   VALIDATOR_APY_DESCRIPTION,
@@ -174,7 +174,7 @@ export const GlobalValidatorsArtifactSchema = z
     block_number: z.int().min(0).nullable(),
     captured_at: z.string().nullable(),
     validator_count: z.int().min(0),
-    ...STAKE_CAPITAL_PROVENANCE,
+    ...STAKE_CAPITAL_PROVENANCE_OPTIONAL,
     validators: z.array(GlobalValidatorEntrySchema),
   })
   .strict();

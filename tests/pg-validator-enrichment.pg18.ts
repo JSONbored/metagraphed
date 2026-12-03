@@ -155,6 +155,37 @@ async function expectedBody(path: string, recorded: string): Promise<string> {
     captured_at: new Date(stamp).toISOString(),
   });
 }
+/**
+ * The stake capital provenance (MET-7467) the native tier adds to a capital
+ * body, removed where it says the capital is unsourced: the recording
+ * predates it, and with no stake state here every one of these bodies is
+ * unsourced. A body that claims a source keeps the field, and fails.
+ */
+const UNSOURCED: Record<string, unknown> = {
+  capital_source: null,
+  stake_captured_at: null,
+  stake_priced_at: null,
+  yield_window_days: 7,
+};
+function withoutUnsourced(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutUnsourced);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(
+        ([key, cell]) =>
+          !(Object.hasOwn(UNSOURCED, key) && UNSOURCED[key] === cell),
+      )
+      .map(([key, cell]) => [key, withoutUnsourced(cell)]),
+  );
+}
+function unsourcedText(text: string): string {
+  try {
+    return JSON.stringify(withoutUnsourced(JSON.parse(text)));
+  } catch {
+    return text;
+  }
+}
 async function compare() {
   for (const path of paths) {
     const pending: Promise<unknown>[] = [];
@@ -167,7 +198,7 @@ async function compare() {
     const actual = await worker.fetch(request.clone(), nativeEnv(), ctx);
     assert.equal(actual.status, reference.next(path), path);
     assert.equal(
-      await actual.text(),
+      unsourcedText(await actual.text()),
       await expectedBody(path, reference.next(path) as string),
       path,
     );
@@ -331,7 +362,10 @@ describe(
         ),
         true,
       );
-      assert.deepEqual([...nativeKv.values], reference.next("directory-kv"));
+      assert.deepEqual(
+        [...nativeKv.values].map(([key, value]) => [key, unsourcedText(value)]),
+        reference.next("directory-kv"),
+      );
       for (const path of [
         "validators/operators",
         "accounts/directory",
@@ -350,7 +384,7 @@ describe(
           context,
         );
         assert.equal(actual.status, reference.next(path));
-        assert.equal(await actual.text(), reference.next(path));
+        assert.equal(unsourcedText(await actual.text()), reference.next(path));
         await Promise.all(pending);
       }
       await control.query(

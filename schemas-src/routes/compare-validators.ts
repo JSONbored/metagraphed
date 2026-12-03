@@ -53,8 +53,8 @@ export const CompareValidatorsArtifactSchema = z
       .nullable()
       .describe("The optional subnet context the comparison was scoped to."),
     validator_count: z.int().min(0),
-    capital_source: STAKE_CAPITAL_PROVENANCE.capital_source,
-    yield_window_days: STAKE_CAPITAL_PROVENANCE.yield_window_days,
+    capital_source: STAKE_CAPITAL_PROVENANCE.capital_source.optional(),
+    yield_window_days: STAKE_CAPITAL_PROVENANCE.yield_window_days.optional(),
     validators: z.array(CompareValidatorEntrySchema),
   })
   .strict()

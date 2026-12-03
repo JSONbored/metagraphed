@@ -480,7 +480,7 @@ describe("computeTopHoldersFlow", () => {
     const body = await computeTopHoldersFlow({
       ...(env as object),
       NATIVE_CHAIN_READ_STORE: { store },
-    } as Env);
+    } as unknown as Env);
     assert.ok(body);
     // Keyed by the leg's set alone, in one statement.
     assert.deepEqual(named, ["5Exchange,5Whale"]);
@@ -495,7 +495,7 @@ describe("computeTopHoldersFlow", () => {
       NATIVE_CHAIN_READ_STORE: {
         store: { query: async () => [{ rolled: false, whole_from: null }] },
       },
-    } as Env);
+    } as unknown as Env);
     assert.deepEqual(declined?.sorts, TOP_HOLDERS_HOLDINGS_SORTS);
   });
   test("testnet never consults the mainnet balance ledger", async () => {

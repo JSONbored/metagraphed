@@ -55,12 +55,13 @@ describe("stake capital from the state tables", () => {
   ) =>
     db.query(
       "INSERT INTO hotkey_alpha_epochs (netuid, block_number, block_time, epoch_block, " +
-        "hotkeys, total_alpha, total_shares) VALUES ($1, $2, $3, $2, $4::bytea[], $5::bigint[], $6::numeric[])",
+        "hotkeys, total_alpha, total_shares) VALUES ($1, $2, $3, $2, " +
+        "ARRAY(SELECT decode(h, 'hex') FROM unnest($4::text[]) WITH ORDINALITY u(h, i) ORDER BY i), $5::bigint[], $6::numeric[])",
       [
         netuid,
         block,
         at,
-        pools.map(([hotkey]) => `\\x${key(hotkey)}`),
+        pools.map(([hotkey]) => key(hotkey)),
         pools.map(([, alpha]) => String(alpha)),
         pools.map(([, , shares]) => String(shares)),
       ],

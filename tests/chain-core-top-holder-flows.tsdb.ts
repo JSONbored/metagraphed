@@ -15,6 +15,7 @@ import { after, before, describe, it } from "node:test";
 import { Client } from "pg";
 import { loadChainCoreTopHolderFlows } from "../src/chain-core-top-holder-flows.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { encodeAccountId32 } from "../src/ss58.ts";
 import { migrationBatches } from "./helpers/migration-sql.ts";
 import { tsdbFixtureUrl } from "./helpers/pg18-fixture.ts";
 
@@ -37,8 +38,12 @@ const NOW = (T0 + (DAYS - 1) * 86_400 + 12 * 3600) * 1000;
 const WINDOWS = { net_flow_7d: 7, net_flow_30d: 30, net_flow_90d: 90 };
 /** The block at noon `daysAgo` days before now. */
 const ago = (daysAgo: number) => BASE + (DAYS - 1 - daysAgo) * 24 + 12;
-const SS58 = ["5A", "5B", "5V", "5Q", "5D"];
+/** Account n's address: its public key is n, 32 bytes big-endian. */
+const address = (n: number) =>
+  encodeAccountId32(Buffer.from(n.toString(16).padStart(64, "0"), "hex"))!;
 const [A, B, V, , D] = [1, 2, 3, 4, 5];
+const SS58 = [1, 2, 3, 4, 5].map(address);
+const [SA, SB, SD] = [A, B, D].map(address);
 const STAKE_ADDED = 2;
 const STAKE_REMOVED = 3;
 const TRANSFER = 4;
@@ -111,21 +116,21 @@ describe("top-holder flows from the account rollups", () => {
     const rows = await read();
     assert.ok(rows);
     const by = Object.fromEntries(rows.map((row) => [row.coldkey, row]));
-    assert.deepEqual(Object.keys(by).sort(), ["5A", "5B", "5D"]);
-    assert.deepEqual(by["5A"], {
-      coldkey: "5A",
+    assert.deepEqual(Object.keys(by).sort(), [SA, SB, SD].sort());
+    assert.deepEqual(by[SA!], {
+      coldkey: SA,
       net_flow_7d: 10,
       net_flow_30d: 6,
       net_flow_90d: 6,
     });
-    assert.deepEqual(by["5B"], {
-      coldkey: "5B",
+    assert.deepEqual(by[SB!], {
+      coldkey: SB,
       net_flow_7d: 0,
       net_flow_30d: 0,
       net_flow_90d: 5,
     });
-    assert.deepEqual(by["5D"], {
-      coldkey: "5D",
+    assert.deepEqual(by[SD!], {
+      coldkey: SD,
       net_flow_7d: 0,
       net_flow_30d: null,
       net_flow_90d: null,

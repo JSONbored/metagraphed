@@ -214,6 +214,10 @@ describe("the account edge cache", () => {
       total_emission_tao: 2,
       overall_yield: null,
       stake_concentration: null,
+      capital_source: null,
+      stake_captured_at: null,
+      stake_priced_at: null,
+      yield_window_days: 7,
       positions: [
         {
           netuid: 3,

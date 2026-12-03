@@ -28,6 +28,15 @@ export const STAKE_CAPITAL_PROVENANCE = {
     ),
 };
 
+/** The same fields, optional: a body built before the seam (cached, or from
+ * an older image) carries none of them, and its capital is null. */
+export const STAKE_CAPITAL_PROVENANCE_OPTIONAL = {
+  capital_source: STAKE_CAPITAL_PROVENANCE.capital_source.optional(),
+  stake_captured_at: STAKE_CAPITAL_PROVENANCE.stake_captured_at.optional(),
+  stake_priced_at: STAKE_CAPITAL_PROVENANCE.stake_priced_at.optional(),
+  yield_window_days: STAKE_CAPITAL_PROVENANCE.yield_window_days.optional(),
+};
+
 export const VALIDATOR_TOTAL_STAKE_DESCRIPTION =
   "TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null.";
 export const VALIDATOR_ROOT_STAKE_DESCRIPTION =

@@ -29,7 +29,7 @@ export interface AccountHolderDirectoryEntry {
   stake_dominance: number | null;
 }
 
-export interface AccountHolderDirectory extends AccountsCapitalProvenance {
+export interface AccountHolderDirectory extends Partial<AccountsCapitalProvenance> {
   schema_version: 1;
   captured_at: string | null;
   block_number: number | null;
