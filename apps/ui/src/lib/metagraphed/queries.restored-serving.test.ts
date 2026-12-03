@@ -6,7 +6,7 @@ import { setNetwork } from "./config";
 import { accountIdentityQuery, blocksQuery, blocksSummaryQuery } from "./queries";
 import { runQuery } from "./run-query";
 
-// Transport replay of fields verified by tests/restored-state-serving.test.ts.
+// Transport replay of the restored-serving-v1 corpus (tests/fixtures).
 // The API client and query functions are real; this UI test does not restore a
 // database, run a browser, or substitute canned rows behind a storage reader.
 const corpus = JSON.parse(

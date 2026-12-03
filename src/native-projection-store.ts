@@ -4,7 +4,6 @@ import type {
   ArtifactStoreEnv,
   ArtifactObjectStore,
 } from "./projection-store.ts";
-import { nativeProjectionD1 } from "./native-projection-d1.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import { chainViewsStore } from "./chain-core-read.ts";
 import { CHAIN_FIREHOSE_TOPICS } from "./chain-firehose-topics.ts";
@@ -210,13 +209,7 @@ export async function loadNativeProjectionManifest(
   fresh = false,
 ): Promise<NativeProjectionManifest | null> {
   const bucket = env?.METAGRAPH_ARCHIVE;
-  const candidate = env?.D1_STATE as
-    Partial<Pick<D1Database, "prepare">> | undefined;
-  const db =
-    typeof candidate?.prepare === "function"
-      ? (candidate as Pick<D1Database, "prepare">)
-      : undefined;
-  const identity = db ?? bucket;
+  const identity = bucket;
   if (!identity) return null;
   const now = Date.now();
   let entries = cache.get(identity);
@@ -229,10 +222,8 @@ export async function loadNativeProjectionManifest(
   const value = (async () => {
     try {
       const key = `metagraph/native-projections/v1/${network}/current.json`;
-      const d1 = db ? nativeProjectionD1(db) : null;
-      const selected = await d1?.get(key);
-      const store = selected ? d1! : bucket;
-      const object = selected ?? (await store?.get?.(key));
+      const store = bucket;
+      const object = await store?.get?.(key);
       const manifest =
         object &&
         typeof object.size === "number" &&
