@@ -14,10 +14,10 @@
 //
 // ## COVERAGE IS COUNTED IN NETUIDS HERE, NOT ROWS
 //
-// Native D1 captures now arrive as bounded transactions with a durable pass
-// receipt. The native query below distinguishes an active upload from a
-// completed partial scan; the older single-request explanation describes the
-// retained PostgreSQL query path.
+// The native neuron state is what is read now: the live store's newest capture
+// stamp, and the netuids of the summary store's newest COMPLETE pass (a pass
+// counts only once every chunk of it has landed). The history below is why the
+// unit is netuids.
 //
 // #9530 established that `MAX(captured_at)` cannot distinguish a complete pass
 // from a truncated one, after 147,000 account_balances rows -- 48% of the
@@ -44,16 +44,16 @@
 // the whole table -- the prune keeps it that way when a pass completes, which
 // is also why any vintage spread at all is a signal here.
 //
-// COST: one walk of ~30k rows on a `6,21,36,51 * * * *` cron, 96 ticks a day,
-// so ~2.9M store rows read a day.
+// COST: two native reads on a 15-minute lane, one row per netuid for the
+// complete pass and one for the newest stamp.
 
 import { laneHealthStore } from "./lane-health-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
 import { missedTicksMs, passWindowMs } from "./producer-cadence.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
-import { countOrZero, numberOrNull, readStore } from "./read-store.ts";
-import type { Neurons } from "../generated/db/types.ts";
+import { selectedNeuronLiveStore } from "./neuron-live-store.ts";
+import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
 
 /**
@@ -67,7 +67,6 @@ import type { NeonWriteEnv } from "./neon-write.ts";
  */
 type NeuronsStalenessWatchdogEnv = NeonWriteEnv & {
   NEURONS_COVERAGE_FLOOR_NETUIDS?: unknown;
-  NEURONS_PASS_WINDOW_MS?: unknown;
   NEURONS_STALENESS_THRESHOLD_MS?: unknown;
 };
 
@@ -165,24 +164,10 @@ export const NEURONS_COVERAGE_FLOOR_NETUIDS = Math.round(
  * and therefore carries a single stamp (measured: one vintage across all 30,103
  * rows).
  *
- * Overridable via NEURONS_PASS_WINDOW_MS, which must be re-sized against the
- * poller's tick if that tick ever changes.
+ * Re-size it against the poller's tick if that tick ever changes. The
+ * subnet lifecycle lane's legacy read is its one reader now.
  */
 export const NEURONS_PASS_WINDOW_MS = passWindowMs("metagraph", 1 / 3);
-
-/**
- * One read, answering both questions: how fresh the newest pass is, and how
- * many subnets it actually reached.
- *
- * `total` is the netuid count across ALL vintages -- context rather than the
- * rule. Read together the pair is the diagnosis: `covered` well under `total`
- * is a scan that died partway through the network.
- */
-export const NEURONS_COVERAGE_SQL =
-  "SELECT COUNT(DISTINCT netuid) AS total, MAX(captured_at) AS latest, " +
-  "COUNT(DISTINCT CASE WHEN captured_at >= " +
-  "(SELECT MAX(captured_at) FROM neurons) - ? THEN netuid END) AS covered " +
-  "FROM neurons";
 
 export type NeuronsStalenessReason = "no_rows" | "stale" | "partial" | null;
 
@@ -241,23 +226,6 @@ export function evaluateNeuronsStaleness(input: {
   return { ...base, stale: false, reason: null, age_ms: age };
 }
 
-/**
- * The single row the coverage read returns.
- *
- * `latest` is typed through the GENERATED column type, so a stamp that changes
- * type in Neon changes here rather than silently arriving as something else.
- * The counts are `string | number` for the driver's reason, not the column's:
- * COUNT() is BIGINT and node-postgres hands a bigint back as a string whenever
- * it is not exactly representable. Every member is nullable because each
- * subselect answers null on an empty table.
- */
-interface NeuronsCoverageRow {
-  latest: Neurons["captured_at"] | null;
-  covered: string | number | null;
-  total: string | number | null;
-  uploading?: number;
-}
-
 export interface NeuronsStalenessDeps {
   /** Injectable durable sink, so a test can assert the verdict was RECORDED and
    * not merely notified — the distinction #9330/#9340 exist about. */
@@ -278,28 +246,46 @@ export async function runNeuronsStalenessWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  // Whichever store holds the table (#10154). The verdict WRITE moved to
-  // laneHealthStore already; this read did not, so the watchdog was measuring
-  // the frozen copy D1 left and would have alarmed permanently -- reporting the lane
-  // stalled while the lane was fine.
-  const db = readStore(env, ["neurons"]);
-  if (!db?.first) return { ok: false, reason: "no store bound" };
+  // The native neuron state, the same two stores the neurons routes and the
+  // subnet lifecycle lane read: the newest capture stamp from the live store,
+  // and the netuids of the newest COMPLETE pass from the summary store. The
+  // Neon `neurons` table this once read is not in the native schema, so the
+  // watchdog returned here every tick and recorded no verdict at all.
+  const live = selectedNeuronLiveStore(env);
+  const summary = selectedNeuronSummaryStore(env);
+  if (!live || !summary) return { ok: false, reason: "no store bound" };
 
   const thresholdMs = neuronsStalenessThresholdMs(env);
-  const passWindowMs =
-    Number(env?.NEURONS_PASS_WINDOW_MS) || NEURONS_PASS_WINDOW_MS;
   const coverageFloorNetuids =
     Number(env?.NEURONS_COVERAGE_FLOOR_NETUIDS) ||
     NEURONS_COVERAGE_FLOOR_NETUIDS;
 
   try {
-    const row = await db.first<NeuronsCoverageRow>(NEURONS_COVERAGE_SQL, [
-      passWindowMs,
+    const [newest, complete] = await Promise.all([
+      live.newestCapture(),
+      summary.completeRows(),
     ]);
+    // The native state keeps one current row per netuid, so there are no older
+    // vintages beneath the newest pass: what it covered is the whole of what
+    // the store holds, and `total` is that same count.
+    // A netuid that is not a whole number is not counted: counted, it would
+    // lift a half-scanned network over the floor. `Number(null)` is 0, so the
+    // cell's type is checked before it is converted.
+    const covered = new Set(
+      complete
+        .map((row) => row.netuid)
+        .filter(
+          (cell) =>
+            (typeof cell === "number" ||
+              (typeof cell === "string" && cell.trim() !== "")) &&
+            Number.isInteger(Number(cell)),
+        )
+        .map(Number),
+    ).size;
     const verdict = evaluateNeuronsStaleness({
-      latestCapturedAtMs: numberOrNull(row?.latest),
-      coveredNetuids: countOrZero(row?.covered),
-      totalNetuids: countOrZero(row?.total),
+      latestCapturedAtMs: Number.isFinite(newest) && newest > 0 ? newest : null,
+      coveredNetuids: covered,
+      totalNetuids: covered,
       nowMs: now(),
       thresholdMs,
       coverageFloorNetuids,
@@ -344,7 +330,6 @@ export async function runNeuronsStalenessWatchdog(
         covered: verdict.covered_netuids,
         total: verdict.total_netuids,
         floor: verdict.coverage_floor_netuids,
-        ...(row?.uploading === 1 ? { capture_in_flight: 1 } : {}),
       }),
       checked_at: now(),
     });

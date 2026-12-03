@@ -531,25 +531,21 @@ export async function loadAccountPrometheusColdTier(
   };
 }
 
-/** The hotkey's registered (netuid, uid) slots from `neurons` -- the same
- * decomposition data-api runs now that neurons is off Postgres. null when the
- * slots cannot be read (no binding, D1 failure, or an unusable cell), because
- * without them the hotkey-less WeightsSet rows would be silently dropped --
- * a degrade, and this family declines rather than degrades. */
+/** The hotkey's registered (netuid, uid) slots from the native neuron view.
+ * null when the slots cannot be read (no view bound, a failing read, or an
+ * unusable cell), because without them the hotkey-less WeightsSet rows would be
+ * silently dropped -- a degrade, and this family declines rather than
+ * degrades. The Neon `neurons` table this once fell back to is not in the
+ * native schema. */
 async function neuronSlots(
   env: HistoryReadEnv | null | undefined,
   addr: string,
 ): Promise<{ netuid: number; uid: number }[] | null> {
   const native = selectedNeuronViewStore(env);
-  const db = native ? null : readStore(env, ["neurons"]);
-  if (!native && !db?.query) return null;
+  if (!native) return null;
   let results: unknown[];
   try {
-    results = native
-      ? await native.rows({ columns: ["netuid", "uid"], hotkey: addr })
-      : await db!.query("SELECT netuid, uid FROM neurons WHERE hotkey = ?", [
-          addr,
-        ]);
+    results = await native.rows({ columns: ["netuid", "uid"], hotkey: addr });
   } catch {
     return null;
   }
