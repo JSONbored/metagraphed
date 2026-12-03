@@ -5,7 +5,7 @@
 // blocks_head is the per-block register the firehose fills; raw_capture_state
 // is the single-row-per-network contiguity watermark the backfill resumes from.
 //
-// WHY THE STATEMENTS ARE REUSED RATHER THAN REBUILT. createPgSql's `unsafe`
+// WHY THE STATEMENTS ARE REUSED RATHER THAN REBUILT. toPositionalPlaceholders
 // already rewrites SQLite's `?` to `$n` (#9821 added that after six routes
 // served empty because it only existed on one of three paths), and neither
 // statement uses a construct Postgres lacks -- no json_each, no ifnull, no

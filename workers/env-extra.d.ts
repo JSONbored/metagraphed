@@ -382,24 +382,6 @@ interface SubtleCryptoDeriveKeyAlgorithm {
   public?: CryptoKey;
 }
 
-/** Optional capabilities used by retained PostgreSQL and buffer fixtures.
- * Production configs bind neither capability; retirement tests enforce their
- * absence. Keep this concern on the three state Workers only, so compatibility
- * fixtures do not make these bindings appear required or available on wss-lb. */
-interface LegacyStoreFixtureEnv {
-  HYPERDRIVE?: Hyperdrive;
-  /** #13171 (part of #13142): selects the Hyperdrive-backed state assembly on
-   * the main Worker entry. Unset everywhere today — the seam lands dark, and
-   * only the exact value "hyperdrive" (plus the HYPERDRIVE binding above)
-   * activates it; see workers/api.entry.ts and
-   * src/hyperdrive-state-bindings.ts. Declared HERE, beside the binding it
-   * gates, and deliberately NOT in RuntimeSecretEnv: it is a Worker-entry
-   * selector, not a native-process scalar, so it must never join
-   * NATIVE_SETTING_KEYS (tests/native-environment-contracts.test.ts enforces
-   * that every RuntimeSecretEnv scalar is reviewed into that vocabulary). */
-  METAGRAPH_STATE_SOURCE?: string;
-}
-
 /** Logical object interface installed by withArchiveObjects at each main/data
  * entrypoint. Native storage keeps the existing consumer API without a physical
  * R2 binding. Other Workers do not receive this interface. */
@@ -435,7 +417,6 @@ interface Env
     NativeRealtimeEnv,
     RuntimeSecretEnv,
     ArchiveObjectEnv,
-    LegacyStoreFixtureEnv,
     ChainHeadPollEnv,
     RawCaptureLaneEnv,
     RpcUsageAnalyticsEnv {}
@@ -448,11 +429,8 @@ interface Env
 
 /** data-api serves the authenticated surfaces, so it holds the secrets. */
 interface DataApiEnv
-  extends
-    NativeProducerBindingEnv,
-    RuntimeSecretEnv,
-    ArchiveObjectEnv,
-    LegacyStoreFixtureEnv {}
+  extends NativeProducerBindingEnv, RuntimeSecretEnv, ArchiveObjectEnv {}
 
 /** The registry sync Worker authenticates its own callers. */
-interface RegistrySyncApiEnv extends RuntimeSecretEnv, LegacyStoreFixtureEnv {}
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- one supertype, merged as above
+interface RegistrySyncApiEnv extends RuntimeSecretEnv {}
