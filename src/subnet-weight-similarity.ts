@@ -132,7 +132,8 @@ export function buildSubnetWeightSimilarity(
     else excluded += 1;
   }
   const n = vectors.length;
-  const pairCount = (n * (n - 1)) / 2;
+  // n < 2 is no pair, and 0 * -1 / 2 would be -0.
+  const pairCount = n < 2 ? 0 : (n * (n - 1)) / 2;
   const values = new Float64Array(pairCount);
   const pairA = new Int32Array(pairCount);
   const pairB = new Int32Array(pairCount);
