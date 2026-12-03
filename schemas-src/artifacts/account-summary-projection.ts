@@ -105,8 +105,7 @@ export const AccountSummaryPointerSchema = z.object({
  * failed; every route quietly took its slow path.
  *
  * THE PRODUCER IS IN ANOTHER REPOSITORY AND DEPLOYS INDEPENDENTLY. That is the
- * whole argument, and it is the same one `container-lane-status.ts` makes for
- * the five status objects. Weigh the two failure modes:
+ * whole argument. Weigh the two failure modes:
  *
  *   strict + a field the producer ADDED  -> total, silent loss of the hot tier
  *                                           for every account. Happened.

@@ -84,9 +84,8 @@ beforeEach(() => {
 /** A `first()/run()/query()` facade over the same real SQLite database.
  *
  * Still hand-built rather than taken from the mock, because `watermarkRead` is
- * a READ-ONLY helper that takes a handle -- the lakehouse-seam watchdog passes
- * it one from `readStore` -- so its tests exercise the function directly rather
- * than through a store the lane resolves for itself. */
+ * a READ-ONLY helper that takes a handle, so its tests exercise the function
+ * directly rather than through a store the lane resolves for itself. */
 function runner() {
   return {
     first: async (sql: string, values: unknown[] = []) =>
@@ -533,9 +532,8 @@ describe("runRawCaptureSync — capture", () => {
 
 // The read half of the watermark, which is all that survives as a standalone
 // helper: the WRITE is the native owner's (src/pg-raw-capture.ts, whose
-// monotonic upsert tests/native-raw-capture.pg18.ts runs on PostgreSQL), and
-// the lakehouse-seam watchdog is the only caller that needs to read the row
-// without writing it.
+// monotonic upsert tests/native-raw-capture.pg18.ts runs on PostgreSQL). Its
+// one reader, the lakehouse-seam watchdog, retired with the decode lane.
 //
 // Executed against a real engine rather than a recording fake, because the one
 // thing that can break here is the column names being wrong -- and a fake that

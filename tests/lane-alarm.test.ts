@@ -1711,10 +1711,10 @@ describe("runLaneAlarm", () => {
 
   test("keeps the existing incident when the fresh ok still has an alarming failure rate", async () => {
     const db = healthDb({
-      latest: [{ ...record({ lane: "container:decode", verdict: "ok" }) }],
+      latest: [{ ...record({ lane: "projection-staleness", verdict: "ok" }) }],
       rates: [
         {
-          lane: "container:decode",
+          lane: "projection-staleness",
           sampled: 96,
           faulty: 34,
           since: NOW - 24 * HOUR,
@@ -1722,7 +1722,7 @@ describe("runLaneAlarm", () => {
       ],
     });
     const github = fakeGitHub({
-      "container:decode": { issue: 77, updatedAt: NOW },
+      "projection-staleness": { issue: 77, updatedAt: NOW },
     });
     const capture = vi.fn(async () => true);
     const out = await runLaneAlarm(db.env, {
@@ -2988,7 +2988,7 @@ describe("flapping: a lane that recovers between episodes (#11488)", () => {
   });
 
   test("a healthy tick cannot close an incident that still qualifies as flapping", () => {
-    const lane = "container:decode";
+    const lane = "projection-staleness";
     const input = {
       ...base,
       latest: { [lane]: record({ lane, verdict: "ok" }) },

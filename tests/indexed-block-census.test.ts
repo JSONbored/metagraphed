@@ -6,7 +6,6 @@ import { loadIndexedBlockCensus } from "../src/indexed-block-census.ts";
 import * as generations from "../src/history-generation.ts";
 import * as retained from "../src/retained-blocks-read.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
-import { runLakehouseSeamWatchdog } from "../src/lakehouse-seam-watchdog.ts";
 
 const base = "metagraph/indexed-history/v1/mainnet/blocks";
 const ceilingKey = `${base}/source-ceiling.json`;
@@ -260,28 +259,4 @@ test("a moving source cannot certify a stale snapshot and missing ownership rema
     });
     assert.equal(await loadIndexedBlockCensus(g.env), null);
   }
-});
-
-test("watchdog preserves gap reporting and never calls SQL for selected native proofs", async () => {
-  const f = fixture();
-  const query = vi.fn(async () => {
-    throw Error("Selected census cannot query SQL");
-  });
-  vi.stubGlobal("fetch", query);
-  const recordExceptionEvent = vi.fn(async () => true);
-  const env = { ...f.env, ICEBERG_BLOCKS_MAX: "9" } as unknown as Env;
-  const result = await runLakehouseSeamWatchdog(env, {
-    recordExceptionEvent,
-  });
-  assert.equal(result.ok, true);
-  assert.equal(result.contiguous, false);
-  assert.ok(
-    (result.reasons as string[]).some((reason) => reason.includes("holds 6")),
-  );
-  f.objects.get(ceilingKey)!.size = 8193;
-  assert.equal(
-    (await runLakehouseSeamWatchdog(env, { recordExceptionEvent })).reason,
-    "lakehouse_unavailable",
-  );
-  assert.equal(query.mock.calls.length, 0);
 });

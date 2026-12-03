@@ -94,14 +94,6 @@ describe("the staleness watchdog registry", () => {
         "account-balances-staleness": 30,
         // was 22,52
         "top-holders-flow-staleness": 30,
-        // NOT one of the eight, and it never had a cron of its own: it was
-        // added because the five lanes in metagraphed-infra's decode container
-        // had NO watchdog at all -- `lane_health` held zero rows for them, and
-        // the account-summary projection went dark for 32 hours unnoticed.
-        // Hourly because that is the container's own pass cadence; a
-        // quarter-hourly tick would buy four times the R2 GETs and no earlier
-        // detection.
-        "container-lanes": 60,
       },
     );
   });
@@ -158,11 +150,11 @@ describe("the staleness watchdog registry", () => {
       [],
       "a staleness lane took a cron minute back",
     );
-    // Eight consolidated lanes plus `container-lanes`, which joined the
-    // heartbeat rather than claiming a ninth cron minute -- the whole point of
-    // the registry being the place a lane's cadence lives. Three of the eight
-    // (hotkey-alpha, nominator-positions, validator-nominator-counts) retired
-    // with their sync lanes (MET-7467).
-    assert.equal(STALENESS_WATCHDOGS.length, 6);
+    // Eight consolidated lanes, three of which (hotkey-alpha,
+    // nominator-positions, validator-nominator-counts) retired with their sync
+    // lanes (MET-7467). `container-lanes`, which joined the heartbeat rather
+    // than claiming a cron minute, retired with the decode container whose
+    // five status objects it read.
+    assert.equal(STALENESS_WATCHDOGS.length, 5);
   });
 });

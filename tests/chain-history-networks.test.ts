@@ -564,15 +564,10 @@ const NAMESPACE_HARDCODED_READERS: Readonly<Record<string, readonly string[]>> =
   };
 
 /**
- * Hardcodes the namespace but serves no route.
- *
- * lakehouse-seam-watchdog runs on LAKEHOUSE_SEAM_CRON and asks how far the
- * decode lane has got. There is one seam to watch and it is mainnet's, so
- * there is no network to thread -- but it still has to be declared, or the
- * completeness check below cannot tell it from a reader that forgot.
+ * Hardcodes the namespace but serves no route. Each still has to be declared,
+ * or the completeness check below cannot tell it from a reader that forgot.
  */
 const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
-  "src/lakehouse-seam-watchdog.ts",
   // The PostgreSQL `chain` schema's writer (ADR 0029): a database schema that
   // carries its network in every row, not the mainnet lakehouse namespace.
   "src/chain-core-pg.ts",
