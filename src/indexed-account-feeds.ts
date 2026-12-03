@@ -1,14 +1,6 @@
 import { HistorySourceCeilingSchema } from "../schemas-src/artifacts/history-source-ceiling.ts";
 import { RUNTIME_CURATED_EVENT_KINDS } from "../schemas-src/artifacts/runtime-account-curation.ts";
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
-import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
-import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
-import { feedOrder } from "./history-feed-tree.ts";
-import {
-  hotAccountPredicate,
-  hotHistoryNumbers,
-  readHotHistoryTail,
-} from "./history-feed-hot-bridge.ts";
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { TESTNET_RAW_CAPTURE_GENESIS_FLOOR } from "./raw-capture-floors.ts";
 import { readSelectedHistorySegments } from "./indexed-history-store.ts";
@@ -202,17 +194,9 @@ async function loadSelectedAccountFeed<T>(
       ceiling.through,
       Math.max(...selectors.map((s) => s.blockEnd ?? ceiling.through)),
     );
-    const hot = await readHotHistoryTail(
-      env,
-      "account_events",
-      segments.at(-1)!.lastBlock,
-      requestedEnd,
-      network,
-      ACCOUNT_EVENTS_COLUMNS,
-      hotAccountPredicate(selectors),
-      pageSize,
-    );
-    if (!hot) return undefined;
+    // No store holds rows past the newest segment: the archive answers only
+    // windows it covers, and declines the rest to the caller's own owner.
+    if (requestedEnd > segments.at(-1)!.lastBlock) return undefined;
     const source = historyAssetSource(
       env,
       historyAssetSource(env, r2ParquetSource(bucket), "NATIVE_HISTORY"),
@@ -321,27 +305,6 @@ async function loadSelectedAccountFeed<T>(
           ),
         );
     }
-    if (hot.length)
-      streams.push(
-        (async function* () {
-          for (const record of hot) {
-            const row = AccountEventsRowSchema.required().parse(
-              hotHistoryNumbers(record, ["amount_tao", "alpha_amount"]),
-            );
-            yield {
-              token:
-                "0".repeat(64) +
-                feedOrder(
-                  row.observed_at!,
-                  row.block_number!,
-                  row.event_index!,
-                ) +
-                "0".repeat(72),
-              row,
-            };
-          }
-        })(),
-      );
     const rows = await consume(streams);
     const after = await bucket.get(ceilingKey);
     return after !== null && after.etag === before.etag ? rows : undefined;

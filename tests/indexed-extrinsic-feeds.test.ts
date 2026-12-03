@@ -16,7 +16,6 @@ import type { ExtrinsicsRow } from "../generated/lakehouse/types.ts";
 import type { HistoryExtrinsicFeed } from "../schemas-src/artifacts/history-extrinsic-feed.ts";
 import { loadExtrinsicFeedColdTier } from "../src/extrinsics-cold-tier.ts";
 import { currentIndexedHistoryFailureGeneration } from "../src/indexed-history-status.ts";
-import { hotHistoryFixture } from "./hot-history-fixture.ts";
 import { historyAssetsFixture } from "./history-assets-fixture.ts";
 import { HISTORY_ASSET_OBJECT_KEY } from "../schemas-src/artifacts/history-assets.ts";
 
@@ -253,50 +252,14 @@ describe("qualified native extrinsic feeds", () => {
       );
     },
   );
-  it("merges hot rows with retained physical pointers while preserving filters, offsets and cursor order", async () => {
+  it("declines a window past the newest segment, which no store holds", async () => {
     const a = archive();
-    const hot = [true, false, null].map((success, i) => ({
-      ...fixture.rows[0].data,
-      block_number: 101 + i,
-      extrinsic_index: i,
-      observed_at: 1006 - i,
-      call_args: '{"wide":9007199254740993}',
-      success,
-      fee_tao: i ? null : 1.25,
-    }));
-    const h = await hotHistoryFixture("extrinsics", 100, 103, hot);
-    try {
-      a.ceiling.through = 103;
-      a.save();
-      const env = { ...a.env, ...h.env };
-      const all = [...expected({}), ...hot].sort(
-        (a, b) =>
-          b.observed_at! - a.observed_at! ||
-          b.block_number! - a.block_number! ||
-          b.extrinsic_index! - a.extrinsic_index!,
-      );
-      expect(await loadIndexedExtrinsicFeedPage(env, {}, 200)).toEqual(all);
-      expect(await loadIndexedExtrinsicFeedPage(env, {}, 5, 3)).toEqual(
-        all.slice(3, 8),
-      );
-      expect(
-        await loadIndexedExtrinsicFeedPage(env, { success: false }, 200),
-      ).toEqual(all.filter((row) => row.success === false));
-      const at = hot[0];
-      expect(
-        await loadIndexedExtrinsicFeedPage(
-          env,
-          { cursor: [at.observed_at!, at.block_number!, at.extrinsic_index!] },
-          200,
-        ),
-      ).toEqual(all.slice(all.indexOf(at) + 1));
-      await h.db
-        .prepare("DELETE FROM chain_detail_blocks WHERE block_number=102")
-        .run();
-      expect(await loadIndexedExtrinsicFeedPage(env, {}, 5)).toBeUndefined();
-    } finally {
-      await h.runtime.dispose();
-    }
+    a.ceiling.through = 103;
+    a.save();
+    expect(await loadIndexedExtrinsicFeedPage(a.env, {}, 200)).toBeUndefined();
+    expect(
+      await loadIndexedExtrinsicFeedPage(a.env, { blockEnd: 100 }, 200),
+    ).toEqual(expected({ blockEnd: 100 }));
   });
   it("matches full Parquet rows for every filter, intersection, time window and physical tie", async () => {
     for (const selector of [
