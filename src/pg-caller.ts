@@ -19,13 +19,8 @@ export function pgCaller(): string {
   return caller.getStore() ?? "unscoped";
 }
 
-/** A request's caller name: its method and path, never its query. */
+/** A request's caller name: its method and path, never its query. A
+ * Request's URL is always absolute and parsed, so this cannot throw. */
 export function requestCaller(request: Request): string {
-  let path: string;
-  try {
-    path = new URL(request.url).pathname;
-  } catch {
-    path = "(unparsed)";
-  }
-  return `${request.method} ${path}`;
+  return `${request.method} ${new URL(request.url).pathname}`;
 }

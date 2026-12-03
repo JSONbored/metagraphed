@@ -47,9 +47,14 @@ function refusalLog(capacity: number) {
     unlogged += 1;
     const at = Date.now();
     if (at - lastAt < REFUSAL_LOG_INTERVAL_MS) return;
-    const held = new Map<string, number>();
-    for (const holder of active.values())
-      held.set(holder, (held.get(holder) ?? 0) + 1);
+    // Each caller's count, most first; equal counts stay in name order, as
+    // the sort is stable. At most `capacity` holders, so counting by filter
+    // is cheap.
+    const holders = [...active.values()];
+    const held = [...new Set(holders)]
+      .sort()
+      .map((name) => [name, holders.filter((h) => h === name).length] as const)
+      .sort((a, b) => b[1] - a[1]);
     console.warn(
       JSON.stringify({
         event: "pg-admission-refused",
@@ -57,11 +62,7 @@ function refusalLog(capacity: number) {
         max: capacity,
         route: pgCaller(),
         refused: unlogged,
-        holders: Object.fromEntries(
-          [...held]
-            .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-            .slice(0, REFUSAL_HOLDERS),
-        ),
+        holders: Object.fromEntries(held.slice(0, REFUSAL_HOLDERS)),
       }),
     );
     lastAt = at;
