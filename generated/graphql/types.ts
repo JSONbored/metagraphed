@@ -1168,6 +1168,8 @@ export type Block = {
   spec_version?: Maybe<Scalars['Int']['output']>;
   stake_flow_tao?: Maybe<Scalars['Float']['output']>;
   subnet_ids: Array<Scalars['Int']['output']>;
+  /** Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+  tao_usd_age_seconds?: Maybe<Scalars['Int']['output']>;
   tao_usd_basis?: Maybe<Scalars['String']['output']>;
   tao_usd_block?: Maybe<Scalars['Int']['output']>;
   tao_usd_observed_at?: Maybe<Scalars['String']['output']>;
@@ -1399,6 +1401,8 @@ export type ChainAlphaVolume = {
   subnets: Array<ChainAlphaVolumeSubnet>;
   /** The reading every _usd field was converted at. Rides at the blob level because ONE reading priced all of them. */
   tao_usd?: Maybe<TaoUsdConversion>;
+  /** Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+  tao_usd_age_seconds?: Maybe<Scalars['Int']['output']>;
   /** Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero. */
   tao_usd_unavailable?: Maybe<Scalars['String']['output']>;
   /** HOW the totals were converted: at the rate observed at the window's close, not summed per trade. volume_distribution is NOT converted -- its percentiles stay TAO, and a caller wanting them in dollars multiplies by usd_per_tao above. */
@@ -1452,6 +1456,8 @@ export type ChainAlphaVolumeSubnet = {
   sentiment_ratio?: Maybe<Scalars['Float']['output']>;
   /** The reading every _usd field was converted at. Rides at the blob level because ONE reading priced all of them. */
   tao_usd?: Maybe<TaoUsdConversion>;
+  /** Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+  tao_usd_age_seconds?: Maybe<Scalars['Int']['output']>;
   /** Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero. */
   tao_usd_unavailable?: Maybe<Scalars['String']['output']>;
   total_volume_alpha: Scalars['Float']['output'];
@@ -9483,6 +9489,8 @@ export type SubnetVolume = {
   sentiment_ratio?: Maybe<Scalars['Float']['output']>;
   /** The reading every _usd field was converted at. Rides at the blob level because ONE reading priced all of them. */
   tao_usd?: Maybe<TaoUsdConversion>;
+  /** Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+  tao_usd_age_seconds?: Maybe<Scalars['Int']['output']>;
   /** Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero. */
   tao_usd_unavailable?: Maybe<Scalars['String']['output']>;
   total_volume_alpha: Scalars['Float']['output'];
@@ -12334,6 +12342,7 @@ export type BlockResolvers<ContextType = GqlContext, ParentType extends Resolver
   spec_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   stake_flow_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   subnet_ids?: Resolver<Array<ResolversTypes['Int']>, ParentType, ContextType>;
+  tao_usd_age_seconds?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_usd_basis?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   tao_usd_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_usd_observed_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -12527,6 +12536,7 @@ export type ChainAlphaVolumeResolvers<ContextType = GqlContext, ParentType exten
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnets?: Resolver<Array<ResolversTypes['ChainAlphaVolumeSubnet']>, ParentType, ContextType>;
   tao_usd?: Resolver<Maybe<ResolversTypes['TaoUsdConversion']>, ParentType, ContextType>;
+  tao_usd_age_seconds?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_usd_unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   usd_pricing_basis?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   volume_distribution?: Resolver<Maybe<ResolversTypes['IntensityDistribution']>, ParentType, ContextType>;
@@ -12566,6 +12576,7 @@ export type ChainAlphaVolumeSubnetResolvers<ContextType = GqlContext, ParentType
   sentiment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   sentiment_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_usd?: Resolver<Maybe<ResolversTypes['TaoUsdConversion']>, ParentType, ContextType>;
+  tao_usd_age_seconds?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_usd_unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total_volume_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_volume_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
@@ -17218,6 +17229,7 @@ export type SubnetVolumeResolvers<ContextType = GqlContext, ParentType extends R
   sentiment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   sentiment_ratio?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tao_usd?: Resolver<Maybe<ResolversTypes['TaoUsdConversion']>, ParentType, ContextType>;
+  tao_usd_age_seconds?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   tao_usd_unavailable?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total_volume_alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_volume_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;

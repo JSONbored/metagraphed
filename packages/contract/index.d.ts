@@ -8457,6 +8457,8 @@ export interface components {
                 spec_version: number | null;
                 stake_flow_tao: number | null;
                 subnet_ids: number[];
+                /** @description Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+                tao_usd_age_seconds?: number;
                 tao_usd_basis: string | null;
                 tao_usd_block: number | null;
                 tao_usd_observed_at: string | null;
@@ -8529,6 +8531,8 @@ export interface components {
                 spec_version: number | null;
                 stake_flow_tao: number | null;
                 subnet_ids: number[];
+                /** @description Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+                tao_usd_age_seconds?: number;
                 tao_usd_basis: string | null;
                 tao_usd_block: number | null;
                 tao_usd_observed_at: string | null;
@@ -8762,6 +8766,8 @@ export interface components {
                 price_basis: string | null;
                 usd_per_tao: number;
             };
+            /** @description Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+            tao_usd_age_seconds?: number;
             /**
              * @description Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.
              * @enum {string}
@@ -10565,6 +10571,8 @@ export interface components {
                 price_basis: string | null;
                 usd_per_tao: number;
             };
+            /** @description Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+            tao_usd_age_seconds?: number;
             /**
              * @description Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.
              * @enum {string}
@@ -13775,6 +13783,8 @@ export interface components {
                 price_basis: string | null;
                 usd_per_tao: number;
             };
+            /** @description Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within. */
+            tao_usd_age_seconds?: number;
             /**
              * @description Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.
              * @enum {string}
@@ -18845,6 +18855,7 @@ export interface operations {
                      *           "price_basis": "example",
                      *           "usd_per_tao": 0.5
                      *         },
+                     *         "tao_usd_age_seconds": 1,
                      *         "tao_usd_unavailable": "no_index_reading",
                      *         "usd_pricing_basis": "window_close_rate",
                      *         "volume_distribution": {
@@ -21679,6 +21690,7 @@ export interface operations {
                      *           "price_basis": "example",
                      *           "usd_per_tao": 0.5
                      *         },
+                     *         "tao_usd_age_seconds": 1,
                      *         "tao_usd_unavailable": "no_index_reading"
                      *       },
                      *       "meta": {
@@ -29840,6 +29852,7 @@ export interface operations {
                      *           "subnet_ids": [
                      *             1
                      *           ],
+                     *           "tao_usd_age_seconds": 1,
                      *           "tao_usd_basis": "example",
                      *           "tao_usd_block": 5000000,
                      *           "tao_usd_observed_at": "2026-06-01T00:00:00.000Z",
@@ -31510,6 +31523,7 @@ export interface operations {
                      *           "price_basis": "example",
                      *           "usd_per_tao": 0.5
                      *         },
+                     *         "tao_usd_age_seconds": 1,
                      *         "tao_usd_unavailable": "no_index_reading",
                      *         "usd_pricing_basis": "window_close_rate",
                      *         "volume_distribution": {
@@ -39066,6 +39080,7 @@ export interface operations {
                      *           "price_basis": "example",
                      *           "usd_per_tao": 0.5
                      *         },
+                     *         "tao_usd_age_seconds": 1,
                      *         "tao_usd_unavailable": "no_index_reading"
                      *       },
                      *       "meta": {
@@ -60493,6 +60508,7 @@ export interface operations {
                      *           "price_basis": "example",
                      *           "usd_per_tao": 0.5
                      *         },
+                     *         "tao_usd_age_seconds": 1,
                      *         "tao_usd_unavailable": "no_index_reading",
                      *         "total_volume_alpha": 0.5,
                      *         "total_volume_tao": 0.5,
