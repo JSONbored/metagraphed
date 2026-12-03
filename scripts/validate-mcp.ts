@@ -1534,6 +1534,18 @@ assert.ok(
     validatorBasketHistory.point_count === null,
   "get_validator_basket_history must echo the hotkey and decline with no market store",
 );
+const basketReturns = await callOk("get_basket_returns", { window: "7d" });
+assert.ok(
+  basketReturns.capture === null &&
+    basketReturns.benchmark === null &&
+    basketReturns.rank_by === "staker_return",
+  "get_basket_returns must decline with no market store",
+);
+const basketCoverage = await callOk("get_basket_coverage", {});
+assert.ok(
+  basketCoverage.capture === null && basketCoverage.store === null,
+  "get_basket_coverage must decline with no market store",
+);
 const evmAddressMapping = await callOk("get_evm_address_mapping", {
   h160: "0x0000000000000000000000000000000000000001",
 });
@@ -2593,6 +2605,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // #12020: no market store is bound in the harness, so the history tool can
   // only see the null-capture decline.
   ["get_validator_basket_history", HARNESS_SERVES_NO_ROWS],
+  ["get_basket_returns", HARNESS_SERVES_NO_ROWS],
+  ["get_basket_coverage", HARNESS_SERVES_NO_ROWS],
   // #13164: the Gamma state, deposit state and service registry have no
   // producer until the engine's Gamma capture lands, so the harness can only
   // see the decline.

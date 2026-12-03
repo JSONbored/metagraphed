@@ -1,7 +1,8 @@
 // The basket history route (#12020): the exact return arithmetic, the
-// window rules (coverage, tolerance, fund lives, provisional baselines), the
-// market-store loader's declines, the REST handler, the router and the MCP
-// tool. The SQL behind MarketStore.basketHistory runs against PostgreSQL in
+// window rules (coverage, tolerance, fund lives, provisional baselines),
+// custom windows, the fund's coverage, golden fixtures for every event the
+// runtime's return series answer to, the market-store loader's declines, the
+// REST handler, the router and the MCP tool. The SQL behind MarketStore.basketHistory runs against PostgreSQL in
 // tests/market-store.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
@@ -10,13 +11,16 @@ import {
   BASKET_HISTORY_SPAN_BLOCKS,
   BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS,
   VALIDATOR_BASKET_HISTORY_FIELD_SOURCES,
+  BASKET_GAP_THRESHOLD_BLOCKS,
   basketAccountHex,
   basketReturn,
+  basketReturnRange,
   buildValidatorBasketHistory,
   formatBasketHistoryPoint,
   loadValidatorBasketHistory,
 } from "../src/validator-baskets.ts";
 import {
+  BASKET_GAP_THRESHOLD_BLOCKS as STORE_GAP_THRESHOLD_BLOCKS,
   BASKET_HISTORY_SPAN_BLOCKS as STORE_SPAN_BLOCKS,
   BASKET_SAMPLE_SPACING,
 } from "../src/pg-market.ts";
@@ -461,6 +465,495 @@ describe("buildValidatorBasketHistory", () => {
       BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS,
       2 * BASKET_SAMPLE_SPACING,
     );
+    // A hole is what a window's tolerance cannot bridge, in both modules.
+    assert.equal(BASKET_GAP_THRESHOLD_BLOCKS, STORE_GAP_THRESHOLD_BLOCKS);
+    assert.equal(
+      BASKET_GAP_THRESHOLD_BLOCKS,
+      BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS,
+    );
+  });
+});
+
+/** What the store's two range lookups return: the newest sample at or
+ * before each target (the newest overall for a null end). */
+function lookup(points: Row[], start: number, end: number | null) {
+  const at = (block: number | null) =>
+    [...points]
+      .filter((row) => block === null || Number(row.block_number) <= block)
+      .sort((a, b) => Number(b.block_number) - Number(a.block_number))[0] ??
+    null;
+  return { start: at(start), end: at(end) };
+}
+
+function customWindow(
+  points: Row[],
+  start: number,
+  end: number | null,
+  coverage?: { lives?: Row[]; gaps?: Row[] },
+): Row {
+  const body = buildValidatorBasketHistory(
+    { capture: CAPTURE, points, range: lookup(points, start, end), coverage },
+    HOTKEY,
+    { start, end },
+  );
+  ValidatorBasketHistoryArtifactSchema.parse(body);
+  const custom = windows(body).at(-1)!;
+  assert.equal(windows(body).length, 4);
+  assert.equal(custom.window, "custom");
+  return custom;
+}
+
+describe("basketReturnRange: a custom window's pair, for REST and MCP alike", () => {
+  test("no parameters is no custom window; a start alone ends at the newest sample", () => {
+    assert.deepEqual(basketReturnRange({}), { range: null });
+    assert.deepEqual(basketReturnRange({ block_start: 0 }), {
+      range: { start: 0, end: null },
+    });
+    assert.deepEqual(basketReturnRange({ block_start: 5, block_end: 6 }), {
+      range: { start: 5, end: 6 },
+    });
+  });
+
+  test("each refusal names its parameter", () => {
+    const refused = (query: Row) => {
+      const checked = basketReturnRange(query);
+      assert.ok("error" in checked, JSON.stringify(query));
+      return checked.error.parameter;
+    };
+    assert.equal(refused({ block_start: -1 }), "block_start");
+    assert.equal(refused({ block_start: 1.5 }), "block_start");
+    assert.equal(refused({ block_start: "5" }), "block_start");
+    assert.equal(
+      refused({ block_start: Number.MAX_SAFE_INTEGER + 1 }),
+      "block_start",
+    );
+    assert.equal(refused({ block_start: 1, block_end: null }), "block_end");
+    assert.equal(refused({ block_end: 5 }), "block_end");
+    assert.equal(refused({ block_start: 5, block_end: 5 }), "block_start");
+    assert.equal(refused({ block_start: 6, block_end: 5 }), "block_start");
+  });
+});
+
+describe("a custom window: the same rules over named target blocks", () => {
+  const points = series(FULL_FROM);
+
+  test("served from the samples at or before both targets, named beside them", () => {
+    const custom = customWindow(points, END - 7_200, END);
+    // The 1d window, restated as a custom one.
+    const day = windows(
+      buildValidatorBasketHistory({ capture: CAPTURE, points }, HOTKEY),
+    )[0];
+    for (const key of [
+      "status",
+      "start_block",
+      "end_block",
+      "staker_return",
+      "display_price_return",
+      "staker_twr_start_q64_bits",
+      "staker_twr_end_q64_bits",
+      "fund_first_block",
+      "provisional",
+    ])
+      assert.deepEqual(custom[key], day[key], key);
+    assert.equal(custom.window_blocks, 7_200);
+    assert.equal(custom.target_start_block, String(END - 7_200));
+    assert.equal(custom.target_end_block, String(END));
+    // A fixed window names its targets too.
+    assert.equal(day.target_start_block, String(END - 7_200));
+    assert.equal(day.target_end_block, String(END));
+  });
+
+  test("an open end is the fund's newest sample; targets off the grid resolve within tolerance", () => {
+    const open = customWindow(points, END - 100_150, null);
+    assert.equal(open.status, "served");
+    assert.equal(open.start_block, String(END - 100_200));
+    assert.equal(open.end_block, String(END));
+    assert.equal(open.target_end_block, String(END));
+    assert.equal(open.window_blocks, 100_150);
+    assert.equal(open.staker_return, "0.250000000000000000");
+    // An end target between samples reads the one before it, 250 blocks off.
+    const shut = customWindow(points, END - 100_150, END - 50);
+    assert.equal(shut.end_block, String(END - 300));
+    assert.equal(shut.status, "served");
+    assert.equal(shut.staker_return, "0.000000000000000000");
+  });
+
+  test("a custom window is not bounded by the points' span", () => {
+    const old = [sample(END - 1_000_000), ...points];
+    const custom = customWindow(old, END - 1_000_000, null);
+    assert.equal(custom.status, "served");
+    assert.equal(custom.start_block, String(END - 1_000_000));
+    assert.equal(custom.window_blocks, 1_000_000);
+  });
+
+  test("an end or a start beyond the tolerance of its target is not served", () => {
+    const holed = points.filter((row) => {
+      const block = Number(row.block_number);
+      return block < END - 20_000 || block > END - 18_000;
+    });
+    // The end target falls in the hole: the sample before it is 1,800 blocks
+    // early.
+    const end = customWindow(holed, END - 100_000, END - 18_300);
+    assert.equal(end.status, "insufficient_history");
+    assert.equal(end.end_block, String(END - 20_100));
+    assert.equal(end.staker_return, null);
+    // The start target falls in it.
+    const start = customWindow(holed, END - 18_300, END);
+    assert.equal(start.status, "insufficient_history");
+    assert.equal(start.start_block, null);
+    // Within the tolerance on both sides is served.
+    assert.equal(customWindow(holed, END - 17_700, END).status, "served");
+  });
+
+  test("a start and end that resolve to one sample are no period", () => {
+    const custom = customWindow(points, END - 100, END - 50);
+    assert.equal(custom.status, "insufficient_history");
+    assert.equal(custom.start_block, null);
+  });
+
+  test("before the fund's first sample is insufficient; no sample at all is none", () => {
+    const short = customWindow(series(END - 7_200), END - 100_000, null);
+    assert.equal(short.status, "insufficient_history");
+    const none = customWindow([], 0, null, { lives: [], gaps: [] });
+    assert.equal(none.status, "no_samples");
+    assert.equal(none.end_block, null);
+    assert.equal(none.target_end_block, null);
+    assert.equal(none.window_blocks, 0);
+  });
+
+  test("the decline carries no windows and no coverage", () => {
+    const body = buildValidatorBasketHistory(null, HOTKEY, {
+      start: 1,
+      end: null,
+    });
+    assert.deepEqual(body.returns, []);
+    assert.equal(body.coverage, null);
+  });
+});
+
+describe("a fund's coverage: its reach, its lives and its holes", () => {
+  test("lives and holes as the store reports them, the counts whole", () => {
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: series(END - 7_200),
+        coverage: {
+          lives: [
+            {
+              first_block: "8000000",
+              first_sample_block: "8000100",
+              last_sample_block: "8999700",
+              sample_count: 3200,
+              first_observed_at_ms: "1700000000000",
+              life_count: 2,
+            },
+            {
+              first_block: "9000000",
+              first_sample_block: "9000000",
+              last_sample_block: String(END),
+              sample_count: 3334,
+              first_observed_at_ms: "1790000000000",
+              life_count: 2,
+            },
+          ],
+          gaps: [
+            {
+              after_block: "8999700",
+              before_block: "9000000",
+              gap_count: 70,
+              largest_gap_blocks: "40000",
+            },
+            {
+              after_block: "8100000",
+              before_block: "8140000",
+              gap_count: 70,
+              largest_gap_blocks: "40000",
+            },
+          ],
+        },
+      },
+      HOTKEY,
+    );
+    ValidatorBasketHistoryArtifactSchema.parse(body);
+    assert.deepEqual(body.coverage, {
+      gap_threshold_blocks: 600,
+      sample_count: 6534,
+      first_sample_block: "8000100",
+      first_sample_observed_at: new Date(1_700_000_000_000).toISOString(),
+      newest_sample_block: String(END),
+      life_count: 2,
+      lives: [
+        {
+          fund_first_block: "8000000",
+          first_sample_block: "8000100",
+          last_sample_block: "8999700",
+          sample_count: 3200,
+        },
+        {
+          fund_first_block: "9000000",
+          first_sample_block: "9000000",
+          last_sample_block: String(END),
+          sample_count: 3334,
+        },
+      ],
+      gap_count: 70,
+      largest_gap_blocks: "40000",
+      gaps: [
+        { after_block: "8999700", before_block: "9000000", gap_blocks: "300" },
+        {
+          after_block: "8100000",
+          before_block: "8140000",
+          gap_blocks: "40000",
+        },
+      ],
+    });
+  });
+
+  test("provisional samples are a life with no stamp; malformed rows drop", () => {
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: [],
+        coverage: {
+          lives: [
+            {
+              first_block: null,
+              first_sample_block: "5",
+              last_sample_block: "605",
+              sample_count: 3,
+              life_count: 3,
+            },
+            {
+              first_block: "0",
+              first_sample_block: "905",
+              last_sample_block: "905",
+              sample_count: 1,
+              life_count: 3,
+            },
+            { first_block: "9", first_sample_block: "x", sample_count: 1 },
+          ],
+          gaps: [
+            { after_block: "605", before_block: "905" },
+            { after_block: "905", before_block: "605" },
+            { after_block: null, before_block: "1" },
+          ],
+        },
+      },
+      HOTKEY,
+    );
+    const coverage = body.coverage as Row;
+    assert.deepEqual(
+      (coverage.lives as Row[]).map((life) => life.fund_first_block),
+      [null, null],
+    );
+    // The store's whole count stands even where a row did not format.
+    assert.equal(coverage.life_count, 3);
+    assert.equal(coverage.sample_count, 4);
+    assert.equal(coverage.first_sample_observed_at, null);
+    // No count from the store: the listed holes are the count.
+    assert.equal(coverage.gap_count, 1);
+    assert.equal(coverage.largest_gap_blocks, null);
+    assert.deepEqual(coverage.gaps, [
+      { after_block: "605", before_block: "905", gap_blocks: "300" },
+    ]);
+  });
+
+  test("a fund the store never sampled is an empty report; none read is null", () => {
+    const empty = buildValidatorBasketHistory(
+      { capture: CAPTURE, points: [], coverage: { lives: [], gaps: [] } },
+      HOTKEY,
+    );
+    assert.deepEqual(empty.coverage, {
+      gap_threshold_blocks: 600,
+      sample_count: 0,
+      first_sample_block: null,
+      first_sample_observed_at: null,
+      newest_sample_block: null,
+      life_count: 0,
+      lives: [],
+      gap_count: 0,
+      largest_gap_blocks: null,
+      gaps: [],
+    });
+    assert.equal(
+      buildValidatorBasketHistory({ capture: CAPTURE, points: [] }, HOTKEY)
+        .coverage,
+      null,
+    );
+  });
+});
+
+// Golden fixtures: one fund's samples through every event the runtime's two
+// return series answer to (subtensor beta_pricing.rs). Deposits and
+// redemptions mint and exit at NAV, so they move shares, NAV and the
+// deposited/redeemed watermarks but neither series; a dividend compounds
+// BasketTwr (and mints its claimants' shares at NAV), never the display
+// price; an alpha repricing moves NAV and the display price, never the TWR,
+// which is locked at deposit-time pricing; a revival retires the life's
+// baseline and TWR, and the fund re-mints at the index level under a new
+// first_block. Each event sits on the hourly grid; a custom window
+// bracketing it reads exactly that event.
+describe("golden fixtures: what each event does to the two return series", () => {
+  const DEPOSIT = END - 12_000;
+  const REDEEM = END - 9_900;
+  const DIVIDEND = END - 7_800;
+  const REPRICE = END - 5_400;
+  const REVIVE = END - 3_000;
+  const START = END - 14_400;
+
+  function state(block: number): Row {
+    let shares = 1_000n;
+    let nav = 500n;
+    let deposited = 6_000n;
+    let redeemed = 1_000n;
+    let twr = ONE;
+    let display = ONE / 2n;
+    let first = "9000000";
+    if (block >= DEPOSIT) {
+      // A deposit of 200 rao at NAV 0.5 mints 400 shares.
+      shares += 400n;
+      nav += 200n;
+      deposited += 200n;
+    }
+    if (block >= REDEEM) {
+      // A redemption of 200 shares exits 100 rao at NAV.
+      shares -= 200n;
+      nav -= 100n;
+      redeemed += 100n;
+    }
+    if (block >= DIVIDEND) {
+      // A dividend worth a quarter of the claimants' stake compounds the TWR
+      // by 1.25 and mints their 300 shares at NAV.
+      twr = (twr * 5n) / 4n;
+      shares += 300n;
+      nav += 150n;
+    }
+    if (block >= REPRICE) {
+      // The fund's alpha reprices up a fifth: NAV and display price move.
+      nav = (nav * 6n) / 5n;
+      display = (display * 6n) / 5n;
+    }
+    if (block >= REVIVE) {
+      // Drained and revived: a new life at the index level, its TWR fresh.
+      shares = 1_000n;
+      nav = 700n;
+      deposited = 9_000n;
+      redeemed = 8_000n;
+      twr = ONE;
+      display = (ONE * 7n) / 10n;
+      first = String(REVIVE);
+    }
+    return sample(block, {
+      shares_atomic: String(shares),
+      spot_nav_rao: String(nav),
+      realizable_nav_rao: String(nav),
+      deposited_rao: String(deposited),
+      redeemed_rao: String(redeemed),
+      staker_twr_q64_bits: String(twr),
+      stake_price_q64_bits: String(twr),
+      display_price_q64_bits: String(display),
+      first_block: first,
+    });
+  }
+  const points: Row[] = [];
+  for (let block = START; block <= END; block += BASKET_SAMPLE_SPACING)
+    points.push(state(block));
+  const across = (event: number) =>
+    customWindow(points, event - BASKET_SAMPLE_SPACING, event);
+  const marks = (custom: Row) => [
+    custom.status,
+    custom.staker_return,
+    custom.display_price_return,
+  ];
+  const point = (block: number) =>
+    formatBasketHistoryPoint(
+      points.find((p) => p.block_number === String(block))!,
+    )!;
+
+  test("a deposit moves shares, NAV and deposited; neither return", () => {
+    assert.deepEqual(marks(across(DEPOSIT)), [
+      "served",
+      "0.000000000000000000",
+      "0.000000000000000000",
+    ]);
+    const before = point(DEPOSIT - 300);
+    const after = point(DEPOSIT);
+    assert.deepEqual(
+      [after.shares_atomic, after.spot_nav_rao, after.deposited_rao],
+      ["1400", "700", "6200"],
+    );
+    assert.equal(after.redeemed_rao, before.redeemed_rao);
+  });
+
+  test("a redemption moves shares, NAV and redeemed; neither return", () => {
+    assert.deepEqual(marks(across(REDEEM)), [
+      "served",
+      "0.000000000000000000",
+      "0.000000000000000000",
+    ]);
+    const after = point(REDEEM);
+    assert.deepEqual(
+      [after.shares_atomic, after.spot_nav_rao, after.redeemed_rao],
+      ["1200", "600", "1100"],
+    );
+    assert.equal(after.deposited_rao, point(REDEEM - 300).deposited_rao);
+  });
+
+  test("a dividend compounds the staker's TWR only", () => {
+    const custom = across(DIVIDEND);
+    assert.deepEqual(marks(custom), [
+      "served",
+      "0.250000000000000000",
+      "0.000000000000000000",
+    ]);
+    assert.equal(custom.staker_twr_start_q64_bits, String(ONE));
+    assert.equal(custom.staker_twr_end_q64_bits, String((ONE * 5n) / 4n));
+  });
+
+  test("an alpha repricing moves the display price only", () => {
+    assert.deepEqual(marks(across(REPRICE)), [
+      "served",
+      "0.000000000000000000",
+      "0.200000000000000000",
+    ]);
+    assert.equal(
+      point(REPRICE).shares_atomic,
+      point(REPRICE - 300).shares_atomic,
+    );
+  });
+
+  test("the events compose: one window across all four is their product", () => {
+    assert.deepEqual(marks(customWindow(points, START, REVIVE - 300)), [
+      "served",
+      "0.250000000000000000",
+      "0.200000000000000000",
+    ]);
+  });
+
+  test("a revival starts a new life: no return spans it, and the new life is served", () => {
+    const custom = across(REVIVE);
+    assert.deepEqual(marks(custom), ["fund_life_changed", null, null]);
+    assert.equal(custom.fund_first_block, String(REVIVE));
+    const life = customWindow(points, REVIVE, null);
+    assert.deepEqual(marks(life), [
+      "served",
+      "0.000000000000000000",
+      "0.000000000000000000",
+    ]);
+    assert.equal(life.staker_twr_start_q64_bits, String(ONE));
+    // The fixed windows whose baselines fall in the old life say so.
+    const body = buildValidatorBasketHistory(
+      { capture: CAPTURE, points },
+      HOTKEY,
+    );
+    assert.deepEqual(
+      windows(body).map((w) => [w.window, w.status]),
+      [
+        ["1d", "fund_life_changed"],
+        ["7d", "insufficient_history"],
+        ["30d", "insufficient_history"],
+      ],
+    );
   });
 });
 
@@ -500,6 +993,21 @@ describe("loadValidatorBasketHistory", () => {
       ),
       null,
     );
+  });
+
+  test("a range is passed to the store; none is not", async () => {
+    const asked: unknown[][] = [];
+    const env = {
+      MARKET_STORE: marketStoreDouble({
+        basketHistory: async (...args: unknown[]) => {
+          asked.push(args);
+          return { capture: CAPTURE, points: [] };
+        },
+      }),
+    };
+    await loadValidatorBasketHistory(env, hex);
+    await loadValidatorBasketHistory(env, hex, { start: 5, end: null });
+    assert.deepEqual(asked, [[hex], [hex, { start: 5, end: null }]]);
   });
 
   test("a bound store is asked for the hotkey's account id", async () => {
@@ -604,20 +1112,77 @@ describe("the history route through the router", () => {
     assert.equal(windows(servedData)[0].status, "served");
   });
 
-  test("a malformed hotkey, a query parameter and testnet are refused", async () => {
+  test("a malformed hotkey, an undeclared or malformed parameter and testnet are refused", async () => {
     assert.equal(
       (await get("/api/v1/validators/nope/basket/history")).status,
       400,
     );
-    assert.equal(
-      (await get(`/api/v1/validators/${HOTKEY}/basket/history?window=7d`))
-        .status,
-      400,
+    for (const query of [
+      "window=7d",
+      "block_start=abc",
+      "block_start=-1",
+      "block_start=1.5",
+      "block_end=5",
+      "block_start=10&block_end=10",
+      "block_start=10&block_end=5",
+    ]) {
+      const res = await get(
+        `/api/v1/validators/${HOTKEY}/basket/history?${query}`,
+      );
+      assert.equal(res.status, 400, query);
+    }
+    const refused = await get(
+      `/api/v1/validators/${HOTKEY}/basket/history?block_start=10&block_end=5`,
     );
+    const error = ((await refused.json()) as { error: Row }).error;
+    assert.equal(error.code, "invalid_query");
+    assert.match(String(error.message), /earlier than block_end/);
     assert.equal(
       (await get(`/api/v1/testnet/validators/${HOTKEY}/basket/history`)).status,
       404,
     );
+  });
+});
+
+describe("a custom window through the router", () => {
+  const ctx = {
+    waitUntil() {},
+    passThroughOnException() {},
+  } as unknown as ExecutionContext;
+
+  test("block_start and block_end reach the store and come back as the custom window", async () => {
+    const asked: unknown[] = [];
+    const points = series(FULL_FROM);
+    const env = {
+      MARKET_STORE: marketStoreDouble({
+        basketHistory: async (_account: string, range: unknown) => {
+          asked.push(range);
+          return {
+            capture: CAPTURE,
+            points,
+            range: lookup(points, END - 100_000, END - 50_000),
+          };
+        },
+      }),
+    };
+    const res = await handleRequest(
+      new Request(
+        `https://api.metagraph.sh/api/v1/validators/${HOTKEY}/basket/history?block_start=${END - 100_000}&block_end=${END - 50_000}`,
+      ),
+      env as unknown as Env,
+      ctx,
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(asked, [{ start: END - 100_000, end: END - 50_000 }]);
+    const data = ((await res.json()) as Row).data as Row;
+    ValidatorBasketHistoryArtifactSchema.parse(data);
+    const custom = windows(data).at(-1)!;
+    assert.equal(custom.window, "custom");
+    assert.equal(custom.status, "served");
+    assert.equal(custom.target_start_block, String(END - 100_000));
+    assert.equal(custom.target_end_block, String(END - 50_000));
+    // The series is flat between its first and last sample.
+    assert.equal(custom.staker_return, "0.000000000000000000");
   });
 });
 
@@ -662,5 +1227,41 @@ describe("get_validator_basket_history (MCP)", () => {
   test("an invalid hotkey is refused as invalid_params", async () => {
     const refused = await call({ hotkey: "nope" }, createLocalArtifactEnv());
     assert.equal(refused.isError, true);
+  });
+
+  test("a custom window answers as the route does; a bad pair is refused", async () => {
+    const points = series(FULL_FROM);
+    const range = { start: END - 7_200, end: null };
+    const env = {
+      ...createLocalArtifactEnv(),
+      MARKET_STORE: marketStoreDouble({
+        basketHistory: async () => ({
+          capture: CAPTURE,
+          points,
+          range: lookup(points, range.start, range.end),
+        }),
+      }),
+    };
+    const served = await call(
+      { hotkey: HOTKEY, block_start: END - 7_200 },
+      env,
+    );
+    assert.deepEqual(
+      served.structuredContent,
+      buildValidatorBasketHistory(
+        { capture: CAPTURE, points, range: lookup(points, range.start, null) },
+        HOTKEY,
+        range,
+      ),
+    );
+    for (const args of [
+      { block_end: END },
+      { block_start: END, block_end: END - 1 },
+      { block_start: "9000000" },
+      { block_start: -5 },
+    ]) {
+      const refused = await call({ hotkey: HOTKEY, ...args }, env);
+      assert.equal(refused.isError, true, JSON.stringify(args));
+    }
   });
 });

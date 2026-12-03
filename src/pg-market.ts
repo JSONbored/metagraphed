@@ -721,10 +721,45 @@ export interface MarketStore {
   } | null>;
   /** One validator's basket samples over the BASKET_HISTORY_SPAN_BLOCKS
    * ending at its own newest sample, oldest first, with the newest basket
-   * capture's identity; null before a capture. */
-  basketHistory(accountHex: string): Promise<{
+   * capture's identity and the fund's whole-history coverage (its lives and
+   * its holes); null before a capture. With `range`, also the two samples a
+   * custom window reads: the newest at or before `range.start`, and the
+   * newest at or before `range.end` (the fund's newest when null). */
+  basketHistory(
+    accountHex: string,
+    range?: BasketHistoryRange | null,
+  ): Promise<{
     capture: Record<string, unknown>;
     points: Record<string, unknown>[];
+    coverage?: {
+      lives: Record<string, unknown>[];
+      gaps: Record<string, unknown>[];
+    };
+    range?: {
+      start: Record<string, unknown> | null;
+      end: Record<string, unknown> | null;
+    };
+  } | null>;
+  /** Every fund's marks at two shared sample blocks, so every fund's return
+   * covers the same period (#12020): the end is the newest sample block at
+   * or before `blockEnd` (the newest capture's when null), the start the
+   * newest at or before `blockStart`, or the end minus `windowBlocks` when
+   * no start is named. Null before a capture. */
+  basketBenchmark(request: BasketBenchmarkRange): Promise<{
+    capture: Record<string, unknown>;
+    end_block: string | null;
+    start_block: string | null;
+    start_target: string | null;
+    rows: Record<string, unknown>[];
+  } | null>;
+  /** How far the basket store's history reaches (#12020's backfill report):
+   * its first and newest sample blocks, the blocks it sampled, its holes, and
+   * each current fund's first sample. Null before a capture. */
+  basketCoverage(): Promise<{
+    capture: Record<string, unknown>;
+    store: Record<string, unknown> | null;
+    gaps: Record<string, unknown>[];
+    funds: Record<string, unknown>[];
   } | null>;
   /** The newest capture's holding values, replacing the last capture's. */
   replaceBasketHoldings(
@@ -753,8 +788,30 @@ export interface MarketStore {
   ): Promise<MarketFlow>;
 }
 
+/** A custom return window's target blocks; `end` null is the fund's newest
+ * sample. */
+export interface BasketHistoryRange {
+  start: number;
+  end: number | null;
+}
+
+/** A shared benchmark period's request: an end (the newest capture's when
+ * null) and either a named start block or a window before the end. */
+export interface BasketBenchmarkRange {
+  blockEnd: number | null;
+  blockStart: number | null;
+  windowBlocks: number | null;
+}
+
 /** The basket routes' fund ceiling (VALIDATOR_BASKETS_FUND_CAP). */
 const BASKET_FUND_CAP = 2_048;
+/** A hole in a basket history: consecutive samples further apart than a
+ * return's baseline tolerance (two hourly spacings), so a window whose
+ * target falls inside one cannot be served. */
+export const BASKET_GAP_THRESHOLD_BLOCKS = 2 * BASKET_SAMPLE_SPACING;
+/** The holes and fund lives one coverage answer lists at most, newest holes
+ * first and oldest lives first; the counts beside them are whole. */
+export const BASKET_COVERAGE_LIST_CAP = 64;
 /** The basket history route's span (src/validator-baskets.ts restates it):
  * the longest return window, thirty days of 7,200 blocks, plus the baseline
  * tolerance of two sample spacings, so a 30-day baseline is inside it. */
@@ -777,6 +834,39 @@ const BASKET_FUND_COLUMNS =
   `${Q64("staker_yield")} AS pending_entitlement_q64_bits, ` +
   "provisional::int AS provisional, first_block::text AS first_block, " +
   "holdings_count, NULL::int AS targets_count";
+
+/** One basket sample in the history routes' row shape. */
+const HISTORY_POINT_COLUMNS =
+  "block_number::text AS block_number, " +
+  "(extract(epoch FROM observed_at) * 1000)::bigint::text AS observed_at_ms, " +
+  "shares::text AS shares_atomic, spot_nav_tao::text AS spot_nav_rao, " +
+  "nav_tao::text AS realizable_nav_rao, deposited_tao::text AS deposited_rao, " +
+  "redeemed_tao::text AS redeemed_rao, " +
+  `${Q64("display_price")} AS display_price_q64_bits, ` +
+  `${Q64("stake_price")} AS stake_price_q64_bits, ` +
+  `${Q64("staker_twr")} AS staker_twr_q64_bits, ` +
+  "provisional::int AS provisional, first_block::text AS first_block, " +
+  "holdings_count, trading_frozen::int AS trading_frozen";
+
+const isBlock = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 0;
+
+function validRange(range: BasketHistoryRange): boolean {
+  return (
+    isBlock(range.start) &&
+    (range.end === null || (isBlock(range.end) && range.end > range.start))
+  );
+}
+
+function validBenchmark(request: BasketBenchmarkRange): boolean {
+  const { blockEnd, blockStart, windowBlocks } = request;
+  if (blockEnd !== null && !isBlock(blockEnd)) return false;
+  // Exactly one of a start block and a window names the start.
+  if ((blockStart === null) === (windowBlocks === null)) return false;
+  if (blockStart !== null)
+    return isBlock(blockStart) && (blockEnd === null || blockEnd > blockStart);
+  return isBlock(windowBlocks) && (windowBlocks as number) > 0;
+}
 
 /** The newest basket capture's identity, in the shape the basket routes
  * format: the sample block, its hash and runtime spec from the same
@@ -1019,9 +1109,11 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       // v497's funds hold no target weights: none is a measurement.
       return { capture, holdings_block: block, held, targeted: [] };
     },
-    async basketHistory(accountHex: string) {
+    async basketHistory(accountHex: string, range?: BasketHistoryRange | null) {
       if (!/^0x[0-9a-f]{64}$/.test(accountHex))
         throw new TypeError("Invalid market basket identity");
+      if (range && !validRange(range))
+        throw new TypeError("Invalid market basket range");
       const capture = await basketCapture(database);
       if (!capture) return null;
       const key = accountHex.slice(2);
@@ -1029,22 +1121,162 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       // sample and the span behind it; newest first under the cap, so a
       // dense backfill drops the oldest points, never the newest.
       const points = await database.read.query(
-        "SELECT block_number::text AS block_number, " +
-          "(extract(epoch FROM observed_at) * 1000)::bigint::text AS observed_at_ms, " +
-          "shares::text AS shares_atomic, spot_nav_tao::text AS spot_nav_rao, " +
-          "nav_tao::text AS realizable_nav_rao, deposited_tao::text AS deposited_rao, " +
-          "redeemed_tao::text AS redeemed_rao, " +
-          `${Q64("display_price")} AS display_price_q64_bits, ` +
-          `${Q64("stake_price")} AS stake_price_q64_bits, ` +
-          `${Q64("staker_twr")} AS staker_twr_q64_bits, ` +
-          "provisional::int AS provisional, first_block::text AS first_block, " +
-          "holdings_count, trading_frozen::int AS trading_frozen " +
+        `SELECT ${HISTORY_POINT_COLUMNS} ` +
           "FROM basket_samples WHERE hotkey = decode(?, 'hex') AND block_number >= " +
           "(SELECT max(block_number) FROM basket_samples WHERE hotkey = decode(?, 'hex')) - ?::bigint " +
           "ORDER BY block_number DESC LIMIT ?",
         [key, key, BASKET_HISTORY_SPAN_BLOCKS, BASKET_HISTORY_POINT_CAP],
       );
-      return { capture, points: points.reverse() };
+      // The fund's whole history, not just the span: each fund life (its
+      // stamped first_block; NULL groups the provisional samples) with its
+      // first and last sample, and the holes between consecutive samples,
+      // newest first. Both walk the primary key's range for this hotkey.
+      const lives = await database.read.query(
+        "SELECT first_block::text AS first_block, " +
+          "min(block_number)::text AS first_sample_block, " +
+          "max(block_number)::text AS last_sample_block, count(*)::int AS sample_count, " +
+          "(extract(epoch FROM min(observed_at)) * 1000)::bigint::text AS first_observed_at_ms, " +
+          "count(*) OVER ()::int AS life_count " +
+          "FROM basket_samples WHERE hotkey = decode(?, 'hex') " +
+          "GROUP BY first_block ORDER BY min(block_number) LIMIT ?",
+        [key, BASKET_COVERAGE_LIST_CAP],
+      );
+      const gaps = await database.read.query(
+        "SELECT after_block::text AS after_block, before_block::text AS before_block, " +
+          "count(*) OVER ()::int AS gap_count, " +
+          "max(before_block - after_block) OVER ()::text AS largest_gap_blocks " +
+          "FROM (SELECT block_number AS after_block, " +
+          "lead(block_number) OVER (ORDER BY block_number) AS before_block " +
+          "FROM basket_samples WHERE hotkey = decode(?, 'hex')) s " +
+          "WHERE before_block - after_block > ? ORDER BY s.after_block DESC LIMIT ?",
+        [key, BASKET_GAP_THRESHOLD_BLOCKS, BASKET_COVERAGE_LIST_CAP],
+      );
+      const answer = {
+        capture,
+        points: points.reverse(),
+        coverage: { lives, gaps },
+      };
+      if (!range) return answer;
+      const at = async (block: number | null) => {
+        const [row] = await database.read.query(
+          `SELECT ${HISTORY_POINT_COLUMNS} FROM basket_samples ` +
+            "WHERE hotkey = decode(?, 'hex') " +
+            (block === null ? "" : "AND block_number <= ? ") +
+            "ORDER BY block_number DESC LIMIT 1",
+          block === null ? [key] : [key, block],
+        );
+        return row ?? null;
+      };
+      return {
+        ...answer,
+        range: { start: await at(range.start), end: await at(range.end) },
+      };
+    },
+    async basketBenchmark(request: BasketBenchmarkRange) {
+      if (!validBenchmark(request))
+        throw new TypeError("Invalid market basket benchmark");
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      // The newest sample block at or before a target, off migration 0078's
+      // basket_samples_block index.
+      const blockAt = async (block: number | string) => {
+        const [{ at }] = await database.read.query<{ at: string | null }>(
+          "SELECT max(block_number)::text AS at FROM basket_samples WHERE block_number <= ?",
+          [block],
+        );
+        return at;
+      };
+      const end =
+        request.blockEnd === null
+          ? String(capture.finalized_block)
+          : await blockAt(request.blockEnd);
+      const none = {
+        capture,
+        end_block: end,
+        start_block: null,
+        start_target: null,
+        rows: [],
+      };
+      if (end === null) return none;
+      const target =
+        request.blockStart ?? Number(end) - (request.windowBlocks as number);
+      if (target < 0) return { ...none, start_target: String(target) };
+      const start = await blockAt(target);
+      if (start === null) return { ...none, start_target: String(target) };
+      // Both blocks' rows, one capture each: every fund sampled at either.
+      const rows = await database.read.query(
+        `SELECT '0x' || encode(hotkey, 'hex') AS hotkey, ${HISTORY_POINT_COLUMNS} ` +
+          "FROM basket_samples WHERE block_number IN (?, ?) " +
+          "ORDER BY hotkey, block_number LIMIT ?",
+        [start, end, 2 * BASKET_FUND_CAP],
+      );
+      return {
+        capture,
+        end_block: end,
+        start_block: start,
+        start_target: String(target),
+        rows,
+      };
+    },
+    async basketCoverage() {
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      // The sampled blocks, walked one index probe at a time (a loose index
+      // scan on basket_samples_block): the store holds every fund at every
+      // block, so a DISTINCT would read every row to find a few thousand.
+      const [{ store, gaps }] = await database.read.query<{
+        store: Record<string, unknown> | null;
+        gaps: Record<string, unknown>[];
+      }>(
+        "WITH RECURSIVE walk AS (" +
+          "(SELECT block_number FROM basket_samples ORDER BY block_number LIMIT 1) " +
+          "UNION ALL SELECT (SELECT s.block_number FROM basket_samples s " +
+          "WHERE s.block_number > walk.block_number ORDER BY s.block_number LIMIT 1) " +
+          "FROM walk WHERE walk.block_number IS NOT NULL), " +
+          "sampled AS (SELECT block_number AS after_block, " +
+          "lead(block_number) OVER (ORDER BY block_number) AS before_block " +
+          "FROM walk WHERE block_number IS NOT NULL) " +
+          "SELECT (SELECT CASE WHEN count(*) = 0 THEN NULL ELSE json_build_object(" +
+          "'first_sample_block', min(after_block)::text, " +
+          "'newest_sample_block', max(after_block)::text, " +
+          "'sample_block_count', count(*)::int, " +
+          "'gap_count', count(*) FILTER (WHERE before_block - after_block > ?)::int, " +
+          "'largest_gap_blocks', max(before_block - after_block) " +
+          "FILTER (WHERE before_block - after_block > ?)::text) END FROM sampled) AS store, " +
+          "(SELECT coalesce(json_agg(json_build_object(" +
+          "'after_block', g.after_block::text, 'before_block', g.before_block::text) " +
+          "ORDER BY g.after_block DESC), '[]'::json) FROM (" +
+          "SELECT after_block, before_block FROM sampled " +
+          "WHERE before_block - after_block > ? ORDER BY after_block DESC LIMIT ?) g) AS gaps",
+        [
+          BASKET_GAP_THRESHOLD_BLOCKS,
+          BASKET_GAP_THRESHOLD_BLOCKS,
+          BASKET_GAP_THRESHOLD_BLOCKS,
+          BASKET_COVERAGE_LIST_CAP,
+        ],
+      );
+      if (store) {
+        const [first] = await database.read.query<{ at: string }>(
+          "SELECT (extract(epoch FROM observed_at) * 1000)::bigint::text AS at " +
+            "FROM basket_samples WHERE block_number = ? LIMIT 1",
+          [store.first_sample_block],
+        );
+        store.first_sample_observed_at_ms = first?.at ?? null;
+      }
+      // Each fund at the newest capture, with its first sample ever: one
+      // primary-key probe per fund.
+      const funds = await database.read.query(
+        "SELECT '0x' || encode(c.hotkey, 'hex') AS hotkey, " +
+          "c.first_block::text AS fund_first_block, " +
+          "f.block_number::text AS first_sample_block, " +
+          "(extract(epoch FROM f.observed_at) * 1000)::bigint::text AS first_observed_at_ms " +
+          "FROM basket_samples c CROSS JOIN LATERAL (" +
+          "SELECT s.block_number, s.observed_at FROM basket_samples s " +
+          "WHERE s.hotkey = c.hotkey ORDER BY s.block_number LIMIT 1) f " +
+          "WHERE c.block_number = ? ORDER BY f.block_number, c.hotkey LIMIT ?",
+        [capture.finalized_block, BASKET_FUND_CAP],
+      );
+      return { capture, store: store ?? null, gaps: gaps ?? [], funds };
     },
     async anchorTaoUsdFeed(state: TaoUsdFeedState) {
       return database.transaction(async (tx) => {

@@ -272,11 +272,29 @@ export const BasketHistoryPointSchema = z
 
 export const BasketReturnWindowSchema = z
   .object({
-    window: z.enum(["1d", "7d", "30d"]),
+    window: z
+      .enum(["1d", "7d", "30d", "custom"])
+      .describe(
+        "1d, 7d and 30d end at the fund's newest sample; custom is the caller's block_start/block_end, under the same rules.",
+      ),
     window_blocks: z
       .int()
-      .min(1)
-      .describe("The window's length in blocks (7,200 a day)."),
+      .min(0)
+      .describe(
+        "The window's length in blocks (7,200 a day): target_end_block minus target_start_block. 0 only for a custom window whose start is not before its end.",
+      ),
+    target_start_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The block the baseline answers for: the end minus window_blocks, or a custom window's block_start. start_block is the newest sample at or before it, within the tolerance.",
+      ),
+    target_end_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The block the end answers for: the fund's newest sample for 1d/7d/30d, or a custom window's block_end (its newest sample when none is named).",
+      ),
     status: z
       .enum([
         "served",
@@ -286,7 +304,7 @@ export const BasketReturnWindowSchema = z
         "fund_life_changed",
       ])
       .describe(
-        "served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before end minus the window. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.",
+        "served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before a target (the start's, or a custom end's), or the start is not before the end. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.",
       ),
     start_block: z
       .string()
@@ -298,7 +316,9 @@ export const BasketReturnWindowSchema = z
     end_block: z
       .string()
       .nullable()
-      .describe("The fund's newest sample's block, which ends every window."),
+      .describe(
+        "The end sample's block: the fund's newest for 1d/7d/30d, or a custom window's newest sample at or before target_end_block.",
+      ),
     end_observed_at: z.string().nullable(),
     fund_first_block: z
       .string()
@@ -358,6 +378,77 @@ export const BasketReturnMethodologySchema = z
   .strict()
   .describe("The rule every return in this answer was computed under.");
 
+export const BasketGapSchema = z
+  .object({
+    after_block: z
+      .string()
+      .describe("The last sample before the hole (u64 decimal string)."),
+    before_block: z
+      .string()
+      .describe("The first sample after the hole (u64 decimal string)."),
+    gap_blocks: z
+      .string()
+      .describe(
+        "before_block minus after_block: more than gap_threshold_blocks, so a window whose target falls inside cannot be served.",
+      ),
+  })
+  .strict()
+  .describe(
+    "A hole in a basket history: two consecutive samples too far apart.",
+  );
+
+export const BasketFundLifeSchema = z
+  .object({
+    fund_first_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The life's stamped first block, which names it; null groups the samples taken while the baseline was provisional.",
+      ),
+    first_sample_block: z.string(),
+    last_sample_block: z.string(),
+    sample_count: z.int().min(0),
+  })
+  .strict()
+  .describe(
+    "One fund life as the store holds it. A revived fund starts a new life at par; returns never span two.",
+  );
+
+export const BasketFundCoverageSchema = z
+  .object({
+    gap_threshold_blocks: z
+      .int()
+      .min(1)
+      .describe(
+        "Consecutive samples further apart than this are a hole: the return baseline tolerance.",
+      ),
+    sample_count: z
+      .int()
+      .min(0)
+      .describe("Every sample of this fund the store holds, all lives."),
+    first_sample_block: z
+      .string()
+      .nullable()
+      .describe(
+        "How far back this fund's history reaches: its oldest sample. Null when the store holds none.",
+      ),
+    first_sample_observed_at: z.string().nullable(),
+    newest_sample_block: z.string().nullable(),
+    life_count: z.int().min(0),
+    lives: z
+      .array(BasketFundLifeSchema)
+      .describe("Oldest first, at most 64; life_count is whole."),
+    gap_count: z.int().min(0),
+    largest_gap_blocks: z.string().nullable(),
+    gaps: z
+      .array(BasketGapSchema)
+      .describe("Newest first, at most 64; gap_count is whole."),
+  })
+  .strict()
+  .describe(
+    "This fund's whole stored history, past the points' span: how far back it reaches, its lives, and its holes (#12020's backfill report, per fund).",
+  );
+
 export const ValidatorBasketHistoryArtifactSchema = z
   .object({
     schema_version: z.int(),
@@ -381,11 +472,196 @@ export const ValidatorBasketHistoryArtifactSchema = z
     returns: z
       .array(BasketReturnWindowSchema)
       .describe(
-        "The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample. Empty with a null capture.",
+        "The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample, then the custom window when block_start was given. Empty with a null capture.",
+      ),
+    coverage: BasketFundCoverageSchema.nullable().describe(
+      "The fund's whole stored history: its reach, lives and holes. Null with a null capture.",
+    ),
+    field_sources: FieldSourcesSchema,
+  })
+  .strict()
+  .describe(
+    "One validator's Root basket history and comparable returns (#12020): hourly samples, the 1d/7d/30d staker TWR and display-price returns and an optional custom window, each served only where two samples of one fund life bracket it, and the fund's whole-history coverage. Mirrors GET /api/v1/validators/{hotkey}/basket/history.",
+  );
+
+// GET /api/v1/chain/baskets/returns (#12020): every fund's return over one
+// shared period, so funds compare over identical start and end blocks.
+export const BasketBenchmarkSchema = z
+  .object({
+    window: z
+      .enum(["1d", "7d", "30d", "custom"])
+      .describe("The requested window, or custom for block_start."),
+    window_blocks: z.int().min(0),
+    target_start_block: z.string().nullable(),
+    target_end_block: z
+      .string()
+      .nullable()
+      .describe("block_end, or the newest capture's block when none is named."),
+    start_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The shared start: the newest sample block at or before target_start_block, within the tolerance. Every fund's return starts here.",
+      ),
+    start_observed_at: z.string().nullable(),
+    end_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The shared end: the newest sample block at or before target_end_block. Every fund's return ends here.",
+      ),
+    end_observed_at: z.string().nullable(),
+    status: z
+      .enum(["served", "no_samples", "insufficient_history"])
+      .describe(
+        "served: both shared blocks exist within the tolerance. no_samples: the store holds no sample. insufficient_history: no sample block lies within the tolerance of a target, or the start is not before the end.",
+      ),
+  })
+  .strict()
+  .describe("The one period every fund's return in this answer covers.");
+
+export const BasketBenchmarkFundSchema = z
+  .object({
+    rank: z
+      .int()
+      .min(1)
+      .nullable()
+      .describe(
+        "1 is the best return on the rank_by series. Served returns on stamped, non-provisional ends rank first, provisional ones after them; a fund with no return never ranks.",
+      ),
+    hotkey: z.string().nullable(),
+    account_id: z.string(),
+    status: z
+      .enum([
+        "served",
+        "not_sampled_at_start",
+        "not_sampled_at_end",
+        "unstamped_fund_life",
+        "fund_life_changed",
+      ])
+      .describe(
+        "served: one stamped fund life holds both shared blocks. not_sampled_at_start: the fund has no sample at the shared start (younger, or a hole), so it is never given a shorter period. not_sampled_at_end: no sample at the shared end (retired). unstamped_fund_life and fund_life_changed: as on the history route.",
+      ),
+    fund_first_block: z.string().nullable(),
+    provisional: z.boolean().nullable(),
+    staker_twr_start_q64_bits: z.string().nullable(),
+    staker_twr_end_q64_bits: z.string().nullable(),
+    display_price_start_q64_bits: z.string().nullable(),
+    display_price_end_q64_bits: z.string().nullable(),
+    staker_return: z
+      .string()
+      .nullable()
+      .describe(
+        "staker_twr_end / staker_twr_start - 1 over the shared period.",
+      ),
+    display_price_return: z
+      .string()
+      .nullable()
+      .describe(
+        "display_price_end / display_price_start - 1 over the shared period.",
+      ),
+  })
+  .strict()
+  .describe("One fund's return over the shared period.");
+
+export const BasketReturnsArtifactSchema = z
+  .object({
+    schema_version: z.int(),
+    capture: BasketCaptureSchema.nullable().describe(
+      "The newest basket capture. NULL is the decline.",
+    ),
+    methodology: BasketReturnMethodologySchema,
+    rank_by: z
+      .enum(["staker_return", "display_price_return"])
+      .describe("The return series the funds rank on."),
+    benchmark: BasketBenchmarkSchema.nullable().describe(
+      "The shared period. Null with a null capture.",
+    ),
+    fund_count: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "funds.length: every fund sampled at either shared block. Null when no period is served.",
+      ),
+    ranked_count: z.int().min(0).nullable(),
+    funds: z
+      .array(BasketBenchmarkFundSchema)
+      .describe(
+        "Ranked funds first, by rank; then the rest, by status and account id.",
       ),
     field_sources: FieldSourcesSchema,
   })
   .strict()
   .describe(
-    "One validator's Root basket history and comparable returns (#12020): hourly samples and the 1d/7d/30d staker TWR and display-price returns, each served only where two samples of one fund life bracket its window. Mirrors GET /api/v1/validators/{hotkey}/basket/history.",
+    "Every Root basket fund's staker and display-price return over one shared period (#12020): identical start and end sample blocks for all, so funds compare. Mirrors GET /api/v1/chain/baskets/returns.",
+  );
+
+// GET /api/v1/chain/baskets/coverage (#12020): the basket store's backfill
+// report -- how far its history reaches and where it has holes.
+export const BasketStoreCoverageSchema = z
+  .object({
+    first_sample_block: z
+      .string()
+      .describe("The oldest block the store sampled any fund at."),
+    first_sample_observed_at: z.string().nullable(),
+    newest_sample_block: z.string().nullable(),
+    sample_block_count: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe("How many blocks the store sampled (one per capture)."),
+    gap_count: z.int().min(0).nullable(),
+    largest_gap_blocks: z.string().nullable(),
+    gaps: z
+      .array(BasketGapSchema)
+      .describe(
+        "Holes between consecutive sampled blocks, newest first, at most 64; gap_count is whole.",
+      ),
+  })
+  .strict()
+  .describe("The basket store's sampled blocks: reach and holes.");
+
+export const BasketCoverageFundSchema = z
+  .object({
+    hotkey: z.string().nullable(),
+    account_id: z.string(),
+    first_sample_block: z
+      .string()
+      .describe("How far back this fund's history reaches: its oldest sample."),
+    first_sample_observed_at: z.string().nullable(),
+    fund_first_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The fund's current life at the newest capture (null while provisional). Its own lives and holes are on /validators/{hotkey}/basket/history.",
+      ),
+  })
+  .strict()
+  .describe("One fund at the newest capture, with its history's reach.");
+
+export const BasketCoverageArtifactSchema = z
+  .object({
+    schema_version: z.int(),
+    capture: BasketCaptureSchema.nullable().describe(
+      "The newest basket capture. NULL is the decline.",
+    ),
+    gap_threshold_blocks: z
+      .int()
+      .min(1)
+      .describe(
+        "Consecutive sampled blocks further apart than this are a hole: the return baseline tolerance.",
+      ),
+    store: BasketStoreCoverageSchema.nullable().describe(
+      "Null with a null capture.",
+    ),
+    fund_count: z.int().min(0).nullable(),
+    funds: z
+      .array(BasketCoverageFundSchema)
+      .describe("Oldest history first, then by account id."),
+    field_sources: FieldSourcesSchema,
+  })
+  .strict()
+  .describe(
+    "The Root basket history's backfill report (#12020): how far the store's samples reach, its holes, and each current fund's oldest sample. Mirrors GET /api/v1/chain/baskets/coverage.",
   );
