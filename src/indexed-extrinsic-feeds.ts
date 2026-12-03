@@ -25,18 +25,80 @@ import {
 
 type Bucket = Pick<R2Bucket, "get">;
 
+/**
+ * How long one archive page may take before the read gives up and says so.
+ *
+ * The archive walks block manifests (up to 8 MB a segment) and a feed across
+ * every selected generation, one after another, under a byte and read budget
+ * but no clock: an account whose history reaches below the chain core's
+ * window ran the account extrinsics route into the 30 s request timeout twice
+ * on 2026-12-03, with nothing logged. Past this the caller answers what the
+ * core holds, labelled as a window answer, or declines with
+ * history_unavailable; a client retries a decline, and nobody waits 30 s.
+ */
+export const INDEXED_EXTRINSIC_FEED_DEADLINE_MS = 1_500;
+
+/** What the caller needs of the archive beyond the selector itself. */
+export interface IndexedExtrinsicFeedBounds {
+  /** The newest block the archive must hold for its rows to meet the
+   * caller's own (one below the chain core's floor): a source ceiling below
+   * it leaves blocks neither store answers, so the archive declines. */
+  reach?: number;
+  /** Overrides INDEXED_EXTRINSIC_FEED_DEADLINE_MS. */
+  deadlineMs?: number;
+}
+
+/** The archive read's own reason for not answering, logged once where it
+ * happens so a slow or failing read is never silent. */
+function logIndexedExtrinsicFeed(reason: string): void {
+  console.error(
+    JSON.stringify({
+      event: "indexed-extrinsic-feed",
+      ok: false,
+      reason: reason.slice(0, 300),
+    }),
+  );
+}
+
+/** Thrown by the archive's own reads once the deadline has passed, so the
+ * walk stops at its next read instead of running on behind an answer. */
+class IndexedExtrinsicFeedDeadline extends Error {}
+
 /** Only a full, source-fenced selected generation may replace SQL, including
  * empty results. Invalid indexes fail closed instead of starting another scan. */
-export function loadIndexedExtrinsicFeedPage(
+export async function loadIndexedExtrinsicFeedPage(
   env: unknown,
   selector: ExtrinsicFeedSelector,
   limit: number,
   offset = 0,
   network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+  bounds: IndexedExtrinsicFeedBounds = {},
 ): Promise<ExtrinsicsRow[] | null | undefined> {
+  const ms = bounds.deadlineMs ?? INDEXED_EXTRINSIC_FEED_DEADLINE_MS;
+  const deadline = Date.now() + ms;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<"deadline">((resolve) => {
+    timer = setTimeout(() => resolve("deadline"), ms);
+  });
+  const answer = await Promise.race([
+    loadSelectedExtrinsicFeedPage(
+      env,
+      selector,
+      limit,
+      offset,
+      network,
+      bounds.reach,
+      deadline,
+    ),
+    expired,
+  ]).finally(() => clearTimeout(timer));
+  if (answer === "deadline") {
+    recordIndexedHistoryFailure();
+    logIndexedExtrinsicFeed(`deadline: no page within ${ms} ms`);
+  }
   return requireRetainedHistoryAnswer(
     env,
-    loadSelectedExtrinsicFeedPage(env, selector, limit, offset, network),
+    Promise.resolve(answer === "deadline" ? undefined : answer),
   );
 }
 
@@ -44,8 +106,10 @@ async function loadSelectedExtrinsicFeedPage(
   env: unknown,
   selector: ExtrinsicFeedSelector,
   limit: number,
-  offset = 0,
-  network: ChainNetworkId = DEFAULT_CHAIN_NETWORK,
+  offset: number,
+  network: ChainNetworkId,
+  reach: number | undefined,
+  deadline: number,
 ): Promise<ExtrinsicsRow[] | null | undefined> {
   try {
     const segments = await readSelectedHistorySegments(
@@ -57,7 +121,13 @@ async function loadSelectedExtrinsicFeedPage(
     const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
     const requestedStart = Math.max(floor, selector.blockStart ?? floor);
     if (segments[0].firstBlock > requestedStart) return undefined;
-    const bucket = (env as { METAGRAPH_ARCHIVE: Bucket }).METAGRAPH_ARCHIVE;
+    const archive = (env as { METAGRAPH_ARCHIVE: Bucket }).METAGRAPH_ARCHIVE;
+    const bucket: Bucket = {
+      get: ((...args: Parameters<Bucket["get"]>) => {
+        if (Date.now() > deadline) throw new IndexedExtrinsicFeedDeadline();
+        return archive.get(...args);
+      }) as Bucket["get"],
+    };
     const base = `metagraph/indexed-history/v1/${network}/extrinsics`;
     const ceilingKey = `${base}/source-ceiling.json`;
     const before = await bucket.get(ceilingKey);
@@ -71,6 +141,12 @@ async function loadSelectedExtrinsicFeedPage(
       !before.etag
     )
       throw new Error("Extrinsic feed source ceiling scope mismatch");
+    if (reach !== undefined && ceiling.through < reach) {
+      logIndexedExtrinsicFeed(
+        `source ceiling ${ceiling.through} below the requested reach ${reach}`,
+      );
+      return undefined;
+    }
     const requestedEnd = Math.min(
       ceiling.through,
       selector.blockEnd ?? ceiling.through,
@@ -147,8 +223,13 @@ async function loadSelectedExtrinsicFeedPage(
     return after !== null && after.etag === before.etag
       ? page.map((pointer) => output.get(pointer.token.slice(64))!)
       : undefined;
-  } catch {
+  } catch (error) {
+    // The race has already answered and logged a deadline.
+    if (error instanceof IndexedExtrinsicFeedDeadline) return undefined;
     recordIndexedHistoryFailure();
+    logIndexedExtrinsicFeed(
+      error instanceof Error ? error.message : String(error),
+    );
     return null;
   }
 }

@@ -191,10 +191,17 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
 
   /** The chain core's read store holding these rows: a page's keys, then
    * exactly those rows (src/chain-core-read.ts). */
-  function store(rows: Record<string, unknown>[]) {
+  function store(rows: Record<string, unknown>[], floor?: number) {
     const seen: { sql: string; values: unknown[] }[] = [];
     const query = async (sql: string, values: unknown[] = []) => {
       seen.push({ sql, values });
+      // The chain core's whole-detail window, when the test gives it one.
+      if (sql.includes("FROM chain.coverage"))
+        return floor === undefined
+          ? []
+          : [{ floor, head: 1_000, observed: 1_700_000_001_000 }];
+      // A named signer resolves to its account id.
+      if (sql.includes(" AS signer")) return [{ signer: "7", calls: null }];
       return sql.includes("x.extrinsic_index = ?")
         ? rows
         : rows.map((row) => ({
@@ -252,6 +259,116 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
     // A failed index still fails closed, short page or not.
     native.feed.mockResolvedValueOnce(null);
     assert.equal(await loadExtrinsicFeedColdTier(env, { limit: 5 }), null);
+  });
+
+  test("A SHORT PAGE KEEPS THE WINDOW'S ROWS and asks the archive only below the floor", async () => {
+    // The archive's source ceiling trails the head, so letting its page
+    // REPLACE the window's dropped every row between that ceiling and the
+    // head: an account's newest extrinsics vanished from its own feed.
+    nativeRows([hotRow(700), hotRow(650)]);
+    const { env } = store([hotRow(900)], 800);
+    const page = await loadAccountExtrinsicsColdTier(env, SIGNER, {
+      limit: 3,
+    });
+    assert.deepEqual(
+      page!.extrinsics.map((x) => x.block_number),
+      [900, 700, 650],
+    );
+    assert.ok(page!.next_cursor, "a full merged page paginates");
+    const [, selector, limit, offset, network, bounds] =
+      native.feed.mock.calls[0]!;
+    assert.equal(selector.blockEnd, 799);
+    assert.equal(selector.signer, SIGNER);
+    assert.equal(limit, 2, "the archive fills only what the window left");
+    assert.equal(offset, 0);
+    assert.equal(network, undefined);
+    assert.deepEqual(bounds, { reach: 799 });
+  });
+
+  test("A ROW BELOW THE FLOOR is the archive's, not the window's", async () => {
+    // The core may hold rows below its whole range; they are not complete.
+    nativeRows([hotRow(790, 1), hotRow(780)]);
+    const { env } = store([hotRow(900), hotRow(790)], 800);
+    const page = await loadExtrinsicFeedColdTier(env, { limit: 2 });
+    assert.deepEqual(
+      page!.extrinsics.map((x) => [x.block_number, x.extrinsic_index]),
+      [
+        [900, 0],
+        [790, 1],
+      ],
+    );
+    assert.equal(native.feed.mock.calls[0]![2], 1);
+    // A window block_end beneath the floor stays the caller's.
+    native.feed.mockClear();
+    await loadExtrinsicFeedColdTier(store([], 800).env, {
+      limit: 2,
+      blockEnd: 500,
+    });
+    assert.equal(native.feed.mock.calls[0]![1].blockEnd, 500);
+  });
+
+  test("A WINDOW FROM THE CHAIN'S FIRST BLOCK answers a short page whole", async () => {
+    const { env } = store([hotRow(900)], 0);
+    const page = await loadAccountExtrinsicsColdTier(env, SIGNER, {
+      limit: 5,
+    });
+    assert.equal(page!.extrinsics.length, 1);
+    assert.equal(native.feed.mock.calls.length, 0, "the archive was asked");
+  });
+
+  test("A REQUEST STARTING INSIDE THE WINDOW never opens the archive", async () => {
+    const { env } = store([hotRow(900)], 800);
+    const page = await loadAccountExtrinsicsColdTier(env, SIGNER, {
+      limit: 5,
+      blockStart: 850,
+    });
+    assert.equal(page!.extrinsics.length, 1);
+    assert.equal(native.feed.mock.calls.length, 0);
+  });
+
+  test("AN ARCHIVE THAT CANNOT ANSWER below the floor leaves the window's rows, labelled", async () => {
+    const { env } = store([hotRow(900), hotRow(790)], 800);
+    native.feed.mockRejectedValueOnce(new RetainedHistoryUnavailableError());
+    const before = currentChainCoreWindowAnswerGeneration();
+    const page = await loadExtrinsicFeedColdTier(env, { limit: 5 });
+    assert.deepEqual(
+      page!.extrinsics.map((x) => x.block_number),
+      [900],
+    );
+    assert.equal(page!.next_cursor, null);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), before + 1);
+  });
+
+  test("A FAILED CORE READ IS LOGGED, not swallowed", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      nativeRows([hotRow(700)]);
+      const env = {
+        ...TOKEN,
+        NATIVE_CHAIN_READ_STORE: {
+          store: {
+            query: async () => {
+              throw new Error("canceling statement due to statement timeout");
+            },
+          },
+        },
+      } as never;
+      const page = await loadExtrinsicFeedColdTier(env, { limit: 5 });
+      assert.deepEqual(
+        page!.extrinsics.map((x) => x.block_number),
+        [700],
+      );
+      const logged = error.mock.calls.map(([line]) => JSON.parse(String(line)));
+      assert.equal(logged.length, 2, "the key read and the coverage read");
+      for (const line of logged)
+        assert.deepEqual(line, {
+          event: "chain-core-detail-read",
+          ok: false,
+          reason: "canceling statement due to statement timeout",
+        });
+    } finally {
+      error.mockRestore();
+    }
   });
 
   test("AN OFFSET PAGE IS NOT SERVED from the hot store", async () => {
