@@ -200,8 +200,9 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
         return floor === undefined
           ? []
           : [{ floor, head: 1_000, observed: 1_700_000_001_000 }];
-      // A named signer resolves to its account id.
-      if (sql.includes(" AS signer")) return [{ signer: "7", calls: null }];
+      // A named signer resolves to its account id (the filter's statement,
+      // which alone names its calls column).
+      if (sql.endsWith(" AS calls")) return [{ signer: "7", calls: null }];
       return sql.includes("x.extrinsic_index = ?")
         ? rows
         : rows.map((row) => ({
