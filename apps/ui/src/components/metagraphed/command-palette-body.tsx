@@ -891,14 +891,20 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
                     : isIndexSearchError
                       ? "Registry suggestions are unavailable."
                       : showNoMatches
-                        ? `No matches for "${debounced}"`
+                        ? null
                         : debounced
                           ? "No matches."
                           : "Start typing to search."}
                 </CommandEmpty>
 
+                {/* Stated here, not left to CommandEmpty: that renders on cmdk's own
+                    count of registered rows, which this root no longer filters
+                    (#12025), so the no-match answer must not depend on it. */}
                 {showNoMatches ? (
                   <div className="px-3 py-3 space-y-3 border-b border-border">
+                    <p role="status" className="text-13 text-ink-strong">
+                      No matches for &quot;{debounced}&quot;
+                    </p>
                     <p className="text-11 text-ink-muted">
                       Try a suggested query or filter a list by your search.
                     </p>
