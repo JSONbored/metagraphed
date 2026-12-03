@@ -170,9 +170,14 @@ export function buildSubnetWeightSimilarity(
   const order = Array.from({ length: pairCount }, (_, i) => i)
     .sort((x, y) => values[y]! - values[x]!)
     .slice(0, WEIGHT_SIMILARITY_TOP_PAIRS);
+  // With two or more vectors every one has a nearest neighbour; a lone vector
+  // keeps cosine -1 and index -1, and sorting one row compares nothing.
   const validators = vectors
-    .map((vector, index) => {
-      const best = nearest[index]!;
+    .map((vector, index) => ({ vector, best: nearest[index]! }))
+    .sort(
+      (x, y) => y.best.cosine - x.best.cosine || x.vector.uid - y.vector.uid,
+    )
+    .map(({ vector, best }) => {
       const other = best.index >= 0 ? vectors[best.index]! : null;
       return {
         uid: vector.uid,
@@ -182,11 +187,7 @@ export function buildSubnetWeightSimilarity(
         nearest_hotkey: other?.hotkey ?? null,
         nearest_cosine: other ? round6(best.cosine) : null,
       };
-    })
-    .sort(
-      (x, y) =>
-        (y.nearest_cosine ?? -1) - (x.nearest_cosine ?? -1) || x.uid - y.uid,
-    );
+    });
   return {
     ...base,
     captured_at: new Date(read.observed_ms).toISOString(),

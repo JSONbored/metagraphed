@@ -19,6 +19,9 @@ import { createStateWeightVectorsStore } from "../src/db/state-weight-vectors.ts
 import { encodeAccountId32 } from "../src/ss58.ts";
 import { handleSubnetWeightSimilarity } from "../workers/request-handlers/entities.ts";
 import { handleRequest } from "../workers/api.ts";
+import { handleGraphQLRequest } from "../src/graphql.ts";
+import { handleMcpRequest } from "../src/mcp-server.ts";
+import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
 
 const OBSERVED_MS = 1_764_633_600_000;
@@ -146,6 +149,24 @@ describe("buildSubnetWeightSimilarity", () => {
     assert.equal((card.pairs as Row[])[0].cosine, 1);
   });
 
+  test("non-integer targets and non-positive or non-finite weights are dropped; duplicates sum", () => {
+    const card = buildSubnetWeightSimilarity(
+      read([
+        {
+          uid: 1,
+          hotkey: null,
+          targets: [10, 10, 1.5, 11, 12],
+          weights: [1, 2, 9, Number.NaN, -4],
+        },
+        vector(2, [[10, 3]]),
+      ]),
+      7,
+    );
+    // uid 1 reduces to (10: 3), identical to uid 2.
+    assert.equal((card.validators as Row[])[0].target_count, 1);
+    assert.equal((card.pairs as Row[])[0].cosine, 1);
+  });
+
   test("hotkeys ride through to the pairs and the nearest neighbour", () => {
     const card = buildSubnetWeightSimilarity(
       read([vector(1, [[10, 1]], "5A"), vector(2, [[10, 1]], "5B")]),
@@ -246,11 +267,16 @@ describe("selectedSubnetWeightVectorsStore / loadSubnetWeightVectors", () => {
   });
 
   test("a misshapen store is a configuration error", () => {
-    assert.throws(
-      () =>
-        selectedSubnetWeightVectorsStore({ SUBNET_WEIGHT_VECTORS_STORE: {} }),
-      /Invalid native subnet weight vectors store/,
-    );
+    for (const store of [{}, null, "store"]) {
+      assert.throws(
+        () =>
+          selectedSubnetWeightVectorsStore({
+            SUBNET_WEIGHT_VECTORS_STORE: store,
+          }),
+        /Invalid native subnet weight vectors store/,
+      );
+    }
+    assert.equal(selectedSubnetWeightVectorsStore("env"), null);
   });
 });
 
@@ -280,7 +306,7 @@ describe("createStateWeightVectorsStore", () => {
   test("one bounded read of the current mechanism-0 rows, hotkeys as SS58", async () => {
     const state = fakeState(true, [
       { uid: 4, hotkey: HOTKEY_HEX, targets: [1, 2], weights: [3, 4] },
-      { uid: 5, hotkey: null, targets: [], weights: [] },
+      { uid: 5, hotkey: null, targets: null, weights: null },
     ]);
     const result = await createStateWeightVectorsStore(state).vectors(7);
     assert.deepEqual(result, {
@@ -398,5 +424,71 @@ describe("the /subnets/{netuid}/weights/similarity route through the router", ()
       ctx,
     );
     assert.equal(res.status, 400);
+  });
+});
+
+describe("the GraphQL and MCP mirrors", () => {
+  const boundEnv = () => ({
+    ...createLocalArtifactEnv(),
+    SUBNET_WEIGHT_VECTORS_STORE: {
+      vectors: async () => read([vector(1, [[10, 1]]), vector(2, [[10, 2]])]),
+    },
+  });
+
+  test("subnet_weight_similarity resolves the decline and a reading", async () => {
+    const query =
+      "{ subnet_weight_similarity(netuid: 7) { netuid validator_count pair_count summary { mean_cosine } pairs { uid_a uid_b cosine } } }";
+    const run = async (env: unknown) => {
+      const res = await handleGraphQLRequest(
+        new Request("https://api.metagraph.sh/api/v1/graphql", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query }),
+        }),
+        env as Env,
+      );
+      return (await res.json()) as Row;
+    };
+    const declined = await run({});
+    assert.equal(declined.errors, undefined);
+    assert.deepEqual((declined.data as Row).subnet_weight_similarity, {
+      netuid: 7,
+      validator_count: null,
+      pair_count: null,
+      summary: null,
+      pairs: [],
+    });
+    const served = (await run(boundEnv())).data as Row;
+    assert.deepEqual(served.subnet_weight_similarity, {
+      netuid: 7,
+      validator_count: 2,
+      pair_count: 1,
+      summary: { mean_cosine: 1 },
+      pairs: [{ uid_a: 1, uid_b: 2, cosine: 1 }],
+    });
+  });
+
+  test("get_subnet_weight_similarity answers the same reading", async () => {
+    const res = await handleMcpRequest(
+      new Request("https://api.metagraph.sh/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "get_subnet_weight_similarity",
+            arguments: { netuid: 7 },
+          },
+        }),
+      }),
+      boundEnv() as never,
+      { waitUntil() {}, passThroughOnException() {} } as never,
+    );
+    const body = (await res.json()) as Row;
+    const data = (body.result as Row).structuredContent as Row;
+    assert.equal(data.validator_count, 2);
+    assert.equal((data.pairs as Row[])[0].cosine, 1);
   });
 });
