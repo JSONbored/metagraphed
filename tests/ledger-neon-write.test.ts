@@ -103,58 +103,6 @@ describe("mirrorLedgerToNeon", () => {
     ]);
   });
 
-  test("buffered: the base lane waits for the flush, the tally does NOT", async () => {
-    // THE INVARIANT THIS LANE HAD AND COULD NOT PROVE. `-pass` passes
-    // `oncePerPass: true` in src/ledger-neon-write.ts and nothing pinned it,
-    // which is exactly the position the neurons writer was in when #10917
-    // dropped the same argument during an unrelated refactor and two lanes
-    // read `unknown` for five days.
-    //
-    // The rule it encodes: a buffered success records nothing, on the
-    // assumption that the flush files an honest verdict for the lane later.
-    // That holds for the base lane, whose statements carry its name. It is
-    // false for `-pass`, which rides under the base lane's tag and so never
-    // appears in the flush's per-lane tally under any key -- so if it does not
-    // record here, nothing records it ever.
-    const spy = laneSpy();
-    const sent: unknown[] = [];
-    const ns = {
-      idFromName: (name: string) => name,
-      get: () => ({
-        async fetch(request: Request) {
-          sent.push(await request.json());
-          return new Response("{}", { status: 200 });
-        },
-      }),
-    };
-    const out = await mirrorLedgerToNeon(
-      {
-        NEON_WRITE_BUFFER_LANES: "account-balances",
-        NEON_WRITE_BUFFER: ns,
-        HYPERDRIVE: { connectionString: "postgresql://x" },
-      },
-      ctx,
-      "account-balances",
-      rows,
-      { laneHealthDb: spy.db, now: () => NOW },
-      {
-        capturedAt: NOW,
-        expectedRows: rows.length,
-        receivedRows: rows.length,
-        nowMs: NOW,
-      },
-    );
-    assert.equal(out.attempted, true);
-    assert.ok(sent.length >= 1, "statements must enqueue, not connect");
-    assert.deepEqual(
-      spy.rows.map((r) => r.lane),
-      ["neon:account-balances-pass"],
-      "the tally records at enqueue; the flush-attributed base lane does not",
-    );
-    assert.equal(spy.rows[0].verdict, "ok");
-    assert.match(String(spy.rows[0].detail), /enqueued/);
-  });
-
   // "a lane the flag does not name writes nothing" retired with the flag
   // (#10051): the write is unconditional now, and the off-arm is gone.
 
@@ -192,12 +140,12 @@ describe("mirrorLedgerToNeon", () => {
     assert.match(String(spy.rows[0].detail), /missing_store/);
   });
 
-  test("builds its own runner from the binding, and reports a dead origin", async () => {
+  test("writes through the native lane runner, and reports a dead origin", async () => {
     const spy = laneSpy();
     const out = await mirrorLedgerToNeon(
       {
-        HYPERDRIVE: { connectionString: "postgresql://u:p@127.0.0.1:1/none" },
-      },
+        NATIVE_WRITE_RUNNERS: { "account-balances": fakeSql(true) },
+      } as never,
       ctx,
       "account-balances",
       rows,
@@ -205,20 +153,18 @@ describe("mirrorLedgerToNeon", () => {
     );
     assert.equal(out.attempted, true);
     assert.equal(out.result?.ok, false);
-    // The "reports" half of this test's name, which it never checked: the spy
-    // used to arrive as `METAGRAPH_HEALTH_DB`, a binding nothing reads, so it
-    // collected nothing and no assertion noticed (#11339).
     assert.equal(spy.rows[0]?.lane, "neon:account-balances");
     assert.equal(spy.rows[0]?.verdict, "stale");
   });
 
-  test("a bound Hyperdrive with no ctx declines rather than leaking", async () => {
+  test("a bound Hyperdrive alone is no runner", async () => {
+    // The Hyperdrive runner retired with phase 8.
     const spy = laneSpy();
     const out = await mirrorLedgerToNeon(
       {
         HYPERDRIVE: { connectionString: "postgres://x" },
-      },
-      null,
+      } as never,
+      ctx,
       "account-balances",
       rows,
       { laneHealthDb: spy.db, now: () => NOW },

@@ -6,7 +6,7 @@ import {
   alerterService,
   type AlerterServiceEnv,
 } from "../src/alerter-service.ts";
-import type { NeonWriteEnv } from "../src/neon-write-buffer.ts";
+import type { NeonWriteEnv } from "../src/neon-write.ts";
 // ChainFirehoseHub -- the realtime chain-event fanout (#4982, ADR 0015,
 // docs/realtime-firehose.md). The first Durable Object in this codebase.
 //
@@ -290,7 +290,7 @@ export const CHAIN_FIREHOSE_MAX_WS_CONNECTIONS = 1000;
  *
  * ## Why this one has a grace period and #10764's does not
  *
- * `enqueueStatement` in workers/neon-write-buffer-hub.ts fixed the identical
+ * `enqueueStatement` in the retired write-buffer Durable Object fixed the identical
  * class of bug -- an orphaned alarm read as "one is pending, nothing to do" --
  * and arms on `existingAlarm === null || existingAlarm <= now`, with no slack
  * at all. That is right THERE and would be wrong here, because the two alarms

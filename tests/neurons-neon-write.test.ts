@@ -126,115 +126,6 @@ describe("NEURON_MIRROR_PLANS", () => {
     assert.ok(spy.rows.every((r) => r.verdict === "ok"));
   });
 
-  test("buffered: the derived tables record at enqueue; the base lane waits for the flush", async () => {
-    // #10888. Every statement here rides under the ONE lane tag the runner
-    // was built with (NEURONS_NEON_LANE), so the flush's per-lane tally can
-    // only ever name `neon:neurons` -- the derived tables' suppressed
-    // successes could be recorded by nothing at all, and the moment the
-    // buffer came on (#10758) both lanes went silent while the tables held
-    // that day's snapshot. This is #10826's sub-lane shape exactly, so their
-    // verdicts must land at enqueue time; the base lane's suppression stays,
-    // because its statements DO carry its name and the flush's verdict for it
-    // is the honest one.
-    const spy = laneSpy();
-    const sent: unknown[] = [];
-    const ns = {
-      idFromName: (name: string) => name,
-      get: () => ({
-        async fetch(request: Request) {
-          sent.push(await request.json());
-          return new Response("{}", { status: 200 });
-        },
-      }),
-    };
-    const out = await mirrorNeuronSnapshotToNeon(
-      {
-        NEON_WRITE_BUFFER_LANES: NEURONS_NEON_LANE,
-        NEON_WRITE_BUFFER: ns,
-        HYPERDRIVE: { connectionString: "postgresql://x" },
-      },
-      ctx,
-      input,
-      { laneHealthDb: spy.db, now: () => NOW },
-    );
-    assert.equal(out.attempted, true);
-    assert.ok(sent.length >= 3, "statements must enqueue, not connect");
-    assert.deepEqual(
-      spy.rows.map((r) => r.lane),
-      ["neon:neuron_daily", "neon:account_position_daily"],
-      "the sub-lanes record; the flush-attributed base lane does not",
-    );
-    assert.ok(spy.rows.every((r) => r.verdict === "ok"));
-  });
-
-  test("buffered: a FULL pass records the prune and the tally too", async () => {
-    // THE REGRESSION THIS EXISTS TO CATCH, and the reason the test above could
-    // not. That one asserts an exact lane list, which looks like it would fail
-    // the moment a sub-lane stopped recording -- but it drives the shared
-    // `input`, which carries no `pass` and no `netuidMaxCapturedAt`. Both
-    // blocks are therefore skipped entirely, and an assertion that the prune
-    // and tally are absent from a run that never reached them holds no matter
-    // what their `oncePerPass` argument says.
-    //
-    // So it held through #10908 adding that argument and through #10917
-    // dropping it again four hours later, and production ran five days with
-    // `neon:neurons-prune` and `neon:neurons-pass` reading `unknown` -- two
-    // lane alarms that could never auto-close, over a prune and a tally that
-    // were both working. A pass-shaped input is what makes the list mean
-    // something.
-    const spy = laneSpy();
-    const sent: unknown[] = [];
-    const ns = {
-      idFromName: (name: string) => name,
-      get: () => ({
-        async fetch(request: Request) {
-          sent.push(await request.json());
-          return new Response("{}", { status: 200 });
-        },
-      }),
-    };
-    const out = await mirrorNeuronSnapshotToNeon(
-      {
-        NEON_WRITE_BUFFER_LANES: NEURONS_NEON_LANE,
-        NEON_WRITE_BUFFER: ns,
-        HYPERDRIVE: { connectionString: "postgresql://x" },
-      },
-      ctx,
-      {
-        ...input,
-        netuidMaxCapturedAt: new Map([[1, 5]]),
-        pass: {
-          capturedAt: NOW,
-          expectedRows: input.rows.length,
-          receivedRows: input.rows.length,
-          nowMs: NOW,
-        },
-      },
-      { laneHealthDb: spy.db, now: () => NOW },
-    );
-    assert.equal(out.attempted, true);
-    assert.equal(out.prune?.ok, true);
-    assert.deepEqual(
-      spy.rows.map((r) => r.lane),
-      [
-        "neon:neuron_daily",
-        "neon:account_position_daily",
-        "neon:neurons-prune",
-        "neon:neurons-pass",
-      ],
-      "every sub-lane records at enqueue; only the flush-attributed base lane waits",
-    );
-    assert.ok(spy.rows.every((r) => r.verdict === "ok"));
-    // ENQUEUED, not landed. The rows are in the buffer at this point, and a
-    // verdict claiming Neon holds them is the overclaim #10690 refused.
-    assert.ok(
-      spy.rows.every((r) => /enqueued/.test(String(r.detail))),
-      `buffered verdicts must say enqueued -- got ${spy.rows
-        .map((r) => r.detail)
-        .join(" | ")}`,
-    );
-  });
-
   test("a failing table is reported and does not stop the others", async () => {
     // The mirror is best-effort per table. A missing `neuron_daily` must not
     // cost `account_position_daily` its refresh, and each gets its own verdict
@@ -273,7 +164,7 @@ describe("NEURON_MIRROR_PLANS", () => {
         ok: false,
         rows: 0,
         statements: 0,
-        reason: "hyperdrive unbound",
+        reason: "unbound",
       });
     }
     assert.equal(spy.rows.length, 1);
@@ -282,9 +173,8 @@ describe("NEURON_MIRROR_PLANS", () => {
     assert.match(String(spy.rows[0].detail), /missing_store/);
   });
 
-  test("a bound Hyperdrive with no ctx is also unbound, not a crash", async () => {
-    // createPgSql parks its teardown on ctx.waitUntil. Without one there is
-    // nowhere to return the connection, so this declines rather than leaking.
+  test("a bound Hyperdrive alone is unbound, not a crash", async () => {
+    // The Hyperdrive runner retired with phase 8.
     const spy = laneSpy();
     const out = await mirrorNeuronSnapshotToNeon(
       {
@@ -296,37 +186,6 @@ describe("NEURON_MIRROR_PLANS", () => {
     );
     assert.equal(out.attempted, true);
     assert.match(String(spy.rows[0].detail), /missing_store/);
-  });
-
-  test("builds a real runner from a bound Hyperdrive, and reports its failure", async () => {
-    // The wiring the Worker actually uses: no injected sql, no injected sink,
-    // no injected clock, a real binding and a real ctx. Every mirror statement
-    // is rejected, so this pins that a Neon that will not accept writes becomes
-    // a lane verdict rather than an exception escaping into the sync handler.
-    //
-    // The mirror's writes fail and the LANE SINK's do not, which is the whole
-    // point of the test and the reason the failure is per statement rather than
-    // an unreachable connection string: the two now share one store, so an
-    // origin that refuses everything would take the verdicts down with the
-    // writes they are supposed to report. `onQuery` fires before the double
-    // consults `failNext`, which is what makes arming it per statement work.
-    const verdicts: Record<string, unknown>[] = [];
-    pg.control.onQuery = (query) => {
-      if (/INSERT\s+INTO\s+lane_health/i.test(query.text)) {
-        verdicts.push({
-          lane: query.values[0],
-          verdict: query.values[1],
-          detail: query.values[3],
-        });
-        return;
-      }
-      pg.control.failNext = new Error("could not connect to server");
-    };
-    const out = await mirrorNeuronSnapshotToNeon(pgMockEnv(), ctx, input);
-    assert.equal(out.attempted, true);
-    assert.equal(out.results.neurons.ok, false, "a rejected write fails");
-    assert.equal(verdicts.length, 3);
-    assert.ok(verdicts.every((r) => r.verdict === "stale"));
   });
 
   test("an empty snapshot is a clean no-op per table", async () => {

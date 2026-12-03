@@ -402,10 +402,6 @@ interface LegacyStoreFixtureEnv {
    * NATIVE_SETTING_KEYS (tests/native-environment-contracts.test.ts enforces
    * that every RuntimeSecretEnv scalar is reviewed into that vocabulary). */
   METAGRAPH_STATE_SOURCE?: string;
-  NEON_WRITE_BUFFER_LANES?: string;
-}
-interface LegacyBufferFixtureEnv {
-  NEON_WRITE_BUFFER?: DurableObjectNamespace;
 }
 
 /** Logical object interface installed by withArchiveObjects at each main/data
@@ -444,7 +440,6 @@ interface Env
     RuntimeSecretEnv,
     ArchiveObjectEnv,
     LegacyStoreFixtureEnv,
-    LegacyBufferFixtureEnv,
     ChainHeadPollEnv,
     RawCaptureLaneEnv,
     RpcUsageAnalyticsEnv {}
@@ -461,8 +456,7 @@ interface DataApiEnv
     NativeProducerBindingEnv,
     RuntimeSecretEnv,
     ArchiveObjectEnv,
-    LegacyStoreFixtureEnv,
-    LegacyBufferFixtureEnv {}
+    LegacyStoreFixtureEnv {}
 
 /** The registry sync Worker authenticates its own callers. */
 interface RegistrySyncApiEnv extends RuntimeSecretEnv, LegacyStoreFixtureEnv {}

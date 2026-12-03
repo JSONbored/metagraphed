@@ -35,7 +35,7 @@ import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { createPgSql } from "./pg-sql.ts";
 import { projectDeregistrationRanking } from "./subnet-deregistration-ranking.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 interface WaitUntilLike {
   waitUntil: (promise: Promise<unknown>) => void;

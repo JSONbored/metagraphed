@@ -207,10 +207,8 @@ describe("writeTaoUsdIndexRow", () => {
   });
 
   it("issues the statement with bound parameters and no RETURNING", async () => {
-    // The uniform shape every other Neon write lane already has, and the
-    // precondition for buffering it: src/neon-write-buffer.ts REFUSES a
-    // RETURNING statement rather than hand back an empty result that would
-    // read as "already present".
+    // The uniform shape every other Neon write lane has: an idempotent insert
+    // whose duplicate is a no-op, never a RETURNING read of what landed.
     pg.control.queries.length = 0;
     await writeTaoUsdIndexRow(env, row, ctx);
     const text = pg.control.queries.at(-1)?.text ?? "";

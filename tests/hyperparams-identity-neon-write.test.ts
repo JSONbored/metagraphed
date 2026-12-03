@@ -232,7 +232,7 @@ describe("failure is reported, never thrown", () => {
         ok: false,
         rows: 0,
         statements: 0,
-        reason: "hyperdrive unbound",
+        reason: "unbound",
       });
     }
   });

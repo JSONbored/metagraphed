@@ -50,15 +50,11 @@
 import { laneHealthStore } from "./lane-health-store.ts";
 import { laneVerdictDetail } from "./lane-verdict-detail.ts";
 import { missedTicksMs, passWindowMs } from "./producer-cadence.ts";
-import {
-  FLUSH_INTERVAL_MS,
-  neonWriteBufferEnabled,
-} from "./neon-write-buffer.ts";
 import { recordExceptionEvent } from "./usage-telemetry.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { countOrZero, numberOrNull, readStore } from "./read-store.ts";
 import type { Neurons } from "../generated/db/types.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 /**
  * What this module reads from its environment, and nothing else.
@@ -74,9 +70,6 @@ type NeuronsStalenessWatchdogEnv = NeonWriteEnv & {
   NEURONS_PASS_WINDOW_MS?: unknown;
   NEURONS_STALENESS_THRESHOLD_MS?: unknown;
 };
-
-/** The buffer lane these rows are written on, when buffering is on. */
-export const NEURONS_BUFFER_LANE = "neurons";
 
 /** Three missed 15-minute ticks: one restart is routine (a deploy or an
  * eviction costs one tick by design), two could be an unlucky pair, three is
@@ -94,25 +87,9 @@ export const NEURONS_STALENESS_THRESHOLD_MS = missedTicksMs("metagraph", 3);
  * producer lag plus write-visibility lag, and until 2026-08-11 the second term
  * was ~zero because every lane wrote straight through.
  *
- * `neurons` is now a buffered lane (#10758), and the buffer holds statements
- * for up to FLUSH_INTERVAL_MS before they land. Ten of the forty-five minutes
- * this alarm allows are therefore spent by a producer that is working
- * perfectly and a buffer that is merely waiting -- so the alarm would fire
- * after ~2.3 missed ticks while its own message claimed three. Adding the
- * flush interval keeps the threshold meaning what it says.
- *
- * MEASURED, not theorised. On 2026-08-11 the buffer was enabled at 01:33 PDT
- * and this lane alarmed from 02:21 with an age climbing 80.6 -> 170.6 minutes
- * in exact 15-minute steps; it was disabled at 03:47 and the age fell back to
- * 52.4 by 04:52. Three hours of "the poller Container has missed at least
- * three ticks" for a poller that had missed nothing -- the rows existed, and
- * the buffer had not flushed them. The O(n) enqueue behind that stall is
- * #10755, fixed in #10756; this is the watchdog half, which would have
- * misreported the same way again on the next flush that ran long.
- *
- * Conditional on the lane actually being buffered, so turning the buffer off
- * restores the tighter bound rather than leaving ten minutes of permanent
- * slack behind a flag nobody re-reads.
+ * Every lane writes straight through: the Durable Object write buffer that
+ * once held `neurons` statements for up to ten minutes (#10758), and widened
+ * this threshold by its flush interval, retired with phase 8.
  */
 export function neuronsStalenessThresholdMs(
   env: NeuronsStalenessWatchdogEnv | null | undefined,
@@ -120,10 +97,7 @@ export function neuronsStalenessThresholdMs(
   const declared =
     Number(env?.NEURONS_STALENESS_THRESHOLD_MS) ||
     NEURONS_STALENESS_THRESHOLD_MS;
-  return (
-    declared +
-    (neonWriteBufferEnabled(env, NEURONS_BUFFER_LANE) ? FLUSH_INTERVAL_MS : 0)
-  );
+  return declared;
 }
 
 /**
@@ -346,9 +320,7 @@ export async function runNeuronsStalenessWatchdog(
       // first for three hours on 2026-08-11 while the truth was the second,
       // and an alert that asserts a cause sends its reader to the wrong place
       // before they have read the second line.
-      const suspects = neonWriteBufferEnabled(env, NEURONS_BUFFER_LANE)
-        ? "the poller Container has stopped capturing, or the neon write buffer is not flushing"
-        : "the poller Container has stopped capturing";
+      const suspects = "the poller Container has stopped capturing";
       const message =
         verdict.reason === "partial"
           ? `neurons lane truncated: the newest pass covered only ${verdict.covered_netuids} of ${verdict.total_netuids} subnets against a floor of ${verdict.coverage_floor_netuids} (newest stamp ${age}) -- the capture is RECENT and PARTIAL, so every route over a subnet the scan never reached is serving a pass-old metagraph behind a MAX(captured_at) that just advanced`

@@ -22,14 +22,10 @@
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import type { BlocksHead } from "../generated/db/types.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
-import {
-  neonWriteBufferEnabled,
-  neonWriteRunner,
-} from "./neon-write-buffer.ts";
 import { recordNeonWriteVerdict, type NeonWriteResult } from "./neon-write.ts";
-import { type HyperdriveLike, type WaitUntilLike } from "./pg-sql.ts";
+import type { WaitUntilLike } from "./pg-sql.ts";
 import type { LaneHealthDb } from "./lane-health.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 export const BLOCKS_HEAD_NEON_LANE = "blocks-head";
 export const RAW_CAPTURE_STATE_NEON_LANE = "raw-capture-state";
@@ -47,7 +43,6 @@ export interface CaptureStateMirrorDeps {
 /** Resolve the runner and lane bookkeeping shared by both mirrors. */
 async function runner(
   env: NeonWriteEnv | null | undefined,
-  ctx: WaitUntilLike | null | undefined,
   lane: string,
   deps: CaptureStateMirrorDeps,
 ): Promise<{
@@ -55,8 +50,6 @@ async function runner(
   laneDb: LaneHealthDb | undefined;
   now: () => number;
   attempted: boolean;
-  /** Whether `sql` enqueues rather than writes -- see record() below. */
-  buffered: boolean;
 }> {
   const now = deps.now ?? Date.now;
   const laneDb = laneHealthStore(env, deps.laneHealthDb);
@@ -64,29 +57,20 @@ async function runner(
   // SOLE write to the ONLY store, so it runs unconditionally -- a flag whose
   // no-arm means "do not persist" is not a cutover control any more, it is an
   // off switch nothing should be holding.
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  // #10659: buffered when the lane is flagged, direct otherwise. Defaults OFF
-  // (empty lane list), so this changes nothing until a lane is named.
+  // The native write runner is the only writer: the Hyperdrive runner and
+  // the write buffer in front of it retired with phase 8.
   const native = deps.sql ? undefined : selectedNativeWriteRunner(env, lane);
-  const sql = deps.sql ?? native ?? neonWriteRunner(env, ctx, lane, hyperdrive);
+  const sql = deps.sql ?? native ?? null;
   if (!sql) {
     // Enabled but unbound is a MISCONFIGURATION, not a quiet no-op.
-    //
-    // No `buffered` argument, and it is not an oversight: this branch is only
-    // reachable when there is NO runner at all, so nothing was buffered -- and
-    // it is a failure either way, which records regardless.
     await recordNeonWriteVerdict(
       laneDb,
       lane,
-      { ok: false, rows: 0, statements: 0, reason: "hyperdrive unbound" },
+      { ok: false, rows: 0, statements: 0, reason: "unbound" },
       now(),
     );
   }
-  // Only a runner we BUILT can be buffered: an injected deps.sql is whatever
-  // the caller handed us, and calling it buffered would suppress its verdict on
-  // a write that went straight to a test double or a real connection.
-  const buffered = !deps.sql && neonWriteBufferEnabled(env, lane);
-  return { sql, laneDb, now, attempted: true, buffered };
+  return { sql, laneDb, now, attempted: true };
 }
 
 async function record(
@@ -95,7 +79,6 @@ async function record(
   rows: number,
   now: () => number,
   run: () => Promise<unknown>,
-  buffered = false,
 ): Promise<NeonWriteResult> {
   let result: NeonWriteResult;
   try {
@@ -109,7 +92,7 @@ async function record(
       reason: String((error as Error)?.message ?? error),
     };
   }
-  await recordNeonWriteVerdict(laneDb, lane, result, now(), buffered);
+  await recordNeonWriteVerdict(laneDb, lane, result, now());
   return result;
 }
 
@@ -117,25 +100,20 @@ async function record(
  * lane verdict and nothing the poller can see. */
 export async function mirrorBlocksHeadToNeon(
   env: NeonWriteEnv | null | undefined,
-  ctx: WaitUntilLike | null | undefined,
+  // Kept for the callers' shape; the Hyperdrive runner that used it retired.
+  _ctx: WaitUntilLike | null | undefined,
   row: BlocksHead,
   deps: CaptureStateMirrorDeps = {},
 ): Promise<{ attempted: boolean; result?: NeonWriteResult }> {
-  const { sql, laneDb, now, attempted, buffered } = await runner(
+  const { sql, laneDb, now, attempted } = await runner(
     env,
-    ctx,
     BLOCKS_HEAD_NEON_LANE,
     deps,
   );
   if (!attempted || !sql) return { attempted };
-  const result = await record(
-    laneDb,
-    BLOCKS_HEAD_NEON_LANE,
-    1,
-    now,
-    () =>
-      sql.unsafe(
-        `INSERT INTO blocks_head (block_number, block_hash, parent_hash, extrinsic_count, event_count, author, observed_at)
+  const result = await record(laneDb, BLOCKS_HEAD_NEON_LANE, 1, now, () =>
+    sql.unsafe(
+      `INSERT INTO blocks_head (block_number, block_hash, parent_hash, extrinsic_count, event_count, author, observed_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(block_number) DO UPDATE SET
          block_hash=excluded.block_hash,
@@ -144,17 +122,16 @@ export async function mirrorBlocksHeadToNeon(
          event_count=COALESCE(excluded.event_count, blocks_head.event_count),
          author=COALESCE(excluded.author, blocks_head.author),
          observed_at=excluded.observed_at`,
-        [
-          row.block_number,
-          row.block_hash,
-          row.parent_hash,
-          row.extrinsic_count,
-          row.event_count,
-          row.author,
-          row.observed_at,
-        ],
-      ),
-    buffered,
+      [
+        row.block_number,
+        row.block_hash,
+        row.parent_hash,
+        row.extrinsic_count,
+        row.event_count,
+        row.author,
+        row.observed_at,
+      ],
+    ),
   );
   return { attempted: true, result };
 }
@@ -162,67 +139,62 @@ export async function mirrorBlocksHeadToNeon(
 /** The contiguity watermark, one row per network. */
 export async function mirrorRawCaptureStateToNeon(
   env: NeonWriteEnv | null | undefined,
-  ctx: WaitUntilLike | null | undefined,
+  // Kept for the callers' shape; the Hyperdrive runner that used it retired.
+  _ctx: WaitUntilLike | null | undefined,
   network: string,
   lastContiguousBlock: number,
   updatedAt: number,
   deps: CaptureStateMirrorDeps = {},
 ): Promise<{ attempted: boolean; result?: NeonWriteResult }> {
-  const { sql, laneDb, now, attempted, buffered } = await runner(
+  const { sql, laneDb, now, attempted } = await runner(
     env,
-    ctx,
     RAW_CAPTURE_STATE_NEON_LANE,
     deps,
   );
   if (!attempted || !sql) return { attempted };
-  const result = await record(
-    laneDb,
-    RAW_CAPTURE_STATE_NEON_LANE,
-    1,
-    now,
-    () =>
-      sql.unsafe(
-        // MONOTONIC, by GREATEST -- a watermark that can move backwards is not
-        // a watermark.
-        //
-        // It means "every block at or below this height is durably in R2", so a
-        // write claiming LESS than the stored value is not new information, it
-        // is a stale writer reporting where it started. Taking the max is always
-        // safe: the larger value was itself only written after its own bytes
-        // were durable, so keeping it never claims a block that is missing.
-        //
-        // MEASURED IN PRODUCTION 2026-08-16, minutes after #11406 removed the
-        // buffer that had been serialising these writes. The lane drained a
-        // steady 395 blocks/min for eight ticks and then jumped BACKWARDS ~2,795
-        // blocks in one tick, losing seven ticks of work:
-        //
-        //     12:09  5683 behind
-        //     12:10  8478 behind   <-- regressed
-        //     12:11  8083 behind
-        //
-        // A tick reads the watermark once at its start and writes once per
-        // chunk, so a tick that overruns the one-minute cron overlaps the next
-        // one and its late, lower writes clobber the newer tick's progress. The
-        // no-gap guarantee survived that -- going backwards only re-captures
-        // blocks already durable, and the R2 keys are idempotent -- but the lane
-        // spends its budget re-reading what it already has.
-        //
-        // Same shape as the COALESCE guards on blocks_head above: an upsert
-        // whose job is to carry forward what an out-of-order write would erase.
-        // A deliberate rewind (say, after finding corruption) is a hand-written
-        // statement, not this lane's path.
-        //
-        // A CASE, not GREATEST, and not MAX. This text runs verbatim against
-        // BOTH engines -- Postgres in production, SQLite in the fixture that
-        // executes it -- which is the property this module's header is about.
-        // `GREATEST` is Postgres-only; `MAX(a, b)` is the scalar form in SQLite
-        // but an aggregate in Postgres, so each would pass on one engine and
-        // fail on the other. CASE is the portable spelling of the same thing.
-        //
-        // `updated_at` still takes the new value even when the block does not:
-        // it records that the lane wrote, which is what the freshness watchdog
-        // on this table asks. The monotonic claim is about the HEIGHT.
-        `INSERT INTO raw_capture_state (network, last_contiguous_block, updated_at)
+  const result = await record(laneDb, RAW_CAPTURE_STATE_NEON_LANE, 1, now, () =>
+    sql.unsafe(
+      // MONOTONIC, by GREATEST -- a watermark that can move backwards is not
+      // a watermark.
+      //
+      // It means "every block at or below this height is durably in R2", so a
+      // write claiming LESS than the stored value is not new information, it
+      // is a stale writer reporting where it started. Taking the max is always
+      // safe: the larger value was itself only written after its own bytes
+      // were durable, so keeping it never claims a block that is missing.
+      //
+      // MEASURED IN PRODUCTION 2026-08-16, minutes after #11406 removed the
+      // buffer that had been serialising these writes. The lane drained a
+      // steady 395 blocks/min for eight ticks and then jumped BACKWARDS ~2,795
+      // blocks in one tick, losing seven ticks of work:
+      //
+      //     12:09  5683 behind
+      //     12:10  8478 behind   <-- regressed
+      //     12:11  8083 behind
+      //
+      // A tick reads the watermark once at its start and writes once per
+      // chunk, so a tick that overruns the one-minute cron overlaps the next
+      // one and its late, lower writes clobber the newer tick's progress. The
+      // no-gap guarantee survived that -- going backwards only re-captures
+      // blocks already durable, and the R2 keys are idempotent -- but the lane
+      // spends its budget re-reading what it already has.
+      //
+      // Same shape as the COALESCE guards on blocks_head above: an upsert
+      // whose job is to carry forward what an out-of-order write would erase.
+      // A deliberate rewind (say, after finding corruption) is a hand-written
+      // statement, not this lane's path.
+      //
+      // A CASE, not GREATEST, and not MAX. This text runs verbatim against
+      // BOTH engines -- Postgres in production, SQLite in the fixture that
+      // executes it -- which is the property this module's header is about.
+      // `GREATEST` is Postgres-only; `MAX(a, b)` is the scalar form in SQLite
+      // but an aggregate in Postgres, so each would pass on one engine and
+      // fail on the other. CASE is the portable spelling of the same thing.
+      //
+      // `updated_at` still takes the new value even when the block does not:
+      // it records that the lane wrote, which is what the freshness watchdog
+      // on this table asks. The monotonic claim is about the HEIGHT.
+      `INSERT INTO raw_capture_state (network, last_contiguous_block, updated_at)
          VALUES (?, ?, ?)
          ON CONFLICT(network) DO UPDATE SET
            last_contiguous_block = CASE
@@ -231,9 +203,8 @@ export async function mirrorRawCaptureStateToNeon(
              ELSE raw_capture_state.last_contiguous_block
            END,
            updated_at = excluded.updated_at`,
-        [network, lastContiguousBlock, updatedAt],
-      ),
-    buffered,
+      [network, lastContiguousBlock, updatedAt],
+    ),
   );
   return { attempted: true, result };
 }

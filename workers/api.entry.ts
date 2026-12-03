@@ -13,7 +13,6 @@ export { ChainFirehoseHub } from "./chain-firehose-hub.ts";
 export { McpSessionHub } from "./mcp-session-hub.ts";
 export { AlerterHub } from "./alerter-hub.ts";
 export { SubnetStatusHub } from "./subnet-status-hub.ts";
-export { NeonWriteBufferHub } from "./neon-write-buffer-hub.ts";
 
 // Memoize the composition after its first use, without loading either the
 // provider or the general router for the two default directory requests.

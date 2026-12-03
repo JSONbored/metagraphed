@@ -562,7 +562,7 @@ export function parseUserAgentClient(userAgent: unknown): {
  * than taking the whole ambient `Env` (metagraphed#11339). The difference is
  * not stylistic: `Env` is an INTERFACE, so it has no implicit index signature
  * and cannot be satisfied by a caller holding a structural bag -- which is why
- * `neon-write-buffer-hub.ts` was passing `BufferEnv` through five
+ * the retired write-buffer Durable Object was passing `BufferEnv` through five
  * `as unknown as Parameters<…>` casts to reach this function. A cast at a
  * boundary that is only about five optional strings.
  *

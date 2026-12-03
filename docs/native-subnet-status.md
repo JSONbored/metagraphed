@@ -5,9 +5,8 @@ head cursors, polling alarms, live SSE and hibernatable WebSocket/GraphQL
 connections. `McpSessionHub` owns per-session state, replay/coalescing, one
 resident SSE stream, keepalives and idle/cleanup alarms. `SubnetStatusHub` owns
 only the persisted `byNetuid` membership index and pointer notification fanout.
-`AlerterHub` holds a process cache without durable storage; `NeonWriteBufferHub`
-has chunked statement state and alarms but no current Wrangler binding. Their
-legacy migration declarations alone are not evidence of active traffic.
+`AlerterHub` holds a process cache without durable storage. Its legacy
+migration declarations alone are not evidence of active traffic.
 
 `createPgSubnetStatusHub(runtime, options)` prepares only the subnet-status
 actor. It instantiates the existing `SubnetStatusHub` for each request and uses
