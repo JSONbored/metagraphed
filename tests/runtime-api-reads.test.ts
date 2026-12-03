@@ -20,6 +20,8 @@ import {
   swapQuoteRequest,
 } from "../src/runtime-api-reads.ts";
 import { accountIdFromSs58 } from "../src/finney-ss58.ts";
+import { listToolDefinitions } from "../src/mcp-server.ts";
+import { buildToolArguments } from "../scripts/mcp-tool-arguments.ts";
 
 // Answers finney gave at block 9,631,906 (runtime spec 497), recorded.
 // sim_swap_tao_for_alpha(1, 1 TAO) and sim_swap_alpha_for_tao(1, 1 alpha):
@@ -227,6 +229,39 @@ describe("runtime-API decoders read v497's shapes", () => {
 });
 
 describe("runtime-API arguments", () => {
+  test("get_stake_fee publishes the position it needs, so a call built from its schema is one it takes", () => {
+    const tool = listToolDefinitions().find((t) => t.name === "get_stake_fee");
+    const schema = tool?.inputSchema as Record<string, unknown>;
+    // Every position key is optional in Zod, so without the anyOf the schema
+    // asks for amount and origin_coldkey only -- and that call is refused.
+    assert.deepEqual(schema.anyOf, [
+      { required: ["destination_hotkey", "destination_netuid"] },
+      { required: ["origin_hotkey", "origin_netuid"] },
+    ]);
+    const { args, undocumented } = buildToolArguments(schema);
+    assert.deepEqual(undocumented, []);
+    // `context` is the intent argument every tool advertises as required
+    // (withAdvertisedRequiredIntent); the handler never reads it.
+    assert.deepEqual(Object.keys(args).sort(), [
+      "amount",
+      "context",
+      "destination_hotkey",
+      "destination_netuid",
+      "origin_coldkey",
+    ]);
+    const request = stakeFeeRequest(args);
+    assert.equal(request.origin, null);
+    assert.equal(request.destination?.netuid, args.destination_netuid);
+    // The same schema read without its choice: the refusal the sweep saw.
+    const bare = Object.fromEntries(
+      Object.entries(schema).filter(([key]) => key !== "anyOf"),
+    );
+    assert.throws(
+      () => stakeFeeRequest(buildToolArguments(bare).args),
+      /needs an origin or a destination/,
+    );
+  });
+
   test("get_stake_fee's arguments are SCALE in declaration order", () => {
     const args = stakeFeeArgs({
       amount: 1_000_000_000n,

@@ -7,26 +7,23 @@ import {
   LIST_SUBNET_HEALTH_MCP_TOOL,
   LIST_SUBNET_HEALTH_OUTPUT_SCHEMA,
   loadSubnetHealthList,
-  subnetHealthArtifactPath,
   subnetHealthMcpError,
   subnetHealthQueryUrl,
 } from "../src/subnet-health-mcp.ts";
 import type { Row } from "./row-type.ts";
 
-type LoadCtx = Parameters<typeof loadSubnetHealthList>[0];
-type LoadDeps = Parameters<typeof loadSubnetHealthList>[2];
-
 import { MCP_INSTRUCTIONS, MCP_TOOLS } from "../src/mcp-server.ts";
 
 const NETUID = 7;
-const ARTIFACT = subnetHealthArtifactPath(NETUID);
 
-const SAMPLE_BLOB = {
-  generated_at: "2026-07-01T00:00:00.000Z",
-  netuid: NETUID,
+// The live operational snapshot the loader overlays (KV health:current or the
+// Postgres tier): every subnet's rows in one list, as the prober writes it.
+const LIVE = {
+  last_run_at: "2026-07-01T00:00:00.000Z",
   surfaces: [
     {
-      id: "allways-api",
+      surface_id: "allways-api",
+      url: "https://allways-api.example/",
       netuid: NETUID,
       kind: "subnet-api",
       provider: "allways",
@@ -34,22 +31,25 @@ const SAMPLE_BLOB = {
       classification: "live",
     },
     {
-      id: "allways-openapi",
+      surface_id: "allways-openapi",
+      url: "https://allways-openapi.example/",
       netuid: NETUID,
       kind: "openapi",
       provider: "allways",
       status: "failed",
       classification: "dead",
     },
+    {
+      surface_id: "other-subnet-api",
+      url: "https://other-subnet-api.example/",
+      netuid: NETUID + 1,
+      kind: "subnet-api",
+      provider: "other",
+      status: "ok",
+      classification: "live",
+    },
   ],
 };
-
-function readArtifact(_env: unknown, path: string) {
-  if (path === ARTIFACT) {
-    return Promise.resolve({ ok: true, data: SAMPLE_BLOB });
-  }
-  return Promise.resolve({ ok: false, code: "artifact_not_found" });
-}
 
 describe("subnet-health-mcp", () => {
   test("subnetHealthMcpError is shaped for MCP toolError handling", () => {
@@ -164,86 +164,67 @@ describe("subnet-health-mcp", () => {
   });
 
   test("loadSubnetHealthList returns filtered rows with pagination meta", async () => {
-    const out = await loadSubnetHealthList(
-      { env: {}, readArtifact } as unknown as LoadCtx,
-      { netuid: NETUID, status: "ok" },
-    );
+    const out = await loadSubnetHealthList(LIVE, {
+      netuid: NETUID,
+      status: "ok",
+    });
     assert.equal(out.returned, 1);
     assert.equal(out.surfaces[0].status, "ok");
+    assert.equal(out.surfaces[0].surface_id, "allways-api");
     assert.equal(out.netuid, NETUID);
   });
 
+  test("loadSubnetHealthList serves only the asked subnet's live rows", async () => {
+    const out = await loadSubnetHealthList(LIVE, { netuid: NETUID });
+    assert.equal(out.total, 2);
+    assert.deepEqual(out.surfaces.map((row) => row.surface_id).sort(), [
+      "allways-api",
+      "allways-openapi",
+    ]);
+  });
+
   test("loadSubnetHealthList filters by classification", async () => {
-    const out = await loadSubnetHealthList(
-      { env: {}, readArtifact } as unknown as LoadCtx,
-      { netuid: NETUID, classification: "dead" },
-    );
+    const out = await loadSubnetHealthList(LIVE, {
+      netuid: NETUID,
+      classification: "dead",
+    });
     assert.equal(out.returned, 1);
     assert.equal(out.surfaces[0].classification, "dead");
   });
 
   test("loadSubnetHealthList sorts and pages the collection", async () => {
-    const out = await loadSubnetHealthList(
-      { env: {}, readArtifact } as unknown as LoadCtx,
-      { netuid: NETUID, sort: "status", order: "desc", limit: 1 },
-    );
+    const out = await loadSubnetHealthList(LIVE, {
+      netuid: NETUID,
+      sort: "status",
+      order: "desc",
+      limit: 1,
+    });
     assert.equal(out.returned, 1);
     assert.equal(out.total, 2);
     assert.equal(out.next_cursor, 1);
   });
 
-  test("loadSubnetHealthList uses an injected readArtifact dep", async () => {
-    const out = await loadSubnetHealthList(
-      {
-        env: {},
-        readArtifact: async () => ({ ok: false }),
-      } as unknown as LoadCtx,
-      { netuid: 0 },
-      {
-        readArtifact: async () => ({
-          ok: true,
-          data: {
-            surfaces: [{ netuid: 0, kind: "docs" }],
-          },
-        }),
-      } as unknown as LoadDeps,
-    );
-    assert.equal(out.surfaces[0].netuid, 0);
-  });
+  // The defect this replaced: the loader read a retired per-subnet artifact
+  // and answered `not_found` for every subnet. A subnet with no live rows,
+  // or no live snapshot at all, is an empty list, as the REST route serves.
+  for (const [label, live] of [
+    ["no live snapshot", null],
+    ["a snapshot without the subnet", { surfaces: LIVE.surfaces.slice(2) }],
+    ["a snapshot whose surfaces are not a list", { surfaces: null }],
+  ] as const) {
+    test(`loadSubnetHealthList serves an empty list for ${label}`, async () => {
+      const out = await loadSubnetHealthList(live, { netuid: NETUID });
+      assert.deepEqual(out.surfaces, []);
+      assert.equal(out.total, 0);
+      assert.equal(out.netuid, NETUID);
+      assert.equal(out.generated_at, null);
+    });
+  }
 
-  test("loadSubnetHealthList maps artifact_not_found to not_found", async () => {
+  test("loadSubnetHealthList checks its filters with no live snapshot", async () => {
     await assert.rejects(
-      () =>
-        loadSubnetHealthList(
-          {
-            env: {},
-            readArtifact: async () => ({
-              ok: false,
-              code: "artifact_not_found",
-            }),
-          } as unknown as LoadCtx,
-          { netuid: NETUID },
-        ),
-      (err: Row) => err.code === "not_found",
-    );
-  });
-
-  test("loadSubnetHealthList surfaces other artifact failures", async () => {
-    await assert.rejects(
-      () =>
-        loadSubnetHealthList(
-          {
-            env: {},
-            readArtifact: async () => ({
-              ok: false,
-              code: "artifact_timeout",
-            }),
-          } as unknown as LoadCtx,
-          { netuid: NETUID },
-        ),
-      (err: Row) =>
-        err.code === "artifact_timeout" &&
-        /health\/subnets\/7\.json/.test(err.message),
+      () => loadSubnetHealthList(null, { netuid: NETUID, status: "bogus" }),
+      (err: Row) => err.code === "invalid_params",
     );
   });
 
@@ -253,45 +234,12 @@ describe("subnet-health-mcp", () => {
     } as unknown as ReturnType<typeof listQuery.applyQueryFilters>);
     try {
       await assert.rejects(
-        () =>
-          loadSubnetHealthList(
-            { env: {}, readArtifact } as unknown as LoadCtx,
-            { netuid: NETUID },
-          ),
+        () => loadSubnetHealthList(LIVE, { netuid: NETUID }),
         (err: Row) => err.code === "invalid_params",
       );
     } finally {
       spy.mockRestore();
     }
-  });
-
-  test("loadSubnetHealthList omits nullable artifact metadata when absent", async () => {
-    const out = await loadSubnetHealthList(
-      {
-        env: {},
-        readArtifact: async () => ({
-          ok: true,
-          data: { surfaces: [{ netuid: 0, kind: "docs" }] },
-        }),
-      } as unknown as LoadCtx,
-      { netuid: 0 },
-    );
-    assert.equal(out.generated_at, null);
-  });
-
-  test("loadSubnetHealthList treats a non-array surfaces key as empty", async () => {
-    const out = await loadSubnetHealthList(
-      {
-        env: {},
-        readArtifact: async () => ({
-          ok: true,
-          data: { surfaces: null },
-        }),
-      } as unknown as LoadCtx,
-      { netuid: NETUID },
-    );
-    assert.deepEqual(out.surfaces, []);
-    assert.equal(out.total, 0);
   });
 
   test("loadSubnetHealthList falls back when pagination meta is absent", async () => {
@@ -300,10 +248,7 @@ describe("subnet-health-mcp", () => {
       meta: {},
     } as unknown as ReturnType<typeof listQuery.applyQueryFilters>);
     try {
-      const out = await loadSubnetHealthList(
-        { env: {}, readArtifact } as unknown as LoadCtx,
-        { netuid: NETUID },
-      );
+      const out = await loadSubnetHealthList(LIVE, { netuid: NETUID });
       assert.equal(out.total, 2);
       assert.equal(out.returned, 2);
       assert.equal(out.limit, 2);
@@ -316,41 +261,24 @@ describe("subnet-health-mcp", () => {
     }
   });
 
-  test("loadSubnetHealthList rejects a malformed artifact payload", async () => {
-    await assert.rejects(
-      () =>
-        loadSubnetHealthList(
-          {
-            env: {},
-            readArtifact: async () => ({ ok: true, data: null }),
-          } as unknown as LoadCtx,
-          { netuid: NETUID },
-        ),
-      (err: Row) => err.code === "not_found",
-    );
-  });
-
-  test("loadSubnetHealthList defaults code when the read result is bare", async () => {
-    await assert.rejects(
-      () =>
-        loadSubnetHealthList(
-          {
-            env: {},
-            readArtifact: async () => ({ ok: false }),
-          } as unknown as LoadCtx,
-          { netuid: NETUID },
-        ),
-      (err: Row) => err.code === "artifact_unavailable",
-    );
+  test("loadSubnetHealthList treats a non-array surfaces key as empty", async () => {
+    const spy = vi.spyOn(listQuery, "applyQueryFilters").mockReturnValue({
+      data: { surfaces: null },
+      meta: {},
+    } as unknown as ReturnType<typeof listQuery.applyQueryFilters>);
+    try {
+      const out = await loadSubnetHealthList(LIVE, { netuid: NETUID });
+      assert.deepEqual(out.surfaces, []);
+      assert.equal(out.total, 0);
+      assert.equal(out.netuid, NETUID);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("loadSubnetHealthList rejects missing netuid", async () => {
     await assert.rejects(
-      () =>
-        loadSubnetHealthList(
-          { env: {}, readArtifact } as unknown as LoadCtx,
-          {},
-        ),
+      () => loadSubnetHealthList(LIVE, {}),
       (err: Row) => err.code === "invalid_params",
     );
   });
