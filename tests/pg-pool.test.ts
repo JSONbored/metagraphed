@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
-import { runAsPgCaller } from "../src/pg-caller.ts";
+import {
+  PG_CALLER_MAX,
+  requestCaller,
+  runAsPgCaller,
+} from "../src/pg-caller.ts";
 import {
   createPooledPgRuntime,
   type PgPool,
@@ -218,6 +222,88 @@ describe("pooled PostgreSQL statements", () => {
       assert.equal(lines.length, 2);
     } finally {
       vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
+  test("a refusal names an account route by its shape, never the address", async () => {
+    const f = fixture();
+    const wait = deferred<void>();
+    f.setQueryWait(wait.promise);
+    const lines: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line) => {
+      lines.push(String(line));
+    });
+    const address = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+    const account = (path: string) =>
+      requestCaller(
+        new Request(
+          `https://api.metagraph.sh/api/v1/accounts/${address}${path}?ss58=${address}`,
+        ),
+      );
+    try {
+      const held = [
+        runAsPgCaller(account("/balance"), () =>
+          f.runtime.store.query("SELECT 1"),
+        ),
+        runAsPgCaller(account("/history"), () =>
+          f.runtime.store.query("SELECT 2"),
+        ),
+      ];
+      await assert.rejects(
+        runAsPgCaller(account("/axon-removals"), () =>
+          f.runtime.store.query("SELECT 3"),
+        ),
+        PgRuntimeAtCapacityError,
+      );
+      assert.equal(lines.length, 1);
+      assert.ok(!lines[0].includes(address), lines[0]);
+      const line = JSON.parse(lines[0]);
+      assert.equal(line.route, "GET /api/v1/accounts/:ss58/axon-removals");
+      assert.deepEqual(line.holders, {
+        "GET /api/v1/accounts/:ss58/balance": 1,
+        "GET /api/v1/accounts/:ss58/history": 1,
+      });
+      wait.resolve();
+      await Promise.all(held);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a caller name is cut to its bound", async () => {
+    const long = `GET /${"a".repeat(PG_CALLER_MAX * 2)}`;
+    const f = fixture();
+    const wait = deferred<void>();
+    f.setQueryWait(wait.promise);
+    const lines: unknown[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line) => {
+      lines.push(JSON.parse(String(line)));
+    });
+    try {
+      const held = [
+        runAsPgCaller(long, () => f.runtime.store.query("SELECT 1")),
+        runAsPgCaller(long, () => f.runtime.store.query("SELECT 2")),
+      ];
+      await assert.rejects(
+        runAsPgCaller(long, () => f.runtime.store.query("SELECT 3")),
+        PgRuntimeAtCapacityError,
+      );
+      const cut = long.slice(0, PG_CALLER_MAX);
+      assert.equal(cut.length, PG_CALLER_MAX);
+      assert.deepEqual(lines, [
+        {
+          event: "pg-admission-refused",
+          active: 2,
+          max: 2,
+          route: cut,
+          refused: 1,
+          holders: { [cut]: 2 },
+        },
+      ]);
+      wait.resolve();
+      await Promise.all(held);
+    } finally {
       warn.mockRestore();
     }
   });
