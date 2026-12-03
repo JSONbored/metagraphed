@@ -2,7 +2,7 @@
 
 The Root basket routes (`/api/v1/chain/baskets`, `/api/v1/validators/{hotkey}/basket`,
 `/api/v1/validators/{hotkey}/basket/history`, `/api/v1/subnets/{netuid}/baskets`) are served from the market
-store (migration 0078, indexes 0103). This page is the contract for that store: what it holds, how a capture is
+store (migration 0078, indexes 0103, capture receipts 0104). This page is the contract for that store: what it holds, how a capture is
 taken, and what it does not claim. The `app.root_basket_*` receiver (migrations 0020, 0021, 0046,
 [root-basket-capture-receiver.md](root-basket-capture-receiver.md)) stays a storage contract with no scheduled
 producer; when a market store is bound the routes never read it.
@@ -30,6 +30,34 @@ open at the page cap, or the frozen-fund listing. A partial read never becomes a
 fund samples and the holdings they value are written in one transaction (`writeBasketSamples` with its holdings),
 so a capture's funds are never held without its holdings. Fund samples are hourly (`BASKET_SAMPLE_SPACING`, 300
 blocks); a pass inside the hour writes neither.
+
+## The receipt
+
+Each capture records, on the chain sample that is its identity (`market.chain_samples`, migration 0104), the funds
+the runtime listed, the fund samples it wrote, how many funds carried a pricing mark, the holdings the summaries listed,
+the holding rows it wrote, and the pricing pages it followed. The receipt is written in the capture's own transaction,
+so it exists only for a capture that committed whole, and every route's `capture.receipt` serves it with `complete`
+(received equals expected for funds and holdings). A capture taken before the receipt existed serves `receipt: null`.
+
+Every read of one capture names the same finalized hash, and the runtime's `specVersion` is read before the first and
+after the last. A capture whose spec is unknown, or differs between the two reads, is refused. A timeout on any read
+throws; the capture counts it and writes no basket sample.
+
+## The 600-block index refresh
+
+The bag and stake index levels the pricing marks are struck against are not computed per read. The runtime keeps a
+published index snapshot (`BetaIndexSnapshot`) that a paged background sweep rebuilds: at most 256 rows of work per
+block, and a new pass starts only when the published snapshot is absent or at least 600 blocks old
+(`BETA_INDEX_REFRESH_INTERVAL_BLOCKS`, about two hours; subtensor `pallets/subtensor/src/staking/beta_pricing.rs`).
+Every pricing page and position read marks against that one snapshot, so:
+
+- the chain sample's `bag_index` and `stake_index` and every fund's marks at one capture come from the same snapshot;
+- the levels move in steps, once per completed pass, so an hourly sample usually repeats the previous level and a step
+  appears up to 600 blocks plus one pass after the pool moves that caused it;
+- a fund stamped or retired during a pass may miss that period's relative; the runtime treats this as benign, because
+  the snapshot is display state and never moves money;
+- the capture's own 600-block `stale` bound is a separate rule: it measures how far the served capture is behind the
+  chain sampler, not the age of the runtime's index snapshot.
 
 ## Staleness
 

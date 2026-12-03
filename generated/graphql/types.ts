@@ -1056,10 +1056,31 @@ export type BasketCapture = {
   finalized_block_hash: Scalars['String']['output'];
   /** The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples. */
   newest_chain_block?: Maybe<Scalars['String']['output']>;
+  /** The capture's receipt: expected and received fund and holding counts and the pricing pages followed. Null for a capture that recorded none (taken before receipts existed, or served from the capture receiver's tables). */
+  receipt?: Maybe<BasketCaptureReceipt>;
   /** The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder). */
   runtime_spec_version: Scalars['Int']['output'];
   /** True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null. */
   stale?: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** What one basket capture read beside what it wrote, recorded in the capture's own transaction (#12019). */
+export type BasketCaptureReceipt = {
+  __typename?: 'BasketCaptureReceipt';
+  /** True when every listed fund and holding was written: received equals expected for both. */
+  complete: Scalars['Boolean']['output'];
+  /** Funds BetaBasketRuntimeApi.get_all_validator_baskets listed at the capture block. */
+  funds_expected: Scalars['Int']['output'];
+  /** Funds get_all_beta_pricing's pages carried a pricing mark for. */
+  funds_priced: Scalars['Int']['output'];
+  /** Fund samples the capture wrote, in the same transaction as its holdings. */
+  funds_received: Scalars['Int']['output'];
+  /** Holdings the funds' summaries listed. */
+  holdings_expected: Scalars['Int']['output'];
+  /** Holding rows the capture wrote. */
+  holdings_received: Scalars['Int']['output'];
+  /** get_all_beta_pricing pages followed to the end of the cursor chain. */
+  pricing_pages: Scalars['Int']['output'];
 };
 
 /** What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted. */
@@ -10402,6 +10423,7 @@ export type ResolversTypes = ResolversObject<{
   AlphaUsdFieldSource: ResolverTypeWrapper<AlphaUsdFieldSource>;
   AttributionEvidence: ResolverTypeWrapper<AttributionEvidence>;
   BasketCapture: ResolverTypeWrapper<BasketCapture>;
+  BasketCaptureReceipt: ResolverTypeWrapper<BasketCaptureReceipt>;
   BasketClaimPreview: ResolverTypeWrapper<BasketClaimPreview>;
   BasketPosition: ResolverTypeWrapper<BasketPosition>;
   BasketTradingStatus: ResolverTypeWrapper<BasketTradingStatus>;
@@ -10973,6 +10995,7 @@ export type ResolversParentTypes = ResolversObject<{
   AlphaUsdFieldSource: AlphaUsdFieldSource;
   AttributionEvidence: AttributionEvidence;
   BasketCapture: BasketCapture;
+  BasketCaptureReceipt: BasketCaptureReceipt;
   BasketClaimPreview: BasketClaimPreview;
   BasketPosition: BasketPosition;
   BasketTradingStatus: BasketTradingStatus;
@@ -12247,8 +12270,19 @@ export type BasketCaptureResolvers<ContextType = GqlContext, ParentType extends 
   finalized_block?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   finalized_block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   newest_chain_block?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  receipt?: Resolver<Maybe<ResolversTypes['BasketCaptureReceipt']>, ParentType, ContextType>;
   runtime_spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   stale?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+}>;
+
+export type BasketCaptureReceiptResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['BasketCaptureReceipt'] = ResolversParentTypes['BasketCaptureReceipt']> = ResolversObject<{
+  complete?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  funds_expected?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  funds_priced?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  funds_received?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  holdings_expected?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  holdings_received?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  pricing_pages?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type BasketClaimPreviewResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['BasketClaimPreview'] = ResolversParentTypes['BasketClaimPreview']> = ResolversObject<{
@@ -17831,6 +17865,7 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AlphaUsdFieldSource?: AlphaUsdFieldSourceResolvers<ContextType>;
   AttributionEvidence?: AttributionEvidenceResolvers<ContextType>;
   BasketCapture?: BasketCaptureResolvers<ContextType>;
+  BasketCaptureReceipt?: BasketCaptureReceiptResolvers<ContextType>;
   BasketClaimPreview?: BasketClaimPreviewResolvers<ContextType>;
   BasketPosition?: BasketPositionResolvers<ContextType>;
   BasketTradingStatus?: BasketTradingStatusResolvers<ContextType>;
