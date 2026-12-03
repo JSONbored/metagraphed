@@ -162,6 +162,35 @@ describe("findRiskyBinds — leaves the correct binds alone", () => {
     );
   });
 
+  test("a statement named by a const that casts its parameters", () => {
+    assert.deepEqual(
+      scan(
+        'const PAIRS_SQL = "SELECT * FROM unnest(?::int[], ?::bigint[])";\n' +
+          "await store.unsafe(PAIRS_SQL, [cutoffs, cutoffs]);",
+      ),
+      [],
+    );
+  });
+
+  test("a const statement with no cast, or a non-const one, is still flagged", () => {
+    const plain = scan(
+      'const PLAIN_SQL = "SELECT * FROM t WHERE k = ?";\n' +
+        "await store.unsafe(PLAIN_SQL, [keys]);",
+    );
+    assert.deepEqual(
+      plain.map((h) => h.expression),
+      ["keys"],
+    );
+    const mutable = scan(
+      'let LATER_SQL = "SELECT * FROM unnest(?::int[])";\n' +
+        "await store.unsafe(LATER_SQL, [cutoffs]);",
+    );
+    assert.deepEqual(
+      mutable.map((h) => h.expression),
+      ["cutoffs"],
+    );
+  });
+
   // The exemption is read off the STATEMENT, so it evaporates with the cast
   // rather than outliving it as a file-shaped allowlist would.
   test("the same arrays WITHOUT an array cast are still flagged", () => {
