@@ -16,13 +16,10 @@ export const D1_EXPORT_COLUMNS: Readonly<Record<string, string>> = {
     "account netuid snapshot_date uid coldkey active validator_permit rank trust incentive dividends stake_tao emission_tao captured_at updated_at",
   subnet_snapshots:
     "netuid snapshot_date completeness_score surface_count endpoint_count monitored_count candidate_count captured_at validator_count miner_count total_stake_tao alpha_price_tao emission_share tao_in_pool_tao alpha_in_pool alpha_out_pool subnet_volume_tao tao_in_emission_tao excess_tao alpha_in_emission alpha_out_emission miner_burned_fraction emission_enabled subtoken_enabled first_emission_block pipeline_block pipeline_block_hash",
-  nominator_positions:
-    "coldkey hotkey netuid share_fraction captured_at shares source alpha_rao alpha_evidence",
   subnet_hyperparams: `netuid ${HYPERPARAMETER_FIELDS} block_number captured_at`,
   subnet_identity:
     "netuid block_number captured_at subnet_name symbol description github_repo subnet_url discord logo_url identity_hash",
   subnet_ownership: "netuid owner_hotkey owner_coldkey captured_at",
-  validator_nominator_counts: "hotkey nominator_count captured_at",
   account_identity_history:
     "id account observed_at name url github image discord description additional identity_hash",
   subnet_hyperparams_history: `id netuid block_number observed_at ${HYPERPARAMETER_FIELDS} hyperparams_hash`,
@@ -33,7 +30,6 @@ export const D1_EXPORT_COLUMNS: Readonly<Record<string, string>> = {
     "day neuron_count card source_captured_at computed_at builder_version",
   compute_declarations:
     "netuid source_url read_at_sha observed_at first_seen found spec_version miner validator unscoped",
-  hotkey_alpha: "hotkey netuid total_alpha captured_at",
   revenue_observations:
     "surface_id netuid period grain amount currency provenance response_hash observed_at",
   subnet_deregistration_daily:

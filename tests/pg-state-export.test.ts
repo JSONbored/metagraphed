@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { EXPORT_PROJECTION } from "../generated/db/export-projection.ts";
+import { D1_EXPORT_COLUMNS } from "../src/d1-export-columns.ts";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 import { logicalType } from "../src/state-export.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
@@ -258,14 +259,23 @@ describe("native export protocol boundaries", () => {
   });
 
   it("refuses a newer physical field before its original projection metadata exists", async () => {
-    const f = fixture({
-      table: "nominator_positions",
-      columns: (columns) => [
-        ...columns,
-        { name: "alpha_rao", type: "numeric" },
-      ],
-    });
-    expect((await f.request({ kind: "schema" })).status).toBe(503);
+    // A field the disclosure policy approves but the frozen projection does
+    // not describe: no live table is in that state, so the policy is widened
+    // for this case alone.
+    const policies = D1_EXPORT_COLUMNS as Record<string, string>;
+    const policy = policies.account_balances!;
+    policies.account_balances = `${policy} alpha_rao`;
+    try {
+      const f = fixture({
+        columns: (columns) => [
+          ...columns,
+          { name: "alpha_rao", type: "numeric" },
+        ],
+      });
+      expect((await f.request({ kind: "schema" })).status).toBe(503);
+    } finally {
+      policies.account_balances = policy;
+    }
   });
 
   it("refuses malformed source envelopes and non-text field representations", async () => {

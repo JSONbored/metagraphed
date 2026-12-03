@@ -64,14 +64,7 @@ describe("native export selection and policy", () => {
     for (const [table, columns] of Object.entries(tables)) {
       const approved = D1_EXPORT_COLUMNS[table]!.split(" ");
       const names = columns.map(([name]) => name);
-      // Physical column order; nominator_positions predates its last two
-      // approved fields, the one shortfall the generator allowed.
-      expect([...names].sort()).toEqual(
-        (table === "nominator_positions" && names.length === approved.length - 2
-          ? approved.slice(0, -2)
-          : approved
-        ).sort(),
-      );
+      expect([...names].sort()).toEqual([...approved].sort());
     }
   });
 
