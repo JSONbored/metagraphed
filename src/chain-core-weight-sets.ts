@@ -27,6 +27,7 @@ import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 import {
+  IDENTITY_POPULATION_BOUND,
   ROLLUP_POPULATION_CAP,
   type ChainEventIdentityRollup,
   type ChainEventRollup,
@@ -202,7 +203,9 @@ export async function loadChainCoreWeightIdentityRollup(
   const store = chainViewsStore(env);
   if (!store) return null;
   const cap =
-    Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 1000) : 200;
+    Number.isSafeInteger(limit) && limit > 0
+      ? Math.min(limit, IDENTITY_POPULATION_BOUND)
+      : 200;
   try {
     const params = await windowParams(store, chainCoreNetwork(network), cutoff);
     if (!params) return null;

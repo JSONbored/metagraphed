@@ -24,7 +24,7 @@ export {
 // handlers back and dispatches them from the router.
 
 import { resolveObservedThrough } from "../../src/lakehouse-observed-through.ts";
-import { loadSubnetWeightSettersColdTier } from "../../src/subnet-weight-setters-loader.ts";
+import { loadSubnetWeightSetters } from "../../src/subnet-weight-setters-loader.ts";
 import { loadSubnetWeights } from "../../src/subnet-weights-loader.ts";
 import { loadSubnetEventCardColdTier } from "../../src/subnet-event-card-loader.ts";
 import { CHAIN_PROMETHEUS_ROLLUP } from "../../src/chain-event-rollup-cold-tier.ts";
@@ -502,7 +502,6 @@ import {
   DEFAULT_SUBNET_WEIGHT_SETTERS_WINDOW,
   SUBNET_WEIGHT_SETTERS_LIMIT,
   SUBNET_WEIGHT_SETTERS_WINDOWS,
-  buildSubnetWeightSetters,
 } from "../../src/subnet-weight-setters.ts";
 import {
   buildSubnetServing,
@@ -4119,11 +4118,13 @@ export async function handleSubnetWeightSetters(
     // resolved to null before it could touch DATA_API.
     // #9267: the same WeightsSet stream the chain-wide leaderboard reads
     // (#9251), narrowed to this subnet.
-    (await loadSubnetWeightSettersColdTier(env, netuid, {
+    // 2026-12-03: the chain-weight-setters projection first; a decline of
+    // every tier is marked.
+    await loadSubnetWeightSetters(env, netuid, {
       windowLabel: windowParam,
       windowDays: SUBNET_WEIGHT_SETTERS_WINDOWS[windowParam] ?? 7,
       limit: SUBNET_WEIGHT_SETTERS_LIMIT,
-    })) ?? buildSubnetWeightSetters([], null, netuid, { window: windowParam });
+    });
   // account_events-derived: the meta reports the event-stream source (accountMeta) with
   // generated_at the newest observed WeightsSet event, mirroring the sibling /weights route.
   return envelopeResponse(
