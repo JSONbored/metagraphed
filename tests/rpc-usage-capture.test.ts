@@ -1,6 +1,7 @@
-// The Analytics Engine data-point layout for RPC proxy usage (#9228).
+// The positional data-point layout for RPC proxy usage (#9228), which the
+// native PostgreSQL store reads events through.
 //
-// This layout is an UNMIGRATABLE SCHEMA. AE rows have no column names -- a
+// This layout was an UNMIGRATABLE SCHEMA under Analytics Engine. AE rows have no column names -- a
 // dataset is blob1..blob20 / double1..double20 / one index -- so the mapping
 // from meaning to slot exists only in src/rpc-usage-capture.ts, and old data
 // points keep whatever a slot meant when they were written. There is no
@@ -22,6 +23,7 @@ import {
   usageIndex,
   type RpcUsageEvent,
 } from "../src/rpc-usage-capture.ts";
+import type { RpcUsageStore } from "../src/rpc-usage-store.ts";
 
 function event(overrides: Partial<RpcUsageEvent> = {}): RpcUsageEvent {
   return {
@@ -180,40 +182,44 @@ describe("the sampling index", () => {
 });
 
 describe("recordRpcUsageEvent", () => {
-  test("writes one data point and reports that it did", () => {
-    const written: unknown[] = [];
+  // The native store's surface, narrowed to what the recorder calls.
+  function store(record: (event: RpcUsageEvent) => boolean): RpcUsageStore {
+    return {
+      record,
+      load: async () => null,
+      stats: () => ({}) as ReturnType<RpcUsageStore["stats"]>,
+    };
+  }
+
+  test("hands the event to the store and reports its answer", () => {
+    const recorded: RpcUsageEvent[] = [];
     const ok = recordRpcUsageEvent(
-      { writeDataPoint: (point: unknown) => written.push(point) },
+      store((e) => recorded.push(e) > 0),
       event(),
     );
     assert.equal(ok, true);
-    assert.equal(written.length, 1);
-    assert.deepEqual(written[0], usageDataPoint(event()));
-  });
-
-  test("no binding is a no-op, not a crash", () => {
-    // Local dev, CI, and any self-hoster without the dataset. The proxy
-    // degrades to "no analytics", never to "broken".
-    assert.equal(recordRpcUsageEvent(undefined, event()), false);
-    assert.equal(recordRpcUsageEvent(null, event()), false);
+    assert.deepEqual(recorded, [event()]);
     assert.equal(
       recordRpcUsageEvent(
-        {} as unknown as { writeDataPoint: () => void },
+        store(() => false),
         event(),
       ),
       false,
     );
   });
 
-  test("a throwing binding never reaches the caller", () => {
-    // The one way a synchronous writeDataPoint could land in the request
-    // path.
+  test("no store is a no-op, not a crash", () => {
+    // A self-hoster or a test without RPC_USAGE_STORE. The proxy degrades to
+    // "no analytics", never to "broken".
+    assert.equal(recordRpcUsageEvent(undefined, event()), false);
+    assert.equal(recordRpcUsageEvent(null, event()), false);
+  });
+
+  test("a throwing store never reaches the caller", () => {
     const result = recordRpcUsageEvent(
-      {
-        writeDataPoint() {
-          throw new Error("dataset unavailable");
-        },
-      },
+      store(() => {
+        throw new Error("store unavailable");
+      }),
       event(),
     );
     assert.equal(result, false);

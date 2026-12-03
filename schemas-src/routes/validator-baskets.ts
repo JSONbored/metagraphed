@@ -8,6 +8,7 @@
 // (u64 rao / alpha atomic; Q64.64 bits as u128), never rounded through a
 // float.
 import { z } from "zod";
+import { FieldSourcesSchema } from "../shared.ts";
 
 export const BasketCaptureSchema = z
   .object({
@@ -162,4 +163,185 @@ export const ValidatorBasketArtifactSchema = z
   .strict()
   .describe(
     "One validator's Root basket fund with its holdings and target allocations at the newest completed capture (#13163). basket is null with a present capture when the capture holds no fund for the hotkey (a measurement), and null with a null capture when there is nothing to serve (the decline). Mirrors GET /api/v1/validators/{hotkey}/basket.",
+  );
+
+// GET /api/v1/validators/{hotkey}/basket/history (#12020): one validator's
+// hourly basket samples (market.basket_samples) over the longest return
+// window, and the 1d/7d/30d returns read off them. A return is served only
+// where two samples of one fund life bracket its window; otherwise its
+// status says why and both returns are null.
+export const BasketHistoryPointSchema = z
+  .object({
+    block_number: z
+      .string()
+      .describe("The capture block of this sample, as a u64 decimal string."),
+    observed_at: z
+      .string()
+      .nullable()
+      .describe("When the capture observed the block (ISO 8601)."),
+    shares_atomic: z.string().nullable(),
+    spot_nav_rao: z
+      .string()
+      .nullable()
+      .describe("Spot net asset value in rao, as a u64 decimal string."),
+    realizable_nav_rao: z.string().nullable(),
+    deposited_rao: z
+      .string()
+      .nullable()
+      .describe(
+        "Lifetime TAO deposited into the fund in rao: an external flow, kept apart from the price marks.",
+      ),
+    redeemed_rao: z
+      .string()
+      .nullable()
+      .describe(
+        "Lifetime TAO redeemed from the fund in rao: an external flow, kept apart from the price marks.",
+      ),
+    display_price_q64_bits: z
+      .string()
+      .nullable()
+      .describe(
+        "Display share price as raw Q64.64 bits (u128 decimal string); divide by 2^64 for the price.",
+      ),
+    stake_price_q64_bits: z.string().nullable(),
+    staker_twr_q64_bits: z
+      .string()
+      .nullable()
+      .describe(
+        "The runtime's canonical staker TWR index as raw Q64.64 bits: a level, whose ratio between two samples of one fund life is the staker's interval return.",
+      ),
+    first_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The fund life's first block (u64 decimal string), which identifies the life; null while the baseline is provisional.",
+      ),
+    provisional: z.boolean().nullable(),
+    trading_frozen: z
+      .boolean()
+      .nullable()
+      .describe("Whether BasketTradingFrozen held the fund at this block."),
+    holdings_count: z.int().min(0).nullable(),
+  })
+  .strict()
+  .describe("One hourly sample of a validator's basket fund.");
+
+export const BasketReturnWindowSchema = z
+  .object({
+    window: z.enum(["1d", "7d", "30d"]),
+    window_blocks: z
+      .int()
+      .min(1)
+      .describe("The window's length in blocks (7,200 a day)."),
+    status: z
+      .enum([
+        "served",
+        "no_samples",
+        "insufficient_history",
+        "unstamped_fund_life",
+        "fund_life_changed",
+      ])
+      .describe(
+        "served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before end minus the window. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.",
+      ),
+    start_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The baseline sample's block: the newest at or before end_block minus window_blocks. Null when none lies within the tolerance.",
+      ),
+    start_observed_at: z.string().nullable(),
+    end_block: z
+      .string()
+      .nullable()
+      .describe("The fund's newest sample's block, which ends every window."),
+    end_observed_at: z.string().nullable(),
+    fund_first_block: z
+      .string()
+      .nullable()
+      .describe("The end sample's fund life (its first_block)."),
+    staker_twr_start_q64_bits: z.string().nullable(),
+    staker_twr_end_q64_bits: z.string().nullable(),
+    display_price_start_q64_bits: z.string().nullable(),
+    display_price_end_q64_bits: z.string().nullable(),
+    staker_return: z
+      .string()
+      .nullable()
+      .describe(
+        "The root staker's interval return: staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero.",
+      ),
+    display_price_return: z
+      .string()
+      .nullable()
+      .describe(
+        "The basket holder's return on the display share price: display_price_end / display_price_start - 1, same precision and nulls as staker_return. Not position P&L: deposits and redemptions move NAV, not this price.",
+      ),
+    provisional: z
+      .boolean()
+      .nullable()
+      .describe(
+        "True when either end's pricing baseline is provisional; null when neither end says.",
+      ),
+  })
+  .strict()
+  .describe("One comparable return window over a validator's basket samples.");
+
+export const BasketReturnMethodologySchema = z
+  .object({
+    version: z
+      .int()
+      .min(1)
+      .describe(
+        "The return arithmetic's version, bumped whenever a formula, the baseline rule or the rounding changes.",
+      ),
+    span_blocks: z
+      .int()
+      .min(1)
+      .describe(
+        "How many blocks before the fund's newest sample the points reach: the longest window plus the baseline tolerance.",
+      ),
+    baseline_tolerance_blocks: z
+      .int()
+      .min(0)
+      .describe(
+        "How far before a window's target block its baseline sample may lie (two hourly sample spacings).",
+      ),
+    return_decimals: z
+      .int()
+      .min(1)
+      .describe("A return's decimal places, rounded half away from zero."),
+  })
+  .strict()
+  .describe("The rule every return in this answer was computed under.");
+
+export const ValidatorBasketHistoryArtifactSchema = z
+  .object({
+    schema_version: z.int(),
+    hotkey: z.string().describe("The requested hotkey (SS58)."),
+    capture: BasketCaptureSchema.nullable().describe(
+      "The newest basket capture: the as-of snapshot. NULL is the decline (no market store bound, or no capture yet).",
+    ),
+    methodology: BasketReturnMethodologySchema,
+    point_count: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "points.length. NULL with a null capture (the decline); 0 with a capture is a measurement: the store holds no sample of this hotkey.",
+      ),
+    points: z
+      .array(BasketHistoryPointSchema)
+      .describe(
+        "The fund's samples over methodology.span_blocks ending at its newest, oldest first, at most 1,500.",
+      ),
+    returns: z
+      .array(BasketReturnWindowSchema)
+      .describe(
+        "The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample. Empty with a null capture.",
+      ),
+    field_sources: FieldSourcesSchema,
+  })
+  .strict()
+  .describe(
+    "One validator's Root basket history and comparable returns (#12020): hourly samples and the 1d/7d/30d staker TWR and display-price returns, each served only where two samples of one fund life bracket its window. Mirrors GET /api/v1/validators/{hotkey}/basket/history.",
   );

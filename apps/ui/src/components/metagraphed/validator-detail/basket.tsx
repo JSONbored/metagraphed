@@ -3,12 +3,40 @@ import { AnalyticsSection, DataTable, FactStrip, type DataTableColumn } from "@j
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { ErrorState } from "@/components/metagraphed/states";
 import { useNearViewport } from "@/hooks/use-near-viewport";
-import { validatorBasketLiveQuery, validatorBasketTargetsQuery } from "@/lib/metagraphed/queries";
+import {
+  validatorBasketLiveQuery,
+  validatorBasketReturnsQuery,
+  validatorBasketTargetsQuery,
+} from "@/lib/metagraphed/queries";
 import { formatAtomicAmount, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { atomicToWhole } from "@/lib/metagraphed/units";
-import { validatorBasketFacts, validatorBasketRows } from "./validator-detail-logic";
+import {
+  validatorBasketFacts,
+  validatorBasketReturnRows,
+  validatorBasketRows,
+} from "./validator-detail-logic";
 
 type Row = ReturnType<typeof validatorBasketRows>[number];
+type ReturnRow = ReturnType<typeof validatorBasketReturnRows>[number];
+
+const RETURN_COLUMNS: DataTableColumn<ReturnRow>[] = [
+  { key: "window", label: "Window", value: (row) => row.window },
+  {
+    key: "staker",
+    label: "Staker return (TWR)",
+    kind: "number",
+    value: (row) => row.staker_value,
+    format: (_, row) => row.staker,
+  },
+  {
+    key: "holder",
+    label: "Holder return (display price)",
+    kind: "number",
+    value: (row) => row.holder_value,
+    format: (_, row) => row.holder,
+  },
+  { key: "baseline", label: "Baseline", value: (row) => row.baseline },
+];
 
 /**
  * The validator's Root basket: its NAV, trading state and holdings read live
@@ -23,6 +51,12 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
     enabled: nearViewport,
     retry: 0,
   });
+  const history = useQuery({
+    ...validatorBasketReturnsQuery(hotkey),
+    enabled: nearViewport,
+    retry: 0,
+  });
+  const returnRows = validatorBasketReturnRows(history.data?.data);
   const loading = nearViewport && live.isPending;
   const facts = loading ? null : validatorBasketFacts(live.data?.data);
   const rows = loading ? [] : validatorBasketRows(live.data?.data, targets.data?.data);
@@ -86,6 +120,17 @@ export function BasketSection({ hotkey }: { hotkey: string }) {
                 link={RouterLink}
                 source="validator-basket"
                 pageSize={10}
+                mobile="scroll"
+                dense
+              />
+            ) : null}
+            {returnRows.length > 0 ? (
+              <DataTable
+                rows={returnRows}
+                columns={RETURN_COLUMNS}
+                rowKey={(row) => row.window}
+                caption="Returns over the hourly samples, each window ending at the newest"
+                source="validator-basket-history"
                 mobile="scroll"
                 dense
               />

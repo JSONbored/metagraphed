@@ -375,6 +375,9 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // parameter a caller could widen; the per-validator card takes none either.
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  // #12020: the history's span is the longest return window, fixed so every
+  // answer's windows share one rule (methodology.version).
+  "/api/v1/validators/{hotkey}/basket/history",
   // One account's basket positions and one validator's basket, live from
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",

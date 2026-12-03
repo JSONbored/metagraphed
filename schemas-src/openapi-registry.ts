@@ -446,6 +446,10 @@ import {
   ValidatorBasketSchema,
   ValidatorBasketsArtifactSchema,
   ValidatorBasketArtifactSchema,
+  BasketHistoryPointSchema,
+  BasketReturnWindowSchema,
+  BasketReturnMethodologySchema,
+  ValidatorBasketHistoryArtifactSchema,
 } from "./routes/validator-baskets.ts";
 import {
   AccountSummaryArtifactSchema,
@@ -1086,6 +1090,13 @@ register(BasketHoldingSchema, "BasketHolding");
 register(BasketTargetSchema, "BasketTarget");
 register(ValidatorBasketsArtifactSchema, "ValidatorBasketsArtifact");
 register(ValidatorBasketArtifactSchema, "ValidatorBasketArtifact");
+register(BasketHistoryPointSchema, "BasketHistoryPoint");
+register(BasketReturnWindowSchema, "BasketReturnWindow");
+register(BasketReturnMethodologySchema, "BasketReturnMethodology");
+register(
+  ValidatorBasketHistoryArtifactSchema,
+  "ValidatorBasketHistoryArtifact",
+);
 register(SubnetWeightSettersArtifactSchema, "SubnetWeightSettersArtifact");
 register(AccountAxonRemovalsArtifactSchema, "AccountAxonRemovalsArtifact");
 register(

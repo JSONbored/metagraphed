@@ -180,28 +180,14 @@ export async function readRpcPoolArtifact(
 }
 
 // Usage telemetry for the public RPC proxy (B3). A telemetry write must never
-// add latency to, or fail, a proxied call. When the binding is absent (tests,
-// local dev) it is a no-op: the proxy degrades to "no analytics", never to
-// "broken".
-//
-// #9228: the write target is a Workers Analytics Engine dataset. What was
-// here before posted one row per proxied request to a Postgres route that has
-// answered 503 unconditionally since #9193 -- a subrequest per call that
-// wrote nothing, which is how the capture outage stayed invisible for a day
-// and a half.
-//
-// NOTE THE MISSING ctx.waitUntil. That is the point of the move, not an
-// omission: `writeDataPoint` is non-blocking by design, so there is no
-// promise for the request to wait on and none for the isolate to keep alive.
-// The latency constraint is now satisfied structurally rather than by our own
-// discipline about deferring a fetch. `ctx` is still threaded through this
-// module for the edge cache, which is why it is unused here.
-//
-// A silent writer is still possible (an undeployed binding, a rejected data
-// point), and that is what src/rpc-usage-staleness-watchdog.ts watches for --
-// the fix for "nothing noticed" is an alarm, not a blocking write.
+// add latency to, or fail, a proxied call. The native store (RPC_USAGE_STORE,
+// src/pg-rpc-usage.ts) buffers the event and flushes it in the background, so
+// there is no promise for the request to wait on. When no store is bound
+// (tests, a self-hoster) it is a no-op: the proxy degrades to "no analytics",
+// never to "broken". A silent writer is what
+// src/rpc-usage-staleness-watchdog.ts watches for.
 function recordRpcUsage(env: Env, event: RpcUsageEvent) {
-  recordRpcUsageEvent(env.RPC_USAGE_ANALYTICS, event, env.RPC_USAGE_STORE);
+  recordRpcUsageEvent(env.RPC_USAGE_STORE, event);
 }
 
 // RPC reverse-proxy usage analytics (B3): request volume, latency p50/p95,

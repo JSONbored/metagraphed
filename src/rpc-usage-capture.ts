@@ -1,26 +1,13 @@
 import type { RpcUsageStore } from "./rpc-usage-store.ts";
 
-// RPC reverse-proxy usage capture, on Workers Analytics Engine (#9228).
+// RPC reverse-proxy usage capture (#9228).
 //
-// This is the writer that stopped existing. the store's `rpc_proxy_events` went with
-// the chain-data retirement, the Postgres mirror went with the box, and the
-// lakehouse is a read tier nothing appends to -- so the only writer left was
-// a per-request POST to an internal route that has answered 503
-// unconditionally since #9193. The proxy paid a subrequest per call to write
-// nothing, and 578,682 frozen lakehouse rows kept /api/v1/rpc/usage looking
-// healthy the whole time.
-//
-// WHY ANALYTICS ENGINE RATHER THAN A TABLE. `writeDataPoint` is non-blocking
-// by design: it hands the point to the runtime and returns, so the "telemetry
-// must never add latency to a proxied call" constraint is satisfied
-// STRUCTURALLY rather than by our own ctx.waitUntil discipline. There is no
-// promise to defer, no batch to flush, and no failure to swallow at the call
-// site. It also keeps request telemetry out of D1, which holds product data.
-//
-// RETENTION IS THE PLATFORM'S. AE stores data points for three months and
-// expires them itself, so this lane has NO prune cron and nothing to size a
-// retention window against. The largest window the route serves is 30 days,
-// comfortably inside that.
+// Each proxied request becomes one event in the positional layout below. The
+// native store (src/pg-rpc-usage.ts) records it in PostgreSQL and serves the
+// usage windows from there. The layout was designed for Workers Analytics
+// Engine, which is retired: the native application refuses its binding
+// (src/native-application.ts). It stays because the PostgreSQL store reads
+// events through it.
 //
 // ===========================================================================
 // THE POSITIONAL SCHEMA -- read this before changing anything below.
@@ -38,8 +25,9 @@ import type { RpcUsageStore } from "./rpc-usage-store.ts";
 //   * If a slot's meaning genuinely must change, the dataset name has to
 //     change with it (a versioned dataset), because the old points cannot be
 //     rewritten.
-//   * The reader (src/rpc-usage-hot-tier.ts) imports these constants rather
-//     than retyping "blob3", so the query and the write cannot drift.
+//   * The native store writes through usageDataPoint and
+//     scripts/generate-rpc-usage-slots.ts reads these constants rather than
+//     retyping "blob3", so the query and the write cannot drift.
 //
 // Limits this layout respects: 20 blobs, 20 doubles and exactly 1 index per
 // data point; all blobs together <=16 KB; the index <=96 bytes; <=250 data
@@ -119,16 +107,6 @@ export interface RpcUsageEvent {
   cache: "hit" | "miss" | "bypass";
 }
 
-/** The AE binding surface this module uses -- deliberately narrow, so a test
- * double is the two lines it should be. */
-export interface AnalyticsEngineDatasetLike {
-  writeDataPoint(point: {
-    blobs?: string[];
-    doubles?: number[];
-    indexes?: string[];
-  }): void;
-}
-
 const MAX_INDEX_BYTES = 96;
 
 /**
@@ -203,22 +181,19 @@ function finiteOrZero(value: unknown): number {
 /**
  * Record one proxied request. Never throws, never blocks.
  *
- * `writeDataPoint` is synchronous and non-blocking -- there is no promise to
- * await and nothing for ctx.waitUntil to hold -- so the only way this could
- * reach the request path is by throwing, which the try/catch closes. A
- * missing binding (local dev, CI, a self-hoster) is a no-op: the proxy
- * degrades to "no analytics", never to "broken".
+ * The native store's `record` buffers the event and returns (src/pg-rpc-usage.ts
+ * flushes in the background), so the only way this could reach the request
+ * path is by throwing, which the try/catch closes. A missing store (a
+ * self-hoster, a test) is a no-op: the proxy degrades to "no analytics", never
+ * to "broken". The Analytics Engine fallback that used to follow is gone: the
+ * native application refuses that binding (src/native-application.ts).
  */
 export function recordRpcUsageEvent(
-  dataset: AnalyticsEngineDatasetLike | undefined | null,
+  store: RpcUsageStore | undefined | null,
   event: RpcUsageEvent,
-  native?: RpcUsageStore,
 ): boolean {
   try {
-    if (native) return native.record(event);
-    if (typeof dataset?.writeDataPoint !== "function") return false;
-    dataset.writeDataPoint(usageDataPoint(event));
-    return true;
+    return store ? store.record(event) : false;
   } catch {
     // Telemetry must never surface into the request path. Deliberately silent
     // rather than reported: this runs once per proxied request, so a

@@ -1481,6 +1481,10 @@ import {
   GetValidatorBasketsOutputSchema,
 } from "../schemas-src/mcp-tools/get-validator-baskets.ts";
 import {
+  GetValidatorBasketHistoryInputSchema,
+  GetValidatorBasketHistoryOutputSchema,
+} from "../schemas-src/mcp-tools/get-validator-basket-history.ts";
+import {
   GetSubnetGammaInputSchema,
   GetSubnetGammaOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-gamma.ts";
@@ -1569,7 +1573,10 @@ import {
   GetSubnetLimitOrdersOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-limit-orders.ts";
 import {
+  basketAccountHex,
+  buildValidatorBasketHistory,
   buildValidatorBaskets,
+  loadValidatorBasketHistory,
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
@@ -9936,6 +9943,39 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_validator_basket_history",
+    title: "Get a validator's basket history and returns",
+    description:
+      "Fetch one validator's Root basket history and comparable returns " +
+      "(#12020): its hourly samples over thirty days (NAV, shares, " +
+      "deposit/redemption watermarks, the display, stake and staker-TWR " +
+      "marks as Q64.64 bits, fund life and provisional flags), oldest " +
+      "first, and the 1d/7d/30d windows ending at its newest sample. Each " +
+      "window names its start and end blocks and both TWR marks, and serves " +
+      "the root staker's return (the runtime's canonical TWR ratio minus " +
+      "one) and the holder's display-price return as exact decimal strings " +
+      "-- only where a sample near the window's start and the end share one " +
+      "stamped fund life. Otherwise status says why (insufficient_history, " +
+      "unstamped_fund_life, fund_life_changed, no_samples) and the returns " +
+      "are null: fund lives are never stitched, and a short history is " +
+      "never a full window. With no market store bound or no capture yet " +
+      "the response is the decline: capture NULL, point_count NULL. Mirrors " +
+      "GET /api/v1/validators/{hotkey}/basket/history.",
+    inputSchema: inputJsonSchema(GetValidatorBasketHistoryInputSchema),
+    async handler(
+      args: z.infer<typeof GetValidatorBasketHistoryInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireHotkey checksum-checks the address; the same loader and
+      // builder serve the REST route.
+      const hotkey = requireHotkey(args);
+      return buildValidatorBasketHistory(
+        await loadValidatorBasketHistory(ctx.env, basketAccountHex(hotkey)),
+        hotkey,
+      );
+    },
+  },
+  {
     name: "get_subnet_gamma",
     title: "Get a subnet's current Gamma state",
     description:
@@ -16737,6 +16777,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_admin_actions: () => outputJsonSchema(GetAdminActionsOutputSchema),
   get_validator_baskets: () =>
     outputJsonSchema(GetValidatorBasketsOutputSchema),
+  get_validator_basket_history: () =>
+    outputJsonSchema(GetValidatorBasketHistoryOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),
   get_gamma_deposits: () => outputJsonSchema(GetGammaDepositsOutputSchema),
   get_gamma_spends: () => outputJsonSchema(GetGammaSpendsOutputSchema),
