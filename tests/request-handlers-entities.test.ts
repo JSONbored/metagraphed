@@ -4260,10 +4260,13 @@ describe("handleBlocks", () => {
     });
     try {
       const body = await json(
+        // The testnet read, through the bare route's published contract:
+        // the /{network}/ twin is not published while testnet is not
+        // ingested (src/chain-history-routes.ts).
         await handleBlocks(
-          req("/api/v1/testnet/blocks"),
+          req("/api/v1/blocks"),
           env as unknown as Env,
-          url("/api/v1/testnet/blocks"),
+          url("/api/v1/blocks"),
           "testnet",
         ),
       );
