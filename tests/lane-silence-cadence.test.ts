@@ -33,9 +33,9 @@ import {
 } from "../src/producer-cadence.ts";
 import {
   LANE_ALARM_MIN_CADENCE_SAMPLES,
-  LANE_MAX_GAP_SQL,
   loadLaneMaxGap,
 } from "../src/lane-alarm.ts";
+import { createPgLaneHealth } from "../src/lane-health-pg.ts";
 
 const MIN = 60_000;
 
@@ -187,25 +187,34 @@ describe("LANE_PRODUCER", () => {
 
 // --- the loader --------------------------------------------------------------
 
-/** A db whose `all()` returns the given rows, recording what it was asked. */
+/** The native verdict store (src/lane-health-pg.ts) over a read handle that
+ * answers the given rows, recording the statement it was asked. */
 function db(rows: unknown[], onSql?: (sql: string, values: unknown[]) => void) {
-  return {
+  const read = {
     query(sql: string, values: unknown[] = []) {
       onSql?.(sql, values);
       return Promise.resolve(rows);
     },
-  } as unknown as Parameters<typeof loadLaneMaxGap>[0];
+  };
+  return createPgLaneHealth({ read, producer: read } as never);
 }
 
 describe("loadLaneMaxGap", () => {
-  test("returns the max gap per lane, and asks Postgres for exactly that", () => {
+  test("returns the max gap per lane, and asks Postgres for exactly that", async () => {
     // The SQL is the fix. A window function over `checked_at` is the only way
     // to get a per-pass interval out of a table where a mirror writes many rows
     // per pass, and asserting it here is cheaper than discovering a rewritten
     // query has silently gone back to an aggregate over rows.
-    assert.match(LANE_MAX_GAP_SQL, /LAG\(checked_at\) OVER/);
-    assert.match(LANE_MAX_GAP_SQL, /PARTITION BY lane ORDER BY checked_at/);
-    assert.match(LANE_MAX_GAP_SQL, /MAX\(gap\)/);
+    let sql = "";
+    await loadLaneMaxGap(
+      db([], (text) => {
+        sql = text;
+      }),
+      0,
+    );
+    assert.match(sql, /lag\(checked_at\) OVER/);
+    assert.match(sql, /PARTITION BY lane ORDER BY checked_at/);
+    assert.match(sql, /max\(gap\)/);
   });
 
   test("reads rows into a lane -> gap map", async () => {
@@ -223,8 +232,11 @@ describe("loadLaneMaxGap", () => {
       1_786_000_000_000,
     );
     assert.deepEqual(out, { neurons: 900_000, metagraph: 2_760_000 });
-    assert.equal(asked![0], LANE_MAX_GAP_SQL);
-    assert.deepEqual(asked![1], [1_786_000_000_000]);
+    assert.match(asked![0], /FROM ops\.lane_verdicts/);
+    assert.deepEqual(asked![1], [
+      1_786_000_000_000,
+      LANE_ALARM_MIN_CADENCE_SAMPLES,
+    ]);
   });
 
   test("a lane under the sample floor reads null, not a bound", async () => {
@@ -267,17 +279,24 @@ describe("loadLaneMaxGap", () => {
     assert.deepEqual(await loadLaneMaxGap(null, 0), {});
     assert.deepEqual(await loadLaneMaxGap(undefined, 0), {});
     const exploding = {
-      query: async () => {
-        throw new Error("neon down");
+      maxGaps: async () => {
+        throw new Error("store down");
       },
-    } as unknown as Parameters<typeof loadLaneMaxGap>[0];
+    };
     assert.deepEqual(await loadLaneMaxGap(exploding, 0), {});
   });
 
-  test("a result with no results array yields an empty map", async () => {
-    const empty = {
-      prepare: () => ({ bind: () => ({ all: async () => null }) }),
+  test("the retired SQL shape yields an empty map, never a SQL read", async () => {
+    // `query` against `lane_health` is what the D1 and Neon stores answered;
+    // that shape retired in phase 8 and no reader falls back to it.
+    const asked: string[] = [];
+    const retired = {
+      query: async (sql: string) => {
+        asked.push(sql);
+        return [{ lane: "real", n: 99, max_gap: 900_000 }];
+      },
     } as unknown as Parameters<typeof loadLaneMaxGap>[0];
-    assert.deepEqual(await loadLaneMaxGap(empty, 0), {});
+    assert.deepEqual(await loadLaneMaxGap(retired, 0), {});
+    assert.deepEqual(asked, []);
   });
 });

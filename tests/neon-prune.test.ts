@@ -21,6 +21,7 @@ import {
 import { HISTORY_RETENTION_MS } from "../src/health-prober.ts";
 import { BURN_HISTORY_RETENTION_MS } from "../src/subnet-burn-history.ts";
 import { scheduledCrons } from "./helpers/native-schedule.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const NOW = 1_786_000_000_000;
 const ctx = { waitUntil() {} };
@@ -46,17 +47,13 @@ function laneSpy() {
   return {
     written,
     db: {
-      async query() {
+      async insert(r: LaneHealthRecord) {
+        written.push({
+          lane: r.lane,
+          verdict: r.verdict,
+          detail: r.detail,
+        });
         return [];
-      },
-      async run(sql: string, values: unknown[] = []) {
-        if (sql.startsWith("INSERT"))
-          written.push({
-            lane: values[0],
-            verdict: values[1],
-            detail: values[3],
-          });
-        return { changes: 1 };
       },
     },
   };

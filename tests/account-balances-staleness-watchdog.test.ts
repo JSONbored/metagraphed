@@ -530,7 +530,7 @@ describe("the cron string is unique and wired", () => {
     // The durable record is the whole point of the change: a healthy tick must be
     // recorded too, or "the watchdog stopped running" stays invisible.
     const writes = queries.filter((q: string) =>
-      q.includes("INSERT INTO lane_health"),
+      q.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.equal(writes.length, 1);
   });

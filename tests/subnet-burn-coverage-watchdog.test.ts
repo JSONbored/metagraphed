@@ -117,8 +117,7 @@ describe("the lane record", () => {
 
   function fakeEnv(row: Record<string, unknown> | undefined) {
     const recorded: unknown[] = [];
-    // The coverage SELECT answers `row`; the lane_health insert and its prune
-    // answer empty.
+    // The coverage SELECT answers `row`; the verdict insert answers empty.
     pg.control.answers.push({
       match: /FROM subnet_burn_history/,
       rows: row ? [row] : [],

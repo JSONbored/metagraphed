@@ -48,6 +48,7 @@ import { CONTRACT_VERSION } from "../src/contracts.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import { mockEnv, parseJsonBody, type Row } from "./row-type.ts";
 import type { StorageReadError, StorageReadOk } from "../workers/storage.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const ProjectedEmissionPipelineResponseSchema = successEnvelopeSchema(
   EmissionPipelineArtifactSchema.extend({
@@ -2432,17 +2433,14 @@ describe("#9452 — writeSubnetSnapshot reports its verdict", () => {
       captures,
       overrides: {
         laneHealthDb: {
-          query: async () => [],
-          run: async (sql: string, values: unknown[] = []) => {
-            if (sql.startsWith("INSERT")) {
-              rows.push({
-                lane: values[0],
-                verdict: values[1],
-                age_ms: values[2],
-                detail: values[3],
-              });
-            }
-            return { changes: 1 };
+          insert: async (r: LaneHealthRecord) => {
+            rows.push({
+              lane: r.lane,
+              verdict: r.verdict,
+              age_ms: r.age_ms,
+              detail: r.detail,
+            });
+            return [];
           },
         } as never,
         recordExceptionEvent: (async (_env: unknown, event: unknown) => {
@@ -2505,16 +2503,16 @@ describe("#9452 — writeSubnetSnapshot reports its verdict", () => {
   });
 
   test("a lane_health write that fails never breaks the run", async () => {
-    // migrations here are applied by hand, so "no such table" is a real
+    // A migration can land after the code, so a missing relation is a real
     // production state. A writer whose alarm-recording broke its write would
     // be worse than the bug being fixed.
     const result = (await writeSubnetSnapshot({} as never, {
       readArtifact: (() => Promise.resolve({ ok: false })) as never,
       laneHealthDb: {
-        prepare: () => {
-          throw new Error("no such table: lane_health");
+        insert: () => {
+          throw new Error('relation "ops.lane_verdicts" does not exist');
         },
-      } as never,
+      },
       recordExceptionEvent: (async () => true) as never,
     })) as Row;
     assert.equal(result.ok, false);

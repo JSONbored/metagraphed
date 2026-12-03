@@ -22,6 +22,7 @@ import {
 import { PROJECTION_LANES_CRON } from "../workers/config.ts";
 import { DEFAULT_CHAIN_NETWORK, projectionKey } from "../src/chain-network.ts";
 import { runStalenessLane } from "./helpers/staleness-lane.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const HOUR = 3_600_000;
 
@@ -629,22 +630,14 @@ describe("every tick leaves a durable verdict, not just a notification", () => {
     return {
       rows,
       db: {
-        // Only the INSERT is recorded: recordLaneVerdict also prunes expired
-        // rows on the way through, and counting that would make this assert
-        // the number of statements rather than the number of verdicts.
-        async query() {
+        async insert(r: LaneHealthRecord) {
+          rows.push({
+            lane: r.lane,
+            verdict: r.verdict,
+            age_ms: r.age_ms,
+            detail: r.detail,
+          });
           return [];
-        },
-        async run(sql: string, values: unknown[] = []) {
-          if (sql.startsWith("INSERT INTO lane_health")) {
-            rows.push({
-              lane: values[0],
-              verdict: values[1],
-              age_ms: values[2],
-              detail: values[3],
-            });
-          }
-          return { changes: 1 };
         },
       },
     };
@@ -705,9 +698,9 @@ describe("every tick leaves a durable verdict, not just a notification", () => {
     assert.match(String(sink.rows[0]!.detail), /chain-/);
   });
 
-  test("a missing lane_health table never breaks the tick", async () => {
-    // migrations here are applied BY HAND, so the table can legitimately be
-    // absent. A watchdog whose alarm-recording broke its alarm would be worse
+  test("a missing verdict relation never breaks the tick", async () => {
+    // A migration can land after the code, so the relation can legitimately
+    // be absent. A watchdog whose alarm-recording broke its alarm would be worse
     // than the bug it reports.
     const now = Date.parse("2026-08-04T17:00:00.000Z");
     const result = (await runProjectionStalenessWatchdog(
@@ -715,13 +708,10 @@ describe("every tick leaves a durable verdict, not just a notification", () => {
       {
         now: () => now,
         laneHealthDb: {
-          query() {
-            throw new Error("no such table: lane_health");
+          insert() {
+            throw new Error('relation "ops.lane_verdicts" does not exist');
           },
-          run() {
-            throw new Error("no such table: lane_health");
-          },
-        } as never,
+        },
         recordException: (async () => true) as never,
       },
     )) as { ok: boolean; stale: boolean };

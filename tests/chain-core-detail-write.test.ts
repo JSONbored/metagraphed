@@ -9,6 +9,7 @@ import {
   chainCoreStore,
   writeChainDetail,
 } from "../src/chain-core-detail-write.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const rows = {
   blockRows: [{ block_number: 1 }],
@@ -17,19 +18,15 @@ const rows = {
   accountEventRows: [],
 };
 
-/** A lane_health store that records every statement it is asked to run. */
+/** A verdict store that records every verdict it is handed, one line each. */
 function verdicts() {
   const written: string[] = [];
   return {
     written,
     db: {
-      async query(text: string, values: unknown[] = []) {
-        written.push(`${text} ${JSON.stringify(values)}`);
+      async insert(record: LaneHealthRecord) {
+        written.push(JSON.stringify(record));
         return [];
-      },
-      async run(text: string, values: unknown[] = []) {
-        written.push(`${text} ${JSON.stringify(values)}`);
-        return { changes: 1 };
       },
     },
   };

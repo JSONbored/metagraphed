@@ -319,11 +319,11 @@ export interface LaneAlarm {
  * Everything since that lane's most recent NON-stale verdict, which is what
  * "has been stale for an hour" has to mean -- a lane that flickers ok/stale is
  * not an hour-long outage, and `MIN(checked_at) WHERE verdict='stale'` would
- * call it one for as long as the table remembers.
- *
- * COALESCE to 0 handles the lane that has never once been healthy, which is not
- * hypothetical: `subnet-snapshot` and `top-holders-staleness` each had zero `ok`
- * verdicts in the five days before this was written.
+ * call it one for as long as the table remembers. The store's `verdictRuns`
+ * answers it (src/lane-health-pg.ts), counting a lane that has never once been
+ * healthy from its first verdict -- not hypothetical: `subnet-snapshot` and
+ * `top-holders-staleness` each had zero `ok` verdicts in the five days before
+ * this was written.
  */
 /** An unbroken run of one verdict per lane: when it started and how many ticks
  * it has lasted. Named once rather than restated at each of the four places it
@@ -337,50 +337,6 @@ export type LaneVerdictRuns = Record<string, { since: number; ticks: number }>;
  * unalarmable here. */
 type LaneFindingVerdict = Exclude<LaneVerdict, "ok">;
 
-function laneRunSql(verdict: LaneFindingVerdict): string {
-  // `verdict` comes from a closed, schema-derived union, never from input --
-  // interpolated because a placeholder cannot stand where the correlated
-  // subquery needs the same value twice, and the alternative is two
-  // near-identical strings that drift.
-  return (
-    "SELECT lane, MIN(checked_at) AS since, COUNT(*) AS ticks " +
-    `FROM lane_health h WHERE verdict = '${verdict}' AND checked_at > COALESCE(` +
-    "(SELECT MAX(checked_at) FROM lane_health x " +
-    `WHERE x.lane = h.lane AND x.verdict <> '${verdict}'), 0) GROUP BY lane`
-  );
-}
-
-/**
- * One entry per finding verdict, and `Record<LaneFindingVerdict, …>` is what
- * makes that a CHECKED claim rather than a comment: add a verdict to
- * LANE_VERDICTS in schemas-src/routes/self-health.ts and this object stops
- * compiling until it has a run query too.
- *
- * That is the property worth having. A verdict the API can publish but this
- * module cannot alarm on is exactly the hole #10695 fixed for `unknown` -- it
- * existed for months because nothing anywhere forced the two sets to match.
- */
-const VERDICT_RUN_SQL: Record<LaneFindingVerdict, string> = {
-  stale: laneRunSql("stale"),
-  unknown: laneRunSql("unknown"),
-};
-
-export const LANE_STALE_RUN_SQL = VERDICT_RUN_SQL.stale;
-
-/**
- * The same run query for `unknown` (#10695).
- *
- * WHY `unknown` NEEDS ITS OWN ALARM. The close path below already refuses to
- * treat it as recovery -- "a lane that went `unknown` has not recovered" -- and
- * the column's own rule says the same thing: collapsing `unknown` into `ok`
- * would report an unmeasured lane as a healthy one. The
- * OPEN path had no `unknown` case at all, so a lane that went from `ok` straight
- * to `unknown` and stayed there alarmed on neither loop: not stale, and not
- * silent because it kept recording. The two halves disagreed about what the
- * verdict means.
- */
-export const LANE_UNKNOWN_RUN_SQL = VERDICT_RUN_SQL.unknown;
-
 /**
  * Faulty-tick RATE per lane over the rate window (#11488).
  *
@@ -388,18 +344,7 @@ export const LANE_UNKNOWN_RUN_SQL = VERDICT_RUN_SQL.unknown;
  * lane reliable", and a lane alternating `stale` and `unknown` is no more
  * trustworthy than one doing either consistently -- while the run rule, which
  * keys on a single verdict, would see two short runs and alarm on neither.
- *
- * The window bound is a parameter rather than interpolated: it is a timestamp
- * computed at call time, which is exactly what placeholders are for. The
- * verdict list is not -- it is the same closed, schema-derived union
- * `laneRunSql` interpolates, for the same reason.
  */
-export const LANE_FAULT_RATE_SQL =
-  "SELECT lane, COUNT(*) AS sampled, " +
-  "SUM(CASE WHEN verdict IN ('stale','unknown') THEN 1 ELSE 0 END) AS faulty, " +
-  "MIN(checked_at) AS since " +
-  "FROM lane_health WHERE checked_at >= ? GROUP BY lane";
-
 export interface LaneFaultRate {
   sampled: number;
   faulty: number;
@@ -412,13 +357,12 @@ export async function loadLaneFaultRates(
   db: LaneHealthDb | null | undefined,
   windowStartMs: number,
 ): Promise<Record<string, LaneFaultRate>> {
-  if (!db?.faultRates && !db?.query) return {};
+  if (!db?.faultRates) return {};
   try {
-    const rows = (
-      db.faultRates
-        ? await db.faultRates(windowStartMs)
-        : await db.query!(LANE_FAULT_RATE_SQL, [windowStartMs])
-    ) as Record<string, unknown>[];
+    const rows = (await db.faultRates(windowStartMs)) as Record<
+      string,
+      unknown
+    >[];
     const out: Record<string, LaneFaultRate> = {};
     for (const row of rows) {
       const lane = row.lane == null ? "" : String(row.lane);
@@ -457,8 +401,8 @@ export function isFlapping(
 
 /* LANE_CADENCE_SQL / laneCadenceMs / loadLaneCadence were REMOVED here (#10723).
  *
- * They computed the MEAN gap between lane_health writes, and this file's own
- * LANE_MAX_GAP_SQL comment already measured why that is the wrong number:
+ * They computed the MEAN gap between lane_health writes, and loadLaneMaxGap's
+ * comment already measured why that is the wrong number:
  * `neon:account-balances` logged 6,268 rows in seven days against a six-hour
  * producer, mean gap ONE minute. The alarm path read the mean anyway and
  * false-alarmed four Neon lanes at 1.7-1.8h against producers running every 6h
@@ -507,16 +451,9 @@ export function isFlapping(
  * That is the SAFE direction -- a bound that is too loose misses a dead lane
  * for one extra cycle, while one that is too tight invents alarms on lanes
  * that are working, which is the #9301 failure the whole lane-alarm design is
- * shaped around.
- */
-export const LANE_MAX_GAP_SQL =
-  "SELECT lane, COUNT(*) AS n, MAX(gap) AS max_gap FROM (" +
-  "SELECT lane, checked_at - LAG(checked_at) OVER " +
-  "(PARTITION BY lane ORDER BY checked_at) AS gap " +
-  "FROM lane_health WHERE checked_at > ?" +
-  ") g WHERE gap IS NOT NULL GROUP BY lane";
-
-/**
+ * shaped around. The statement is the native store's own (`maxGaps` in
+ * src/lane-health-pg.ts).
+ *
  * Longest observed gap per lane, or null where there is too little history.
  *
  * Declines to `{}` on any failure, exactly as loadLaneCadence does: without a
@@ -527,13 +464,12 @@ export async function loadLaneMaxGap(
   db: LaneHealthDb | null | undefined,
   sinceMs: number,
 ): Promise<Record<string, number | null>> {
-  if (!db?.maxGaps && !db?.query) return {};
+  if (!db?.maxGaps) return {};
   try {
-    const rows = (
-      db.maxGaps
-        ? await db.maxGaps(sinceMs, LANE_ALARM_MIN_CADENCE_SAMPLES)
-        : await db.query!(LANE_MAX_GAP_SQL, [sinceMs])
-    ) as Record<string, unknown>[];
+    const rows = (await db.maxGaps(
+      sinceMs,
+      LANE_ALARM_MIN_CADENCE_SAMPLES,
+    )) as Record<string, unknown>[];
     const out: Record<string, number | null> = {};
     for (const row of rows) {
       const lane = row.lane == null ? "" : String(row.lane);
@@ -620,7 +556,7 @@ export interface LaneAlarmPlanInput {
   /**
    * Observed MAXIMUM gap per lane, keyed by lane. Null where uncalibrated.
    *
-   * The max, not the mean (#10232, and this file's own LANE_MAX_GAP_SQL comment
+   * The max, not the mean (#10232, and loadLaneMaxGap's comment
    * measures why): a container reboot fires every lane's first tick immediately,
    * and a mirror lane writes many rows per pass -- `neon:account-balances` logged
    * 6,268 rows in seven days against a six-hour producer, so its mean gap is ONE
@@ -1093,30 +1029,35 @@ export function laneAlarmRecoveryComment(
   );
 }
 
-/** Current stale runs, keyed by lane. `{}` on any failure -- a reader that
- * throws is a reader that stops reading. */
+/** Current `unknown` runs, keyed by lane (#10695). `{}` on any failure -- a
+ * reader that throws is a reader that stops reading.
+ *
+ * WHY `unknown` NEEDS ITS OWN ALARM. The close path already refuses to treat it
+ * as recovery -- "a lane that went `unknown` has not recovered" -- and the
+ * column's own rule says the same thing: collapsing `unknown` into `ok` would
+ * report an unmeasured lane as a healthy one. The OPEN path had no `unknown`
+ * case at all, so a lane that went from `ok` straight to `unknown` and stayed
+ * there alarmed on neither loop: not stale, and not silent because it kept
+ * recording. */
 export async function loadLaneUnknownRuns(
   db: LaneHealthDb | null | undefined,
 ): Promise<LaneVerdictRuns> {
-  return loadLaneRuns(db, LANE_UNKNOWN_RUN_SQL, "unknown");
+  return loadLaneRuns(db, "unknown");
 }
 
 export async function loadLaneStaleRuns(
   db: LaneHealthDb | null | undefined,
 ): Promise<LaneVerdictRuns> {
-  return loadLaneRuns(db, LANE_STALE_RUN_SQL, "stale");
+  return loadLaneRuns(db, "stale");
 }
 
 async function loadLaneRuns(
   db: LaneHealthDb | null | undefined,
-  sql: string,
   verdict: LaneFindingVerdict,
 ): Promise<LaneVerdictRuns> {
-  if (!db?.verdictRuns && !db?.query) return {};
+  if (!db?.verdictRuns) return {};
   try {
-    const rows = (
-      db.verdictRuns ? await db.verdictRuns(verdict) : await db.query!(sql)
-    ) as Record<string, unknown>[];
+    const rows = (await db.verdictRuns(verdict)) as Record<string, unknown>[];
     const out: LaneVerdictRuns = {};
     for (const row of rows) {
       const lane = row.lane == null ? "" : String(row.lane);

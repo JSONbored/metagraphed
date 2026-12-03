@@ -18,6 +18,7 @@ import {
   POOL_FAILING_MS,
   runTaoUsdIndexWatchdog,
 } from "../src/tao-usd-index-watchdog.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const NOW = Date.parse("2026-08-10T06:00:00.000Z");
 const MINUTE = 60_000;
@@ -362,10 +363,9 @@ describe("the runner, and what it records", () => {
     return {
       rows,
       db: {
-        query: async () => [],
-        run: async (_sql: string, v: unknown[] = []) => {
-          rows.push({ lane: v[0], verdict: v[1], detail: v[3] });
-          return { changes: 1 };
+        insert: async (r: LaneHealthRecord) => {
+          rows.push({ lane: r.lane, verdict: r.verdict, detail: r.detail });
+          return [];
         },
       },
     };

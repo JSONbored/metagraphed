@@ -2,17 +2,17 @@
 // card's lane view.
 //
 // The load-bearing property is NOT that a row gets written -- it is that failing to
-// write one can never break the tick that was trying to record an alarm. D1 migrations
-// in this repo are applied by hand, so "no such table" is a state this code must
-// survive on the day the migration lands late, which is exactly when a watchdog is
-// most likely to be firing.
+// write one can never break the tick that was trying to record an alarm. A
+// migration can land after the code, so "no such relation" is a state this code
+// must survive on that day, which is exactly when a watchdog is most likely to be
+// firing.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
-  LANE_HEALTH_RETENTION_MS,
   loadLatestLaneHealth,
   recordLaneVerdict,
   staleLanes,
+  type LaneHealthDb,
   type LaneHealthRecord,
 } from "../src/lane-health.ts";
 import { buildSelfHealth, withLaneHealth } from "../src/self-health.ts";
@@ -31,31 +31,42 @@ function record(over: Partial<LaneHealthRecord> = {}): LaneHealthRecord {
   };
 }
 
-/** A D1 double that records SQL and bound values, or fails however asked. */
-function fakeDb(
-  rows: Record<string, unknown>[] | Error = [],
-  { failOnRun = false }: { failOnRun?: boolean | Error } = {},
-) {
-  const calls: { sql: string; values: unknown[] }[] = [];
-  return {
-    calls,
-    db: {
-      async run(sql: string, values: unknown[] = []) {
-        calls.push({ sql, values });
-        if (failOnRun) {
-          throw failOnRun instanceof Error
-            ? failOnRun
-            : new Error("store: no such table: lane_health");
-        }
-        return { changes: 1 };
-      },
-      async query(sql: string, values: unknown[] = []) {
-        calls.push({ sql, values });
-        if (rows instanceof Error) throw rows;
-        return rows;
-      },
+/** A typed verdict store that records each operation it is asked, and
+ * answers it with `rows` or fails with them. */
+function fakeDb(rows: Record<string, unknown>[] | Error = []) {
+  const calls: { op: "insert" | "latest"; record?: LaneHealthRecord }[] = [];
+  const answer = async () => {
+    if (rows instanceof Error) throw rows;
+    return rows;
+  };
+  const db: LaneHealthDb = {
+    async insert(record: LaneHealthRecord) {
+      calls.push({ op: "insert", record });
+      return answer();
+    },
+    async latest() {
+      calls.push({ op: "latest" });
+      return answer();
     },
   };
+  return { calls, db };
+}
+
+/** The SQL shape the store once also took (`query`/`run` against
+ * `lane_health`), retired in phase 8. Each test asserts it is never asked. */
+function retiredSqlShape() {
+  const asked: string[] = [];
+  const db = {
+    async query(sql: string) {
+      asked.push(sql);
+      return [];
+    },
+    async run(sql: string) {
+      asked.push(sql);
+      return { changes: 1 };
+    },
+  };
+  return { asked, db: db as unknown as LaneHealthDb };
 }
 
 describe("recordLaneVerdict", () => {
@@ -74,13 +85,7 @@ describe("recordLaneVerdict", () => {
         await recordLaneVerdict(db, source, { confirm: true }),
         true,
       );
-      assert.match(
-        calls[0].sql,
-        /RETURNING lane, verdict, age_ms, detail, checked_at$/,
-      );
-      assert.deepEqual(calls[0].values, Object.values(source));
-      assert.equal(calls.length, 2);
-      assert.match(calls[1].sql, /^DELETE FROM/);
+      assert.deepEqual(calls, [{ op: "insert", record: source }]);
     }
   });
 
@@ -101,12 +106,11 @@ describe("recordLaneVerdict", () => {
         await recordLaneVerdict(db, record(), { confirm: true }),
         false,
       );
-      assert.equal(
-        calls.length,
-        2,
-        "a refused insert must still attempt expiry",
+      assert.deepEqual(
+        calls.map((c) => c.op),
+        ["insert"],
+        "a refused insert is never replayed",
       );
-      assert.match(calls[1].sql, /^DELETE FROM/);
     }
     const { db } = fakeDb([{ ...record(), age_ms: "null" }]);
     assert.equal(
@@ -115,76 +119,60 @@ describe("recordLaneVerdict", () => {
     );
   });
 
-  test("a confirmed insert survives a failed retention prune", async () => {
-    const { db } = fakeDb([{ ...record() }], { failOnRun: true });
-    assert.equal(
-      await recordLaneVerdict(db, record(), { confirm: true }),
-      true,
-    );
-  });
-
   test("writes the verdict with its lane, age and detail", async () => {
     const { db, calls } = fakeDb();
     assert.equal(await recordLaneVerdict(db, record()), true);
-    const inserts = calls.filter((c) => c.sql.startsWith("INSERT INTO"));
-    assert.equal(inserts.length, 1);
-    assert.deepEqual(inserts[0].values, [
-      "chain-detail",
-      "stale",
-      4 * 60 * 60 * 1000,
-      "hot_window.to frozen at 8,765,682",
-      NOW,
+    assert.deepEqual(calls, [
+      {
+        op: "insert",
+        record: {
+          lane: "chain-detail",
+          verdict: "stale",
+          age_ms: 4 * 60 * 60 * 1000,
+          detail: "hot_window.to frozen at 8,765,682",
+          checked_at: NOW,
+        },
+      },
     ]);
   });
 
-  test("prunes only its own lane, only past the retention horizon", async () => {
-    // One lane and at most 20 direct deletions; native triggers also do work.
+  test("a write is one insert: the store prunes in its own retention lane", async () => {
+    // The write-time prune retired with the SQL shape. Retention is
+    // src/pg-retention.ts's, at the window ops.retention_windows declares, so
+    // a tick never deletes history on its way to recording an alarm.
     const { db, calls } = fakeDb();
     await recordLaneVerdict(db, record());
-    const deletes = calls.filter((c) => c.sql.startsWith("DELETE FROM"));
-    assert.equal(deletes.length, 1);
-    assert.match(deletes[0].sql, /WHERE lane = \? AND checked_at < \(/);
-    assert.match(deletes[0].sql, /ORDER BY checked_at LIMIT 20/);
-    assert.deepEqual(deletes[0].values, [
-      "chain-detail",
-      NOW - LANE_HEALTH_RETENTION_MS,
-      "chain-detail",
-    ]);
+    await recordLaneVerdict(db, record(), { confirm: true });
+    assert.deepEqual(
+      calls.map((c) => c.op),
+      ["insert", "insert"],
+    );
   });
 
-  test("a failed prune does not report the verdict as unrecorded", async () => {
-    // The row is already committed at that point. Returning false would tell the
-    // caller its alarm went unrecorded when it did not -- the precise kind of
-    // wrong-but-confident report this whole change exists to remove.
-    const calls: string[] = [];
-    const db = {
-      query: async () => [],
-      run: async (sql: string) => {
-        calls.push(sql);
-        if (sql.startsWith("DELETE FROM")) throw new Error("store: busy");
-        return { changes: 1 };
-      },
-    };
+  test("the retired SQL shape is no store: nothing is written through it", async () => {
+    // A store answering only `query`/`run` is what the D1 and Neon stores
+    // were. Handing one in must read as a missing store, never as a write.
+    const { db, asked } = retiredSqlShape();
+    assert.equal(await recordLaneVerdict(db, record()), false);
     assert.equal(
-      await recordLaneVerdict(
-        db as unknown as Parameters<typeof recordLaneVerdict>[0],
-        record(),
-      ),
-      true,
+      await recordLaneVerdict(db, record(), { confirm: true }),
+      false,
     );
-    assert.equal(calls.filter((s) => s.startsWith("DELETE FROM")).length, 1);
+    assert.deepEqual(asked, []);
   });
 
   test("an unapplied migration is survived, not thrown", async () => {
     // The exact shape of the bad day this is written for: the code has merged, the
     // table has not been created yet, and a lane is stale. Recording must fail soft
     // so the caller still reaches its PostHog notification and completes the tick.
-    const { db } = fakeDb([], { failOnRun: true });
+    const { db } = fakeDb(
+      new Error('relation "ops.lane_verdicts" does not exist'),
+    );
     assert.equal(await recordLaneVerdict(db, record()), false);
   });
 
   test("a missing binding is survived", async () => {
-    // Local runs, CI, and self-hosters have no METAGRAPH_HEALTH_DB at all.
+    // Local runs, CI, and self-hosters may bind no verdict store at all.
     assert.equal(await recordLaneVerdict(null, record()), false);
     assert.equal(await recordLaneVerdict(undefined, record()), false);
     assert.equal(
@@ -224,17 +212,16 @@ describe("loadLatestLaneHealth", () => {
     ]);
     assert.equal(latest["chain-detail"].verdict, "stale");
     assert.equal(latest["neon:neurons"].detail, null);
-    // The newest-per-lane reduction happens in SQL, not in the Worker: the table
-    // grows by a row per lane per tick forever, so a full scan would get slower
-    // every day this runs.
-    assert.match(calls[0].sql, /MAX\(checked_at\)[\s\S]*GROUP BY lane/);
+    // The newest-per-lane reduction is the store's own read, not a scan here:
+    // the history grows by a row per lane per tick, so a full scan would get
+    // slower every day this runs.
+    assert.deepEqual(calls, [{ op: "latest" }]);
   });
 
   // TWO ROWS CAN TIE AT THE MAX, and this used to resolve by row order.
   //
-  // `lane_health` has no key, recordLaneVerdict INSERTs, and its prune deletes
-  // `checked_at < ?` -- strictly less -- so same-stamp rows both survive and
-  // both match the MAX. Several lanes are stamped with the PRODUCER's pass time
+  // The history keeps every verdict, so same-stamp rows both survive and both
+  // are the newest. Several lanes are stamped with the PRODUCER's pass time
   // rather than the check time, so the stamp freezes while the producer is down
   // and later writes land on top of it: a sync flush writing `ok` beside a
   // staleness watchdog writing `unknown`, same lane, same millisecond.
@@ -363,7 +350,9 @@ describe("loadLatestLaneHealth", () => {
   });
 
   test("a failed or absent read yields no lanes rather than throwing", async () => {
-    const { db } = fakeDb(new Error("D1_ERROR: no such table: lane_health"));
+    const { db } = fakeDb(
+      new Error('relation "ops.lane_verdicts" does not exist'),
+    );
     assert.deepEqual(await loadLatestLaneHealth(db), {});
     assert.deepEqual(await loadLatestLaneHealth(null), {});
     assert.deepEqual(
@@ -379,27 +368,18 @@ describe("loadLatestLaneHealth", () => {
     assert.deepEqual(await loadLatestLaneHealth(db), {});
   });
 
-  test("a driver without an all() is treated as no data", async () => {
-    // The injected-fake surface is deliberately narrow (`all?()`), and a store binding
-    // that cannot answer a SELECT must degrade to "no lanes" rather than throw
-    // through a watchdog tick.
-    const db = {
-      run: async () => ({ changes: 1 }),
-      query: async () => {
-        throw new Error("store cannot SELECT");
-      },
-    };
-    assert.deepEqual(
-      await loadLatestLaneHealth(
-        db as unknown as Parameters<typeof loadLatestLaneHealth>[0],
-      ),
-      {},
-    );
+  test("the retired SQL shape is treated as no data", async () => {
+    // A store that cannot answer the latest-per-lane read must degrade to "no
+    // lanes" rather than throw through a watchdog tick, and must never be
+    // handed SQL written for the retired `lane_health` table.
+    const { db, asked } = retiredSqlShape();
+    assert.deepEqual(await loadLatestLaneHealth(db), {});
+    assert.deepEqual(asked, []);
   });
 
   // "a row with no result set" retired with the D1 envelope (#10909): the
-  // owned query() answers rows or throws (the arm above); zero rows is the
-  // empty map, pinned elsewhere in this suite.
+  // store's latest() answers rows or throws; zero rows is the empty map,
+  // pinned elsewhere in this suite.
 
   test("null age and null checked_at are read as unmeasured and epoch", async () => {
     // age_ms null is genuinely "we could not measure how far behind"; checked_at has
@@ -519,7 +499,7 @@ describe("a dead-letter verdict ages out of the serving read", () => {
   });
 
   test("past the residue window it stops being NOW", () => {
-    // The row stays in `lane_health` for triage. What changes is whether it is
+    // The row stays in the verdict history for triage. What changes is whether it is
     // served as the current fleet state.
     const now = 1_785_000_000_000;
     const out = card([dlq(now - WEEK - 1)], now);

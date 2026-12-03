@@ -350,7 +350,7 @@ describe("self-health-mcp", () => {
       Object.assign(env, pgMockEnv(["lane_health"]));
       pg.control.answers = [
         {
-          match: /FROM\s+lane_health/i,
+          match: /FROM ops\.lanes l CROSS JOIN LATERAL \(\s+SELECT \*/i,
           rows: [
             {
               lane: "chain-detail",

@@ -74,12 +74,16 @@ test("explicit native lane capability keeps one owner and preserves explicit tes
 });
 
 test("the ops store takes no SQL: every operation is its own typed statement", () => {
+  // Exactly the five named operations: no `query`/`run` (the SQL shape
+  // retired with the D1/Neon stores), no retention hook, no handle to close.
   const { store } = fixture();
-  assert.equal(store.query, undefined);
-  assert.equal(store.run, undefined);
-  assert.equal(store.retentionReady, undefined);
-  assert.equal(store.historyRowId, undefined);
-  assert.equal("close" in store, false);
+  assert.deepEqual(Object.keys(store).sort(), [
+    "faultRates",
+    "insert",
+    "latest",
+    "maxGaps",
+    "verdictRuns",
+  ]);
 });
 
 test("a verdict is written with its lane, in published units, and pruned by the retention lane", async () => {

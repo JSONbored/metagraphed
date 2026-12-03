@@ -30,6 +30,7 @@
 // the `.results` shaping happens above, in the read store.
 import { DatabaseSync } from "node:sqlite";
 import type { LaneHealthDb } from "../../src/lane-health.ts";
+import { createPgLaneHealth } from "../../src/lane-health-pg.ts";
 import type { ObservationsSql } from "../../src/observations-neon.ts";
 import type {
   ProducerStatement,
@@ -300,9 +301,9 @@ function dollarPlaceholders(sql: string): string {
 }
 
 /**
- * A SQL-shaped lane_health store over the mocked `pg` client, one connection
- * per operation, as the retired Hyperdrive lane store was: so a suite still
- * sees every verdict statement in `control.queries`, `$n` and all.
+ * One statement over the mocked `pg` client, one connection per operation, as
+ * the retired Hyperdrive handles were: so a suite still sees every statement
+ * in `control.queries`, `$n` and all.
  *
  * It uses the Client of the suite's own `createPgMock()`: this module is
  * loaded inside `vi.hoisted`, before the suite's `vi.mock("pg")` is
@@ -328,15 +329,10 @@ async function mockQuery(
 }
 
 export function mockLaneHealthStore(): LaneHealthDb {
-  const exec = mockQuery;
-  return {
-    historyRowId: "ctid",
-    query: exec,
-    async run(text: string, values: unknown[] = []) {
-      await exec(text, values);
-      return { changes: 0 };
-    },
-  };
+  return createPgLaneHealth({
+    read: { query: mockQuery },
+    producer: { query: mockQuery },
+  } as never);
 }
 
 /** Every lane with a Neon writer, matching wrangler's own list. */

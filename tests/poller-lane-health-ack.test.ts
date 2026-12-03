@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { beforeEach, test } from "vitest";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import worker from "../workers/data-api.ts";
+import type { LaneHealthDb } from "../src/lane-health.ts";
 
 const secret = "fixture-health-secret";
 const row = (lane: string) => ({
@@ -16,34 +17,24 @@ const digest = (body: string) =>
   createHash("sha256").update(body).digest("hex");
 
 /** The native lane-health store, in memory. An insert for a lane in `abort`
- * fails, one in `ignore` returns no row (a silently ignored insert), and
- * `rejectPrune` fails the retention delete. */
+ * fails, and one in `ignore` returns no row (a silently ignored insert). The
+ * store prunes in its own retention lane, never on the write. */
 let stored: Record<string, unknown>[] = [];
 let abort = new Set<string>(),
-  ignore = new Set<string>(),
-  rejectPrune = false;
-const store = {
-  async query(text: string, values: unknown[] = []) {
-    if (!text.startsWith("INSERT INTO lane_health"))
-      throw new Error("unexpected query");
-    const [lane, verdict, age_ms, detail, checked_at] = values;
-    if (abort.has(String(lane))) throw new Error("fixture");
-    if (ignore.has(String(lane))) return [];
-    const inserted = { lane, verdict, age_ms, detail, checked_at };
+  ignore = new Set<string>();
+const store: LaneHealthDb = {
+  async insert(record) {
+    if (abort.has(record.lane)) throw new Error("fixture");
+    if (ignore.has(record.lane)) return [];
+    const inserted = { ...record };
     stored.push(inserted);
     return [inserted];
-  },
-  async run(text: string) {
-    if (text.startsWith("DELETE FROM lane_health") && rejectPrune)
-      throw new Error("fixture");
-    return { changes: 0 };
   },
 };
 beforeEach(() => {
   stored = [];
   abort = new Set();
   ignore = new Set();
-  rejectPrune = false;
 });
 
 function send(body: string, overrides: Parameters<typeof dataApiEnv>[0] = {}) {
@@ -143,21 +134,4 @@ test("a silently ignored insert cannot acknowledge persistence", async () => {
     stored.map((item) => item.lane),
     ["ownership"],
   );
-});
-
-test("retention failure does not deny an insert that actually landed", async () => {
-  stored.push({ lane: "ownership", verdict: "stale", checked_at: 1 });
-  rejectPrune = true;
-  const body = JSON.stringify({ rows: [row("ownership")] });
-  const response = await send(body);
-  assert.equal(response.status, 200);
-  const ack = (await response.json()) as {
-    ok: boolean;
-    lane_health_written: number;
-    request_sha256: string;
-  };
-  assert.equal(ack.ok, true);
-  assert.equal(ack.lane_health_written, 1);
-  assert.equal(ack.request_sha256, digest(body));
-  assert.equal(stored.length, 2);
 });

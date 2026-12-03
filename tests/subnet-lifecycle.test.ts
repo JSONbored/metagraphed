@@ -168,7 +168,7 @@ describe("the lane tick", () => {
 
   const verdict = () => {
     const q = pg.control.queries.find((x) =>
-      x.text.includes("INSERT INTO lane_health"),
+      x.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.ok(q, "a verdict was recorded");
     return { lane: q.values[0], verdict: q.values[1], detail: q.values[3] };

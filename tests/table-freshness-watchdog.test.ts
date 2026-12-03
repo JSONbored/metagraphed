@@ -42,6 +42,7 @@ import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 // stay pinned to the lane the producer actually writes, so renaming that lane
 // breaks this test instead of silently orphaning four tables (#10657).
 import { REGISTRY_SYNC_LANE } from "../src/registry-sync-lane.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = 1_785_800_000_000;
@@ -80,17 +81,16 @@ function fakeDb(
         }
         return names.map((t) => ({ t, mx: byTable[t] ?? null }));
       },
-      async run(sql: string, values: unknown[] = []) {
-        calls.push(sql);
-        if (sql.startsWith("INSERT")) {
-          written.push({
-            lane: values[0],
-            verdict: values[1],
-            age: values[2],
-            detail: values[3],
-          });
-        }
-        return { changes: 1 };
+      // The verdict store's write: the same double answers the sweep's reads
+      // and records the lane's own verdict.
+      async insert(r: LaneHealthRecord) {
+        written.push({
+          lane: r.lane,
+          verdict: r.verdict,
+          age: r.age_ms,
+          detail: r.detail,
+        });
+        return [];
       },
     },
   };
@@ -1326,7 +1326,7 @@ describe("runTableFreshnessWatchdog", () => {
     // zero rows is the one nothing-shape the owned store can produce.
     const noKey = {
       query: async () => [],
-      run: async () => ({ changes: 1 }),
+      insert: async () => [],
     };
     const out = await runTableFreshnessWatchdog(null, {
       db: noKey,

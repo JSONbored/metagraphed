@@ -33,7 +33,7 @@ import { LANE_HEARTBEAT_CRON } from "../workers/config.ts";
 /** The lanes the heartbeat declares, which every tick must account for. */
 const LANE_NAMES = LANE_PRODUCERS.map((l) => l.name);
 
-/** One heartbeat tick, returning the lane_health statements it wrote. */
+/** One heartbeat tick, returning the verdict statements it wrote. */
 async function runTick() {
   pg.control.queries.length = 0;
   const waits: Promise<unknown>[] = [];
@@ -45,7 +45,7 @@ async function runTick() {
   // The verdicts go through waitUntil, so a test that did not await them would
   // assert on an empty list and pass for the wrong reason.
   await Promise.allSettled(waits);
-  return pg.control.queries.filter((q) => /lane_health/i.test(q.text));
+  return pg.control.queries.filter((q) => /ops\.lane_verdicts/i.test(q.text));
 }
 
 describe("the heartbeat records a verdict per producer", () => {
@@ -202,7 +202,7 @@ describe("heartbeat producer exception isolation", () => {
         );
         await Promise.allSettled(waits);
         const written = pg.control.queries.filter((q) =>
-          /INSERT INTO lane_health/i.test(q.text),
+          /INSERT INTO ops\.lane_verdicts/i.test(q.text),
         );
         for (const lane of LANE_PRODUCERS) {
           const row = written.find((q) => q.values.includes(lane.name));
@@ -278,7 +278,7 @@ test("heartbeat waits for a pending sibling and preserves multiple exceptions", 
     assert.deepEqual(error.errors, failures);
     await Promise.allSettled(waits);
     const written = pg.control.queries.filter((q) =>
-      /INSERT INTO lane_health/i.test(q.text),
+      /INSERT INTO ops\.lane_verdicts/i.test(q.text),
     );
     assert.equal(written.length, LANE_PRODUCERS.length);
     const lastLane = LANE_PRODUCERS[LANE_PRODUCERS.length - 1];
