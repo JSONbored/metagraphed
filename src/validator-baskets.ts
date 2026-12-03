@@ -930,12 +930,13 @@ export function benchmarkWindowBlocks(
     .blocks;
 }
 
-/** a/b against c/d for positive denominators, exactly. */
+/** a/b against c/d for positive denominators, exactly; a missing ratio
+ * after a present one, and two missing ones equal. */
 function compareRatio(
   a: [bigint, bigint] | null,
   b: [bigint, bigint] | null,
 ): number {
-  if (a === null || b === null) return a === null ? (b === null ? 0 : 1) : -1;
+  if (a === null || b === null) return Number(a === null) - Number(b === null);
   const left = a[0] * b[1];
   const right = b[0] * a[1];
   return left > right ? -1 : left < right ? 1 : 0;
@@ -1134,7 +1135,8 @@ export function buildBasketBenchmark(
         : 0) ||
       compareRatio(primary(a), primary(b)) ||
       compareRatio(secondary(a), secondary(b)) ||
-      (a.account < b.account ? -1 : a.account > b.account ? 1 : 0),
+      // Accounts are the entries' keys, so two entries never tie here.
+      Number(a.account > b.account) - Number(a.account < b.account),
   );
   let rank = 0;
   for (const entry of entries) {

@@ -10095,7 +10095,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     ) {
       // MCP dispatch validates no schema, so the route's own request check
       // runs here too; the same loader and builder serve the route.
-      const checked = basketBenchmarkRequest(args ?? {});
+      const checked = basketBenchmarkRequest(args);
       if ("error" in checked)
         throw toolError("invalid_params", checked.error.message);
       return buildBasketBenchmark(

@@ -499,6 +499,35 @@ describe("buildBasketBenchmark: ties, edges and declines", () => {
     assert.equal(body.ranked_count, benchmark(DAY).ranked_count);
   });
 
+  test("a fund outside the period whose sample names no provisional flag reports it unknown, never false", () => {
+    // 0xb1 retired inside the period and 0xb2 was born inside it, each with
+    // one sample whose provisional flag did not read; 0xb3 retired with a
+    // readable one.
+    const body = benchmark(
+      DAY,
+      loaded({
+        rows: [
+          row(0xb1, START, { provisional: null }),
+          row(0xb2, END, { provisional: null }),
+          row(0xb3, START, { provisional: 1 }),
+        ],
+      }),
+    );
+    assert.deepEqual(
+      funds(body).map((fund) => [
+        fund.account_id,
+        fund.status,
+        fund.provisional,
+        fund.rank,
+      ]),
+      [
+        [account(0xb1), "not_sampled_at_end", null, null],
+        [account(0xb3), "not_sampled_at_end", true, null],
+        [account(0xb2), "not_sampled_at_start", null, null],
+      ],
+    );
+  });
+
   test("a capture row missing its identity declines both reports", () => {
     const unpinned = { ...CAPTURE, finalized_block_hash: null };
     const returns = benchmark(DAY, loaded({ capture: unpinned }));

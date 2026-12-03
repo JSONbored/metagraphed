@@ -2524,4 +2524,46 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
     assert.equal(report?.store?.sample_block_count, 28);
     assert.equal(report?.store?.gap_count, 1);
   });
+
+  test("a store younger than the span reads from block 0, never a negative block", async () => {
+    // A chain whose newest sample is below the span itself (a fresh testnet,
+    // or the first month after a reset): both span reads start at block 0,
+    // so every sample the store holds is walked and none is lost to a
+    // negative bound.
+    const market = createPgMarketStore(source(db, "market"));
+    const young = 3_000;
+    await db.query(
+      `INSERT INTO market.chain_samples (block_number, block_hash, spec_version, observed_at)
+       VALUES (${young}, decode('${"cd".repeat(32)}', 'hex'), 497, to_timestamp(${young}))`,
+    );
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT decode('${"55".repeat(32)}', 'hex'), b, to_timestamp(b), 1, 1, 1,
+         0, 0, 1, 0.5, 1, 150, false, false
+       FROM generate_series(300, ${young}, 300) AS b`,
+    );
+    const history = await market.basketHistory(hex(0x55));
+    assert.equal(history?.points.length, 10);
+    assert.equal(history?.coverage?.from_block, "0");
+    assert.equal(history?.coverage?.first?.block_number, "300");
+    assert.deepEqual(
+      history?.coverage?.lives.map((life) => [
+        life.first_block,
+        life.first_sample_block,
+        life.last_sample_block,
+        life.sample_count,
+      ]),
+      [["150", "300", String(young), 10]],
+    );
+    assert.deepEqual(history?.coverage?.gaps, []);
+    const report = await market.basketCoverage();
+    assert.equal(report?.capture.finalized_block, String(young));
+    assert.equal(report?.store?.span_from_block, "0");
+    assert.equal(report?.store?.first_sample_block, "300");
+    assert.equal(report?.store?.sample_block_count, 10);
+    assert.equal(report?.store?.gap_count, 0);
+  });
 });

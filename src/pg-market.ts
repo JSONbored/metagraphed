@@ -927,6 +927,18 @@ async function replaceHoldings(
 }
 
 export function createPgMarketStore(database: MarketDatabase): MarketStore {
+  // One fund's newest sample at or before a block (its newest when null):
+  // one primary-key probe, (hotkey, block_number) descending.
+  const basketPointAt = async (key: string, block: number | null) => {
+    const [row] = await database.read.query(
+      `SELECT ${HISTORY_POINT_COLUMNS} FROM basket_samples ` +
+        "WHERE hotkey = decode(?, 'hex') " +
+        (block === null ? "" : "AND block_number <= ? ") +
+        "ORDER BY block_number DESC LIMIT 1",
+      block === null ? [key] : [key, block],
+    );
+    return row ?? null;
+  };
   return Object.freeze({
     async writePoolSamples(
       block: number,
@@ -1194,21 +1206,16 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         points: points.reverse(),
         coverage: { from_block: fromBlock, first, lives, gaps },
       };
-      if (!range) return answer;
-      const at = async (block: number | null) => {
-        const [row] = await database.read.query(
-          `SELECT ${HISTORY_POINT_COLUMNS} FROM basket_samples ` +
-            "WHERE hotkey = decode(?, 'hex') " +
-            (block === null ? "" : "AND block_number <= ? ") +
-            "ORDER BY block_number DESC LIMIT 1",
-          block === null ? [key] : [key, block],
-        );
-        return row ?? null;
-      };
-      return {
-        ...answer,
-        range: { start: await at(range.start), end: await at(range.end) },
-      };
+      // A custom window's two samples, only when one is asked for.
+      return range
+        ? {
+            ...answer,
+            range: {
+              start: await basketPointAt(key, range.start),
+              end: await basketPointAt(key, range.end),
+            },
+          }
+        : answer;
     },
     async basketBenchmark(request: BasketBenchmarkRange) {
       if (!validBenchmark(request))
