@@ -143,7 +143,7 @@ const NUMERIC_COLUMNS = [
 
 /** A row of `chain.account_event_rows` as the driver returns it: every column
  * the retained table has, numbers possibly as text until `entry` parses them. */
-type ChainCoreAccountEventRecord = {
+export type ChainCoreAccountEventRecord = {
   [Column in (typeof ACCOUNT_EVENTS_COLUMNS)[number]]: unknown;
 };
 
@@ -199,24 +199,30 @@ async function insideWindow(
   );
 }
 
+/** What the core read for a feed: its rows, and whether they are a short
+ * page of a request reaching below the floor (`partial`), which only a
+ * labelled answer may serve. */
+export interface ChainCoreAccountFeedRead {
+  rows: ChainCoreAccountEventRecord[];
+  partial: boolean;
+}
+
 /**
- * The account feed from the chain core's window, or undefined when the core
- * is absent, holds no whole window, or cannot answer this request completely.
+ * The core's rows for a feed, read once, or undefined when the core is
+ * absent, holds no whole window, or cannot answer this request in any mode:
+ * a request wholly below its floor, an aggregate reaching below it, or one
+ * whose rows exceed the aggregate's bound.
  *
  * `pageSize` is the rows the page needs (its limit plus its offset); an
- * aggregate passes none and reads the whole selection. `complete` declines
- * the short page of a request reaching below the floor instead of answering
- * it labelled, so the caller can read the rest from the archive.
+ * aggregate passes none and reads the whole selection.
  */
-export async function loadChainCoreAccountFeed<T>(
+export async function readChainCoreAccountFeed(
   env: unknown,
   selectors: readonly AccountFeedSelector[],
   network: ChainNetworkId,
   aggregate: boolean,
-  consume: (streams: AsyncGenerator<IndexedAccountFeedEntry>[]) => Promise<T>,
   pageSize?: number,
-  complete = false,
-): Promise<T | undefined> {
+): Promise<ChainCoreAccountFeedRead | undefined> {
   const window = await accountWindow(env, network);
   if (!window) return undefined;
   const { store, core, floor, head } = window;
@@ -240,19 +246,60 @@ export async function loadChainCoreAccountFeed<T>(
     aggregate,
   );
   if (aggregate && rows.length > limit) return undefined;
-  // A short page for a request reaching below the floor: the newest rows the
-  // window holds, labelled, never presented as the account's whole history --
-  // or, asked for a complete answer, none.
-  if (!aggregate && rows.length < limit && !whole) {
+  return { rows, partial: !aggregate && rows.length < limit && !whole };
+}
+
+/**
+ * A read's answer. A short page for a request reaching below the floor is the
+ * newest rows the window holds, labelled, never presented as the account's
+ * whole history -- or, asked for a `complete` answer, none, so the caller can
+ * read the rest from the archive and come back to this same read, rather than
+ * read the core twice.
+ */
+export function answerChainCoreAccountFeed<T>(
+  read: ChainCoreAccountFeedRead | undefined,
+  consume: (streams: AsyncGenerator<IndexedAccountFeedEntry>[]) => Promise<T>,
+  complete: boolean,
+): Promise<T> | undefined {
+  if (!read) return undefined;
+  if (read.partial) {
     if (complete) return undefined;
     recordChainCoreWindowAnswer();
   }
-  const entries = rows.map((record) => entry({ ...record }));
+  const entries = read.rows.map((record) => entry({ ...record }));
   return consume([
     (async function* () {
       yield* entries;
     })(),
   ]);
+}
+
+/**
+ * The account feed from the chain core's window, or undefined when the core
+ * is absent, holds no whole window, or cannot answer this request completely.
+ * `complete` declines the short page of a request reaching below the floor
+ * instead of answering it labelled.
+ */
+export async function loadChainCoreAccountFeed<T>(
+  env: unknown,
+  selectors: readonly AccountFeedSelector[],
+  network: ChainNetworkId,
+  aggregate: boolean,
+  consume: (streams: AsyncGenerator<IndexedAccountFeedEntry>[]) => Promise<T>,
+  pageSize?: number,
+  complete = false,
+): Promise<T | undefined> {
+  return answerChainCoreAccountFeed(
+    await readChainCoreAccountFeed(
+      env,
+      selectors,
+      network,
+      aggregate,
+      pageSize,
+    ),
+    consume,
+    complete,
+  );
 }
 
 /**
