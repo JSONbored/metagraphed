@@ -3660,6 +3660,16 @@ type AccountBaskets {
 
   """get_root_basket_claim_previews: what claiming each would do now."""
   claim_previews: [BasketClaimPreview!]
+
+  """
+  How many validators the account stakes to (SubtensorModule.StakingHotkeys) at the same block.
+  """
+  staking_hotkey_count: Int
+
+  """
+  False when the account stakes to more than 256 validators: get_beta_portfolio visits at most 256 staking relationships and has no continuation, so beta_positions may omit some. Holder positions are read live and never stored as a complete list.
+  """
+  beta_positions_complete: Boolean
 }
 
 """One Root basket position (BetaBasketRuntimeApi BasketPosition)."""

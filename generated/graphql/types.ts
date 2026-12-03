@@ -63,6 +63,8 @@ export type AccountBaskets = {
   __typename?: 'AccountBaskets';
   /** get_beta_portfolio: every beta position the account holds. */
   beta_positions?: Maybe<Array<BetaPosition>>;
+  /** False when the account stakes to more than 256 validators: get_beta_portfolio visits at most 256 staking relationships and has no continuation, so beta_positions may omit some. Holder positions are read live and never stored as a complete list. */
+  beta_positions_complete?: Maybe<Scalars['Boolean']['output']>;
   /** That block's hash; null with block_number. */
   block_hash?: Maybe<Scalars['String']['output']>;
   /** The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
@@ -77,6 +79,8 @@ export type AccountBaskets = {
   schema_version: Scalars['Int']['output'];
   /** The account asked about. */
   ss58: Scalars['String']['output'];
+  /** How many validators the account stakes to (SubtensorModule.StakingHotkeys) at the same block. */
+  staking_hotkey_count?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One child hotkey's delegated-stake proportion on a subnet. proportion is the raw stringified u64 (0..u64::MAX represents 0..100%); proportion_fraction is the same value pre-divided to a 0..1 float. */
@@ -11495,6 +11499,7 @@ export type AccountBalanceResolvers<ContextType = GqlContext, ParentType extends
 
 export type AccountBasketsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountBaskets'] = ResolversParentTypes['AccountBaskets']> = ResolversObject<{
   beta_positions?: Resolver<Maybe<Array<ResolversTypes['BetaPosition']>>, ParentType, ContextType>;
+  beta_positions_complete?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   claim_previews?: Resolver<Maybe<Array<ResolversTypes['BasketClaimPreview']>>, ParentType, ContextType>;
@@ -11503,6 +11508,7 @@ export type AccountBasketsResolvers<ContextType = GqlContext, ParentType extends
   queried_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  staking_hotkey_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type AccountChildEntryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountChildEntry'] = ResolversParentTypes['AccountChildEntry']> = ResolversObject<{
