@@ -3,6 +3,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { before, after, describe, it, mock } from "node:test";
 import { Client } from "pg";
+import {
+  migrationStatements,
+  nonTransactional,
+} from "./helpers/migration-sql.ts";
 import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
@@ -133,13 +137,19 @@ describe(
       await control.connect();
       const directory = new URL("../migrations/postgres/", import.meta.url);
       for (const file of readdirSync(directory).filter(pg18Applies).sort()) {
+        const text = readFileSync(new URL(file, directory), "utf8");
+        if (nonTransactional(text)) {
+          for (const statement of migrationStatements(text))
+            await control.query(statement);
+          continue;
+        }
         await control.query("BEGIN");
         try {
           if (file === "0019_raw_capture_activate.sql")
             await control.query(
               "INSERT INTO app.raw_capture_budget(id) VALUES(1)",
             );
-          await control.query(readFileSync(new URL(file, directory), "utf8"));
+          await control.query(text);
           await control.query("COMMIT");
         } catch (error) {
           await control.query("ROLLBACK");

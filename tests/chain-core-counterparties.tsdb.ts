@@ -31,6 +31,7 @@ import {
   COUNTERPARTIES_SCAN_CAP,
 } from "../src/counterparties.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { migrationBatches } from "./helpers/migration-sql.ts";
 import { tsdbFixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const url = tsdbFixtureUrl().toString();
@@ -182,7 +183,8 @@ describe("an account's counterparties on TimescaleDB", () => {
       "0105_chain_core_transfer_pairs.sql",
       "0111_chain_core_transfer_pair_account_keys.sql",
     ])
-      await client.query(migration(name));
+      for (const part of migrationBatches(migration(name)))
+        await client.query(part);
     await client.query(
       `SELECT set_chunk_time_interval('chain.account_events', ${CHUNK})`,
     );
