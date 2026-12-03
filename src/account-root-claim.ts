@@ -484,33 +484,47 @@ async function loadAccountRootClaimSnapshot(
   ss58: string,
   network?: ChainNetworkId,
 ): Promise<AccountRootClaimResultSnapshot> {
-  if (!isFinneySs58Address(ss58)) {
-    throw new RangeError("ss58 must be a valid finney SS58 account address");
-  }
-
-  // Check runtime before cache lookup so a pre-upgrade record cannot survive
-  // an upgrade. v2 also excludes entries written without compatibility checks.
-  const compatibility = await rootClaimCompatibility(network);
+  // The cache is read first, and only a record the runtime can still vouch
+  // for skips the runtime read. A legacy position (the audited v440 adapter's)
+  // is served only after the runtime check matches its spec, so a pre-upgrade
+  // record cannot survive an upgrade. Every other record holds no position --
+  // claim_type and hotkeys are null under Root Reborn, or after a failed read
+  // -- so serving it for its TTL serves nothing an upgrade could invalidate.
+  // Checking the runtime first spent two sequential RPCs on every request,
+  // cache hit or not (the route measured 7.8 s on 2026-12-03).
   const cacheKey = networkKvKey(`root-claim:v2:${ss58}`, network);
   const kv = env?.METAGRAPH_CONTROL;
+  let cached: AccountRootClaimResultSnapshot | null = null;
   if (typeof kv?.get === "function") {
     try {
-      const cached = await readLiveRpcCache<AccountRootClaimResultSnapshot>(
+      cached = await readLiveRpcCache<AccountRootClaimResultSnapshot>(
         kv,
         cacheKey,
         (value) =>
           value.schema_version === 1 &&
           value.ss58 === ss58 &&
-          value.compatibility?.spec_name === compatibility.spec_name &&
-          value.compatibility?.spec_version === compatibility.spec_version &&
           Object.hasOwn(value, "claim_type") &&
           Object.hasOwn(value, "hotkeys"),
       );
-      if (cached) return cached;
     } catch {
       // non-fatal
     }
   }
+  if (
+    cached !== null &&
+    (cached.compatibility?.status === "unsupported" ||
+      cached.compatibility?.status === "unavailable") &&
+    cached.claim_type === null &&
+    cached.hotkeys === null
+  )
+    return cached;
+  const compatibility = await rootClaimCompatibility(network);
+  if (
+    cached !== null &&
+    cached.compatibility?.spec_name === compatibility.spec_name &&
+    cached.compatibility?.spec_version === compatibility.spec_version
+  )
+    return cached;
 
   const queriedAt = new Date().toISOString();
   async function finish(
@@ -626,10 +640,18 @@ export async function loadAccountRootClaim(
   ss58: string,
   network?: ChainNetworkId,
 ): Promise<AccountRootClaimResult> {
-  const snapshot = await loadAccountRootClaimSnapshot(env, ss58, network);
+  if (!isFinneySs58Address(ss58)) {
+    throw new RangeError("ss58 must be a valid finney SS58 account address");
+  }
+  // Independent reads, so neither waits on the other: the legacy snapshot's
+  // RPCs and the basket claims' chain-core reads.
+  const [snapshot, basketClaims] = await Promise.all([
+    loadAccountRootClaimSnapshot(env, ss58, network),
+    loadRootClaimBasketClaims(env, ss58, network),
+  ]);
   return {
     ...snapshot,
-    basket_claims: await loadRootClaimBasketClaims(env, ss58, network),
+    basket_claims: basketClaims,
     field_sources: ACCOUNT_ROOT_CLAIM_FIELD_SOURCES,
   };
 }

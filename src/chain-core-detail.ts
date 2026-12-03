@@ -59,6 +59,7 @@ import {
 import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import { type ChainFirehoseTopic } from "./chain-firehose-topics.ts";
 import { resolveDecodeWatermark } from "./decode-watermark.ts";
+import { loadAccountKindEventsKeyed } from "./chain-core-basket-claims.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { summarizeEvent } from "@jsonbored/chain-summaries";
 
@@ -335,6 +336,20 @@ export async function loadAccountBasketClaimEventsHotTier(
   if (need === null || need <= 0) return null;
   if (kinds.length === 0 || kinds.some((kind) => !/^[A-Za-z0-9]+$/.test(kind)))
     return null;
+  // The claims' own keys first (src/chain-core-basket-claims.ts): the day
+  // rollup's claim days, then only their blocks. The statement below walks
+  // the whole window and answers only while the rollup is still filling.
+  const store = chainViewsStore(env);
+  if (!store) return null;
+  const keyed = await loadAccountKindEventsKeyed(
+    store,
+    CORE_NETWORK,
+    ss58,
+    kinds,
+    need,
+    ACCOUNT_EVENT_COLUMNS,
+  );
+  if (keyed !== undefined) return keyed?.map((row) => ({ ...row })) ?? null;
   const list = kinds.map((kind) => `'${kind}'`).join(",");
   return read(env, {
     sql: CHAIN_CORE_DETAIL.accountKindEvents(ACCOUNT_EVENT_COLUMNS, list),
