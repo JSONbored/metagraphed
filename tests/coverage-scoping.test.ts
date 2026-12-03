@@ -38,16 +38,16 @@ describe("the committed coverage reads", () => {
     assert.deepEqual(problems, []);
   });
 
-  test("all six lanes are actually covered, not silently skipped", () => {
+  test("every remaining lane is actually covered, not silently skipped", () => {
     // A sweep that reads zero queries reports zero problems, which is the
-    // failure mode this class of gate has.
+    // failure mode this class of gate has. The stake ledgers' three lanes
+    // (hotkey-alpha, nominator-positions, validator-nominator-counts) retired
+    // with their sync routes; their reads answer from the chain-derived state
+    // tables.
     assert.deepEqual(Object.keys(COVERAGE_QUERIES).sort(), [
       "account-balances",
-      "hotkey-alpha",
       "neurons",
-      "nominator-positions",
       "subnet-burn-coverage",
-      "validator-nominator-counts",
     ]);
   });
 });

@@ -165,6 +165,29 @@ export const RETIRED_LANES: readonly string[] = [
   // other neon:-prefixed writers continue reporting and stay monitored.
   "neon:buffer-flush",
   "neon:tao-usd-index",
+  // The stake ledgers' lanes, retired whole with their sync routes (MET-7467):
+  // the poller lanes that produced them stopped, and every reader answers from
+  // the chain-derived state tables. Their last verdicts are frozen, so each
+  // would otherwise be served (and alarmed on as silent) forever.
+  //   The poller's own scan verdicts:
+  "hotkey-alpha",
+  "validator-nominators",
+  "self-stake",
+  //   The sync routes' Neon writes (the nominator-positions and self-stake
+  //   writers, and the ledger mirror's hotkey-alpha and validator-nominator-counts
+  //   plans):
+  "neon:hotkey-alpha",
+  "neon:hotkey-alpha-pass",
+  "neon:validator-nominator-counts",
+  "neon:validator-nominator-counts-pass",
+  "neon:nominator-positions",
+  "neon:nominator-positions-pass",
+  "neon:nominator-positions-prune",
+  "neon:self-stake",
+  //   Their staleness watchdogs:
+  "hotkey-alpha-staleness",
+  "nominator-positions-staleness",
+  "validator-nominator-counts-staleness",
 ];
 
 /**

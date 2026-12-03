@@ -152,7 +152,7 @@ describe("findRiskyBinds — leaves the correct binds alone", () => {
     );
   });
 
-  // src/neon-write.ts's pruneKeysInNeon: the array IS the intended parameter.
+  // An UNNEST over array casts: the array IS the intended parameter.
   test("a statement that casts its parameters to array types", () => {
     assert.deepEqual(
       scan(

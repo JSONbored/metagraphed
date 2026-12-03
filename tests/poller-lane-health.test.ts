@@ -86,11 +86,14 @@ describe("coercePollerJobOutcome", () => {
 
 describe("neverSucceededLanes", () => {
   test("names a lane that has never once succeeded", () => {
-    // THE REGRESSION. hotkey-alpha ran, failed, and left no successful tick for
-    // ten hours. No staleness watchdog could see it, because there was no
-    // captured_at to age -- absence was the signal and nothing was reading it.
-    const succeeded = EXPECTED_POLLER_LANES.filter((l) => l !== "hotkey-alpha");
-    assert.deepEqual(neverSucceededLanes(succeeded), ["hotkey-alpha"]);
+    // THE REGRESSION. hotkey-alpha (since retired, MET-7467) ran, failed, and
+    // left no successful tick for ten hours. No staleness watchdog could see
+    // it, because there was no captured_at to age -- absence was the signal and
+    // nothing was reading it.
+    const succeeded = EXPECTED_POLLER_LANES.filter(
+      (l) => l !== "subnet-hyperparams",
+    );
+    assert.deepEqual(neverSucceededLanes(succeeded), ["subnet-hyperparams"]);
   });
 
   test("is quiet when every expected lane has succeeded", () => {
@@ -98,7 +101,7 @@ describe("neverSucceededLanes", () => {
   });
 
   test("names ALL missing lanes, not just the first", () => {
-    assert.deepEqual(neverSucceededLanes(["metagraph"]).length, 6);
+    assert.deepEqual(neverSucceededLanes(["metagraph"]).length, 4);
   });
 
   test("an unexpected lane reporting does not mask a missing one", () => {

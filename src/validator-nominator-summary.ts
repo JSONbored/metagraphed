@@ -1,18 +1,22 @@
-// Nominator counts per validator hotkey (#2549) -- one row per hotkey, latest
-// only, refreshed by its own low-frequency job (scripts/fetch-validator-
-// nominator-counts.py, see migrations/0043_validator_nominator_counts.sql for
-// why this is a separate side table rather than a neurons column). Read/join
-// lands here; the fetch/sync write path lives in workers/data-api.ts
-// (handleValidatorNominatorCountsSync), mirroring account-identity.ts's role
-// for its own sync handler.
+// Nominator counts per validator hotkey (#2549): the distinct coldkeys staked
+// to each hotkey, read from the state schema's stake shares
+// (src/db/state-stake-reads.ts) since the app ledger and its sync lane retired
+// (ADR 0029 phase 3). The read/join lands here.
 
 type Row = Record<string, unknown>;
 
-export const VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS = [
-  "hotkey",
-  "nominator_count",
-  "captured_at",
-];
+/**
+ * How old the stake pass behind the counts may be before an absent hotkey
+ * stops reading as a confirmed zero.
+ *
+ * THIRTY HOURS: the counts' first producer was a 24h full Alpha scan, and a
+ * threshold at or under its cadence zero-filled nothing on a healthy lane. The
+ * stake state's pass is hourly, so a healthy pass is always well inside it,
+ * and an absence against a pass older than this means "not looked at
+ * recently" rather than "nobody stakes here".
+ */
+export const VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS =
+  30 * 60 * 60 * 1000;
 
 // hotkey -> { nominator_count, captured_at } lookup built from a Postgres
 // query result, for joining into buildGlobalValidators/buildValidatorDetail

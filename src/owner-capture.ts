@@ -113,11 +113,11 @@ export const SUBNET_OWNER_CAPTURE_FIELD_SOURCES = {
   },
   "owner_uids.owner_stake_share": {
     kind: "measured",
-    storage: "nominator_positions",
+    storage: "SubtensorModule.AlphaV2",
   },
   "owner_uids.nominator_share": {
     kind: "measured",
-    storage: "nominator_positions",
+    storage: "SubtensorModule.AlphaV2",
   },
   "attribution.verdict": { kind: "measured", storage: null },
 } as const;

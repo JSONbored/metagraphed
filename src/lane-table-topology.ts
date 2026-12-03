@@ -28,7 +28,6 @@
 // that the declaration matches the schema, and scripts/validate-lane-topology.ts
 // does exactly that against `generated/db/schema.json` -- so a column renamed
 // upstream fails CI here instead of silently un-scoping a rule.
-import { POSITION_SOURCE_ALPHA } from "./nominator-positions-neon-write.ts";
 import { type ProducerLane } from "./producer-cadence.ts";
 
 /** Coverage counted over whole rows rather than distinct keys. */
@@ -89,41 +88,6 @@ export interface LaneTableTopology {
  * expectation read off our own sink reproduces whatever that sink accumulated.
  */
 export const LANE_TABLE_TOPOLOGY = {
-  nominator_positions: {
-    // Scoped to the coldkeys a batch contains: an unstaked position genuinely
-    // stops existing, so that delete is correct, and a coldkey absent from the
-    // pass is left untouched rather than emptied.
-    prunes: { perKey: "coldkey" },
-    producers: {
-      lanes: ["validator_nominators", "self_stake"],
-      column: "source",
-      // The writer's own constant, imported rather than restated -- a second
-      // copy here would be free to drift from the value actually stamped.
-      fullScanValue: POSITION_SOURCE_ALPHA,
-    },
-    coverageUnit: "coldkey",
-    populationSource:
-      "chain: distinct coldkeys in SubtensorModule::Alpha with netuid != 0 and shares > 0 (21,263 on 2026-08-14)",
-  },
-  validator_nominator_counts: {
-    prunes: false,
-    // The same poller pass writes this and nominator_positions' alpha rows.
-    producers: {
-      lanes: ["validator_nominators"],
-      column: null,
-      fullScanValue: null,
-    },
-    coverageUnit: "hotkey",
-    populationSource:
-      "chain: distinct hotkeys in SubtensorModule::Alpha (21,547 on 2026-08-14)",
-  },
-  hotkey_alpha: {
-    prunes: false,
-    producers: { lanes: ["hotkey_alpha"], column: null, fullScanValue: null },
-    coverageUnit: COVERAGE_UNIT_ROWS,
-    populationSource:
-      "nominator_positions: distinct (hotkey, netuid) the NEWEST pass references -- the sink stores only pools a position names, so the expectation moves with that ledger (17,292 live on chain 2026-08-14 against 35,073 accumulated in the table)",
-  },
   account_balances: {
     prunes: false,
     producers: {

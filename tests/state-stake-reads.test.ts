@@ -1,8 +1,9 @@
 // The stake reads behind /subnets/{netuid}/holders, /chain/holders,
 // /validators/{hotkey}/nominators, /accounts/{ss58}/positions, the nominator
 // counts and the owner's stake split (src/db/state-stake-reads.ts), on a real
-// engine (PGlite) holding the state migrations, and the loaders asking the
-// seam (src/stake-state-store.ts) before the app ledgers.
+// engine (PGlite) holding the state migrations, and the loaders answering from
+// the seam (src/stake-state-store.ts) alone, since the app ledgers retired with
+// the stake sync lanes (MET-7467).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -16,12 +17,10 @@ import {
 } from "../src/db/state-stake-reads.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import type { NeuronSummaryStore } from "../src/neuron-summary-store.ts";
-import { loadAccountPositionsFromStore } from "../src/nominator-positions-hot-tier.ts";
 import {
-  loadAccountPositionsColdTier,
+  loadAccountPositionsFromStore,
   POSITION_SCAN_CAP,
-  statePositions,
-} from "../src/nominator-positions-cold-tier.ts";
+} from "../src/nominator-positions-hot-tier.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
 import {
@@ -457,25 +456,22 @@ describe("the stake reads", () => {
       env as unknown as Env,
       ss58(C1),
     );
-    const cold = await loadAccountPositionsColdTier(env as never, ss58(C1));
-    for (const answer of [hot, cold]) {
-      assert.deepEqual(answer!.positions, [
-        {
-          hotkey: ss58(H1),
-          netuid: 19,
-          share_fraction: 0.850503,
-          stake_tao: 176_586.879079095,
-        },
-        {
-          hotkey: ss58(H2),
-          netuid: 64,
-          share_fraction: 1,
-          stake_tao: 61_188.037461988,
-        },
-      ]);
-      assert.equal(answer!.total_stake_alpha, 237_774.916541083);
-      assert.equal(answer!.degraded, undefined);
-    }
+    assert.deepEqual(hot!.positions, [
+      {
+        hotkey: ss58(H1),
+        netuid: 19,
+        share_fraction: 0.850503,
+        stake_tao: 176_586.879079095,
+      },
+      {
+        hotkey: ss58(H2),
+        netuid: 64,
+        share_fraction: 1,
+        stake_tao: 61_188.037461988,
+      },
+    ]);
+    assert.equal(hot!.total_stake_alpha, 237_774.916541083);
+    assert.equal(hot!.degraded, undefined);
     assert.equal(neuronReads, 0);
   });
 
@@ -598,27 +594,20 @@ describe("the stake reads", () => {
     );
   });
 
-  test("the wrapped stores delegate until stake is observed", async () => {
+  test("the wrapped stores answer nothing until stake is observed", async () => {
+    // The app ledgers they delegated to retired with the stake sync lanes
+    // (MET-7467): before the producer has observed stake there is no count and
+    // no position to serve, and the stores' other reads still delegate.
     const reads = createStateStakeReads(state());
     const summary = withStateNominatorCounts(reads, {
-      nominatorCounts: async () => [
-        { hotkey: "old", nominator_count: 1, scan_at: 1 },
-      ],
       completeRows: async () => [{ kept: true }],
-    } as unknown as NeuronSummaryStore);
+    } as unknown as Omit<NeuronSummaryStore, "nominatorCounts">);
     const enrichment = withStateOwnerPositions(reads, {
-      ownerPositions: async () => [
-        { coldkey: "old", hotkey: "old", share_fraction: 1 },
-      ],
       ownerColdkey: async () => "owner",
-    } as unknown as SubnetEnrichmentStore);
-    assert.deepEqual(await summary.nominatorCounts([ss58(H1)]), [
-      { hotkey: "old", nominator_count: 1, scan_at: 1 },
-    ]);
+    } as unknown as Omit<SubnetEnrichmentStore, "ownerPositions">);
+    assert.deepEqual(await summary.nominatorCounts([ss58(H1)]), []);
     assert.deepEqual(await summary.completeRows(), [{ kept: true }]);
-    assert.deepEqual(await enrichment.ownerPositions(1), [
-      { coldkey: "old", hotkey: "old", share_fraction: 1 },
-    ]);
+    assert.deepEqual(await enrichment.ownerPositions(1), []);
     assert.equal(await enrichment.ownerColdkey(1), "owner");
     await seed();
     assert.equal(
@@ -629,17 +618,7 @@ describe("the stake reads", () => {
   });
 });
 
-describe("the loaders ask the stake seam first", () => {
-  // The app ledger each loader read before, answering every statement.
-  const ledger = (label: string) =>
-    ({
-      query: async () => [{ label }],
-      first: async () => ({
-        captured_at: 5,
-        expected_rows: 1,
-        received_rows: 1,
-      }),
-    }) as never;
+describe("the loaders answer from the stake seam alone", () => {
   const seam = (overrides: Partial<StakeStateStore>): StakeStateStore => ({
     subnetHolders: async () => null,
     chainHolders: async () => null,
@@ -663,7 +642,6 @@ describe("the loaders ask the stake seam first", () => {
 
   test("subnet holders", async () => {
     const answered = await loadSubnetHolders(
-      ledger("old"),
       3,
       { limit: 2 },
       env(
@@ -682,11 +660,10 @@ describe("the loaders ask the stake seam first", () => {
     assert.equal(answered.aggregate!.holderCount, 1);
     assert.equal(answered.capturedAt, 9);
     assert.equal(answered.decline, null);
-    // Before the pass, the ledger answers; on failure, nothing does.
-    const before = await loadSubnetHolders(ledger("old"), 3, {}, env(seam({})));
-    assert.deepEqual(before.rows, [{ label: "old" }]);
+    // Before the pass the pool totals are unproven; on failure, unavailable.
+    const before = await loadSubnetHolders(3, {}, env(seam({})));
+    assert.equal(before.decline, "pool_totals_unproven");
     const failed = await loadSubnetHolders(
-      ledger("old"),
       3,
       {},
       env(seam({ subnetHolders: down })),
@@ -694,7 +671,6 @@ describe("the loaders ask the stake seam first", () => {
     assert.equal(failed.decline, "unavailable");
     // Root declines before anything is asked.
     const root = await loadSubnetHolders(
-      null,
       0,
       {},
       env(seam({ subnetHolders: down })),
@@ -721,34 +697,25 @@ describe("the loaders ask the stake seam first", () => {
       sorts: ["free_tao", "delegated_tao", "total_tao"],
       capturedAt: 7,
     });
-    // An empty answer is no leg, and so is a failed one: the ledgers are
-    // not read (none is bound here, so a fall-through would answer null too,
-    // which the call log tells apart).
-    const asked: string[] = [];
-    const logged = (answer: () => Promise<never>) =>
-      env(
-        seam({
-          topHoldings: async () => {
-            asked.push("state");
-            return answer();
-          },
-        }),
-      ) as never;
+    // An empty answer is no leg, and so are a failed one and an unobserved
+    // state.
     assert.equal(
       await topHoldersHoldings(
-        logged(async () => ({ rows: [], capturedAt: 1 }) as never),
+        env(
+          seam({ topHoldings: async () => ({ rows: [], capturedAt: 1 }) }),
+        ) as never,
       ),
       null,
     );
-    assert.equal(await topHoldersHoldings(logged(down)), null);
-    assert.deepEqual(asked, ["state", "state"]);
-    // Before the passes, the ledgers answer: none is bound here.
+    assert.equal(
+      await topHoldersHoldings(env(seam({ topHoldings: down })) as never),
+      null,
+    );
     assert.equal(await topHoldersHoldings(env(seam({})) as never), null);
   });
 
   test("chain holders", async () => {
     const answered = await loadChainHolders(
-      ledger("old"),
       env(
         seam({
           chainHolders: async () => ({ rows: [{ netuid: 1 }], capturedAt: 4 }),
@@ -760,18 +727,14 @@ describe("the loaders ask the stake seam first", () => {
       capturedAt: 4,
       decline: null,
     });
-    const before = await loadChainHolders(ledger("old"), env(seam({})));
-    assert.deepEqual(before.rows, [{ label: "old" }]);
-    const failed = await loadChainHolders(
-      ledger("old"),
-      env(seam({ chainHolders: down })),
-    );
+    const before = await loadChainHolders(env(seam({})));
+    assert.equal(before.decline, "pool_totals_unproven");
+    const failed = await loadChainHolders(env(seam({ chainHolders: down })));
     assert.equal(failed.decline, "unavailable");
   });
 
   test("a validator's nominators", async () => {
     const answered = await loadNominatorPositions(
-      ledger("old"),
       "h",
       env(
         seam({
@@ -787,28 +750,18 @@ describe("the loaders ask the stake seam first", () => {
       capturedAt: 4,
       decline: null,
     });
-    const before = await loadNominatorPositions(
-      ledger("old"),
-      "h",
-      env(seam({})),
-    );
-    assert.deepEqual(before.rows, [{ label: "old" }]);
+    const before = await loadNominatorPositions("h", env(seam({})));
+    assert.equal(before.decline, "pool_totals_unproven");
     const failed = await loadNominatorPositions(
-      ledger("old"),
       "h",
       env(seam({ validatorNominators: down })),
     );
     assert.equal(failed.decline, "unavailable");
   });
 
-  test("an account's positions, in both tiers", async () => {
+  test("an account's positions", async () => {
     const coldkey = ss58(1);
     const hotkey = ss58(11);
-    const neurons = {
-      NEURON_VIEW_STORE: {
-        rows: async () => [{ hotkey, netuid: 1, stake_tao: 10 }],
-      },
-    };
     let asked = 0;
     const store = seam({
       accountPositions: async (account, limit) => {
@@ -817,50 +770,50 @@ describe("the loaders ask the stake seam first", () => {
         assert.equal(limit, POSITION_SCAN_CAP + 1);
         return {
           rows: [
-            { hotkey, netuid: 1, share_fraction: 0.5, captured_at: at(1) },
+            {
+              hotkey,
+              netuid: 1,
+              share_fraction: 0.5,
+              alpha: 5,
+              captured_at: at(1),
+            },
           ],
           capturedAt: at(1),
         };
       },
     });
     const hot = await loadAccountPositionsFromStore(
-      { ...env(store), ...neurons } as unknown as Env,
+      env(store) as unknown as Env,
       coldkey,
     );
     assert.equal(hot!.position_count, 1);
     assert.equal(hot!.positions[0].stake_tao, 5);
     assert.equal(hot!.captured_at, new Date(at(1)).toISOString());
-    const cold = await loadAccountPositionsColdTier(
-      { ...env(store), ...neurons } as never,
-      coldkey,
-    );
-    assert.equal(cold!.position_count, 1);
-    assert.equal(asked, 2);
+    assert.equal(asked, 1);
 
     // A zero is stamped with the state's pass.
     const empty = seam({
       accountPositions: async () => ({ rows: [], capturedAt: at(2) }),
     });
-    const zero = await loadAccountPositionsColdTier(
-      { ...env(empty), ...neurons } as never,
+    const zero = await loadAccountPositionsFromStore(
+      env(empty) as unknown as Env,
       coldkey,
     );
     assert.equal(zero!.position_count, 0);
     assert.equal(zero!.captured_at, new Date(at(2)).toISOString());
 
-    // A failed state read declines both tiers rather than reading the ledger.
-    const failed = env(seam({ accountPositions: down }));
-    assert.equal(await statePositions(failed, coldkey), null);
-    assert.equal(
-      await loadAccountPositionsFromStore(failed as unknown as Env, coldkey),
-      null,
-    );
-    assert.equal(
-      await loadAccountPositionsColdTier(failed as never, coldkey),
-      null,
-    );
-    // Before the pass, the seam says to read the ledger.
-    assert.equal(await statePositions(env(seam({})), coldkey), undefined);
-    assert.equal(await statePositions({}, coldkey), undefined);
+    // A failed read, an unobserved state and no seam all decline.
+    for (const declined of [
+      env(seam({ accountPositions: down })),
+      env(seam({})),
+      {},
+    ])
+      assert.equal(
+        await loadAccountPositionsFromStore(
+          declined as unknown as Env,
+          coldkey,
+        ),
+        null,
+      );
   });
 });

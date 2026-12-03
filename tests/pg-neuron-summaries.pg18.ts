@@ -8,7 +8,6 @@ import { createPgNeuronSummaryStore } from "../src/pg-neuron-summaries.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import {
   readCompleteNeuronRows,
-  readDirectoryNominatorCounts,
   readNeuronDailyValidators,
   readNeuronDailyTotals,
   readSubnetDailyHistory,
@@ -69,7 +68,12 @@ async function insert(
   }
 }
 
-const environment = { NEURON_SUMMARY_STORE: native };
+// Nominator counts are the state read's (withStateNominatorCounts) since the
+// app ledger retired (MET-7467); the selector still requires the composed
+// store's whole surface.
+const environment = {
+  NEURON_SUMMARY_STORE: { ...native, nominatorCounts: async () => [] },
+};
 const unexpected = {} as PgSql;
 async function compareDaily() {
   const start = "2026-01-01",
@@ -143,13 +147,10 @@ describe(
           "utf8",
         ),
       );
-      await control.query(
-        "CREATE TABLE app.validator_nominator_counts(hotkey text PRIMARY KEY,nominator_count bigint NOT NULL,captured_at bigint NOT NULL)",
-      );
     });
     beforeEach(async () => {
       await control.query(
-        "TRUNCATE app.neurons_documents,app.neurons_members,app.neuron_daily_documents,app.neuron_daily_members,app.neurons_passes,app.validator_nominator_counts",
+        "TRUNCATE app.neurons_documents,app.neurons_members,app.neuron_daily_documents,app.neuron_daily_members,app.neurons_passes",
       );
     });
     after(async () => {
@@ -170,7 +171,6 @@ describe(
           "neurons_capture_batches",
           "neurons_passes",
           "neuron_document_projections",
-          "validator_nominator_counts",
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
@@ -243,23 +243,6 @@ describe(
         binary.prepare("SELECT jsonb(?) AS value").get(json)!.value,
       ]);
       assert.deepEqual(await compareComplete(), []);
-    });
-    it("uses whole-table nominator stamp, deduplicates input keys and preserves missing values", async () => {
-      for (const [key, count, stamp] of [
-        ["a", 0, 2],
-        ["b", 4, 3],
-        ["unrequested", 99, 8],
-      ] as const) {
-        await control.query(
-          "INSERT INTO app.validator_nominator_counts VALUES($1,$2,$3)",
-          [key, count, stamp],
-        );
-      }
-      for (const keys of [[], ["b", "missing", "a", "b"]])
-        assert.deepEqual(
-          await readDirectoryNominatorCounts(unexpected, environment, keys),
-          reference.next("nominator-counts"),
-        );
     });
     it("preserves integer overflow and malformed orphan validator predicate failures", async () => {
       await insert(

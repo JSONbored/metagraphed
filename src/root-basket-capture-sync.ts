@@ -1,16 +1,7 @@
 import { RootBasketCaptureSchema } from "../schemas-src/root-basket-capture.ts";
-import { createProducerStore, type ProducerStore } from "./producer-store.ts";
 import { timingSafeEqual } from "./webhooks.ts";
-import { selectedD1Store, type D1StoreBinding } from "./d1-store.ts";
 import { selectedRootBasketStore } from "./root-basket-store.ts";
-import {
-  ROOT_BASKET_D1_TABLES,
-  writeRootBasketCaptureD1,
-} from "./root-basket-capture-d1.ts";
-import {
-  rootBasketCaptureFits,
-  writeRootBasketCapture,
-} from "./root-basket-capture-write.ts";
+import { rootBasketCaptureFits } from "./root-basket-capture-write.ts";
 
 // Matches adjacent protected sync request caps. This initial bounded receiver
 // has not yet been sized against production captures; excess is rejected whole.
@@ -19,9 +10,6 @@ const TOKEN_HEADER = "x-root-basket-capture-sync-token";
 
 interface SyncEnv {
   ROOT_BASKET_CAPTURE_SYNC_SECRET?: string;
-  HYPERDRIVE?: { connectionString: string };
-  D1_STATE?: D1StoreBinding;
-  D1_STATE_TABLES?: string;
   ROOT_BASKET_STORE?: unknown;
 }
 
@@ -29,7 +17,6 @@ export async function handleRootBasketCaptureSync(
   request: Request,
   env: SyncEnv,
   deps: {
-    store?: ProducerStore;
     now?: () => number;
     onError?: (error: unknown) => Promise<unknown>;
   } = {},
@@ -87,38 +74,12 @@ export async function handleRootBasketCaptureSync(
     return fail(400, "body must be a complete root basket capture");
   if (!rootBasketCaptureFits(parsed.data))
     return fail(413, "root basket capture exceeds row limits");
-  let store: ProducerStore | undefined;
   try {
-    const processStore = selectedRootBasketStore(env);
-    if (processStore) {
-      const receipt = await processStore.write(
-        parsed.data,
-        (deps.now ?? Date.now)(),
-      );
-      return Response.json({ ok: true, ...receipt });
-    }
-    // Partial ownership or a missing selected binding THROWS here. Only a
-    // family with zero D1-selected tables can reach the legacy fallback.
-    // The legacy D1/Neon lanes keep their production-held v454 DDL pins
-    // (#13163): decline a v490-era capture here, before any insert, rather
-    // than letting the row die on a CHECK constraint mid-transaction.
-    if (parsed.data.runtime_spec_version !== 454) {
-      return fail(
-        422,
-        "post-v454 root basket captures require the native PostgreSQL store",
-      );
-    }
-    const native = selectedD1Store(env, ROOT_BASKET_D1_TABLES);
-    store =
-      deps.store ??
-      native ??
-      (env.HYPERDRIVE?.connectionString
-        ? createProducerStore(env.HYPERDRIVE.connectionString)
-        : undefined);
+    // The process-owned native store is the only one; an unbound receiver
+    // answers 503 before anything is written.
+    const store = selectedRootBasketStore(env);
     if (!store) return fail(503, "root basket capture store is unavailable");
-    const receipt = await (
-      native ? writeRootBasketCaptureD1 : writeRootBasketCapture
-    )(store, parsed.data, (deps.now ?? Date.now)());
+    const receipt = await store.write(parsed.data, (deps.now ?? Date.now)());
     return Response.json({ ok: true, ...receipt });
   } catch (error) {
     if (
@@ -135,7 +96,5 @@ export async function handleRootBasketCaptureSync(
       503,
       "root basket capture was not acknowledged; retry the same observation",
     );
-  } finally {
-    await store?.close();
   }
 }

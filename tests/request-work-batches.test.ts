@@ -63,12 +63,6 @@ beforeAll(async () => {
     dailyRows: [],
     positionRows: [],
   });
-  await db
-    .prepare(
-      "INSERT INTO validator_nominator_counts(hotkey,nominator_count,captured_at) VALUES('validator0',3,?)",
-    )
-    .bind(at)
-    .run();
 });
 afterAll(() => runtime.dispose());
 function counted() {
@@ -105,7 +99,7 @@ function nativeSnapshot() {
   return { calls, env };
 }
 
-test("sixteen comparisons use five native SQL reads with single-detail parity and bounded ordering", async () => {
+test("sixteen comparisons use four native SQL reads with single-detail parity and bounded ordering", async () => {
   const env = dataApiEnv({});
   const keys = Array.from({ length: 16 }, (_, i) => `validator${15 - i}`);
   const f = counted();
@@ -114,7 +108,10 @@ test("sixteen comparisons use five native SQL reads with single-detail parity an
     env,
     keys,
   );
-  assert.equal(f.queries.length, 5);
+  // Four: neurons, alpha prices, tempos and identities. Nominator counts are
+  // the stake state's (NEURON_SUMMARY_STORE) since the app ledger retired
+  // (MET-7467), so the SQL path asks for none and states none.
+  assert.equal(f.queries.length, 4);
   assert.deepEqual(
     batch.map((r) => r.hotkey),
     keys,
@@ -130,8 +127,7 @@ test("sixteen comparisons use five native SQL reads with single-detail parity an
         )
       )[0],
     );
-  assert.equal(batch.at(-1)?.nominator_count, 3);
-  assert.equal(batch[1].nominator_count, 0);
+  assert.ok(batch.every((r) => r.nominator_count === null));
   const duplicates = await loadValidatorDetailsFromStore(
     createD1Sql(createD1Store(db)),
     env,
@@ -151,15 +147,6 @@ test("sixteen comparisons use five native SQL reads with single-detail parity an
         Array(17).fill("x"),
       ),
     /bound/,
-  );
-  await db.prepare("UPDATE validator_nominator_counts SET captured_at=1").run();
-  assert.equal(
-    (
-      await loadValidatorDetailsFromStore(createD1Sql(createD1Store(db)), env, [
-        "missing",
-      ])
-    )[0].nominator_count,
-    null,
   );
 });
 

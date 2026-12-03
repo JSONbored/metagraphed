@@ -7,10 +7,6 @@ import {
   BLOCKS_HEAD_NEON_LANE,
   RAW_CAPTURE_STATE_NEON_LANE,
 } from "./capture-state-neon-write.ts";
-import {
-  NOMINATOR_POSITIONS_NEON_LANE,
-  SELF_STAKE_NEON_LANE,
-} from "./nominator-positions-neon-write.ts";
 
 const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
   ...Object.fromEntries(
@@ -22,25 +18,11 @@ const laneTables: Readonly<Record<string, readonly string[]>> = Object.freeze({
   ...Object.fromEntries(
     Object.entries(LEDGER_MIRROR_PLANS).map(([lane, plan]) => [
       lane,
-      [
-        plan.table,
-        PASS_TABLES[lane],
-        ...(lane === "hotkey-alpha" ? ["nominator_positions"] : []),
-      ],
+      [plan.table, PASS_TABLES[lane]],
     ]),
   ),
   [BLOCKS_HEAD_NEON_LANE]: ["blocks_head"],
   [RAW_CAPTURE_STATE_NEON_LANE]: ["raw_capture_state"],
-  [NOMINATOR_POSITIONS_NEON_LANE]: [
-    "nominator_positions",
-    "nominator_positions_passes",
-    "nominator_scan_receipts",
-  ],
-  [SELF_STAKE_NEON_LANE]: [
-    "nominator_positions",
-    "nominator_positions_passes",
-    "nominator_scan_receipts",
-  ],
   // The daily deregistration ranking's append-only archive. Named by its
   // literals rather than the lane module's constants so this inventory does
   // not import a lane; tests/subnet-deregistration-daily.test.ts holds the two

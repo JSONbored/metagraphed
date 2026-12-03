@@ -34,25 +34,21 @@ export { TOP_HOLDERS_LIMIT_DEFAULT, TOP_HOLDERS_LIMIT_MAX };
 //   free_tao             COMPOSED LIVE by src/top-holders-holdings.ts (#9502),
 //   delegated_tao        and republished every three hours on its OWN cron
 //   total_tao            since #9632 (src/top-holders-holdings-refresh.ts):
-//                        free_tao out of
-//                        `account_balances`, delegated_tao by pricing
-//                        `nominator_positions` against the `hotkey_alpha` pool
-//                        totals, total_tao as their sum ranked across the full
-//                        tables. That module's header carries the pricing rule
-//                        and why an unpriceable netuid is EXCLUDED from the sum
-//                        rather than counted as zero.
+//                        all three read from the chain-derived state tables
+//                        (state.balances, state.stake_shares priced against
+//                        state.hotkey_alpha_epochs and market.pool_days),
+//                        total_tao their sum ranked across every account. That
+//                        module's header carries the pricing rule and why an
+//                        unpriceable netuid is EXCLUDED from the sum rather
+//                        than counted as zero.
 //
-//                        EACH IS GATED ON ITS OWN INPUT BEING PROVABLY
-//                        COMPLETE, and total_tao on both, because a partial
-//                        ledger does not produce a visibly broken ranking -- it
-//                        produces a plausible wrong one. Until a producer's
-//                        pass is recorded complete the column is DECLINED and
+//                        THE COLUMNS ARE DECLINED until the producer has
+//                        observed every family they rest on, because a partial
+//                        input does not produce a visibly broken ranking -- it
+//                        produces a plausible wrong one. Until then
 //                        src/top-holders-artifact.ts's one-shot 2026-08-02
-//                        materialization keeps answering that sort with the
-//                        real (if fixed-date) numbers it carries. So a frozen
-//                        cell here is a statement about an input, not about
-//                        this route: see src/account-balances-completeness.ts
-//                        and src/hotkey-alpha-completeness.ts.
+//                        materialization keeps answering those sorts with the
+//                        real (if fixed-date) numbers it carries.
 //
 // SO ONE ROW CARRIES TWO VINTAGES, and `captured_at`/`last_updated` report the
 // one belonging to the sort that was requested -- see topHoldersStampKey. A

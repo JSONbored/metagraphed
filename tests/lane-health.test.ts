@@ -247,9 +247,10 @@ describe("loadLatestLaneHealth", () => {
   // THE `neon:` SPELLING, not the bare one the incident was reported under.
   // That bare name is retired as of the #10851 fossil sweep, so
   // loadLatestLaneHealth now DROPS it -- and a fixture the reader discards
-  // makes every assertion below pass on an empty result. Same lane, same
-  // "127 statement(s) flushed" that its flush actually writes, still watched.
-  const TIED_LANE = "neon:validator-nominator-counts";
+  // makes every assertion below pass on an empty result. The incident's own
+  // `neon:validator-nominator-counts` retired with its lane (MET-7467), so the
+  // fixture is a sibling flush lane that is still watched.
+  const TIED_LANE = "neon:account-balances";
 
   const tiedRows = (first: string, second: string) => [
     {

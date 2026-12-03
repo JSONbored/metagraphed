@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client } from "pg";
 import {
@@ -8,11 +8,6 @@ import {
   type PgStoreRuntime,
 } from "../src/pg-store-runtime.ts";
 import { createPgRootBasketStore } from "../src/root-basket-pg.ts";
-import { createD1Store, type D1StoreBinding } from "../src/d1-store.ts";
-import {
-  ROOT_BASKET_D1_TABLES,
-  writeRootBasketCaptureD1,
-} from "../src/root-basket-capture-d1.ts";
 import { handleRootBasketExport } from "../src/root-basket-export.ts";
 import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
 import { handleD1StateExport } from "../src/d1-state-export.ts";
@@ -30,71 +25,69 @@ const migration = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const definitions = JSON.parse(
-  readFileSync(
-    new URL("../generated/db/d1-schema.json", import.meta.url),
-    "utf8",
-  ),
-) as { type: string; tbl_name: string; sql: string }[];
-let sqlite: DatabaseSync;
+type Tables = Record<string, Record<string, string | null>[]>;
+type Receipt = {
+  capture_id: string;
+  content_sha256: string;
+  replayed: boolean;
+};
+type Written = { receipt: Receipt; tables: Tables };
+type Exported = { status: number; body: string };
+// What the retired D1 writer and exporter answered for exactly these inputs,
+// recorded once from root-basket-capture-d1.ts and the D1 export at 2ff5fde4.
+// The native store is held to those answers row for row and byte for byte.
+const answers = JSON.parse(
+  gunzipSync(
+    readFileSync(
+      new URL("./fixtures/root-basket-d1-answers.json.gz", import.meta.url),
+    ),
+  ).toString("utf8"),
+) as {
+  tables: string[];
+  counters: Written[];
+  pointers: Written[];
+  conflicts: { first: Written; after: Tables[] };
+  retry: Written;
+  concurrent_first: Tables;
+  concurrent_second: Tables;
+  exports: {
+    write: Written;
+    emptyWrite: Written;
+    exports: Exported[];
+  };
+};
+const TABLES = answers.tables;
 let runtime: PgStoreRuntime;
 let native: ReturnType<typeof createPgRootBasketStore>;
-let d1: D1StoreBinding;
-const source = () => createD1Store(d1);
-function binding(): D1StoreBinding {
-  const prepare = (text: string, values: SQLInputValue[] = []) => ({
-    bind: (...params: SQLInputValue[]) => prepare(text, params),
-    async all() {
-      return { results: sqlite.prepare(text).all(...values), meta: {} };
-    },
-    async run() {
-      return {
-        results: [],
-        meta: { changes: Number(sqlite.prepare(text).run(...values).changes) },
-      };
-    },
-  });
-  return {
-    prepare,
-    async batch(statements: ReturnType<typeof prepare>[]) {
-      sqlite.exec("BEGIN");
-      try {
-        const result = [];
-        for (const statement of statements) result.push(await statement.run());
-        sqlite.exec("COMMIT");
-        return result;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  } as unknown as D1StoreBinding;
-}
-async function equivalent() {
-  for (const table of ROOT_BASKET_D1_TABLES) {
-    const columns = sqlite
-      .prepare(`PRAGMA table_info(${table})`)
-      .all()
-      .map((row) => String(row.name));
-    const fields = columns
+async function equivalent(expected: Tables) {
+  assert.deepEqual(Object.keys(expected), TABLES);
+  for (const table of TABLES) {
+    const columns = (
+      await control.query(
+        `SELECT column_name FROM information_schema.columns
+          WHERE table_schema='app' AND table_name=$1`,
+        [table],
+      )
+    ).rows.map((row) => String(row.column_name));
+    const recorded = Object.keys(expected[table]![0] ?? {});
+    const names = recorded.length ? recorded : columns;
+    const fields = names
       .map((name) => `CAST(${name} AS TEXT) AS ${name}`)
       .join(",");
-    const order = columns.join(",");
-    const expected = sqlite
-      .prepare(`SELECT ${fields} FROM ${table} ORDER BY ${order}`)
-      .all()
-      .map((row) => ({ ...row }));
     const actual = await control.query(
-      `SELECT ${fields} FROM app.${table} ORDER BY ${order}`,
+      `SELECT ${fields} FROM app.${table} ORDER BY ${names.join(",")}`,
     );
-    assert.deepEqual(actual.rows, expected, table);
+    assert.deepEqual(actual.rows, expected[table], table);
   }
 }
-async function both(input = syntheticBasketCapture(), now = 3000) {
-  const expected = await writeRootBasketCaptureD1(source(), input, now);
-  assert.deepEqual(await native.write(input, now), expected);
-  await equivalent();
-  return expected;
+async function both(
+  expected: Written,
+  input = syntheticBasketCapture(),
+  now = 3000,
+) {
+  assert.deepEqual(await native.write(input, now), expected.receipt);
+  await equivalent(expected.tables);
+  return expected.receipt;
 }
 const scope = () => {
   const value = syntheticBasketCapture();
@@ -110,20 +103,15 @@ const nativeEnv = () => ({
   ROOT_BASKET_CAPTURE_SYNC_SECRET: "test",
   STATE_EXPORT_SECRET: "test",
 });
-const d1Env = () => ({
-  D1_STATE: d1,
-  D1_STATE_TABLES: ROOT_BASKET_D1_TABLES.join(","),
-  STATE_EXPORT_SECRET: "test",
-});
-async function sameExport(extra: Record<string, unknown>) {
-  const input = { ...scope(), ...extra };
-  const expected = await handleRootBasketExport(input, d1Env());
-  const actual = await handleRootBasketExport(input, nativeEnv());
+async function sameExport(extra: Record<string, unknown>, expected: Exported) {
+  const actual = await handleRootBasketExport(
+    { ...scope(), ...extra },
+    nativeEnv(),
+  );
   assert.equal(actual.status, expected.status);
   assert.equal(actual.headers.get("cache-control"), "no-store");
-  const expectedBody = await expected.text();
-  assert.equal(await actual.text(), expectedBody);
-  return JSON.parse(expectedBody);
+  assert.equal(await actual.text(), expected.body);
+  return JSON.parse(expected.body);
 }
 const request = (input: unknown, token = "test") =>
   new Request("https://example.com/internal", {
@@ -161,21 +149,8 @@ describe("native Root basket source parity", { concurrency: false }, () => {
     await control.query("BEGIN");
     await control.query(migration("0021_root_basket_activate.sql"));
     await control.query("COMMIT");
-    sqlite?.close();
-    sqlite = new DatabaseSync(":memory:");
-    sqlite.exec("PRAGMA foreign_keys=ON");
-    for (const kind of ["table", "other"])
-      for (const definition of definitions.filter(
-        (row) =>
-          ROOT_BASKET_D1_TABLES.includes(
-            row.tbl_name as (typeof ROOT_BASKET_D1_TABLES)[number],
-          ) && (kind === "table" ? row.type === "table" : row.type !== "table"),
-      ))
-        sqlite.exec(definition.sql);
-    d1 = binding();
   });
   after(async () => {
-    sqlite?.close();
     await runtime?.close();
     try {
       await control.query("DROP SCHEMA IF EXISTS app CASCADE");
@@ -192,21 +167,24 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       "340282366920938463463374607431768211455";
     value.funds[0]!.baseline.rate0_q32_bits =
       "-170141183460469231731687303715884105728";
-    await both(value);
+    await both(answers.counters[0]!, value);
     const replay = structuredClone(value);
     replay.capture_id = "00000000-0000-4000-8000-000000000002";
     replay.started_at_ms = "4000";
     replay.finished_at_ms = "5000";
     replay.funds[0]!.holdings.reverse();
     replay.funds[0]!.targets.reverse();
-    assert.equal((await both(replay, 6000)).replayed, true);
+    assert.equal(
+      (await both(answers.counters[1]!, replay, 6000)).replayed,
+      true,
+    );
     const older = {
       ...value,
       capture_id: "00000000-0000-4000-8000-000000000003",
       finalized_block: "501",
       finalized_block_hash: `0x${"ab".repeat(32)}`,
     };
-    await both(older);
+    await both(answers.counters[2]!, older);
     assert.equal(
       (await native.read.first<{ capture_id: string }>(
         "SELECT capture_id FROM root_basket_current",
@@ -223,16 +201,15 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       finalized_block: "501",
       finalized_block_hash: `0x${"77".repeat(32)}`,
     };
-    await both(older);
-    await both(newer, 4000);
+    await both(answers.pointers[0]!, older);
+    await both(answers.pointers[1]!, newer, 4000);
     const replay = {
       ...newer,
       capture_id: "00000000-0000-4000-8000-000000000008",
       started_at_ms: "5000",
       finished_at_ms: "6000",
     };
-    for (const recreateOlder of [false, true]) {
-      sqlite.exec("DELETE FROM root_basket_current");
+    for (const [index, recreateOlder] of [false, true].entries()) {
       await control.query("DELETE FROM app.root_basket_current");
       if (recreateOlder) {
         const values = [
@@ -240,17 +217,15 @@ describe("native Root basket source parity", { concurrency: false }, () => {
           older.decoder_version,
           older.capture_id,
         ];
-        sqlite
-          .prepare(
-            "INSERT INTO root_basket_current (network_genesis_hash,decoder_version,capture_id) VALUES (?,?,?)",
-          )
-          .run(...values);
         await control.query(
           "INSERT INTO app.root_basket_current (network_genesis_hash,decoder_version,capture_id) VALUES ($1,$2,$3)",
           values,
         );
       }
-      assert.equal((await both(replay, 7000)).replayed, true);
+      assert.equal(
+        (await both(answers.pointers[2 + index]!, replay, 7000)).replayed,
+        true,
+      );
       assert.equal(
         (await native.read.first<{ capture_id: string }>(
           "SELECT capture_id FROM root_basket_current",
@@ -262,7 +237,7 @@ describe("native Root basket source parity", { concurrency: false }, () => {
 
   it("rejects source conflicts atomically through the protected sync handler", async () => {
     const value = syntheticBasketCapture();
-    await both(value);
+    await both(answers.conflicts.first, value);
     const content = structuredClone(value);
     content.funds[0]!.deposited_rao = "9";
     const fork = {
@@ -275,17 +250,13 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       finalized_block: "501",
       finalized_block_hash: `0x${"cd".repeat(32)}`,
     };
-    for (const input of [content, fork, reused]) {
+    for (const [index, input] of [content, fork, reused].entries()) {
       const response = await handleRootBasketCaptureSync(
         request(input),
         nativeEnv(),
       );
       assert.equal(response.status, 409, await response.clone().text());
-      await assert.rejects(
-        writeRootBasketCaptureD1(source(), input, 4000),
-        /ROOT_BASKET_CAPTURE_CONFLICT/,
-      );
-      await equivalent();
+      await equivalent(answers.conflicts.after[index]!);
     }
     assert.equal(
       (await handleRootBasketCaptureSync(request(value, "wrong"), nativeEnv()))
@@ -314,13 +285,13 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       broken.write(syntheticBasketCapture(), 1),
       /injected target failure/,
     );
-    for (const table of ROOT_BASKET_D1_TABLES)
+    for (const table of TABLES)
       assert.equal(
         (await control.query(`SELECT COUNT(*)::int AS n FROM app.${table}`))
           .rows[0].n,
         0,
       );
-    await both();
+    await both(answers.retry);
   });
 
   it("concurrent identical attempts retain the first complete provenance without closing the pool", async () => {
@@ -338,12 +309,9 @@ describe("native Root basket source parity", { concurrency: false }, () => {
     assert.equal(results[0]!.capture_id, results[1]!.capture_id);
     assert.deepEqual(results.map((r) => r.replayed).sort(), [false, true]);
     const retainedFirst = results[0]!.capture_id === first.capture_id;
-    await writeRootBasketCaptureD1(
-      source(),
-      retainedFirst ? first : second,
-      retainedFirst ? 5000 : 6000,
+    await equivalent(
+      retainedFirst ? answers.concurrent_first : answers.concurrent_second,
     );
-    await equivalent();
     assert.equal((await native.read.query("SELECT 1 AS alive")).length, 1);
   });
 
@@ -358,17 +326,21 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       netuid: i + 1,
       weight: 1,
     }));
-    await both(value);
-    await sameExport({ operation: "ceiling" });
-    await sameExport({
+    await both(answers.exports.write, value);
+    const recorded = answers.exports.exports;
+    let next = 0;
+    const exported = (extra: Record<string, unknown>) =>
+      sameExport(extra, recorded[next++]!);
+    await exported({ operation: "ceiling" });
+    await exported({
       operation: "discover",
       through: value.capture_id,
       limit: 1,
     });
-    for (const table of ROOT_BASKET_D1_TABLES.slice(0, 5)) {
+    for (const table of TABLES.slice(0, 5)) {
       let cursor: unknown;
       do {
-        const page = await sameExport({
+        const page = await exported({
           operation: "rows",
           table,
           capture_id: value.capture_id,
@@ -386,13 +358,14 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       funds: [],
       pages: [{ ...value.pages[0]!, fund_count: 0 }],
     };
-    await both(empty);
-    await sameExport({
+    await both(answers.exports.emptyWrite, empty);
+    await exported({
       operation: "rows",
       table: "root_basket_holdings",
       capture_id: empty.capture_id,
     });
-    await sameExport({ operation: "ceiling", network: "test" });
+    await exported({ operation: "ceiling", network: "test" });
+    assert.equal(next, recorded.length);
     const protectedInput = { ...scope(), operation: "ceiling" };
     const response = await handleD1StateExport(
       request(protectedInput),
@@ -418,7 +391,7 @@ describe("native Root basket source parity", { concurrency: false }, () => {
       (
         await handleRootBasketExport(
           { ...scope(), operation: "ceiling" },
-          { ...d1Env(), ROOT_BASKET_STORE: native },
+          { ROOT_BASKET_STORE: native, STATE_EXPORT_SECRET: "test" },
         )
       ).status,
       503,

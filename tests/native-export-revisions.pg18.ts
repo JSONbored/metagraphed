@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client, Pool } from "pg";
-import { Miniflare } from "miniflare";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { handleD1StateExport } from "../src/d1-state-export.ts";
-import { createD1Store } from "../src/d1-store.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const base = pg18FixtureUrl();
@@ -36,13 +35,48 @@ const runtime = createPgStoreRuntime(
   (config) => new Pool(config),
 );
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 524288 });
-const fixture = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let d1: D1Database;
+type Rows = unknown[][];
+type Page = {
+  rows: Rows;
+  row_keys: unknown[][];
+  projection_sha256: string;
+  next_cursor: (string | number)[] | null;
+};
+type Encoded = Record<"plain" | "lossless-v1", Page>;
+// What the retired D1 export answered for the same inputs, recorded once from
+// d1-state-export.ts over the D1 schema at 2ff5fde4 (Miniflare D1, each step
+// in this file's order). The native export is held to these answers.
+const recorded = JSON.parse(
+  gunzipSync(
+    readFileSync(
+      new URL("./fixtures/native-export-d1-answers.json.gz", import.meta.url),
+    ),
+  ).toString("utf8"),
+) as {
+  schemas: Record<
+    string,
+    {
+      columns: { name: string; type: string }[];
+      day_revisions: boolean;
+      lossless: { name: string; type: string }[];
+    }
+  >;
+  scalar: Encoded;
+  dynamic: Record<string, Encoded & { binary: string }>;
+  pages: Page & { stale_status: number };
+  populated: ({
+    table: string;
+    names: string[];
+    row: unknown[];
+    approved: string[];
+  } & Record<"plain" | "lossless-v1", Rows>)[];
+  utf8: Rows[];
+  numeric: Rows[];
+  wide: Rows;
+  nonfinite: Rows;
+};
+const encodingKey = (encoding: string | undefined) =>
+  (encoding ?? "plain") as "plain" | "lossless-v1";
 const sql = (name: string) =>
   readFileSync(
     new URL(`../migrations/postgres/${name}`, import.meta.url),
@@ -124,18 +158,11 @@ function request(body: unknown, token = "fixture") {
     body: JSON.stringify(body),
   });
 }
-async function exported(body: unknown, selected: boolean) {
-  const response = await handleD1StateExport(
-    request(body),
-    selected
-      ? { STATE_EXPORT_SECRET: "fixture", NATIVE_STATE_EXPORT: native }
-      : {
-          STATE_EXPORT_SECRET: "fixture",
-          D1_EXPORT_REVISIONS: "enabled",
-          D1_STATE: d1,
-          D1_STATE_TABLES: Object.keys(D1_EXPORT_TABLES).join(","),
-        },
-  );
+async function exported(body: unknown) {
+  const response = await handleD1StateExport(request(body), {
+    STATE_EXPORT_SECRET: "fixture",
+    NATIVE_STATE_EXPORT: native,
+  });
   assert.equal(response.status, 200, await response.clone().text());
   assert.equal(response.headers.get("cache-control"), "no-store");
   return response.json<Reply>();
@@ -209,21 +236,6 @@ describe(
         await db.query(sql(name));
         await db.query("COMMIT");
       }
-      d1 = await fixture.getD1Database("DB");
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; sql: string }[];
-      for (const type of ["table", "index", "view", "trigger"])
-        for (const object of objects.filter((entry) => entry.type === type))
-          await d1.prepare(object.sql).run();
-      await d1
-        .prepare(
-          "INSERT INTO archive_export_revisions(table_name,revision) VALUES('__closed_day_revisions_v1',1)",
-        )
-        .run();
     });
 
     beforeEach(async () => {
@@ -234,7 +246,6 @@ describe(
     after(async () => {
       await runtime.close();
       decoder.close();
-      await fixture.dispose();
       await db.end();
       try {
         await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
@@ -396,52 +407,47 @@ describe(
     it("preserves every approved schema and empty-table response", async () => {
       for (const { table } of dependencies)
         await db.query(`TRUNCATE ${table} CASCADE`);
+      assert.deepEqual(
+        Object.keys(recorded.schemas).sort(),
+        Object.keys(D1_EXPORT_TABLES).sort(),
+      );
       for (const table of Object.keys(D1_EXPORT_TABLES)) {
-        const expected = await exported({ table, kind: "schema" }, false);
-        const actual = await exported({ table, kind: "schema" }, true);
+        const expected = recorded.schemas[table]!;
+        const actual = await exported({ table, kind: "schema" });
         assert.deepEqual(actual.columns, expected.columns, table);
         assert.equal(actual.day_revisions, expected.day_revisions, table);
-        const exactExpected = await exported(
-          { table, kind: "schema", encoding: "lossless-v1" },
-          false,
-        );
-        const exactActual = await exported(
-          { table, kind: "schema", encoding: "lossless-v1" },
-          true,
-        );
-        assert.deepEqual(exactActual.columns, exactExpected.columns, table);
+        const exactActual = await exported({
+          table,
+          kind: "schema",
+          encoding: "lossless-v1",
+        });
+        assert.deepEqual(exactActual.columns, expected.lossless, table);
         const columns = expected.columns.map((column) => column.name);
-        const rows = await exported({ table, kind: "rows", columns }, true);
+        const rows = await exported({ table, kind: "rows", columns });
         assert.deepEqual(rows.rows, [], table);
         assert.equal(rows.next_cursor, null, table);
       }
     });
 
     it("preserves exact scalar cells and wide keys on a relational table", async () => {
-      await d1.prepare("DELETE FROM account_balances").run();
-      await d1
-        .prepare("INSERT INTO account_balances VALUES(?,?,?,?)")
-        .bind("é-account", 0.1, -0.2, "9007199254740993")
-        .run();
       await db.query("INSERT INTO app.account_balances VALUES($1,$2,$3,$4)", [
         "é-account",
         0.1,
         -0.2,
         "9007199254740993",
       ]);
-      const schema = await exported(
-        { table: "account_balances", kind: "schema", encoding: "lossless-v1" },
-        false,
+      const columns = recorded.schemas.account_balances!.lossless.map(
+        (column) => column.name,
       );
       for (const encoding of [undefined, "lossless-v1"]) {
         const input = {
           table: "account_balances",
           kind: "rows",
-          columns: schema.columns.map((column) => column.name),
+          columns,
           encoding,
         };
-        const expected = await exported(input, false),
-          actual = await exported(input, true);
+        const expected = recorded.scalar[encodingKey(encoding)],
+          actual = await exported(input);
         assert.deepEqual(
           encoding ? losslessBits(actual.rows) : actual.rows,
           encoding ? losslessBits(expected.rows) : expected.rows,
@@ -462,24 +468,14 @@ describe(
         "neuron_daily",
         "account_position_daily",
       ]) {
-        const account = table === "account_position_daily",
-          member = account ? "k61636374" : "7";
-        const body = `{"${member}":{"rank":0.1,"stake_tao":9007199254740993,"active":true,"captured_at":${stamp},"axon":{"first":1},"coldkey":"c\\u0000k"},"${member}":{"rank":9}}`;
+        const account = table === "account_position_daily";
         const selectedDay = table === "neurons" ? "" : day;
-        await d1
-          .prepare(
-            `INSERT INTO ${table}_documents(netuid,day,shard,stamp,payload) VALUES(?,?,?,?,jsonb(?))`,
-          )
-          .bind(1, selectedDay, 0, stamp, body)
-          .run();
-        const binary = await d1
-          .prepare(
-            `SELECT hex(payload) AS value FROM ${table}_documents WHERE netuid=1`,
-          )
-          .first<string>("value");
+        // The recorded document is the SQLite JSONB encoding of a payload with
+        // a duplicated member, whose first occurrence is the canonical one.
+        const expected = recorded.dynamic[table]!;
         await db.query(
           `INSERT INTO app.${table}_documents(netuid,day,shard,stamp,payload) VALUES($1,$2,$3,$4,$5)`,
-          [1, selectedDay, 0, stamp, Buffer.from(binary!, "hex")],
+          [1, selectedDay, 0, stamp, Buffer.from(expected.binary, "hex")],
         );
         const names = account
           ? ["account", "netuid", "snapshot_date", "shard"]
@@ -494,44 +490,33 @@ describe(
         const values = account
           ? ["acct", 1, day, 0]
           : [1, 7, "h", "c", ...(table === "neurons" ? [] : [day]), 0];
-        await d1
-          .prepare(
-            `INSERT INTO ${table}_members(${names.join(",")}) VALUES(${names.map(() => "?").join(",")})`,
-          )
-          .bind(...values)
-          .run();
         await db.query(
           `INSERT INTO app.${table}_members(${names.join(",")}) VALUES(${names.map((_, index) => `$${index + 1}`).join(",")})`,
           values,
         );
-        const schema = await exported({ table, kind: "schema" }, false);
+        const columns = recorded.schemas[table]!.columns.map(
+          (column) => column.name,
+        );
         for (const encoding of [undefined, "lossless-v1"]) {
-          const input = {
-            table,
-            kind: "rows",
-            columns: schema.columns.map((column) => column.name),
-            encoding,
-          };
-          const expected = await exported(input, false),
-            actual = await exported(input, true);
+          const actual = await exported({
+              table,
+              kind: "rows",
+              columns,
+              encoding,
+            }),
+            reference = expected[encodingKey(encoding)];
           assert.deepEqual(
             encoding ? losslessBits(actual.rows) : actual.rows,
-            encoding ? losslessBits(expected.rows) : expected.rows,
+            encoding ? losslessBits(reference.rows) : reference.rows,
             table,
           );
           if (encoding)
-            assert.deepEqual(actual.row_keys, expected.row_keys, table);
+            assert.deepEqual(actual.row_keys, reference.row_keys, table);
         }
       }
     });
 
     it("resumes bounded pages and rejects a writer racing between pages", async () => {
-      await d1.prepare("DELETE FROM account_balances").run();
-      await d1
-        .prepare(
-          "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2002) INSERT INTO account_balances SELECT printf('%05d',i),0.1,0,1 FROM n",
-        )
-        .run();
       await db.query(
         "INSERT INTO app.account_balances SELECT lpad(i::text,5,'0'),0.1,0,1 FROM generate_series(1,2002) n(i)",
       );
@@ -540,15 +525,16 @@ describe(
         kind: "rows",
         columns: ["ss58", "free_tao"],
       };
-      const expected = await exported(input, false),
-        actual = await exported(input, true);
+      const expected = recorded.pages,
+        actual = await exported(input);
       assert.deepEqual(actual.rows, expected.rows);
       assert.equal(actual.rows.length, 2000);
       assert.deepEqual(actual.next_cursor, expected.next_cursor);
-      const final = await exported(
-        { ...input, revision: actual.revision, cursor: actual.next_cursor },
-        true,
-      );
+      const final = await exported({
+        ...input,
+        revision: actual.revision,
+        cursor: actual.next_cursor,
+      });
       assert.equal(final.rows.length, 2);
       await db.query(
         "INSERT INTO app.account_balances VALUES('changed',1,0,1)",
@@ -559,23 +545,6 @@ describe(
         cursor: actual.next_cursor,
       });
       assert.equal(stale.status, 409);
-      await createD1Store(d1, ["account_balances"]).run(
-        "INSERT INTO account_balances VALUES('changed',1,0,1)",
-      );
-      const sourceStale = await handleD1StateExport(
-        request({
-          ...input,
-          revision: expected.revision,
-          cursor: expected.next_cursor,
-        }),
-        {
-          STATE_EXPORT_SECRET: "fixture",
-          D1_EXPORT_REVISIONS: "enabled",
-          D1_STATE: d1,
-          D1_STATE_TABLES: "account_balances",
-        },
-      );
-      assert.equal(sourceStale.status, 409);
     });
 
     it("requires authentication and complete native revision ownership", async () => {
@@ -656,86 +625,25 @@ describe(
         "neuron_daily",
         "account_position_daily",
       ]);
-      const overrides: Record<string, unknown> = {
-        "revenue_observations.provenance": "probe-derived",
-        "emission_flow_watch.item": "net_tao_flow_enabled",
-        "emission_gate_param_history.source": "governance",
-        "subnet_lifecycle.event": "registered",
-        "nominator_positions.source": "alpha",
-        "surfaces.kind": "subnet-api",
-        "surfaces.authority": "community",
-        "surfaces.review_state": "community-submitted",
-        "subnets.source": "registry",
-        "tao_usd_index.price_basis": "insufficient_pools",
-        "self_health_daily.component": "api",
-        "surface_uptime_daily.status": "up",
-      };
-      const order = [
-        "providers",
-        "subnets",
-        "surfaces",
-        ...Object.keys(D1_EXPORT_TABLES).filter(
-          (name) =>
-            !["providers", "subnets", "surfaces"].includes(name) &&
-            !views.has(name),
-        ),
-      ];
-      for (const table of order) {
-        await d1.prepare(`DELETE FROM ${table}`).run();
+      // The recorded rows are the D1 table's own defaults filled around one
+      // value per required column, providers, subnets and surfaces first.
+      assert.deepEqual(
+        recorded.populated.map((entry) => entry.table).sort(),
+        Object.keys(D1_EXPORT_TABLES)
+          .filter((name) => !views.has(name))
+          .sort(),
+      );
+      for (const entry of recorded.populated) {
+        const { table, names } = entry;
+        const row = Object.fromEntries(
+          names.map((name, index) => [name, entry.row[index]]),
+        );
         const index = table === "tao_usd_index";
         const snapshot = table === "subnet_snapshots";
         for (const name of snapshot
           ? SNAPSHOT_TABLES
           : [index ? "market.tao_usd" : `app.${table}`])
           await db.query(`DELETE FROM ${name}`);
-        const schema = (
-          await d1.prepare(`PRAGMA table_info(${table})`).all<{
-            name: string;
-            type: string;
-            notnull: number;
-            pk: number;
-            dflt_value: string | null;
-          }>()
-        ).results;
-        const columns = schema.filter(
-          (column) =>
-            !column.name.startsWith("_") &&
-            column.notnull &&
-            column.dflt_value === null,
-        );
-        const values = columns.map((column) => {
-          const key = `${table}.${column.name}`;
-          if (Object.hasOwn(overrides, key)) return overrides[key];
-          if (column.type === "INTEGER")
-            return /(_at|first_seen|computed_at)$/.test(column.name)
-              ? 1793836800000
-              : column.name === "found"
-                ? 0
-                : 1;
-          if (column.type === "REAL") return 0.125;
-          if (["day", "snapshot_date"].includes(column.name))
-            return "2020-01-01";
-          if (["overlay", "card", "additional"].includes(column.name))
-            return "{}";
-          if (["latency_samples", "pools"].includes(column.name)) return "[]";
-          if (column.name.includes("url"))
-            return "https://example.invalid/fixture";
-          if (column.name.includes("hash") || column.name.includes("sha"))
-            return "a".repeat(64);
-          return "fixture";
-        });
-        await d1
-          .prepare(
-            `INSERT INTO ${table}(${columns.map((column) => column.name).join(",")}) VALUES(${columns.map(() => "?").join(",")})`,
-          )
-          .bind(...values)
-          .run();
-        const names = schema
-          .filter((column) => !column.name.startsWith("_"))
-          .map((column) => column.name);
-        const row = (await d1
-          .prepare(`SELECT ${names.join(",")} FROM ${table}`)
-          .first<Record<string, unknown>>())!;
         const types = (
           await db.query(
             "SELECT attname AS name,format_type(atttypid,atttypmod) AS type FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped",
@@ -775,16 +683,17 @@ describe(
             `INSERT INTO app.${table}(${names.join(",")}) VALUES(${names.map((_, index) => `$${index + 1}`).join(",")})`,
             encoded,
           );
-        const approved = (
-          await exported({ table, kind: "schema" }, false)
-        ).columns.map((column) => column.name);
         for (const encoding of [undefined, "lossless-v1"]) {
-          const input = { table, kind: "rows", columns: approved, encoding };
-          const expected = await exported(input, false),
-            actual = await exported(input, true);
+          const actual = await exported({
+              table,
+              kind: "rows",
+              columns: entry.approved,
+              encoding,
+            }),
+            expected = entry[encodingKey(encoding)];
           assert.deepEqual(
             encoding ? losslessBits(actual.rows) : actual.rows,
-            encoding ? losslessBits(expected.rows) : expected.rows,
+            encoding ? losslessBits(expected) : expected,
             table,
           );
           assert.equal(actual.rows.length, 1, table);
@@ -826,10 +735,11 @@ describe(
         await writer.query("TRUNCATE app.account_balances");
         assert.deepEqual(
           (
-            await exported(
-              { table: "account_balances", kind: "rows", columns: ["ss58"] },
-              true,
-            )
+            await exported({
+              table: "account_balances",
+              kind: "rows",
+              columns: ["ss58"],
+            })
           ).rows,
           [],
         );
@@ -839,62 +749,47 @@ describe(
     });
 
     it("compares exceptional text cursors as source UTF-8 bytes", async () => {
-      await d1.prepare("DELETE FROM account_balances").run();
-      for (const address of ["a", "b", "é"]) {
-        await d1
-          .prepare("INSERT INTO account_balances VALUES(?,1,0,1)")
-          .bind(address)
-          .run();
+      for (const address of ["a", "b", "é"])
         await db.query("INSERT INTO app.account_balances VALUES($1,1,0,1)", [
           address,
         ]);
-      }
-      for (const cursor of ["a\0tail", "a\ud800", "\ud800"]) {
+      for (const [index, cursor] of [
+        "a\0tail",
+        "a\ud800",
+        "\ud800",
+      ].entries()) {
         const base = {
           table: "account_balances",
           kind: "rows",
           columns: ["ss58"],
           cursor: [cursor],
         };
-        const a = await exported({ table: base.table, kind: "revision" }, true);
-        const b = await exported(
-          { table: base.table, kind: "revision" },
-          false,
-        );
+        const a = await exported({ table: base.table, kind: "revision" });
         assert.deepEqual(
-          (await exported({ ...base, revision: a.revision }, true)).rows,
-          (await exported({ ...base, revision: b.revision }, false)).rows,
+          (await exported({ ...base, revision: a.revision })).rows,
+          recorded.utf8[index],
         );
       }
     });
 
     it("preserves SQLite numeric cursor affinity for ASCII and Unicode whitespace", async () => {
-      await d1.prepare("DELETE FROM subnet_ownership").run();
       await db.query("DELETE FROM app.subnet_ownership");
-      for (const key of [0, 1, 2]) {
-        await d1
-          .prepare("INSERT INTO subnet_ownership VALUES(?,'h','c',1)")
-          .bind(key)
-          .run();
+      for (const key of [0, 1, 2])
         await db.query(
           "INSERT INTO app.subnet_ownership VALUES($1,'h','c',1)",
           [key],
         );
-      }
       const table = "subnet_ownership";
-      const expectedRevision = (
-        await exported({ table, kind: "revision" }, false)
-      ).revision;
-      const actualRevision = (await exported({ table, kind: "revision" }, true))
+      const actualRevision = (await exported({ table, kind: "revision" }))
         .revision;
-      for (const cursor of [
+      for (const [index, cursor] of [
         "\t1\r",
         "\u00a01",
         "1\u00a0",
         "\u20001",
         "\ufeff1",
         "1\0tail",
-      ]) {
+      ].entries()) {
         const body = {
           table,
           kind: "rows",
@@ -902,8 +797,8 @@ describe(
           cursor: [cursor],
         };
         assert.deepEqual(
-          (await exported({ ...body, revision: actualRevision }, true)).rows,
-          (await exported({ ...body, revision: expectedRevision }, false)).rows,
+          (await exported({ ...body, revision: actualRevision })).rows,
+          recorded.numeric[index],
           JSON.stringify(cursor),
         );
       }
@@ -964,36 +859,24 @@ describe(
     });
 
     it("preserves wide lossless cursors and rejects unbounded rows", async () => {
-      await d1.prepare("DELETE FROM account_identity_history").run();
       await db.query("DELETE FROM app.account_identity_history");
-      for (const id of ["9007199254740993", "9007199254740994"]) {
-        await d1
-          .prepare(
-            "INSERT INTO account_identity_history(id,account,observed_at,identity_hash) VALUES(?, ?, ?, ?)",
-          )
-          .bind(id, id, 1, id)
-          .run();
+      for (const id of ["9007199254740993", "9007199254740994"])
         await db.query(
           "INSERT INTO app.account_identity_history(id,account,observed_at,identity_hash) VALUES($1,$2,1,$3)",
           [id, id, id],
         );
-      }
-      const schema = await exported(
-        { table: "account_identity_history", kind: "schema" },
-        false,
-      );
       const input = {
         table: "account_identity_history",
         kind: "rows",
-        columns: schema.columns.map((column) => column.name),
+        columns: recorded.schemas.account_identity_history!.columns.map(
+          (column) => column.name,
+        ),
         encoding: "lossless-v1",
         cursor: ["9007199254740993"],
       };
-      const a = await exported({ table: input.table, kind: "revision" }, true),
-        b = await exported({ table: input.table, kind: "revision" }, false);
-      const actual = await exported({ ...input, revision: a.revision }, true),
-        expected = await exported({ ...input, revision: b.revision }, false);
-      assert.deepEqual(actual.rows, expected.rows);
+      const a = await exported({ table: input.table, kind: "revision" });
+      const actual = await exported({ ...input, revision: a.revision });
+      assert.deepEqual(actual.rows, recorded.wide);
       assert.equal(actual.rows.length, 1);
       await db.query("DELETE FROM app.account_identity");
       await db.query(
@@ -1013,10 +896,6 @@ describe(
     });
 
     it("matches non-finite REAL refusal and schema-drift refusal", async () => {
-      await d1.prepare("DELETE FROM account_balances").run();
-      await d1
-        .prepare("INSERT INTO account_balances VALUES('infinite',1e999,0,1)")
-        .run();
       await db.query(
         "INSERT INTO app.account_balances VALUES('infinite','Infinity'::float8,0,1)",
       );
@@ -1025,19 +904,14 @@ describe(
         kind: "rows",
         columns: ["free_tao"],
       };
-      assert.deepEqual(
-        (await exported(input, true)).rows,
-        (await exported(input, false)).rows,
-      );
-      const schema = await exported(
-        { table: input.table, kind: "schema" },
-        false,
-      );
+      assert.deepEqual((await exported(input)).rows, recorded.nonfinite);
       assert.equal(
         (
           await native.export({
             ...input,
-            columns: schema.columns.map((column) => column.name),
+            columns: recorded.schemas.account_balances!.columns.map(
+              (column) => column.name,
+            ),
             encoding: "lossless-v1",
           })
         ).status,

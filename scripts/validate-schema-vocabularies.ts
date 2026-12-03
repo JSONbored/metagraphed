@@ -118,10 +118,6 @@ const COINCIDENT_BY_DOMAIN: Record<string, string[]> = {
     "schemas-src/routes/endpoints-pools.ts",
     "schemas-src/routes/providers-rpc.ts",
   ],
-  // EVM precompile ABI argument names (src/evm-precompiles.ts) vs the Neon
-  // nominator_positions primary-key column list -- the same three words
-  // naming two unrelated things. A shared owner would couple an on-chain ABI
-  // to a database index.
   // Inline `[...].includes(...)` assertions in scripts/validate*.ts are PINS:
   // literal on purpose, and invisible here because this gate matches
   // declaration forms only -- the right blindness, since deriving a
@@ -130,10 +126,6 @@ const COINCIDENT_BY_DOMAIN: Record<string, string[]> = {
   "bearish|bullish|neutral": [
     "schemas-src/routes/chain-alpha-volume.ts",
     "schemas-src/routes/subnet-alpha-volume.ts",
-  ],
-  "coldkey|hotkey|netuid": [
-    "src/evm-precompiles.ts",
-    "src/nominator-positions-neon-write.ts",
   ],
 };
 

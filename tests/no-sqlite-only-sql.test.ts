@@ -253,7 +253,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     file: "src/neuron-documents.ts",
     why: "Document-plane SQL for the D1 owner.",
   },
-  { file: "src/root-basket-capture-d1.ts", why: "D1-dialect root-basket SQL." },
   { file: "src/d1-state-export.ts", why: "D1-dialect export reads." },
   { file: "src/d1-store.ts", why: "The D1 store itself." },
   {

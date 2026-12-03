@@ -13,14 +13,10 @@ import type { OptionalRowReader } from "./read-store.ts";
 // size up front — it can, because these lanes buffer the whole walk before
 // posting anything — and a `*_passes` table tallies what actually landed.
 //
-// WHY THIS IS PARAMETERIZED, when `account-balances-completeness.ts` and
-// `hotkey-alpha-completeness.ts` are not. Those two came first, one per lane,
-// and were right to: there were two. Adding a third and fourth copy of the same
-// sixty lines is where that stops being right. Both existing modules gate
-// published leaderboards today, so folding them onto this belongs in its own
-// diff rather than riding along with the lanes that had no gate at all — but
-// they should move, and the shapes are identical on purpose so that it is a
-// mechanical change when someone does.
+// ONE PARAMETERIZED READER for every lane that declares its pass size. The two
+// per-lane copies that came first (account balances and hotkey alpha) retired
+// with the top-holder ledger read they gated: those leaderboards now answer
+// from the chain-derived state tables (MET-7467).
 
 export interface PassCompleteness {
   /** captured_at of the newest pass that fully landed, or null if none has. */
@@ -60,13 +56,6 @@ export const PASS_TABLES: Readonly<Record<string, string>> = {
   // tally is not a narrowing here -- it writes exactly what the store's own statement
   // writes.
   "account-balances": "account_balances_passes",
-  // Absent until #10137, for the same reason account-balances was: the D1
-  // writer takes the pass and writes the tally itself, so the store's copy filled
-  // while Neon's stayed empty. A lane missing from this map is skipped by the
-  // mirror without complaint, because "no pass table" is a legitimate state.
-  "hotkey-alpha": "hotkey_alpha_passes",
-  "nominator-positions": "nominator_positions_passes",
-  "validator-nominator-counts": "validator_nominator_counts_passes",
 };
 
 /**

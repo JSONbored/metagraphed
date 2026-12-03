@@ -507,9 +507,6 @@ const NAMESPACE_HARDCODED_READERS: Readonly<Record<string, readonly string[]>> =
     // change worked around. /chain/weights is still mainnet-only, and now for
     // its own reason (no lane yet) rather than because its reader could not
     // read another chain.
-    "src/nominator-positions-cold-tier.ts": [
-      "/api/v1/validators/{hotkey}/nominators",
-    ],
     "src/subnet-ohlc-cold-tier.ts": ["/api/v1/subnets/{netuid}/ohlc"],
   };
 

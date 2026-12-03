@@ -17,7 +17,6 @@ import {
 
 import {
   selectedNeuronSummaryStore,
-  type DirectoryNominatorRow,
   type NeuronDailyRollup,
 } from "./neuron-summary-store.ts";
 
@@ -181,25 +180,6 @@ export async function readCompleteNeuronRows(
   const native = selectedNeuronSummaryStore(env);
   if (native) return native.completeRows();
   return null;
-}
-
-// LEFT JOIN and the whole-table scan stamp preserve confirmed-zero semantics.
-export async function readDirectoryNominatorCounts(
-  sql: PgSql,
-  env: unknown,
-  hotkeys: readonly string[],
-): Promise<DirectoryNominatorRow[]> {
-  const native = selectedNeuronSummaryStore(env);
-  if (native) return native.nominatorCounts(hotkeys);
-  return sql<DirectoryNominatorRow>`
-    SELECT n.hotkey AS hotkey,
-           c.nominator_count AS nominator_count,
-           (SELECT MAX(captured_at) FROM validator_nominator_counts) AS scan_at
-    FROM (
-      SELECT DISTINCT hotkey FROM neurons
-      WHERE validator_permit = TRUE AND hotkey IS NOT NULL
-    ) n
-    LEFT JOIN validator_nominator_counts c ON c.hotkey = n.hotkey`;
 }
 
 /** Boundary snapshots expand each stored document once, as directory reads do. */

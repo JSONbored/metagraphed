@@ -2,11 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import { loadAccountRegistrationsFromStore } from "../src/account-summary-card.ts";
 import { loadAccountWeightSettersColdTier } from "../src/account-feeds-cold-tier.ts";
-import {
-  ledgerCapturedAt,
-  loadAccountPositionsColdTier,
-  neuronStakeByHotkeys,
-} from "../src/nominator-positions-cold-tier.ts";
 import * as weights from "../src/account-weight-setters-native.ts";
 import { runSubnetLifecycleLane } from "../src/subnet-lifecycle.ts";
 import { loadSubnetLifecycle } from "../src/subnet-lifecycle-read.ts";
@@ -74,51 +69,6 @@ test("native registration and weight-setter slots do not ask for logical SQL own
     null,
   );
   assert.equal(await loadAccountWeightSettersColdTier(env, account), null);
-});
-
-test("native position pricing reads the real relational ledger and serializes bounded neuron chunks", async () => {
-  const keys = Array.from({ length: 17 }, (_, index) => `key-${index}`);
-  let active = 0;
-  const rows = vi.fn(async (query: { hotkeys: readonly string[] }) => {
-    assert.equal(++active, 1);
-    await Promise.resolve();
-    active--;
-    return query.hotkeys.map((hotkey) => ({
-      hotkey,
-      netuid: 7,
-      stake_tao: 10,
-    }));
-  });
-  const db = relational(["nominator_positions"], (text) =>
-    text.includes("MAX(captured_at)")
-      ? [{ latest: "1785634702670" }]
-      : [
-          {
-            hotkey: keys[0],
-            netuid: 7,
-            share_fraction: 0.25,
-            captured_at: 1785634702670,
-          },
-        ],
-  );
-  const env = { ...db, NEURON_VIEW_STORE: { rows } };
-  assert.equal((await neuronStakeByHotkeys(env, keys))!.size, 17);
-  assert.deepEqual(
-    rows.mock.calls.map(([query]) => query.hotkeys.length),
-    [16, 1],
-  );
-  assert.equal(
-    (await loadAccountPositionsColdTier(env, account))!.total_stake_alpha,
-    2.5,
-  );
-  assert.equal(await ledgerCapturedAt(env), 1785634702670);
-  rows.mockRejectedValue(new Error("unavailable"));
-  assert.equal(await neuronStakeByHotkeys(env, keys), null);
-  const incomplete = {
-    ...env,
-    NATIVE_READ_STORE: { ...env.NATIVE_READ_STORE, tables: [] },
-  };
-  assert.equal(await loadAccountPositionsColdTier(incomplete, account), null);
 });
 
 test("native lifecycle keeps invalidations and uses the declared producer", async () => {

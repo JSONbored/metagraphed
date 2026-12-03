@@ -43,16 +43,16 @@ describe("laneSilenceCadenceMs", () => {
   test("takes the observed gap when it exceeds the declared cadence", () => {
     // Observation is the half that notices a real interval drifting away from
     // the configured one -- the floor must not throw that away.
-    const observed = 40 * 60 * MIN; // 40h, past hotkey_alpha's declared 24h
-    assert.equal(laneSilenceCadenceMs("hotkey-alpha", observed), observed);
+    const observed = 40 * 60 * MIN; // 40h, past account_balances' declared 6h
+    assert.equal(laneSilenceCadenceMs("account-balances", observed), observed);
   });
 
   test("takes the declared cadence when the observation reads short", () => {
     // The `neon:*-pass` case: a burst then silence, so the max gap inside the
-    // burst is minutes against a 24-hour producer.
+    // burst is minutes against a six-hour producer.
     assert.equal(
-      laneSilenceCadenceMs("neon:hotkey-alpha-pass", 48 * MIN),
-      cadenceMs("hotkey_alpha"),
+      laneSilenceCadenceMs("neon:account-balances-pass", 48 * MIN),
+      cadenceMs("account_balances"),
     );
   });
 
@@ -95,20 +95,6 @@ describe("LANE_PRODUCER", () => {
     }
   });
 
-  test("the nominator lanes map to their PRODUCER, not to their own name", () => {
-    // The case that makes this table explicit rather than string surgery: one
-    // poller writes both the counts and the positions, so `nominator_positions`
-    // is not a producer key and a strip-the-prefix rule would miss it.
-    for (const lane of [
-      "neon:nominator-positions",
-      "neon:nominator-positions-pass",
-      "neon:nominator-positions-prune",
-      "neon:validator-nominator-counts",
-    ]) {
-      assert.equal(LANE_PRODUCER[lane], "validator_nominators", lane);
-    }
-  });
-
   test("a lane's staleness watchdog and LANE_PRODUCER cannot disagree", () => {
     // The SAME fact is written twice: `<lane>-staleness-watchdog.ts` names the
     // producer in its own `*_STALENESS_THRESHOLD_MS`, and LANE_PRODUCER names
@@ -134,7 +120,7 @@ describe("LANE_PRODUCER", () => {
       declarations.push([lane, producer]);
     }
     assert.ok(
-      declarations.length >= 4,
+      declarations.length >= 3,
       `expected several per-lane staleness watchdogs, found ${declarations.length}`,
     );
     for (const [lane, producer] of declarations) {
@@ -187,23 +173,10 @@ describe("LANE_PRODUCER", () => {
     assert.deepEqual(unmapped, []);
   });
 
-  test("the lanes that alarmed on 2026-08-13 resolve a cadence", () => {
-    // Regression: both were silent for ~29h and neither alarm could say against
-    // what interval, because neither name was in the table.
-    for (const lane of ["nominator-positions", "validator-nominator-counts"]) {
-      assert.equal(LANE_PRODUCER[lane], "validator_nominators", lane);
-      assert.equal(
-        laneSilenceCadenceMs(lane, null),
-        cadenceMs("validator_nominators"),
-        lane,
-      );
-    }
-  });
-
   test("a mirror shares its parent's producer", () => {
     for (const [mirror, parent] of [
       ["neon:account-balances", "account-balances"],
-      ["neon:hotkey-alpha", "hotkey-alpha"],
+      ["neon:neurons", "neurons"],
       ["neon:account-identity", "account-identity"],
       ["neon:subnet-hyperparams", "subnet-hyperparams"],
     ] as const) {

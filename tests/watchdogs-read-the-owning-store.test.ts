@@ -25,8 +25,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
-import { runHotkeyAlphaStalenessWatchdog } from "../src/hotkey-alpha-staleness-watchdog.ts";
-import { runNominatorPositionsStalenessWatchdog } from "../src/nominator-positions-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 
 const HYPERDRIVE = { connectionString: "postgresql://example/db" };
@@ -51,18 +49,6 @@ const WATCHDOGS: {
     name: "account-balances",
     run: (env) => runAccountBalancesStalenessWatchdog(env as never),
     tables: ["account_balances"],
-    refusal: "no store bound",
-  },
-  {
-    name: "hotkey-alpha",
-    run: (env) => runHotkeyAlphaStalenessWatchdog(env as never),
-    tables: ["hotkey_alpha", "nominator_positions"],
-    refusal: "no store bound",
-  },
-  {
-    name: "nominator-positions",
-    run: (env) => runNominatorPositionsStalenessWatchdog(env as never),
-    tables: ["nominator_positions"],
     refusal: "no store bound",
   },
   {

@@ -1,4 +1,4 @@
-// Zod schemas for the seven internal sync-route row shapes (#9564).
+// Zod schemas for the internal sync-route row shapes (#9564).
 //
 // LIVES IN schemas-src (#11008). It was `src/sync-row-schemas.ts`, which put a
 // schema module outside the one place this repo keeps schemas -- the same
@@ -325,59 +325,6 @@ export function subnetOwnershipSyncRowSchema({
     .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));
 }
 
-/** validator_nominator_counts. */
-export function nominatorCountSyncRowSchema({
-  columns,
-  minCapturedAtMs,
-  maxKeyBytes,
-}: SyncRowSchemaOptions & { maxKeyBytes: number }) {
-  return z
-    .looseObject({
-      hotkey: keyString(maxKeyBytes),
-      nominator_count: z.number().int().min(0),
-      captured_at: capturedAtMs(minCapturedAtMs),
-    })
-    .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));
-}
-
-/** nominator_positions. share_fraction is a dimensionless 0..1 slice. */
-export function nominatorPositionSyncRowSchema({
-  columns,
-  minCapturedAtMs,
-  maxKeyBytes,
-  maxNetuid,
-}: SyncRowSchemaOptions & { maxKeyBytes: number; maxNetuid: number }) {
-  return z
-    .looseObject({
-      coldkey: keyString(maxKeyBytes),
-      hotkey: keyString(maxKeyBytes),
-      netuid: z.number().int().min(0).max(maxNetuid),
-      share_fraction: z
-        .number()
-        .finite("must be finite")
-        .min(0)
-        .max(1, "must be a fraction between 0 and 1"),
-      // A STRING, not a number (metagraphed-infra#414). Shares are a u128 whose
-      // maximum is ~3.4e38; JSON represents integers exactly only to 2^53, so a
-      // numeric field here would silently round the value it exists to preserve.
-      // Validated as digits rather than parsed: nothing in this Worker needs its
-      // magnitude, Postgres does the arithmetic, and `Number()` on it would
-      // reintroduce the loss the string avoids.
-      //
-      // OPTIONAL, because the producer that sends it does not exist yet. A row
-      // without it is accepted and simply not normalised.
-      shares: z
-        .string()
-        .regex(
-          /^\d{1,39}$/,
-          "must be a non-negative integer of at most 39 digits",
-        )
-        .optional(),
-      captured_at: capturedAtMs(minCapturedAtMs),
-    })
-    .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));
-}
-
 /** account_balances. Both amounts are non-negative TAO. */
 export function accountBalanceSyncRowSchema({
   columns,
@@ -389,23 +336,6 @@ export function accountBalanceSyncRowSchema({
       ss58: keyString(maxKeyBytes),
       free_tao: z.number().finite("must be finite").min(0),
       reserved_tao: z.number().finite("must be finite").min(0),
-      captured_at: capturedAtMs(minCapturedAtMs),
-    })
-    .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));
-}
-
-/** hotkey_alpha. Composite (hotkey, netuid) identity; no netuid ceiling here,
- * matching the predicate. */
-export function hotkeyAlphaSyncRowSchema({
-  columns,
-  minCapturedAtMs,
-  maxKeyBytes,
-}: SyncRowSchemaOptions & { maxKeyBytes: number }) {
-  return z
-    .looseObject({
-      hotkey: keyString(maxKeyBytes),
-      netuid: z.number().int().min(0),
-      total_alpha: z.number().finite("must be finite").min(0),
       captured_at: capturedAtMs(minCapturedAtMs),
     })
     .superRefine((row, ctx) => onlyKnownColumns(columns)(row as Row, ctx));

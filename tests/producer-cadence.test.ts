@@ -24,15 +24,9 @@ import {
   ACCOUNT_BALANCES_STALENESS_THRESHOLD_MS,
 } from "../src/account-balances-staleness-watchdog.ts";
 import {
-  HOTKEY_ALPHA_PASS_WINDOW_MS,
-  HOTKEY_ALPHA_STALENESS_THRESHOLD_MS,
-} from "../src/hotkey-alpha-staleness-watchdog.ts";
-import {
   NEURONS_PASS_WINDOW_MS,
   NEURONS_STALENESS_THRESHOLD_MS,
 } from "../src/neurons-staleness-watchdog.ts";
-import { NOMINATOR_POSITIONS_STALENESS_THRESHOLD_MS } from "../src/nominator-positions-staleness-watchdog.ts";
-import { VALIDATOR_NOMINATOR_COUNTS_PASS_WINDOW_MS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 import { TOP_HOLDERS_FLOW_STALENESS_THRESHOLD_MS } from "../src/top-holders-staleness-watchdog.ts";
 import {
   WORKER_CRON_LANES,
@@ -47,13 +41,7 @@ const MINUTE = 60 * 1000;
 /** Every pass window, with the producer whose cadence bounds it. */
 const WINDOWS: [string, ProducerLane, number][] = [
   ["account-balances", "account_balances", ACCOUNT_BALANCES_PASS_WINDOW_MS],
-  ["hotkey-alpha", "hotkey_alpha", HOTKEY_ALPHA_PASS_WINDOW_MS],
   ["neurons", "metagraph", NEURONS_PASS_WINDOW_MS],
-  [
-    "validator-nominator-counts",
-    "validator_nominators",
-    VALIDATOR_NOMINATOR_COUNTS_PASS_WINDOW_MS,
-  ],
 ];
 
 describe("a pass window must stay under its producer's cadence", () => {
@@ -74,8 +62,12 @@ describe("a pass window must stay under its producer's cadence", () => {
   test("the list covers every window that exists", () => {
     // A watchdog that gains a pass window and is not added here is unguarded,
     // and the rule is invisible again. Counted rather than described.
-    // Nominator positions use an exact receipt capture instead of a window.
-    assert.equal(WINDOWS.length, 4);
+    // The hotkey-alpha and validator-nominator-counts windows retired with
+    // their lanes (MET-7467).
+    assert.deepEqual(
+      WINDOWS.map(([name]) => name),
+      ["account-balances", "neurons"],
+    );
   });
 });
 
@@ -86,17 +78,8 @@ describe("thresholds are unchanged by the refactor", () => {
   test("every migrated constant equals its former hardcoded value", () => {
     assert.equal(ACCOUNT_BALANCES_STALENESS_THRESHOLD_MS, 12 * HOUR);
     assert.equal(ACCOUNT_BALANCES_PASS_WINDOW_MS, 2 * HOUR);
-    assert.equal(HOTKEY_ALPHA_STALENESS_THRESHOLD_MS, 48 * HOUR);
-    assert.equal(HOTKEY_ALPHA_PASS_WINDOW_MS, 6 * HOUR);
     assert.equal(NEURONS_STALENESS_THRESHOLD_MS, 45 * MINUTE);
     assert.equal(NEURONS_PASS_WINDOW_MS, 5 * MINUTE);
-    // MOVED DELIBERATELY, and this pin is what made it deliberate. 30h was
-    // the pre-#10291 literal and is no longer the bound: measured over 29
-    // consecutive pass gaps on 2026-08-15 the producer's worst case is 34.57h,
-    // and lane_health carried 9 age-based `stale` verdicts between 30.02h and
-    // 33.02h on a lane that never skipped a pass. 36h clears the ceiling.
-    assert.equal(NOMINATOR_POSITIONS_STALENESS_THRESHOLD_MS, 36 * HOUR);
-    assert.equal(VALIDATOR_NOMINATOR_COUNTS_PASS_WINDOW_MS, 4 * HOUR);
     assert.equal(TOP_HOLDERS_FLOW_STALENESS_THRESHOLD_MS, 48 * HOUR);
   });
 });
@@ -126,36 +109,37 @@ describe("the cadence table", () => {
     }
   });
 
-  test("self-stake is declared daily, not inferred", () => {
-    // The specific regression: both spellings must resolve, because the
-    // buffered writer files under the prefixed key and the poller under the
-    // bare one.
-    assert.equal(PRODUCER_CADENCE_SECS.self_stake, 86_400);
-    assert.equal(LANE_PRODUCER["self-stake"], "self_stake");
-    assert.equal(LANE_PRODUCER["neon:self-stake"], "self_stake");
-  });
-
-  test("hotkey-alpha runs four times less often than account-balances", () => {
-    // The relationship the prose asserted and nothing checked. It is the whole
-    // reason hotkey-alpha's bound is 48h and its sibling's is 12h, and #10243
-    // proposed cutting the former to 1-2h precisely because this ratio was not
-    // visible anywhere near the constant.
-    assert.equal(
-      PRODUCER_CADENCE_SECS.hotkey_alpha /
-        PRODUCER_CADENCE_SECS.account_balances,
-      4,
-    );
+  test("the retired stake lanes declare no cadence and map to no producer", () => {
+    // They retired with their sync routes (MET-7467); a leftover mapping would
+    // bound a lane nothing writes any more.
+    for (const producer of [
+      "hotkey_alpha",
+      "validator_nominators",
+      "self_stake",
+    ])
+      assert.equal(producer in PRODUCER_CADENCE_SECS, false, producer);
+    for (const lane of [
+      "hotkey-alpha",
+      "neon:hotkey-alpha",
+      "validator-nominators",
+      "nominator-positions",
+      "neon:nominator-positions",
+      "validator-nominator-counts",
+      "self-stake",
+      "neon:self-stake",
+    ])
+      assert.equal(lane in LANE_PRODUCER, false, lane);
   });
 
   test("missedTicksMs is the cadence times the ticks, fractional allowed", () => {
-    // nominator-positions sits at 1.5 ticks; forcing an integer would change a
-    // live threshold for the sake of the abstraction.
+    // Fractional ticks are allowed; forcing an integer would change a live
+    // threshold for the sake of the abstraction.
     assert.equal(missedTicksMs("account_balances", 2), 12 * HOUR);
-    assert.equal(missedTicksMs("validator_nominators", 1.5), 36 * HOUR);
+    assert.equal(missedTicksMs("account_balances", 1.5), 9 * HOUR);
   });
 
   test("passWindowMs is a fraction of the same cadence", () => {
-    assert.equal(passWindowMs("hotkey_alpha", 1 / 4), 6 * HOUR);
+    assert.equal(passWindowMs("account_balances", 1 / 3), 2 * HOUR);
     assert.equal(passWindowMs("metagraph", 1 / 3), 5 * MINUTE);
   });
 });
@@ -340,34 +324,5 @@ describe("cronIntervalSecs", () => {
     ]) {
       assert.equal(cronIntervalSecs(bad), null, JSON.stringify(bad));
     }
-  });
-});
-
-// The bound must clear the producer's measured worst case, not its nominal
-// cadence. This is the assertion #9301 and #10329 both exist because nobody
-// wrote: a threshold sized on "cadence plus jitter" alarms on a working lane
-// the first time the producer runs late, and a late pass is not a missed one.
-describe("nominator-positions is bounded above its producer's real ceiling", () => {
-  // Measured against production 2026-08-15, 29 consecutive pass gaps of
-  // `nominator_positions.captured_at`: min 0.66h, p90 24.41h, max 34.57h.
-  const OBSERVED_MAX_GAP_MS = 34.57 * HOUR;
-
-  test("the threshold clears the observed maximum pass gap", () => {
-    assert.ok(
-      NOMINATOR_POSITIONS_STALENESS_THRESHOLD_MS > OBSERVED_MAX_GAP_MS,
-      `threshold ${NOMINATOR_POSITIONS_STALENESS_THRESHOLD_MS}ms is at or under ` +
-        `the observed ${OBSERVED_MAX_GAP_MS}ms worst case -- a healthy lane ` +
-        `will read stale`,
-    );
-  });
-
-  test("and is not so loose that a stopped writer hides for days", () => {
-    // The other direction, so this cannot be widened without a reason. Two
-    // full ticks is where "late" stops being a credible explanation.
-    assert.ok(
-      NOMINATOR_POSITIONS_STALENESS_THRESHOLD_MS <
-        2 * cadenceMs("validator_nominators"),
-      "a bound at or above two full ticks cannot distinguish a late pass from a skipped one",
-    );
   });
 });

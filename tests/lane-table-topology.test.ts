@@ -18,7 +18,6 @@ import {
   requireFullScanValue,
   resolveFullScan,
 } from "../src/lane-table-topology.ts";
-import { POSITION_SOURCE_ALPHA } from "../src/nominator-positions-neon-write.ts";
 import {
   columnsByTable,
   problemsFor,
@@ -45,26 +44,12 @@ describe("the committed declaration", () => {
     assert.deepEqual(problemsFor(LANE_TABLE_TOPOLOGY, COLUMNS), []);
   });
 
-  test("nominator_positions is declared with two producers and a discriminator", () => {
-    // The specific fact #11180 turned on. Asserted by name rather than by
-    // count, so a future producer added to the list cannot quietly satisfy it.
-    const t = laneTableTopology("nominator_positions");
-    assert.equal(t.producers.column, "source");
-    assert.deepEqual([...t.producers.lanes].sort(), [
-      "self_stake",
-      "validator_nominators",
-    ]);
-    assert.equal(t.producers.fullScanValue, POSITION_SOURCE_ALPHA);
-  });
-
   test("the accumulating tables say so, because their row counts are history", () => {
     // Each of these had (or fed) an expectation read off its own row count.
     // `prunes: false` is the property that makes that read invalid.
-    for (const table of [
-      "validator_nominator_counts",
-      "hotkey_alpha",
-      "account_balances",
-    ] as const) {
+    // (validator_nominator_counts and hotkey_alpha retired with their lanes,
+    // MET-7467.)
+    for (const table of ["account_balances"] as const) {
       assert.equal(
         laneTableTopology(table).prunes,
         false,
@@ -75,16 +60,6 @@ describe("the committed declaration", () => {
 });
 
 describe("the declaration is load-bearing, not decorative", () => {
-  test("the full-scan lookup agrees with the writer", () => {
-    // If this were a coincidence rather than a derivation, changing the
-    // declaration would leave the rule scoping to a stale literal -- which is
-    // the shape of the bug the declaration exists to prevent.
-    assert.equal(
-      requireFullScanValue("nominator_positions"),
-      POSITION_SOURCE_ALPHA,
-    );
-  });
-
   test("an ambiguous declaration throws rather than defaulting", () => {
     // Returning null here would hand the caller a choice between scoping to
     // nothing and scoping to everything, and "everything" is the unscoped read
@@ -92,7 +67,7 @@ describe("the declaration is load-bearing, not decorative", () => {
     const two: LaneTableTopology = {
       ...valid(),
       producers: {
-        lanes: ["validator_nominators", "self_stake"],
+        lanes: ["account_balances", "metagraph"],
         column: "source",
         fullScanValue: null,
       },
@@ -130,13 +105,8 @@ describe("the declaration is load-bearing, not decorative", () => {
     // there matches no rows at all, so the rule would report zero coverage
     // forever -- indistinguishable from the truncated pass this began with.
     assert.throws(
-      () => requireFullScanValue("validator_nominator_counts"),
+      () => requireFullScanValue("account_balances"),
       /no discriminated full-scan producer/,
-    );
-    // And it returns the value where there IS one.
-    assert.equal(
-      requireFullScanValue("nominator_positions"),
-      POSITION_SOURCE_ALPHA,
     );
   });
 
@@ -144,7 +114,7 @@ describe("the declaration is load-bearing, not decorative", () => {
     // NULL, not a value: one producer writes everything, so there is nothing to
     // scope on. That is different from the several-producer case, where null
     // would mean "scope to everything" and reintroduce #11180.
-    assert.equal(fullScanProducer("validator_nominator_counts"), null);
+    assert.equal(fullScanProducer("account_balances"), null);
   });
 });
 
@@ -177,7 +147,7 @@ describe("the gate refuses declarations that would misdirect a rule", () => {
       t: {
         ...valid(),
         producers: {
-          lanes: ["validator_nominators", "self_stake"],
+          lanes: ["account_balances", "metagraph"],
           column: null,
           fullScanValue: "alpha",
         },
@@ -192,14 +162,14 @@ describe("the gate refuses declarations that would misdirect a rule", () => {
   test("a fullScanValue with no column to match it against is caught", () => {
     // Replaces an earlier check that fullScan had to be one of the producers.
     // That check stopped meaning anything once `lanes` and `fullScanValue`
-    // became the two different vocabularies they actually are: the lane is
-    // `validator_nominators` and the value it stamps is `alpha`. What is still
+    // became the two different vocabularies they actually are: a lane name and
+    // the value its writer stamps. What is still
     // checkable is that a value can be applied at all.
     const bad = {
       t: {
         ...valid(),
         producers: {
-          lanes: ["validator_nominators"],
+          lanes: ["account_balances"],
           column: null,
           fullScanValue: "alpha",
         },

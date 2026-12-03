@@ -14,7 +14,6 @@ import {
   type SqliteMetricScalar,
 } from "./sqlite-metric-value.ts";
 import { createSqliteSum } from "./sqlite-sum.ts";
-import { isPgExceptionalTextKey } from "./pg-sql.ts";
 
 interface Part {
   kind: number;
@@ -52,11 +51,12 @@ function metric(entry: SqliteMetricEntry, name: string): SqliteMetricScalar {
 }
 
 /** One snapshot binds source documents, memberships and optional pass receipts.
- * Raw SQLite documents remain authoritative; PostgreSQL owns persistence. */
+ * Raw SQLite documents remain authoritative; PostgreSQL owns persistence.
+ * Nominator counts are the state tables' read alone (withStateNominatorCounts). */
 export function createPgNeuronSummaryStore(
   runtime: Pick<PgStoreRuntime, "read">,
   decoder: ReturnType<typeof createSqliteDocumentDecoder>,
-): NeuronSummaryStore {
+): Omit<NeuronSummaryStore, "nominatorCounts"> {
   async function readParts(
     daily: boolean,
     predicate: string,
@@ -245,28 +245,6 @@ export function createPgNeuronSummaryStore(
       )
         .sort((a, b) => textOrder(b.snapshot_date, a.snapshot_date))
         .slice(0, limit);
-    },
-    async nominatorCounts(hotkeys) {
-      const unique = [...new Set(hotkeys)];
-      const exceptional = unique.some(isPgExceptionalTextKey);
-      const rows = await runtime.read.query<{
-        hotkey?: string;
-        ordinal?: number;
-        nominator_count: string | null;
-        scan_at: string | null;
-      }>(
-        `SELECT ${exceptional ? "k.ordinal::integer AS ordinal" : "k.hotkey"},c.nominator_count::text,
-        (SELECT MAX(captured_at)::text FROM app.validator_nominator_counts) AS scan_at
-        FROM unnest($1::${exceptional ? "bytea" : "text"}[]) WITH ORDINALITY k(hotkey,ordinal)
-        LEFT JOIN app.validator_nominator_counts c ON ${exceptional ? "convert_to(c.hotkey,'UTF8')" : "c.hotkey"}=k.hotkey ORDER BY k.ordinal`,
-        [exceptional ? unique.map((key) => Buffer.from(key)) : unique],
-      );
-      return rows.map((row) => ({
-        hotkey: exceptional ? unique[row.ordinal! - 1] : row.hotkey!,
-        nominator_count:
-          row.nominator_count === null ? null : Number(row.nominator_count),
-        scan_at: row.scan_at === null ? null : Number(row.scan_at),
-      }));
     },
     async completeRows() {
       const { parts, receipts } = await readParts(false, "d.day=''", [], true);

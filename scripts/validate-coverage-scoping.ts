@@ -36,20 +36,14 @@
 // Importing gives the final SQL exactly as the driver receives it.
 import { fileURLToPath } from "node:url";
 import { ACCOUNT_BALANCES_COVERAGE_SQL } from "../src/account-balances-staleness-watchdog.ts";
-import { HOTKEY_ALPHA_COVERAGE_SQL } from "../src/hotkey-alpha-staleness-watchdog.ts";
 import { NEURONS_COVERAGE_SQL } from "../src/neurons-staleness-watchdog.ts";
-import { NOMINATOR_POSITIONS_COVERAGE_SQL } from "../src/nominator-positions-staleness-watchdog.ts";
 import { SUBNET_BURN_COVERAGE_SQL } from "../src/subnet-burn-coverage-watchdog.ts";
-import { VALIDATOR_NOMINATOR_COUNTS_COVERAGE_SQL } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 
 /** Every coverage read, by the lane it belongs to. */
 export const COVERAGE_QUERIES: Readonly<Record<string, string>> = {
   "account-balances": ACCOUNT_BALANCES_COVERAGE_SQL,
-  "hotkey-alpha": HOTKEY_ALPHA_COVERAGE_SQL,
   neurons: NEURONS_COVERAGE_SQL,
-  "nominator-positions": NOMINATOR_POSITIONS_COVERAGE_SQL,
   "subnet-burn-coverage": SUBNET_BURN_COVERAGE_SQL,
-  "validator-nominator-counts": VALIDATOR_NOMINATOR_COUNTS_COVERAGE_SQL,
 };
 
 /**

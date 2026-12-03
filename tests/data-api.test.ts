@@ -30,13 +30,10 @@ const ROLLUP_SYNC_SECRET = "test-rollup-sync-secret";
 const SUBNET_HYPERPARAMS_SYNC_SECRET = "test-subnet-hyperparams-sync-secret";
 const SUBNET_LOCKS_SYNC_SECRET = "test-subnet-locks-sync-secret";
 const ACCOUNT_IDENTITY_SYNC_SECRET = "test-account-identity-sync-secret";
-const VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET =
-  "test-validator-nominator-counts-sync-secret";
 const SUBNET_IDENTITY_SYNC_SECRET = "test-subnet-identity-sync-secret";
 const HEALTH_CHECKS_SYNC_SECRET = "test-health-checks-sync-secret";
 const SUBNET_SNAPSHOT_SYNC_SECRET = "test-subnet-snapshot-sync-secret";
 const RPC_USAGE_SYNC_SECRET = "test-rpc-usage-sync-secret";
-const NOMINATOR_POSITIONS_SYNC_SECRET = "test-nominator-positions-sync-secret";
 const ACCOUNT_BALANCES_SYNC_SECRET = "test-account-balances-sync-secret";
 /** Statements the write path issued, so a test can assert the snapshot really
  *  reached the store rather than merely being acknowledged.
@@ -70,12 +67,10 @@ const env = {
   SUBNET_HYPERPARAMS_SYNC_SECRET,
   SUBNET_LOCKS_SYNC_SECRET,
   ACCOUNT_IDENTITY_SYNC_SECRET,
-  VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET,
   SUBNET_IDENTITY_SYNC_SECRET,
   HEALTH_CHECKS_SYNC_SECRET,
   SUBNET_SNAPSHOT_SYNC_SECRET,
   RPC_USAGE_SYNC_SECRET,
-  NOMINATOR_POSITIONS_SYNC_SECRET,
   ACCOUNT_BALANCES_SYNC_SECRET,
 };
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
@@ -1011,163 +1006,9 @@ test("account-identity-sync rejects an empty array (400)", async () => {
   expect(res.status).toBe(400);
 });
 
-// #2549: POST /api/v1/internal/validator-nominator-counts-sync -- the write
-// path into validator_nominator_counts (see workers/data-api.ts's
-// handleValidatorNominatorCountsSync). Simpler than account-identity-sync
-// above: latest-only upsert, no history/hash-diff table.
-function validatorNominatorCountRow(overrides = {}) {
-  return {
-    hotkey: "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
-    nominator_count: 42,
-    captured_at: 1_780_000_000_000,
-    ...overrides,
-  };
-}
-
-function postValidatorNominatorCounts(
-  body: unknown,
-  { secret, raw }: { secret?: string; raw?: string } = {},
-) {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-  };
-  if (secret !== undefined)
-    headers["x-validator-nominator-counts-sync-token"] = secret;
-  return req("/api/v1/internal/validator-nominator-counts-sync", {
-    method: "POST",
-    headers,
-    body: raw !== undefined ? raw : JSON.stringify(body ?? []),
-  });
-}
-
-test("validator-nominator-counts-sync rejects a missing or wrong token (401)", async () => {
-  const wrong = await postValidatorNominatorCounts(
-    [validatorNominatorCountRow()],
-    { secret: "wrong" },
-  );
-  expect(wrong.status).toBe(401);
-  const missing = await postValidatorNominatorCounts([
-    validatorNominatorCountRow(),
-  ]);
-  expect(missing.status).toBe(401);
-});
-
-test("validator-nominator-counts-sync is disabled (503) when VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET is not configured", async () => {
-  const res = await worker.fetch(
-    new Request("https://d/api/v1/internal/validator-nominator-counts-sync", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-validator-nominator-counts-sync-token":
-          VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET,
-      },
-      body: JSON.stringify([validatorNominatorCountRow()]),
-    }),
-    dataApiEnv(),
-    ctx,
-  );
-  expect(res.status).toBe(503);
-});
-
-test("validator-nominator-counts-sync fails loudly when nothing can hold the rows (#10131)", async () => {
-  // Was "answers 503 when no store is bound (#9146)", and before that "the
-  // Postgres tier it wrote to is gone (#9193)". The 503 was D1's: a binding
-  // check that ran BEFORE the write. validator_nominator_counts is Neon's
-  // outright now, so there is no binding to check -- the request reaches the
-  // write, and the write is what fails.
-  //
-  // The status moved; the property being pinned did not. An authenticated,
-  // well-formed request with nothing to write to must never answer ok, because
-  // a producer reads `ok: true` as "these rows are durable" and stops
-  // retrying them.
-  const res = await worker.fetch(
-    new Request("https://d/api/v1/internal/validator-nominator-counts-sync", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-validator-nominator-counts-sync-token":
-          VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET,
-      },
-      body: JSON.stringify([validatorNominatorCountRow()]),
-    }),
-    dataApiEnv({ VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET }),
-    ctx,
-  );
-  expect(res.status).toBe(502);
-  expect(await res.json()).toEqual({ error: "neon write failed" });
-});
-
-// #5233: POST /api/v1/internal/nominator-positions-sync -- the write path
-// into nominator_positions (see workers/data-api.ts's
-// handleNominatorPositionsSync). Same latest-only-upsert shape as
-// validator-nominator-counts-sync above, just a wider composite key.
-function nominatorPositionRow(overrides = {}) {
-  return {
-    coldkey: "5Cold1",
-    hotkey: "5Hk1",
-    netuid: 3,
-    share_fraction: 0.25,
-    captured_at: 1_780_000_000_000,
-    ...overrides,
-  };
-}
-
-function postNominatorPositions(
-  body: unknown,
-  { secret, raw }: { secret?: string; raw?: string } = {},
-) {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-  };
-  if (secret !== undefined)
-    headers["x-nominator-positions-sync-token"] = secret;
-  return req("/api/v1/internal/nominator-positions-sync", {
-    method: "POST",
-    headers,
-    body: raw !== undefined ? raw : JSON.stringify(body ?? []),
-  });
-}
-
-test("nominator-positions-sync rejects a missing or wrong token (401)", async () => {
-  const wrong = await postNominatorPositions([nominatorPositionRow()], {
-    secret: "nope",
-  });
-  expect(wrong.status).toBe(401);
-  const missing = await postNominatorPositions([nominatorPositionRow()]);
-  expect(missing.status).toBe(401);
-});
-
-test("nominator-positions-sync is disabled (503) when NOMINATOR_POSITIONS_SYNC_SECRET is not configured", async () => {
-  const res = await worker.fetch(
-    new Request("https://d/api/v1/internal/nominator-positions-sync", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-nominator-positions-sync-token": NOMINATOR_POSITIONS_SYNC_SECRET,
-      },
-      body: JSON.stringify([nominatorPositionRow()]),
-    }),
-    dataApiEnv({ ...env, NOMINATOR_POSITIONS_SYNC_SECRET: undefined }),
-    ctx,
-  );
-  expect(res.status).toBe(503);
-});
-
-// "nominator-positions-sync does not fall back to D1 when Neon is unreachable
-// (#10131)" was DELETED here. Its subject was that a LEFTOVER D1 write path
-// would take the rows and report them written while no reader ever consulted
-// that store -- it asserted no statement naming nominator_positions reached
-// the bound D1 double. There is no store binding in the code or in either
-// wrangler config any more, so the fallback it guarded against cannot exist
-// and the only assertions that survive ("an unreachable store is a 502, never
-// an ok") are the ones the validator-nominator-counts case above already
-// makes. The success path is covered against a real database in
-// tests/data-api-nominator-positions.test.ts.
-
 // #6742: POST /api/v1/internal/account-balances-sync -- the write path into
 // account_balances (see workers/data-api.ts's handleAccountBalancesSync).
-// Same latest-only-upsert shape as nominator-positions-sync above, a
-// single-column key instead of a composite one.
+// A latest-only upsert on a single-column key.
 function accountBalanceRow(overrides = {}) {
   return {
     ss58: "5Whale1",

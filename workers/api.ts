@@ -703,15 +703,12 @@ import { emissionRpcUrls } from "../src/emission-rpc.ts";
 import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
-import { runNominatorPositionsStalenessWatchdog } from "../src/nominator-positions-staleness-watchdog.ts";
 import { runProjectionStalenessWatchdog } from "../src/projection-staleness-watchdog.ts";
 import { runContainerLaneWatchdog } from "../src/container-lane-watchdog.ts";
-import { runValidatorNominatorCountsStalenessWatchdog } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { isFinneySs58Address } from "../src/finney-ss58.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import { isU16Netuid } from "../src/subnet-recycled.ts";
-import { runHotkeyAlphaStalenessWatchdog } from "../src/hotkey-alpha-staleness-watchdog.ts";
 import { runSubnetBurnCoverageWatchdog } from "../src/subnet-burn-coverage-watchdog.ts";
 import {
   readChainDetailHead,
@@ -3059,20 +3056,6 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     run: ({ env }) => runContainerLaneWatchdog(env),
   },
   {
-    // #9273. That lane had no watchdog and no writer at all, and the gap was
-    // found by a caller noticing a stale `captured_at` rather than by us.
-    name: "nominator-positions-staleness",
-    everyMinutes: 30,
-    run: ({ env }) => runNominatorPositionsStalenessWatchdog(env),
-  },
-  {
-    // #9301. The sibling of the lane above, over the other output of the same
-    // Alpha scan: one producer tick writes both tables.
-    name: "validator-nominator-counts-staleness",
-    everyMinutes: 30,
-    run: ({ env }) => runValidatorNominatorCountsStalenessWatchdog(env),
-  },
-  {
     // #9478. The SOURCE side of the top-holders watchdog rather than a
     // replacement: that one watches the served artifact, this one the store
     // table it is composed from, and the two fail independently.
@@ -3087,14 +3070,6 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
     name: "top-holders-flow-staleness",
     everyMinutes: 30,
     run: ({ env }) => runTopHoldersStalenessWatchdog(env),
-  },
-  {
-    // #9576. HOURLY, not twice-hourly: the poller's HOTKEY_ALPHA_POLL_SECS
-    // defaults to 86400, so a finer cadence would only re-report the same
-    // 24-hour-old pass.
-    name: "hotkey-alpha-staleness",
-    everyMinutes: 60,
-    run: ({ env }) => runHotkeyAlphaStalenessWatchdog(env),
   },
 ];
 
@@ -4811,8 +4786,8 @@ async function handleRegistrySyncProxy(request: Request, env: Env) {
 
 // Per-client abuse control for the six internal sync routes proxied through
 // proxyToDataApi below (neurons-sync, backfill-neuron-daily, rollup-account-
-// events-daily, subnet-hyperparams-sync, account-identity-sync, validator-
-// nominator-counts-sync, nominator-positions-sync, #5549). Each authenticates
+// events-daily, subnet-hyperparams-sync, account-identity-sync, #5549; the
+// stake ledgers' four sync routes retired with their lanes). Each authenticates
 // with its OWN shared static secret downstream in data-api.ts -- this proxy
 // has no auth of its own, so a leaked secret could otherwise script unbounded
 // write volume against the chain-indexer Postgres, the same shape
@@ -5168,49 +5143,6 @@ async function handleSubnetOwnershipSyncProxy(request: Request, env: Env) {
   });
 }
 
-// Proxies POST /api/v1/internal/validator-nominator-counts-sync -- the write
-// path into validator_nominator_counts (#2549). Same DATA_API service
-// binding as the other internal sync routes above.
-async function handleValidatorNominatorCountsSyncProxy(
-  request: Request,
-  env: Env,
-) {
-  return proxyToDataApi(request, env, {
-    code: "validator_nominator_counts_sync_unavailable",
-    notBoundMessage:
-      "The validator-nominator-counts sync tier is not bound to this deployment.",
-    unreadableMessage:
-      "The validator-nominator-counts sync tier returned an unreadable response.",
-  });
-}
-
-// Proxies POST /api/v1/internal/nominator-positions-sync -- the write path
-// into nominator_positions (#5233). Same DATA_API service binding as the
-// other internal sync routes above.
-async function handleNominatorPositionsSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "nominator_positions_sync_unavailable",
-    notBoundMessage:
-      "The nominator-positions sync tier is not bound to this deployment.",
-    unreadableMessage:
-      "The nominator-positions sync tier returned an unreadable response.",
-  });
-}
-
-// Proxies POST /api/v1/internal/self-stake-sync -- the second writer into
-// nominator_positions (#10845). Its own route rather than the sibling's,
-// because that one prunes per `coldkey` and self-stake's rows are absent from
-// the Alpha scan by construction; see the data-api handler's own header.
-async function handleSelfStakeSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "self_stake_sync_unavailable",
-    notBoundMessage:
-      "The self-stake sync tier is not bound to this deployment.",
-    unreadableMessage:
-      "The self-stake sync tier returned an unreadable response.",
-  });
-}
-
 // Proxies POST /api/v1/internal/account-balances-sync -- the write path into
 // account_balances (#6742). Same DATA_API service binding as the other
 // internal sync routes above. This proxy was missing entirely (data-api.ts's
@@ -5225,20 +5157,6 @@ async function handleAccountBalancesSyncProxy(request: Request, env: Env) {
       "The account-balances sync tier is not bound to this deployment.",
     unreadableMessage:
       "The account-balances sync tier returned an unreadable response.",
-  });
-}
-
-// Proxies POST /api/v1/internal/hotkey-alpha-sync -- the write path into
-// hotkey_alpha (#9502), the (hotkey, netuid) alpha-pool totals delegated_tao
-// needs to value a position. Same DATA_API service binding as the other
-// internal sync routes above.
-async function handleHotkeyAlphaSyncProxy(request: Request, env: Env) {
-  return proxyToDataApi(request, env, {
-    code: "hotkey_alpha_sync_unavailable",
-    notBoundMessage:
-      "The hotkey-alpha sync tier is not bound to this deployment.",
-    unreadableMessage:
-      "The hotkey-alpha sync tier returned an unreadable response.",
   });
 }
 
@@ -6407,32 +6325,10 @@ async function dispatchRequest(
   if (url.pathname === "/api/v1/internal/subnet-ownership-sync") {
     return handleSubnetOwnershipSyncProxy(request, env);
   }
-  if (url.pathname === "/api/v1/internal/self-stake-sync") {
-    return handleSelfStakeSyncProxy(request, env);
-  }
-  // The write path into validator_nominator_counts (#2549) --
-  // refresh-validator-nominator-counts's own low-frequency cron calls this,
-  // decoupled from refresh-metagraph.yml (see migrations/0043's own comment
-  // for why). Same DATA_API service binding.
-  if (url.pathname === "/api/v1/internal/validator-nominator-counts-sync") {
-    return handleValidatorNominatorCountsSyncProxy(request, env);
-  }
-  // The write path into nominator_positions (#5233) -- same low-frequency
-  // Alpha-scan cron that populates validator_nominator_counts also emits
-  // this table (see the fetch script's own header comment). Same DATA_API
-  // service binding.
-  if (url.pathname === "/api/v1/internal/nominator-positions-sync") {
-    return handleNominatorPositionsSyncProxy(request, env);
-  }
   // The write path into account_balances (#6742) -- data-refresh-cron's
   // account-balances job POSTs here. Same DATA_API service binding.
   if (url.pathname === "/api/v1/internal/account-balances-sync") {
     return handleAccountBalancesSyncProxy(request, env);
-  }
-  // The write path into hotkey_alpha (#9502) -- the poller's TotalHotkeyAlpha
-  // scan POSTs here. Same DATA_API service binding.
-  if (url.pathname === "/api/v1/internal/hotkey-alpha-sync") {
-    return handleHotkeyAlphaSyncProxy(request, env);
   }
   if (url.pathname === "/api/v1/internal/root-basket-capture-sync") {
     return handleRootBasketCaptureSyncProxy(request, env);

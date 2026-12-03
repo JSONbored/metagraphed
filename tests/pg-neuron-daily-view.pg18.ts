@@ -70,7 +70,12 @@ async function compareRoutes() {
   const environment = {
     ...dataApiEnv(),
     NEURON_DAILY_VIEW_STORE: native,
-    NEURON_SUMMARY_STORE: createPgNeuronSummaryStore(runtime, codec),
+    // The state read composes nominatorCounts (withStateNominatorCounts) since
+    // the app ledger retired (MET-7467); the selector requires the whole surface.
+    NEURON_SUMMARY_STORE: {
+      ...createPgNeuronSummaryStore(runtime, codec),
+      nominatorCounts: async () => [],
+    },
     NEURON_METRIC_STORE: createPgNeuronMetricStore(runtime, codec),
   };
   for (const path of routes) {

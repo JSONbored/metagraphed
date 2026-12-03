@@ -37,7 +37,7 @@ describe("latestCompletePass", () => {
         },
         sql,
       ),
-      "nominator-positions",
+      "account-balances",
     );
     assert.deepEqual(out, {
       capturedAt: 1_780_000_000_000,
@@ -48,7 +48,7 @@ describe("latestCompletePass", () => {
     assert.equal(mayReadPass(out), true);
     // Keys on the STAMP, not on arithmetic over the counts.
     assert.match(sql[0]!, /completed_at IS NOT NULL/);
-    assert.match(sql[0]!, /FROM nominator_positions_passes/);
+    assert.match(sql[0]!, /FROM account_balances_passes/);
   });
 
   test("an over-delivered pass is still complete", async () => {
@@ -57,14 +57,14 @@ describe("latestCompletePass", () => {
     // exceed expected and the stamp is what settles it.
     const out = await latestCompletePass(
       db({ captured_at: 1, expected_rows: 100, received_rows: 137 }),
-      "nominator-positions",
+      "account-balances",
     );
     assert.equal(mayReadPass(out), true);
     assert.equal(out.receivedRows, 137);
   });
 
   test("no complete pass is a decline, not an empty success", async () => {
-    const out = await latestCompletePass(db(null), "nominator-positions");
+    const out = await latestCompletePass(db(null), "account-balances");
     assert.equal(out.reason, "no_complete_pass");
     assert.equal(mayReadPass(out), false);
   });
@@ -76,10 +76,10 @@ describe("latestCompletePass", () => {
     // published leaderboard.
     const throwing = {
       first() {
-        throw new Error("no such table: nominator_positions_passes");
+        throw new Error("no such table: account_balances_passes");
       },
     };
-    const out = await latestCompletePass(throwing, "nominator-positions");
+    const out = await latestCompletePass(throwing, "account-balances");
     assert.equal(out.reason, "unavailable");
     assert.equal(mayReadPass(out), false);
   });
@@ -101,7 +101,7 @@ describe("latestCompletePass", () => {
     // -- and the gate keys on completed_at, which this row has.
     const out = await latestCompletePass(
       db({ captured_at: 5, expected_rows: null, received_rows: 0 }),
-      "nominator-positions",
+      "account-balances",
     );
     assert.equal(out.reason, null);
     assert.equal(out.expectedRows, null);
@@ -110,7 +110,7 @@ describe("latestCompletePass", () => {
 
   test("a missing binding declines", async () => {
     assert.equal(
-      (await latestCompletePass(null, "nominator-positions")).reason,
+      (await latestCompletePass(null, "account-balances")).reason,
       "unavailable",
     );
   });
@@ -138,10 +138,7 @@ describe("PASS_TABLES", () => {
       // missing from it is skipped silently (a lane with no pass table being a
       // legitimate state). Neon's copy therefore had zero rows.
       "account-balances",
-      "hotkey-alpha",
       "neurons",
-      "nominator-positions",
-      "validator-nominator-counts",
     ]);
   });
 

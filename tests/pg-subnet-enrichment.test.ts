@@ -122,11 +122,7 @@ test("relational helpers validate identities and refuse incomplete populations",
   expect(await f.store.ownerColdkey(7)).toBe("owner");
   f.clearOwner();
   expect(await f.store.ownerColdkey(7)).toBeNull();
-  for (const method of [
-    f.store.ownerPositions,
-    f.store.declarations,
-    f.store.treasury,
-  ]) {
+  for (const method of [f.store.declarations, f.store.treasury]) {
     expect(await method(7)).toEqual([]);
     expect(await method(1e30)).toEqual([]);
     expect(await method(-1e30)).toEqual([]);
@@ -144,15 +140,19 @@ test("relational helpers validate identities and refuse incomplete populations",
       "window",
     );
   f.setMany();
-  for (const method of [
-    f.store.ownerPositions,
-    f.store.declarations,
-    f.store.treasury,
-  ])
+  for (const method of [f.store.declarations, f.store.treasury])
     await expect(method(7)).rejects.toThrow("complete-row");
-  expect(
+  // The owner's stake split is the state read's (withStateOwnerPositions)
+  // since the app ledger retired (MET-7467): the PostgreSQL store alone is not
+  // a whole enrichment store, and the composed one is.
+  expect("ownerPositions" in f.store).toBe(false);
+  expect(() =>
     selectedSubnetEnrichmentStore({ SUBNET_ENRICHMENT_STORE: f.store }),
-  ).toBe(f.store);
+  ).toThrow("Invalid");
+  const composed = { ...f.store, ownerPositions: async () => [] };
+  expect(
+    selectedSubnetEnrichmentStore({ SUBNET_ENRICHMENT_STORE: composed }),
+  ).toBe(composed);
   for (const value of [null, {}, 4])
     expect(selectedSubnetEnrichmentStore(value)).toBeNull();
   for (const value of [null, {}, {}])

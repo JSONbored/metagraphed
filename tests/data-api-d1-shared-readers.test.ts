@@ -137,21 +137,6 @@ beforeAll(async () => {
     "i",
   );
   await seed(
-    "INSERT INTO validator_nominator_counts(hotkey,nominator_count,captured_at) VALUES(?,?,?)",
-    account,
-    3,
-    stamp,
-  );
-  await seed(
-    "INSERT INTO nominator_positions(coldkey,hotkey,netuid,shares,share_fraction,captured_at) VALUES(?,?,?,?,?,?)",
-    account,
-    account,
-    7,
-    "18446744073709551616",
-    1,
-    stamp,
-  );
-  await seed(
     "INSERT INTO surface_status(surface_id,netuid,status,last_checked,consecutive_failures) VALUES(?,?,?,?,?)",
     "native",
     7,

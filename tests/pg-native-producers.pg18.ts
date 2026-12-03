@@ -11,7 +11,6 @@ import { persistComputeDeclaration } from "../src/compute-declarations-lane.ts";
 import { captureSubnetBurnHistory } from "../src/subnet-burn-history.ts";
 import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
-import { mirrorNominatorPositionsToNeon } from "../src/nominator-positions-neon-write.ts";
 import {
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
@@ -43,14 +42,10 @@ const lanes = [
   "blocks-head",
   "raw-capture-state",
   "account-balances",
-  "hotkey-alpha",
-  "validator-nominator-counts",
   "subnet-hyperparams",
   "account-identity",
   "subnet-identity",
   "subnet-ownership",
-  "nominator-positions",
-  "self-stake",
 ];
 let relations: string[];
 let bindings: ReturnType<typeof createPgProducerBindings>;
@@ -223,30 +218,6 @@ describe(
           pass,
         ),
       );
-      await bindings.NATIVE_PRODUCER_STORE.store.run(
-        "INSERT INTO nominator_positions(coldkey,hotkey,netuid,share_fraction,captured_at,source) VALUES('c','h',1,1,?,'alpha')",
-        [stamp],
-      );
-      outcomes.push(
-        await mirrorLedgerToNeon(
-          bindings,
-          null,
-          "hotkey-alpha",
-          [{ hotkey: "h", netuid: 1, total_alpha: 2, captured_at: stamp }],
-          deps,
-          pass,
-        ),
-      );
-      outcomes.push(
-        await mirrorLedgerToNeon(
-          bindings,
-          null,
-          "validator-nominator-counts",
-          [{ hotkey: "h", nominator_count: 1, captured_at: stamp }],
-          deps,
-          pass,
-        ),
-      );
       const families = [
         {
           lane: "subnet-hyperparams",
@@ -318,28 +289,6 @@ describe(
           JSON.stringify(result),
         );
       }
-      for (const lane of ["nominator-positions", "self-stake"]) {
-        const result = await mirrorNominatorPositionsToNeon(
-          bindings,
-          null,
-          {
-            lane,
-            rows: [
-              {
-                coldkey: "c",
-                hotkey: "h",
-                netuid: 1,
-                share_fraction: 1,
-                captured_at: stamp,
-              },
-            ],
-            coldkeyMaxCapturedAt: new Map(),
-            pass,
-          },
-          deps,
-        );
-        assert.equal(result.write?.ok, true, JSON.stringify(result));
-      }
       for (const outcome of outcomes)
         assert.equal(outcome.result?.ok, true, JSON.stringify(outcome));
       assert.equal(
@@ -349,14 +298,6 @@ describe(
           )
         )?.registration_allowed,
         true,
-      );
-      assert.equal(
-        (
-          await runtime.read.first<{ total_alpha: number }>(
-            "SELECT total_alpha FROM hotkey_alpha WHERE hotkey='h'",
-          )
-        )?.total_alpha,
-        2,
       );
     });
 

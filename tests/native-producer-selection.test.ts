@@ -20,12 +20,10 @@ import {
 } from "../src/capture-state-neon-write.ts";
 import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import { mirrorFamilyToNeon } from "../src/hyperparams-identity-neon-write.ts";
-import { mirrorNominatorPositionsToNeon } from "../src/nominator-positions-neon-write.ts";
 import { mirrorNeuronSnapshotToNeon } from "../src/neurons-neon-write.ts";
 import dataApi, {
   neonOwnsLedger,
   neonOwnsFamily,
-  neonOwnsNominatorPositions,
 } from "../workers/data-api.ts";
 import type { PgSql } from "../src/pg-sql.ts";
 import { mockEnv } from "./row-type.ts";
@@ -41,10 +39,6 @@ const tables = [
   "raw_capture_state",
   "account_balances",
   "account_balances_passes",
-  "hotkey_alpha",
-  "hotkey_alpha_passes",
-  "validator_nominator_counts",
-  "validator_nominator_counts_passes",
   "subnet_hyperparams",
   "subnet_hyperparams_history",
   "account_identity",
@@ -53,22 +47,15 @@ const tables = [
   "subnet_identity_history",
   "subnet_ownership",
   "subnet_ownership_history",
-  "nominator_positions",
-  "nominator_positions_passes",
-  "nominator_scan_receipts",
 ];
 const lanes = [
   "blocks-head",
   "raw-capture-state",
   "account-balances",
-  "hotkey-alpha",
-  "validator-nominator-counts",
   "subnet-hyperparams",
   "account-identity",
   "subnet-identity",
   "subnet-ownership",
-  "nominator-positions",
-  "self-stake",
 ];
 
 function fixture() {
@@ -223,10 +210,8 @@ describe("native producer ownership", () => {
     const env = dataApiEnv(f.env);
     assert.equal(neonOwnsLedger(dataApiEnv(), "account-balances"), false);
     assert.equal(neonOwnsFamily(dataApiEnv(), "account-identity"), false);
-    assert.equal(neonOwnsNominatorPositions(dataApiEnv()), false);
     assert.equal(neonOwnsLedger(env, "account-balances"), true);
     assert.equal(neonOwnsFamily(env, "account-identity"), true);
-    assert.equal(neonOwnsNominatorPositions(env), true);
     assert.throws(() => neonOwnsFamily(env, "unknown"), /unavailable/);
     const sql = selectedNativeProducerSql(f.env, ["account_identity"]);
     assert.ok(sql);
@@ -273,11 +258,25 @@ describe("native producer ownership", () => {
     );
     assert.throws(
       () =>
-        createPgProducerBindings({ ...f.source, relations: ["hotkey_alpha"] }, [
-          "hotkey-alpha",
-        ]),
+        createPgProducerBindings(
+          { ...f.source, relations: ["account_balances"] },
+          ["account-balances"],
+        ),
       /does not own/,
     );
+    // The stake ledgers' lanes retired with their sync routes (MET-7467).
+    for (const lane of [
+      "hotkey-alpha",
+      "validator-nominator-counts",
+      "nominator-positions",
+      "self-stake",
+    ]) {
+      assert.ok(!NATIVE_PRODUCER_LANES.includes(lane), lane);
+      assert.throws(
+        () => createPgProducerBindings(f.source, [lane]),
+        /does not own/,
+      );
+    }
     const requested = ["blocks-head"];
     const bindings = createPgProducerBindings(f.source, requested);
     requested.push("unknown");
@@ -352,28 +351,8 @@ describe("native producer ownership", () => {
       },
       deps,
     );
-    await mirrorNominatorPositionsToNeon(
-      f.env,
-      null,
-      {
-        rows: [
-          {
-            coldkey: "c",
-            hotkey: "h",
-            netuid: 1,
-            share_fraction: 1,
-            captured_at: 1790000000000,
-          },
-        ],
-        coldkeyMaxCapturedAt: new Map(),
-      },
-      deps,
-    );
     assert.ok(f.calls.some((call) => call.text.includes("account_balances")));
     assert.ok(f.calls.some((call) => call.text.includes("subnet_ownership")));
-    assert.ok(
-      f.calls.some((call) => call.text.includes("nominator_positions")),
-    );
   });
 
   test("the TAO/USD index has no legacy write lane: its app name is the typed series' view", () => {

@@ -257,7 +257,6 @@ describe("before the producer's first whole metagraph pass", () => {
       ["dailyRows", () => s.metric.dailyRows(1, "2026-11-29", ["uid"], 1)],
       ["aggregateRows", () => s.aggregate.aggregateRows()],
       ["completeRows", () => s.summary.completeRows()],
-      ["nominatorCounts", () => s.summary.nominatorCounts(["x"])],
       ["dailyValidators", () => s.summary.dailyValidators("a", "b")],
       ["dailyTotals", () => s.summary.dailyTotals("a", "b")],
       ["subnetHistory", () => s.summary.subnetHistory(1, null, 1)],
@@ -726,10 +725,6 @@ describe("after the producer's passes", () => {
       { netuid: 0, block_number: 500 },
       { netuid: 1, block_number: 500 },
       { netuid: 2, block_number: 500 },
-    ]);
-    assert.deepEqual(await s.summary.nominatorCounts([ss58(A)]), [
-      "fallback nominatorCounts",
-      [ss58(A)],
     ]);
   });
 

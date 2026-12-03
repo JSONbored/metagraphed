@@ -53,7 +53,6 @@ const relationMigrations = [
   ["compute_declarations", "0012_economic_history.sql"],
   ["treasury_readings", "0012_economic_history.sql"],
   ["tao_usd_index", "0012_economic_history.sql"],
-  ["nominator_positions", "0014_account_observations.sql"],
 ];
 const docTables = [
   "_audit_neuron_docs_20260922",
@@ -68,7 +67,16 @@ const docTables = [
   "neurons_passes",
   "neuron_document_projections",
 ];
-const enrichment = createPgSubnetEnrichmentStore(runtime, decoder);
+// The owner's stake split is the state read's (withStateOwnerPositions) since
+// the app ledger retired (MET-7467), so this store has no positions of its
+// own. The suite hands the composed store the split the retired ledger gave for
+// its seed, recorded with the rest, so owner-capture still composes against it.
+type Position = { coldkey: string; hotkey: string; share_fraction: number };
+let positions: Position[] = [];
+const enrichment = {
+  ...createPgSubnetEnrichmentStore(runtime, decoder),
+  ownerPositions: async () => positions,
+};
 function nativeEnv(store = enrichment) {
   return {
     ...dataApiEnv(),
@@ -136,9 +144,6 @@ async function seed() {
   );
   await control.query(
     `INSERT INTO app.subnet_ownership(netuid,owner_hotkey,owner_coldkey,captured_at) VALUES(7,'hot-2','owner',${stamp})`,
-  );
-  await control.query(
-    `INSERT INTO app.nominator_positions(coldkey,hotkey,netuid,share_fraction,captured_at) VALUES('owner','hot-1',7,0.5,${stamp}),('foreign','hot-1',7,0.5,${stamp}),('old','old-hot',7,1,${stamp - 1})`,
   );
   await control.query(
     `INSERT INTO app.tao_usd_index(block_number,observed_at,usd_per_tao,price_basis,pool_count,pools) VALUES(99,${stamp - 60000},300,'wrapped_onchain_median',1,'[]'),(100,${stamp - 60000},320,'wrapped_onchain_median',1,'[]'),(101,${stamp},340,'wrapped_onchain_median',1,'[]')`,
@@ -235,10 +240,7 @@ describe(
     it("matches cold economics and history routes", compare);
     it("matches duplicate-key rows, missing daily snapshots, burn and owner enrichment", async () => {
       await seed();
-      assert.deepEqual(
-        await enrichment.ownerPositions(7),
-        reference.next("owner-positions"),
-      );
+      positions = reference.next("owner-positions") as Position[];
       await compare();
     });
     it("retains the source cap boundary across multiple shards", async () => {

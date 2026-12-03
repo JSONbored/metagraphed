@@ -13,22 +13,19 @@
 // And the aggregates must describe the whole subnet rather than the returned
 // page. `?limit=2` over five holders is the case that catches it: a top5_share
 // computed over the two rows that came back is 1.0, well-formed and wrong. The
-// SQL is therefore exercised against REAL SQLite through the real migrations
-// rather than a string-matching double -- the nested LIMIT subqueries either
-// rank the full set or they do not, and only a database can answer that.
+// state read computes them over the full holder set (its SQL is exercised
+// against PostgreSQL in tests/state-stake-reads.test.ts); here a fake stake
+// state store holds the whole set and slices the page, so the surfaces are
+// checked for passing the aggregate through rather than recomputing it.
+//
+// The app ledgers these routes read before retired with their sync lanes
+// (MET-7467): every surface answers from the STAKE_STATE_STORE seam alone.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
-// One store since #10179: the ROUTE/GraphQL/MCP surfaces reach it through
-// src/read-store.ts, which builds `new Client(...)` itself -- there is no
-// binding to hand a request handler any more. The loader assertions below keep
-// passing `storeHandle()` straight in, because `load*(db, ...)` takes a db; only the
-// surface half needs the module mock. See tests/helpers/pg-mock.ts for why it
-// is a module mock and why the controller is built inside vi.hoisted.
+// The surfaces still build a PostgreSQL client for their envelope reads; the
+// module mock keeps that offline. See tests/helpers/pg-mock.ts.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -45,8 +42,6 @@ import {
   SUBNET_HOLDERS_LIMIT_MAX,
   buildSubnetHolders,
   loadSubnetHolders,
-  subnetHoldersAggregateSql,
-  subnetHoldersRowsSql,
   type SubnetHoldersRead,
 } from "../src/subnet-holders.ts";
 import { handleRequest } from "../workers/api.ts";
@@ -55,93 +50,75 @@ import type { Row } from "./row-type.ts";
 
 const addFormats = addFormatsPlugin as unknown as (instance: Ajv2020) => void;
 
-const MIGRATIONS = [
-  "0011_nominator_positions.sql",
-  "0019_hotkey_alpha.sql",
-  "0021_hotkey_alpha_passes.sql",
-  "0022_nominator_positions_hotkey_netuid.sql",
-  "0023_nominator_positions_netuid.sql",
-].map((file) =>
-  fs.readFileSync(
-    path.join(process.cwd(), "tests/fixtures/sqlite-schema", file),
-    "utf8",
-  ),
-);
-
 const NETUID = 74;
 const PASS = 1_785_900_000_000;
 const POSITIONS_AT = 1_785_953_674_407;
 
 /** Deterministic, distinguishable ss58-shaped keys. */
 const ck = (n: number) => `5Coldkey${String(n).padStart(40, "0")}`;
-const hk = (n: number) => `5Hotkey0${String(n).padStart(40, "0")}`;
 
-let db: InstanceType<typeof DatabaseSync>;
+/** The whole holder set the fake state store answers from, by netuid, ranked
+ * by alpha; absent until the producer has "observed" stake. */
+let holders: Map<number, Row[]> | null = null;
+const asked: { netuid: number; limit: number }[] = [];
 
-/** A store facade over real SQLite, carrying the two verbs this module uses. */
-function storeHandle() {
+function stakeState(
+  subnetHolders: (
+    netuid: number,
+    limit: number,
+  ) => Promise<{ rows: Row[]; aggregate: Row; capturedAt: number } | null>,
+) {
+  const unused = async () => null;
   return {
-    async query<Row>(text: string, values: unknown[] = []) {
-      return db.prepare(text).all(...(values as never[])) as Row[];
-    },
-    async first(text: string, values: unknown[] = []) {
-      return db.prepare(text).get(...(values as never[])) ?? null;
-    },
+    subnetHolders,
+    chainHolders: unused,
+    validatorNominators: unused,
+    accountPositions: unused,
+    topHoldings: unused,
   };
 }
 
-/** The surface's env: a connection string for readStore to find, every table
- * declared Neon's, and the SAME in-memory engine `storeHandle()` reads answering behind
- * the `pg` double -- so a surface assertion and a loader assertion are looking
- * at one set of rows. */
+/** What the state read answers: the capped page, and the aggregate over the
+ * FULL set. */
+async function heldSubnet(netuid: number, limit: number) {
+  asked.push({ netuid, limit });
+  if (!holders) return null;
+  const all = holders.get(netuid) ?? [];
+  const alphas = all.map((row) => Number(row.alpha));
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const aggregate: Row = {
+    holder_count: all.length,
+    total_alpha: all.length ? sum(alphas) : null,
+    positions_captured_at: all.length ? POSITIONS_AT : null,
+  };
+  for (const n of HOLDER_CONCENTRATION_RANKS)
+    aggregate[`top${n}_alpha`] = all.length ? sum(alphas.slice(0, n)) : null;
+  return { rows: all.slice(0, limit), aggregate, capturedAt: PASS };
+}
+
+/** The surface's env: the stake state seam over `holders`. */
 function env(overrides: Record<string, unknown> = {}): Env {
   return {
     ...pgMockEnv(),
+    STAKE_STATE_STORE: stakeState(heldSubnet),
     ...overrides,
   } as unknown as Env;
 }
 
-function completePass(capturedAt = PASS) {
-  db.prepare(
-    `INSERT INTO hotkey_alpha_passes
-       (captured_at, expected_rows, received_rows, completed_at)
-     VALUES (?, ?, ?, ?)`,
-  ).run(capturedAt, 3, 3, capturedAt + 1000);
-}
-
-function pool(hotkey: string, totalAlpha: number, capturedAt = PASS) {
-  db.prepare(
-    `INSERT INTO hotkey_alpha (hotkey, netuid, total_alpha, captured_at)
-     VALUES (?, ?, ?, ?)`,
-  ).run(hotkey, NETUID, totalAlpha, capturedAt);
-}
-
-function position(
-  coldkey: string,
-  hotkey: string,
-  shareFraction: number,
-  netuid = NETUID,
-) {
-  db.prepare(
-    `INSERT INTO nominator_positions
-       (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(coldkey, hotkey, netuid, shareFraction, POSITIONS_AT);
-}
-
 /**
- * Five holders on one hotkey pool of 1,000 alpha, deliberately NOT in insert
- * order: 250 / 200 / 150 / 100 / 50. Any ranking that leans on row order rather
- * than on `alpha` gets a different answer.
+ * Five holders on one hotkey pool: 250 / 200 / 150 / 100 / 50 alpha.
  */
 function fiveHolders() {
-  completePass();
-  pool(hk(1), 1000);
-  position(ck(3), hk(1), 0.15);
-  position(ck(1), hk(1), 0.25);
-  position(ck(5), hk(1), 0.05);
-  position(ck(2), hk(1), 0.2);
-  position(ck(4), hk(1), 0.1);
+  holders = new Map([
+    [
+      NETUID,
+      [250, 200, 150, 100, 50].map((alpha, i) => ({
+        coldkey: ck(i + 1),
+        alpha,
+        hotkey_count: 1,
+      })),
+    ],
+  ]);
 }
 
 async function assertValidComponent(
@@ -179,205 +156,93 @@ async function body(res: Response): Promise<Row> {
 }
 
 beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  for (const schema of MIGRATIONS) db.exec(schema);
+  holders = null;
+  asked.length = 0;
   pg.control.queries.length = 0;
   pg.control.answers = [];
   pg.control.rows = null;
   pg.control.failNext = null;
   pg.control.onQuery = null;
-  pg.control.db = db;
 });
 
-describe("loadSubnetHolders against real SQLite", () => {
-  test("ranks coldkeys by alpha, valued against the proven pool pass", async () => {
+describe("loadSubnetHolders reads the stake state alone", () => {
+  test("ranks the page and carries the whole-subnet aggregate", async () => {
     fiveHolders();
-    const read = await loadSubnetHolders(storeHandle(), NETUID, { limit: 3 });
+    const read = await loadSubnetHolders(NETUID, { limit: 2 }, env());
     assert.equal(read.decline, null);
     assert.equal(read.capturedAt, PASS);
     assert.deepEqual(
-      read.rows.map((r) => [r.coldkey, r.alpha]),
-      [
-        [ck(1), 250],
-        [ck(2), 200],
-        [ck(3), 150],
-      ],
+      read.rows.map((r) => r.coldkey),
+      [ck(1), ck(2)],
     );
-    // The page is capped at 3; the aggregate still counts all five.
     assert.equal(read.aggregate?.holderCount, 5);
     assert.equal(read.aggregate?.totalAlpha, 750);
-    assert.equal(read.aggregate?.positionsCapturedAt, POSITIONS_AT);
-  });
-
-  test("aggregates rank the FULL holder set, not the returned page", async () => {
-    fiveHolders();
-    // Two rows back, five holders ranked. top5 must be the whole 750, not the
-    // 450 the page carries -- the defect a page-local aggregate would produce.
-    const read = await loadSubnetHolders(storeHandle(), NETUID, { limit: 2 });
-    assert.equal(read.rows.length, 2);
     assert.equal(read.aggregate?.topAlpha.get(5), 750);
-    assert.equal(read.aggregate?.topAlpha.get(10), 750);
-    // Fewer holders than the rank: the sum is what exists, and the caller's
-    // holder_count is what says the rank was not filled.
-    assert.equal(read.aggregate?.topAlpha.get(20), 750);
+    assert.equal(read.aggregate?.positionsCapturedAt, POSITIONS_AT);
+    assert.deepEqual(asked, [{ netuid: NETUID, limit: 2 }]);
   });
 
-  test("counts distinct hotkeys per coldkey, registered or not", async () => {
-    completePass();
-    pool(hk(1), 100);
-    pool(hk(2), 100);
-    position(ck(1), hk(1), 0.5);
-    position(ck(1), hk(2), 0.25);
-    const read = await loadSubnetHolders(storeHandle(), NETUID);
+  test("the default limit is the shared default", async () => {
+    fiveHolders();
+    await loadSubnetHolders(NETUID, {}, env());
+    await loadSubnetHolders(NETUID, undefined, env());
     assert.deepEqual(
-      read.rows.map((r) => [r.coldkey, r.alpha, r.hotkey_count]),
-      [[ck(1), 75, 2]],
+      asked.map((a) => a.limit),
+      [SUBNET_HOLDERS_LIMIT_DEFAULT, SUBNET_HOLDERS_LIMIT_DEFAULT],
     );
   });
 
-  test("excludes positions on other subnets", async () => {
-    completePass();
-    pool(hk(1), 1000);
-    position(ck(1), hk(1), 0.25);
-    position(ck(2), hk(1), 0.5, NETUID + 1);
-    const read = await loadSubnetHolders(storeHandle(), NETUID);
-    assert.deepEqual(
-      read.rows.map((r) => r.coldkey),
-      [ck(1)],
-    );
-    assert.equal(read.aggregate?.holderCount, 1);
-  });
-
-  test("excludes pool totals from a different pass stamp", async () => {
-    completePass();
-    pool(hk(1), 1000);
-    // A newer, UNPROVEN pass for a second hotkey. Mixing stamps would value one
-    // subnet's holders against totals read at two different blocks.
-    pool(hk(2), 500, PASS + 5000);
-    position(ck(1), hk(1), 0.25);
-    position(ck(2), hk(2), 0.5);
-    const read = await loadSubnetHolders(storeHandle(), NETUID);
-    assert.deepEqual(
-      read.rows.map((r) => [r.coldkey, r.alpha]),
-      [[ck(1), 250]],
-    );
-  });
-
-  test("a subnet with a complete pass but no positions is a real empty ranking", async () => {
-    completePass();
-    const read = await loadSubnetHolders(storeHandle(), NETUID);
+  test("an observed subnet with no holders is a real empty ranking", async () => {
+    holders = new Map();
+    const read = await loadSubnetHolders(NETUID, {}, env());
     assert.equal(read.decline, null);
     assert.deepEqual(read.rows, []);
-    // Measured: the pass completed and the count is a genuine zero.
     assert.equal(read.aggregate?.holderCount, 0);
-    assert.equal(read.aggregate?.totalAlpha, null);
   });
 });
 
 describe("loadSubnetHolders declines", () => {
-  test("root declines before the binding is even consulted", async () => {
-    const read = await loadSubnetHolders(null, ROOT_NETUID);
+  test("root declines before the store is even consulted", async () => {
+    const read = await loadSubnetHolders(ROOT_NETUID, {}, undefined);
     assert.equal(read.decline, "root_not_in_alpha_map");
-    assert.deepEqual(read.rows, []);
-    assert.equal(read.aggregate, null);
-    assert.equal(read.capturedAt, null);
+    fiveHolders();
+    const held = await loadSubnetHolders(ROOT_NETUID, {}, env());
+    assert.equal(held.decline, "root_not_in_alpha_map");
+    assert.deepEqual(asked, []);
   });
 
-  test("root declines with the same reason when D1 is healthy", async () => {
-    completePass();
-    const read = await loadSubnetHolders(storeHandle(), ROOT_NETUID);
-    assert.equal(read.decline, "root_not_in_alpha_map");
-  });
-
-  test("no binding is unavailable", async () => {
+  test("no stake state store is unavailable", async () => {
     assert.equal(
-      (await loadSubnetHolders(undefined, NETUID)).decline,
+      (await loadSubnetHolders(NETUID, {}, undefined)).decline,
       "unavailable",
     );
     assert.equal(
-      (await loadSubnetHolders({} as never, NETUID)).decline,
+      (await loadSubnetHolders(NETUID, {}, {})).decline,
       "unavailable",
     );
   });
 
-  test("no complete pass declines rather than ranking a partial ledger", async () => {
-    // Rows exist and would rank perfectly well -- that is exactly the danger.
-    pool(hk(1), 1000);
-    position(ck(1), hk(1), 0.25);
-    const read = await loadSubnetHolders(storeHandle(), NETUID);
+  test("an unobserved state declines rather than ranking a partial set", async () => {
+    const read = await loadSubnetHolders(NETUID, {}, env());
     assert.equal(read.decline, "pool_totals_unproven");
     assert.deepEqual(read.rows, []);
+    assert.equal(read.aggregate, null);
   });
 
-  test("an in-flight pass is not a complete one", async () => {
-    db.prepare(
-      `INSERT INTO hotkey_alpha_passes
-         (captured_at, expected_rows, received_rows, completed_at)
-       VALUES (?, ?, ?, NULL)`,
-    ).run(PASS, 3, 1);
-    pool(hk(1), 1000);
-    position(ck(1), hk(1), 0.25);
+  test("a failed state read declines rather than throwing", async () => {
+    const failing = env({
+      STAKE_STATE_STORE: stakeState(async () => {
+        throw new Error("state down");
+      }),
+    });
     assert.equal(
-      (await loadSubnetHolders(storeHandle(), NETUID)).decline,
-      "pool_totals_unproven",
-    );
-  });
-
-  test("a missing passes table is unavailable, not a silent zero", async () => {
-    db.exec("DROP TABLE hotkey_alpha_passes");
-    assert.equal(
-      (await loadSubnetHolders(storeHandle(), NETUID)).decline,
-      "unavailable",
-    );
-  });
-
-  test("a failed row read declines rather than throwing", async () => {
-    completePass();
-    db.exec("DROP TABLE nominator_positions");
-    assert.equal(
-      (await loadSubnetHolders(storeHandle(), NETUID)).decline,
-      "unavailable",
-    );
-  });
-
-  test("a failing row read declines", async () => {
-    // Was "a non-array row result": the D1 envelope could answer without a
-    // `results` array, and that shape retired with it (#10909).
-    completePass();
-    const broken = {
-      query: async () => {
-        throw new Error("store read failed");
-      },
-      first: storeHandle().first,
-    };
-    assert.equal(
-      (await loadSubnetHolders(broken as never, NETUID)).decline,
+      (await loadSubnetHolders(NETUID, {}, failing)).decline,
       "unavailable",
     );
   });
 });
 
-describe("the SQL states its own contract", () => {
-  test("rows are scoped to the pass, ordered by alpha, and capped", () => {
-    const sql = subnetHoldersRowsSql(PASS, 7);
-    assert.match(sql, new RegExp(`ha\\.captured_at = ${PASS}`));
-    assert.match(sql, /WHERE np\.netuid = \?/);
-    assert.match(sql, /ORDER BY alpha DESC, coldkey ASC LIMIT 7/);
-  });
-
-  test("every concentration rank is a LIMIT over the full holder set", () => {
-    const sql = subnetHoldersAggregateSql(PASS);
-    for (const n of HOLDER_CONCENTRATION_RANKS) {
-      assert.match(
-        sql,
-        new RegExp(
-          `SELECT SUM\\(alpha\\) FROM \\(SELECT alpha FROM holder ORDER BY alpha DESC LIMIT ${n}\\)`,
-        ),
-      );
-    }
-    assert.match(sql, /SELECT COUNT\(\*\) FROM holder/);
-  });
-
+describe("the route limits", () => {
   test("the ceilings are the shared 20/100 pair", () => {
     assert.equal(SUBNET_HOLDERS_LIMIT_DEFAULT, 20);
     assert.equal(SUBNET_HOLDERS_LIMIT_MAX, 100);
@@ -613,7 +478,7 @@ describe("GET /api/v1/subnets/{netuid}/holders", () => {
   });
 
   test("root declines with its own reason", async () => {
-    completePass();
+    fiveHolders();
     const data = await body(await get(`/api/v1/subnets/0/holders`));
     assert.deepEqual(data.degraded, { reason: "root_not_in_alpha_map" });
     await assertValidComponent("SubnetHoldersArtifact", data);

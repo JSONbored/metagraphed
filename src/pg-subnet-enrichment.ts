@@ -3,7 +3,6 @@ import type { createSqliteDocumentDecoder } from "./sqlite-document-decoder.ts";
 import type { SubnetEnrichmentStore } from "./subnet-enrichment-store.ts";
 import type {
   ComputeDeclarations,
-  NominatorPositions,
   TreasuryReadings,
 } from "../generated/db/types.ts";
 import { createPgNeuronDailyViewStore } from "./pg-neuron-daily-view.ts";
@@ -24,11 +23,12 @@ function complete<Row>(rows: Row[], limit = 100000): Row[] {
   return rows;
 }
 /** Preserve the source join's single database snapshot while the canonical
- * document projection is decoded outside PostgreSQL. */
+ * document projection is decoded outside PostgreSQL. The owner's stake
+ * positions are the state tables' read alone (withStateOwnerPositions). */
 export function createPgSubnetEnrichmentStore(
   runtime: Pick<PgStoreRuntime, "read" | "transaction">,
   decoder: ReturnType<typeof createSqliteDocumentDecoder>,
-): SubnetEnrichmentStore {
+): Omit<SubnetEnrichmentStore, "ownerPositions"> {
   return {
     async dailyRows(netuid, cutoff, kind, limit) {
       if (kind !== "emission" && kind !== "owner")
@@ -88,22 +88,6 @@ export function createPgSubnetEnrichmentStore(
         [key],
       );
       return row?.owner_coldkey ?? null;
-    },
-    async ownerPositions(netuid) {
-      const key = network(netuid);
-      if (key === null) return [];
-      // The WITHOUT ROWID source appends coldkey to its capture-index order.
-      // Tied attribution rows and floating accumulation retain that order.
-      return complete(
-        await runtime.read.query<
-          Pick<NominatorPositions, "coldkey" | "hotkey" | "share_fraction">
-        >(
-          `SELECT coldkey,hotkey,share_fraction FROM app.nominator_positions WHERE netuid=$1::bigint
-        AND captured_at=(SELECT MAX(captured_at) FROM app.nominator_positions WHERE netuid=$1::bigint)
-        ORDER BY hotkey COLLATE "C",netuid,coldkey COLLATE "C" LIMIT 100001`,
-          [key],
-        ),
-      );
     },
     async declarations(netuid) {
       const key = network(netuid);
