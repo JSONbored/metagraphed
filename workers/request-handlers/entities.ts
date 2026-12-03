@@ -197,10 +197,7 @@ import {
   buildSubnetAlphaAssets,
   loadSubnetAlphaAssets,
 } from "../../src/subnet-alpha-assets.ts";
-import {
-  buildSubnetLimitOrders,
-  loadSubnetLimitOrders,
-} from "../../src/subnet-limit-orders.ts";
+import { loadSubnetLimitOrderBook } from "../../src/subnet-limit-orders.ts";
 import {
   buildTaoUsdOracle,
   loadTaoUsdOracle,
@@ -4134,8 +4131,7 @@ export async function handleSubnetLimitOrders(
   env: Env,
   netuid: number,
 ) {
-  const rows = await loadSubnetLimitOrders(env, netuid);
-  const data = buildSubnetLimitOrders(rows, netuid);
+  const { rows, data } = await loadSubnetLimitOrderBook(env, netuid);
   const response = await envelopeResponse(
     request,
     {
