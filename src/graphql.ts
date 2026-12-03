@@ -124,10 +124,7 @@ import {
   buildSubnetAlphaAssets,
   loadSubnetAlphaAssets,
 } from "./subnet-alpha-assets.ts";
-import {
-  buildSubnetLimitOrders,
-  loadSubnetLimitOrders,
-} from "./subnet-limit-orders.ts";
+import { loadSubnetLimitOrderBook } from "./subnet-limit-orders.ts";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "./tao-usd-oracle.ts";
 import {
   buildValidatorBaskets,
@@ -4008,14 +4005,11 @@ const rootValue = {
     context: GqlContext,
   ) {
     assertNetuidArgument(netuid);
-    // #13165: same loadSubnetLimitOrders -> buildSubnetLimitOrders decline
+    // #13165: same loadSubnetLimitOrderBook decline
     // contract the REST handler and the MCP tool share -- an unbound or
     // unfilled limit-orders store is a schema-stable card with order_count
     // null, never a GraphQL error.
-    return buildSubnetLimitOrders(
-      await loadSubnetLimitOrders(context.env, netuid),
-      netuid,
-    );
+    return (await loadSubnetLimitOrderBook(context.env, netuid)).data;
   },
 
   async subnet_weights(

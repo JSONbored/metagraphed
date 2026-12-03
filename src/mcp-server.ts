@@ -1617,10 +1617,7 @@ import {
   buildSubnetAlphaAssets,
   loadSubnetAlphaAssets,
 } from "./subnet-alpha-assets.ts";
-import {
-  buildSubnetLimitOrders,
-  loadSubnetLimitOrders,
-} from "./subnet-limit-orders.ts";
+import { loadSubnetLimitOrderBook } from "./subnet-limit-orders.ts";
 import { buildTaoUsdOracle, loadTaoUsdOracle } from "./tao-usd-oracle.ts";
 import {
   buildSubnetMechanisms,
@@ -10484,12 +10481,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       ctx: McpCtx,
     ) {
       const netuid = requireNetuid(args);
-      // Same loadSubnetLimitOrders -> buildSubnetLimitOrders decline
+      // Same loadSubnetLimitOrderBook decline
       // contract the REST handler and the GraphQL resolver share.
-      return buildSubnetLimitOrders(
-        await loadSubnetLimitOrders(ctx.env, netuid),
-        netuid,
-      );
+      return (await loadSubnetLimitOrderBook(ctx.env, netuid)).data;
     },
   },
   {

@@ -122,6 +122,29 @@ describe("buildSubnetLimitOrders", () => {
     assert.equal((card.orders as Row[])[1].captured_at, null);
     assert.equal(card.captured_at, null);
   });
+
+  test("a book is stamped through its derivation, not only its newest order", () => {
+    const rows = [orderRow({ captured_at: CAPTURED_MS })];
+    const through = String(CAPTURED_MS + 5000);
+    assert.equal(
+      buildSubnetLimitOrders(rows, 64, through).captured_at,
+      new Date(CAPTURED_MS + 5000).toISOString(),
+    );
+    // An older derivation never lowers the stamp, and none leaves it alone.
+    for (const derivedAt of [String(CAPTURED_MS - 5000), null, "x"]) {
+      assert.equal(
+        buildSubnetLimitOrders(rows, 64, derivedAt).captured_at,
+        new Date(CAPTURED_MS).toISOString(),
+      );
+    }
+    // An empty book stays the decline: no stamp for orders it does not hold.
+    for (const empty of [null, []]) {
+      assert.equal(
+        buildSubnetLimitOrders(empty, 64, through).captured_at,
+        null,
+      );
+    }
+  });
 });
 
 describe("formatLimitOrder", () => {
@@ -236,6 +259,35 @@ describe("createPgSubnetLimitOrdersStore", () => {
     );
     assert.match(calls[0]!.sql, /ORDER BY n\.block_number DESC, e\.item_hash$/);
     assert.deepEqual(calls[0]!.params, ["finney", 64, "finney"]);
+  });
+
+  test("reads the derivation's stamp from the coverage, network-scoped", async () => {
+    const calls: { sql: string; params?: unknown[] }[] = [];
+    const store = createPgSubnetLimitOrdersStore({
+      read: {
+        async query<T>(sql: string, params?: unknown[]) {
+          calls.push({ sql, params });
+          return [{ derived_at: String(CAPTURED_MS) }] as T[];
+        },
+      },
+    });
+    assert.equal(await store.derivedAt?.(), String(CAPTURED_MS));
+    assert.equal(calls.length, 1);
+    assert.match(calls[0]!.sql, /FROM relation_coverage c CROSS JOIN LATERAL/);
+    assert.match(calls[0]!.sql, /x\.block_number <= c\.complete_through/);
+    assert.match(calls[0]!.sql, /WHERE c\.network_id = \? AND c\.derived$/);
+    assert.deepEqual(calls[0]!.params, ["finney"]);
+  });
+
+  test("a derivation not yet whole reads as no stamp", async () => {
+    const store = createPgSubnetLimitOrdersStore({
+      read: {
+        async query<T>() {
+          return [] as T[];
+        },
+      },
+    });
+    assert.equal(await store.derivedAt?.(), null);
   });
 
   test("refuses an identity no subnet can have, before any query", async () => {
