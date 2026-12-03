@@ -39,6 +39,19 @@ const GOLDEN_STORAGE_KEY =
 const GOLDEN_RAW_STORAGE = "0x20a1070000000000"; // little-endian u64 for 500000 rao
 const GOLDEN_TAO = 0.0005;
 
+// #13609: the read is pinned to the finalized head, so a live read is three
+// calls -- the finalized hash, its header, then Burn at that hash. A stub
+// answers each by method; `storage` is what the Burn read returns.
+const PIN_HASH = `0x${"ab".repeat(32)}`;
+const PIN_NUMBER = 9_644_493;
+function pinned(init: RequestInit | undefined, storage: unknown): unknown {
+  const { method } = JSON.parse(init!.body as string);
+  if (method === "chain_getFinalizedHead") return PIN_HASH;
+  if (method === "chain_getHeader")
+    return { number: `0x${PIN_NUMBER.toString(16)}` };
+  return storage;
+}
+
 describe("loadSubnetBurn", () => {
   test("decodes the little-endian u64 storage result to TAO (golden value)", async () => {
     const orig = globalThis.fetch;
@@ -51,7 +64,7 @@ describe("loadSubnetBurn", () => {
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: GOLDEN_RAW_STORAGE,
+          result: pinned(init, GOLDEN_RAW_STORAGE),
         }),
       };
     }) as unknown as typeof fetch;
@@ -65,6 +78,84 @@ describe("loadSubnetBurn", () => {
     } finally {
       globalThis.fetch = orig;
     }
+  });
+
+  test("reads Burn at the finalized head and publishes that block (#13609)", async () => {
+    const seen: { method: string; params: unknown[] }[] = [];
+    await withFetchStub(
+      (async (_url: unknown, init?: RequestInit) => {
+        seen.push(JSON.parse(init!.body as string));
+        return {
+          ok: true,
+          json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
+        };
+      }) as unknown as typeof fetch,
+      async () => {
+        const data = await loadSubnetBurn(mockEnv(), GOLDEN_NETUID);
+        assert.deepEqual(
+          seen.map((call) => [call.method, call.params]),
+          [
+            ["chain_getFinalizedHead", []],
+            ["chain_getHeader", [PIN_HASH]],
+            ["state_getStorage", [GOLDEN_STORAGE_KEY, PIN_HASH]],
+          ],
+        );
+        assert.equal(data.burn_tao, GOLDEN_TAO);
+        assert.equal(data.block_number, PIN_NUMBER);
+        assert.equal(data.block_hash, PIN_HASH);
+        SubnetBurnArtifactSchema.parse(data);
+      },
+    );
+  });
+
+  test("a pin that cannot be established serves null, never an unattributed value", async () => {
+    const answers: [string, Record<string, unknown>][] = [
+      ["no finalized hash", { chain_getFinalizedHead: null }],
+      ["a short hash", { chain_getFinalizedHead: "0xabcd" }],
+      ["no header", { chain_getHeader: null }],
+      ["a header without a number", { chain_getHeader: { parentHash: "0x" } }],
+      ["a non-hex number", { chain_getHeader: { number: "12" } }],
+    ];
+    for (const [name, override] of answers) {
+      const methods: string[] = [];
+      await withFetchStub(
+        (async (_url: unknown, init?: RequestInit) => {
+          const { method } = JSON.parse(init!.body as string);
+          methods.push(method);
+          return {
+            ok: true,
+            json: async () => ({
+              result:
+                method in override
+                  ? override[method]
+                  : pinned(init, GOLDEN_RAW_STORAGE),
+            }),
+          };
+        }) as unknown as typeof fetch,
+        async () => {
+          const data = await loadSubnetBurn(mockEnv(), GOLDEN_NETUID);
+          assert.equal(data.burn_tao, null, name);
+          assert.equal(data.block_number, null, name);
+          assert.equal(data.block_hash, null, name);
+          assert.ok(!methods.includes("state_getStorage"), name);
+        },
+      );
+    }
+  });
+
+  test("a failed Burn read at a good pin publishes no block", async () => {
+    await withFetchStub(
+      (async (_url: unknown, init?: RequestInit) => ({
+        ok: true,
+        json: async () => ({ result: pinned(init, "0xnotvalid") }),
+      })) as unknown as typeof fetch,
+      async () => {
+        const data = await loadSubnetBurn(mockEnv(), GOLDEN_NETUID);
+        assert.equal(data.burn_tao, null);
+        assert.equal(data.block_number, null);
+        assert.equal(data.block_hash, null);
+      },
+    );
   });
 
   test("computes the correct storage key suffix for other netuids", async () => {
@@ -81,7 +172,7 @@ describe("loadSubnetBurn", () => {
         seenKey = JSON.parse(init!.body as string).params[0];
         return {
           ok: true,
-          json: async () => ({ result: "0x0000000000000000" }),
+          json: async () => ({ result: pinned(init, "0x0000000000000000") }),
         };
       }) as unknown as typeof fetch;
       try {
@@ -100,12 +191,12 @@ describe("loadSubnetBurn", () => {
 
   test("a genuinely zero burn cost decodes the chain's own zeroed default to a real 0", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
       json: async () => ({
         jsonrpc: "2.0",
         id: 1,
-        result: "0x0000000000000000",
+        result: pinned(init, "0x0000000000000000"),
       }),
     })) as unknown as typeof fetch;
     try {
@@ -118,9 +209,9 @@ describe("loadSubnetBurn", () => {
 
   test("a genuinely unset storage result (raw null) reads as a real 0, not a failure", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ jsonrpc: "2.0", id: 1, result: null }),
+      json: async () => ({ jsonrpc: "2.0", id: 1, result: pinned(init, null) }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetBurn(mockEnv(), GOLDEN_NETUID);
@@ -160,9 +251,13 @@ describe("loadSubnetBurn", () => {
 
   test("burn_tao is null on a malformed (non-16-hex) storage result", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ jsonrpc: "2.0", id: 1, result: "0xnotvalid" }),
+      json: async () => ({
+        jsonrpc: "2.0",
+        id: 1,
+        result: pinned(init, "0xnotvalid"),
+      }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetBurn(mockEnv(), GOLDEN_NETUID);
@@ -270,12 +365,12 @@ describe("loadSubnetBurn", () => {
       },
     } as unknown as Env;
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
       json: async () => ({
         jsonrpc: "2.0",
         id: 1,
-        result: GOLDEN_RAW_STORAGE,
+        result: pinned(init, GOLDEN_RAW_STORAGE),
       }),
     })) as unknown as typeof fetch;
     try {
@@ -324,7 +419,7 @@ describe("loadSubnetBurn", () => {
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: GOLDEN_RAW_STORAGE,
+          result: pinned(init, GOLDEN_RAW_STORAGE),
         }),
       };
     }) as unknown as typeof fetch;
@@ -364,9 +459,9 @@ describe("loadSubnetBurn", () => {
       },
     } as unknown as Env;
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+      json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetBurn(env, GOLDEN_NETUID);
@@ -386,9 +481,9 @@ describe("loadSubnetBurn", () => {
       },
     } as unknown as Env;
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+      json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetBurn(env, GOLDEN_NETUID);
@@ -402,12 +497,12 @@ describe("loadSubnetBurn", () => {
 describe("GET /api/v1/subnets/{netuid}/burn via the Worker", () => {
   test("returns the decoded burn cost for a successful RPC read", async () => {
     await withFetchStub(
-      (async () => ({
+      (async (_url: unknown, init?: RequestInit) => ({
         ok: true,
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: GOLDEN_RAW_STORAGE,
+          result: pinned(init, GOLDEN_RAW_STORAGE),
         }),
       })) as unknown as typeof fetch,
       async () => {
@@ -493,7 +588,7 @@ describe("GET /api/v1/subnets/{netuid}/burn via the Worker", () => {
         rpcStorageKey = body.params[0];
         return {
           ok: true,
-          json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+          json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
         };
       }) as unknown as typeof fetch,
       async () => {
@@ -522,11 +617,15 @@ describe("GET /api/v1/subnets/{netuid}/burn via the Worker", () => {
     // still return 200 with the other chain's numbers.
     const seen: string[] = [];
     await withFetchStub(
-      (async (url: unknown) => {
+      (async (url: unknown, init?: RequestInit) => {
         seen.push(String(url));
         return {
           ok: true,
-          json: async () => ({ jsonrpc: "2.0", id: 1, result: null }),
+          json: async () => ({
+            jsonrpc: "2.0",
+            id: 1,
+            result: pinned(init, null),
+          }),
         };
       }) as unknown as typeof fetch,
       async () => {
@@ -588,9 +687,9 @@ describe("GET /api/v1/subnets/{netuid}/burn via the Worker", () => {
       },
     } as unknown as Env;
     await withFetchStub(
-      (async () => ({
+      (async (_url: unknown, init?: RequestInit) => ({
         ok: true,
-        json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+        json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
       })) as unknown as typeof fetch,
       async () => {
         const res = await handleRequest(

@@ -7547,9 +7547,13 @@ export type SubnetAxonRemovals = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
-/** Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
+/** Live current registration/burn cost for one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
 export type SubnetBurn = {
   __typename?: 'SubnetBurn';
+  /** The hash of `block_number`, the block `SubtensorModule.Burn` was read at. Null when the read failed. */
+  block_hash?: Maybe<Scalars['String']['output']>;
+  /** The finalized block `burn_tao` was read at. Burn decays every block, so the value is exact only at this block. Null when the read failed. */
+  block_number?: Maybe<Scalars['Int']['output']>;
   burn_tao?: Maybe<Scalars['Float']['output']>;
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
   field_sources: Scalars['JSON']['output'];
@@ -15787,6 +15791,8 @@ export type SubnetAxonRemovalsResolvers<ContextType = GqlContext, ParentType ext
 }>;
 
 export type SubnetBurnResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetBurn'] = ResolversParentTypes['SubnetBurn']> = ResolversObject<{
+  block_hash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   burn_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   field_sources?: Resolver<ResolversTypes['JSON'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

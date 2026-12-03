@@ -22743,9 +22743,16 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
 
   test("get_subnet_burn returns burn_tao:0 for genuinely unset storage", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    const pinned = (init: RequestInit | undefined, storage: unknown) => {
+      // #13609: the finalized hash, its header, then Burn at that hash.
+      const { method } = JSON.parse(init!.body as string);
+      if (method === "chain_getFinalizedHead") return `0x${"ab".repeat(32)}`;
+      if (method === "chain_getHeader") return { number: "0x9329cd" };
+      return storage;
+    };
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ jsonrpc: "2.0", id: 1, result: null }),
+      json: async () => ({ jsonrpc: "2.0", id: 1, result: pinned(init, null) }),
     })) as unknown as typeof globalThis.fetch;
     try {
       const res = await callTool("get_subnet_burn", { netuid: 7 }, {});
@@ -22811,9 +22818,16 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
 
   test("get_subnet_burn proceeds to the live RPC when the rate limiter allows the request", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    const pinned = (init: RequestInit | undefined, storage: unknown) => {
+      // #13609: the finalized hash, its header, then Burn at that hash.
+      const { method } = JSON.parse(init!.body as string);
+      if (method === "chain_getFinalizedHead") return `0x${"ab".repeat(32)}`;
+      if (method === "chain_getHeader") return { number: "0x9329cd" };
+      return storage;
+    };
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ result: "0x20a1070000000000" }), // 500000 rao
+      json: async () => ({ result: pinned(init, "0x20a1070000000000") }), // 500000 rao
     })) as unknown as typeof globalThis.fetch;
     const env = {
       RPC_RATE_LIMITER: {

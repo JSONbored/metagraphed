@@ -13,6 +13,20 @@ export const SubnetBurnArtifactSchema = z
     schema_version: z.int(),
     netuid: z.int().min(0).max(65535),
     burn_tao: z.number().nullable().optional(),
+    // #13609. Optional: a KV entry written before the pin carries neither.
+    block_number: z.int().min(0).nullable().optional().meta({
+      description:
+        "The finalized block `burn_tao` was read at. Burn decays every block, so the value is exact only at this block. Null when the read failed.",
+    }),
+    block_hash: z
+      .string()
+      .regex(/^0x[0-9a-f]{64}$/i)
+      .nullable()
+      .optional()
+      .meta({
+        description:
+          "The hash of `block_number`, the block `SubtensorModule.Burn` was read at. Null when the read failed.",
+      }),
     queried_at: z.iso.datetime().nullable().optional(),
     // #9104. Required: attached outside the KV cache on every read, so no
     // response shape legitimately lacks it.
@@ -20,7 +34,7 @@ export const SubnetBurnArtifactSchema = z
   })
   .strict()
   .describe(
-    "Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.",
+    "Live current registration/burn cost for one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.",
   );
 export type SubnetBurnArtifact = z.infer<typeof SubnetBurnArtifactSchema>;
 

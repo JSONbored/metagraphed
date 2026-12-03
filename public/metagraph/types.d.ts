@@ -13830,8 +13830,12 @@ export interface components {
             /** @description The funds whose target allocation names the subnet. Never inferred from holdings. */
             targeted: components["schemas"]["SubnetTargetingBasket"][];
         };
-        /** @description Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
+        /** @description Live current registration/burn cost for one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
         SubnetBurnArtifact: {
+            /** @description The hash of `block_number`, the block `SubtensorModule.Burn` was read at. Null when the read failed. */
+            block_hash?: string | null;
+            /** @description The finalized block `burn_tao` was read at. Burn decays every block, so the value is exact only at this block. Null when the read failed. */
+            block_number?: number | null;
             burn_tao?: number | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
@@ -23006,6 +23010,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "example",
+                     *         "block_number": 5000000,
                      *         "burn_tao": 0.5,
                      *         "field_sources": {
                      *           "example": {
@@ -49829,6 +49835,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "example",
+                     *         "block_number": 5000000,
                      *         "burn_tao": 0.5,
                      *         "field_sources": {
                      *           "example": {

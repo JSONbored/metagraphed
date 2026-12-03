@@ -25,6 +25,14 @@
 // substrate.create_storage_key("SubtensorModule", "Burn", [netuid])) and via
 // a raw state_getStorage RPC call for netuid 1 (result 0x20a1070000000000 =
 // 500000 rao, matching Subtensor.recycle(1) exactly).
+//
+// Pinned to the finalized head (#13609). Burn decays every block, and an
+// unpinned read answers at whatever block the endpoint's best head is -- on
+// 2026-12-03 that was one ahead of the archive on five subnets, so no reader
+// could say which block a value belonged to. The read now takes the finalized
+// head's hash, reads Burn at that hash, and publishes the block's number and
+// hash beside the value; a pin that cannot be established serves null rather
+// than an unattributed value.
 
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
 import { chainRpcResult } from "./chain-rpc.ts";
@@ -56,6 +64,20 @@ function netuidStorageKeySuffix(netuid: number): string {
     .toString(16)
     .padStart(2, "0");
   return lo + hi;
+}
+
+const BLOCK_HASH = /^0x[0-9a-fA-F]{64}$/;
+
+/** A header's block number: a "0x"-prefixed hex string, as Substrate's
+ * `chain_getHeader` returns it, or null for anything else. */
+function headerNumber(header: unknown): number | null {
+  const number =
+    header && typeof header === "object"
+      ? (header as { number?: unknown }).number
+      : null;
+  if (typeof number !== "string" || !/^0x[0-9a-fA-F]{1,13}$/.test(number))
+    return null;
+  return Number.parseInt(number.slice(2), 16);
 }
 
 // Decode a "0x"-prefixed, 16-hex-char (8-byte) little-endian u64 into a
@@ -91,6 +113,10 @@ type Row = Record<string, unknown>;
  */
 export const SUBNET_BURN_FIELD_SOURCES = {
   burn_tao: { kind: "measured", storage: "SubtensorModule.Burn" },
+  // The finalized block the read was pinned to (#13609); same entries as
+  // subnet-conviction's queried_at_block and the basket captures.
+  block_number: { kind: "measured", storage: "System.Number" },
+  block_hash: { kind: "measured", storage: "System.BlockHash" },
 } as const satisfies FieldSources;
 
 async function loadSubnetBurnSnapshot(
@@ -120,23 +146,33 @@ async function loadSubnetBurnSnapshot(
 
   const queriedAt = new Date().toISOString();
   let burnTao: number | null = null;
+  let blockNumber: number | null = null;
+  let blockHash: string | null = null;
   let rpcOk = false;
 
   try {
-    const storageKey = BURN_STORAGE_KEY_PREFIX + netuidStorageKeySuffix(netuid);
-    const rpcResp = await fetch(rpcUrlForNetwork(network), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(BURN_RPC_TIMEOUT_MS),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "state_getStorage",
-        params: [storageKey],
-      }),
-    });
-    if (rpcResp.ok) {
-      const raw = chainRpcResult(await rpcResp.json());
+    // One deadline for the three reads, so the route's budget is unchanged.
+    const signal = AbortSignal.timeout(BURN_RPC_TIMEOUT_MS);
+    const url = rpcUrlForNetwork(network);
+    // `undefined` for a failed or non-ok call; the decoded result otherwise.
+    const call = async (method: string, params: unknown[]) => {
+      const rpcResp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      return rpcResp.ok ? chainRpcResult(await rpcResp.json()) : undefined;
+    };
+    const hash = await call("chain_getFinalizedHead", []);
+    const number =
+      typeof hash === "string" && BLOCK_HASH.test(hash)
+        ? headerNumber(await call("chain_getHeader", [hash]))
+        : null;
+    if (number !== null) {
+      const storageKey =
+        BURN_STORAGE_KEY_PREFIX + netuidStorageKeySuffix(netuid);
+      const raw = await call("state_getStorage", [storageKey, hash]);
       const rao = decodeLeU64(raw);
       if (rao != null) {
         burnTao = raoBigToTao(rao);
@@ -147,6 +183,10 @@ async function loadSubnetBurnSnapshot(
         burnTao = 0;
         rpcOk = true;
       }
+      if (rpcOk) {
+        blockNumber = number;
+        blockHash = hash as string;
+      }
     }
   } catch {
     // RPC fetch failed — burn_tao stays null.
@@ -156,6 +196,8 @@ async function loadSubnetBurnSnapshot(
     schema_version: 1,
     netuid,
     burn_tao: burnTao,
+    block_number: blockNumber,
+    block_hash: blockHash,
     queried_at: queriedAt,
   };
 
