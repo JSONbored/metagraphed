@@ -14,6 +14,7 @@ import {
 import { createPgGammaStateStore } from "../src/pg-gamma-state.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import { formatBasketCapture } from "../src/validator-baskets.ts";
 
 const migration = (name: string) =>
   readFileSync(
@@ -179,6 +180,7 @@ beforeEach(async () => {
     "0081_market_registration_cost.sql",
     "0088_market_chain_params.sql",
     "0103_basket_holdings_subnet_index.sql",
+    "0104_basket_capture_receipts.sql",
   ])
     await db.exec(migration(file));
 });
@@ -1154,6 +1156,14 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       runtime_spec_version: 497,
       decoder_version: "metagraphed/chain-gamma-capture",
       accepted_at_ms: String(T),
+      newest_chain_block: "9626000",
+      // Written without a receipt: none is recorded, none is invented.
+      funds_expected: null,
+      funds_received: null,
+      funds_priced: null,
+      holdings_expected: null,
+      holdings_received: null,
+      pricing_pages: null,
     });
     assert.deepEqual(
       listed?.funds.map((f) => [f.hotkey, f.realizable_nav_rao]),
@@ -1199,6 +1209,171 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       oldest_block: null,
       newest_block: null,
     });
+  });
+
+  test("a capture's receipt is recorded with it, and a restart mid-capture leaves it whole or unwritten, the last whole one marked stale (#12019)", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const holding = (byte: number, netuid: number, alpha: string) => ({
+      hotkey: key(byte),
+      netuid,
+      alpha,
+      spot_tao: "1",
+      realizable_tao: "1",
+    });
+    const receipt = {
+      funds_expected: 2,
+      funds_priced: 1,
+      holdings_expected: 2,
+      pricing_pages: 1,
+    };
+    const capture = async () =>
+      formatBasketCapture((await market.baskets())!.capture as never)!;
+    await market.writeChainSample(9_626_000, T, chainSample);
+    assert.equal(
+      await market.writeBasketSamples(
+        9_626_000,
+        T,
+        [fund(0x22, "368"), fund(0x33, "4749")],
+        [holding(0x22, 104, "5"), holding(0x33, 7, "9")],
+        receipt,
+      ),
+      4,
+    );
+    assert.deepEqual((await capture()).receipt, {
+      funds_expected: 2,
+      funds_received: 2,
+      funds_priced: 1,
+      holdings_expected: 2,
+      holdings_received: 2,
+      pricing_pages: 1,
+      complete: true,
+    });
+    assert.equal((await capture()).stale, false);
+
+    // The next pass, 700 blocks on: its chain sample lands, then the
+    // process dies mid-capture (a holding the table refuses stands in for
+    // the crash inside the transaction). Nothing of that capture is held.
+    const next = 9_626_700;
+    await market.writeChainSample(next, T + 8_400_000, chainSample);
+    await assert.rejects(
+      market.writeBasketSamples(
+        next,
+        T + 8_400_000,
+        [fund(0x22, "400"), fund(0x33, "4800")],
+        [holding(0x22, 104, "6"), holding(0x33, 7, "-1")],
+        receipt,
+      ),
+    );
+    const after = await capture();
+    // The last whole capture still serves, with its own receipt, and says
+    // it is stale against the chain sample that moved past it.
+    assert.equal(after.finalized_block, "9626000");
+    assert.equal(after.newest_chain_block, String(next));
+    assert.equal(after.stale, true);
+    assert.equal((after.receipt as { complete: boolean }).complete, true);
+    const unreceipted = (
+      await db.query<{ n: number }>(
+        "SELECT count(*)::integer AS n FROM market.chain_samples " +
+          "WHERE block_number = $1 AND basket_funds_received IS NULL",
+        [next],
+      )
+    ).rows[0].n;
+    assert.equal(unreceipted, 1);
+    assert.equal(
+      (
+        await db.query<{ n: number }>(
+          "SELECT count(*)::integer AS n FROM market.basket_samples WHERE block_number = $1",
+          [next],
+        )
+      ).rows[0].n,
+      0,
+    );
+
+    // The restarted process captures the same block whole.
+    assert.equal(
+      await market.writeBasketSamples(
+        next,
+        T + 8_400_000,
+        [fund(0x22, "400"), fund(0x33, "4800")],
+        [holding(0x22, 104, "6"), holding(0x33, 7, "9")],
+        receipt,
+      ),
+      4,
+    );
+    const restarted = await capture();
+    assert.equal(restarted.finalized_block, String(next));
+    assert.equal(restarted.stale, false);
+    assert.equal(
+      (restarted.receipt as { funds_received: number }).funds_received,
+      2,
+    );
+    // A replay of the same capture writes nothing and leaves the receipt.
+    assert.equal(
+      await market.writeBasketSamples(
+        next,
+        T + 8_400_000,
+        [fund(0x22, "1")],
+        [holding(0x22, 104, "1")],
+        { ...receipt, funds_expected: 1 },
+      ),
+      0,
+    );
+    assert.deepEqual((await capture()).receipt, restarted.receipt);
+  });
+
+  test("a basket capture's funds and holdings commit as one generation (#12019)", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const holding = (byte: number, netuid: number, alpha: string) => ({
+      hotkey: key(byte),
+      netuid,
+      alpha,
+      spot_tao: "1",
+      realizable_tao: "1",
+    });
+    // Both tables written in one call: two samples and two holdings.
+    assert.equal(
+      await market.writeBasketSamples(
+        9_626_000,
+        T,
+        [fund(0x22, "368"), fund(0x33, "4749")],
+        [holding(0x22, 104, "5"), holding(0x33, 7, "9")],
+      ),
+      4,
+    );
+    const held = async () =>
+      (
+        await db.query<{ n: number; block: string | null }>(
+          "SELECT count(*)::integer AS n, max(block_number)::text AS block " +
+            "FROM market.basket_holdings_latest",
+        )
+      ).rows[0];
+    assert.deepEqual(await held(), { n: 2, block: "9626000" });
+    // Inside the hour nothing samples, so the holdings are not touched.
+    assert.equal(
+      await market.writeBasketSamples(
+        9_626_075,
+        T + 900_000,
+        [fund(0x22, "1")],
+        [holding(0x22, 104, "6")],
+      ),
+      0,
+    );
+    assert.deepEqual(await held(), { n: 2, block: "9626000" });
+    // A holding the table refuses rolls the fund samples back with it: no
+    // capture's funds are held without its holdings.
+    await assert.rejects(
+      market.writeBasketSamples(
+        9_627_000,
+        T + 3_600_000,
+        [fund(0x22, "400")],
+        [holding(0x22, 104, "-1")],
+      ),
+    );
+    assert.deepEqual(await market.sampledRange("basket_samples"), {
+      oldest_block: 9_626_000,
+      newest_block: 9_626_000,
+    });
+    assert.deepEqual(await held(), { n: 2, block: "9626000" });
   });
 
   test("basket holdings and weight delegates as validity ranges", async () => {

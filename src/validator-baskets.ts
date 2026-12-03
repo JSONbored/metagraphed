@@ -95,6 +95,23 @@ export function basketAccountHex(ss58: string): string | null {
   return hex;
 }
 
+/** A capture this many blocks behind the newest chain sample has missed two
+ * hourly basket samples (2 x BASKET_SAMPLE_SPACING, src/pg-market.ts): the
+ * previous whole capture still serves, marked stale (#12019). */
+export const BASKET_STALE_BLOCKS = 600;
+
+/** The capture's staleness against the newest chain sample, or null when
+ * that sample is not known (the capture tables name none). */
+function captureStale(
+  finalizedBlock: string,
+  newestChainBlock: string | null,
+): boolean | null {
+  if (newestChainBlock === null) return null;
+  return (
+    BigInt(newestChainBlock) - BigInt(finalizedBlock) > BASKET_STALE_BLOCKS
+  );
+}
+
 export function formatBasketCapture(row: Row | null): Row | null {
   const finalizedBlock = decimalTextOrNull(row?.finalized_block, U64_MAX);
   const blockHash =
@@ -103,6 +120,7 @@ export function formatBasketCapture(row: Row | null): Row | null {
       ? row.finalized_block_hash
       : null;
   const spec = nonNegativeInt(row?.runtime_spec_version);
+  const newestChainBlock = decimalTextOrNull(row?.newest_chain_block, U64_MAX);
   const decoder =
     typeof row?.decoder_version === "string" && row.decoder_version !== ""
       ? row.decoder_version
@@ -122,6 +140,30 @@ export function formatBasketCapture(row: Row | null): Row | null {
     runtime_spec_version: spec,
     decoder_version: decoder,
     accepted_at: toIso(row?.accepted_at_ms),
+    newest_chain_block: newestChainBlock,
+    stale: captureStale(finalizedBlock, newestChainBlock),
+    receipt: captureReceipt(row),
+  };
+}
+
+/** The capture's receipt (migration 0104): what it read beside what it
+ * wrote, or null when the capture recorded none (one taken before the
+ * receipt existed, or the app.root_basket_* path). Every count or none. */
+function captureReceipt(row: Row | null): Row | null {
+  const counts = {
+    funds_expected: nonNegativeInt(row?.funds_expected),
+    funds_received: nonNegativeInt(row?.funds_received),
+    funds_priced: nonNegativeInt(row?.funds_priced),
+    holdings_expected: nonNegativeInt(row?.holdings_expected),
+    holdings_received: nonNegativeInt(row?.holdings_received),
+    pricing_pages: nonNegativeInt(row?.pricing_pages),
+  };
+  if (Object.values(counts).some((count) => count === null)) return null;
+  return {
+    ...counts,
+    complete:
+      counts.funds_received === counts.funds_expected &&
+      counts.holdings_received === counts.holdings_expected,
   };
 }
 

@@ -99,9 +99,6 @@ function fixture() {
         throw new Error("legacy D1 touched");
       },
     },
-    HYPERDRIVE: {
-      connectionString: "postgresql://unreachable.invalid/database",
-    },
   };
   return { source, bindings, env, calls };
 }

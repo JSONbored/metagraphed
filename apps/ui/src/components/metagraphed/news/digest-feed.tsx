@@ -3,7 +3,6 @@ import { LoadMore } from "@jsonbored/ui-kit";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import {
   DIGEST_PAGE_SIZE,
-  digestMonthLabel,
   digestMonths,
   digestSubjectLabel,
   digestSubjects,
@@ -69,7 +68,7 @@ export function DigestFeed({ digests }: { digests: readonly DigestEntry[] }) {
             <option value="all">Any month</option>
             {months.map((value) => (
               <option key={value} value={value}>
-                {digestMonthLabel(value)}
+                {value}
               </option>
             ))}
           </select>

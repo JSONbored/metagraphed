@@ -558,6 +558,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   ValidatorBasketsArtifact: "ValidatorBaskets",
   ValidatorBasket: "ValidatorBasket",
   BasketCapture: "BasketCapture",
+  BasketCaptureReceipt: "BasketCaptureReceipt",
   SubnetYieldArtifact: "SubnetYield",
   SubnetYieldArtifactNeurons: "SubnetYieldNeuron",
   SubnetEmissionSplitHistoryArtifact: "SubnetEmissionSplitHistory",

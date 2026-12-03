@@ -447,6 +447,7 @@ import {
 } from "./routes/account-multisigs.ts";
 import {
   BasketCaptureSchema,
+  BasketCaptureReceiptSchema,
   BasketHoldingSchema,
   BasketTargetSchema,
   ValidatorBasketSchema,
@@ -1103,6 +1104,7 @@ register(AccountGammaArtifactSchema, "AccountGammaArtifact");
 register(AccountMultisigSchema, "AccountMultisig");
 register(AccountMultisigsArtifactSchema, "AccountMultisigsArtifact");
 register(BasketCaptureSchema, "BasketCapture");
+register(BasketCaptureReceiptSchema, "BasketCaptureReceipt");
 register(ValidatorBasketSchema, "ValidatorBasket");
 register(BasketHoldingSchema, "BasketHolding");
 register(BasketTargetSchema, "BasketTarget");

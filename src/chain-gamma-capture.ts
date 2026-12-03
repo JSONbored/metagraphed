@@ -637,12 +637,7 @@ export interface ChainGammaDb {
 export interface ChainGammaTypedWriters {
   market?:
     | (Pick<MarketStore, "writePoolSamples" | "anchorTaoUsdFeed"> &
-        Partial<
-          Pick<
-            MarketStore,
-            "writeChainSample" | "writeBasketSamples" | "replaceBasketHoldings"
-          >
-        >)
+        Partial<Pick<MarketStore, "writeChainSample" | "writeBasketSamples">>)
     | null;
   gammaState?: Pick<GammaStateStore, "write"> | null;
 }
@@ -725,22 +720,18 @@ async function writeTyped(
       );
     const baskets = snapshot.baskets;
     // The holdings' values move with the fund sample, so the route reads
-    // both at one block: they are replaced only when a sample was taken.
-    if (baskets && market.writeBasketSamples && market.replaceBasketHoldings)
-      await attempt("basket_samples", async () => {
-        const sampled = await market.writeBasketSamples!(
+    // both at one block: the store replaces them only when a sample was
+    // taken, in the sample's own transaction (#12019).
+    if (baskets && market.writeBasketSamples)
+      await attempt("basket_samples", () =>
+        market.writeBasketSamples!(
           snapshot.block,
           capturedAt,
           baskets.funds,
-        );
-        return sampled === 0
-          ? 0
-          : sampled +
-              (await market.replaceBasketHoldings!(
-                snapshot.block,
-                baskets.holdings,
-              ));
-      });
+          baskets.holdings,
+          baskets.receipt,
+        ),
+      );
     const oracle = snapshot.oracle;
     if (oracle)
       await attempt("tao_usd_feeds", async () => {

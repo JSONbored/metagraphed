@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, test } from "vitest";
 import { z } from "zod";
 import {
+  accountEventsKinds,
   chainCoreLakeStatement,
   chainCoreProjectionEnv,
   chainCoreProjectionReader,
@@ -570,5 +571,202 @@ describe("chain-deregistrations over the chain core", () => {
     assert.equal(result.reason, "compute_declined");
     assert.equal(statements.length, 0);
     assert.equal(puts.length, 0);
+  });
+});
+
+describe("the account table read for its kinds", () => {
+  const transfers =
+    "SELECT hotkey AS from_address, coldkey AS to_address, SUM(amount_tao) AS volume_tao " +
+    "FROM chain.account_events WHERE event_kind = 'Transfer' " +
+    `AND observed_at >= ${within(7)} AND hotkey IS NOT NULL ` +
+    "GROUP BY hotkey, coldkey ORDER BY volume_tao DESC LIMIT 100";
+
+  test("names the kinds every reference is filtered to by its own WHERE, or none", () => {
+    assert.deepEqual(accountEventsKinds(transfers), ["Transfer"]);
+    assert.deepEqual(
+      accountEventsKinds(
+        "SELECT netuid FROM chain.account_events " +
+          "WHERE event_kind IN ('StakeRemoved', 'StakeAdded') AND observed_at >= 1 GROUP BY netuid",
+      ),
+      ["StakeAdded", "StakeRemoved"],
+    );
+    assert.deepEqual(
+      accountEventsKinds(
+        "WITH t AS (SELECT hotkey FROM chain.account_events WHERE event_kind = 'Transfer' " +
+          "AND observed_at >= 1) SELECT COUNT(*) FROM t UNION ALL SELECT COUNT(*) " +
+          "FROM chain_testnet.account_events WHERE event_kind = 'Transfer'",
+      ),
+      ["Transfer"],
+    );
+    for (const sql of [
+      "SELECT 1",
+      "SELECT * FROM chain.account_events WHERE observed_at >= 1",
+      "SELECT * FROM chain.account_events WHERE event_kind = 'Transfer' OR netuid = 1",
+      "SELECT * FROM chain.account_events WHERE event_kind = 'Transfer' || 'x'",
+      "(SELECT * FROM chain.account_events WHERE event_kind = 'Transfer') UNION ALL " +
+        "(SELECT * FROM chain.account_events WHERE event_kind = 'StakeAdded')",
+      "(SELECT * FROM chain.account_events WHERE event_kind = 'Transfer') UNION ALL " +
+        "(SELECT * FROM chain.account_events)",
+    ])
+      assert.equal(accountEventsKinds(sql), null, sql);
+  });
+
+  test("reads only those kinds, by id, and the WeightsSet events only for WeightsSet", () => {
+    const narrowed = chainCoreLakeStatement(
+      transfers,
+      { mainnet: EIGHT_DAYS },
+      { mainnet: 9_600_000 },
+      { names: ["Transfer"], ids: [4, 9] },
+    )!;
+    assert.match(
+      narrowed,
+      /e\.network_id = 'finney' AND e\.block_number >= 9600000 AND e\.kind IN \(4, 9\)\)/,
+    );
+    assert.doesNotMatch(narrowed, /WeightsSet|FROM chain\.events e|UNION ALL/);
+    assert.match(
+      chainCoreLakeStatement(
+        transfers,
+        { mainnet: EIGHT_DAYS },
+        {},
+        { names: ["Transfer"], ids: [] },
+      )!,
+      /e\.network_id = 'finney' AND false\)/,
+    );
+    const weights = chainCoreLakeStatement(
+      "SELECT COUNT(*) AS n FROM chain.account_events " +
+        `WHERE event_kind = 'WeightsSet' AND observed_at >= ${within(7)}`,
+      { mainnet: EIGHT_DAYS },
+      {},
+      { names: ["WeightsSet"], ids: [7] },
+    )!;
+    assert.match(weights, /e\.kind IN \(7\) UNION ALL /);
+    assert.match(weights, /k\.name = 'WeightsSet'/);
+  });
+
+  test("the transfer leaderboard reads no WeightsSet event, its kind's ids read once", async () => {
+    const lane = PROJECTION_LANES.find(
+      (entry) => entry.name === "chain-transfer-pairs",
+    )!;
+    const statements: string[] = [];
+    const kinds: unknown[] = [];
+    const store = {
+      query: async <Row>(text: string, values?: unknown[]) => {
+        if (text.includes("AS first_block"))
+          return [{ first_block: 9_600_000 }] as Row[];
+        if (text.includes("FROM chain.event_kinds WHERE name IN")) {
+          kinds.push(values);
+          return [{ kind: 4 }, { kind: "9" }] as Row[];
+        }
+        if (values)
+          return (values[0] === "finney" ? coverageRows : []) as Row[];
+        statements.push(text);
+        return [] as Row[];
+      },
+    };
+    const env = await chainCoreProjectionEnv(
+      { NATIVE_CHAIN_READ_STORE: { tables: [], store } } as unknown as Env,
+      ["mainnet"],
+      NOW,
+    );
+    await lane.compute(env!, "mainnet");
+    // The 7-day window's totals and its two leaderboards.
+    assert.equal(statements.length, 3);
+    for (const text of statements) {
+      assert.match(text, /e\.kind IN \(4, 9\)\)/);
+      assert.doesNotMatch(text, /WeightsSet|FROM chain\.events e/);
+    }
+    assert.deepEqual(kinds, [["Transfer"]]);
+  });
+
+  test("a kind id it cannot read declines the statement", async () => {
+    const store = {
+      query: async <Row>(text: string) =>
+        (text.includes("AS first_block")
+          ? [{ first_block: 1 }]
+          : text.includes("FROM chain.event_kinds")
+            ? [{ kind: "x" }]
+            : []) as Row[],
+    };
+    assert.equal(
+      await chainCoreProjectionReader(store, { mainnet: EIGHT_DAYS })(
+        {},
+        transfers,
+      ),
+      null,
+    );
+  });
+
+  test("narrowed, a statement answers what the whole table does", async () => {
+    const db = new PGlite();
+    for (const file of [
+      "0057_chain_core.sql",
+      "0058_chain_core_reads.sql",
+      "0059_chain_core_block_time.sql",
+    ])
+      await db.exec(
+        readFileSync(
+          new URL(`../migrations/postgres/${file}`, import.meta.url),
+          "utf8",
+        ),
+      );
+    // 200 blocks a minute apart ending at NOW; each a transfer between three
+    // senders and two recipients, a stake, and a WeightsSet event.
+    const first = 9_700_000;
+    const count = 200;
+    await db.exec(`
+      SELECT chain.ensure_partitions('finney', ${first}, ${first + count});
+      INSERT INTO chain.accounts (public_key, ss58, first_network_id, first_block)
+      SELECT decode(lpad(to_hex(g), 64, '0'), 'hex'), '5' || translate(lpad(g::text, 47, 'A'), '0', 'z'), 'finney', ${first}
+      FROM generate_series(1, 8) g;
+      INSERT INTO chain.event_kinds (pallet, name) VALUES
+        ('Balances', 'Transfer'), ('SubtensorModule', 'StakeAdded'), ('SubtensorModule', 'WeightsSet');
+      INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+        produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+      SELECT 'finney', ${first} + g, decode(lpad(to_hex(${first} + g), 64, '0'), 'hex'),
+        497, to_timestamp((${NOW} - (${count - 1} - g) * 60000) / 1000.0), 1, 3, 0, 0, now()
+      FROM generate_series(0, ${count - 1}) g;
+      INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index,
+        kind, coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
+      SELECT 'finney', ${first} + g, i, NULL,
+        (SELECT kind FROM chain.event_kinds WHERE name = CASE i WHEN 0 THEN 'Transfer' ELSE 'StakeAdded' END),
+        CASE i WHEN 0 THEN 4 + g % 2 ELSE 6 END, CASE i WHEN 0 THEN 1 + g % 3 ELSE 7 END,
+        CASE i WHEN 0 THEN NULL ELSE 1 END, NULL, 1000000000 + g, NULL
+      FROM generate_series(0, ${count - 1}) g, generate_series(0, 1) i;
+      INSERT INTO chain.events (network_id, block_number, event_index, kind, phase, extrinsic_index, args)
+      SELECT 'finney', ${first} + g, 2, (SELECT kind FROM chain.event_kinds WHERE name = 'WeightsSet'),
+        0, NULL, jsonb_build_array(jsonb_build_array(g % 4), g % 5)
+      FROM generate_series(0, ${count - 1}) g;`);
+    const seen: string[] = [];
+    const store = {
+      query: async <Row>(text: string, values: unknown[] = []) => {
+        seen.push(text);
+        return (await db.query(toPositionalPlaceholders(text), values))
+          .rows as Row[];
+      },
+    };
+    const floors = { mainnet: EIGHT_DAYS };
+    const cutoff = NOW - 90 * 60_000;
+    for (const sql of [
+      "SELECT event_kind, hotkey, coldkey, COUNT(*)::int AS n, MAX(block_number) AS last_block " +
+        `FROM chain.account_events WHERE event_kind = 'Transfer' AND observed_at >= ${cutoff} ` +
+        "GROUP BY event_kind, hotkey, coldkey ORDER BY hotkey, coldkey",
+      "SELECT event_kind, netuid, uid, COUNT(*)::int AS n FROM chain.account_events " +
+        `WHERE event_kind = 'WeightsSet' AND observed_at >= ${cutoff} ` +
+        "GROUP BY event_kind, netuid, uid ORDER BY netuid, uid",
+      "SELECT event_kind, COUNT(*)::int AS n FROM chain.account_events " +
+        `WHERE event_kind IN ('StakeAdded', 'Transfer') AND observed_at >= ${cutoff} ` +
+        "GROUP BY event_kind ORDER BY event_kind",
+    ]) {
+      const narrowed = await chainCoreProjectionReader(store, floors)({}, sql);
+      const whole = await db.query(chainCoreLakeStatement(sql, floors)!);
+      assert.ok(narrowed && narrowed.length > 0, sql);
+      assert.deepEqual(narrowed, whole.rows, sql);
+      assert.equal(
+        /FROM chain\.events e/.test(seen.at(-1)!),
+        sql.includes("WeightsSet"),
+        sql,
+      );
+    }
+    await db.close();
   });
 });

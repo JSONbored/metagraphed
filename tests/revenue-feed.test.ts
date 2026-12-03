@@ -643,21 +643,6 @@ describe("resolveRevenueFeedItems", () => {
       vi.useRealTimers();
     }
   });
-
-  test("closes the connection after the read", async () => {
-    // A per-request producer connection that is not closed leaks one socket per
-    // feed hit. The close goes through waitUntil, so the read still returns.
-    const waited: Promise<unknown>[] = [];
-    const env = mockEnv({
-      HYPERDRIVE: { connectionString: "postgres://example.invalid/db" },
-    });
-    const out = await resolveRevenueFeedItems(env as never, {
-      waitUntil: (p) => void waited.push(p),
-    });
-    assert.deepEqual(out, [], "an unreachable store yields no items");
-    assert.ok(waited.length > 0, "the connection close was scheduled");
-    await Promise.allSettled(waited);
-  });
 });
 
 // ── degenerate rows ─────────────────────────────────────────────────────────

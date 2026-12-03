@@ -2,15 +2,16 @@
 //
 // This family is the one that moves WITHOUT a mirror, so the tests carry the
 // weight the mirror-then-prove sequence carries elsewhere. Two things matter:
-// the transaction really wraps the reads as well as the writes (the whole
-// reason for not reusing createPgSql), and every dialect difference from the
-// D1 statement is actually present rather than assumed.
+// every statement, reads included, runs inside the native store's one
+// transaction, and every dialect difference from the D1 statement is actually
+// present rather than assumed.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
-import {
-  applyRegistrySyncToNeon,
-  type RegistryPgClient,
+import { createPgRegistrySyncStore } from "../src/pg-registry-sync.ts";
+import type {
+  RegistryPgClient,
+  RegistrySyncPayload,
 } from "../src/registry-sync-neon.ts";
 
 /** Records the statement text in order, and can be told to fail on the Nth. */
@@ -19,8 +20,6 @@ function fakeClient(
 ) {
   const log: { text: string; values: unknown[] }[] = [];
   const client: RegistryPgClient = {
-    connect: async () => undefined,
-    end: async () => undefined,
     query: async (text: string, values: unknown[] = []) => {
       log.push({ text, values });
       if (opts.failOn?.test(text)) throw new Error("boom");
@@ -33,6 +32,41 @@ function fakeClient(
   return { log, client, texts: () => log.map((l) => l.text) };
 }
 
+/**
+ * The native store's apply, over a runtime whose transaction brackets the
+ * callback in the fake's log: BEGIN first, then COMMIT on success or ROLLBACK
+ * on a throw, as the pooled runtime's transaction does.
+ */
+async function applyThrough(
+  client: RegistryPgClient,
+  payload: RegistrySyncPayload,
+  newId?: () => string,
+) {
+  const runtime = {
+    async transaction<T>(
+      fn: (transaction: {
+        run(text: string): Promise<unknown>;
+        query<Row>(text: string, values?: unknown[]): Promise<Row[]>;
+      }) => Promise<T>,
+    ): Promise<T> {
+      await client.query("BEGIN");
+      try {
+        const result = await fn({
+          run: (text) => client.query(text),
+          query: async <Row>(text: string, values?: unknown[]) =>
+            (await client.query(text, values)).rows as Row[],
+        });
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  return createPgRegistrySyncStore(runtime as never, newId).apply(payload);
+}
+
 const COMMIT = "COMMIT";
 const provider = {
   id: "p1",
@@ -41,215 +75,38 @@ const provider = {
 };
 
 describe("the transaction is real", () => {
-  for (const mode of ["reject", "throw"] as const) {
-    test(`a connect ${mode} closes without issuing transaction SQL`, async () => {
-      const failure = new Error("handshake failed");
-      const { client, texts } = fakeClient();
-      const life: string[] = [];
-      client.connect = () => {
-        life.push("connect");
-        if (mode === "throw") throw failure;
-        return Promise.reject(failure);
-      };
-      let release!: () => void;
-      const ended = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      client.end = async () => {
-        life.push("end");
-        await ended;
-      };
-      let settled = false;
-      const operation = applyRegistrySyncToNeon(
-        "postgres://x",
-        {
-          providers: [provider],
-          subnets: [],
-          surfaces: [],
-          pruneSurfaces: [],
-          deleteSubnets: [],
-        },
-        { clientFactory: () => client },
-      ).finally(() => {
-        settled = true;
-      });
-      const rejected = assert.rejects(operation, (error) => error === failure);
-      try {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        assert.deepEqual(life, ["connect", "end"]);
-        assert.deepEqual(texts(), [], "neither BEGIN nor ROLLBACK can run");
-        assert.equal(settled, false, "the transaction owner awaits cleanup");
-      } finally {
-        release();
-        await rejected;
-      }
-      assert.equal(settled, true);
-    });
-  }
-
-  test("failed connect and teardown preserve the connection error", async () => {
-    const failure = new Error("handshake failed");
-    const { client, texts } = fakeClient();
-    let ends = 0;
-    client.connect = async () => {
-      throw failure;
-    };
-    client.end = async () => {
-      ends += 1;
-      throw new Error("teardown failed");
-    };
-    await assert.rejects(
-      applyRegistrySyncToNeon(
-        "postgres://x",
-        {
-          providers: [provider],
-          subnets: [],
-          surfaces: [],
-          pruneSurfaces: [],
-          deleteSubnets: [],
-        },
-        { clientFactory: () => client },
-      ),
-      (error) => error === failure,
-    );
-    assert.equal(ends, 1);
-    assert.deepEqual(texts(), []);
-  });
-
-  for (const stage of ["BEGIN", "INSERT INTO providers", "COMMIT"]) {
-    test(`${stage} failure retains rollback and the original error`, async () => {
-      const failure = new Error(`${stage} failed`);
-      const { client } = fakeClient();
-      const life: string[] = [];
-      client.connect = async () => {
-        life.push("connect");
-      };
-      client.query = async (text) => {
-        const operation = text.startsWith("INSERT INTO providers")
-          ? "INSERT INTO providers"
-          : text;
-        life.push(operation);
-        if (operation === stage) throw failure;
-        if (operation === "ROLLBACK") throw new Error("rollback failed");
-        return { rows: [] };
-      };
-      client.end = async () => {
-        life.push("end");
-        throw new Error("teardown failed");
-      };
-      await assert.rejects(
-        applyRegistrySyncToNeon(
-          "postgres://x",
-          {
-            providers: [provider],
-            subnets: [],
-            surfaces: [],
-            pruneSurfaces: [],
-            deleteSubnets: [],
-          },
-          { clientFactory: () => client },
-        ),
-        (error) => error === failure,
-      );
-      const attempted = ["BEGIN", "INSERT INTO providers", "COMMIT"];
-      assert.deepEqual(life, [
-        "connect",
-        ...attempted.slice(0, attempted.indexOf(stage) + 1),
-        "ROLLBACK",
-        "end",
-      ]);
-    });
-  }
-
-  for (const rejectEnd of [false, true]) {
-    test(`successful commit awaits teardown and preserves its summary (end rejects=${rejectEnd})`, async () => {
-      const { client, texts } = fakeClient();
-      let ends = 0;
-      let release!: () => void;
-      const ended = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      client.end = async () => {
-        ends += 1;
-        await ended;
-        if (rejectEnd) throw new Error("teardown failed");
-      };
-      let settled = false;
-      const operation = applyRegistrySyncToNeon(
-        "postgres://x",
-        {
-          providers: [provider],
-          subnets: [],
-          surfaces: [],
-          pruneSurfaces: [],
-          deleteSubnets: [],
-        },
-        { clientFactory: () => client },
-      ).finally(() => {
-        settled = true;
-      });
-      try {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        assert.equal(texts()[0], "BEGIN");
-        assert.equal(texts().at(-1), "COMMIT");
-        assert.equal(texts().includes("ROLLBACK"), false);
-        assert.equal(ends, 1);
-        assert.equal(settled, false);
-      } finally {
-        release();
-      }
-      assert.deepEqual(await operation, {
-        providers_written: 1,
-        subnets_written: 0,
-        surfaces_written: 0,
-        surfaces_deleted: 0,
-        subnets_deleted: 0,
-      });
-    });
-  }
-
   test("BEGIN wraps everything and COMMIT closes it", async () => {
     const { client, texts } = fakeClient();
-    await applyRegistrySyncToNeon(
-      "postgres://x",
-      {
-        providers: [provider],
-        subnets: [],
-        surfaces: [],
-        pruneSurfaces: [],
-        deleteSubnets: [],
-      },
-      { clientFactory: () => client },
-    );
+    await applyThrough(client, {
+      providers: [provider],
+      subnets: [],
+      surfaces: [],
+      pruneSurfaces: [],
+      deleteSubnets: [],
+    });
     const t = texts();
     assert.equal(t[0], "BEGIN");
     assert.equal(t[t.length - 1], COMMIT);
   });
 
   test("the READS are inside the transaction, not before it", async () => {
-    // The entire reason this module does not reuse createPgSql: that runner
-    // opens a fresh connection per statement, and the D1 version had to move
-    // its reads out of the transaction entirely -- which is the TOCTOU window
-    // its own header documents. A read landing before BEGIN would mean the
-    // window is still open and the rewrite bought nothing.
+    // The D1 version had to move its reads out of the transaction entirely --
+    // the TOCTOU window its own header documents. A read landing before BEGIN
+    // would mean the window is still open.
     const { client, texts } = fakeClient();
-    await applyRegistrySyncToNeon(
-      "postgres://x",
-      {
-        providers: [],
-        subnets: [],
-        surfaces: [],
-        pruneSurfaces: [
-          {
-            subnet_netuid: 1,
-            current_surfaces: [{ kind: "website", url: "https://a.invalid" }],
-            source_commit: "c1",
-          },
-        ],
-        deleteSubnets: [],
-      },
-      { clientFactory: () => client },
-    );
+    await applyThrough(client, {
+      providers: [],
+      subnets: [],
+      surfaces: [],
+      pruneSurfaces: [
+        {
+          subnet_netuid: 1,
+          current_surfaces: [{ kind: "website", url: "https://a.invalid" }],
+          source_commit: "c1",
+        },
+      ],
+      deleteSubnets: [],
+    });
     const t = texts();
     const selectAt = t.findIndex((x) => x.includes("SELECT id, subnet_netuid"));
     assert.ok(selectAt > 0, "no read was issued");
@@ -260,17 +117,13 @@ describe("the transaction is real", () => {
   test("a failure ROLLS BACK and never COMMITs", async () => {
     const { client, texts } = fakeClient({ failOn: /INSERT INTO providers/ });
     await assert.rejects(() =>
-      applyRegistrySyncToNeon(
-        "postgres://x",
-        {
-          providers: [provider],
-          subnets: [],
-          surfaces: [],
-          pruneSurfaces: [],
-          deleteSubnets: [],
-        },
-        { clientFactory: () => client },
-      ),
+      applyThrough(client, {
+        providers: [provider],
+        subnets: [],
+        surfaces: [],
+        pruneSurfaces: [],
+        deleteSubnets: [],
+      }),
     );
     const t = texts();
     assert.ok(t.includes("ROLLBACK"), "no rollback was issued");
@@ -281,17 +134,13 @@ describe("the transaction is real", () => {
 describe("the dialect differences are actually applied", () => {
   test("IS DISTINCT FROM, never SQLite's IS NOT", async () => {
     const { client, texts } = fakeClient();
-    await applyRegistrySyncToNeon(
-      "postgres://x",
-      {
-        providers: [provider],
-        subnets: [],
-        surfaces: [],
-        pruneSurfaces: [],
-        deleteSubnets: [],
-      },
-      { clientFactory: () => client },
-    );
+    await applyThrough(client, {
+      providers: [provider],
+      subnets: [],
+      surfaces: [],
+      pruneSurfaces: [],
+      deleteSubnets: [],
+    });
     const sql = texts().join("\n");
     assert.ok(sql.includes("IS DISTINCT FROM excluded.overlay"));
     assert.equal(/IS NOT excluded/.test(sql), false);
@@ -301,23 +150,19 @@ describe("the dialect differences are actually applied", () => {
     const { client, texts } = fakeClient({
       rows: { "SELECT id, subnet_netuid": [{ id: "s1", subnet_netuid: 1 }] },
     });
-    await applyRegistrySyncToNeon(
-      "postgres://x",
-      {
-        providers: [],
-        subnets: [],
-        surfaces: [],
-        pruneSurfaces: [
-          {
-            subnet_netuid: 1,
-            current_surfaces: [{ kind: "website", url: "https://a.invalid" }],
-            source_commit: "c1",
-          },
-        ],
-        deleteSubnets: [],
-      },
-      { clientFactory: () => client },
-    );
+    await applyThrough(client, {
+      providers: [],
+      subnets: [],
+      surfaces: [],
+      pruneSurfaces: [
+        {
+          subnet_netuid: 1,
+          current_surfaces: [{ kind: "website", url: "https://a.invalid" }],
+          source_commit: "c1",
+        },
+      ],
+      deleteSubnets: [],
+    });
     const sql = texts().join("\n");
     assert.ok(sql.includes("jsonb_array_elements("));
     assert.ok(sql.includes("jsonb_array_elements_text("));
@@ -327,25 +172,21 @@ describe("the dialect differences are actually applied", () => {
 
   test("no `?` placeholder and no unixepoch survived the port", async () => {
     const { client, texts } = fakeClient();
-    await applyRegistrySyncToNeon(
-      "postgres://x",
-      {
-        providers: [provider],
-        subnets: [
-          {
-            netuid: 1,
-            slug: "a",
-            name: "A",
-            overlay: {},
-            source_commit: "c1",
-          },
-        ],
-        surfaces: [],
-        pruneSurfaces: [],
-        deleteSubnets: [],
-      },
-      { clientFactory: () => client },
-    );
+    await applyThrough(client, {
+      providers: [provider],
+      subnets: [
+        {
+          netuid: 1,
+          slug: "a",
+          name: "A",
+          overlay: {},
+          source_commit: "c1",
+        },
+      ],
+      surfaces: [],
+      pruneSurfaces: [],
+      deleteSubnets: [],
+    });
     const sql = texts().join("\n");
     assert.equal(sql.includes("unixepoch"), false);
     assert.ok(sql.includes("EXTRACT(EPOCH FROM now())"));
@@ -358,8 +199,8 @@ describe("the dialect differences are actually applied", () => {
     // They are 0/1 with a CHECK in D1 and real BOOLEAN in Neon. Binding a
     // number here is the class of bug that killed the hotkey-alpha mirror.
     const { client, log } = fakeClient();
-    await applyRegistrySyncToNeon(
-      "postgres://x",
+    await applyThrough(
+      client,
       {
         providers: [],
         subnets: [],
@@ -378,7 +219,7 @@ describe("the dialect differences are actually applied", () => {
         pruneSurfaces: [],
         deleteSubnets: [],
       },
-      { clientFactory: () => client, newId: () => "fixed-id" },
+      () => "fixed-id",
     );
     const insert = log.find((l) => l.text.includes("INSERT INTO surfaces"))!;
     // By TYPE, not by value: `0 == false` and `1 == true` under loose
@@ -410,8 +251,8 @@ describe("surface identity", () => {
         ],
       },
     });
-    await applyRegistrySyncToNeon(
-      "postgres://x",
+    await applyThrough(
+      client,
       {
         providers: [],
         subnets: [],
@@ -428,7 +269,7 @@ describe("surface identity", () => {
         pruneSurfaces: [],
         deleteSubnets: [],
       },
-      { clientFactory: () => client, newId: () => "SHOULD-NOT-BE-USED" },
+      () => "SHOULD-NOT-BE-USED",
     );
     const history = log.find((l) =>
       l.text.includes("INSERT INTO surface_history"),
@@ -442,26 +283,22 @@ describe("surface identity", () => {
     const { client, texts } = fakeClient({
       rows: { "SELECT id, overlay FROM surfaces": [{ id: "e", overlay }] },
     });
-    const out = await applyRegistrySyncToNeon(
-      "postgres://x",
-      {
-        providers: [],
-        subnets: [],
-        surfaces: [
-          {
-            subnet_netuid: 1,
-            surface_key: "k",
-            kind: "website",
-            url: "https://a.invalid",
-            overlay: { v: 1 },
-            source_commit: "c1",
-          },
-        ],
-        pruneSurfaces: [],
-        deleteSubnets: [],
-      },
-      { clientFactory: () => client },
-    );
+    const out = await applyThrough(client, {
+      providers: [],
+      subnets: [],
+      surfaces: [
+        {
+          subnet_netuid: 1,
+          surface_key: "k",
+          kind: "website",
+          url: "https://a.invalid",
+          overlay: { v: 1 },
+          source_commit: "c1",
+        },
+      ],
+      pruneSurfaces: [],
+      deleteSubnets: [],
+    });
     assert.equal(out.surfaces_written, 0);
     assert.equal(
       texts().some((t) => t.includes("INSERT INTO surfaces")),

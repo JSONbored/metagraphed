@@ -48,10 +48,7 @@ import {
 import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import { feedOrder } from "./history-feed-tree.ts";
-import {
-  feedRangeClauses,
-  hotHistoryNumbers,
-} from "./history-feed-hot-bridge.ts";
+import { hotHistoryNumbers } from "./history-feed-hot-bridge.ts";
 import type {
   AccountFeedSelector,
   IndexedAccountFeedEntry,
@@ -59,10 +56,7 @@ import type {
 import type { AccountFeedGroup } from "./history-account-feed-groups.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
-import {
-  readAccountRowsThroughSpans,
-  spanSelectors,
-} from "./chain-core-account-spans.ts";
+import { readChainCoreAccountRows } from "./chain-core-account-spans.ts";
 import {
   accountGroup,
   CHAIN_CORE_ACCOUNT_GROUPS,
@@ -97,10 +91,12 @@ async function accountWindow(env: unknown, network: ChainNetworkId) {
 
 /**
  * The selectors' rows in blocks `from` to `through`, newest first, at most
- * `limit`. One named account's side each reads through its own spans
- * (migration 0068) once the keys hold the whole window, so a sparse account
- * costs its rows and never the window; anything else, or an aggregate over
- * an account busy across the window, is one ordered walk of each selector.
+ * `limit`, from the base table (src/chain-core-account-spans.ts). One named
+ * account's side reads through its own spans (migration 0068) once the keys
+ * hold the whole window, so a sparse account costs its rows and never the
+ * window; anything else, or an aggregate over an account busy across the
+ * window, is one ordered walk of its block range, its kind and account by id
+ * and its time window as blocks.
  */
 async function readAccountRows(
   window: NonNullable<Awaited<ReturnType<typeof accountWindow>>>,
@@ -111,21 +107,16 @@ async function readAccountRows(
   aggregate: boolean,
 ): Promise<ChainCoreAccountEventRecord[]> {
   const { store, core, keyed } = window;
-  const spans = keyed ? spanSelectors(selectors) : null;
-  if (spans) {
-    const rows = await readAccountRowsThroughSpans(
-      store,
-      core,
-      spans,
-      from,
-      through,
-      limit,
-      aggregate,
-    );
-    if (rows !== undefined) return rows;
-  }
-  const read = accountRowsQuery(selectors, core, from, through, limit);
-  return store.query<ChainCoreAccountEventRecord>(read.text, read.values);
+  return readChainCoreAccountRows(
+    store,
+    core,
+    selectors,
+    from,
+    through,
+    limit,
+    aggregate,
+    keyed,
+  );
 }
 
 /** The block range the core's account index holds whole, or null: below its
@@ -179,71 +170,6 @@ function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
 
 /** An account's id, from its address (src/chain-core-read.ts). */
 const ACCOUNT_ID = CHAIN_CORE_ACCOUNT_ID;
-
-/**
- * One selector's predicate over `chain.account_event_rows`, its account named
- * by id so the read walks that side's (account, block) index. A predicate on
- * the rendered address (`hotkey = ?`) is a join output no index answers: an
- * account with no rows in a 20,000-block range took 1.6 to 3.2 s to say so
- * (measured 2026-11-30), every account's rows in the range being read.
- */
-function selectorPredicate(selector: AccountFeedSelector) {
-  const { clauses, values } = feedRangeClauses(selector);
-  const other = selector.side === "hotkey" ? "coldkey" : "hotkey";
-  for (const [clause, value] of [
-    [
-      `${selector.side}_account = ${ACCOUNT_ID}`,
-      selector.side === "all" ? null : selector.account,
-    ],
-    [`${other}_account = ${ACCOUNT_ID}`, selector.counterparty],
-    ["event_kind = ?", selector.kind],
-    ["netuid = ?", selector.netuid],
-  ] as const) {
-    if (value == null) continue;
-    clauses.push(clause);
-    values.push(value);
-  }
-  if (selector.cursor) {
-    clauses.push("(observed_at, block_number, event_index) < (?, ?, ?)");
-    values.push(...selector.cursor);
-  }
-  return { text: clauses.join(" AND "), values };
-}
-
-/**
- * The selectors' rows in blocks `from` to `through`, newest first, at most
- * `limit`: each selector's own newest `limit` through its index, then merged.
- * The feed's time order is the block's (0059), so newest by block is newest
- * by time.
- */
-function accountRowsQuery(
-  selectors: readonly AccountFeedSelector[],
-  core: string,
-  from: number,
-  through: number,
-  limit: number,
-) {
-  const columns = ACCOUNT_EVENTS_COLUMNS.join(", ");
-  const parts = selectors.map(selectorPredicate);
-  return {
-    text:
-      `SELECT ${columns} FROM (` +
-      parts
-        .map(
-          (part) =>
-            `(SELECT ${columns} FROM chain.account_event_rows ` +
-            "WHERE network_id = ? AND block_number >= ? AND block_number <= ? " +
-            `AND ${part.text} ` +
-            "ORDER BY block_number DESC, event_index DESC LIMIT ?)",
-        )
-        .join(" UNION ") +
-      ") selected ORDER BY observed_at DESC, block_number DESC, event_index DESC LIMIT ?",
-    values: [
-      ...parts.flatMap((part) => [core, from, through, ...part.values, limit]),
-      limit,
-    ],
-  };
-}
 
 /**
  * Whether every selector starts inside the window: at or above the floor by

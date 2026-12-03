@@ -16,9 +16,8 @@ import { repoRoot } from "./lib.ts";
 // merged, table never created, discovered later as a runtime error (#5348/#5353; a
 // missing table 502'd an entire epic).
 //
-// Postgres is gone (#9426) and that table went with it. migrations/neon is applied by
-// wrangler, which consults no version table, so there is no watermark to sit above and
-// the sequence legitimately begins at 0001.
+// That Postgres is gone (#9426) and its table went with it, so there is no watermark
+// to sit above and the sequence legitimately begins at 0001.
 //
 // The guarantee that survives is the one that always mattered: prefixes unique,
 // ascending and gap-free. It matters MORE here, because migrations are applied BY
@@ -77,24 +76,22 @@ export function migrationSequenceErrors(
 
 // Only run when invoked directly, not when imported for the helper above.
 if (import.meta.url === `file://${process.argv[1]}`) {
-  // migrations/neon. This directory has moved twice -- Postgres (#9426), then D1
-  // (#9787) -- and the guarantee has outlived both, because the failure mode is a
-  // property of how migrations are APPLIED here, not of which engine runs them:
-  // they go on BY HAND, so a duplicate or skipped prefix is not caught by an apply
-  // step that would otherwise have noticed. The rule is unchanged; only the
-  // directory moved, again.
+  // The guarded tree has moved three times -- Postgres (#9426), D1 (#9787),
+  // Neon -- and the guarantee has outlived each, because the failure mode is a
+  // property of how migrations are APPLIED, not of which engine runs them. The
+  // Neon tree retired with phase 8 of the D1/Neon removal; migrations/d1 went
+  // before it.
   // migrations/postgres -- the tree that SURVIVES the #13142 cutover and where
-  // every new schema change lands -- joins the guard with ONE documented hole:
+  // every schema change lands -- carries ONE documented hole:
   // 0023 never existed on main (the #13023 branch's activate file was
   // renumbered to 0027 before the squash landed; byte-identical content,
   // verified on #13145). The postgres tree was previously unguarded, which is
   // exactly how the #12765/#12908-class prefix collision and this gap went
-  // unflagged there. migrations/d1 retired with D1 (phase 8).
+  // unflagged there.
   const KNOWN_GAPS: Record<string, ReadonlySet<number>> = {
-    neon: new Set(),
     postgres: new Set([23]),
   };
-  for (const store of ["neon", "postgres"]) {
+  for (const store of ["postgres"]) {
     const migrationsRoot = path.join(repoRoot, "migrations", store);
     const files = (await fs.readdir(migrationsRoot)).filter((name) =>
       name.endsWith(".sql"),

@@ -380,7 +380,6 @@ describe("runSurfaceVerificationSync", () => {
     // subnet -- a well-formed snapshot that strips machine-verified from the
     // whole registry.
     const { env, puts } = syncEnv({
-      HYPERDRIVE: undefined,
       NATIVE_READ_STORE: undefined,
       OBSERVATIONS_STORE: undefined,
     });

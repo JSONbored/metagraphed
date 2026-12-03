@@ -10,6 +10,35 @@
 import { z } from "zod";
 import { FieldSourcesSchema } from "../shared.ts";
 
+const count = (description: string) => z.int().min(0).describe(description);
+
+export const BasketCaptureReceiptSchema = z
+  .object({
+    funds_expected: count(
+      "Funds BetaBasketRuntimeApi.get_all_validator_baskets listed at the capture block.",
+    ),
+    funds_received: count(
+      "Fund samples the capture wrote, in the same transaction as its holdings.",
+    ),
+    funds_priced: count(
+      "Funds get_all_beta_pricing's pages carried a pricing mark for.",
+    ),
+    holdings_expected: count("Holdings the funds' summaries listed."),
+    holdings_received: count("Holding rows the capture wrote."),
+    pricing_pages: count(
+      "get_all_beta_pricing pages followed to the end of the cursor chain.",
+    ),
+    complete: z
+      .boolean()
+      .describe(
+        "True when every listed fund and holding was written: received equals expected for both.",
+      ),
+  })
+  .strict()
+  .describe(
+    "What one basket capture read beside what it wrote, recorded in the capture's own transaction (#12019).",
+  );
+
 export const BasketCaptureSchema = z
   .object({
     finalized_block: z
@@ -31,6 +60,21 @@ export const BasketCaptureSchema = z
       .describe(
         "When the receiver accepted the completed capture. Null when the acceptance stamp did not cross as a readable time.",
       ),
+    newest_chain_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples.",
+      ),
+    stale: z
+      .boolean()
+      .nullable()
+      .describe(
+        "True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null.",
+      ),
+    receipt: BasketCaptureReceiptSchema.nullable().describe(
+      "The capture's receipt: expected and received fund and holding counts and the pricing pages followed. Null for a capture that recorded none (taken before receipts existed, or served from the capture receiver's tables).",
+    ),
   })
   .strict()
   .describe(

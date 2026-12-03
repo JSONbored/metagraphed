@@ -98,7 +98,6 @@ test("governance diff and append runs on the native producer store and a repeate
           ],
           store: createStore(),
         },
-        HYPERDRIVE: undefined,
         EMISSION_GATE_SYNC_SECRET: "fixture",
       }),
       {},
