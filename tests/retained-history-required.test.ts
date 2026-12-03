@@ -51,6 +51,41 @@ test("configured missing and failed history returns REST 503 without HTTP fallba
   assert.equal(fetch.mock.calls.length, 0);
 });
 
+test("a REST history_unavailable 503 leaves one log line naming its route and cause", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("No SQL or RPC fallback");
+    }),
+  );
+  const lines: string[] = [];
+  const pending: Promise<unknown>[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  };
+  try {
+    const response = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/accounts/${address}/events`),
+      unavailable(),
+      { waitUntil: (promise: Promise<unknown>) => pending.push(promise) },
+    );
+    assert.equal(response.status, 503);
+    await Promise.all(pending);
+  } finally {
+    console.error = original;
+  }
+  const logged = lines
+    .filter((line) => line.startsWith("{"))
+    .map((line) => JSON.parse(line) as Row)
+    .filter((line) => line.event === "exception");
+  assert.equal(logged.length, 1, lines.join("\n"));
+  // The route is the masked usage label, so an address never reaches the log.
+  assert.match(String(logged[0]!.route), /accounts/);
+  assert.doesNotMatch(String(logged[0]!.route), new RegExp(address));
+  assert.match(String(logged[0]!.message), /historical data is unavailable/);
+});
+
 test("GraphQL reports an unavailable account feed as a field error", async () => {
   const response = await handleGraphQLRequest(
     new Request("https://api.metagraph.sh/api/v1/graphql", {

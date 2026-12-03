@@ -5807,6 +5807,16 @@ export async function handleRequest(
       return await dispatchCached(request, env, ctx);
     } catch (error) {
       if (!(error instanceof RetainedHistoryUnavailableError)) throw error;
+      // A 503 that names no route and no cause left nothing to diagnose: the
+      // 2026-12-03 core audit found four routes answering history_unavailable
+      // and not one line in the API's log about any of them. Recorded like
+      // every other caught fault, so the runtime with no PostHog project
+      // writes one throttled stderr line per route and cause.
+      scheduleExceptionEvent(env, ctx, recordExceptionEvent, {
+        error,
+        route: usageRouteLabel(new URL(request.url)) ?? "unlabelled",
+        errorCode: "history_unavailable",
+      });
       return errorResponse("history_unavailable", error.message, 503);
     }
   });
