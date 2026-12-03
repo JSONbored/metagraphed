@@ -1,3 +1,8 @@
+import {
+  DEFAULT_CHAIN_NETWORK,
+  INGESTED_CHAIN_NETWORKS,
+} from "./chain-network.ts";
+
 /**
  * Route templates answered from the chain-history lakehouse rather than from a
  * published artifact (#8700).
@@ -22,6 +27,16 @@
  * DERIVED, NOT TRUSTED, the same as its sibling: this list is not the authority
  * on what the router does. `dispatchChainHistoryRoute` in workers/api.ts is,
  * and tests/chain-history-networks.test.ts holds the two together.
+ *
+ * Testnet's lane was its lakehouse decode lane, which retired with the
+ * lakehouse; nothing ingests testnet since (INGESTED_CHAIN_NETWORKS in
+ * src/chain-network.ts). Served there, every one of these routes could only
+ * answer 503 `history_unavailable`, which tells a caller to retry for data no
+ * lane will ever write. So they are served off mainnet exactly while a network
+ * other than mainnet is ingested, and are otherwise mainnet-only: the
+ * documented 404 `not_found` naming mainnet, and absent from the capability
+ * matrix, the OpenAPI network twins and the GraphQL `network` arguments, all of
+ * which derive from that one predicate.
  */
 export const CHAIN_HISTORY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/blocks",
@@ -48,3 +63,15 @@ export const CHAIN_HISTORY_ROUTE_SET: ReadonlySet<string> = new Set(
 export function isChainHistoryRouteTemplate(path: string): boolean {
   return CHAIN_HISTORY_ROUTE_SET.has(path);
 }
+
+/** Whether a network other than mainnet is ingested, so has chain history to
+ * serve. A network joins INGESTED_CHAIN_NETWORKS in the change that gives the
+ * chain core a way to write it, and these routes open there with it. */
+export const CHAIN_HISTORY_SERVED_OFF_MAINNET: boolean =
+  INGESTED_CHAIN_NETWORKS.some((network) => network !== DEFAULT_CHAIN_NETWORK);
+
+/** The chain-history templates a network other than mainnet is served: all of
+ * them once one is ingested, none before. The capability matrix and the
+ * route-declaration tests read this, not the full list. */
+export const CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS: readonly string[] =
+  CHAIN_HISTORY_SERVED_OFF_MAINNET ? CHAIN_HISTORY_ROUTE_PATHS : [];

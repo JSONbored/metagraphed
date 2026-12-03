@@ -30,7 +30,7 @@ import {
 import { isMainnetOnlyApiPath } from "../workers/api.ts";
 import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "../src/network-artifacts.ts";
 import { LIVE_CHAIN_ROUTE_PATHS } from "../src/live-chain-routes.ts";
-import { CHAIN_HISTORY_ROUTE_PATHS } from "../src/chain-history-routes.ts";
+import { CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS } from "../src/chain-history-routes.ts";
 import { PROJECTION_ROUTE_PATHS } from "../src/projection-routes.ts";
 import { loadOpenApiComponentSchemas } from "../scripts/openapi-components.ts";
 
@@ -249,7 +249,7 @@ describe("mainnet-only annotation (#8698)", () => {
     const published = new Set<string>(NETWORK_PUBLISHED_ARTIFACT_PATHS);
     const servedWithoutArtifact = new Set<string>([
       ...LIVE_CHAIN_ROUTE_PATHS,
-      ...CHAIN_HISTORY_ROUTE_PATHS,
+      ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
       ...PROJECTION_ROUTE_PATHS,
     ]);
     const neither = API_ROUTES.filter(
@@ -276,7 +276,7 @@ describe("mainnet-only annotation (#8698)", () => {
     const published = new Set<string>(NETWORK_PUBLISHED_ARTIFACT_PATHS);
     const servedWithoutArtifact = new Set<string>([
       ...LIVE_CHAIN_ROUTE_PATHS,
-      ...CHAIN_HISTORY_ROUTE_PATHS,
+      ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
       ...PROJECTION_ROUTE_PATHS,
     ]);
     const taken = API_ROUTES.filter(

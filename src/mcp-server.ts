@@ -2052,7 +2052,7 @@ import { loadUpgradeRadar } from "./upgrade-radar.ts";
 import { buildNetworksPayload } from "./network-capabilities.ts";
 import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "./network-artifacts.ts";
 import { LIVE_CHAIN_ROUTE_PATHS } from "./live-chain-routes.ts";
-import { CHAIN_HISTORY_ROUTE_PATHS } from "./chain-history-routes.ts";
+import { CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS } from "./chain-history-routes.ts";
 import { chainNetworkFromChainName } from "./chain-network.ts";
 // #8699: the router's own network map and mainnet-only predicate. Imported
 // rather than restated so the MCP tool and the REST route cannot disagree
@@ -14177,7 +14177,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         publishedArtifacts: NETWORK_PUBLISHED_ARTIFACT_PATHS,
         nonArtifactRoutes: [
           ...LIVE_CHAIN_ROUTE_PATHS,
-          ...CHAIN_HISTORY_ROUTE_PATHS,
+          ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
         ],
       });
     },

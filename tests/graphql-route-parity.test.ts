@@ -170,11 +170,12 @@ describe("graphql route parity gate", () => {
 describe("the network twin's reverse check", () => {
   test("FAILS when a field drops the network argument its route twins", () => {
     const sdl = readFileSync("generated/graphql/schema.ts", "utf8");
-    // `blocks` mirrors /api/v1/blocks, which has a /api/v1/{network}/blocks
-    // twin. Removing its argument must be reported, not passed over.
+    // `chain_weights` mirrors /api/v1/chain/weights, which has a
+    // /api/v1/{network}/chain/weights twin. Removing its argument must be
+    // reported, not passed over.
     const broken = sdl.replace(
-      ", network: Network): BlockList!",
-      "): BlockList!",
+      ", network: Network): ChainWeights!",
+      "): ChainWeights!",
     );
     assert.notEqual(broken, sdl, "the fixture argument must exist to remove");
     const path = join(mkdtempSync(join(tmpdir(), "sdl-")), "schema.ts");
@@ -188,14 +189,14 @@ describe("the network twin's reverse check", () => {
       (err: unknown) => {
         const e = err as { stdout?: string; stderr?: string };
         const output = `${e.stdout ?? ""}\n${e.stderr ?? ""}`;
-        assert.match(output, /blocks\.network/);
+        assert.match(output, /chain_weights\.network/);
         assert.match(output, /has a \/\{network\}\/ twin/);
         return true;
       },
     );
   });
 
-  test("the real SDL passes it -- all twenty forward the argument", () => {
+  test("the real SDL passes it -- every twin forwards the argument", () => {
     assert.match(run(), /0 divergence\(s\)/);
   });
 });
