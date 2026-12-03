@@ -72,10 +72,7 @@ import {
   readSubnetNeuronRows,
   readNewestNeuronCapture,
 } from "../src/neuron-snapshot-read.ts";
-import {
-  COMPUTE_DECLARATIONS_TABLES,
-  TAO_USD_TABLES,
-} from "../src/read-store-tables.ts";
+import { TAO_USD_TABLES } from "../src/read-store-tables.ts";
 import { readStore } from "../src/read-store.ts";
 import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
 import {
@@ -3026,8 +3023,6 @@ export function userStateRunner(
 ): PgSql | null {
   const native = selectedNativeProducerSql(env, tables);
   if (native) return native;
-  const d1 = selectedD1Store(env, tables);
-  if (d1) return createD1Sql(d1);
   if (env.HYPERDRIVE?.connectionString) {
     return createPgSql(env.HYPERDRIVE, ctx);
   }
@@ -6703,12 +6698,7 @@ function routeRunner(
 ): PgSql | undefined {
   const native = selectedNativeRelationalSql(env, tables);
   if (native !== null) return native;
-  const d1 = selectedD1Store(env, tables);
-  return d1
-    ? createD1Sql(d1)
-    : env.HYPERDRIVE
-      ? createPgSql(env.HYPERDRIVE, ctx)
-      : undefined;
+  return env.HYPERDRIVE ? createPgSql(env.HYPERDRIVE, ctx) : undefined;
 }
 
 /**
@@ -7835,16 +7825,13 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
   if (costToParticipateMatch) {
     return async (sql, env) => {
       const netuid = Number(costToParticipateMatch[1]);
-      const declarations = selectedD1Store(env, COMPUTE_DECLARATIONS_TABLES);
       const query = `
         SELECT netuid, source_url, read_at_sha, observed_at, first_seen,
                found, spec_version, miner, validator, unscoped
         FROM compute_declarations
         WHERE netuid = ?
         ORDER BY source_url ASC`;
-      const rows = declarations
-        ? await declarations.query<ComputeDeclarationRow>(query, [netuid])
-        : await sql.unsafe<ComputeDeclarationRow>(query, [netuid]);
+      const rows = await sql.unsafe<ComputeDeclarationRow>(query, [netuid]);
       const cutoff = new Date(
         Date.now() -
           SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS[

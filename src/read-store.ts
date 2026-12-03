@@ -37,7 +37,6 @@
 import { Client } from "pg";
 import { timed, TIMING_NEON } from "./request-timing.ts";
 import { toPositionalPlaceholders } from "./pg-sql.ts";
-import { selectedD1Store, type D1StoreBinding } from "./d1-store.ts";
 
 /** The minimal pg client this needs, so a test can hand it a fake. */
 export interface ReadStoreClient {
@@ -348,11 +347,9 @@ export function pgReadStore(
 /** Inputs shared by Worker and native-process composers. readStore accepts
  * unknown so callers can supply their existing Env without an index signature.
  * An injected test reader wins. Native ownership is explicit and complete;
- * absent native selection retains the existing D1/Hyperdrive behavior. */
+ * absent native selection retains the Hyperdrive behavior. */
 export interface StoreEnv {
   HYPERDRIVE?: { connectionString?: string };
-  D1_STATE?: D1StoreBinding;
-  D1_STATE_TABLES?: string;
   NATIVE_READ_STORE?: {
     tables: readonly string[];
     store: ReadStoreDb;
@@ -513,8 +510,6 @@ export function readStore(
     }
     return selection!.store as ReadStoreDb;
   }
-  const d1 = selectedD1Store(env, tables);
-  if (d1) return d1;
   const connectionString = hyperdriveConnectionString(env);
   if (!connectionString) return undefined;
   // Empty `tables` must never read as "Neon owns them all" -- that would send a

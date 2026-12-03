@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { afterAll, beforeAll, describe, test } from "vitest";
 import { Miniflare } from "miniflare";
 import { createD1Store } from "../src/d1-store.ts";
-import { readStore } from "../src/read-store.ts";
 import {
   withRequestTiming,
   requestTimings,
@@ -294,25 +293,5 @@ describe("D1 implements the existing store contract", () => {
       store.query("SELECT * FROM no_such_table"),
       /no such table/,
     );
-  });
-});
-
-describe("explicit table ownership", () => {
-  test("no fallback to Neon after cutover, including mixed-owner JOINs and missing bindings", () => {
-    const env = {
-      D1_STATE: db,
-      D1_STATE_TABLES: "rows",
-      HYPERDRIVE: { connectionString: "postgresql://unused/db" },
-    };
-    assert.throws(
-      () => readStore(env, ["rows", "neurons"]),
-      /spans D1 and Neon/,
-    );
-    for (const binding of [undefined, {}, { prepare() {} }]) {
-      assert.throws(
-        () => readStore({ ...env, D1_STATE: binding }, ["rows"]),
-        /Selected D1 store is unbound/,
-      );
-    }
   });
 });

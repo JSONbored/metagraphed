@@ -50,7 +50,6 @@ import {
 } from "../src/chain-concentration-rollup.ts";
 import { selectedChainConcentrationStore } from "../src/chain-concentration-store.ts";
 import { createProducerStore, storeBoolean } from "../src/producer-store.ts";
-import { selectedD1Store } from "../src/d1-store.ts";
 import {
   API_ROUTES,
   PUBLIC_ARTIFACTS,
@@ -2545,8 +2544,6 @@ export function producerStore(
 ): { db: unknown; close: () => void } {
   const native = selectedNativeProducerStore(env, tables);
   if (native) return { db: native, close: () => undefined };
-  const d1 = selectedD1Store(env, tables);
-  if (d1) return { db: d1, close: () => undefined };
   if (!env.HYPERDRIVE?.connectionString) {
     return { db: undefined, close: () => undefined };
   }
