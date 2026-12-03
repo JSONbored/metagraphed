@@ -8,6 +8,7 @@ import {
   commitmentDigest,
   commitmentKey,
   commitmentsCaptureDue,
+  commitmentsRpcUrl,
   type CommitmentsSnapshot,
   decodeRegistration,
   decodeReveals,
@@ -553,6 +554,64 @@ describe("one finalized block's commitments", () => {
         loadCommitmentsSnapshot("mainnet"),
         /^Error: state_queryStorageAt: Upstream overloaded$/,
       );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("the capture reads the deployment's endpoint, the entrypoint only where none is set", async () => {
+    const archive = "https://archive.example:443";
+    assert.equal(commitmentsRpcUrl({ CHAIN_HEAD_RPC_URL: archive }), archive);
+    assert.equal(
+      commitmentsRpcUrl({ CHAIN_HEAD_RPC_URL: ` ${archive} ` }, "mainnet"),
+      archive,
+    );
+    for (const env of [
+      {},
+      null,
+      { CHAIN_HEAD_RPC_URL: "" },
+      { CHAIN_HEAD_RPC_URL: 7 },
+    ])
+      assert.equal(commitmentsRpcUrl(env), rpcUrlForNetwork("mainnet"));
+    // The setting names mainnet's endpoint: testnet never reads it.
+    assert.equal(
+      commitmentsRpcUrl({ CHAIN_HEAD_RPC_URL: archive }, "testnet"),
+      rpcUrlForNetwork("testnet"),
+    );
+
+    const fake = chain(storage());
+    const urls = new Set<string>();
+    vi.stubGlobal("fetch", async (url: unknown, init?: RequestInit) => {
+      urls.add(String(url));
+      const body = JSON.parse(String(init?.body)) as
+        | { id: number; method: string; params: unknown[] }
+        | { id: number; method: string; params: unknown[] }[];
+      const answer = async (call: {
+        id: number;
+        method: string;
+        params: unknown[];
+      }) => ({
+        jsonrpc: "2.0",
+        id: call.id,
+        result: await fake.rpc(call.method, call.params),
+      });
+      const payload = Array.isArray(body)
+        ? await Promise.all(body.map(answer))
+        : await answer(body);
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    try {
+      const write = async () => ({ written: true, opened: 3, closed: 0 });
+      const capture = await captureCommitments(
+        { CHAIN_HEAD_RPC_URL: archive },
+        { store: { write } },
+      );
+      assert.equal(capture.ok, true);
+      assert.equal(capture.commitments, 3);
+      assert.deepEqual([...urls], [archive]);
     } finally {
       vi.unstubAllGlobals();
     }
