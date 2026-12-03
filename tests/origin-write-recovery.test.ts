@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
-import {
-  createProducerStore,
-  type ProducerStore,
-} from "../src/producer-store.ts";
+import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
 import {
   persistOriginCheck,
   type OriginCheck,
@@ -22,17 +19,7 @@ const pg = new PGlite({
     },
   },
 });
-const createStore = (): ProducerStore =>
-  createProducerStore("postgresql://example/db", {
-    clientFactory: () => ({
-      connect: async () => {},
-      end: async () => {},
-      query: async (text, values = []) => {
-        const result = await pg.query(text, values);
-        return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
-      },
-    }),
-  });
+const createStore = () => pgliteRuntime(pg).store;
 const check: OriginCheck = {
   origin: "https://original.example",
   checked_at: 1_786_320_000_000,

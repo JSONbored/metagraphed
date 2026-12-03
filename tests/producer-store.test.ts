@@ -1,4 +1,5 @@
-// The producer store's own contract (src/producer-store.ts, #10309).
+// The producer store's own contract (src/producer-store.ts, #10309), held
+// against the implementation the native process runs (src/pg-pool.ts).
 //
 // The property this file exists for is ATOMICITY. Several producer lanes write
 // their rows and their prune in ONE transaction(), and a partial application
@@ -18,49 +19,53 @@
 // what remains: the observable half of the same guarantee.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import {
-  createProducerStore,
-  storeBoolean,
-  type ProducerStoreClient,
-} from "../src/producer-store.ts";
+import { storeBoolean } from "../src/producer-store.ts";
+import { createPooledPgRuntime, type PgPool } from "../src/pg-pool.ts";
 
 function fakeClient(opts: { failOn?: RegExp; rows?: unknown[] } = {}) {
   const log: { text: string; values: unknown[] }[] = [];
-  let connects = 0;
-  let ends = 0;
-  const client: ProducerStoreClient = {
-    connect: async () => {
-      connects += 1;
-    },
-    end: async () => {
-      ends += 1;
-    },
-    query: async (text: string, values: unknown[] = []) => {
-      log.push({ text, values });
-      if (opts.failOn?.test(text)) throw new Error("boom");
-      return { rows: opts.rows ?? [], rowCount: (opts.rows ?? []).length };
-    },
+  const query = async (text: string, values: unknown[] = []) => {
+    log.push({ text, values });
+    if (opts.failOn?.test(text)) throw new Error("boom");
+    return { rows: opts.rows ?? [], rowCount: (opts.rows ?? []).length };
+  };
+  const pool: PgPool = {
+    query,
+    connect: async () => ({
+      query,
+      release() {},
+      on() {},
+      removeListener() {},
+    }),
+    end: async () => {},
+    on() {},
   };
   return {
-    client,
+    pool,
     log,
     texts: () => log.map((l) => l.text),
-    counts: () => ({ connects, ends }),
   };
 }
 
 const make = (f: ReturnType<typeof fakeClient>) =>
-  createProducerStore("postgresql://example/db", {
-    clientFactory: () => f.client,
-  });
+  createPooledPgRuntime(
+    {
+      connectionString: "postgresql://example/db",
+      maxConnections: 4,
+      connectionTimeoutMillis: 1000,
+      idleTimeoutMillis: 1000,
+      statementTimeoutMillis: 1000,
+      onIdleError() {},
+    },
+    () => f.pool,
+  ).store;
 
 describe("the owned surface", () => {
   test("query() returns rows directly -- no D1 envelope", async () => {
     const f = fakeClient({ rows: [{ n: 1 }, { n: 2 }] });
     const rows = await make(f).query("SELECT n FROM t WHERE a = ?", [7]);
     assert.deepEqual(rows, [{ n: 1 }, { n: 2 }]);
-    // `?` became `$1` -- the same conversion createPgSql applies, reused so
-    // the two paths cannot disagree about parameter order.
+    // `?` became `$1` (toPositionalPlaceholders, src/pg-sql.ts).
     assert.deepEqual(f.log, [
       { text: "SELECT n FROM t WHERE a = $1", values: [7] },
     ]);
@@ -78,24 +83,6 @@ describe("the owned surface", () => {
     const out = await make(f).run("DELETE FROM t");
     assert.equal(out.changes, 2);
   });
-
-  test("one connection is opened, however many statements run", async () => {
-    const f = fakeClient();
-    const db = make(f);
-    await db.query("SELECT 1");
-    await db.query("SELECT 2");
-    assert.equal(f.counts().connects, 1);
-  });
-
-  test("close() ends the connection, and is safe when nothing opened one", async () => {
-    const f = fakeClient();
-    const db = make(f);
-    await db.close();
-    assert.equal(f.counts().ends, 0, "nothing was opened, nothing to end");
-    await db.query("SELECT 1");
-    await db.close();
-    assert.equal(f.counts().ends, 1);
-  });
 });
 
 describe("transaction() is a real transaction", () => {
@@ -106,7 +93,7 @@ describe("transaction() is a real transaction", () => {
       { text: "DELETE FROM t WHERE a < ?", values: [5] },
     ]);
     assert.deepEqual(f.texts(), [
-      "BEGIN",
+      "BEGIN ISOLATION LEVEL READ COMMITTED",
       "INSERT INTO t VALUES ($1)",
       "DELETE FROM t WHERE a < $1",
       "COMMIT",
@@ -175,7 +162,10 @@ describe("transaction() is a real transaction", () => {
     // reaches it.
     const f = fakeClient();
     assert.deepEqual(await make(f).transaction([]), []);
-    assert.deepEqual(f.texts(), ["BEGIN", "COMMIT"]);
+    assert.deepEqual(f.texts(), [
+      "BEGIN ISOLATION LEVEL READ COMMITTED",
+      "COMMIT",
+    ]);
   });
 });
 
