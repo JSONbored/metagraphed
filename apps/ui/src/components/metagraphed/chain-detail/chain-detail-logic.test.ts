@@ -9,6 +9,7 @@ import {
   cadencePoints,
   cadenceRange,
   eventArgRows,
+  extrinsicEventsEmpty,
   eventExtrinsicHref,
   eventHref,
   eventsByPallet,
@@ -320,5 +321,18 @@ describe("neighbourHrefs", () => {
 
   it("keeps block 0", () => {
     expect(neighbourHrefs(0, 1).prev).toBe("/blocks/0");
+  });
+});
+
+describe("extrinsicEventsEmpty", () => {
+  it("is the plain empty state when no tier holds anything", () => {
+    expect(extrinsicEventsEmpty(0)).toBe("No events are decoded for this extrinsic.");
+  });
+
+  it("names the silent tier when account-event effects were decoded", () => {
+    expect(extrinsicEventsEmpty(1)).toBe(
+      "The raw event index holds no events for this call. The 1 economic effect above comes from the account-event tier, which is kept separately, so this call did emit events.",
+    );
+    expect(extrinsicEventsEmpty(3)).toContain("The 3 economic effects above");
   });
 });

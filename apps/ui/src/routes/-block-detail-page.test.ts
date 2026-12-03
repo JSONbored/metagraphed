@@ -68,7 +68,9 @@ describe("block detail loading contract", () => {
     expect(extrinsicPage).toContain('context="decoded events"');
     expect(page).toContain('empty="This block carried no extrinsics."');
     expect(page).toContain('empty="No decoded events for this block."');
-    expect(extrinsicPage).toContain('empty="No events are decoded for this extrinsic."');
+    // #12027: the extrinsic's empty text names the silent tier when the
+    // account-event effects above it are not empty (extrinsicEventsEmpty).
+    expect(extrinsicPage).toContain("empty={extrinsicEventsEmpty(economicEvents.length)}");
   });
 
   it("self-heals only the explicit newest-block detail handoff", () => {

@@ -299,3 +299,25 @@ export function neighbourHrefs(
     next: typeof next === "number" ? `/blocks/${next}` : null,
   };
 }
+
+/**
+ * What the extrinsic page's raw-event table says when it holds no rows
+ * (#12027).
+ *
+ * The page reads two tiers. "Decoded economic effects" are the account events
+ * attributed to this call, carried on the extrinsic record itself; "What it
+ * produced" is the raw chain-event index for the call's block and position,
+ * which keeps a narrower window. An audit found a page showing one decoded
+ * effect directly above "No events are decoded for this extrinsic" -- two
+ * tiers answering differently, read as a contradiction. When the effects
+ * table has rows, the empty raw table says which tier is silent instead of
+ * claiming the call emitted nothing.
+ */
+export function extrinsicEventsEmpty(economicEffects: number): string {
+  if (economicEffects <= 0) return "No events are decoded for this extrinsic.";
+  const effects = economicEffects === 1 ? "effect above comes" : "effects above come";
+  return (
+    `The raw event index holds no events for this call. The ${economicEffects} economic ${effects} ` +
+    "from the account-event tier, which is kept separately, so this call did emit events."
+  );
+}
