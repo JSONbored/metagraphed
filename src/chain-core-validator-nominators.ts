@@ -1,5 +1,5 @@
 // A validator's nominators from the chain core's stake spans (migration
-// 0108).
+// 0109).
 //
 // /validators/{hotkey}/nominators folds a window's StakeAdded and
 // StakeRemoved events of one hotkey by their coldkey
@@ -34,7 +34,7 @@ import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 
-/** Blocks per row of chain.stake_nominator_spans (migration 0108). */
+/** Blocks per row of chain.stake_nominator_spans (migration 0109). */
 export const CHAIN_CORE_STAKE_SPAN = 1000;
 
 /** A nominator's cells, as foldValidatorNominators returns them. */
@@ -160,6 +160,19 @@ function pageOrder(cell: keyof ChainCoreNominatorGroup) {
   };
 }
 
+/** One row of the spans read: the total's count, or one page row's cells,
+ * each as the driver hands it (a bigint or numeric arrives as text). */
+type NominatorPartRow = {
+  part: "total" | "row";
+  coldkey: string | null;
+  staked_tao: string | number | null;
+  unstaked_tao: string | number | null;
+  net_staked_tao: string | number | null;
+  gross_staked_tao: string | number | null;
+  event_count: string | number | null;
+  last_observed: string | number | null;
+};
+
 /** The read itself, on a bound store; undefined where the spans cannot
  * answer the window whole. */
 async function readNominators(
@@ -223,7 +236,7 @@ async function readNominators(
   const narrow = query.coldkey != null ? [String(window!.coldkey)] : [];
   const kinds = `{${String(window!.kinds)}}`;
   const pageRows = query.limit + query.offset;
-  const parts = await store.query<Record<string, unknown>>(
+  const parts = await store.query<NominatorPartRow>(
     nominatorsSql(key, edges.length, query.coldkey != null),
     [
       core,

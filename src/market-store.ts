@@ -39,6 +39,8 @@ export function selectedMarketStore(env: unknown): MarketStore | null {
     "basket",
     "subnetBaskets",
     "basketHistory",
+    "basketBenchmark",
+    "basketCoverage",
     "buildCandles",
     "buildTaoUsdFeeds",
     "coverage",

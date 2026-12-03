@@ -165,12 +165,21 @@ describe("all three subnet weight-setter surfaces go through the one loader", ()
     GraphQL: "src/graphql.ts",
   } as const;
 
-  test("every surface calls loadSubnetWeightSettersColdTier", () => {
+  test("every surface calls loadSubnetWeightSetters, never the cold tier alone", () => {
     for (const [surface, path] of Object.entries(sources)) {
+      const source = readFileSync(path, "utf8");
+      // The projection first, then the cold tier, then the marked decline:
+      // a surface on the cold tier alone answered an empty leaderboard on
+      // every subnet while the lakehouse read timed out (2026-12-03).
       assert.match(
-        readFileSync(path, "utf8"),
+        source,
+        /loadSubnetWeightSetters\(/,
+        `${surface} (${path}) would skip the projection`,
+      );
+      assert.doesNotMatch(
+        source,
         /loadSubnetWeightSettersColdTier\(/,
-        `${surface} (${path}) would keep answering the zeroed card`,
+        `${surface} (${path}) would answer from the cold tier alone`,
       );
     }
   });

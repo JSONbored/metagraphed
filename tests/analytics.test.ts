@@ -2011,9 +2011,8 @@ describe("hourly cron writes a daily snapshot", () => {
     const result = await handleScheduled(
       { cron: "0 * * * *" } as unknown as ScheduledController,
       env as unknown as Env,
-      // A REAL waitUntil: every writer on this tick reaches its store through
-      // createPgSql, which hands the pooled connection back through it -- a
-      // bare `{}` leaves the whole hourly lane storeless.
+      // A REAL waitUntil: the tick parks deferred work on it, so a bare `{}`
+      // turns that call into a TypeError.
       { waitUntil: (p: Promise<unknown>) => void p } as ExecutionContext,
     );
     assert.equal((result as Row).pruned, true);

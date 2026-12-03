@@ -5,10 +5,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { apiEnv } from "./helpers/worker-env.ts";
 import { handleRequest } from "../workers/api.ts";
 import { loadEmissionChanges } from "../src/emission-gate-changes.ts";
-import {
-  createProducerStore,
-  type ProducerStore,
-} from "../src/producer-store.ts";
+import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
 
 // The production pool's INT8 parser (src/pg-sql.ts).
 const pg = new PGlite({
@@ -19,17 +16,7 @@ const pg = new PGlite({
     },
   },
 });
-const createStore = (): ProducerStore =>
-  createProducerStore("postgresql://example/db", {
-    clientFactory: () => ({
-      connect: async () => {},
-      end: async () => {},
-      query: async (text, values = []) => {
-        const result = await pg.query(text, values);
-        return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
-      },
-    }),
-  });
+const createStore = () => pgliteRuntime(pg).store;
 const stamp = 1790090000000;
 const historyRows = async () =>
   (

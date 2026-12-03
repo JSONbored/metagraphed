@@ -1013,10 +1013,18 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // multisigs), never written, dropped once their readers moved to the state
   // relations (0095).
   "0107_superseded_relation_tables_dropped.sql": { tables: [], anchors: [] },
+  // The account id sequences pass from the old tables' identities to the
+  // typed tables (0083) that allocate from them: no table.
+  "0108_account_sequences_owned_by_typed_tables.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/account-users-pg.ts", symbol: "app.rpc_accounts_id_seq" },
+    ],
+  },
   // Each stake event's (hotkey, span, coldkey, kind) beside the columnstore,
-  // kept by 0108's trigger, and the record of the writer's fill of the rows
+  // kept by 0109's trigger, and the record of the writer's fill of the rows
   // held before it: a validator's nominators read their window from them.
-  "0108_chain_core_stake_nominator_spans.sql": {
+  "0109_chain_core_stake_nominator_spans.sql": {
     tables: ["chain.stake_nominator_spans", "chain.stake_nominator_fill"],
     anchors: [
       {

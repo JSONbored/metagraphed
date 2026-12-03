@@ -1,5 +1,5 @@
 import { loadSubnetStatus } from "./subnet-status-read.ts";
-import { loadSubnetWeightSettersColdTier } from "./subnet-weight-setters-loader.ts";
+import { loadSubnetWeightSetters } from "./subnet-weight-setters-loader.ts";
 import { asJsonObject } from "../schemas-src/json-request.ts";
 
 import { observationsReadDb } from "./observations-read-runner.ts";
@@ -367,7 +367,6 @@ import {
   DEFAULT_SUBNET_WEIGHT_SETTERS_WINDOW,
   SUBNET_WEIGHT_SETTERS_LIMIT,
   SUBNET_WEIGHT_SETTERS_WINDOWS,
-  buildSubnetWeightSetters,
 } from "./subnet-weight-setters.ts";
 import {
   buildSubnetYield,
@@ -4407,26 +4406,24 @@ const rootValue = {
         { extensions: { code: "BAD_USER_INPUT" } },
       );
     }
-    // Same tryDataApiTier(METAGRAPH_ACCOUNT_EVENTS_SOURCE) ->
-    // buildSubnetWeightSetters([], null, ...) empty-leaderboard fallback
-    // contract handleSubnetWeightSetters / MCP get_subnet_weight_setters use.
+    // The same loadSubnetWeightSetters tiers handleSubnetWeightSetters and MCP
+    // get_subnet_weight_setters use.
     const params = new URLSearchParams();
     params.set("window", windowParam);
     const data =
       // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      ((await loadSubnetWeightSettersColdTier(context.env, netuid, {
+      (await loadSubnetWeightSetters(context.env, netuid, {
         windowLabel: windowParam,
         windowDays: SUBNET_WEIGHT_SETTERS_WINDOWS[windowParam] ?? 7,
         limit: SUBNET_WEIGHT_SETTERS_LIMIT,
-      })) as Row | null) ??
-      buildSubnetWeightSetters([], null, netuid, { window: windowParam });
+      })) as Row;
     return {
       tempo: data.tempo ?? null,
       // THE PRODUCER, and the fallback is DELETED rather than corrected
       // (#10786). Both legs above end in a card this Worker built:
-      // `loadSubnetWeightSettersColdTier` shapes the lakehouse rows, and
+      // `loadSubnetWeightSetters` shapes the projection or lakehouse rows, and
       // `buildSubnetWeightSetters` stamps `overdue_tempo_multiple` from a
       // module constant (it is the DEFINITION of overdue, not a measurement)
       // and `overdue_setter_count` from a `.filter().length`. Neither can omit

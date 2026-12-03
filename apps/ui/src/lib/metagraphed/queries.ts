@@ -13,7 +13,7 @@ import {
   type OperatorRow,
   type SerializedOperatorRow,
 } from "./validator-operators";
-import { QUERY_PARAMETER_ENUMS } from "@jsonbored/metagraphed";
+import { QUERY_ENUM_VALIDATORS__SORT } from "@jsonbored/metagraphed";
 import type {
   AdapterSnapshot,
   AgentResource,
@@ -8451,8 +8451,10 @@ function normalizeSubnetValidators(netuid: number, raw: unknown): SubnetValidato
   };
 }
 
-// The /api/v1/validators route's own published sort enum (#10994).
-const GLOBAL_VALIDATOR_SORTS = QUERY_PARAMETER_ENUMS["/api/v1/validators"].sort;
+// The /api/v1/validators route's own published sort enum (#10994), by its
+// own export: the keyed QUERY_PARAMETER_ENUMS object would carry every
+// route's vocabulary into the global client entry for this one list.
+const GLOBAL_VALIDATOR_SORTS = QUERY_ENUM_VALIDATORS__SORT;
 
 function normalizeColdkeyIdentity(raw: unknown): ColdkeyIdentity | null {
   if (raw == null) return null;

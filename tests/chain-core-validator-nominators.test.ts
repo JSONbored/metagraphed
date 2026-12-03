@@ -1,4 +1,4 @@
-// Migration 0108: each stake event's (hotkey, span, coldkey, kind) beside the
+// Migration 0109: each stake event's (hotkey, span, coldkey, kind) beside the
 // columnstore, kept by a statement trigger on chain.account_events and filled
 // for the rows held before it by the writer, a slice per insert; and a
 // validator's nominators answered from them
@@ -32,7 +32,7 @@ const BEFORE = [
   "0067_chain_core_block_headers.sql",
   "0068_chain_core_account_keys.sql",
 ];
-const SPANS = "0108_chain_core_stake_nominator_spans.sql";
+const SPANS = "0109_chain_core_stake_nominator_spans.sql";
 
 const BASE = 9_700_000;
 const BLOCKS = 3000;
@@ -453,7 +453,10 @@ describe("a validator's nominators over the spans", () => {
     );
     assert.ok(all!.rows.some((row) => row.coldkey === null));
     await made.db.close();
-  });
+    // Thirty-nine comparisons, each folding the rows and reading the spans on
+    // PGlite: 62 s on CI's shared shard (run 47099044985), past the suite's
+    // 30 s default, so this test names its own bound.
+  }, 240_000);
 
   test("an unknown validator, nominator or window past the head has no nominators, as the fold has none", async () => {
     const made = await loaded();

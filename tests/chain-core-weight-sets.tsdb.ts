@@ -274,10 +274,11 @@ describe("the chain core's WeightsSet spans on TimescaleDB", () => {
     const theirs = rows.windows["7d"]!;
     assert.deepEqual(mine.totals, theirs.totals);
     assert.equal(Number(mine.totals!.distinct_setters), SETTERS);
-    // 8,192 setters with near-equal counts tie at the 1,000th place, where the
-    // rows' statement names no order: the same counts, and each pair the
-    // spans name holds exactly the rows' count and readings.
-    assert.equal(mine.rows.length, 1000);
+    // The leaderboard is the whole population, past the 1,000 the network
+    // outgrew: every one of the 8,192 setters, the same counts as the rows',
+    // and each pair the spans name holds exactly the rows' count and readings.
+    assert.equal(mine.rows.length, SETTERS);
+    assert.equal(theirs.rows.length, SETTERS);
     assert.deepEqual(
       mine.rows.map((row) => String(row.weight_sets)),
       [...theirs.rows].sort(byCount).map((row) => String(row.weight_sets)),

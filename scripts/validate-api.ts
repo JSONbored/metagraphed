@@ -2021,6 +2021,28 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/chain/baskets/returns",
+    (body) => {
+      // #12020: no market store is bound in this harness, so the shared
+      // period declines -- capture and benchmark NULL, no funds.
+      assert.equal(body.data.capture, null);
+      assert.equal(body.data.benchmark, null);
+      assert.equal(body.data.fund_count, null);
+      assert.deepEqual(body.data.funds, []);
+      assert.equal(body.data.rank_by, "staker_return");
+    },
+  ],
+  [
+    "/api/v1/chain/baskets/coverage",
+    (body) => {
+      // #12020: the backfill report declines the same way.
+      assert.equal(body.data.capture, null);
+      assert.equal(body.data.store, null);
+      assert.equal(body.data.fund_count, null);
+      assert.deepEqual(body.data.funds, []);
+    },
+  ],
+  [
     "/api/v1/validators/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/basket",
     (body) => {
       // #13163: same decline through the per-validator card -- capture and

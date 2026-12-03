@@ -3624,9 +3624,8 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
       "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
     ])
       await db.exec(fs.readFileSync(f, "utf8"));
-    // REAL POSTGRES, on the real Neon DDL, standing behind the pg double --
-    // producerStore builds its own `createProducerStore` handle from
-    // env.HYPERDRIVE, so there is nothing to inject (#10328).
+    // REAL POSTGRES, on the real Neon DDL, standing behind the pg double
+    // (#10328).
     //
     // This is the case that most needed it. The SQLite fixture this replaced
     // carried CHECK constraints written against 0/1, while the gate lane has
@@ -3790,7 +3789,9 @@ describe("handleScheduled PROJECTION_LANES_CRON", () => {
     if (sql.includes("AS newest_observed")) {
       return [{ weight_sets: 0, newest_observed: null }];
     }
-    if (sql.includes("AS distinct_setters")) return [{ distinct_setters: 0 }];
+    // One pair, matching the grouped leg: the setters lane stores a window
+    // only when its rows are the whole population.
+    if (sql.includes("AS distinct_setters")) return [{ distinct_setters: 1 }];
     return [];
   };
 
