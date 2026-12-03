@@ -309,6 +309,15 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "surface_status",
     "surface_uptime_daily",
   ]),
+  // The registry's published generations (ADR 0029 phase 7, migration 0101):
+  // its artifacts, manifests and pointer, which the registry intake publishes
+  // and the control namespace reads (src/pg-registry-publications.ts). The
+  // schema's other relations are the producer's own.
+  registry: Object.freeze([
+    "publication_manifests",
+    "publication_objects",
+    "publication_pointer",
+  ]),
 });
 export type NativeSourceName = keyof typeof NATIVE_SOURCE_RELATIONS;
 /** A `_views` source is the read-only views of the schema its name begins with. */
@@ -440,6 +449,8 @@ export const NATIVE_SERVING_WRITES: Readonly<
   // The serving composition records lane verdicts: the chain-firehose owner's
   // head writer reports its own lane.
   ops: Object.freeze(["lane_verdicts", "lanes"]),
+  // The registry intake publishes; requests only read.
+  registry: Object.freeze([]),
 });
 
 /** Relations with exactly ONE writing composition (infra#882 condition 1):
@@ -474,6 +485,7 @@ export function nativeSourceDefinitions(
     "state",
     "market",
     "ops",
+    "registry",
   ];
   if (
     !owners ||

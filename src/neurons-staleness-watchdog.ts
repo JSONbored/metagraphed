@@ -210,39 +210,6 @@ export const NEURONS_COVERAGE_SQL =
   "(SELECT MAX(captured_at) FROM neurons) - ? THEN netuid END) AS covered " +
   "FROM neurons";
 
-// The native writer commits bounded chunks and a pass receipt, so a watchdog
-// can observe a healthy upload halfway through. Only a matching, incomplete
-// receipt within the existing pass window may use the preceding completed
-// capture as its coverage/freshness anchor. A completed partial pass, abandoned
-// upload, missing receipt, or stale previous capture still alerts.
-// A document's stamp is its greatest retained member stamp; empty documents
-// are excluded through the membership index. This avoids expanding ~30k JSON
-// view rows merely to count ~130 document shards.
-export const NEURONS_D1_COVERAGE_SQL = `WITH
-  documents AS MATERIALIZED (
-    SELECT d.netuid,d.stamp FROM neurons_documents d WHERE d.day=''
-      AND EXISTS (SELECT 1 FROM neurons_members m WHERE m.netuid=d.netuid AND m.shard=d.shard)
-  ),
-  head AS (SELECT MAX(stamp) AS latest FROM documents),
-  prior AS (
-    SELECT MAX(captured_at) AS latest FROM neurons_passes
-    WHERE completed_at IS NOT NULL AND expected_rows>0 AND received_rows>=expected_rows
-      AND captured_at<(SELECT latest FROM head)
-  ),
-  pending AS (
-    SELECT 1 FROM neurons_passes p,head,prior
-    WHERE p.captured_at=head.latest AND p.completed_at IS NULL
-      AND p.received_rows>0 AND p.received_rows<p.expected_rows
-      AND head.latest<=? AND head.latest>=? AND prior.latest IS NOT NULL
-  ),
-  anchor AS (
-    SELECT CASE WHEN EXISTS(SELECT 1 FROM pending) THEN prior.latest ELSE head.latest END AS latest,
-      EXISTS(SELECT 1 FROM pending) AS uploading FROM head,prior
-  )
-  SELECT COUNT(DISTINCT netuid) AS total,(SELECT latest FROM anchor) AS latest,
-    COUNT(DISTINCT CASE WHEN stamp>=(SELECT latest FROM anchor)-? THEN netuid END) AS covered,
-    (SELECT uploading FROM anchor) AS uploading FROM documents`;
-
 export type NeuronsStalenessReason = "no_rows" | "stale" | "partial" | null;
 
 export interface NeuronsStalenessVerdict {

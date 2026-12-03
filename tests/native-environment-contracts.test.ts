@@ -30,6 +30,7 @@ const owners = {
   state: "owner",
   market: "owner",
   ops: "owner",
+  registry: "owner",
 };
 const credentials = (owner: NativeCronOwner) =>
   Object.fromEntries(

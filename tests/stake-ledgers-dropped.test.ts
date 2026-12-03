@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, test } from "vitest";
 import { NATIVE_SOURCE_RELATIONS } from "../src/native-source-manifest.ts";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 
-// Migration 0101 drops the retired stake ledgers with their rows, and the
+// Migration 0102 drops the retired stake ledgers with their rows, and the
 // four D1 copy staging tables, and removes the three export families'
 // revision rows. Everything else 0014 created stays.
 const sql = (name: string) =>
@@ -13,7 +13,7 @@ const sql = (name: string) =>
     new URL(`../migrations/postgres/${name}`, import.meta.url),
     "utf8",
   );
-const drop = sql("0101_stake_ledgers_dropped.sql");
+const drop = sql("0102_stake_ledgers_dropped.sql");
 const DROPPED = [
   "_migration_capture_governance",
   "_migration_capture_governance_phase",
@@ -123,11 +123,11 @@ test("no native source or export family names a dropped table", () => {
   for (const name of DROPPED)
     assert.ok(
       !NATIVE_SOURCE_RELATIONS.app.includes(name),
-      `app.${name} is dropped by 0101 but still declared`,
+      `app.${name} is dropped by 0102 but still declared`,
     );
   for (const family of FAMILIES)
     assert.ok(
       !Object.hasOwn(D1_EXPORT_TABLES, family),
-      `${family} is dropped by 0101 but still exported`,
+      `${family} is dropped by 0102 but still exported`,
     );
 });

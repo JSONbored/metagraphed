@@ -31,8 +31,8 @@ and must reconcile every added, removed or changed object before loading.
 
 The application DDL, generated object list and retained DDL are public source
 references. Live account identifiers and custody records stay in the private
-qualification path. [Application DDL](../db/d1-schema.sql),
-[object inventory](../generated/db/d1-schema.json),
+qualification path. [Application DDL](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/db/d1-schema.sql),
+[object inventory](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/generated/db/d1-schema.json),
 [retained source DDL](https://github.com/JSONbored/metagraphed/blob/efe1b0fbef13b3b21b4d153839482fad007c3270/migrations/retained-blocks/0001_retained_blocks.sql)
 (retired with the D1 receiver)
 

@@ -14,27 +14,12 @@ import { prepareNeuronDocument } from "../src/neuron-document-preparation.ts";
 
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1024 * 1024 });
 const source = new DatabaseSync(":memory:");
-const names = new Set([
-  "_audit_neuron_docs_20260922",
-  "_audit_neuron_members_20260922",
-  "neurons_documents",
-  "neurons_members",
-  "neuron_daily_documents",
-  "neuron_daily_members",
-  "account_position_daily_documents",
-  "account_position_daily_members",
-]);
-const objects = JSON.parse(
+source.exec(
   readFileSync(
-    new URL("../generated/db/d1-schema.json", import.meta.url),
+    new URL("./fixtures/neuron-document-views.sql", import.meta.url),
     "utf8",
   ),
-) as { type: string; name: string; sql: string }[];
-for (const kind of ["table", "view"])
-  for (const object of objects.filter(
-    (item) => item.type === kind && (names.has(item.name) || kind === "view"),
-  ))
-    source.exec(object.sql);
+);
 const binary = (text: string) =>
   source.prepare("SELECT jsonb(?) AS value").get(text)!.value as Uint8Array;
 afterAll(() => {
@@ -42,7 +27,7 @@ afterAll(() => {
   source.close();
 });
 
-test("all four query-owner projections match actual source views", () => {
+test("all four query-owner projections match the frozen source views", () => {
   const metric =
     '{"active":true,"validator_permit":false,"rank":0.1,"trust":null,"axon":{"a":1},"stake_tao":9007199254740993,"updated_at":17}';
   const payload = binary(`{"2":${metric},"2":{"rank":999},"02":{"rank":888}}`);

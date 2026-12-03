@@ -157,9 +157,13 @@ so their bounded fetch time also counts toward namespace-lock occupancy.
 
 ## Native authentication controls
 
-`createNativeAuthControls(runtime, definitions, onError)` composes explicit
-rate-limit bindings, `CONTROL_KV_STORE` and `DAILY_QUOTA_STORE` over the same
-bounded pool. The final native process must call `assertEnvironment(env)` after
+`createNativeAuthControls(runtime, definitions, onError, registry)` composes
+explicit rate-limit bindings, `CONTROL_KV_STORE` and `DAILY_QUOTA_STORE` over
+the same bounded pool. With the `registry` source's reader, `CONTROL_KV_STORE`
+answers the registry's published generations (`metagraph:latest`,
+`registry:v1:object:*` and `registry:v1:manifest:*`) from their typed tables in
+the registry schema (migration 0101); every other key is the control
+namespace's own. The final native process must call `assertEnvironment(env)` after
 building its environment and before admitting requests. It checks that every
 declared binding is the exact handle created by this composition. It does not
 claim that undeclared capabilities are ready or change Worker defaults.

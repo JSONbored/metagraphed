@@ -247,6 +247,7 @@ export async function createNativeEnvironment(
           auth,
           NATIVE_RATE_POLICIES,
           report,
+          nativeSource(sources, "registry").read,
         );
         return {
           control: authentication.bindings.CONTROL_KV_STORE,

@@ -245,11 +245,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     file: "src/sqlite-document-decoder.ts",
     why: "Owns its read-only :memory: DatabaseSync. These fixed statements never accept or execute through a store runner.",
   },
-  {
-    file: "src/neuron-documents.ts",
-    why: "Document-plane SQL for the D1 owner.",
-  },
-  { file: "src/d1-store.ts", why: "The D1 store itself." },
 ];
 
 /**

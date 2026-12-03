@@ -46,7 +46,7 @@ type Encoded = Record<"plain" | "lossless-v1", Page>;
 // What the retired D1 export answered for the same inputs, recorded once from
 // d1-state-export.ts over the D1 schema at 2ff5fde4 (Miniflare D1, each step
 // in this file's order). The native export is held to these answers. The
-// three stake families 0101 retires (hotkey_alpha, nominator_positions,
+// three stake families 0102 retires (hotkey_alpha, nominator_positions,
 // validator_nominator_counts) were removed from it with the export set.
 const recorded = JSON.parse(
   gunzipSync(
@@ -222,7 +222,7 @@ describe(
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
       // The daily subnet snapshot's typed tables and the TAO/USD index's
-      // typed series, then their views (0087, 0090); then 0101, which drops
+      // typed series, then their views (0087, 0090); then 0102, which drops
       // the retired stake ledgers and their export families' revisions.
       for (const name of [
         "0060_subnet_emission_state.sql",
@@ -234,7 +234,7 @@ describe(
         "0085_subnet_days.sql",
         "0087_subnet_snapshots_view.sql",
         "0090_tao_usd_index_view.sql",
-        "0101_stake_ledgers_dropped.sql",
+        "0102_stake_ledgers_dropped.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));

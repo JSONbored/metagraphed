@@ -69,6 +69,7 @@ const opsViews = scopedSource(
     state: owner,
     market: owner,
     ops: owner,
+    registry: owner,
   }).find((definition) => definition.name === "ops_views")!,
 );
 let created = false;
