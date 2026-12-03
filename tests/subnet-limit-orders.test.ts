@@ -9,7 +9,9 @@ import { describe, test } from "vitest";
 import {
   buildSubnetLimitOrders,
   formatLimitOrder,
+  loadSubnetLimitOrderBook,
   loadSubnetLimitOrders,
+  loadSubnetLimitOrdersDerivedAt,
 } from "../src/subnet-limit-orders.ts";
 import { selectedSubnetLimitOrdersStore } from "../src/subnet-limit-orders-store.ts";
 import {
@@ -183,6 +185,67 @@ describe("selectedSubnetLimitOrdersStore / loadSubnetLimitOrders", () => {
       },
     };
     assert.equal(await loadSubnetLimitOrders(env, 3), null);
+  });
+
+  test("the derivation stamp is read only from a store that can say", async () => {
+    const rows = async () => [orderRow({ captured_at: CAPTURED_MS })];
+    assert.equal(await loadSubnetLimitOrdersDerivedAt({}), null);
+    assert.equal(
+      await loadSubnetLimitOrdersDerivedAt({
+        SUBNET_LIMIT_ORDERS_STORE: { rows },
+      }),
+      null,
+    );
+    assert.equal(
+      await loadSubnetLimitOrdersDerivedAt({
+        SUBNET_LIMIT_ORDERS_STORE: {
+          rows,
+          derivedAt: async () => {
+            throw new Error("native unavailable");
+          },
+        },
+      }),
+      null,
+    );
+    assert.equal(
+      await loadSubnetLimitOrdersDerivedAt({
+        SUBNET_LIMIT_ORDERS_STORE: {
+          rows,
+          derivedAt: async () => String(CAPTURED_MS + 5000),
+        },
+      }),
+      String(CAPTURED_MS + 5000),
+    );
+  });
+
+  test("the book reads the derivation only for a book it holds", async () => {
+    let reads = 0;
+    const store = (held: Row[] | null) => ({
+      SUBNET_LIMIT_ORDERS_STORE: {
+        rows: async () => {
+          if (held === null) throw new Error("native unavailable");
+          return held;
+        },
+        derivedAt: async () => {
+          reads += 1;
+          return String(CAPTURED_MS + 5000);
+        },
+      },
+    });
+    const declined = await loadSubnetLimitOrderBook(store(null), 64);
+    assert.equal(declined.rows, null);
+    assert.equal(declined.data.captured_at, null);
+    assert.equal(reads, 0);
+    const held = await loadSubnetLimitOrderBook(
+      store([orderRow({ captured_at: CAPTURED_MS })]),
+      64,
+    );
+    assert.equal(held.rows?.length, 1);
+    assert.equal(
+      held.data.captured_at,
+      new Date(CAPTURED_MS + 5000).toISOString(),
+    );
+    assert.equal(reads, 1);
   });
 
   test("a key with the wrong shape is a configuration error, not a decline", () => {
