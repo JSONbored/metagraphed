@@ -468,33 +468,27 @@ describe("Neon-movable SQL is portable", () => {
         "not read them, so their SQL is scanned by nothing in this file",
     );
 
+    // The route guards those matchers hold, held as a set: each spelling of
+    // dispatch a matcher uses -- `pathname === "..."`, `pathname.match(/^...$/)`
+    // and the early-return `pathname !== "..."` a single-route matcher uses
+    // (matchHealthStatusStoreRoute; reading only the first two once reported
+    // it as unscanned when it was). A guard retired and another added, or an
+    // extraction that stopped matching, moves the set.
     const body = matcherSource();
     const guards = [
-      // `if (url.pathname === "...")`
-      ...[...body.matchAll(/pathname === "([^"]+)"/g)].map(
-        (m) => (path: string) => path === m[1],
-      ),
-      // `url.pathname.match(/^\/api\/v1\/.../)`
+      ...[...body.matchAll(/pathname === "([^"]+)"/g)].map((m) => m[1]!),
       ...[...body.matchAll(/pathname\.match\(\s*(\/\^[^\n]*?\$\/)/g)].map(
-        (m) => {
-          const re = new RegExp(m[1]!.slice(1, -1));
-          return (path: string) => re.test(path);
-        },
+        (m) => m[1]!,
       ),
-      // `if (url.pathname !== "...") return null;` -- the early-return form a
-      // matcher serving exactly ONE route uses. matchHealthStatusStoreRoute
-      // spells its dispatch this way, and reading only the two forms above
-      // reported it as unscanned when it is scanned: the extraction, not the
-      // coverage, was what had the hole (#10179 put that route on the map).
-      ...[...body.matchAll(/pathname !== "([^"]+)"/g)].map(
-        (m) => (path: string) => path === m[1],
-      ),
+      ...[...body.matchAll(/pathname !== "([^"]+)"/g)].map((m) => m[1]!),
     ];
-    assert.ok(
-      guards.length >= 12,
-      `only ${guards.length} route guards extracted -- the extraction stopped ` +
-        `working, so this test is passing on nothing`,
-    );
+    assert.deepEqual(guards.sort(), [
+      "/^\\/api\\/v1\\/accounts\\/([^/]+)\\/identity$/",
+      "/^\\/api\\/v1\\/accounts\\/([^/]+)\\/identity-history$/",
+      "/^\\/api\\/v1\\/subnets\\/(\\d+)\\/hyperparameters$/",
+      "/^\\/api\\/v1\\/subnets\\/(\\d+)\\/hyperparameters\\/history$/",
+      "/api/v1/internal/health-status-live",
+    ]);
   });
 });
 
