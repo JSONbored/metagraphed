@@ -266,33 +266,50 @@ async function brokenLink(
   return row ? Number(row.block_number) : null;
 }
 
+/** A block held before this batch: the extrinsics and events its row
+ * declares, and those the core holds of it. */
+interface HeldCounts {
+  block: number;
+  declared: { extrinsics: number; events: number };
+  stored: { extrinsics: number; events: number };
+}
+
 /**
- * Which of `numbers`, blocks held before this batch, are held whole: every
- * extrinsic and event the block's row declares is held. A block in parts
- * still arriving is held but not whole, and takes its rows as before.
- *
- * Each family is counted over the blocks' own range, so a read opens only
- * the chunks that range reaches.
+ * The declared and stored counts of `numbers`, blocks held before this
+ * batch. Each family is counted over the blocks' own range, so a read opens
+ * only the chunks that range reaches.
  */
-async function heldWhole(
+async function heldCounts(
   tx: ChainCoreTransaction,
   network: string,
   numbers: readonly number[],
-): Promise<Set<number>> {
-  if (numbers.length === 0) return new Set();
+): Promise<HeldCounts[]> {
+  if (numbers.length === 0) return [];
   const low = String(Math.min(...numbers));
   const high = String(Math.max(...numbers));
-  const rows = await tx.query<{ block_number: string | number }>(
-    `SELECT b.block_number FROM chain.blocks b
+  const rows = await tx.query<{
+    block_number: string | number;
+    dx: string | number;
+    de: string | number;
+    x: string | number;
+    e: string | number;
+  }>(
+    `SELECT b.block_number, b.extrinsic_count AS dx, b.event_count AS de,
+       COALESCE(x.c, 0) AS x, COALESCE(e.c, 0) AS e
+     FROM chain.blocks b
      LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.extrinsics
        WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY 1) x ON x.block_number = b.block_number
      LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.events
        WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY 1) e ON e.block_number = b.block_number
      WHERE b.network_id = ? AND b.block_number = ANY(?::bigint[])
-       AND COALESCE(x.c, 0) = b.extrinsic_count AND COALESCE(e.c, 0) = b.event_count`,
+     ORDER BY b.block_number`,
     [network, low, high, network, low, high, network, numbers.map(String)],
   );
-  return new Set(rows.map((row) => Number(row.block_number)));
+  return rows.map((row) => ({
+    block: Number(row.block_number),
+    declared: { extrinsics: Number(row.dx), events: Number(row.de) },
+    stored: { extrinsics: Number(row.x), events: Number(row.e) },
+  }));
 }
 
 function pairs(rows: readonly Row[], pallet: string, name: string) {
@@ -417,6 +434,7 @@ export async function writeChainCoreBatch(
   tx: ChainCoreTransaction,
   network: string,
   rows: ChainCoreRows,
+  log: (line: string) => void = console.log,
 ): Promise<ChainCoreWriteOutcome> {
   const blocks = rows.blockRows;
   if (blocks.length === 0)
@@ -620,12 +638,41 @@ export async function writeChainCoreBatch(
   // otherwise send every row back through ON CONFLICT, which on a compressed
   // chunk decompresses each batch it checks (4.5-11 s chain.events writes on
   // 2026-12-03, one a re-posted block).
+  //
+  // Whole means the core holds every extrinsic and event the block's row
+  // declares, and this batch carries exactly as many: a block's counts are a
+  // chain fact, so a difference means the held copy or this decode is wrong,
+  // and the writer picks neither. Such a block takes every row through
+  // ON CONFLICT as before, and one line names it with both counts. A block
+  // in parts carries a part of its rows, and always takes them so.
   const fresh = new Set(inserted.map((row) => Number(row.block_number)));
-  const whole = await heldWhole(
-    tx,
-    network,
-    numbers.filter((n) => !fresh.has(n)),
-  );
+  const whole = new Set<number>();
+  if (!part)
+    for (const held of await heldCounts(
+      tx,
+      network,
+      numbers.filter((n) => !fresh.has(n)),
+    )) {
+      const incoming = {
+        extrinsics: extrinsicsByBlock.get(held.block)?.length ?? 0,
+        events: eventCount.get(held.block) ?? 0,
+      };
+      const same = (a: typeof incoming, b: typeof incoming) =>
+        a.extrinsics === b.extrinsics && a.events === b.events;
+      if (same(held.stored, held.declared) && same(incoming, held.stored))
+        whole.add(held.block);
+      else
+        log(
+          JSON.stringify({
+            event: "chain-core-held-block-mismatch",
+            network,
+            block: held.block,
+            declared: held.declared,
+            stored: held.stored,
+            incoming,
+          }),
+        );
+    }
   const unwritten = (row: Row) => !whole.has(Number(row.block_number));
 
   // Extrinsics.
@@ -1053,7 +1100,7 @@ export function createPgChainCore(
       });
       const started = performance.now();
       const outcome = await database.transaction((tx) =>
-        writeChainCoreBatch(timed(tx), network, rows),
+        writeChainCoreBatch(timed(tx), network, rows, log),
       );
       const totalMs = performance.now() - started;
       if (outcome.blocks > 0)

@@ -344,7 +344,7 @@ test("a batch lands typed, and re-sending it changes nothing", async () => {
   );
 });
 
-test("a re-posted block held whole writes none of its extrinsics or events, only the account events it lacks", async () => {
+test("a re-posted block held whole writes none of its extrinsics or events, only the account events it lacks; any count that differs takes the old path, logged", async () => {
   // The first post lacked the fee withdrawals (event 2), as an older
   // parser's account index did; the re-post lane sends the blocks again.
   const full = batch([100, 101]);
@@ -355,6 +355,7 @@ test("a re-posted block held whole writes none of its extrinsics or events, only
     ),
   });
   const statements: { text: string; values: unknown[] }[] = [];
+  const warned: Record<string, unknown>[] = [];
   const recording = createPgChainCore(
     {
       transaction: (callback) =>
@@ -368,7 +369,11 @@ test("a re-posted block held whole writes none of its extrinsics or events, only
           }),
         ),
     },
-    () => {},
+    (line) => {
+      const parsed = JSON.parse(line) as Record<string, unknown>;
+      if (parsed.event === "chain-core-held-block-mismatch")
+        warned.push(parsed);
+    },
   );
   /** The blocks each insert into `table` wrote rows of. */
   const written = (table: string) =>
@@ -402,11 +407,12 @@ test("a re-posted block held whole writes none of its extrinsics or events, only
     assert.equal(await count("chain.account_events", n), 2);
   }
   assert.deepEqual(outcome.coverage, { from: 100, through: 102 });
-  // Its counts are still the batch's rows.
+  // Its counts are still the batch's rows, and nothing differed.
   assert.equal(outcome.events, 9);
+  assert.deepEqual(warned, []);
 
-  // A held block missing an event its row declares is not whole, and takes
-  // its rows again.
+  // A held block missing an event its row declares is not whole: it takes
+  // its rows through ON CONFLICT as before, and the difference is logged.
   await db.query(
     "DELETE FROM chain.events WHERE block_number = 101 AND event_index = 0",
   );
@@ -415,6 +421,46 @@ test("a re-posted block held whole writes none of its extrinsics or events, only
   assert.deepEqual(written("chain.events"), [101, 101, 101]);
   assert.equal(await count("chain.events", 101), 3);
   assert.deepEqual(keys(), ["101:1", "101:2"]);
+  assert.deepEqual(warned.splice(0), [
+    {
+      event: "chain-core-held-block-mismatch",
+      network: "finney",
+      block: 101,
+      declared: { extrinsics: 2, events: 3 },
+      stored: { extrinsics: 2, events: 2 },
+      incoming: { extrinsics: 2, events: 3 },
+    },
+  ]);
+
+  // A block held whole, re-sent with one event more than it holds: neither
+  // copy is picked silently. Its rows go through ON CONFLICT as before, so
+  // the new event lands, and the line names both counts.
+  const extra = batch([100]);
+  extra.chainEventRows.push({
+    block_number: 100,
+    event_index: 3,
+    pallet: "Balances",
+    method: "Deposit",
+    args: "[]",
+    phase: "Finalization",
+    extrinsic_index: null,
+    observed_at: MS,
+  });
+  statements.length = 0;
+  await recording.write("finney", extra);
+  assert.deepEqual(written("chain.events"), [100, 100, 100, 100]);
+  assert.deepEqual(written("chain.extrinsics"), [100, 100]);
+  assert.equal(await count("chain.events", 100), 4);
+  assert.deepEqual(warned.splice(0), [
+    {
+      event: "chain-core-held-block-mismatch",
+      network: "finney",
+      block: 100,
+      declared: { extrinsics: 2, events: 3 },
+      stored: { extrinsics: 2, events: 3 },
+      incoming: { extrinsics: 2, events: 4 },
+    },
+  ]);
 });
 
 test("pallet accounts' bookkeeping is kept out of the account index, not out of the events", async () => {
