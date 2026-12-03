@@ -31,9 +31,10 @@
 //      they once disagreed about the result envelope; a bespoke test double
 //      would be a third opinion.
 //   3. THE PLACEHOLDERS GO THROUGH `toPositionalPlaceholders`, because the
-//      loaders bind `?` and Postgres only accepts `$n`. That rewrite is
-//      `createPgSql.unsafe`'s, reused rather than reimplemented so this cannot
-//      pass on a conversion production does not perform.
+//      loaders bind `?` and Postgres only accepts `$n`. That rewrite is the
+//      one production's pooled runtime performs (src/pg-pool.ts), reused
+//      rather than reimplemented so this cannot pass on a conversion
+//      production does not perform.
 //
 // ## What pglite is and is not
 //

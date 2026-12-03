@@ -86,9 +86,9 @@ function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   });
 }
 
-/** A ctx with a real `waitUntil`. createPgSql hands the client back through it
- * from a `finally`, so an object without one turns every successful write into
- * a TypeError -- silently, because the rejection replaces the result. */
+/** A ctx with a real `waitUntil`: the worker parks deferred work on it (error
+ * capture, analytics), so an object without one turns that call into a
+ * TypeError. */
 const ctx = { waitUntil: () => {} } as unknown as ExecutionContext;
 
 /**
