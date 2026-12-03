@@ -81,6 +81,18 @@ export const SKIPPED_READ_TOOLS: ReadonlyMap<string, string> = new Map([
     "list_surface_credentials",
     "binds to a person's account: mcpToolPermittedForClient refuses it to every client-credentials caller, which is what this probe is",
   ],
+  [
+    "get_webhook_subscription",
+    "looks up one subscription by the id its creator holds, and there is no way to enumerate them; the probe owns none, so `not_found` is the correct answer, and making one to read back would be a write",
+  ],
+  [
+    "get_alert_trigger",
+    "needs the id and the owner_token returned when a trigger was created, and answers a wrong token as it answers a missing id; the probe owns no trigger, so the call is refused (`bad_request`), and making one would be a write",
+  ],
+  [
+    "ask",
+    "answers with a model call behind the AI layer's own rate limit, so each run would spend inference, and the call outlasts REQUEST_TIMEOUT_MS (31.6 s against 30 s on 2026-12-03)",
+  ],
 ]);
 
 /** Bounds: one call in flight (the endpoint rate-limits per client), each under REQUEST_TIMEOUT_MS. */
@@ -177,6 +189,28 @@ export interface CallEvidence {
   elapsedMs?: number;
   jsonBytes?: number;
   errorCode?: string;
+  /**
+   * A decline's own words, bounded. A decline with no code was otherwise
+   * unclassifiable after the run: `list_endpoints` declined once with no code
+   * and answered on every later call, and nothing said why.
+   */
+  message?: string;
+}
+
+const DECLINE_MESSAGE_CHARS = 240;
+
+/** The message a declined answer carried, from either layer, bounded. */
+export function declineMessage(body: Row): string | undefined {
+  const content = body.result?.content;
+  const text =
+    body.error?.message ??
+    body.result?.structuredContent?.error?.message ??
+    (Array.isArray(content) ? content[0]?.text : undefined);
+  if (typeof text !== "string" || text.trim() === "") return undefined;
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > DECLINE_MESSAGE_CHARS
+    ? `${flat.slice(0, DECLINE_MESSAGE_CHARS)}…`
+    : flat;
 }
 
 export interface ConformanceReport {
@@ -323,6 +357,7 @@ export async function run({
     if (structured === null) {
       const code =
         body.error?.code ?? body.result?.structuredContent?.error?.code;
+      const message = declineMessage(body);
       record({
         tool: name,
         call: mode,
@@ -330,6 +365,7 @@ export async function run({
         elapsedMs,
         jsonBytes,
         ...(code === undefined ? {} : { errorCode: String(code) }),
+        ...(message === undefined ? {} : { message }),
       });
       return null;
     }
@@ -348,7 +384,7 @@ export async function run({
   const uncover = (name: string) => {
     const last = report.calls.filter((c) => c.tool === name).at(-1);
     report.uncovered.push(
-      `${name} (${last?.outcome ?? "not called"}${last?.errorCode ? `: ${last.errorCode}` : ""})`,
+      `${name} (${last?.outcome ?? "not called"}${last?.errorCode ? `: ${last.errorCode}` : last?.message ? `: ${last.message}` : ""})`,
     );
   };
 

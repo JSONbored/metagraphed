@@ -9,6 +9,8 @@ import {
   catalogEndpoint,
   isCallableReadTool,
   listCatalogTools,
+  mcpRpc,
+  rateLimitedAnswer,
 } from "../scripts/mcp-catalog.ts";
 import { listLiveTools as listLatencyTools } from "../scripts/check-operation-latency.ts";
 import { listMcpCatalog } from "../scripts/smoke-live-api.ts";
@@ -173,5 +175,90 @@ describe("the live smoke's tool census", () => {
       // The smoke's key is a bearer too: it never follows a redirect.
       assert.equal(init.redirect, "error");
     }
+  });
+});
+
+describe("a rate-limited answer is retried, never reported as the tool's", () => {
+  const toolError = (code: string) => ({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      isError: true,
+      content: [{ type: "text", text: `${code}: slow down` }],
+      structuredContent: { error: { code, message: "slow down" } },
+    },
+  });
+
+  test("reads both layers: the endpoint's refusal and a tool's own budget", () => {
+    assert.equal(
+      rateLimitedAnswer({ error: { message: "Too many MCP requests" } }),
+      true,
+    );
+    for (const code of [
+      "data_rate_limited",
+      "rate_limited",
+      "graphql_rate_limited",
+    ])
+      assert.equal(rateLimitedAnswer(toolError(code)), true, code);
+    // A tool's verdict is a result, and so is a success that merely names one.
+    for (const code of ["not_found", "invalid_params", "rate_limited_x"])
+      assert.equal(rateLimitedAnswer(toolError(code)), false, code);
+    assert.equal(
+      rateLimitedAnswer({
+        result: { structuredContent: { error: { code: "rate_limited" } } },
+      }),
+      false,
+    );
+    assert.equal(rateLimitedAnswer(null), false);
+  });
+
+  test("a tool's data_rate_limited is retried until it answers", async () => {
+    const answers = [
+      toolError("data_rate_limited"),
+      toolError("data_rate_limited"),
+    ];
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      const body = answers.shift() ?? {
+        jsonrpc: "2.0",
+        id: 1,
+        result: { structuredContent: { ok: true } },
+      };
+      return new Response(JSON.stringify(body));
+    }) as unknown as typeof fetch;
+    const body = await mcpRpc(
+      ENDPOINT,
+      "mcp-conformance",
+      "tools/call",
+      {},
+      {
+        fetchImpl,
+        backoffMs: 0,
+      },
+    );
+    assert.equal(calls, 3);
+    assert.deepEqual(body.result.structuredContent, { ok: true });
+  });
+
+  test("past the retries the last refusal is returned, so it still fails by name", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify(toolError("data_rate_limited")));
+    }) as unknown as typeof fetch;
+    const body = await mcpRpc(
+      ENDPOINT,
+      "mcp-conformance",
+      "tools/call",
+      {},
+      {
+        fetchImpl,
+        rateLimitRetries: 2,
+        backoffMs: 0,
+      },
+    );
+    assert.equal(calls, 3);
+    assert.equal(body.result.structuredContent.error.code, "data_rate_limited");
   });
 });

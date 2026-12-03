@@ -2164,10 +2164,6 @@ const RESPONSE_UNVALIDATED_REASONS = new Map<string, string>([
     "get_fixture",
     "resolves a recorded fixture by surface id, and the harness ships none for the example surface (not_found)",
   ],
-  [
-    "list_subnet_health",
-    "no health snapshot exists for the example netuid in the harness (not_found)",
-  ],
 ]);
 
 // Arguments come from each parameter's OWN declared example, not from a table
@@ -2490,6 +2486,11 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
     "the harness's health artifact carries no per-subnet rows",
   ],
   ["get_subnet_health", "the harness's health artifact carries no surfaces"],
+  [
+    "list_subnet_health",
+    "the same live overlay as get_subnet_health, and the harness has no live " +
+      "health snapshot, so it serves the cold path's empty list",
+  ],
   [
     "get_subnet_deregistrations",
     // `events` (#9873) is sliced from the chain-deregistrations-by-uid

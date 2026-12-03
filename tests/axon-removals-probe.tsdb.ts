@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { Client } from "pg";
-import { loadAxonRemovals } from "../src/axon-removals-loader.ts";
+import { isoDaysAgo, loadAxonRemovals } from "../src/axon-removals-loader.ts";
 import { axonSequenceSql, AXON_LOSS_SQL } from "../src/axon-transition.ts";
 import { createPgAxonTransition } from "../src/axon-transition-pg.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
@@ -199,11 +199,16 @@ describe("the removals loader's state readings on TimescaleDB", () => {
     assert.ok(rollup, "the state readings answered");
     const probe = statements.find((s) => s.text.includes("WITH windowed"));
     assert.ok(probe, "the loader ran its candidate statement");
+    // The loader reads each subnet from its last epoch day before the
+    // window, here the day before it (two epochs every day), with the window's
+    // first day among its values; the range form reads the same days from
+    // there.
+    assert.ok(probe.values.includes(isoDaysAgo(NOW, 7)), "the window's start");
     const range = {
       text: toPositionalPlaceholders(
         candidates(axonSequenceSql("", RANGE_READINGS)),
       ),
-      values: probe.values,
+      values: [isoDaysAgo(NOW, 8)],
     };
     assert.notEqual(probe.text, range.text, "the route reads by the probe");
 
@@ -237,10 +242,12 @@ describe("the removals loader's state readings on TimescaleDB", () => {
       })}`,
     );
     // The counts are the fixture's, not the machine's: two CI runs read the
-    // same pages to the page. Eightfold history took the range's index plan
-    // from 329,925 to 510,586 pages (1.55x) and the probe from 108,030 to
-    // 123,390 (1.14x, a deeper index). The two bounds sit between those, so
-    // a revert to the range fails the probe's.
+    // same pages to the page. Over the 31 days the read took before each
+    // subnet started at its last epoch day before the window, eightfold
+    // history took the range's index plan from 329,925 to 510,586 pages
+    // (1.55x) and the probe from 108,030 to 123,390 (1.14x, a deeper index).
+    // Both grow per subnet-day, so the ratios hold over fewer days. The two
+    // bounds sit between them, so a revert to the range fails the probe's.
     assert.ok(
       history.indexed.pages >= recent.indexed.pages * 1.4,
       `the range's index pages did not grow with history: ${recent.indexed.pages} -> ${history.indexed.pages}`,

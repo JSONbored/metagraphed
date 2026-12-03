@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { AccountStateStore } from "../src/account-state-store.ts";
@@ -11,6 +11,7 @@ import type {
   AccountApiKeyStore,
 } from "../src/account-api-keys.ts";
 import { PlaneDenied, type IdentityPlane } from "../src/identity-plane.ts";
+import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
 
 function fixture() {
   const calls: { name: string; value: unknown }[] = [];
@@ -825,4 +826,69 @@ test("native dashboard: the status names the user's own active block, and usage 
   assert.equal(usage.quota.units_spent, 2);
   const [spent] = f.calls.filter((c) => c.name === "spent");
   assert.deepEqual((spent!.value as unknown[]).slice(0, 2), ["rpc", 4]);
+});
+
+test("a usage rollup the pool refuses twice is dropped by name, never logged as an account-route failure", async () => {
+  const f = fixture();
+  const batches: string[] = [];
+  f.state.usage.writeRollup = async (_buckets, deps) => {
+    batches.push(String(deps?.batchId));
+    throw new PgRuntimeAtCapacityError();
+  };
+  const warned: unknown[] = [];
+  const warn = vi.spyOn(console, "warn").mockImplementation((line) => {
+    warned.push(JSON.parse(String(line)));
+  });
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const bucket = (day: string, request_count: number) => ({
+      day,
+      family: "fixture",
+      cost_shape: "edge",
+      request_count,
+      keyed_count: 0,
+    });
+    const response = await f.request(
+      "internal/usage-rollup",
+      {
+        buckets: [
+          bucket("2026-12-03", 2),
+          bucket("2026-12-02", 3),
+          bucket("2026-12-03", 4),
+        ],
+      },
+      internal,
+    );
+    assert.equal(response.status, 200);
+    assert.equal(batches.length, 1);
+    assert.match(batches[0]!, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(warned, [
+      {
+        event: "usage-rollup-dropped",
+        reason: "pg-runtime-at-capacity",
+        batch_id: batches[0],
+        buckets: 3,
+        requests: 9,
+        days: ["2026-12-02", "2026-12-03"],
+      },
+    ]);
+    assert.equal(error.mock.calls.length, 0);
+    // Any other failure keeps the account-route failure path.
+    f.state.usage.writeRollup = async () => {
+      throw new Error("bad data");
+    };
+    await f.request(
+      "internal/usage-rollup",
+      { buckets: [bucket("2026-12-03", 1)] },
+      internal,
+    );
+    assert.equal(warned.length, 1);
+    assert.match(
+      String(error.mock.calls[0]?.[0]),
+      /wallet-auth\/keys write failed/,
+    );
+  } finally {
+    warn.mockRestore();
+    error.mockRestore();
+  }
 });

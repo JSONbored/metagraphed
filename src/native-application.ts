@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { requestCaller, runAsPgCaller } from "./pg-caller.ts";
 import type { PoolConfig } from "pg";
 import api from "../workers/api.ts";
 import data from "../workers/data-api.ts";
@@ -304,9 +305,11 @@ export async function createNativeApplication(
         const response = await scope.run(
           { ...parent, owner, depth: parent.depth + 1 },
           () =>
-            owner === "data"
-              ? data.fetch(request, environments.data, context)
-              : registry.fetch(request, environments.registry),
+            runAsPgCaller(requestCaller(request), () =>
+              owner === "data"
+                ? data.fetch(request, environments.data, context)
+                : registry.fetch(request, environments.registry),
+            ),
         );
         return responseBytes(response, signal, limits.maxResponseBytes);
       })().finally(() => {
@@ -354,45 +357,51 @@ export async function createNativeApplication(
             env: Environments,
             context: NativeExecutionContext,
           ) =>
-            inContext(context, () => {
-              const owner = scope.getStore()!.owner;
-              return owner === "data"
-                ? data.fetch(request, env.data, context)
-                : owner === "registry"
-                  ? registry.fetch(request, env.registry)
-                  : api.fetch(request, env.api, context);
-            }),
+            inContext(context, () =>
+              runAsPgCaller(requestCaller(request), () => {
+                const owner = scope.getStore()!.owner;
+                return owner === "data"
+                  ? data.fetch(request, env.data, context)
+                  : owner === "registry"
+                    ? registry.fetch(request, env.registry)
+                    : api.fetch(request, env.api, context);
+              }),
+            ),
           scheduled: (
             event: Scheduled,
             env: Environments,
             context: NativeExecutionContext,
           ) =>
-            inContext(context, () => {
-              if (event.owner === "api")
-                return api.scheduled(event, env.api, context);
-              if (event.owner === "data")
-                return data.scheduled(event, env.data, context);
-              if (event.owner === "registry")
-                return registry.scheduled(event, env.registry, context);
-              throw new TypeError("Unknown native schedule owner");
-            }),
+            inContext(context, () =>
+              runAsPgCaller(`cron ${event.owner} ${event.cron}`, () => {
+                if (event.owner === "api")
+                  return api.scheduled(event, env.api, context);
+                if (event.owner === "data")
+                  return data.scheduled(event, env.data, context);
+                if (event.owner === "registry")
+                  return registry.scheduled(event, env.registry, context);
+                throw new TypeError("Unknown native schedule owner");
+              }),
+            ),
           queue: (
             batch: MessageBatch<unknown>,
             env: Environments,
             context: NativeExecutionContext,
           ) =>
-            inContext(context, () => {
-              if (
-                !PG_QUEUE_NAMES.includes(
-                  batch.queue as (typeof PG_QUEUE_NAMES)[number],
+            inContext(context, () =>
+              runAsPgCaller(`queue ${batch.queue}`, () => {
+                if (
+                  !PG_QUEUE_NAMES.includes(
+                    batch.queue as (typeof PG_QUEUE_NAMES)[number],
+                  )
                 )
-              )
-                throw new TypeError("Unknown native queue");
-              return batch.queue === "sync-batches" ||
-                batch.queue === "sync-batches-dlq"
-                ? data.queue(batch, env.data, context)
-                : api.queue(batch, env.api, context);
-            }),
+                  throw new TypeError("Unknown native queue");
+                return batch.queue === "sync-batches" ||
+                  batch.queue === "sync-batches-dlq"
+                  ? data.queue(batch, env.data, context)
+                  : api.queue(batch, env.api, context);
+              }),
+            ),
         };
         // The client-credentials grant answers before the provider and writes
         // nothing, so it needs neither the provider's lock nor its store.

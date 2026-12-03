@@ -3683,28 +3683,34 @@ describe("MCP tools (injected deps)", () => {
   });
 
   test("list_subnet_health returns filtered health rows", async () => {
-    const deps = makeDeps({
-      "/metagraph/health/subnets/7.json": {
-        generated_at: "2026-07-01T00:00:00.000Z",
-        netuid: 7,
-        surfaces: [
-          {
-            id: "allways-api",
-            netuid: 7,
-            kind: "subnet-api",
-            status: "ok",
-            classification: "live",
-          },
-          {
-            id: "allways-openapi",
-            netuid: 7,
-            kind: "openapi",
-            status: "failed",
-            classification: "dead",
-          },
-        ],
+    const deps = makeDeps(
+      {},
+      {
+        "health:current": {
+          last_run_at: FRESH_RUN,
+          surfaces: [
+            {
+              surface_id: "allways-api",
+              netuid: 7,
+              provider: "allways",
+              url: "https://allways-api.example/",
+              kind: "subnet-api",
+              status: "ok",
+              classification: "live",
+            },
+            {
+              surface_id: "allways-openapi",
+              netuid: 7,
+              provider: "allways",
+              url: "https://allways-openapi.example/",
+              kind: "openapi",
+              status: "failed",
+              classification: "dead",
+            },
+          ],
+        },
       },
-    });
+    );
     const res = await callTool(
       "list_subnet_health",
       { netuid: 7, status: "ok" },
@@ -3716,63 +3722,65 @@ describe("MCP tools (injected deps)", () => {
     assert.equal(out.netuid, 7);
   });
 
-  test("list_subnet_health reports not_found when the artifact is absent", async () => {
+  test("list_subnet_health serves the live overlay, never the retired artifact", async () => {
+    // The per-subnet artifact stopped being published; the tool read it and
+    // answered `not_found` for every subnet while the REST route and
+    // get_subnet_health served live rows. A cold live store is an empty
+    // list, not an error and not the artifact's stale rows.
+    const stale = makeDeps({
+      "/metagraph/health/subnets/7.json": {
+        netuid: 7,
+        surfaces: [{ surface_id: "stale", netuid: 7, status: "ok" }],
+      },
+    });
     const res = await callTool(
       "list_subnet_health",
       { netuid: 7 },
-      { deps: makeDeps() },
+      { deps: stale },
     );
-    assert.equal(res.body.result.isError, true);
-    assert.match(
-      res.body.result.content[0].text,
-      /No health snapshot exists for netuid 7/,
-    );
+    assert.notEqual(res.body.result.isError, true);
+    const out = res.body.result.structuredContent;
+    assert.deepEqual(out.surfaces, []);
+    assert.equal(out.total, 0);
+    assert.equal(out.netuid, 7);
   });
 
   test("list_subnet_health payload validates against its declared outputSchema", async () => {
     const schema = outputSchemaFor("list_subnet_health");
-    const deps = makeDeps({
-      "/metagraph/health/subnets/7.json": {
-        generated_at: "2026-07-01T00:00:00.000Z",
-        netuid: 7,
-        // A REAL surface row, recaptured from production 2026-08-07 when
-        // list_subnet_health.surfaces[] stopped being a bare object (#9797).
-        // The previous 4-key stub satisfied `{"type":"object"}` and is a shape
-        // the tool never serves -- the overlay always carries the registry
-        // record's identity/auth fields plus the probe's verdict.
-        surfaces: [
-          {
-            surface_id: "sn-7-allways-api",
-            netuid: 7,
-            subnet_slug: "sn-7",
-            subnet_name: "Allways",
-            kind: "subnet-api",
-            provider: "allways",
-            url: "https://api.allways.example/v1",
-            auth_required: false,
-            public_safe: true,
-            method_tested: "HEAD",
-            status: "ok",
-            classification: "live",
-            latency_ms: 45,
-            last_checked: "2026-07-01T00:00:00.000Z",
-            last_ok: "2026-07-01T00:00:00.000Z",
-            verified_at: "2026-07-01T00:00:00.000Z",
-            uptime_sample_ratio: 0.5,
-            private_redirect_blocked: false,
-            status_code: 200,
-            content_type: "application/json",
-          },
-        ],
+    const deps = makeDeps(
+      {},
+      {
+        "health:current": {
+          last_run_at: FRESH_RUN,
+          // The prober's row for one surface; the overlay keeps the probe's
+          // verdict and identity fields and adds `observed_by` (#9797).
+          surfaces: [
+            {
+              surface_id: "sn-7-allways-api",
+              netuid: 7,
+              kind: "subnet-api",
+              provider: "allways",
+              url: "https://api.allways.example/v1",
+              status: "ok",
+              classification: "live",
+              latency_ms: 45,
+              status_code: 200,
+              last_checked: "2026-07-01T00:00:00.000Z",
+              last_ok: "2026-07-01T00:00:00.000Z",
+            },
+          ],
+        },
       },
-    });
+    );
     const res = await callTool(
       "list_subnet_health",
       { netuid: 7, limit: 1 },
       { deps },
     );
+    const out = res.body.result.structuredContent;
+    assert.equal(out.surfaces.length, 1);
     const validate = new Ajv2020({ strict: false }).compile(schema);
-    assertValid(validate, res.body.result.structuredContent);
+    assertValid(validate, out);
   });
 
   test("list_subnet_surfaces returns filtered surface rows", async () => {

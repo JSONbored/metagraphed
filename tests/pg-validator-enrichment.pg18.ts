@@ -128,6 +128,33 @@ const paths = [
   "internal/validator-details",
   "internal/neurons-snapshot-stamp",
 ];
+/**
+ * The recorded answer, except where the native tier deliberately answers
+ * otherwise. The retired D1 reader served an empty account card with
+ * `captured_at: null` whether or not a neurons pass had completed, which is
+ * also what the API tier serves when it cannot read this tier at all. The
+ * native tier stamps an empty card with the latest completed pass instead, so
+ * an unregistered hotkey reads apart from an unread one: once this suite has
+ * recorded a completed pass at `stamp`, an empty card's expected stamp is that
+ * pass. A card with positions, and every other route, is the recording.
+ */
+async function expectedBody(path: string, recorded: string): Promise<string> {
+  if (!/^accounts\/[^/]+\/portfolio$/.test(path)) return recorded;
+  const card = JSON.parse(recorded) as {
+    captured_at: string | null;
+    positions: unknown[];
+  };
+  if (card.positions.length !== 0 || card.captured_at !== null) return recorded;
+  const { rowCount } = await control.query(
+    "SELECT 1 FROM app.neurons_passes WHERE captured_at = $1 AND completed_at IS NOT NULL",
+    [stamp],
+  );
+  if (!rowCount) return recorded;
+  return JSON.stringify({
+    ...card,
+    captured_at: new Date(stamp).toISOString(),
+  });
+}
 async function compare() {
   for (const path of paths) {
     const pending: Promise<unknown>[] = [];
@@ -139,7 +166,11 @@ async function compare() {
     const request = new Request(`https://example.com/api/v1/${path}`);
     const actual = await worker.fetch(request.clone(), nativeEnv(), ctx);
     assert.equal(actual.status, reference.next(path), path);
-    assert.equal(await actual.text(), reference.next(path), path);
+    assert.equal(
+      await actual.text(),
+      await expectedBody(path, reference.next(path) as string),
+      path,
+    );
     await Promise.all(pending);
   }
 }
