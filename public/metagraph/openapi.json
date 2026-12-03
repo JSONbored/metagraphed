@@ -114,6 +114,7 @@
                 "value_tao": "example"
               }
             ],
+            "beta_positions_complete": false,
             "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
             "block_number": 5000000,
             "claim_previews": [
@@ -143,7 +144,8 @@
             ],
             "queried_at": "2026-06-01T00:00:00.000Z",
             "schema_version": 1,
-            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+            "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+            "staking_hotkey_count": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -10931,7 +10933,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "held": [
               {
@@ -16818,7 +16822,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "holdings": [
               {
@@ -16877,7 +16883,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "field_sources": {
               "example": {
@@ -17066,7 +17074,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "fund_count": 1,
             "schema_version": 1
@@ -17770,6 +17780,13 @@
             ],
             "description": "get_beta_portfolio: every beta position the account holds."
           },
+          "beta_positions_complete": {
+            "description": "False when the account stakes to more than 256 validators: get_beta_portfolio visits at most 256 staking relationships and has no continuation, so beta_positions may omit some. Holder positions are read live and never stored as a complete list.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "block_hash": {
             "description": "That block's hash; null with block_number.",
             "type": [
@@ -17840,6 +17857,19 @@
           "ss58": {
             "description": "The account asked about.",
             "type": "string"
+          },
+          "staking_hotkey_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many validators the account stakes to (SubtensorModule.StakingHotkeys) at the same block."
           }
         },
         "required": [
@@ -17851,7 +17881,9 @@
           "owed_tao",
           "positions",
           "beta_positions",
-          "claim_previews"
+          "claim_previews",
+          "staking_hotkey_count",
+          "beta_positions_complete"
         ],
         "type": "object"
       },
@@ -24941,11 +24973,25 @@
           "finalized_block_hash": {
             "type": "string"
           },
+          "newest_chain_block": {
+            "description": "The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "runtime_spec_version": {
             "description": "The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder).",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "stale": {
+            "description": "True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
@@ -24953,7 +24999,9 @@
           "finalized_block_hash",
           "runtime_spec_version",
           "decoder_version",
-          "accepted_at"
+          "accepted_at",
+          "newest_chain_block",
+          "stale"
         ],
         "type": "object"
       },

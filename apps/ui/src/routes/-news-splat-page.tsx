@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { createContext, Suspense, useContext } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { browser } from "fumadocs-mdx/runtime/browser";
@@ -8,6 +8,8 @@ import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import type * as SourceConfig from "../../source.config";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { getMDXComponents } from "@/components/metagraphed/mdx";
+import { DigestFeed } from "@/components/metagraphed/news/digest-feed";
+import type { DigestEntry } from "@/lib/metagraphed/digest-feed";
 import { baseOptions } from "@/lib/docs-layout-shared";
 
 // Keep the digest map independent from docs. Importing the generated combined
@@ -23,6 +25,14 @@ const newsCollection = browser<
   }),
 );
 
+// The index's digest entries (#12031); null on every other news page.
+const DigestsContext = createContext<readonly DigestEntry[] | null>(null);
+
+function IndexDigestFeed() {
+  const digests = useContext(DigestsContext);
+  return digests && digests.length > 0 ? <DigestFeed digests={digests} /> : null;
+}
+
 // #8705. Deliberately thinner than the docs splat page: no ViewOptionsPopover
 // (a digest is not a doc you hand to an agent to work from), and no
 // "Last updated" line -- these pages are immutable once written, so a modified
@@ -33,6 +43,7 @@ const clientLoader = newsCollection.createClientLoader({
       <DocsPage toc={toc}>
         <DocsTitle>{frontmatter.title}</DocsTitle>
         <DocsDescription>{frontmatter.description}</DocsDescription>
+        <IndexDigestFeed />
         <DocsBody className="mg-prose">
           {/* getMDXComponents rather than the useMDXComponents alias, for the
               same hooks-naming reason -docs-splat-page.tsx documents. */}
@@ -44,7 +55,8 @@ const clientLoader = newsCollection.createClientLoader({
 });
 
 export function NewsSplatPage() {
-  const data = useFumadocsLoader(useLoaderData({ from: "/news/$" }));
+  const loaderData = useLoaderData({ from: "/news/$" });
+  const data = useFumadocsLoader(loaderData);
 
   return (
     // theme.enabled: false for the same reason the docs route sets it — the
@@ -52,7 +64,9 @@ export function NewsSplatPage() {
     <RootProvider theme={{ enabled: false }}>
       <AppShell fullBleedMain>
         <DocsLayout {...baseOptions()} tree={data.pageTree}>
-          <Suspense>{clientLoader.useContent(data.path)}</Suspense>
+          <DigestsContext.Provider value={loaderData.digests}>
+            <Suspense>{clientLoader.useContent(data.path)}</Suspense>
+          </DigestsContext.Provider>
         </DocsLayout>
       </AppShell>
     </RootProvider>

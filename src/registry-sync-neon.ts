@@ -46,7 +46,6 @@
 // ON CONFLICT (subnet_netuid, kind, url) keeps the EXISTING row's id, verified
 // on a branch -- which is what makes the caller's `existing?.id ??
 // crypto.randomUUID()` hoist still correct here.
-import { Client } from "pg";
 
 export interface ProviderSyncRow {
   id?: string;
@@ -105,24 +104,9 @@ export interface RegistrySyncPayload {
   deleteSubnets: DeleteSubnetRow[];
 }
 
-/** The slice of `pg`'s Client this uses, so a test can hand in a fake. */
+/** The statement surface the sync runs on: the native store's transaction. */
 export interface RegistryPgClient {
-  /**
-   * `unknown`, not `void`: `pg`'s own `connect()` resolves to the client, and
-   * every caller here awaits it for the side effect and ignores the value. A
-   * `void` return is not a superset of `Promise<Client>` inside a generic, so
-   * declaring one made the real driver incompatible and forced
-   * `new Client(...) as unknown as <Contract>` at the factory (#11339).
-   */
-  connect(): Promise<unknown>;
   query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
-  end(): Promise<void>;
-}
-
-export interface RegistrySyncNeonDeps {
-  clientFactory?: (connectionString: string) => RegistryPgClient;
-  /** Injectable so a test can pin the id a fresh surface gets. */
-  newId?: () => string;
 }
 
 const NOW_MS = "(EXTRACT(EPOCH FROM now()) * 1000)::bigint";
@@ -139,7 +123,7 @@ function overlayText(value: unknown): string {
 
 /** Apply a registry mutation inside the caller's already-open transaction. */
 export async function applyRegistrySyncInTransaction(
-  client: Pick<RegistryPgClient, "query">,
+  client: RegistryPgClient,
   payload: RegistrySyncPayload,
   newId: () => string,
 ): Promise<RegistrySyncSummary> {
@@ -329,57 +313,11 @@ export async function applyRegistrySyncInTransaction(
   return summary;
 }
 
-/**
- * Apply one sync payload to Neon, atomically.
- *
- * ONE transaction over ONE connection: reads and writes together, so the
- * history rows describe exactly the surfaces the same transaction deleted.
- * Any throw rolls the whole thing back, so a partial sync is not reachable.
- */
-export async function applyRegistrySyncToNeon(
-  connectionString: string,
-  payload: RegistrySyncPayload,
-  deps: RegistrySyncNeonDeps = {},
-): Promise<RegistrySyncSummary> {
-  const client =
-    deps.clientFactory?.(connectionString) ?? new Client({ connectionString });
-  const newId = deps.newId ?? (() => crypto.randomUUID());
-
-  try {
-    await client.connect();
-  } catch (error) {
-    // A failed handshake can still own a socket. Close it without entering the
-    // transaction catch: ROLLBACK must not queue on an unconnected client.
-    await client.end().catch(() => undefined);
-    throw error;
-  }
-  try {
-    await client.query("BEGIN");
-
-    const summary = await applyRegistrySyncInTransaction(
-      client,
-      payload,
-      newId,
-    );
-
-    await client.query("COMMIT");
-    return summary;
-  } catch (error) {
-    // Rollback is best-effort: if the connection is what failed, the
-    // transaction is already gone, and masking the original error with the
-    // rollback's would lose the only useful diagnostic.
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    await client.end().catch(() => undefined);
-  }
-}
-
 /** One history row per surface a delete removed. Both delete paths need
  * exactly this, and the original Postgres version got it from DELETE ...
  * RETURNING. */
 async function writeDeletionHistory(
-  client: Pick<RegistryPgClient, "query">,
+  client: RegistryPgClient,
   rows: SurfaceRow[],
   sourceCommit: string,
 ): Promise<void> {

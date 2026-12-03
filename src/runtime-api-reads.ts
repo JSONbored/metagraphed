@@ -47,6 +47,8 @@ import { chainRpc, chainRpcBatch } from "./chain-rpc.ts";
 import { chainBlockHash, chainHeaderNumber } from "./chain-rpc-read.ts";
 import { rpcUrlForNetwork } from "./chain-network.ts";
 import { decode, type Scale } from "./chain-storage-read.ts";
+import { blake2b } from "@noble/hashes/blake2.js";
+import { bytesToHex, storageMapPrefix } from "./twox-storage-key.ts";
 import { fixedPointText } from "./market-capture.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 import { readLiveRpcCache, writeLiveRpcCache } from "./live-rpc-cache.ts";
@@ -316,8 +318,12 @@ export function decodeBetaPricing(hex: string): BetaPricing | null {
 
 export interface RuntimeCall {
   method: string;
-  /** SCALE-encoded arguments, `0x`-prefixed. */
+  /** SCALE-encoded arguments, `0x`-prefixed; for a storage read, the key. */
   args: string;
+  /** A storage read (state_getStorage) at the same hash instead of a
+   * runtime call: an absent value is its type's default, answered `0x00`
+   * (an empty Vec), never a failure. */
+  storage?: true;
 }
 
 export function runtimeApiUrl(env: RuntimeApiEnv | undefined): string {
@@ -348,14 +354,19 @@ export async function callAtFinalized(
     );
     const results = await chainRpcBatch(
       url,
-      calls.map((call) => ({
-        method: "state_call",
-        params: [call.method, call.args, hash],
-      })),
+      calls.map((call) =>
+        call.storage
+          ? { method: "state_getStorage", params: [call.args, hash] }
+          : { method: "state_call", params: [call.method, call.args, hash] },
+      ),
       options,
     );
     const answers: string[] = [];
-    for (const result of results) {
+    for (const [index, result] of results.entries()) {
+      if (result.ok && calls[index].storage && result.result == null) {
+        answers.push("0x00");
+        continue;
+      }
       if (!result.ok || typeof result.result !== "string") return null;
       answers.push(result.result);
     }
@@ -561,6 +572,42 @@ export async function loadStakeFee(
 
 // ── One account's baskets ──────────────────────────────────────────────────
 
+/** get_beta_portfolio visits at most this many of the account's staking
+ * relationships (subtensor `BETA_PRICING_PAGE_FUNDS`, staking/beta_pricing.rs)
+ * and has no continuation, so past it the beta list is not the whole
+ * portfolio. */
+export const BETA_PORTFOLIO_RELATIONSHIP_CAP = 256;
+
+/** SubtensorModule.StakingHotkeys(account): Blake2_128Concat over the
+ * account id. */
+function stakingHotkeysKey(accountIdHex: string): string {
+  const id = Uint8Array.from(
+    accountIdHex.match(/../g)!.map((b) => parseInt(b, 16)),
+  );
+  const prefix = storageMapPrefix("SubtensorModule", "StakingHotkeys");
+  const hash = blake2b(id, { dkLen: 16 });
+  const key = new Uint8Array(prefix.length + hash.length + id.length);
+  key.set(prefix, 0);
+  key.set(hash, prefix.length);
+  key.set(id, prefix.length + hash.length);
+  return bytesToHex(key);
+}
+
+/** StakingHotkeys(account)'s storage key for a finney SS58 address. */
+export function stakingHotkeysKeyFor(ss58: string): string {
+  return stakingHotkeysKey(accountHex(ss58));
+}
+
+/** How many accounts a SCALE Vec<AccountId> holds; the whole value is
+ * read, so a value that is not one is refused. */
+export function decodeAccountCount(hex: string): number {
+  return decode(hex, (s) => {
+    const n = s.length(1_000_000);
+    s.fixed(32 * n);
+    return n;
+  });
+}
+
 export interface AccountBasketsResult extends RuntimeApiRead {
   schema_version: 1;
   ss58: string;
@@ -569,6 +616,11 @@ export interface AccountBasketsResult extends RuntimeApiRead {
   positions: BasketPosition[] | null;
   beta_positions: BetaPosition[] | null;
   claim_previews: BasketClaimPreview[] | null;
+  /** StakingHotkeys(account)'s length at the same block. */
+  staking_hotkey_count: number | null;
+  /** False when the account has more staking relationships than
+   * get_beta_portfolio visits, so `beta_positions` may omit some. */
+  beta_positions_complete: boolean | null;
 }
 
 export async function loadAccountBaskets(
@@ -576,7 +628,8 @@ export async function loadAccountBaskets(
   ss58: string,
   fetchImpl?: typeof fetch,
 ): Promise<AccountBasketsResult> {
-  const args = `0x${accountHex(ss58)}`;
+  const id = accountHex(ss58);
+  const args = `0x${id}`;
   return cachedAnswer(env, `runtime-api:account-baskets:${ss58}`, async () => {
     const { read, value } = await readDecoded(
       env,
@@ -585,15 +638,22 @@ export async function loadAccountBaskets(
         { method: "BetaBasketRuntimeApi_get_root_basket_portfolio", args },
         { method: "BetaBasketRuntimeApi_get_beta_portfolio", args },
         { method: "BetaBasketRuntimeApi_get_root_basket_claim_previews", args },
+        {
+          method: "StakingHotkeys",
+          args: stakingHotkeysKey(id),
+          storage: true,
+        },
       ],
-      ([owed, portfolio, beta, previews]) => ({
+      ([owed, portfolio, beta, previews, staking]) => ({
         owed_tao: decodeU64(owed),
         positions: decodeBasketPositions(portfolio),
         beta_positions: decodeBetaPositions(beta),
         claim_previews: decodeClaimPreviews(previews),
+        staking_hotkey_count: decodeAccountCount(staking),
       }),
       fetchImpl,
     );
+    const count = value?.staking_hotkey_count ?? null;
     return {
       schema_version: 1,
       ss58,
@@ -602,6 +662,9 @@ export async function loadAccountBaskets(
       positions: value?.positions ?? null,
       beta_positions: value?.beta_positions ?? null,
       claim_previews: value?.claim_previews ?? null,
+      staking_hotkey_count: count,
+      beta_positions_complete:
+        count === null ? null : count <= BETA_PORTFOLIO_RELATIONSHIP_CAP,
     };
   });
 }
