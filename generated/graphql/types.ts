@@ -5194,20 +5194,17 @@ export type QueryAgent_CatalogArgs = {
 
 
 export type QueryBlockArgs = {
-  network?: InputMaybe<Network>;
   ref: Scalars['String']['input'];
 };
 
 
 export type QueryBlock_Chain_EventsArgs = {
   block_number: Scalars['Int']['input'];
-  network?: InputMaybe<Network>;
 };
 
 
 export type QueryBlock_EventsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
-  network?: InputMaybe<Network>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   ref: Scalars['String']['input'];
 };
@@ -5215,7 +5212,6 @@ export type QueryBlock_EventsArgs = {
 
 export type QueryBlock_ExtrinsicsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
-  network?: InputMaybe<Network>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   ref: Scalars['String']['input'];
 };
@@ -5230,7 +5226,6 @@ export type QueryBlocksArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   min_events?: InputMaybe<Scalars['Int']['input']>;
   min_extrinsics?: InputMaybe<Scalars['Int']['input']>;
-  network?: InputMaybe<Network>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   spec_version?: InputMaybe<Scalars['Int']['input']>;
   to?: InputMaybe<Scalars['String']['input']>;
@@ -5308,14 +5303,12 @@ export type QueryChain_EventsArgs = {
   extrinsic?: InputMaybe<Scalars['Int']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   method?: InputMaybe<Scalars['String']['input']>;
-  network?: InputMaybe<Network>;
   pallet?: InputMaybe<Scalars['String']['input']>;
 };
 
 
 export type QueryChain_Events_StatsArgs = {
   blocks?: InputMaybe<Scalars['Int']['input']>;
-  network?: InputMaybe<Network>;
 };
 
 
@@ -5606,7 +5599,6 @@ export type QueryExtrinsicsArgs = {
   cursor?: InputMaybe<Scalars['String']['input']>;
   from?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
-  network?: InputMaybe<Network>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   signer?: InputMaybe<Scalars['String']['input']>;
   success?: InputMaybe<Scalars['Boolean']['input']>;

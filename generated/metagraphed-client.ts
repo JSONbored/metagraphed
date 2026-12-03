@@ -1510,32 +1510,7 @@ export const QUERY_PARAMETER_ENUMS = {
   "/api/v1/{network}/accounts/{ss58}/root-claim": {
     "network": ["finney","mainnet","test","testnet"],
   },
-  "/api/v1/{network}/blocks": {
-    "format": ["json","csv"],
-    "network": ["finney","mainnet","test","testnet"],
-  },
   "/api/v1/{network}/blocks/summary": {
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/blocks/{ref}": {
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/blocks/{ref}/chain-events": {
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/blocks/{ref}/events": {
-    "format": ["json","csv"],
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/blocks/{ref}/extrinsics": {
-    "format": ["json","csv"],
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/chain-events": {
-    "format": ["json","csv"],
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/chain-events/stats": {
     "network": ["finney","mainnet","test","testnet"],
   },
   "/api/v1/{network}/chain/activity": {
@@ -1640,17 +1615,6 @@ export const QUERY_PARAMETER_ENUMS = {
     "sort": ["alpha_fdv_tao","alpha_market_cap_tao","alpha_price_change_1d","alpha_price_change_1h","alpha_price_change_1m","alpha_price_change_7d","alpha_price_tao","block","emission_share","max_stake_alpha","max_uids","max_validators","miner_count","miner_readiness","name","netuid","open_slots","registration_cost_tao","subnet_volume_tao","total_stake_alpha","validator_count"],
   },
   "/api/v1/{network}/evm/address/{h160}": {
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/export/chain-events": {
-    "network": ["finney","mainnet","test","testnet"],
-  },
-  "/api/v1/{network}/extrinsics": {
-    "format": ["json","csv"],
-    "network": ["finney","mainnet","test","testnet"],
-    "success": ["true","false"],
-  },
-  "/api/v1/{network}/extrinsics/{hash}": {
     "network": ["finney","mainnet","test","testnet"],
   },
   "/api/v1/{network}/network/parameters": {
