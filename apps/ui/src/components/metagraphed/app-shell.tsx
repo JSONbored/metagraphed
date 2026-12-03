@@ -29,6 +29,7 @@ import { ApiSourceProvider, useApiSourceCtx } from "@/lib/metagraphed/api-source
 import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import { pushRecentVisit, visitFromPath } from "@/lib/metagraphed/recent-visits";
 import { observeStickyHeader } from "@/lib/metagraphed/sticky-header";
+import { primaryNavFor } from "@/lib/metagraphed/primary-nav";
 
 const LazySourcesLine = lazy(() => import("./app-shell-sources-line"));
 
@@ -59,13 +60,9 @@ function activeElement(): HTMLElement | null {
   return el instanceof HTMLElement && el !== document.body ? el : null;
 }
 
+/** One owning destination per path, so at most one item is active (#12025). */
 function isActive(pathname: string, to: string): boolean {
-  if (to === "/chain") return pathname === "/chain" || pathname.startsWith("/chain/");
-  if (to === "/apis")
-    return (
-      pathname === "/apis" || pathname.startsWith("/apis/") || pathname.startsWith("/providers")
-    );
-  return pathname === to || pathname.startsWith(`${to}/`);
+  return primaryNavFor(pathname) === to;
 }
 
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
