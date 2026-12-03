@@ -411,6 +411,33 @@ test("a re-posted block held whole writes none of its extrinsics or events, only
   assert.equal(outcome.events, 9);
   assert.deepEqual(warned, []);
 
+  // A block of no extrinsics and no events is whole when held, and a
+  // batch whose held blocks lie far apart counts those blocks' rows alone.
+  const bare = {
+    ...batch([5_000]),
+    extrinsicRows: [],
+    chainEventRows: [],
+    accountEventRows: [],
+  };
+  await recording.write("finney", bare);
+  statements.length = 0;
+  await recording.write("finney", {
+    ...batch([100, 5_000]),
+    extrinsicRows: batch([100]).extrinsicRows,
+    chainEventRows: batch([100]).chainEventRows,
+    accountEventRows: batch([100]).accountEventRows,
+  });
+  assert.deepEqual(written("chain.events"), []);
+  assert.deepEqual(written("chain.extrinsics"), []);
+  assert.deepEqual(warned, []);
+  const counted = statements.find(({ text }) =>
+    text.includes("count(*) AS c FROM chain.events"),
+  )!;
+  assert.match(counted.text, /block_number = ANY\(/);
+  assert.ok(
+    counted.values.some((value) => Array.isArray(value) && value.length === 2),
+  );
+
   // A held block missing an event its row declares is not whole: it takes
   // its rows through ON CONFLICT as before, and the difference is logged.
   await db.query(

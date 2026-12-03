@@ -276,8 +276,10 @@ interface HeldCounts {
 
 /**
  * The declared and stored counts of `numbers`, blocks held before this
- * batch. Each family is counted over the blocks' own range, so a read opens
- * only the chunks that range reaches.
+ * batch. Each family is counted for those blocks alone: the range bounds the
+ * chunks a read opens (TimescaleDB excludes chunks only on a constant range),
+ * and the list bounds the rows it counts, so a batch whose blocks lie far
+ * apart reads their rows and nothing between them.
  */
 async function heldCounts(
   tx: ChainCoreTransaction,
@@ -287,6 +289,7 @@ async function heldCounts(
   if (numbers.length === 0) return [];
   const low = String(Math.min(...numbers));
   const high = String(Math.max(...numbers));
+  const held = numbers.map(String);
   const rows = await tx.query<{
     block_number: string | number;
     dx: string | number;
@@ -298,12 +301,14 @@ async function heldCounts(
        COALESCE(x.c, 0) AS x, COALESCE(e.c, 0) AS e
      FROM chain.blocks b
      LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.extrinsics
-       WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY 1) x ON x.block_number = b.block_number
+       WHERE network_id = ? AND block_number BETWEEN ? AND ? AND block_number = ANY(?::bigint[])
+       GROUP BY 1) x ON x.block_number = b.block_number
      LEFT JOIN (SELECT block_number, count(*) AS c FROM chain.events
-       WHERE network_id = ? AND block_number BETWEEN ? AND ? GROUP BY 1) e ON e.block_number = b.block_number
+       WHERE network_id = ? AND block_number BETWEEN ? AND ? AND block_number = ANY(?::bigint[])
+       GROUP BY 1) e ON e.block_number = b.block_number
      WHERE b.network_id = ? AND b.block_number = ANY(?::bigint[])
      ORDER BY b.block_number`,
-    [network, low, high, network, low, high, network, numbers.map(String)],
+    [network, low, high, held, network, low, high, held, network, held],
   );
   return rows.map((row) => ({
     block: Number(row.block_number),
