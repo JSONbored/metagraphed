@@ -1232,7 +1232,11 @@ describe("the network-wide current read is shared until a joined family writes (
     await fixture.write(
       metagraph(100, D1 + 10 * HOUR, [root(95), subnetOne(90), subnetTwo(50)]),
     );
-    const reads = { network: 0, fail: false };
+    const reads = {
+      network: 0,
+      fail: false,
+      hold: undefined as Promise<void> | undefined,
+    };
     const state = {
       async query<T>(text: string, values: unknown[] = []) {
         if (
@@ -1241,7 +1245,10 @@ describe("the network-wide current read is shared until a joined family writes (
           !text.includes("GROUP BY")
         ) {
           reads.network += 1;
-          if (reads.fail) {
+          const hold = reads.hold;
+          reads.hold = undefined;
+          if (hold) await hold;
+          if (reads.fail || hold) {
             reads.fail = false;
             throw new Error("connection reset");
           }
@@ -1338,6 +1345,33 @@ describe("the network-wide current read is shared until a joined family writes (
     await s.view.rows({ columns: ["uid"], netuid: 1 });
     await s.live.economicsRows(1);
     assert.equal(reads.network, 0);
+    await db.close();
+  });
+
+  test("a read that fails after a write replaced it leaves the replacement shared", async () => {
+    const { db, reads, s, write } = await counted();
+    let release!: () => void;
+    reads.hold = new Promise((resolve) => (release = resolve));
+    const stale = s.metric.performanceRows();
+    await vi.waitFor(() => assert.equal(reads.network, 1));
+    await write({
+      family: "takes",
+      ...read(310, D2 + HOUR),
+      delegates: [{ hotkey: k(A), take: 0 }],
+      childkeys: [],
+    });
+    assert.equal((await s.metric.performanceRows()).length, 6);
+    assert.equal(reads.network, 2);
+    release();
+    await assert.rejects(stale, /connection reset/);
+    await s.metric.performanceRows();
+    assert.equal(reads.network, 2);
+    await db.close();
+  });
+
+  test("a state with no walk yet shares its empty read", async () => {
+    const { db, state } = await engine();
+    assert.deepEqual(await currentNeurons(state), []);
     await db.close();
   });
 
