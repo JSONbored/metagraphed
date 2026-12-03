@@ -583,3 +583,16 @@ export function mockSelfHealthStore() {
   );
   return { sql, record: async () => undefined };
 }
+
+/**
+ * Spread after `pgMockEnv()` in a suite whose data-api routes still reach
+ * routeRunner's Hyperdrive fallback: no app read store, which would divert
+ * those routes to the native relational SQL first, and a market read store
+ * answering every other read, as the retired Hyperdrive reads did.
+ */
+export function routeFallbackReads(): object {
+  return {
+    NATIVE_READ_STORE: undefined,
+    NATIVE_MARKET_READ_STORE: { tables: EVERY_TABLE, store: mockReadStore() },
+  };
+}

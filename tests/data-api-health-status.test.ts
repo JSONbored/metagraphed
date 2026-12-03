@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, test, vi } from "vitest";
 import type { Row } from "./row-type.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { pgMockEnv, routeFallbackReads } from "./helpers/pg-mock.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { DataApiWorkerEnv } from "../workers/types.ts";
 
@@ -54,7 +54,7 @@ let db: InstanceType<typeof DatabaseSync>;
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
-    NATIVE_READ_STORE: undefined,
+    ...routeFallbackReads(),
     ...overrides,
   });
 }
@@ -231,7 +231,7 @@ test("declines with 503 when no store is bound for the route", async () => {
     "?since=0",
     dataApiEnv({
       ...pgMockEnv(),
-      NATIVE_READ_STORE: undefined,
+      ...routeFallbackReads(),
       HYPERDRIVE: undefined,
     }),
   );

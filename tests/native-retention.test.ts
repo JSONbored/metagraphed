@@ -385,7 +385,7 @@ test("the prune lane selects native storage and preserves health verdicts", asyn
       },
     },
   };
-  assert.deepEqual(await runNeonPrune(env, { waitUntil() {} }, deps), {
+  assert.deepEqual(await runNeonPrune(env as never, { waitUntil() {} }, deps), {
     attempted: true,
     outcomes: [{ table: "surface_checks", deleted: 2 }],
   });
@@ -395,7 +395,7 @@ test("the prune lane selects native storage and preserves health verdicts", asyn
   ];
   vi.spyOn(Date, "now").mockReturnValue(42);
   await runNeonPrune(
-    env,
+    env as never,
     { waitUntil() {} },
     { laneHealthDb: deps.laneHealthDb },
   );

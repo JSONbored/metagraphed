@@ -235,7 +235,10 @@ describe("self-health-mcp", () => {
     // selfHealth field silently keeps the bug this change fixes.
     pg.control.answers = neonAnswers();
     const out = (await loadSelfHealth({
-      env: pgMockEnv() as unknown as Env,
+      env: {
+        ...pgMockEnv(),
+        SELF_HEALTH_STORE: mockSelfHealthStore(),
+      } as unknown as Env,
       ctx: { waitUntil: () => {} },
       readArtifact: (async () => ({
         ok: false,

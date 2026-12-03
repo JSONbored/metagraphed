@@ -21,6 +21,7 @@ import {
   NO_NATIVE_WRITERS,
   mockNativeWriters,
   pgMockEnv,
+  routeFallbackReads,
 } from "./helpers/pg-mock.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
@@ -152,7 +153,7 @@ const BACKFILL_SECRET = "test-neuron-daily-backfill-secret";
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
-    NATIVE_READ_STORE: undefined,
+    ...routeFallbackReads(),
     ...mockNativeWriters(),
     // Both write paths run through mirrorNeuronSnapshotToNeon, which is a no-op
     // unless the lane is named here -- so a suite that left this out would
