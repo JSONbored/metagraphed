@@ -1,4 +1,4 @@
-import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
+import { generatedArtifactStoreFrom } from "./helpers/generated-artifact-db.ts";
 // Worker-side tests for the operational-surfaces cron (#9096): the hourly
 // scheduled branch that derives the prober's input list from the published
 // registry and writes the D1 store, replacing the retired
@@ -280,7 +280,11 @@ describe("runOperationalSurfacesSync", () => {
   test("a bucket missing put() is treated as unbound too", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb({ get: async () => null }) }),
+      mockEnv({
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
+          get: async () => null,
+        }),
+      }),
       undefined,
       syncDeps(),
     );
@@ -290,7 +294,7 @@ describe("runOperationalSurfacesSync", () => {
   test("no reader injected is a contained no-op, not a throw", async () => {
     const { bucket } = fakeBucket();
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       { readArtifact: undefined },
     );
@@ -300,7 +304,7 @@ describe("runOperationalSurfacesSync", () => {
   test("an unavailable surfaces artifact never wipes the store", async () => {
     const { bucket, puts } = fakeBucket();
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: readArtifactStub({
@@ -318,7 +322,7 @@ describe("runOperationalSurfacesSync", () => {
   test("a surfaces artifact with zero operational rows never wipes the store", async () => {
     const { bucket, puts } = fakeBucket();
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: readArtifactStub({
@@ -340,7 +344,11 @@ describe("runOperationalSurfacesSync", () => {
     const { store, puts } = fakeBucket();
     const paths: string[] = [];
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(fakeBucketFrom(store, puts)) }),
+      mockEnv({
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(
+          fakeBucketFrom(store, puts),
+        ),
+      }),
       undefined,
       syncDeps({
         readArtifact: readArtifactStub(
@@ -385,7 +393,7 @@ describe("runOperationalSurfacesSync", () => {
   test("a failing published-artifact seed read degrades to null schema_source, not a failed tick", async () => {
     const { bucket, puts } = fakeBucket();
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: vi.fn(async (_env: unknown, path: string) =>
@@ -412,7 +420,7 @@ describe("runOperationalSurfacesSync", () => {
     });
     const paths: string[] = [];
     await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: readArtifactStub(
@@ -439,7 +447,7 @@ describe("runOperationalSurfacesSync", () => {
     const puts: Array<{ key: string; value: string }> = [];
     const result = await runOperationalSurfacesSync(
       mockEnv({
-        D1_STATE: generatedArtifactDb({
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
           get: async () => {
             throw new Error("R2 read failed");
           },
@@ -458,13 +466,13 @@ describe("runOperationalSurfacesSync", () => {
   test("skips the write when the content is unchanged (only generated_at moved)", async () => {
     const { bucket, puts } = fakeBucket();
     const first = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps(),
     );
     assert.equal(first.changed, true);
     const second = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({ now: () => TICK_MS + 3_600_000 }),
     );
@@ -480,7 +488,7 @@ describe("runOperationalSurfacesSync", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { bucket } = fakeBucket();
     const result = await runOperationalSurfacesSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: vi.fn(async () => {
@@ -536,7 +544,7 @@ describe("runOperationalSurfacesSync", () => {
       } as never,
       mockEnv({
         METAGRAPH_ARCHIVE: { get: bucket.get },
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }) as never,
       { waitUntil: () => {} } as never,
     )) as { ok: boolean; changed: boolean };

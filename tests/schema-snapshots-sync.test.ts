@@ -1,4 +1,4 @@
-import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
+import { generatedArtifactStoreFrom } from "./helpers/generated-artifact-db.ts";
 // Worker-side tests for the schema-snapshots cron (#9096): the daily scheduled
 // branch that promotes the freshly published OpenAPI index into the durable
 // drift-baseline store, replacing the retired sync-schema-snapshots.yml
@@ -333,7 +333,7 @@ describe("runSchemaSnapshotsSync", () => {
   test("no reader injected is a contained no-op, not a throw", async () => {
     const { bucket } = fakeBucket();
     const result = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       { readArtifact: undefined },
     );
@@ -343,7 +343,7 @@ describe("runSchemaSnapshotsSync", () => {
   test("an unavailable published index never wipes the baseline", async () => {
     const { bucket, puts } = fakeBucket();
     const result = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({ readArtifact: readArtifactStub(null) }),
     );
@@ -358,7 +358,9 @@ describe("runSchemaSnapshotsSync", () => {
     const { bucket, puts } = fakeBucket();
     for (const doc of [publishedIndex([]), { schemas: "nope" } as Row]) {
       const result = await runSchemaSnapshotsSync(
-        mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+        mockEnv({
+          GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
+        }),
         undefined,
         syncDeps({ readArtifact: readArtifactStub(doc) }),
       );
@@ -370,7 +372,7 @@ describe("runSchemaSnapshotsSync", () => {
   test("promotes the published index verbatim, keeping `source` so the build still reuses it", async () => {
     const { bucket, puts } = fakeBucket();
     const result = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps(),
     );
@@ -398,7 +400,7 @@ describe("runSchemaSnapshotsSync", () => {
       [SCHEMA_INDEX_R2_KEY]: publishedIndex([capturedEntry()]),
     });
     const result = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: readArtifactStub(publishedIndex([missingEntry()])),
@@ -415,7 +417,7 @@ describe("runSchemaSnapshotsSync", () => {
     const puts: Array<{ key: string; value: string }> = [];
     const result = await runSchemaSnapshotsSync(
       mockEnv({
-        D1_STATE: generatedArtifactDb({
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
           get: async () => {
             throw new Error("R2 read failed");
           },
@@ -435,7 +437,7 @@ describe("runSchemaSnapshotsSync", () => {
   test("skips the write when only the re-stamped timestamps moved", async () => {
     const { bucket, puts } = fakeBucket();
     const first = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps(),
     );
@@ -447,7 +449,7 @@ describe("runSchemaSnapshotsSync", () => {
     ]);
     restamped.observed_at = "2026-08-03T05:00:00.000Z";
     const second = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: readArtifactStub(restamped),
@@ -469,7 +471,7 @@ describe("runSchemaSnapshotsSync", () => {
       [SCHEMA_INDEX_R2_KEY]: { schemas: "nope" },
     });
     const result = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps(),
     );
@@ -481,7 +483,7 @@ describe("runSchemaSnapshotsSync", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { bucket } = fakeBucket();
     const result = await runSchemaSnapshotsSync(
-      mockEnv({ D1_STATE: generatedArtifactDb(bucket) }),
+      mockEnv({ GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket) }),
       undefined,
       syncDeps({
         readArtifact: vi.fn(async () => {
@@ -528,7 +530,7 @@ describe("runSchemaSnapshotsSync", () => {
       } as never,
       mockEnv({
         METAGRAPH_ARCHIVE: { get: bucket.get },
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }) as never,
       { waitUntil: () => {} } as never,
     )) as { ok: boolean; changed: boolean };
