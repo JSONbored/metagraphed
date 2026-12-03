@@ -96,6 +96,21 @@ import type { AnyFn, Row } from "./row-type.ts";
 import { parseJsonBody } from "./row-type.ts";
 import { ErrorEnvelopeSchema } from "../schemas-src/envelope.ts";
 
+/** The native live store answering the neuron economics read with `rows`: the
+ * Neon `neurons` table the validator-economics fallback read is not in the
+ * native schema. */
+const liveNeurons = (rows: Record<string, unknown>[]) => ({
+  newestCapture: async () => 0,
+  economicsRows: async () => rows,
+  directoryRows: async () => [],
+});
+
+/** The native metric store answering the daily neuron rows with `rows`. */
+const metricNeurons = (rows: Record<string, unknown>[]) => ({
+  performanceRows: async () => [],
+  dailyRows: async () => rows,
+});
+
 // The surfaces map is memoized per ISOLATE and the registry resets module state
 // between test FILES, not between tests -- so without this a fixture from one
 // case would answer the next one's read. Same reason
@@ -11813,27 +11828,23 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
         },
       },
     ) as Row;
-    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_TABLES));
+    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_TABLES), {
+      NEURON_LIVE_STORE: liveNeurons([
+        {
+          uid: 0,
+          stake_tao: 5000,
+          validator_permit: 1,
+          dividends: 0.5,
+          active: 1,
+          take: 0.18,
+        },
+      ]),
+    });
     // The hyperparams probe legitimately has no row here (the resolver falls
-    // back to the artifact's max_validators), so only the metagraph read is
-    // answered -- and it has to BE answered, or `degraded_reason` below comes
-    // back as "no metagraph rows for this subnet" rather than null.
-    pg.control.answers = [
-      { match: /FROM subnet_hyperparams/i, rows: [] },
-      {
-        match: /FROM neurons/i,
-        rows: [
-          {
-            uid: 0,
-            stake_tao: 5000,
-            validator_permit: 1,
-            dividends: 0.5,
-            active: 1,
-            take: 0.18,
-          },
-        ],
-      },
-    ];
+    // back to the artifact's max_validators), and the neurons come from the
+    // native live store -- they have to BE answered, or `degraded_reason`
+    // below comes back as "no metagraph rows for this subnet" rather than null.
+    pg.control.answers = [{ match: /FROM subnet_hyperparams/i, rows: [] }];
     const { status, body } = await gql(
       "{ subnet_validator_economics(netuid: 64) { schema_version netuid emission_gate_open tao_inflow_per_day composition { permitted active earning } takes { median sample_size distribution } degraded_reason } }",
       env,
@@ -11855,7 +11866,17 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
 
   test("subnet_validator_economics_history serves the observed series", async () => {
     const env = fixtureEnv({}) as Row;
-    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_HISTORY_TABLES));
+    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_HISTORY_TABLES), {
+      NEURON_METRIC_STORE: metricNeurons([
+        {
+          snapshot_date: "2026-08-01",
+          stake_tao: 4200,
+          validator_permit: 1,
+          dividends: 0.5,
+          active: 1,
+        },
+      ]),
+    });
     // Two reads, two answers: the emission series says the gate was CLOSED that
     // day, and the daily metagraph rows are what the floors are derived from.
     // A single row set would answer both and the closed-gate assertion below
@@ -11864,15 +11885,6 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
       {
         match: /FROM subnet_snapshots/i,
         rows: [{ snapshot_date: "2026-08-01", tao_in_emission_tao: 0 }],
-      },
-    ];
-    pg.control.rows = [
-      {
-        snapshot_date: "2026-08-01",
-        stake_tao: 4200,
-        validator_permit: 1,
-        dividends: 0.5,
-        active: 1,
       },
     ];
     const { status, body } = await gql(
@@ -11952,16 +11964,19 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
         },
       },
     ) as Row;
-    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_RANKING_TABLES));
-    pg.control.rows = [5, 7].map((netuid) => ({
-      netuid,
-      uid: 0,
-      stake_tao: 5000,
-      validator_permit: 1,
-      dividends: 0.5,
-      active: 1,
-      take: 0.18,
-    }));
+    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_RANKING_TABLES), {
+      NEURON_LIVE_STORE: liveNeurons(
+        [5, 7].map((netuid) => ({
+          netuid,
+          uid: 0,
+          stake_tao: 5000,
+          validator_permit: 1,
+          dividends: 0.5,
+          active: 1,
+          take: 0.18,
+        })),
+      ),
+    });
     const { status, body } = await gql(
       '{ validator_economics(sort: "earning_floor_cost_tao") { sort order total stake_threshold_units rows { netuid earning_floor_cost_tao } excluded { netuid reason } } }',
       env,
@@ -12003,18 +12018,19 @@ describe("graphql — subnet market data (#6979, volume/ohlc/stake-quote/validat
         },
       },
     ) as Row;
-    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_RANKING_TABLES));
-    pg.control.rows = [
-      {
-        netuid: 5,
-        uid: 0,
-        stake_tao: 5000,
-        validator_permit: 1,
-        dividends: 0.5,
-        active: 1,
-        take: 0.18,
-      },
-    ];
+    Object.assign(env, pgMockEnv(VALIDATOR_ECONOMICS_RANKING_TABLES), {
+      NEURON_LIVE_STORE: liveNeurons([
+        {
+          netuid: 5,
+          uid: 0,
+          stake_tao: 5000,
+          validator_permit: 1,
+          dividends: 0.5,
+          active: 1,
+          take: 0.18,
+        },
+      ]),
+    });
     const { body } = await gql(
       "{ validator_economics(emission_gate_open: true) { total excluded { netuid reason } } }",
       env,

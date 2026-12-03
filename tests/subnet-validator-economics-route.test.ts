@@ -40,20 +40,44 @@ import { handleRequest } from "../workers/api.ts";
 
 type Row = Record<string, unknown>;
 
-/** Arm the store: the neuron scan answers `neurons`, the single-row
- * hyperparameter read answers `hyper`.
- *
- * Routed by TABLE rather than by call order, exactly as the old stub was: both
- * reads go through one double now, and answering the hyperparameter read with
- * neuron rows would feed a validator row into `max_validators`.
+/** Every call the native neuron stand-ins below received, in order. */
+let storeCalls: unknown[][] = [];
+
+/** The native live store answering the neuron economics read with `rows`.
+ * The Neon `neurons` table its fallback read is not in the native schema, so
+ * this is the routes' one source of neurons. */
+const liveStore = (rows: Row[]) => ({
+  newestCapture: async () => 0,
+  economicsRows: async (...args: unknown[]) => {
+    storeCalls.push(["economicsRows", ...args]);
+    return rows;
+  },
+  directoryRows: async () => [],
+});
+
+/** The native metric store answering the daily neuron rows with `rows`. */
+const metricStore = (rows: Row[]) => ({
+  performanceRows: async () => [],
+  dailyRows: async (...args: unknown[]) => {
+    storeCalls.push(["dailyRows", ...args]);
+    return rows;
+  },
+});
+
+/** Statements that named the Neon neuron tables the native schema lacks. */
+const neuronTableReads = (sql: string[]) =>
+  sql.filter((q) => /\bneurons\b|\bneuron_daily\b/.test(q));
+
+/** Arm the read store: the single-row hyperparameter read answers `hyper`.
  *
  * `sql` is a live view over the double's log rather than a copy, so the
  * assertions that read it after the composer has run keep working -- and it is
  * filled from `onQuery`, which the double calls BEFORE it consults
  * `rows`/`answers`, which is also what lets the answer depend on the statement.
  */
-function fakeDb(neurons: Row[], hyper: Row | null = null) {
+function fakeDb(hyper: Row | null = null) {
   const sql: string[] = [];
+  storeCalls = [];
   pg.control.queries.length = 0;
   pg.control.answers = [];
   pg.control.failNext = null;
@@ -63,7 +87,7 @@ function fakeDb(neurons: Row[], hyper: Row | null = null) {
       ? hyper
         ? [hyper]
         : []
-      : neurons;
+      : [];
   };
   return { sql };
 }
@@ -94,11 +118,12 @@ function envWith({
   hyper = null as Row | null,
   economics = economicsArtifact() as unknown,
 } = {}) {
-  const { sql } = fakeDb(neurons, hyper);
+  const { sql } = fakeDb(hyper);
   return {
     sql,
     env: {
       ...pgMockEnv(),
+      NEURON_LIVE_STORE: liveStore(neurons),
       // readArtifact reads economics.json out of R2 (it is an R2-only artifact),
       // so the archive bucket is what has to answer. Anything else misses.
       METAGRAPH_ARCHIVE: {
@@ -146,20 +171,34 @@ const permitted = (uid: number, over: Row = {}): Row => ({
 });
 
 describe("buildSubnetValidatorEconomicsPayload", () => {
-  test("reads only the columns the derivation needs", async () => {
+  test("asks the native live store for this subnet's neurons, never the Neon table", async () => {
     const { env, sql } = envWith({ neurons: [permitted(0)] });
     await buildSubnetValidatorEconomicsPayload(env, 7, deps());
-    // `$n`, not `?`: the read store rewrites the loader's SQLite-shaped `?` on the
-    // way to Postgres. #9821 is what happens when it does not -- six routes
-    // served zero rows because `?` reached Postgres unrewritten.
-    assert.match(sql[0], /FROM neurons WHERE netuid = \$\d/);
-    assert.match(sql[0], /stake_tao/);
-    assert.match(sql[0], /take/);
-    // The owner exception needs the hotkey to find the owner's UID; without it
-    // selected, every owner-below-threshold subnet stays permanently degraded.
-    assert.match(sql[0], /hotkey/);
-    // A SELECT * here would drag ~20 unused columns per UID across 256 rows.
-    assert.doesNotMatch(sql[0], /SELECT \*/);
+    // The store's economics projection carries the hotkey the owner exception
+    // needs to find the owner's UID (src/db/state-neuron-stores.ts).
+    assert.deepEqual(storeCalls, [["economicsRows", 7]]);
+    assert.deepEqual(neuronTableReads(sql), []);
+  });
+
+  test("a read store without the native live store is no neurons", async () => {
+    // The old fallback read `FROM neurons` through this read store, a relation
+    // no migration creates.
+    const { env, sql } = envWith({ neurons: [permitted(0)] });
+    const { NEURON_LIVE_STORE: _live, ...readStoreOnly } = env as Record<
+      string,
+      unknown
+    >;
+    const { data } = await buildSubnetValidatorEconomicsPayload(
+      readStoreOnly as never,
+      7,
+      deps(),
+    );
+    assert.deepEqual(data.composition, {
+      permitted: 0,
+      active: 0,
+      earning: 0,
+    });
+    assert.deepEqual(neuronTableReads(sql), []);
   });
 
   // end to end: the owner hotkey lives on the economics artifact and the UID it
@@ -503,6 +542,7 @@ describe("buildValidatorEconomicsRankingPayload", () => {
   // consults `rows`, so one double can answer each statement differently.
   function rankEnv(scan: Row[], burn: Row[] = [], hyper: Row[] = []) {
     const sql: string[] = [];
+    storeCalls = [];
     pg.control.queries.length = 0;
     pg.control.answers = [];
     pg.control.failNext = null;
@@ -512,9 +552,12 @@ describe("buildValidatorEconomicsRankingPayload", () => {
         ? burn
         : /subnet_hyperparams/.test(query.text)
           ? hyper
-          : scan;
+          : [];
     };
-    return { sql, env: { ...pgMockEnv() } as never };
+    return {
+      sql,
+      env: { ...pgMockEnv(), NEURON_LIVE_STORE: liveStore(scan) } as never,
+    };
   }
 
   const economicsFor = (rows: Row[]) => async () => ({
@@ -539,14 +582,13 @@ describe("buildValidatorEconomicsRankingPayload", () => {
     ...over,
   });
 
-  test("excludes root from the scan — it is not a weight-copy target", () => {
+  test("asks the native live store for the whole scan, never the Neon table", async () => {
+    // The unscoped economics read excludes root, which is not a weight-copy
+    // target (src/db/state-neuron-stores.ts, `excludeRoot`).
     const { env, sql } = rankEnv([]);
-    return buildValidatorEconomicsRankingPayload(env, {}, rankDeps([])).then(
-      () => {
-        assert.match(sql[0], /WHERE netuid != 0/);
-        assert.match(sql[0], /ORDER BY netuid, uid/);
-      },
-    );
+    await buildValidatorEconomicsRankingPayload(env, {}, rankDeps([]));
+    assert.deepEqual(storeCalls, [["economicsRows"]]);
+    assert.deepEqual(neuronTableReads(sql), []);
   });
 
   // on the CROSS-SUBNET route: the owner exception has to reach here too, or
@@ -901,12 +943,12 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
   ) {
     const sql: string[] = [];
     const binds: unknown[][] = [];
+    storeCalls = [];
     pg.control.queries.length = 0;
     pg.control.answers = [];
     pg.control.failNext = null;
-    // Three different reads share this double, so each has to be told apart by
-    // its table -- returning the neuron rows for all of them would let a broken
-    // cap query pass by accident.
+    // Two reads share this double, so each is told apart by its table; the
+    // daily neuron rows come from the native metric store.
     pg.control.onQuery = (query) => {
       sql.push(query.text);
       binds.push(query.values);
@@ -914,12 +956,15 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
         ? emissionRows
         : /subnet_hyperparams_history/.test(query.text)
           ? capRows
-          : neuronRows;
+          : [];
     };
     return {
       sql,
       binds,
-      env: { ...pgMockEnv() } as never,
+      env: {
+        ...pgMockEnv(),
+        NEURON_METRIC_STORE: metricStore(neuronRows),
+      } as never,
     };
   }
 
@@ -932,23 +977,37 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
     ...over,
   });
 
-  test("reads the daily rollups, bounded by the window and a row cap", async () => {
-    const { env, sql, binds } = historyEnv([dayRow("2026-08-01")]);
+  test("asks the native metric store for the daily rows, bounded by the window and a row cap", async () => {
+    const { env, sql } = historyEnv([dayRow("2026-08-01")]);
     await buildSubnetValidatorEconomicsHistoryPayload(env, 7, "7d");
-    // `$n`, not `?`: the read store rewrites the loader's SQLite-shaped `?` on the
-    // way to Postgres, and #9821 is what happens when it does not.
-    assert.match(
-      sql[0],
-      /FROM neuron_daily WHERE netuid = \$\d AND snapshot_date >= \$\d/,
-    );
-    assert.match(sql[0], /LIMIT \$\d/);
-    // The owner's unconditional permit has to be identifiable to stay out of the
-    // observed floor.
-    assert.match(sql[0], /hotkey/);
-    assert.equal(binds[0][0], 7);
+    assert.equal(storeCalls.length, 1);
+    const [name, netuid, cutoff, columns, limit] = storeCalls[0]!;
+    assert.equal(name, "dailyRows");
+    assert.equal(netuid, 7);
     // The cutoff is a date string, not a timestamp — snapshot_date is TEXT.
-    assert.match(String(binds[0][1]), /^\d{4}-\d{2}-\d{2}$/);
-    assert.equal(typeof binds[0][2], "number");
+    assert.match(String(cutoff), /^\d{4}-\d{2}-\d{2}$/);
+    // The owner's unconditional permit has to be identifiable to stay out of
+    // the observed floor.
+    assert.ok((columns as string[]).includes("hotkey"));
+    assert.equal(typeof limit, "number");
+    assert.deepEqual(neuronTableReads(sql), []);
+  });
+
+  test("a read store without the native metric store is an empty series", async () => {
+    // The old fallback read `FROM neuron_daily` through this read store, a
+    // relation no migration creates.
+    const { env, sql } = historyEnv([dayRow("2026-08-01")]);
+    const { NEURON_METRIC_STORE: _metric, ...readStoreOnly } = env as Record<
+      string,
+      unknown
+    >;
+    const { data } = await buildSubnetValidatorEconomicsHistoryPayload(
+      readStoreOnly as never,
+      7,
+      "7d",
+    );
+    assert.deepEqual(data.points, []);
+    assert.deepEqual(neuronTableReads(sql), []);
   });
 
   // the series was not self-contained. `permit_floor_alpha` is the observed
@@ -1005,10 +1064,10 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
         })) as never,
       },
     );
-    assert.match(sql[2], /FROM subnet_hyperparams_history/);
+    assert.match(sql[1], /FROM subnet_hyperparams_history/);
     // The change-log is deliberately NOT bounded by the window: the cap on day one is
     // whatever the last change before the window set.
-    assert.doesNotMatch(sql[2], /observed_at >= \?/);
+    assert.doesNotMatch(sql[1], /observed_at >= \?/);
     const byDate = new Map(
       (data.points as Array<Row>).map((p) => [p.snapshot_date, p]),
     );
@@ -1071,7 +1130,7 @@ describe("buildSubnetValidatorEconomicsHistoryPayload", () => {
       7,
       "30d",
     );
-    assert.match(sql[1], /FROM subnet_snapshots/);
+    assert.match(sql[0], /FROM subnet_snapshots/);
     const points = data.points as Row[];
     assert.equal(points[0].emission_gate_open, true);
   });
@@ -1236,8 +1295,14 @@ describe("validator economics read the state schema's hyperparameters", () => {
     const sql: string[] = [];
     pg.control.onQuery = (query) => {
       sql.push(query.text);
-      pg.control.rows = /neuron_daily/.test(query.text)
-        ? [
+      pg.control.rows = [];
+    };
+    const asked: unknown[] = [];
+    const { data } = await buildSubnetValidatorEconomicsHistoryPayload(
+      withState(
+        {
+          ...pgMockEnv(),
+          NEURON_METRIC_STORE: metricStore([
             {
               snapshot_date: "2026-08-01",
               stake_tao: 5000,
@@ -1245,13 +1310,8 @@ describe("validator economics read the state schema's hyperparameters", () => {
               dividends: 0.5,
               active: 1,
             },
-          ]
-        : [];
-    };
-    const asked: unknown[] = [];
-    const { data } = await buildSubnetValidatorEconomicsHistoryPayload(
-      withState(
-        { ...pgMockEnv() },
+          ]),
+        },
         subnetStateStub({
           hyperparamChanges: async (netuid, field) => {
             asked.push([netuid, field]);

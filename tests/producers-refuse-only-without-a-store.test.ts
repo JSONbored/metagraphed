@@ -40,7 +40,7 @@ const LANES: {
 }[] = [
   {
     name: "live-economics-refresh",
-    tables: ["neurons", "subnet_snapshots"],
+    tables: ["subnet_snapshots"],
     refusal: "store_unavailable",
     run: (env) =>
       refreshLiveEconomics(env as never, {
@@ -66,6 +66,8 @@ describe("with Neon owning its tables and no D1 bound", () => {
       const result = await run({
         NATIVE_READ_STORE: { tables, store: idleStore },
         OBSERVATIONS_STORE: idleObservations,
+        // The neuron aggregate is the native state's own capability.
+        NEURON_AGGREGATE_STORE: { aggregateRows: async () => [] },
         METAGRAPH_CONTROL: {
           put: async () => undefined,
           get: async () => null,

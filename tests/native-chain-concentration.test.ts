@@ -108,13 +108,16 @@ test("the real scheduled handler selects the dedicated source before the generic
     );
     assert.equal((result as Record<string, unknown>).rolled, true);
     assert.equal(records.length, 1);
-    await assert.rejects(
-      handleScheduled(
+    // Without the native store the rollup has no source: the relational
+    // `neuron_daily` it once fell back to is no longer written, so it answers
+    // `unavailable` instead of opening a producer store over it.
+    assert.deepEqual(
+      await handleScheduled(
         { cron: CHAIN_CONCENTRATION_ROLLUP_CRON, scheduledTime: now },
         { NATIVE_PRODUCER_STORE: {} } as Env,
         context,
       ),
-      /native producer/i,
+      { rolled: false, reason: "unavailable" },
     );
     await assert.rejects(
       handleScheduled(

@@ -597,18 +597,21 @@ describe("buildChainAxonRemovals — derived (#10805)", () => {
 });
 
 describe("structured store failure (#13159, 2026-11-16)", () => {
-  test("a throwing neuron_daily read fails as a classified 503, never a bare 500", async () => {
+  test("a throwing native axon read fails as a classified 503, never a bare 500", async () => {
     const { handleChainAxonRemovals } =
       await import("../workers/request-handlers/analytics.ts");
+    const { createPgAxonTransition } =
+      await import("../src/axon-transition-pg.ts");
     const { mockEnv } = await import("./row-type.ts");
     const overloaded = async () => {
       throw new Error("store is overloaded");
     };
+    // The axon readings are the native state's; the relational `neuron_daily`
+    // they once fell back to is no longer written.
     const env = mockEnv({
-      NATIVE_READ_STORE: {
-        tables: ["neuron_daily", "generated_artifacts"],
-        store: { query: overloaded, first: overloaded },
-      },
+      AXON_TRANSITION_STORE: createPgAxonTransition({
+        read: { query: overloaded, first: overloaded },
+      } as never),
     });
     const url = new URL("https://api.metagraph.sh/api/v1/chain/axon-removals");
     const res = await handleChainAxonRemovals(new Request(url), env, url, {});

@@ -44,10 +44,7 @@ import {
 } from "../src/x402-attempt-store.ts";
 import { DEFAULT_ACCOUNT_KIND, type AccountKind } from "../src/account-kind.ts";
 import { economicsFieldSources } from "../src/economics-field-sources.ts";
-import {
-  CHAIN_CONCENTRATION_DAILY_TABLE,
-  rollupChainConcentration,
-} from "../src/chain-concentration-rollup.ts";
+import { rollupChainConcentration } from "../src/chain-concentration-rollup.ts";
 import { selectedChainConcentrationStore } from "../src/chain-concentration-store.ts";
 import { storeBoolean, type ProducerStore } from "../src/producer-store.ts";
 import {
@@ -3760,26 +3757,12 @@ async function dispatchScheduled(
     // day that has none yet, bounded per tick. Runs the same builder
     // /chain/concentration serves, so a historical point and the live card are
     // one computation -- see src/chain-concentration-rollup.ts.
-    const native = selectedChainConcentrationStore(env);
-    if (native) return rollupChainConcentration(null, { env, native });
-    {
-      // Reads neuron_daily (already Neon's) and writes the rollup, so BOTH
-      // must be Neon's before this lane moves -- a rollup reading one store
-      // and writing the other would derive a day from rows it then cannot
-      // reconcile against.
-      const store = producerStore(env, ctx, [
-        "neuron_daily",
-        CHAIN_CONCENTRATION_DAILY_TABLE,
-      ]);
-      try {
-        return await rollupChainConcentration(
-          store.db as Parameters<typeof rollupChainConcentration>[0],
-          { env },
-        );
-      } finally {
-        store.close();
-      }
-    }
+    // The native concentration store is the only source: the relational
+    // `neuron_daily` the rollup once fell back to is no longer written, so a
+    // day derived from it would be a frozen one. Unbound, the rollup answers
+    // `unavailable` rather than reading it.
+    const native = selectedChainConcentrationStore(env) ?? undefined;
+    return rollupChainConcentration(null, { env, native });
   }
   if (cron === SUBNET_DEREGISTRATION_DAILY_CRON) {
     // #10296: one row per subnet per day of what the deregistration ranking is

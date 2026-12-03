@@ -132,13 +132,28 @@ describe("the lane tick", () => {
     pg.control.failNext = null;
   });
 
-  /** `observed` = netuids in neurons' newest pass; `known` = rows already in
-   *  subnet_lifecycle. */
+  /** The netuids of the newest complete pass, as the native summary store
+   *  answers them. */
+  let observedRows: Record<string, unknown>[] = [];
+
+  /** The native neuron summary store: the lane's one source of the observed
+   *  subnet set (the Neon `neurons` table it fell back to is not in the
+   *  native schema). */
+  const summaryStore = () => ({
+    completeRows: async () => observedRows,
+    nominatorCounts: async () => [],
+    dailyValidators: async () => [],
+    dailyTotals: async () => [],
+    subnetHistory: async () => [],
+  });
+
+  /** `observed` = netuids in the newest complete pass; `known` = rows already
+   *  in subnet_lifecycle. */
   function answer(observed: number[], known: [number, string][] = []) {
-    pg.control.answers.push({
-      match: /FROM neurons/,
-      rows: observed.map((netuid) => ({ netuid, block_number: 8_800_000 })),
-    });
+    observedRows = observed.map((netuid) => ({
+      netuid,
+      block_number: 8_800_000,
+    }));
     pg.control.answers.push({
       match: /FROM subnet_lifecycle/,
       rows: known.map(([netuid, event]) => ({ netuid, event })),
@@ -159,11 +174,13 @@ describe("the lane tick", () => {
     return { lane: q.values[0], verdict: q.values[1], detail: q.values[3] };
   };
 
-  // Reads through the read store; the append through the native producer
-  // store, the only lifecycle writer since the Hyperdrive runner retired.
+  // The observed set from the native summary store, the known set through
+  // the read store; the append through the native producer store, the only
+  // lifecycle writer since the Hyperdrive runner retired.
   const env = () => ({
-    ...pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]),
+    ...pgMockEnv(["subnet_lifecycle", "lane_health"]),
     ...mockNativeProducer(["subnet_lifecycle"]),
+    NEURON_SUMMARY_STORE: summaryStore(),
   });
 
   test("A SHORT PASS WRITES NOTHING — the assertion that matters", async () => {
@@ -252,12 +269,31 @@ describe("the lane tick", () => {
   test("the lane name is stable", () => {
     assert.equal(SUBNET_LIFECYCLE_LANE, "subnet-lifecycle");
   });
+
+  test("a read store without the native summary store is no store, and never reads `neurons`", async () => {
+    // The old fallback read the observed set `FROM neurons` through this read
+    // store, a relation no migration creates.
+    answer([1]);
+    const { NEURON_SUMMARY_STORE: _summary, ...readStoreOnly } = env();
+    const r = (await runSubnetLifecycleLane(readStoreOnly, {
+      coverageFloor: 1,
+      now: () => 1_800_000_000_000,
+    })) as { ok: boolean; reason?: string };
+    assert.equal(r.ok, false);
+    assert.match(r.reason!, /no store/i);
+    assert.deepEqual(
+      pg.control.queries.filter((q) => /\bneurons\b/.test(q.text)),
+      [],
+    );
+  });
+
   test("a read store without a native writer writes nothing and says so", async () => {
     answer([1]);
     const result = (await runSubnetLifecycleLane(
       {
-        ...pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]),
+        ...pgMockEnv(["subnet_lifecycle", "lane_health"]),
         ...NO_NATIVE_WRITERS,
+        NEURON_SUMMARY_STORE: summaryStore(),
       },
       { coverageFloor: 1, now: () => 1_800_000_000_000 },
     )) as { ok: boolean; reason?: string; detail?: string };
