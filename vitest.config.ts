@@ -96,6 +96,13 @@ export default defineConfig({
     // run-ci-tests.ts stop restating it. Files needing MORE than this still
     // say so themselves (tests/public-safety.test.ts's 45s full-repo scan).
     testTimeout: 30_000,
+    // Setup hooks get the same budget for the same reason. Vitest's 10s hook
+    // default is a third of it, and the hooks are where the heavy fixed costs
+    // sit: an in-process PGlite boots its WASM and applies migrations in
+    // `beforeAll`, which under the same contention overran 10s
+    // (emission-gate-changes, 2026-12-03) while every test it guards would
+    // have passed.
+    hookTimeout: 30_000,
     // Takes ONE pristine copy of the tree before any worker starts, which every
     // per-file sandbox then clones from. Cloning the LIVE repo instead is racy
     // by construction: lib.ts writes JSON atomically, so a concurrent writer

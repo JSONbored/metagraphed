@@ -75,11 +75,17 @@ export function createPooledPgRuntime(
     idleTimeoutMillis: options.idleTimeoutMillis,
     statement_timeout: options.statementTimeoutMillis,
   });
-  pool.on("error", options.onIdleError);
-
   const capacity = options.maxConnections;
   const active = new Set<Promise<unknown>>();
   let closing: Promise<void> | undefined;
+  // A connection that ends after shutdown begins is the shutdown itself, not a
+  // fault: pg-pool resolves end() before each removed socket has closed, and
+  // its idle listener stays attached, so the server terminating that socket
+  // (a database dropped behind it, a server stopping) arrives here after the
+  // owner has already let the runtime go.
+  pool.on("error", (error: Error) => {
+    if (!closing) options.onIdleError(error);
+  });
   const admit = <T>(operation: () => Promise<T>): Promise<T> => {
     if (closing)
       return Promise.reject(new Error("PostgreSQL runtime is closed"));
