@@ -8,8 +8,8 @@
 // WHY IT MOVED. Until D1 was eliminated this file returned a D1Database whose
 // prepare(text).bind(...).all() the production runner called. There is no D1
 // binding to hand a route any more: workers/data-api.ts's `userStateRunner`
-// returns `createPgSql(env.HYPERDRIVE, ctx)` and nothing else, and that reaches
-// its store through `new Client({ connectionString })` -- which a caller going
+// returns the native producer store's runner and nothing else, and that reaches
+// its store through the `pg` module -- which a caller going
 // through `worker.fetch(request, env, ctx)` cannot inject into. So the seam is
 // the `pg` MODULE, and this file is now the queue wired onto its controller
 // rather than a binding of its own.

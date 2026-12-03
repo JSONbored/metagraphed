@@ -43,9 +43,7 @@ export interface NativeSource extends NativeSourceDefinition, NativeStore {}
 
 /** Scope one declared source over a shared runtime: schema-pinned search_path
  * per transaction, writes refused on read-only sources, never the pool's
- * lifecycle. Exported for the Hyperdrive-selected Worker assembly
- * (src/hyperdrive-state-bindings.ts), which builds the same source map without
- * this process's admission and verification envelope. */
+ * lifecycle. */
 export function scopedSource(
   runtime: PgStoreRuntime,
   source: NativeSourceDefinition,

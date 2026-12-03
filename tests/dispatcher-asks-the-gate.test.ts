@@ -23,9 +23,9 @@ import { describe, test } from "vitest";
 const SOURCE = readFileSync("workers/data-api.ts", "utf8");
 
 /** The body of dispatchDataApiRequest, which is where route dispatch lives.
- * Bounded rather than scanning the file, because a direct `createPgSql` is
- * legitimate outside it -- the write paths and the user-state helpers own their
- * store choice for reasons that have nothing to do with a read gate. */
+ * Bounded rather than scanning the file, because the write paths and the
+ * user-state helpers own their store choice for reasons that have nothing to do
+ * with a read gate. */
 function dispatcherBody(): string {
   const start = SOURCE.indexOf("async function dispatchDataApiRequest(");
   assert.ok(start > 0, "dispatchDataApiRequest not found -- was it renamed?");
@@ -83,20 +83,6 @@ describe("the read dispatcher", () => {
     );
   });
 
-  test("chooses the store in exactly one place", () => {
-    // The property that makes the test above sufficient. Three call sites
-    // spelling the same ternary would drift, and the drift is invisible: a
-    // block that reads the flag wrongly still returns a schema-stable 200.
-    const body = dispatcherBody();
-    const direct = [...body.matchAll(/createPgSql\(/g)].length;
-    assert.equal(
-      direct,
-      0,
-      "the dispatcher constructs a runner directly; routeRunner is the only " +
-        "place that should decide, so the gate cannot be skipped by one block",
-    );
-  });
-
   test("an unbound native read store yields no runner at all", () => {
     // #10162's rule: an absent binding must produce `undefined`, so the caller
     // answers 503, rather than a runner over a store that is not there. The
@@ -110,6 +96,6 @@ describe("the read dispatcher", () => {
       fn,
       /selectedNativeRelationalSql\(env, tables\) \?\? undefined/,
     );
-    assert.doesNotMatch(fn, /HYPERDRIVE|createPgSql/);
+    assert.doesNotMatch(fn, /HYPERDRIVE/);
   });
 });

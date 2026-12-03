@@ -97,12 +97,10 @@ describe("api.entry handler parity", () => {
     );
   });
 
-  // The state-source seam (#13171). The entry resolves env through
-  // src/hyperdrive-state-bindings.ts ONLY when METAGRAPH_STATE_SOURCE is
-  // present, and that module changes nothing without the full opt-in — so in
-  // every configuration that exists today, the application receives the
-  // IDENTICAL env object it always did.
-  test("scheduled and queue pass the identical env through without the selector", async () => {
+  // The entry hands the application the IDENTICAL env object it was given:
+  // the Hyperdrive state-source seam (#13171) that could have swapped it
+  // retired with phase 8.
+  test("scheduled and queue pass the identical env through", async () => {
     const entry = await entryHandler();
     const received: unknown[] = [];
     const handler = await rawHandler();
@@ -113,11 +111,7 @@ describe("api.entry handler parity", () => {
     handler.queue = async (_: unknown, env: unknown) => {
       received.push(env);
     };
-    const environments = [
-      {}, // no selector at all — every deployed config today
-      { METAGRAPH_STATE_SOURCE: "d1" }, // selector present, not "hyperdrive"
-      { METAGRAPH_STATE_SOURCE: "hyperdrive" }, // selected, but no HYPERDRIVE
-    ];
+    const environments = [{}, { METAGRAPH_STATE_SOURCE: "hyperdrive" }];
     try {
       for (const env of environments) {
         await (
@@ -141,14 +135,13 @@ describe("api.entry handler parity", () => {
       assert.equal(
         received[index],
         env,
-        "each env object must reach the application unchanged AND identical -- " +
-          "the dark path never clones or augments it",
+        "each env object must reach the application unchanged AND identical",
       );
     for (const env of environments)
       assert.equal(
         "LANE_HEALTH_STORE" in env,
         false,
-        "the seam must not fill store keys without the full opt-in",
+        "the entry must not fill store keys into the env it was given",
       );
   });
 });

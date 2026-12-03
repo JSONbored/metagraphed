@@ -14,20 +14,8 @@
 // order exactly -- an off-by-one here does not throw, it binds the wrong
 // column, which is the failure mode the column-order tests in this repo keep
 // guarding against.
-//
-// NATIVE `pg`, NOT `@neondatabase/serverless`. Hyperdrive already performs the
-// connection pooling and routing the serverless driver exists to work around, so
-// stacking them adds a hop for nothing -- Neon's own Workers guide says the same.
-// `nodejs_compat` is already set on wrangler.data.jsonc, which is what makes the
-// native driver usable here at all.
-//
-// A CONNECTION PER INVOCATION, closed in the background. Hyperdrive holds the
-// real pool across Cloudflare's network; the `Client` here is a cheap handle to
-// it, and `ctx.waitUntil(client.end())` returns it without making the response
-// wait. Leaking it instead would exhaust the origin's connection limit under
-// load -- the one way to turn a pooled setup back into an unpooled one.
 
-import { Client, types } from "pg";
+import { types } from "pg";
 
 /** Postgres OID for `int8` / BIGINT. */
 const INT8_OID = 20;
@@ -58,9 +46,8 @@ const INT8_OID = 20;
  * against a safe ceiling of ~9.01e15, so the guard is a backstop rather than a
  * live path.
  *
- * Set on the module rather than per-connection because both callers of this
- * file build their Client here, and a parser that applied to only some
- * connections would reintroduce exactly the inconsistency it removes.
+ * Set on the module rather than per-connection, so every client in the process
+ * reads int8 the same way.
  */
 types.setTypeParser(INT8_OID, (value: string) => {
   const asNumber = Number(value);
@@ -99,12 +86,6 @@ export interface PgSql {
   unsafe<Row>(text: string, values?: unknown[]): Promise<PgSqlRows<Row>>;
 }
 
-/** The Hyperdrive binding's shape, structurally, so tests can hand a plain
- * object instead of standing up a real binding. */
-export interface HyperdriveLike {
-  connectionString: string;
-}
-
 /** Somewhere to park the connection teardown. `ExecutionContext` in a Worker;
  * anything with waitUntil in a test. */
 export interface WaitUntilLike {
@@ -129,67 +110,7 @@ export function pgStatementText(strings: readonly string[]): string {
 }
 
 /**
- * A tagged-template runner over Hyperdrive.
- *
- * `clientFactory` is injectable so tests can exercise the statement text and
- * the connection lifecycle without a database.
- */
-export function createPgSql(
-  hyperdrive: HyperdriveLike,
-  ctx: WaitUntilLike,
-  clientFactory: (connectionString: string) => Client = (connectionString) =>
-    new Client({ connectionString }),
-): PgSql {
-  const run = async (
-    text: string,
-    values: unknown[],
-  ): Promise<PgSqlRows<Record<string, unknown>>> => {
-    const client = clientFactory(hyperdrive.connectionString);
-    try {
-      await client.connect();
-      const result = await client.query(text, values);
-      return (result.rows ?? []) as PgSqlRows<Record<string, unknown>>;
-    } finally {
-      // Returned to Hyperdrive's pool without the response waiting on it. NOT
-      // awaited: a slow teardown must not become the caller's latency, and a
-      // failed one must not mask a successful read.
-      ctx.waitUntil(client.end().catch(() => undefined));
-    }
-  };
-  const sql = ((strings: TemplateStringsArray, ...values: unknown[]) =>
-    run(pgStatementText(strings), values)) as PgSql;
-  // `?` -> `$n`, exactly as createPgQuestionMarkRunner does it, and for the same reason
-  // -- this is the escape hatch route handlers reach for when the statement is
-  // assembled from a column-list constant, and they write SQLite's `?` because
-  // D1 is what they were written against.
-  //
-  // WITHOUT THIS, SIX ROUTES SERVED EMPTY (#9821). Postgres does not recognise
-  // `?` as a placeholder, so `WHERE netuid = ? AND snapshot_date >= ?` never
-  // matched and /subnets/{n}/performance/history went 28 rows -> 0, along with
-  // /subnets/{n}/validators, /subnets/{n}/performance, /subnets/{n}/neurons/
-  // {uid}, that route's /history, and /validators/{hotkey}/history.
-  //
-  // The conversion existed and was wired into createPgQuestionMarkRunner ONLY, so the
-  // tagged-template path and the injected-runner path were both safe and the
-  // third path -- this one -- was not. A statement that already uses `$n` and
-  // no `?` passes through unchanged, so applying it here is not a behaviour
-  // change for any caller that was already correct.
-  sql.unsafe = (<Row>(text: string, values: unknown[] = []) =>
-    run(toPositionalPlaceholders(text), values) as Promise<
-      PgSqlRows<Row>
-    >) as PgSql["unsafe"];
-  return sql;
-}
-
-/**
- * A `SqlRunner`-shaped adapter over Postgres.
- *
- * `SqlRunner` is `(sql, params) => Promise<Row[]>`, and four analytics modules
- * (`movers`, `turnover`, `chain-turnover`, `concentration`) already take one as
- * a parameter rather than reaching for a binding. That injection is what makes
- * moving them a matter of handing over a different runner instead of editing
- * their queries -- the same property `createPgSql` gives the tagged-template
- * routes.
+ * SQLite's positional `?` rewritten to Postgres's `$1, $2, ...`.
  *
  * THE TRANSLATION IS THE WHOLE RISK. Those modules write SQLite's positional
  * `?`, and Postgres needs `$1, $2, ...` numbered in the same order. Getting it
@@ -219,21 +140,6 @@ export function toPositionalPlaceholders(sql: string): string {
     out += ch === "?" ? `$${(n += 1)}` : ch;
   }
   return out;
-}
-
-/** Build a SqlRunner backed by Hyperdrive. Callers pass this where they would
- * otherwise pass the store-backed runner; the modules themselves are untouched. */
-export function createPgQuestionMarkRunner(
-  hyperdrive: HyperdriveLike,
-  ctx: WaitUntilLike,
-  clientFactory?: (connectionString: string) => Client,
-): (
-  sql: string,
-  params: unknown[],
-) => Promise<PgSqlRows<Record<string, unknown>>> {
-  const sql = createPgSql(hyperdrive, ctx, clientFactory);
-  return (text: string, params: unknown[] = []) =>
-    sql.unsafe(toPositionalPlaceholders(text), params);
 }
 
 /**
