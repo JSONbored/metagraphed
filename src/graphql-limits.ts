@@ -190,7 +190,7 @@ export const FIELD_COMPLEXITY = {
   subnet_swap: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13165: one bounded newest-capture read of app.alpha_assets.
   subnet_alpha_assets: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13165: one bounded read of app.limit_orders (store-capped).
+  // #13165: one bounded read of the LimitOrders relation events (store-capped).
   subnet_limit_orders: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13163: one bounded read of a handful of state.stake_locks rows.
   account_locks: RELATIONSHIP_FIELD_COMPLEXITY,
@@ -201,7 +201,7 @@ export const FIELD_COMPLEXITY = {
   account_coldkey_swap: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13166: one bounded read of a handful of app.proxies rows.
   account_proxies: RELATIONSHIP_FIELD_COMPLEXITY,
-  // #13166: one bounded (store-capped) membership read of app.multisigs.
+  // #13166: one bounded (store-capped) membership read of the Multisig events.
   account_multisigs: RELATIONSHIP_FIELD_COMPLEXITY,
   // #13163: one completed capture's funds, capped by the receiver's own
   // fund ceiling.

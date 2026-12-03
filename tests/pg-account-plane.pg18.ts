@@ -1,8 +1,9 @@
 // The account-plane PostgreSQL schema (#13166) against the real engine:
-// migration 0055's app.proxies / app.multisigs, whose CHECK constraints still
-// hold for their writer; and the proxies and multisigs routes' reads of the
-// state schema (ADR 0029 phase 5, migration 0095) -- state.proxies' current
-// rows and the Multisig relation events -- through
+// migration 0055's app.proxies, whose CHECK constraints still hold for its
+// writer (0055's app.multisigs was never written, and 0107 drops it); and
+// the proxies and multisigs routes' reads of the state schema (ADR 0029
+// phase 5, migration 0095) -- state.proxies' current rows and the Multisig
+// relation events -- through
 // createPgAccountProxiesStore / createPgAccountMultisigsStore on a disposable
 // database holding the shared relation state fixture.
 import assert from "node:assert/strict";
@@ -26,7 +27,6 @@ import { createPgAccountMultisigsStore } from "../src/pg-multisigs.ts";
 
 const PARENT = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
 const CHILD = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
-const OTHER = "5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy";
 
 const url = pg18FixtureUrl();
 const control = new Client({
@@ -75,12 +75,6 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
         `('${PARENT}', '${CHILD}', 'Staking', 0, '1000000000', 1763000000000), ` +
         `('${PARENT}', '${CHILD}', 'Any', 10, '1000000000', 1763000000000)`,
     );
-    await control.query(
-      "INSERT INTO app.multisigs(multisig, threshold, signatories, captured_at) VALUES " +
-        `('${OTHER}', 2, '["${PARENT}", "${CHILD}"]'::jsonb, 1763000000000), ` +
-        `('${PARENT}', NULL, NULL, 1763000000000), ` +
-        `('5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw', 1, '["${OTHER}"]'::jsonb, 1763000000000)`,
-    );
   });
   after(async () => {
     await control.query("DROP SCHEMA IF EXISTS app CASCADE");
@@ -98,16 +92,6 @@ describe("pg account-plane schema and stores", { concurrency: false }, () => {
       // an empty proxy variant
       [
         "INSERT INTO app.proxies(delegator, delegate, proxy_type, delay, captured_at) VALUES ('5Bad', '5X', '', 0, 1763000000000)",
-        /check constraint/,
-      ],
-      // a zero multisig threshold
-      [
-        "INSERT INTO app.multisigs(multisig, threshold, captured_at) VALUES ('5Bad', 0, 1763000000000)",
-        /check constraint/,
-      ],
-      // a non-array signatory set
-      [
-        `INSERT INTO app.multisigs(multisig, signatories, captured_at) VALUES ('5Bad', '{"a":1}'::jsonb, 1763000000000)`,
         /check constraint/,
       ],
     ] as const) {

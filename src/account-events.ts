@@ -158,8 +158,8 @@ export const INGESTED_EVENT_KINDS = [
   // forward-compat footing as the Gamma kinds above: they land raw-only in
   // chain_detail_chain_events today (OrderExecuted has 8.4M-block-range
   // live history -- see docs/block-explorer-data-model.md's census), and the
-  // structured decode (into app.limit_order_events / the shared
-  // account_events columns) lands with the engine.
+  // structured decode (into the shared account_events columns) lands with
+  // the engine; the order book reads the state schema's relation events.
   "OrderExecuted",
   "OrderSkipped",
   "OrderCancelled",
@@ -171,8 +171,8 @@ export const INGESTED_EVENT_KINDS = [
   "LinkedOutputPruned",
   // The on-chain EVM key association (#13165,
   // SubtensorModule.AssociatedEvmAddress) -- same forward-compat footing as
-  // the kinds above: the structured decode (into app.evm_associations) lands
-  // with the engine.
+  // the kinds above: the associations themselves are read from
+  // state.evm_associations (migration 0095).
   "EvmKeyAssociated",
   // The on-chain TAO/USD oracle feed (#13164, SubtensorModule.TaoUsdPrice)
   // -- same forward-compat footing again.
@@ -197,8 +197,8 @@ export const INGESTED_EVENT_KINDS = [
   // The Proxy and Multisig pallets (#13166, runtime v490) -- same
   // forward-compat footing as the kinds above: these land raw-only in
   // chain_detail_chain_events today, and the structured decode (into
-  // app.proxies / app.multisigs / the shared account_events columns) lands
-  // with the engine. Every name verified against live Finney v490 metadata.
+  // app.proxies / the shared account_events columns) lands with the engine.
+  // Every name verified against live Finney v490 metadata.
   "ProxyAdded",
   "ProxyRemoved",
   "PureCreated",

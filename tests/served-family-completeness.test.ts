@@ -151,10 +151,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "schemas-src/routes/subnet-limit-orders.ts",
         symbol: "LimitOrders",
       },
-      // Same as 0047's gamma_events: app.limit_order_events has no reader
-      // yet. OrderExecuted is named for `?kind=` forward compatibility (it has
-      // 8.4M blocks of live raw history), and the structured decode into this
-      // table lands with the engine (#13165).
+      // Same as 0047's gamma_events: app.limit_order_events never had a
+      // reader, and 0107 drops it. OrderExecuted is named for `?kind=`
+      // forward compatibility (it has 8.4M blocks of live raw history).
       { file: "src/account-events.ts", symbol: '"OrderExecuted"' },
     ],
   },
@@ -1006,6 +1005,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/validator-baskets.ts", symbol: "function captureReceipt(" },
     ],
   },
+  // The relation tables the state schema superseded (0050, 0051, 0055's
+  // multisigs), never written, dropped once their readers moved to the state
+  // relations (0095).
+  "0107_superseded_relation_tables_dropped.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
