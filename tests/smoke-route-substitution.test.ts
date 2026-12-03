@@ -227,6 +227,12 @@ describe("the live smoke supplies every required query param (#9663)", () => {
     ["/api/v1/compare", "netuids"],
     ["/api/v1/compare/validators", "hotkeys"],
     ["/api/v1/subnets/{netuid}/stake-quote", "amount"],
+    ["/api/v1/subnets/{netuid}/swap-quote", "direction"],
+    ["/api/v1/subnets/{netuid}/swap-quote", "amount"],
+    ["/api/v1/chain/stake-fee", "amount"],
+    ["/api/v1/chain/stake-fee", "origin_coldkey"],
+    ["/api/v1/chain/stake-fee", "destination_hotkey"],
+    ["/api/v1/chain/stake-fee", "destination_netuid"],
     ["/api/v1/search/semantic", "q"],
   ] as const;
 
