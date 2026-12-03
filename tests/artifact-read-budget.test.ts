@@ -148,11 +148,15 @@ function legacyFixture(response: Response) {
   });
   const object = Object.create(prototype) as R2ObjectBody;
   const get = vi.fn(async (_key: string, _options?: R2GetOptions) => object);
-  const all = vi.fn(async () => ({ success: true, results: [] }));
-  const prepare = vi.fn(() => ({ bind: () => ({ all }) }));
+  // An empty catalog: no pointer is selected, so the legacy reader may answer.
+  const all = vi.fn(async (_keys: string[]) => []);
   const store = archiveObjectStore({
     ARCHIVE_OBJECT_STORAGE: "native-read-legacy",
-    D1_STATE: { prepare } as unknown as D1Database,
+    ARCHIVE_CATALOG_STORE: {
+      read: all,
+      insert: async () => [],
+      replace: async () => [],
+    },
     METAGRAPH_ARCHIVE: { get, head: async () => null },
   });
   return { metadata, object, get, all, store };

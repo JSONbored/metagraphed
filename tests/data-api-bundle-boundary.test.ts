@@ -91,7 +91,6 @@ describe("data-api's bundle boundary", () => {
     "src/pg-producer-store.ts",
     "src/pg-raw-capture.ts",
     "src/pg-state-export.ts",
-    "scripts/generate-export-projection.ts",
     "src/semantic-index-pg.ts",
     "src/sqlite-document-decoder.ts",
     "src/neuron-document-preparation.ts",

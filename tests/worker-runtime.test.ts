@@ -1192,23 +1192,16 @@ describe("Worker runtime", () => {
 
   test("native archive readiness does not claim an R2 dependency", async () => {
     for (const mode of ["native", "native-read-legacy", "r2"]) {
-      const statement = {
-        bind() {
-          return this;
-        },
-        async all() {
-          return { success: true, results: [] };
-        },
-        async first() {
-          return null;
-        },
-      };
       const response = await handleRequest(
         new Request("https://metagraph.sh/health"),
         {
           ...env,
           ARCHIVE_OBJECT_STORAGE: mode,
-          D1_STATE: { prepare: () => statement },
+          ARCHIVE_CATALOG_STORE: {
+            read: async () => [],
+            insert: async () => [],
+            replace: async () => [],
+          },
         } as unknown as Env,
         {},
       );

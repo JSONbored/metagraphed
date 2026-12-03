@@ -14,8 +14,7 @@
 //
 // The other strippers in this tree are deliberately NOT this function:
 //
-//   - scripts/validate-declared-tables-exist.ts strips SQL `--`, a different
-//     language;
+//   - scripts/lib/migration-tables.ts strips SQL `--`, a different language;
 //   - tests/served-family-completeness.ts also has withoutSqlComments, which
 //     is string-literal aware because `--` can appear inside one;
 //   - tests/read-store-*.ts strip only line-leading `//`, which is enough for

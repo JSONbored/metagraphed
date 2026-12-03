@@ -274,14 +274,14 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Check source formatting
         id: format
-        run: npx prettier --check scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts .github/workflows/validate.yml
+        run: npx prettier --check scripts/archive-policy-bundles.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts .github/workflows/validate.yml
       - name: Retain native formatting diff on failure
         if: failure() && steps.format.outcome == 'failure'
         run: |
-          npx prettier --write scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts .github/workflows/validate.yml
-          git diff -- scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts .github/workflows/validate.yml
+          npx prettier --write scripts/archive-policy-bundles.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts .github/workflows/validate.yml
+          git diff -- scripts/archive-policy-bundles.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts .github/workflows/validate.yml
       - name: Lint source support
-        run: npx eslint scripts/archive-policy-bundles.ts scripts/archive-policy-d1-source.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts
+        run: npx eslint scripts/archive-policy-bundles.ts scripts/validate-archive-policy.ts tests/archive-policy-bundles.test.ts
       - name: Typecheck source support and regression fixtures
         run: |
           node --input-type=module <<'NODE'
@@ -291,10 +291,8 @@ jobs:
             compilerOptions: { incremental: false },
             include: [
               'scripts/archive-policy-bundles.ts',
-              'scripts/archive-policy-d1-source.ts',
               'scripts/validate-archive-policy.ts',
               'tests/archive-policy-bundles.test.ts',
-              'tests/archive-policy-d1-source.test.ts',
               'tests/archive-policy.test.ts',
               'workers/**/*.d.ts'
             ]
@@ -302,7 +300,7 @@ jobs:
           NODE
           npx tsc --project .bundle-source.tsconfig.json --noEmit
       - name: Test snapshot extraction and archive-policy wiring
-        run: npx vitest run tests/archive-policy-bundles.test.ts tests/archive-policy-d1-source.test.ts tests/archive-policy.test.ts
+        run: npx vitest run tests/archive-policy-bundles.test.ts tests/archive-policy.test.ts
       - name: Audit committed snapshots and workflow rules
         run: |
           npm run validate:archive-policy
