@@ -654,10 +654,17 @@ function formatGap(row: Row): Row | null {
   };
 }
 
-/** One fund's whole-history coverage (#12020's backfill report, per fund):
- * every life it has had in the store and every hole between its samples. */
+/** One fund's coverage (#12020's backfill report, per fund): its oldest
+ * sample ever, and over the points' span every life and every hole. */
 function formatFundCoverage(
-  coverage: { lives?: Row[]; gaps?: Row[] } | undefined,
+  coverage:
+    | {
+        from_block?: string | null;
+        first?: Row | null;
+        lives?: Row[];
+        gaps?: Row[];
+      }
+    | undefined,
 ): Row | null {
   if (coverage === undefined) return null;
   const lives = (coverage.lives ?? [])
@@ -686,11 +693,16 @@ function formatFundCoverage(
   const firsts = lives.map((life) => life.first_sample_block).sort(byBlock);
   const lasts = lives.map((life) => life.last_sample_block).sort(byBlock);
   const oldest = lives.find((life) => life.first_sample_block === firsts[0]);
+  const first = decimalTextOrNull(coverage.first?.block_number, U64_MAX);
   return {
     gap_threshold_blocks: BASKET_GAP_THRESHOLD_BLOCKS,
+    span_from_block: decimalTextOrNull(coverage.from_block, U64_MAX),
     sample_count: lives.reduce((sum, life) => sum + life.sample_count, 0),
-    first_sample_block: firsts[0] ?? null,
-    first_sample_observed_at: oldest?.first_observed_at ?? null,
+    first_sample_block: first ?? firsts[0] ?? null,
+    first_sample_observed_at:
+      first === null
+        ? (oldest?.first_observed_at ?? null)
+        : toIso(coverage.first?.observed_at_ms),
     newest_sample_block: lasts.at(-1) ?? null,
     life_count: nonNegativeInt(coverage.lives?.[0]?.life_count) ?? lives.length,
     lives: lives.map((life) => ({
@@ -712,7 +724,12 @@ export function buildValidatorBasketHistory(
   loaded: {
     capture: Row | null;
     points?: Row[];
-    coverage?: { lives?: Row[]; gaps?: Row[] };
+    coverage?: {
+      from_block?: string | null;
+      first?: Row | null;
+      lives?: Row[];
+      gaps?: Row[];
+    };
     range?: { start: Row | null; end: Row | null };
   } | null,
   hotkey: string,
@@ -776,7 +793,12 @@ export async function loadValidatorBasketHistory(
 ): Promise<{
   capture: Row;
   points: Row[];
-  coverage?: { lives: Row[]; gaps: Row[] };
+  coverage?: {
+    from_block: string | null;
+    first: Row | null;
+    lives: Row[];
+    gaps: Row[];
+  };
   range?: { start: Row | null; end: Row | null };
 } | null> {
   const market = marketStore(env);
@@ -1180,6 +1202,7 @@ export function buildBasketCoverage(
       : {
           first_sample_block: first,
           first_sample_observed_at: toIso(raw.first_sample_observed_at_ms),
+          span_from_block: decimalTextOrNull(raw.span_from_block, U64_MAX),
           newest_sample_block: decimalTextOrNull(
             raw.newest_sample_block,
             U64_MAX,

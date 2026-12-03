@@ -37,10 +37,13 @@ const SAMPLES = 2000;
 const SPACING = 300;
 const BASE = 9_000_000;
 const END = BASE + (SAMPLES - 1) * SPACING;
-/** The capture-wide hole: samples 1,000 to 1,003 missed. */
-const HOLE = [1000, 1003] as const;
-/** Fund 1's own hole: samples 500 to 509. */
-const OWN_HOLE = [500, 509] as const;
+/** The history span the coverage reads look at (pg-market's
+ * BASKET_HISTORY_SPAN_BLOCKS): the newest 723 sample blocks here. */
+const SPAN = 216_600;
+/** The capture-wide hole, inside the span: samples 1,600 to 1,603 missed. */
+const HOLE = [1600, 1603] as const;
+/** Fund 1's own hole, inside the span: samples 1,700 to 1,709. */
+const OWN_HOLE = [1700, 1709] as const;
 /** Fund 2 revives at sample 1,500. */
 const REVIVAL = 1500;
 /** A statement this store answers well inside, on CI's fixture. */
@@ -199,22 +202,28 @@ describe("the basket history's reads on TimescaleDB", () => {
       String(BASE + 400 * SPACING),
     );
     assert.equal(fund?.range?.end?.block_number, String(BASE + 1500 * SPACING));
-    // Fund 1 is born at sample 100; its own hole and the capture-wide one.
+    // Fund 1 is born at sample 100, which its first-sample probe reaches;
+    // its life, its own hole and the capture-wide one are the span's.
+    assert.equal(fund?.coverage?.from_block, String(END - SPAN));
+    assert.equal(
+      fund?.coverage?.first?.block_number,
+      String(BASE + 100 * SPACING),
+    );
     assert.equal(fund?.coverage?.lives.length, 1);
     assert.equal(
       fund?.coverage?.lives[0]?.first_sample_block,
-      String(BASE + 100 * SPACING),
+      String(END - SPAN),
     );
     assert.deepEqual(
       fund?.coverage?.gaps.map((gap) => [gap.after_block, gap.before_block]),
       [
         [
-          String(BASE + (HOLE[0] - 1) * SPACING),
-          String(BASE + (HOLE[1] + 1) * SPACING),
-        ],
-        [
           String(BASE + (OWN_HOLE[0] - 1) * SPACING),
           String(BASE + (OWN_HOLE[1] + 1) * SPACING),
+        ],
+        [
+          String(BASE + (HOLE[0] - 1) * SPACING),
+          String(BASE + (HOLE[1] + 1) * SPACING),
         ],
       ],
     );
@@ -239,13 +248,13 @@ describe("the basket history's reads on TimescaleDB", () => {
     assert.equal(month?.start_block, String(start));
     assert.equal(month?.rows.length, 2 * FUNDS);
     const custom = await market.basketBenchmark({
-      blockEnd: BASE + 1002 * SPACING,
+      blockEnd: BASE + (HOLE[0] + 2) * SPACING,
       blockStart: BASE + 150 * SPACING + 1,
       windowBlocks: null,
     });
     judge("benchmark", sent);
     // The end target falls in the capture-wide hole: the block before it.
-    assert.equal(custom?.end_block, String(BASE + 999 * SPACING));
+    assert.equal(custom?.end_block, String(BASE + (HOLE[0] - 1) * SPACING));
     assert.equal(custom?.start_block, String(BASE + 150 * SPACING));
     // The funds born by sample 150 (f % 10 <= 1) at the start, all at the end.
     assert.equal(custom?.rows.length, FUNDS / 5 + FUNDS);
@@ -256,10 +265,13 @@ describe("the basket history's reads on TimescaleDB", () => {
     const market = createPgMarketStore(database);
     const report = await market.basketCoverage();
     judge("coverage", sent);
+    // The first sample block ever by one probe; the count and holes over
+    // the span's 723 sample blocks, less the capture-wide hole.
     assert.deepEqual(report?.store, {
       first_sample_block: String(BASE),
+      span_from_block: String(END - SPAN),
       newest_sample_block: String(END),
-      sample_block_count: SAMPLES - (HOLE[1] - HOLE[0] + 1),
+      sample_block_count: SPAN / SPACING + 1 - (HOLE[1] - HOLE[0] + 1),
       gap_count: 1,
       largest_gap_blocks: String((HOLE[1] - HOLE[0] + 2) * SPACING),
       first_sample_observed_at_ms: String(1_795_000_000_000),
@@ -271,6 +283,56 @@ describe("the basket history's reads on TimescaleDB", () => {
     assert.equal(
       report?.funds.at(-1)?.first_sample_block,
       String(BASE + 900 * SPACING),
+    );
+  });
+  it("reads the span however old the history, where the whole-history reads grew with it", async () => {
+    // Before: the per-fund lives and holes, and the store's sampled-block
+    // walk, as #13547's first revision sent them -- over the whole history.
+    // After: the same reads from the span's start. Fund 1 holds 1,886
+    // samples; the span 709 of them, and that stays so as it ages.
+    const key = hex(1);
+    const before = explainedDatabase();
+    await before.database.read.query(
+      "SELECT first_block::text, min(block_number)::text, max(block_number)::text, count(*)::int, " +
+        "count(*) OVER ()::int FROM basket_samples WHERE hotkey = decode(?, 'hex') " +
+        "GROUP BY first_block ORDER BY min(block_number) LIMIT 64",
+      [key],
+    );
+    await before.database.read.query(
+      "SELECT after_block, before_block, count(*) OVER ()::int FROM (" +
+        "SELECT block_number AS after_block, lead(block_number) OVER (ORDER BY block_number) AS before_block " +
+        "FROM basket_samples WHERE hotkey = decode(?, 'hex')) s " +
+        "WHERE before_block - after_block > 600 ORDER BY s.after_block DESC LIMIT 64",
+      [key],
+    );
+    await before.database.read.query(
+      "WITH RECURSIVE walk AS ((SELECT block_number FROM basket_samples ORDER BY block_number LIMIT 1) " +
+        "UNION ALL SELECT (SELECT s.block_number FROM basket_samples s " +
+        "WHERE s.block_number > walk.block_number ORDER BY s.block_number LIMIT 1) " +
+        "FROM walk WHERE walk.block_number IS NOT NULL) SELECT count(*)::int FROM walk",
+    );
+    judge("whole-history reads (before)", before.sent);
+    const after = explainedDatabase();
+    const market = createPgMarketStore(after.database);
+    await market.basketHistory(`0x${key}`);
+    await market.basketCoverage();
+    const bounded = after.sent.filter(
+      (one) =>
+        one.text.includes("GROUP BY first_block") ||
+        one.text.includes("lead(block_number)") ||
+        one.text.includes("WITH RECURSIVE walk"),
+    );
+    assert.equal(bounded.length, 3);
+    judge("span reads (after)", bounded);
+    const pages = (sent: Explained[]) =>
+      sent.reduce((sum, one) => sum + one.pages, 0);
+    measured.coverage_pages = {
+      before: pages(before.sent),
+      after: pages(bounded),
+    };
+    assert.ok(
+      pages(bounded) < pages(before.sent),
+      `span reads ${pages(bounded)} pages, whole-history ${pages(before.sent)}`,
     );
   });
 });

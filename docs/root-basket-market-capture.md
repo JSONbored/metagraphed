@@ -83,11 +83,15 @@ holds a golden fixture for each of these.
 
 ## The backfill report
 
-`/api/v1/chain/baskets/coverage` is the store's own account of its history: the oldest and newest sampled blocks,
-how many blocks it sampled, every hole wider than the baseline tolerance between consecutive sampled blocks (newest
-first, 64 listed, the whole count and the widest beside them), and each fund at the newest capture with its oldest
-sample. One fund's lives and holes are its history route's `coverage`. These are measured from the stored rows on
-every request, never written down here, so the report cannot go stale.
+`/api/v1/chain/baskets/coverage` is the store's own account of its history: the oldest sampled block (one index
+probe), and over the history span before the newest capture (`span_from_block`, the 30-day window plus the baseline
+tolerance) how many blocks it sampled and every hole wider than the baseline tolerance between consecutive sampled
+blocks (newest first, 64 listed, the whole count and the widest beside them); with each fund at the newest capture
+and its oldest sample (one primary-key probe each). One fund's lives and holes over the same span, beside its oldest
+sample, are its history route's `coverage`. These are measured from the stored rows on every request, never written
+down here, so the report cannot go stale. Every read is bounded by the span, the fund cap or one probe, so a request
+costs the same however old the store or the fund is; both routes spend the caller's data budget before the store is
+read.
 
 Where history comes from, and what it costs:
 

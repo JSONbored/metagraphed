@@ -485,6 +485,7 @@ const COVERAGE = {
   store: {
     first_sample_block: "8000000",
     first_sample_observed_at_ms: "1700000000000",
+    span_from_block: "9409400",
     newest_sample_block: String(END),
     sample_block_count: 6_600,
     gap_count: 80,
@@ -530,6 +531,7 @@ describe("buildBasketCoverage: the store's reach and holes", () => {
     assert.deepEqual(body.store, {
       first_sample_block: "8000000",
       first_sample_observed_at: new Date(1_700_000_000_000).toISOString(),
+      span_from_block: "9409400",
       newest_sample_block: String(END),
       sample_block_count: 6_600,
       gap_count: 80,

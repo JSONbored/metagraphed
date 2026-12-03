@@ -2291,6 +2291,11 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
     const plain = await market.basketHistory(hex(0x22));
     assert.equal(plain?.range, undefined);
     assert.deepEqual(plain?.coverage, {
+      from_block: String(end - 216_600),
+      first: {
+        block_number: String(end - 9_000),
+        observed_at_ms: String((end - 9_000) * 1000),
+      },
       lives: [
         {
           first_block: "8767561",
@@ -2430,6 +2435,7 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
     assert.equal(report?.capture.finalized_block, String(end));
     assert.deepEqual(report?.store, {
       first_sample_block: String(end - 9_000),
+      span_from_block: String(end - 216_600),
       newest_sample_block: String(end),
       sample_block_count: 28,
       gap_count: 1,
@@ -2453,5 +2459,37 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
         first_observed_at_ms: String((end - 3_000) * 1000),
       },
     ]);
+  });
+
+  test("a sample older than the span is reached by one probe, not walked", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    await seed();
+    // One sample of 0x22 far behind the history span: its first sample
+    // ever moves, while the lives, holes and sampled-block count stay the
+    // span's, so the read is the same size however old the fund is.
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT hotkey, ${end - 300_000}, to_timestamp(${end - 300_000}),
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen
+       FROM market.basket_samples
+       WHERE hotkey = decode('${"22".repeat(32)}', 'hex') AND block_number = ${end - 9_000}`,
+    );
+    const history = await market.basketHistory(hex(0x22));
+    assert.equal(history?.coverage?.first?.block_number, String(end - 300_000));
+    assert.equal(
+      history?.coverage?.lives[0]?.first_sample_block,
+      String(end - 9_000),
+    );
+    assert.equal(history?.coverage?.lives[0]?.life_count, 2);
+    assert.equal(history?.coverage?.gaps.length, 1);
+    const report = await market.basketCoverage();
+    assert.equal(report?.store?.first_sample_block, String(end - 300_000));
+    assert.equal(report?.store?.sample_block_count, 28);
+    assert.equal(report?.store?.gap_count, 1);
   });
 });

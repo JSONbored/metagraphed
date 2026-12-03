@@ -422,31 +422,41 @@ export const BasketFundCoverageSchema = z
       .describe(
         "Consecutive samples further apart than this are a hole: the return baseline tolerance.",
       ),
+    span_from_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The first block the counts, lives and holes below look at: the points' span (the longest window plus the baseline tolerance) before this fund's newest sample. Null when the store holds none.",
+      ),
     sample_count: z
       .int()
       .min(0)
-      .describe("Every sample of this fund the store holds, all lives."),
+      .describe("This fund's samples from span_from_block, all lives."),
     first_sample_block: z
       .string()
       .nullable()
       .describe(
-        "How far back this fund's history reaches: its oldest sample. Null when the store holds none.",
+        "How far back this fund's history reaches: its oldest sample ever, which may precede span_from_block. Null when the store holds none.",
       ),
     first_sample_observed_at: z.string().nullable(),
     newest_sample_block: z.string().nullable(),
     life_count: z.int().min(0),
     lives: z
       .array(BasketFundLifeSchema)
-      .describe("Oldest first, at most 64; life_count is whole."),
+      .describe(
+        "The lives sampled from span_from_block, oldest first, at most 64; life_count is whole.",
+      ),
     gap_count: z.int().min(0),
     largest_gap_blocks: z.string().nullable(),
     gaps: z
       .array(BasketGapSchema)
-      .describe("Newest first, at most 64; gap_count is whole."),
+      .describe(
+        "Holes between this fund's samples from span_from_block, newest first, at most 64; gap_count is whole.",
+      ),
   })
   .strict()
   .describe(
-    "This fund's whole stored history, past the points' span: how far back it reaches, its lives, and its holes (#12020's backfill report, per fund).",
+    "This fund's coverage (#12020's backfill report, per fund): its oldest sample ever, and over the points' span its lives and holes. Bounded by the span, so a request costs the same for a fund of any age.",
   );
 
 export const ValidatorBasketHistoryArtifactSchema = z
@@ -605,22 +615,32 @@ export const BasketStoreCoverageSchema = z
       .string()
       .describe("The oldest block the store sampled any fund at."),
     first_sample_observed_at: z.string().nullable(),
+    span_from_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The first block the count and holes below look at: the history span (the longest window plus the baseline tolerance) before the newest capture.",
+      ),
     newest_sample_block: z.string().nullable(),
     sample_block_count: z
       .int()
       .min(0)
       .nullable()
-      .describe("How many blocks the store sampled (one per capture)."),
+      .describe(
+        "How many blocks the store sampled from span_from_block (one per capture).",
+      ),
     gap_count: z.int().min(0).nullable(),
     largest_gap_blocks: z.string().nullable(),
     gaps: z
       .array(BasketGapSchema)
       .describe(
-        "Holes between consecutive sampled blocks, newest first, at most 64; gap_count is whole.",
+        "Holes between consecutive sampled blocks from span_from_block, newest first, at most 64; gap_count is whole.",
       ),
   })
   .strict()
-  .describe("The basket store's sampled blocks: reach and holes.");
+  .describe(
+    "The basket store's sampled blocks: its reach, and over the history span its count and holes.",
+  );
 
 export const BasketCoverageFundSchema = z
   .object({

@@ -687,6 +687,7 @@ describe("a fund's coverage: its reach, its lives and its holes", () => {
     ValidatorBasketHistoryArtifactSchema.parse(body);
     assert.deepEqual(body.coverage, {
       gap_threshold_blocks: 600,
+      span_from_block: null,
       sample_count: 6534,
       first_sample_block: "8000100",
       first_sample_observed_at: new Date(1_700_000_000_000).toISOString(),
@@ -717,6 +718,40 @@ describe("a fund's coverage: its reach, its lives and its holes", () => {
         },
       ],
     });
+  });
+
+  test("the first sample ever comes from its own probe; the rest are the span's", () => {
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: series(END - 7_200),
+        coverage: {
+          from_block: "9409400",
+          first: { block_number: "7000000", observed_at_ms: "1690000000000" },
+          lives: [
+            {
+              first_block: "9000000",
+              first_sample_block: "9409500",
+              last_sample_block: String(END),
+              sample_count: 723,
+              first_observed_at_ms: "1790000000000",
+              life_count: 1,
+            },
+          ],
+          gaps: [],
+        },
+      },
+      HOTKEY,
+    );
+    ValidatorBasketHistoryArtifactSchema.parse(body);
+    const coverage = body.coverage as Row;
+    assert.equal(coverage.span_from_block, "9409400");
+    assert.equal(coverage.first_sample_block, "7000000");
+    assert.equal(
+      coverage.first_sample_observed_at,
+      new Date(1_690_000_000_000).toISOString(),
+    );
+    assert.equal(coverage.sample_count, 723);
   });
 
   test("provisional samples are a life with no stamp; malformed rows drop", () => {
@@ -775,6 +810,7 @@ describe("a fund's coverage: its reach, its lives and its holes", () => {
     );
     assert.deepEqual(empty.coverage, {
       gap_threshold_blocks: 600,
+      span_from_block: null,
       sample_count: 0,
       first_sample_block: null,
       first_sample_observed_at: null,
@@ -1151,6 +1187,52 @@ describe("the history route through the router", () => {
       (await get(`/api/v1/testnet/validators/${HOTKEY}/basket/history`)).status,
       404,
     );
+  });
+});
+
+describe("the history route's data budget", () => {
+  test("an over-limit caller is refused before the store, and served once the limiter allows", async () => {
+    let allow = false;
+    let reads = 0;
+    const keys: string[] = [];
+    const env = {
+      MARKET_STORE: marketStoreDouble({
+        basketHistory: async () => {
+          reads += 1;
+          return { capture: CAPTURE, points: series(END - 7200) };
+        },
+      }),
+      DATA_RATE_LIMITER: {
+        limit({ key }: { key: string }) {
+          keys.push(key);
+          return Promise.resolve({ success: allow });
+        },
+      },
+    };
+    const get = () =>
+      handleRequest(
+        new Request(
+          `https://api.metagraph.sh/api/v1/validators/${HOTKEY}/basket/history`,
+          { headers: { "cf-connecting-ip": "203.0.113.9" } },
+        ),
+        env as unknown as Env,
+        {
+          waitUntil() {},
+          passThroughOnException() {},
+        } as unknown as ExecutionContext,
+      );
+    const limited = await get();
+    assert.equal(limited.status, 429);
+    assert.equal(
+      ((await limited.json()) as { error: Row }).error.code,
+      "data_rate_limited",
+    );
+    assert.equal(reads, 0);
+    allow = true;
+    const served = await get();
+    assert.equal(served.status, 200);
+    assert.equal(reads, 1);
+    assert.deepEqual(keys, ["data:203.0.113.9", "data:203.0.113.9"]);
   });
 });
 

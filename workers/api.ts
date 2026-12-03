@@ -7565,7 +7565,15 @@ async function dispatchRequest(
       VALIDATOR_BASKET_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
     if (validatorBasketHistoryMatch) {
       // #12020: one validator's basket samples and comparable returns,
-      // through the market store seam.
+      // through the market store seam. Every request reads Postgres, so it
+      // spends the caller's data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "validator-basket-history",
+      );
+      if (limited) return limited;
       return handleValidatorBasketHistory(
         request,
         env,

@@ -27,7 +27,7 @@ const body = (funds: unknown[]) => ({
     status: "served",
   },
   fund_count: funds.length,
-  ranked_count: funds.filter((f) => (f as { rank: number | null }).rank !== null).length,
+  ranked_count: funds.filter((f) => (f as { rank?: number | null } | null)?.rank != null).length,
   funds,
 });
 
