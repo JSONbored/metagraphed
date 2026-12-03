@@ -12,6 +12,15 @@
 // GlobalValidatorEntry is its only referrer -- so that hand-edited key also
 // becomes fully orphaned.
 import { z } from "zod";
+import {
+  STAKE_CAPITAL_PROVENANCE,
+  VALIDATOR_ALPHA_STAKE_DESCRIPTION,
+  VALIDATOR_APY_COUNT_DESCRIPTION,
+  VALIDATOR_APY_DESCRIPTION,
+  VALIDATOR_DOMINANCE_DESCRIPTION,
+  VALIDATOR_ROOT_STAKE_DESCRIPTION,
+  VALIDATOR_TOTAL_STAKE_DESCRIPTION,
+} from "../stake-capital.ts";
 import { GLOBAL_VALIDATOR_SORTS } from "../../src/metagraph-neurons.ts";
 
 /** This route's own vocabulary, owned here so its MCP tool imports rather than restates it (#9799). */
@@ -69,26 +78,17 @@ export const GlobalValidatorEntrySchema = z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_TOTAL_STAKE_DESCRIPTION),
     root_stake_tao: z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_ROOT_STAKE_DESCRIPTION),
     alpha_stake_tao: z
       .number()
       .min(0)
       .nullable()
-      .describe(
-        "Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.",
-      )
-      .meta({ deprecated: true }),
+      .describe(VALIDATOR_ALPHA_STAKE_DESCRIPTION),
     total_emission_tao: z
       .number()
       .min(0)
@@ -102,18 +102,11 @@ export const GlobalValidatorEntrySchema = z
       .describe(
         "Distinct coldkeys with stake delegated to this validator's hotkey, from the poller's exhaustive SubtensorModule::Alpha scan (24h cadence). A validator absent from a FRESH scan reads as 0 rather than null: the pass covers the whole keyspace, so absence is a confirmed zero rather than a gap (#9314). null means the scan itself is stale or unavailable -- the count is unknown, not zero.",
       ),
-    apy_estimate: z
-      .number()
-      .min(0)
-      .nullable()
-      .describe(
-        "Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.",
-      )
-      .meta({ deprecated: true }),
+    apy_estimate: z.number().nullable().describe(VALIDATOR_APY_DESCRIPTION),
     apy_estimate_eligible_subnet_count: z
       .int()
       .min(0)
-      .describe("Always 0 while investment principal is unavailable."),
+      .describe(VALIDATOR_APY_COUNT_DESCRIPTION),
     realized_return_1d: z
       .number()
       .nullable()
@@ -161,9 +154,7 @@ export const GlobalValidatorEntrySchema = z
       .min(0)
       .max(1)
       .nullable()
-      .describe(
-        "Always null: voting weight does not establish a common holdings-value denominator across validators.",
-      ),
+      .describe(VALIDATOR_DOMINANCE_DESCRIPTION),
     avg_validator_trust: z.number().nullable(),
     max_validator_trust: z.number().nullable(),
     latest_captured_at: z.string().nullable(),
@@ -183,6 +174,7 @@ export const GlobalValidatorsArtifactSchema = z
     block_number: z.int().min(0).nullable(),
     captured_at: z.string().nullable(),
     validator_count: z.int().min(0),
+    ...STAKE_CAPITAL_PROVENANCE,
     validators: z.array(GlobalValidatorEntrySchema),
   })
   .strict();

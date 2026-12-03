@@ -1238,3 +1238,49 @@ test.each([
     }
   },
 );
+
+// MET-7467: a live body the stake capital seam built carries its provenance,
+// and its capital passes; the same numbers without it stay legacy.
+test.each([
+  [
+    "/api/v1/accounts/{ss58}/portfolio",
+    { positions: [], total_stake_tao: 151, overall_yield: 0.68 },
+  ],
+  [
+    "/api/v1/validators",
+    { validators: [{ hotkey: VALIDATOR_HOTKEY, total_stake_tao: 1353.5 }] },
+  ],
+  [
+    "/api/v1/validators/{hotkey}",
+    { subnets: [], total_stake_tao: 1353.5, apy_estimate: 0.68 },
+  ],
+  [
+    "/api/v1/compare/validators",
+    { validators: [{ total_stake_tao: 1353.5, apy_estimate: 0.68 }] },
+  ],
+])(
+  "stake-pool capital passes on %s, and is legacy without its provenance",
+  (route, payload) => {
+    const sourced = { ...payload, capital_source: "stake_pools" };
+    assert.deepEqual(normalizeNeuronCapitalForRoute(route, sourced), sourced);
+    assert.deepEqual(normalizeNeuronCapitalForRoute(route, { data: sourced }), {
+      data: sourced,
+    });
+    const legacy = normalizeNeuronCapitalForRoute(route, {
+      ...payload,
+      capital_source: "voting_weight",
+    });
+    assert.notDeepEqual(legacy, {
+      ...payload,
+      capital_source: "voting_weight",
+    });
+  },
+);
+
+test("stake-pool provenance does not open the routes the seam does not fill", () => {
+  const body = {
+    capital_source: "stake_pools",
+    accounts: [{ total_stake_tao: 5 }],
+  };
+  assert.equal(normalizeNeuronCapitalForRoute("/api/v1/accounts", body), null);
+});

@@ -1,6 +1,9 @@
-// A hotkey's cross-subnet neuron memberships, scores and emission. The source's
-// stake_tao is voting weight, not independent principal, so legacy capital and
-// yield fields remain unavailable. Distinct from /accounts/{ss58}/subnets,
+// A hotkey's cross-subnet neuron memberships, scores and emission, and (MET-7467)
+// the address's own stake. The neurons' stake_tao is voting weight, not
+// principal, and is never priced: capital comes from the stake capital seam
+// (src/stake-capital-store.ts), the address's own AlphaV2 shares as a coldkey
+// valued through each pool, and yield from each membership pool's own
+// value-per-share growth. Distinct from /accounts/{ss58}/subnets,
 // which returns only the bare registration footprint
 // (netuid/uid/stake/permit/active). Pure + exported for unit tests; the Worker
 // does the store read + envelope. Null-safe: no positions -> schema-stable empty card.
@@ -8,6 +11,27 @@
 import { loadStoreAlphaPricesByNetuid } from "./metagraph-neurons.ts";
 import { numberOrZero, round9 } from "./lib/rao.ts";
 import { nonNegativeIntOrNull } from "./read-store.ts";
+import {
+  oldestPriceStamp,
+  STAKE_POOLS_CAPITAL_SOURCE,
+  totalTao,
+  weightedYield,
+  YIELD_WINDOW_DAYS,
+  type StakeCapitalRead,
+} from "./stake-capital-store.ts";
+
+export { STAKE_POOLS_CAPITAL_SOURCE };
+
+/** The account's own holdings and its membership pools, from the seam. */
+export interface AccountPortfolioCapital {
+  holdings: StakeCapitalRead;
+  pools: StakeCapitalRead;
+}
+
+const isoOrNull = (ms: number | null) =>
+  ms !== null && Number.isFinite(ms) && ms > 0
+    ? new Date(ms).toISOString()
+    : null;
 
 // The neurons-tier columns the portfolio reads for one hotkey.
 export const ACCOUNT_PORTFOLIO_READ_COLUMNS =
@@ -51,6 +75,10 @@ const UNAVAILABLE_PORTFOLIO_CAPITAL = {
   total_stake_tao: null,
   overall_yield: null,
   stake_concentration: null,
+  capital_source: null,
+  stake_captured_at: null,
+  stake_priced_at: null,
+  yield_window_days: YIELD_WINDOW_DAYS,
 };
 
 function membershipIdentity(value: unknown): [number | null, number | null] {
@@ -98,13 +126,15 @@ export interface AccountPortfolioPosition {
   uid: number | null;
   role: "validator" | "miner";
   active: boolean;
-  /** Unavailable: the metagraph records voting weight, not alpha principal. */
+  /** The address's own alpha in this membership's pool (TAO on root); null
+   * without the stake capital read. */
   stake_alpha: number | null;
   emission_alpha: number;
   rank: number | null;
   trust: number | null;
   incentive: number | null;
   dividends: number | null;
+  /** The membership pool's annualized value-per-share growth, or null. */
   yield: number | null;
 }
 
@@ -116,11 +146,15 @@ export interface AccountPortfolioResult {
   position_count: number;
   validator_count: number;
   miner_count: number;
-  /** Unavailable without independently measured principal. */
+  /** The address's own stake as a coldkey, in TAO, root included. */
   total_stake_tao: number | null;
   total_emission_tao: number;
   overall_yield: number | null;
   stake_concentration: unknown;
+  capital_source: typeof STAKE_POOLS_CAPITAL_SOURCE | null;
+  stake_captured_at: string | null;
+  stake_priced_at: string | null;
+  yield_window_days: number;
   positions: AccountPortfolioPosition[];
 }
 
@@ -133,8 +167,27 @@ export function buildAccountPortfolio(
     // Required per-netuid emission pricing. Voting weight is never priced as
     // principal; a missing price does not remove the membership row.
     priceByNetuid,
-  }: { priceByNetuid: Map<number, number | null> },
+    // The stake capital seam's read, or null/absent without one: every
+    // capital field then stays null, never zero.
+    capital = null,
+  }: {
+    priceByNetuid: Map<number, number | null>;
+    capital?: AccountPortfolioCapital | null;
+  },
 ): AccountPortfolioResult {
+  const poolKey = (netuid: number) => `${ss58}:${netuid}`;
+  const held = new Map<string, number>();
+  for (const row of capital?.holdings.rows ?? [])
+    held.set(
+      `${row.hotkey}:${row.netuid}`,
+      (held.get(`${row.hotkey}:${row.netuid}`) ?? 0) + row.alpha,
+    );
+  const poolYield = new Map(
+    (capital?.pools.rows ?? []).map((row) => [
+      `${row.hotkey}:${row.netuid}`,
+      row.yield,
+    ]),
+  );
   const list = Array.isArray(rows) ? rows : [];
   const positions: AccountPortfolioPosition[] = [];
   const netuids = new Set<number>();
@@ -169,13 +222,13 @@ export function buildAccountPortfolio(
       uid: nonNegativeIntOrNull(row?.uid),
       role: isValidator ? "validator" : "miner",
       active: Number(row?.active) === 1,
-      stake_alpha: null,
+      stake_alpha: capital ? round9(held.get(poolKey(netuid)) ?? 0) : null,
       emission_alpha: round9(emission),
       rank: nullableScore(row?.rank),
       trust: nullableScore(row?.trust),
       incentive: nullableScore(row?.incentive),
       dividends: nullableScore(row?.dividends),
-      yield: null,
+      yield: capital ? (poolYield.get(poolKey(netuid)) ?? null) : null,
     });
   }
   positions.sort(compareMemberships);
@@ -188,9 +241,22 @@ export function buildAccountPortfolio(
     validator_count: validatorCount,
     miner_count: positions.length - validatorCount,
     ...UNAVAILABLE_PORTFOLIO_CAPITAL,
+    ...(capital ? portfolioCapital(capital) : {}),
     total_emission_tao: round9(totalEmission),
     positions,
   };
+}
+
+/** The card's capital fields from the seam's reads. */
+function portfolioCapital({ holdings }: AccountPortfolioCapital) {
+  const total = totalTao(holdings.rows);
+  return {
+    total_stake_tao: total === null ? null : round9(total),
+    overall_yield: weightedYield(holdings.rows),
+    capital_source: STAKE_POOLS_CAPITAL_SOURCE,
+    stake_captured_at: isoOrNull(holdings.capturedAt),
+    stake_priced_at: oldestPriceStamp(holdings.rows),
+  } as const;
 }
 
 // Shared store loader (REST + MCP parity): read every neuron registered under this
@@ -203,6 +269,7 @@ export async function loadAccountPortfolio(
     params: unknown[],
   ) => Promise<Array<Record<string, unknown>>>,
   ss58: string,
+  capital: AccountPortfolioCapital | null = null,
 ): Promise<AccountPortfolioResult> {
   const [rows, priceByNetuid] = await Promise.all([
     runner(
@@ -212,5 +279,5 @@ export async function loadAccountPortfolio(
     // #9051: TAO-price emission totals from the snapshot stores mirror.
     loadStoreAlphaPricesByNetuid(runner),
   ]);
-  return buildAccountPortfolio(rows, ss58, { priceByNetuid });
+  return buildAccountPortfolio(rows, ss58, { priceByNetuid, capital });
 }

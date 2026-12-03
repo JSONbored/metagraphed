@@ -172,7 +172,14 @@ import {
   DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
   SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
 } from "../src/route-limits.ts";
-import { buildAccountPortfolio } from "../src/account-portfolio.ts";
+import {
+  buildAccountPortfolio,
+  type AccountPortfolioCapital,
+} from "../src/account-portfolio.ts";
+import {
+  selectedStakeCapitalStore,
+  type StakeCapitalRead,
+} from "../src/stake-capital-store.ts";
 import {
   buildNeuronHistory,
   buildSubnetHistory,
@@ -6551,41 +6558,48 @@ export async function loadValidatorDetailsFromStore(
   const unique = [...new Set(hotkeys)];
   const native = selectedNeuronViewStore(env);
   const enrichment = selectedValidatorEnrichmentStore(env);
-  const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
-    await Promise.all([
-      native
-        ? native.rows({
-            columns: [...NEURON_COLUMNS.split(", "), "netuid"],
-            hotkeys: unique,
-            validatorsOnly: true,
-            order: [
-              { column: "hotkey" },
-              { column: "netuid" },
-              { column: "uid" },
-            ],
-          })
-        : requiredEnrichmentSql(sql).unsafe<NeuronColumnsRow>(
-            unique.length === 1
-              ? `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey = ? AND validator_permit = TRUE ORDER BY netuid ASC, uid ASC`
-              : `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey IN (${unique.map(() => "?").join(",")}) AND validator_permit = TRUE ORDER BY hotkey ASC, netuid ASC, uid ASC`,
-            unique,
+  const [
+    rows,
+    priceByNetuid,
+    nominatorCounts,
+    tempos,
+    identityByColdkey,
+    pools,
+  ] = await Promise.all([
+    native
+      ? native.rows({
+          columns: [...NEURON_COLUMNS.split(", "), "netuid"],
+          hotkeys: unique,
+          validatorsOnly: true,
+          order: [
+            { column: "hotkey" },
+            { column: "netuid" },
+            { column: "uid" },
+          ],
+        })
+      : requiredEnrichmentSql(sql).unsafe<NeuronColumnsRow>(
+          unique.length === 1
+            ? `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey = ? AND validator_permit = TRUE ORDER BY netuid ASC, uid ASC`
+            : `SELECT ${NEURON_COLUMNS}, netuid FROM neurons WHERE hotkey IN (${unique.map(() => "?").join(",")}) AND validator_permit = TRUE ORDER BY hotkey ASC, netuid ASC, uid ASC`,
+          unique,
+        ),
+    loadStoreAlphaPricesByNetuid(sql, env),
+    loadNominatorCountsFromStore(
+      env,
+      unique,
+      "validator-nominator-count-detail-query",
+    ),
+    loadSubnetTemposFromStore(sql, env),
+    loadIdentityByColdkeyMap((text, params) =>
+      enrichment
+        ? enrichment.identities()
+        : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
+            text,
+            params,
           ),
-      loadStoreAlphaPricesByNetuid(sql, env),
-      loadNominatorCountsFromStore(
-        env,
-        unique,
-        "validator-nominator-count-detail-query",
-      ),
-      loadSubnetTemposFromStore(sql, env),
-      loadIdentityByColdkeyMap((text, params) =>
-        enrichment
-          ? enrichment.identities()
-          : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
-              text,
-              params,
-            ),
-      ),
-    ]);
+    ),
+    loadValidatorPools(env, unique, "stake-capital-validator-detail"),
+  ]);
   return hotkeys.map((hotkey) =>
     buildValidatorDetail(
       unique.length === 1 ? rows : rows.filter((row) => row.hotkey === hotkey),
@@ -6595,6 +6609,7 @@ export async function loadValidatorDetailsFromStore(
         priceByNetuid,
         nominatorCount: nominatorCounts.get(hotkey) ?? null,
         tempoByNetuid: tempos,
+        pools,
       },
     ),
   );
@@ -6746,27 +6761,40 @@ async function loadGlobalValidatorsFromStore(
 ) {
   const enrichment = selectedValidatorEnrichmentStore(env);
   const memberships = readMemberships();
-  const [rows, priceByNetuid, nominatorCounts, tempos, identityByColdkey] =
-    await Promise.all([
-      memberships,
-      loadStoreAlphaPricesByNetuid(sql, env),
-      memberships.then((rows) =>
-        loadNominatorCountsFromStore(
-          env,
-          rows.map((row) => row.hotkey),
-          "validator-nominator-counts-query",
-        ),
+  const [
+    rows,
+    priceByNetuid,
+    nominatorCounts,
+    tempos,
+    identityByColdkey,
+    pools,
+  ] = await Promise.all([
+    memberships,
+    loadStoreAlphaPricesByNetuid(sql, env),
+    memberships.then((rows) =>
+      loadNominatorCountsFromStore(
+        env,
+        rows.map((row) => row.hotkey),
+        "validator-nominator-counts-query",
       ),
-      loadSubnetTemposFromStore(sql, env),
-      loadIdentityByColdkeyMap((statement, parameters) =>
-        enrichment
-          ? enrichment.identities()
-          : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
-              statement,
-              parameters,
-            ),
+    ),
+    loadSubnetTemposFromStore(sql, env),
+    loadIdentityByColdkeyMap((statement, parameters) =>
+      enrichment
+        ? enrichment.identities()
+        : requiredEnrichmentSql(sql).unsafe<AccountIdentityStoreRow>(
+            statement,
+            parameters,
+          ),
+    ),
+    memberships.then((rows) =>
+      loadValidatorPools(
+        env,
+        [...new Set(rows.map((row) => row.hotkey))],
+        "stake-capital-validators",
       ),
-    ]);
+    ),
+  ]);
   return buildGlobalValidators(rows, {
     sort,
     limit,
@@ -6775,6 +6803,7 @@ async function loadGlobalValidatorsFromStore(
     featuredHotkeys: new Set(),
     identityByColdkey,
     nominatorCounts,
+    pools,
     tempoByNetuid: tempos,
   });
 }
@@ -7362,6 +7391,50 @@ async function readNativeDailyHistory(
   }
 }
 
+// The stake capital seam's reads (MET-7467), degrading like the nominator
+// counts above: with no store, before the stake families are observed, or on a
+// failed read, every capital field stays null -- a lost enrichment, never a
+// wrong number.
+async function readStakeCapital<T>(
+  env: DataApiEnv,
+  context: string,
+  read: (
+    store: NonNullable<ReturnType<typeof selectedStakeCapitalStore>>,
+  ) => Promise<T | null>,
+): Promise<T | null> {
+  try {
+    const store = selectedStakeCapitalStore(env);
+    return store ? await read(store) : null;
+  } catch (err) {
+    console.error("stake capital read failed:", err);
+    await captureDataApiError(err, context, env);
+    return null;
+  }
+}
+
+/** One address's own holdings, and the pools of its memberships. */
+function loadPortfolioCapital(
+  env: DataApiEnv,
+  ss58: string,
+): Promise<AccountPortfolioCapital | null> {
+  return readStakeCapital(env, "stake-capital-portfolio", async (store) => {
+    const [holdings, pools] = await Promise.all([
+      store.accountHoldings(ss58),
+      store.hotkeyPools([ss58]),
+    ]);
+    return holdings && pools ? { holdings, pools } : null;
+  });
+}
+
+/** Each named validator's pools, and the network's total. */
+export function loadValidatorPools(
+  env: DataApiEnv,
+  hotkeys: readonly string[],
+  context: string,
+): Promise<(StakeCapitalRead & { networkTao: number }) | null> {
+  return readStakeCapital(env, context, (store) => store.hotkeyPools(hotkeys));
+}
+
 async function readNativeEnrichedRoutes(
   url: URL,
   env: DataApiEnv,
@@ -7415,7 +7488,7 @@ async function readNativeEnrichedRoutes(
       );
     if (portfolio) {
       const hotkey = decodeURIComponent(portfolio[1]);
-      const [rows, priceByNetuid] = await Promise.all([
+      const [rows, priceByNetuid, capital] = await Promise.all([
         view.rows({
           columns: [
             "netuid",
@@ -7434,8 +7507,12 @@ async function readNativeEnrichedRoutes(
           order: [{ column: "netuid" }],
         }),
         loadStoreAlphaPricesByNetuid(undefined, env),
+        loadPortfolioCapital(env, hotkey),
       ]);
-      const card = buildAccountPortfolio(rows, hotkey, { priceByNetuid });
+      const card = buildAccountPortfolio(rows, hotkey, {
+        priceByNetuid,
+        capital,
+      });
       // An empty card is stamped with the pass that found no membership.
       // Without it, "not registered as of this capture" read exactly like the
       // tier's unavailable card -- zeros and `captured_at: null` both -- so a

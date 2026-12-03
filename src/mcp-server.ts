@@ -2939,8 +2939,8 @@ export const MCP_INSTRUCTIONS =
   "basket_claims event flow — read-only, never submits claim_root), " +
   "get_account_events returns its chain-event history (optional kind filter), and " +
   "get_account_subnets the subnets where it is registered, get_account_portfolio " +
-  "its registered memberships, scores and emission observations (capital, " +
-  "yield and stake concentration remain unavailable), get_account_stake_flow " +
+  "its registered memberships, scores and emission observations, with its own " +
+  "stake and each pool's yield from the stake state, get_account_stake_flow " +
   "its per-subnet staking flow with direction and concentration labels, " +
   "get_account_stake_moves its per-subnet StakeMoved re-delegation footprint " +
   "with movement counts, first/last timestamps, and concentration labels, " +
@@ -10723,13 +10723,14 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "Fetch the network-wide validator/operator leaderboard: validator-permit " +
       "identities grouped by hotkey across all current subnet memberships, with " +
-      "trust metrics, emission totals, and membership rows. Capital totals, " +
-      "stake dominance, and APY are unavailable (null): neuron voting weight " +
-      "does not establish investment principal. Sort by subnet_count (default), uid_count, " +
+      "trust metrics, emission totals, and membership rows, with each validator's " +
+      "capital from its own pools (total, root and alpha stake in TAO at the " +
+      "newest pool prices, stake dominance, and an APY from its pools' 7-day " +
+      "value-per-share growth). Sort by subnet_count (default), uid_count, " +
       "avg_validator_trust, max_validator_trust, total_stake, total_emission, " +
       `or stake_dominance; limit caps the list (default ${GLOBAL_VALIDATOR_LIMIT_DEFAULT}, ` +
-      `max ${GLOBAL_VALIDATOR_LIMIT_MAX}). Legacy capital sorts retain deterministic ` +
-      "tie ordering over unavailable values. Find operators spanning many subnets. Mirrors " +
+      `max ${GLOBAL_VALIDATOR_LIMIT_MAX}); a null capital value sorts last. ` +
+      "Find operators spanning many subnets. Mirrors " +
       "GET /api/v1/validators.",
     inputSchema: inputJsonSchema(ListGlobalValidatorsInputSchema),
     async handler(
@@ -10796,8 +10797,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "on-chain (coldkey) identity, plus the emission/trust " +
       "aggregates that give those numbers context -- the same per-validator " +
       "detail list_global_validators / get_validator_detail expose, projected " +
-      "to the fields that drive a delegate choice. Capital and APY are " +
-      "unavailable (null), not zero; voting weight cannot establish principal. Pass an optional netuid to " +
+      "to the fields that drive a delegate choice, including total stake and " +
+      "the APY of its pools' own value-per-share growth. Pass an optional netuid to " +
       "add each validator's membership in that one subnet (subnet_context). " +
       "Strictly READ-ONLY and decision-support only: it builds no transaction, " +
       "produces no signable/extrinsic artifact, and never touches a wallet or " +
@@ -12983,10 +12984,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     description:
       "One SS58 hotkey's current registered subnet memberships: emission, rank, " +
       "trust, incentive, dividends, role and footprint counts, in netuid/uid order. " +
-      "Voting weight does not establish asset quantities or investment principal, " +
-      "so stake_alpha, total_stake_tao, yield, overall_yield and stake_concentration " +
-      "are unavailable (null), including on empty cards. This is registration " +
-      "evidence, not wallet holdings or allocation. Computed from the neurons tier.",
+      "The address's own stake as a coldkey comes from the stake state: " +
+      "total_stake_tao (every pool it holds shares in, root included, at the " +
+      "newest pool prices), stake_alpha per membership pool, each pool's yield " +
+      "(7-day value-per-share growth, annualized) and the stake-weighted " +
+      "overall_yield. stake_concentration is null. Computed from the neurons tier " +
+      "and the stake state.",
     inputSchema: inputJsonSchema(GetAccountPortfolioInputSchema),
     async handler(
       args: z.infer<typeof GetAccountPortfolioInputSchema>,
