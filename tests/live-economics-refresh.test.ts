@@ -804,7 +804,7 @@ describe("refreshLiveEconomics", () => {
   // Replaces a PAIR of tests -- "an empty D1 answer" and "a null-results D1
   // answer" -- which are now the same test. D1's envelope could be `null` or
   // `{results: null}`, and the refresh guards both with `rows?.results`; the
-  // read store cannot produce either, because pgReadStore always answers
+  // read store cannot produce either, because the read store always answers
   // `{results: <array>}`. So the only reachable "nothing came back" is an
   // empty array, and asserting the unreachable shapes would prove nothing.
   test("an empty store answer degrades to zeroed aggregates, never a throw", async () => {

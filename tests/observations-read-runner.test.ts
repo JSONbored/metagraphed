@@ -95,60 +95,35 @@ describe("pgObservationsReadDb", () => {
 });
 
 describe("observationsReadDb", () => {
-  // WHAT THESE NOW GUARD. D1 is gone, so "the other store" is `undefined` --
-  // and that is the stronger contract, not the weaker one: an undeclared table
-  // must produce NO store rather than a second one, because the read helpers
-  // treat undefined as zero rows and every caller declines on it. The
-  // distinction each case protects is unchanged; only the negative value is.
-  // "refuses while the family is not declared Neon's" retired with NEON_SOLE_STORE_TABLES (#10051): Neon is the only
-  // store, so the undeclared/partial state cannot exist; the binding pins
-  // survive in this suite.
+  // An undeclared store must produce NO store rather than a second one: the
+  // read helpers treat undefined as zero rows and every caller declines on it.
+  test("the native observation store answers", () => {
+    const store = {
+      nativePostgres: true as const,
+      transaction: async () => undefined,
+      unsafe: async () => [{ n: 1 }],
+    };
+    const db = observationsReadDb({ OBSERVATIONS_STORE: store });
+    assert.ok(db?.query, "expected the native adapter");
+  });
 
-  // "a PARTIAL family refuses, every table short of the whole" retired with NEON_SOLE_STORE_TABLES (#10051): Neon is the only
-  // store, so the undeclared/partial state cannot exist; the binding pins
-  // survive in this suite.
-
-  test("moves to Neon once it owns the WHOLE family", () => {
-    const db = observationsReadDb({ HYPERDRIVE }, ctx, {
+  test("an injected runner answers when no native store is bound", () => {
+    const db = observationsReadDb({}, null, {
       sql: { unsafe: async () => [] },
     });
-    assert.ok(db?.query, "expected the Neon-backed adapter");
+    assert.ok(db?.query, "expected the injected adapter");
   });
 
-  test("no ctx refuses, so no connection can leak", () => {
-    // createPgSql returns its connection via waitUntil; with nowhere to park
-    // the teardown it would leak one per call. Declining to read is the cheaper
-    // failure.
-    assert.equal(observationsReadDb({ HYPERDRIVE }, null), undefined);
-  });
-
-  test("a ctx with NO waitUntil refuses too", () => {
-    // Every serving handler defaults `ctx: EdgeCacheCtx = {}`, and EdgeCacheCtx
-    // declares waitUntil OPTIONAL. A truthiness check would take `{}` for a
-    // usable ctx and hand createPgSql nowhere to return the connection --
-    // leaking one per request on a serving path, which is worse than the
-    // decline this selector answers with instead.
-    for (const bad of [{}, { waitUntil: undefined }]) {
-      assert.equal(
-        observationsReadDb(
-          { HYPERDRIVE },
-          bad as { waitUntil?: (p: Promise<unknown>) => void },
-        ),
-        undefined,
-      );
-    }
-  });
-
-  test("no Hyperdrive refuses even with every table named", () => {
-    // Sole-store is a claim about the DATA, not about this isolate: the flag
-    // can say Neon owns the table while the binding to reach it is missing.
-    assert.equal(observationsReadDb({}, ctx), undefined);
+  test("a bound Hyperdrive alone is no store", () => {
+    // The Hyperdrive runner retired with phase 8: the native runtime forbids
+    // the binding, so nothing may read through it.
+    const env = { HYPERDRIVE } as never;
+    assert.equal(observationsReadDb(env, ctx), undefined);
   });
 
   test("an empty env is undefined, not an empty stub", () => {
-    // The read helpers already treat undefined as zero rows. Substituting an
-    // empty stub here would turn "no store" into "a store that answered
-    // nothing", which is the distinction #9754 was about.
+    // Substituting an empty stub would turn "no store" into "a store that
+    // answered nothing", which is the distinction #9754 was about.
     assert.equal(observationsReadDb({}, ctx), undefined);
     assert.equal(observationsReadDb(null, ctx), undefined);
   });

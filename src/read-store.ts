@@ -145,7 +145,7 @@ export type OptionalRowReader = Partial<RowReader>;
 // `ReadStoreDb`, which HAS both, so those sites now take it directly and the
 // name has nothing left to describe (#11339).
 
-/** Both capabilities, required -- what `pgReadStore` actually returns.
+/** Both capabilities, required -- what a native read store returns.
  *
  * COMPOSED for the `query` half, which is identical, and stating the stronger
  * `first` once: the store really does return `T | null`, and ~45 call sites

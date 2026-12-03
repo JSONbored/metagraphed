@@ -27,7 +27,7 @@
 //
 // RETURN SHAPE. `pg` answers `{ rows }`; D1 answered `{ results }`. Every
 // caller in src/ reads `.rows` from this object, so that is what it returns --
-// the `.results` shaping happens above, in pgReadStore.
+// the `.results` shaping happens above, in the read store.
 import { DatabaseSync } from "node:sqlite";
 import type { LaneHealthDb } from "../../src/lane-health.ts";
 import type {

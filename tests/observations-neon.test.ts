@@ -9,7 +9,6 @@ import { describe, test } from "vitest";
 
 import {
   OBSERVATION_TABLES,
-  neonOwnsObservations,
   persistProbesToNeon,
   pruneChecksNeon,
   rollupFailureReasonsToNeon,
@@ -34,23 +33,7 @@ function recordingSql(fail?: string) {
 
 const DAYS = [{ date: "2026-08-08", start: 1000, end: 2000 }];
 
-describe("neonOwnsObservations is all-or-nothing", () => {
-  const bound = { HYPERDRIVE: { connectionString: "postgresql://x" } };
-
-  // The per-table ownership tests retired with the injected predicate
-  // (#10051): Neon is the only store, so the family cannot be pinned to a
-  // deleted D1 by a half-listed group any more. What remains decidable is
-  // the binding.
-  test("bound Hyperdrive answers yes", () => {
-    assert.equal(neonOwnsObservations(bound), true);
-  });
-
-  test("owned but no Hyperdrive stays on D1", () => {
-    // Skipping the D1 write with nowhere to put the rows drops a probe sweep,
-    // and a probe not stored is gone -- there is no chain to replay it from.
-    assert.equal(neonOwnsObservations({}), false);
-  });
-
+describe("the observation family", () => {
   test("the declared group is exactly what this module writes", () => {
     assert.deepEqual([...OBSERVATION_TABLES].sort(), [
       "subnet_snapshots",
