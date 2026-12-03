@@ -314,10 +314,12 @@ describe("inspectTlsHosts", () => {
     );
     await inspectTlsHosts(urls, {
       prior: new Map(),
+      // Microtask turns, not a timer: a wall-clock sleep made this wait on a
+      // shared worker's timers, which a loaded CI run did not fire in 30s.
       inspect: async () => {
         active += 1;
         peak = Math.max(peak, active);
-        await new Promise((resolve) => setTimeout(resolve, 2));
+        for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
         active -= 1;
         return null;
       },
@@ -343,25 +345,47 @@ describe("nodeTlsInspector", () => {
     assert.equal(read, null);
   });
 
-  test("a peer that never completes a handshake times out to null", async () => {
-    // The server accepts and never answers. Its side of each connection is
-    // held here and destroyed before close: a socket nobody reads never sees
-    // the client's FIN, and server.close() waits for every open connection.
+  test("a peer that never completes a handshake is null at the deadline", async () => {
+    // The server accepts and never answers. The test fires the deadline itself
+    // once the connection is held, so nothing waits on a wall-clock timer (a
+    // loaded shared CI worker once ran a 50ms one past the 30s test budget).
+    // The server's sockets are read, so each sees the client's close, and
+    // destroyed before close(), which waits for every open connection.
     const accepted = new Set<Socket>();
+    let held!: () => void;
+    const connected = new Promise<void>((resolve) => (held = resolve));
     const server = createServer((socket) => {
       accepted.add(socket);
+      socket.on("error", () => {});
+      socket.resume();
+      held();
     });
     await new Promise<void>((resolve) =>
       server.listen(0, "127.0.0.1", resolve),
     );
     const { port } = server.address() as { port: number };
+    let armed = false;
+    let fire = (): void => {
+      throw new Error("the deadline was never armed");
+    };
+    let cancelled = false;
     try {
-      const started = Date.now();
-      const read = await nodeTlsInspector({ timeoutMs: 50 })(
-        `127.0.0.1:${port}`,
-      );
-      assert.equal(read, null);
-      assert.ok(Date.now() - started < 5_000, "the deadline, not a hang");
+      const read = nodeTlsInspector({
+        timeoutMs: 60_000,
+        armDeadline: (deadline, ms) => {
+          assert.equal(ms, 60_000);
+          armed = true;
+          fire = deadline;
+          return () => {
+            cancelled = true;
+          };
+        },
+      })(`127.0.0.1:${port}`);
+      await connected;
+      assert.ok(armed, "the deadline was armed before the handshake");
+      fire();
+      assert.equal(await read, null);
+      assert.ok(cancelled, "settling cancels the deadline");
     } finally {
       for (const socket of accepted) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));

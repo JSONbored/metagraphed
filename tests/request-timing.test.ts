@@ -9,11 +9,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import {
+  TIMING_CORE,
   mark,
   requestTimings,
   serverTimingHeader,
   timed,
-  TIMING_NEON,
   TIMING_R2,
   TIMING_R2_SQL,
   withRequestTiming,
@@ -79,10 +79,10 @@ describe("request timing", () => {
     const seen: (string | null)[] = [];
     await Promise.all([
       withRequestTiming(async () => {
-        mark(TIMING_NEON, 10);
+        mark(TIMING_CORE, 10);
         // Yield, so the other request runs inside this one's scope.
         await Promise.resolve();
-        mark(TIMING_NEON, 10);
+        mark(TIMING_CORE, 10);
         seen.push(serverTimingHeader());
       }),
       withRequestTiming(async () => {
@@ -92,24 +92,24 @@ describe("request timing", () => {
       }),
     ]);
     assert.deepEqual(seen.sort(), [
-      `neon;dur=20;desc="2 calls"`,
+      `core;dur=20;desc="2 calls"`,
       `r2sql;dur=500;desc="1 call"`,
     ]);
   });
 
   test("THE CALL COUNT IS WHAT NAMES THE TIER", async () => {
-    // `r2sql;count=0` beside `neon;count=2` IS "served from the hot tier", so
+    // `r2sql;count=0` beside `core;count=2` IS "served from the hot tier", so
     // no separate header can disagree with it. That is why the count rides
     // along rather than the duration alone.
     const header = await withRequestTiming(async () => {
       mark(TIMING_R2, 40);
       mark(TIMING_R2, 35);
-      mark(TIMING_NEON, 3);
+      mark(TIMING_CORE, 3);
       return serverTimingHeader();
     });
     assert.equal(
       header,
-      `r2;dur=75;desc="2 calls"`.concat(`, neon;dur=3;desc="1 call"`),
+      `r2;dur=75;desc="2 calls"`.concat(`, core;dur=3;desc="1 call"`),
     );
   });
 
@@ -125,7 +125,7 @@ describe("request timing", () => {
     // Cron ticks, queue consumers and direct unit calls all reach these
     // boundaries. They must cost a map lookup, not an allocation.
     assert.equal(requestTimings(), null);
-    mark(TIMING_NEON, 99);
+    mark(TIMING_CORE, 99);
     assert.equal(serverTimingHeader(), null);
   });
 
@@ -133,7 +133,7 @@ describe("request timing", () => {
     // The boundaries call it unconditionally; a version that skipped the work
     // when unscoped would break every cron that reads a store.
     let ran = false;
-    const out = await timed(TIMING_NEON, async () => {
+    const out = await timed(TIMING_CORE, async () => {
       ran = true;
       return 7;
     });
@@ -158,20 +158,20 @@ describe("request timing", () => {
     // A handler that wraps itself must not silently drop what its caller
     // collected.
     const header = await withRequestTiming(async () => {
-      mark(TIMING_NEON, 5);
+      mark(TIMING_CORE, 5);
       await withRequestTiming(async () => {
-        mark(TIMING_NEON, 5);
+        mark(TIMING_CORE, 5);
       });
       return serverTimingHeader();
     });
-    assert.equal(header, `neon;dur=10;desc="2 calls"`);
+    assert.equal(header, `core;dur=10;desc="2 calls"`);
   });
 
   test("the header PARSES as the standard's own grammar", async () => {
     // The browser devtools panel is most of the value here, and it renders
     // `name;dur=<number>;desc="<string>"` -- anything else is dropped silently.
     const header = await withRequestTiming(async () => {
-      mark(TIMING_NEON, 1);
+      mark(TIMING_CORE, 1);
       mark(TIMING_R2_SQL, 2);
       return serverTimingHeader();
     });

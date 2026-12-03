@@ -27,7 +27,13 @@ import { runNeuronsStalenessWatchdog } from "../src/neurons-staleness-watchdog.t
 import { runAccountBalancesStalenessWatchdog } from "../src/account-balances-staleness-watchdog.ts";
 import { runLaneAlarm } from "../src/lane-alarm.ts";
 
-const HYPERDRIVE = { connectionString: "postgresql://example/db" };
+const idleStore = { query: async () => [], first: async () => null };
+const idleObservations = {
+  nativePostgres: true as const,
+  unsafe: async () => [],
+  transaction: async (run: (sql: unknown) => Promise<unknown>) =>
+    run(idleObservations),
+};
 const unreachableLaneStore = {
   async query(): Promise<unknown[]> {
     throw new Error("lane store unreachable");
@@ -68,10 +74,11 @@ const WATCHDOGS: {
 ];
 
 describe("with Neon owning its tables and no D1 bound", () => {
-  for (const { name, run, refusal } of WATCHDOGS) {
+  for (const { name, run, refusal, tables } of WATCHDOGS) {
     test(`${name} reaches a store`, async () => {
       const result = await run({
-        HYPERDRIVE,
+        NATIVE_READ_STORE: { tables, store: idleStore },
+        OBSERVATIONS_STORE: idleObservations,
         // The lane store is native-only now; an unreachable one still proves
         // the watchdog found it.
         LANE_HEALTH_STORE: unreachableLaneStore,

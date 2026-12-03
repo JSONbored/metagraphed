@@ -6,6 +6,7 @@ import { stringifyJsonLd, techArticleJsonLd } from "@/lib/metagraphed/json-ld";
 import { SITE_ORIGIN } from "@/lib/metagraphed/identity";
 import { rawMarkdownLink } from "@/lib/metagraphed/raw-markdown";
 import { clampText } from "@/lib/metagraphed/truncate";
+import { digestEntryFromPage, type DigestEntry } from "@/lib/metagraphed/digest-feed";
 import { NewsSplatPage } from "./-news-splat-page";
 
 // #8705: the weekly digests, at /news/sn8/2026-w31 and /news/network/2026-w31,
@@ -99,6 +100,20 @@ const serverLoader = createServerFn({ method: "GET" })
     const page = newsSource.getPage(slugs);
     if (!page) throw notFound();
     const data = page.data as { description?: string; temporalCoverage?: string };
+    // The index alone carries the digest feed's entries (#12031): one small
+    // row per published week, so a digest page's payload does not grow.
+    const digests =
+      slugs.length === 0
+        ? newsSource
+            .getPages()
+            .map((entry) =>
+              digestEntryFromPage(
+                entry.url,
+                (entry.data as { temporalCoverage?: string }).temporalCoverage,
+              ),
+            )
+            .filter((entry): entry is DigestEntry => entry !== null)
+        : null;
     return {
       path: page.path,
       title: page.data.title,
@@ -108,5 +123,6 @@ const serverLoader = createServerFn({ method: "GET" })
       // ReactNode, which createServerFn's serializability check rejects.
       // Same call docs.$.tsx makes for the same reason.
       pageTree: await newsSource.serializePageTree(newsSource.getPageTree()),
+      digests,
     };
   });

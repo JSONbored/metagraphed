@@ -15,6 +15,8 @@ import {
   eventsByPallet,
   extrinsicFacts,
   extrinsicTitle,
+  eventNeighbourHrefs,
+  extrinsicNeighbourHrefs,
   neighbourHrefs,
   shouldFetchCountedBlockDetail,
 } from "./chain-detail-logic";
@@ -306,6 +308,42 @@ describe("extrinsicTitle", () => {
   it("falls back to the caller's string when the call is undecoded", () => {
     expect(extrinsicTitle(undefined, "0xab…cd")).toBe("0xab…cd");
     expect(extrinsicTitle({} as Extrinsic, "0xab…cd")).toBe("0xab…cd");
+  });
+});
+
+describe("eventNeighbourHrefs", () => {
+  it("links the nearest indices the block's record holds, in either order", () => {
+    expect(eventNeighbourHrefs(100, 3, [5, 0, 3, 2, null, 9])).toEqual({
+      prev: "/events/100/2",
+      next: "/events/100/5",
+    });
+  });
+
+  it("has no link past either end, nor without a block", () => {
+    expect(eventNeighbourHrefs(100, 0, [0, 1])).toEqual({ prev: null, next: "/events/100/1" });
+    expect(eventNeighbourHrefs(100, 1, [0, 1])).toEqual({ prev: "/events/100/0", next: null });
+    expect(eventNeighbourHrefs(null, 1, [0, 1, 2])).toEqual({ prev: null, next: null });
+    expect(eventNeighbourHrefs(-1, 1, [0, 1, 2])).toEqual({ prev: null, next: null });
+  });
+});
+
+describe("extrinsicNeighbourHrefs", () => {
+  it("links the previous index above zero and the next one inside the known count", () => {
+    expect(extrinsicNeighbourHrefs(100, 2, 4)).toEqual({
+      prev: "/extrinsics/100-1",
+      next: "/extrinsics/100-3",
+    });
+    expect(extrinsicNeighbourHrefs(100, 0, 4)).toEqual({ prev: null, next: "/extrinsics/100-1" });
+    expect(extrinsicNeighbourHrefs(100, 3, 4)).toEqual({ prev: "/extrinsics/100-2", next: null });
+  });
+
+  it("offers no next link while the count is unknown, and nothing without a position", () => {
+    expect(extrinsicNeighbourHrefs(100, 2, null)).toEqual({
+      prev: "/extrinsics/100-1",
+      next: null,
+    });
+    expect(extrinsicNeighbourHrefs(null, 2, 4)).toEqual({ prev: null, next: null });
+    expect(extrinsicNeighbourHrefs(100, undefined, 4)).toEqual({ prev: null, next: null });
   });
 });
 

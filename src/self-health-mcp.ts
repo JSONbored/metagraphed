@@ -64,7 +64,6 @@
 
 import type { StorageReadResult } from "../workers/storage.ts";
 import { loadSelfHealthNeon } from "./self-health-neon.ts";
-import { canWaitUntil, createPgSql } from "./pg-sql.ts";
 import { selfHealthSql } from "./self-health-store.ts";
 import { loadLatestLaneHealth } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
@@ -98,17 +97,10 @@ export function selfHealthToolError(
 }
 
 /**
- * The ExecutionContext this loader needs to reach Neon, under either of the two
- * names its callers give it.
- *
- * `createPgSql` hands its client back to Hyperdrive's pool through `waitUntil`
- * rather than awaiting it, so a caller without one genuinely cannot read Neon --
- * skipping the tier is correct there, not a degradation to paper over. The two
- * entry points spell the field differently and both are real: the MCP context
- * carries `executionCtx` (workers/api.ts hands the Worker's own ctx to every
- * /mcp request -- it is `props`, not the context, that is OAuth-only), and
- * GqlContext carries `ctx` (#10086, threaded for exactly this purpose).
- * Accepting both beats renaming one and touching every other reader of it.
+ * The ExecutionContext fields the two entry points carry: the MCP context's
+ * `executionCtx` and GqlContext's `ctx`. Kept for the callers' shape; the
+ * native self-health store needs neither, since the Hyperdrive runner that
+ * parked its teardown on one retired with phase 8.
  */
 type SelfHealthExecutionCtx = {
   executionCtx?: { waitUntil?: (promise: Promise<unknown>) => void };
@@ -117,15 +109,8 @@ type SelfHealthExecutionCtx = {
 
 function selfHealthNeonSql(
   ctx: { env: Env } & SelfHealthExecutionCtx,
-): ReturnType<typeof createPgSql> | null {
-  // The FIRST context that can actually defer, checked by predicate so the
-  // narrowing survives into the call below (#11339).
-  const waiter = canWaitUntil(ctx.executionCtx)
-    ? ctx.executionCtx
-    : canWaitUntil(ctx.ctx)
-      ? ctx.ctx
-      : null;
-  return selfHealthSql(ctx.env, waiter);
+): ReturnType<typeof selfHealthSql> {
+  return selfHealthSql(ctx.env);
 }
 
 /**

@@ -143,7 +143,7 @@ export interface PassTallyInput {
 // writePassTallyToNeon since the cutover, and a builder that exists to feed a
 // deleted store's batch() is scaffolding, not API.
 
-/** The runner shape `createPgSql` hands out. Structural, so a test can assert
+/** The runner shape a native write runner hands out. Structural, so a test can assert
  * the emitted text and values without a database. */
 export interface PassTallySql {
   unsafe(text: string, values?: unknown[]): Promise<unknown>;

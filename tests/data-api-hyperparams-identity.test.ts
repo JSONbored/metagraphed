@@ -579,7 +579,11 @@ test("GET /accounts/:ss58/identity-history pages newest-first with a keyset curs
 test("a matched read with no store answers 503, and a query failure an opaque 502", async () => {
   const noBinding = await call(
     req("/api/v1/subnets/8/hyperparameters"),
-    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
+    env({
+      HYPERDRIVE: undefined,
+      NATIVE_READ_STORE: undefined,
+      ...NO_NATIVE_WRITERS,
+    }),
   );
   assert.equal(noBinding.status, 503);
   assert.equal(

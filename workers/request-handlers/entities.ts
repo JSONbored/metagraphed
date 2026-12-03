@@ -129,9 +129,11 @@ import {
   buildValidatorBasket,
   buildValidatorBasketHistory,
   buildValidatorBaskets,
+  buildSubnetBaskets,
   loadValidatorBasket,
   loadValidatorBasketHistory,
   loadValidatorBaskets,
+  loadSubnetBaskets,
 } from "../../src/validator-baskets.ts";
 import {
   buildChainGamma,
@@ -3525,6 +3527,40 @@ export async function handleChainBaskets(request: Request, env: Env) {
       meta: await metagraphMeta(
         env,
         "/metagraph/chain/baskets.json",
+        capture?.accepted_at ?? null,
+      ),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/baskets (#12021): the funds holding and the
+// funds targeting one subnet, read from the market store. No store bound, a
+// misbound one, no capture yet or a failed read is the same schema-stable
+// decline -- capture null, both counts null -- marked as a tier fallback.
+export async function handleSubnetBaskets(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  if (!Number.isInteger(netuid) || netuid > 65535) {
+    return errorResponse(
+      "invalid_netuid",
+      "netuid must be an integer in the u16 range 0..65535.",
+      400,
+    );
+  }
+  const loaded = await loadSubnetBaskets(env, netuid);
+  const data = buildSubnetBaskets(loaded, netuid);
+  const capture = data.capture as Record<string, unknown> | null;
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/baskets.json`,
         capture?.accepted_at ?? null,
       ),
     },

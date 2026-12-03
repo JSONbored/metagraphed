@@ -40,7 +40,7 @@ function sqlSpy(failOn?: string) {
 
 const ENV = {
   HYPERDRIVE: { connectionString: "postgresql://example/db" },
-};
+} as never;
 const ctx = { waitUntil: () => undefined };
 
 const HP_ROW = { netuid: 1, captured_at: 5, registration_allowed: true };

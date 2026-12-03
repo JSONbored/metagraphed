@@ -137,6 +137,14 @@ export function tlsStateFrom(
 
 export type TlsInspector = (hostKey: string) => Promise<TlsState | null>;
 
+/** Arms a deadline that calls `fire` after `ms`; returns its cancel. */
+type ArmDeadline = (fire: () => void, ms: number) => () => void;
+
+const armTimeout: ArmDeadline = (fire, ms) => {
+  const timer = setTimeout(fire, ms);
+  return () => clearTimeout(timer);
+};
+
 /**
  * One handshake with `host:port`, or null when it does not complete in time.
  *
@@ -149,11 +157,18 @@ export function nodeTlsInspector({
   now = () => Date.now(),
   timeoutMs = TLS_HANDSHAKE_TIMEOUT_MS,
   connectTls = connect,
+  armDeadline = armTimeout,
 }: {
   now?: () => number;
   timeoutMs?: number;
   /** node:tls connect; replaced only by tests, to drive each socket event. */
   connectTls?: typeof connect;
+  /**
+   * The handshake deadline; replaced only by tests, so a test of the
+   * deadline fires it itself instead of waiting on a wall-clock timer that a
+   * loaded shared test worker may not run in time.
+   */
+  armDeadline?: ArmDeadline;
 } = {}): TlsInspector {
   return (hostKey) =>
     new Promise((resolve) => {
@@ -163,10 +178,11 @@ export function nodeTlsInspector({
         return;
       }
       let settled = false;
+      let cancelDeadline = () => {};
       const finish = (value: TlsState | null) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        cancelDeadline();
         socket.destroy();
         resolve(value);
       };
@@ -177,7 +193,7 @@ export function nodeTlsInspector({
         rejectUnauthorized: false,
         ALPNProtocols: ["http/1.1"],
       });
-      const timer = setTimeout(() => finish(null), timeoutMs);
+      cancelDeadline = armDeadline(() => finish(null), timeoutMs);
       socket.once("secureConnect", () => {
         try {
           finish(

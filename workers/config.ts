@@ -717,6 +717,10 @@ export const ADMIN_ACTIONS_PATH = "/api/v1/admin-actions";
 // Every validator's Root basket fund at the newest completed capture
 // (#13163), live from the Root basket capture store, no static file.
 export const CHAIN_BASKETS_PATH = "/api/v1/chain/baskets";
+// The Root basket funds holding and targeting one subnet (#12021), live from
+// the market store, no static file.
+export const SUBNET_BASKETS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/baskets$/;
 // One validator's Root basket fund with holdings/targets (#13163), live from
 // the same store. The handler validates the ss58 itself.
 export const VALIDATOR_BASKET_PATH_PATTERN =

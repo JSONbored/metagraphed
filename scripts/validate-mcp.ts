@@ -2586,6 +2586,9 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   ["get_account_multisigs", HARNESS_SERVES_NO_ROWS],
   // #13163: no capture store is bound in the harness, so the baskets tool can
   // only see the null-capture decline.
+  // #12021: no market store is bound in the harness, so the subnet baskets
+  // tool can only see the null-capture decline.
+  ["get_subnet_baskets", HARNESS_SERVES_NO_ROWS],
   ["get_validator_baskets", HARNESS_SERVES_NO_ROWS],
   // #12020: no market store is bound in the harness, so the history tool can
   // only see the null-capture decline.

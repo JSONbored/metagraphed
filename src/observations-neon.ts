@@ -14,15 +14,13 @@
 // callback transaction; existing D1 delegation and legacy query behavior
 // remain available when no native capability is selected.
 import { OK_LATENCY } from "./health-sql.ts";
-import { hyperdriveConnectionString } from "./read-store.ts";
 import {
   pruneTypedProbes,
   rollupTypedUptime,
   writeTypedProbes,
 } from "./surface-health-pg.ts";
 
-/** The runner shape createPgSql hands out. Declared here rather than imported
- * so this module depends on the SHAPE and not on another lane's file. */
+/** The runner shape the native observation store hands out. */
 export interface ObservationsSql {
   /** Writes the ops schema's typed probe tables (migration 0098), whose
    * latest-status table carries the alias trigger. */
@@ -552,12 +550,3 @@ export const OBSERVATION_TABLES = [
   "surface_failure_daily",
   "subnet_snapshots",
 ] as const;
-
-/** True when Neon solely owns every observation table AND Hyperdrive is bound.
- * Skipping the D1 write with nowhere to put the rows would drop a probe sweep
- * silently, and a probe not stored is gone. */
-export function neonOwnsObservations(env: unknown): boolean {
-  // The injected ownership predicate left with the flag (#10051): Neon is the
-  // only store, so durability is the binding question alone.
-  return hyperdriveConnectionString(env) !== null;
-}
