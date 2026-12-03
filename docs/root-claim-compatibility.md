@@ -8,7 +8,7 @@ Root Reborn (v441) retired the per-subnet claim path; on the live runtime, claim
 
 Everything below describes the legacy compatibility read, which is unchanged.
 
-The reader obtains a finalized block hash and calls `state_getRuntimeVersion` at that hash before consulting its KV cache. Supported storage reads use that same hash, so an upgrade between requests cannot mix legacy storage with a newer runtime. Compatibility is evaluated independently for each requested network.
+The reader consults its KV cache first. A cached record that holds no legacy position (`claim_type` and `hotkeys` null: every `unsupported` record under Root Reborn, and every `unavailable` one) is served for its TTL without a runtime read, since an upgrade cannot invalidate a position it does not hold. Any other cached record, and every miss, waits for the reader to obtain a finalized block hash and call `state_getRuntimeVersion` at that hash; a cached legacy position is served only when that runtime identity matches its own. Supported storage reads use that same hash, so an upgrade between requests cannot mix legacy storage with a newer runtime. Compatibility is evaluated independently for each requested network. The basket claims are read beside the legacy snapshot, not after it.
 
 | `compatibility.status` | Meaning                                                                                               | Claim fields                                                                    |
 | ---------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |

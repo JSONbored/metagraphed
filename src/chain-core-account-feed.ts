@@ -45,7 +45,10 @@ import {
   chainCoreNetwork,
   chainViewsStore,
 } from "./chain-core-read.ts";
-import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
+import {
+  ACCOUNT_EVENTS_COLUMNS,
+  type AccountEventsRow,
+} from "../generated/lakehouse/types.ts";
 import { AccountEventsRowSchema } from "../schemas-src/lakehouse.ts";
 import { feedOrder } from "./history-feed-tree.ts";
 import { hotHistoryNumbers } from "./history-feed-hot-bridge.ts";
@@ -56,7 +59,10 @@ import type {
 import type { AccountFeedGroup } from "./history-account-feed-groups.ts";
 import { safeBlockNumber } from "./history-readers.ts";
 import { recordChainCoreWindowAnswer } from "./chain-core-window.ts";
-import { readChainCoreAccountRows } from "./chain-core-account-spans.ts";
+import {
+  readChainCoreAccountRows,
+  type SpanRow,
+} from "./chain-core-account-spans.ts";
 import {
   accountGroup,
   CHAIN_CORE_ACCOUNT_GROUPS,
@@ -166,6 +172,13 @@ function entry(record: ChainCoreAccountEventRecord): IndexedAccountFeedEntry {
       "0".repeat(72),
     row,
   };
+}
+
+/** A rendered row of the core's account index (spanRowsQuery's), typed and
+ * checked as every feed row is: the subnet summary's recent events
+ * (src/chain-core-subnet-event-summary.ts). */
+export function chainCoreAccountEventRow(record: SpanRow): AccountEventsRow {
+  return entry({ ...record }).row;
 }
 
 /** An account's id, from its address (src/chain-core-read.ts). */
