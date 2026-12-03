@@ -15,10 +15,7 @@
 // So most of these pin the cases a cast silently accepted and a parse must not.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import {
-  recordOrNull,
-  recordsOrEmpty,
-} from "../src/read-store.ts";
+import { recordOrNull, recordsOrEmpty } from "../src/read-store.ts";
 
 describe("recordOrNull", () => {
   test("NULL IS NOT AN OBJECT, whatever typeof says", () => {
