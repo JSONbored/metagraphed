@@ -15,10 +15,35 @@
 // on the scale of days, so re-reading it every fifteen minutes would only add
 // connections.
 import { checkServerIdentity, connect, type PeerCertificate } from "node:tls";
+import { sanitizeChainText } from "../scripts/lib/formatting.ts";
 
 export const TLS_RECHECK_MS = 6 * 60 * 60 * 1000;
 export const TLS_HANDSHAKE_TIMEOUT_MS = 5_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The longest issuer name served; a CA's O or CN is far shorter. */
+export const TLS_ISSUER_MAX_CHARS = 128;
+
+/**
+ * A certificate's issuer name as served text. The peer chooses it -- and is
+ * read under `rejectUnauthorized: false`, so a self-signed certificate can say
+ * anything -- and it reaches the REST and MCP health output, so it gets the
+ * injection scrub every other chain-text field gets, control characters as
+ * spaces, collapsed whitespace and a length bound.
+ */
+function servedIssuer(value: string): string | null {
+  // Control characters become spaces without a control-char regexp (eslint
+  // no-control-regex), the way src/feeds.ts strips them.
+  const visible = Array.from(sanitizeChainText(value).text as string, (ch) => {
+    const code = ch.codePointAt(0) as number;
+    return code < 32 || code === 127 ? " " : ch;
+  }).join("");
+  const scrubbed = visible
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, TLS_ISSUER_MAX_CHARS)
+    .trim();
+  return scrubbed || null;
+}
 
 /** What one handshake established about a host's certificate. */
 export interface TlsState {
@@ -66,7 +91,7 @@ function nameOf(entity: Record<string, unknown> | undefined): string | null {
   for (const field of ["O", "CN"]) {
     const value = entity[field];
     const text = Array.isArray(value) ? value[0] : value;
-    if (typeof text === "string" && text.trim()) return text.trim();
+    if (typeof text === "string" && text.trim()) return servedIssuer(text);
   }
   return null;
 }
