@@ -254,6 +254,23 @@ export type GlobalIncidentsArtifact = z.infer<
 // the copy lagging the route by five fields had the outbound tripwire
 // refusing every root-network call. One declaration, like #10790 collapsed
 // the other 42.
+// #11069: one HTTPS host's certificate state, read by a TLS handshake in the
+// same sweep as the probe. Null on the row when the surface is not HTTPS or no
+// handshake completed -- never a zeroed certificate.
+export const HealthSurfaceTlsSchema = z
+  .object({
+    not_after: z.string(),
+    expires_in_days: z.int(),
+    issuer: z.string().nullable(),
+    san_match: z.boolean(),
+    self_signed: z.boolean(),
+    authorized: z.boolean(),
+    protocol: z.string().nullable(),
+    cipher: z.string().nullable(),
+    checked_at: z.string(),
+  })
+  .strict();
+
 export const HealthSubnetSurfaceSchema = z
   .object({
     surface_id: z.string(),
@@ -267,6 +284,7 @@ export const HealthSubnetSurfaceSchema = z
     status_code: z.int().nullable().optional(),
     last_checked: z.string().nullable().optional(),
     last_ok: z.string().nullable().optional(),
+    tls: HealthSurfaceTlsSchema.nullable().optional(),
     observed_by: z.literal("live-cron-prober"),
   })
   .strict();
