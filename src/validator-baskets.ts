@@ -661,13 +661,13 @@ function formatFundCoverage(
     | {
         from_block?: string | null;
         first?: Row | null;
-        lives?: Row[];
-        gaps?: Row[];
+        lives: Row[];
+        gaps: Row[];
       }
     | undefined,
 ): Row | null {
   if (coverage === undefined) return null;
-  const lives = (coverage.lives ?? [])
+  const lives = coverage.lives
     .map((row) => {
       const first = decimalTextOrNull(row?.first_sample_block, U64_MAX);
       const last = decimalTextOrNull(row?.last_sample_block, U64_MAX);
@@ -683,37 +683,49 @@ function formatFundCoverage(
       };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null);
-  const gaps = (coverage.gaps ?? [])
+  const gaps = coverage.gaps
     .map((row) => formatGap(row))
     .filter((row): row is Row => row !== null);
-  const byBlock = (a: string, b: string) => {
-    const d = BigInt(a) - BigInt(b);
-    return d < 0n ? -1 : d > 0n ? 1 : 0;
-  };
-  const firsts = lives.map((life) => life.first_sample_block).sort(byBlock);
-  const lasts = lives.map((life) => life.last_sample_block).sort(byBlock);
-  const oldest = lives.find((life) => life.first_sample_block === firsts[0]);
+  // The store lists lives oldest first; the reach is read off the blocks
+  // themselves rather than that order.
+  type Life = (typeof lives)[number];
+  const oldest = lives.reduce<Life | null>(
+    (held, life) =>
+      held === null ||
+      BigInt(life.first_sample_block) < BigInt(held.first_sample_block)
+        ? life
+        : held,
+    null,
+  );
+  const newest = lives.reduce<Life | null>(
+    (held, life) =>
+      held === null ||
+      BigInt(life.last_sample_block) > BigInt(held.last_sample_block)
+        ? life
+        : held,
+    null,
+  );
   const first = decimalTextOrNull(coverage.first?.block_number, U64_MAX);
   return {
     gap_threshold_blocks: BASKET_GAP_THRESHOLD_BLOCKS,
     span_from_block: decimalTextOrNull(coverage.from_block, U64_MAX),
     sample_count: lives.reduce((sum, life) => sum + life.sample_count, 0),
-    first_sample_block: first ?? firsts[0] ?? null,
+    first_sample_block: first ?? oldest?.first_sample_block ?? null,
     first_sample_observed_at:
       first === null
         ? (oldest?.first_observed_at ?? null)
         : toIso(coverage.first?.observed_at_ms),
-    newest_sample_block: lasts.at(-1) ?? null,
-    life_count: nonNegativeInt(coverage.lives?.[0]?.life_count) ?? lives.length,
+    newest_sample_block: newest?.last_sample_block ?? null,
+    life_count: nonNegativeInt(coverage.lives[0]?.life_count) ?? lives.length,
     lives: lives.map((life) => ({
       fund_first_block: life.fund_first_block,
       first_sample_block: life.first_sample_block,
       last_sample_block: life.last_sample_block,
       sample_count: life.sample_count,
     })),
-    gap_count: nonNegativeInt(coverage.gaps?.[0]?.gap_count) ?? gaps.length,
+    gap_count: nonNegativeInt(coverage.gaps[0]?.gap_count) ?? gaps.length,
     largest_gap_blocks: decimalTextOrNull(
-      coverage.gaps?.[0]?.largest_gap_blocks,
+      coverage.gaps[0]?.largest_gap_blocks,
       U64_MAX,
     ),
     gaps,
@@ -727,8 +739,8 @@ export function buildValidatorBasketHistory(
     coverage?: {
       from_block?: string | null;
       first?: Row | null;
-      lives?: Row[];
-      gaps?: Row[];
+      lives: Row[];
+      gaps: Row[];
     };
     range?: { start: Row | null; end: Row | null };
   } | null,
@@ -913,10 +925,9 @@ export function benchmarkWindowBlocks(
   request: BasketBenchmarkRequest,
 ): number | null {
   if (request.window === null) return null;
-  return (
-    BASKET_RETURN_WINDOWS.find((spec) => spec.window === request.window)
-      ?.blocks ?? null
-  );
+  // The request's window is one of these by its type.
+  return BASKET_RETURN_WINDOWS.find((spec) => spec.window === request.window)!
+    .blocks;
 }
 
 /** a/b against c/d for positive denominators, exactly. */
@@ -944,7 +955,7 @@ export function buildBasketBenchmark(
     end_block?: string | null;
     start_block?: string | null;
     start_target?: string | null;
-    rows?: Row[];
+    rows: Row[];
   } | null,
   request: BasketBenchmarkRequest,
 ): Row {
@@ -955,7 +966,7 @@ export function buildBasketBenchmark(
     rank_by: request.rankBy,
     field_sources: BASKET_BENCHMARK_FIELD_SOURCES,
   };
-  if (capture === null) {
+  if (loaded === null || capture === null) {
     return {
       ...base,
       capture: null,
@@ -965,8 +976,8 @@ export function buildBasketBenchmark(
       funds: [],
     };
   }
-  const endBlock = decimalTextOrNull(loaded?.end_block, U64_MAX);
-  const startBlock = decimalTextOrNull(loaded?.start_block, U64_MAX);
+  const endBlock = decimalTextOrNull(loaded.end_block, U64_MAX);
+  const startBlock = decimalTextOrNull(loaded.start_block, U64_MAX);
   const targetEnd =
     request.blockEnd === null
       ? BigInt(capture.finalized_block as string)
@@ -982,7 +993,7 @@ export function buildBasketBenchmark(
     string,
     { start?: HistoryPoint; end?: HistoryPoint }
   >();
-  for (const row of loaded?.rows ?? []) {
+  for (const row of loaded.rows) {
     const account =
       typeof row?.hotkey === "string" && ACCOUNT_HEX.test(row.hotkey)
         ? row.hotkey
@@ -1000,11 +1011,12 @@ export function buildBasketBenchmark(
   // The period itself, judged the way one fund's window is.
   const period = periodReturn({
     window: request.window ?? "custom",
+    // A custom start's blocks to the end; none when it starts at or past it.
     window_blocks:
       windowBlocks ??
       Number(
-        targetEnd - BigInt(request.blockStart ?? 0) > 0n
-          ? targetEnd - BigInt(request.blockStart ?? 0)
+        targetStart !== null && targetEnd > targetStart
+          ? targetEnd - targetStart
           : 0n,
       ),
     target_start_block: targetStart,
@@ -1180,9 +1192,9 @@ export const BASKET_COVERAGE_FIELD_SOURCES = {
 export function buildBasketCoverage(
   loaded: {
     capture: Row | null;
-    store?: Row | null;
-    gaps?: Row[];
-    funds?: Row[];
+    store: Row | null;
+    gaps: Row[];
+    funds: Row[];
   } | null,
 ): Row {
   const capture = formatBasketCapture(loaded?.capture ?? null);
@@ -1191,10 +1203,10 @@ export function buildBasketCoverage(
     gap_threshold_blocks: BASKET_GAP_THRESHOLD_BLOCKS,
     field_sources: BASKET_COVERAGE_FIELD_SOURCES,
   };
-  if (capture === null) {
+  if (loaded === null || capture === null) {
     return { ...base, capture: null, store: null, fund_count: null, funds: [] };
   }
-  const raw = loaded?.store ?? null;
+  const raw = loaded.store;
   const first = decimalTextOrNull(raw?.first_sample_block, U64_MAX);
   const store =
     raw === null || first === null
@@ -1213,11 +1225,11 @@ export function buildBasketCoverage(
             raw.largest_gap_blocks,
             U64_MAX,
           ),
-          gaps: (loaded?.gaps ?? [])
+          gaps: loaded.gaps
             .map((row) => formatGap(row))
             .filter((row): row is Row => row !== null),
         };
-  const funds = (loaded?.funds ?? [])
+  const funds = loaded.funds
     .map((row) => {
       const account =
         typeof row?.hotkey === "string" && ACCOUNT_HEX.test(row.hotkey)

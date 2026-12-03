@@ -495,838 +495,1291 @@ function createMetagraphedClient(clientOptions = {}) {
     health: (options) => request("/api/v1/health", { ...options })
   };
 }
+var QUERY_ENUM_ACCOUNTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS__SORT = ["total_stake", "total_emission", "subnet_count", "uid_count", "validator_count", "stake_dominance", "last_active"];
+var QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__SORT = ["total_tao", "free_tao", "delegated_tao", "net_flow_7d", "net_flow_30d", "net_flow_90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_AXON_REMOVALS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_COUNTERPARTIES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_DEREGISTRATIONS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_EVENTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_EXTRINSICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_IDENTITY_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_PROMETHEUS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_REGISTRATIONS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_RELATIONS__FAMILY = ["identity", "proxy", "multisig", "key_swap", "evm", "liquidity", "limit_order", "lease", "crowdloan", "gamma", "hashed_account", "safe_mode", "contract"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_SERVING__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_FLOW__DIRECTION = ["all", "in", "out"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_FLOW__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_MOVES__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_SUBNETS_BY_NETUID_HISTORY__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_TRANSFERS__DIRECTION = ["all", "sent", "received"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_TRANSFERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ACCOUNTS_BY_SS58_WEIGHT_SETTERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_AGENT_CATALOG__ORDER = ["asc", "desc"];
+var QUERY_ENUM_AGENT_CATALOG__SORT = ["netuid", "callable_count", "completeness_score", "example_count"];
+var QUERY_ENUM_BLOCKS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BLOCKS_BY_REF_EVENTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BLOCKS_BY_REF_EXTRINSICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CANDIDATES__CONFIDENCE = ["low", "medium", "high"];
+var QUERY_ENUM_CANDIDATES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CANDIDATES__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_CANDIDATES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_CANDIDATES__SORT = ["confidence", "id", "kind", "name", "netuid", "provider", "state"];
+var QUERY_ENUM_CANDIDATES__STATE = ["schema-invalid", "schema-valid", "maintainer-review", "verified", "stale", "rejected"];
+var QUERY_ENUM_CHAIN_EVENTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_ACTIVITY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_ACTIVITY__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_ALPHA_VOLUME__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_AXON_REMOVALS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_AXON_REMOVALS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_BASKETS_RETURNS__RANK_BY = ["staker_return", "display_price_return"];
+var QUERY_ENUM_CHAIN_BASKETS_RETURNS__WINDOW = ["1d", "7d", "30d"];
+var QUERY_ENUM_CHAIN_CALLS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_CALLS__GROUP_BY = ["module", "module_function"];
+var QUERY_ENUM_CHAIN_CALLS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_CONCENTRATION_HISTORY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__LENS = ["emission", "stake", "entity_emission", "entity_stake", "validator_stake"];
+var QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT = ["nakamoto_coefficient", "gini", "holders", "top_1pct_share", "total", "netuid"];
+var QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER = ["asc", "desc"];
+var QUERY_ENUM_CHAIN_EMISSION_PIPELINE__SORT = ["final_share", "emission_share", "weighted_share", "gated_share", "gate_delta", "distance_to_bar", "tao_in_emission", "excess_tao", "tao_total", "liquidity_fraction", "miner_burned", "netuid"];
+var QUERY_ENUM_CHAIN_FEES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_FEES__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__KIND = ["param", "subnet", "flow"];
+var QUERY_ENUM_CHAIN_HOLDERS__SORT = ["top1_share", "top5_share", "top10_share", "top20_share", "holder_count", "total_alpha"];
+var QUERY_ENUM_CHAIN_PROMETHEUS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_PROMETHEUS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_REGISTRATIONS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_REGISTRATIONS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_REVENUE_COVERAGE__WINDOW = ["1d", "7d", "30d"];
+var QUERY_ENUM_CHAIN_SERVING__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_SERVING__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_SIGNERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_SIGNERS__SORT = ["tx_count", "total_fee_tao"];
+var QUERY_ENUM_CHAIN_SIGNERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_STAKE_FLOW__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_STAKE_FLOW__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_STAKE_MOVES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_STAKE_MOVES__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_STAKE_TRANSFERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_STAKE_TRANSFERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_STREAM__TOPICS = ["blocks", "extrinsics", "chain_events", "account_events"];
+var QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_TRANSFER_PAIRS__SORT = ["volume", "count"];
+var QUERY_ENUM_CHAIN_TRANSFER_PAIRS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_TRANSFERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_TRANSFERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_TURNOVER__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_TURNOVER__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_CHAIN_WEIGHTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_WEIGHTS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CHAIN_WEIGHTS_SETTERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_CHAIN_WEIGHTS_SETTERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_CONTRACTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_CONTRACTS__SORT = ["id", "path", "contract_version"];
+var QUERY_ENUM_COVERAGE_DEPTH__AGENT_STATUS = ["callable", "base-layer", "candidate", "needs-evidence", "blocked"];
+var QUERY_ENUM_COVERAGE_DEPTH__BLOCKER_LEVEL = ["none", "hard-blocked", "needs-review", "missing-data"];
+var QUERY_ENUM_COVERAGE_DEPTH__FORMAT = ["json", "csv"];
+var QUERY_ENUM_COVERAGE_DEPTH__ORDER = ["asc", "desc"];
+var QUERY_ENUM_COVERAGE_DEPTH__SORT = ["agent_status", "blocker_level", "name", "netuid", "priority_score", "score", "tier"];
+var QUERY_ENUM_COVERAGE_DEPTH__TIER = ["agent-ready", "machine-usable", "candidate-review", "needs-evidence", "hard-blocked", "missing-interface"];
+var QUERY_ENUM_CURATION__COVERAGE_LEVEL = ["native-only", "manifested", "probed"];
+var QUERY_ENUM_CURATION__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_CURATION__ORDER = ["asc", "desc"];
+var QUERY_ENUM_CURATION__SORT = ["coverage_level", "curation_level", "name", "netuid"];
+var QUERY_ENUM_DOMAINS_BY_TAG_SUMMARY__TAG = ["agents", "compute", "data", "finance", "inference", "media", "prediction", "privacy", "robotics", "science", "search", "security", "storage", "training"];
+var QUERY_ENUM_ECONOMICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ECONOMICS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_ECONOMICS__REGISTRATION_ALLOWED = ["true", "false"];
+var QUERY_ENUM_ECONOMICS__SORT = ["alpha_fdv_tao", "alpha_market_cap_tao", "alpha_price_change_1d", "alpha_price_change_1h", "alpha_price_change_1m", "alpha_price_change_7d", "alpha_price_tao", "block", "emission_share", "max_stake_alpha", "max_uids", "max_validators", "miner_count", "miner_readiness", "name", "netuid", "open_slots", "registration_cost_tao", "subnet_volume_tao", "total_stake_alpha", "validator_count"];
+var QUERY_ENUM_ECONOMICS_TRENDS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ECONOMICS_TRENDS__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_ENDPOINT_INCIDENTS__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_ENDPOINT_INCIDENTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_ENDPOINT_INCIDENTS__SEVERITY = ["critical", "warning", "info"];
+var QUERY_ENUM_ENDPOINT_INCIDENTS__SORT = ["detected_at", "endpoint_id", "kind", "last_checked", "netuid", "provider", "severity", "state", "status"];
+var QUERY_ENUM_ENDPOINT_INCIDENTS__STATE = ["active", "resolved"];
+var QUERY_ENUM_ENDPOINT_INCIDENTS__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_ENDPOINT_POOLS__KIND = ["subtensor-rpc", "subtensor-wss", "archive"];
+var QUERY_ENUM_ENDPOINT_POOLS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_ENDPOINT_POOLS__SORT = ["eligible_count", "endpoint_count", "id", "kind"];
+var QUERY_ENUM_ENDPOINTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_ENDPOINTS__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_ENDPOINTS__KNOWN_STATUS = ["true", "false"];
+var QUERY_ENUM_ENDPOINTS__LAYER = ["bittensor-base", "data-provider", "docs-provider", "subnet-app"];
+var QUERY_ENUM_ENDPOINTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_ENDPOINTS__POOL_ELIGIBLE = ["true", "false"];
+var QUERY_ENUM_ENDPOINTS__PUBLICATION_STATE = ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"];
+var QUERY_ENUM_ENDPOINTS__SORT = ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"];
+var QUERY_ENUM_ENDPOINTS__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_EVIDENCE__ORDER = ["asc", "desc"];
+var QUERY_ENUM_EVIDENCE__SORT = ["claim", "source_url", "subject", "verified_at"];
+var QUERY_ENUM_EXTRINSICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_EXTRINSICS__SUCCESS = ["true", "false"];
+var QUERY_ENUM_FIXTURES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_FIXTURES__SORT = ["captured_at", "netuid", "surface_id"];
+var QUERY_ENUM_GAPS__COVERAGE_LEVEL = ["native-only", "manifested", "probed"];
+var QUERY_ENUM_GAPS__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_GAPS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_GAPS__SORT = ["coverage_level", "curation_level", "gap_count", "name", "netuid"];
+var QUERY_ENUM_GOVERNANCE_CONFIG_CHANGES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_GOVERNANCE_CONFIG_CHANGES__SUCCESS = ["true", "false"];
+var QUERY_ENUM_HEALTH__ORDER = ["asc", "desc"];
+var QUERY_ENUM_HEALTH__SORT = ["avg_latency_ms", "degraded_count", "failed_count", "last_checked", "last_ok", "name", "netuid", "ok_count", "status", "surface_count", "unknown_count"];
+var QUERY_ENUM_HEALTH__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_HEALTH_FAILURE_REASONS__WINDOW = ["7d", "30d", "90d", "180d"];
+var QUERY_ENUM_HEALTH_HISTORY_BY_DATE__CLASSIFICATION = ["auth-required", "content-mismatch", "dead", "live", "rate-limited", "redirected", "timeout", "transient", "unsupported", "unsafe", "wrong-chain"];
+var QUERY_ENUM_HEALTH_HISTORY_BY_DATE__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_HEALTH_HISTORY_BY_DATE__ORDER = ["asc", "desc"];
+var QUERY_ENUM_HEALTH_HISTORY_BY_DATE__SORT = ["classification", "kind", "last_checked", "last_ok", "latency_ms", "netuid", "provider", "status", "status_code", "surface_id", "verified_at"];
+var QUERY_ENUM_HEALTH_HISTORY_BY_DATE__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_HEALTH_TRENDS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_INCIDENTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_INCIDENTS__SORT = ["downtime_ms", "incident_count", "netuid", "surface_id"];
+var QUERY_ENUM_INCIDENTS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_NETWORK_TAO_USD__WINDOW = ["1h", "24h", "7d", "30d"];
+var QUERY_ENUM_PROFILES__CONFIDENCE = ["low", "medium", "high"];
+var QUERY_ENUM_PROFILES__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_PROFILES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_PROFILES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_PROFILES__PROFILE_LEVEL = ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"];
+var QUERY_ENUM_PROFILES__SORT = ["candidate_count", "completeness_score", "curation_level", "interface_count", "missing_critical_count", "name", "netuid", "operational_interface_count", "profile_level", "review_state"];
+var QUERY_ENUM_PROFILES__SUBNET_TYPE = ["root", "application"];
+var QUERY_ENUM_PROVIDERS__AUTHORITY = ["community", "official", "provider-claimed", "registry-observed"];
+var QUERY_ENUM_PROVIDERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_PROVIDERS__KIND = ["data-provider", "docs-provider", "infrastructure-provider", "registry", "subnet-team"];
+var QUERY_ENUM_PROVIDERS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_PROVIDERS__SORT = ["authority", "id", "kind", "name"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__KNOWN_STATUS = ["true", "false"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__LAYER = ["bittensor-base", "data-provider", "docs-provider", "subnet-app"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__POOL_ELIGIBLE = ["true", "false"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__PUBLICATION_STATE = ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__SORT = ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"];
+var QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_REGISTRY_LEADERBOARDS__BOARD = ["healthiest", "fastest-rpc", "most-complete", "most-enriched", "fastest-growing", "most-reliable", "open-slots", "cheapest-registration", "highest-emission", "validator-headroom", "biggest-alpha-gain-1d", "biggest-alpha-gain-7d"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__CANDIDATE_API_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__OPERATIONAL_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__RECOMMENDED_ADAPTER_KIND = ["custom-adapter", "data-artifact-adapter", "generic-openapi-or-custom", "stream-adapter"];
+var QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__SORT = ["candidate_api_count", "candidate_api_kinds", "curation_level", "name", "netuid", "operational_kinds", "operational_surface_count", "priority_score", "recommended_adapter_kind"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__DIRECT_SUBMISSION_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__EVIDENCE_ACTION = ["submit-new-evidence", "verify-existing-evidence", "replace-stale-evidence", "review-existing-evidence", "maintainer-review-existing-evidence", "monitor"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__LANE = ["direct-submission", "maintainer-review", "adapter-candidate", "monitoring-followup", "baseline-monitoring"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__MISSING_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__ORDER = ["asc", "desc"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__SORT = ["evidence_action", "lane", "name", "netuid", "priority_score"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__DIRECT_SUBMISSION_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__EVIDENCE_ACTION = ["submit-new-evidence", "verify-existing-evidence", "replace-stale-evidence", "review-existing-evidence", "maintainer-review-existing-evidence", "monitor"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__FORMAT = ["json", "csv"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__IDENTITY_LEVEL = ["none", "directory", "partial", "complete"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__LANE = ["direct-submission", "maintainer-review", "adapter-candidate", "monitoring-followup", "baseline-monitoring"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__MANUAL_REVIEW_REQUIRED = ["true", "false"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__MISSING_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__ORDER = ["asc", "desc"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__PROFILE_LEVEL = ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__SORT = ["adapter_score", "candidate_count", "completeness_score", "curation_level", "endpoint_count", "evidence_action", "identity_level", "identity_surface_count", "lane", "name", "netuid", "operational_interface_count", "priority_score", "profile_level", "review_state", "stale_candidate_count", "surface_count", "verified_candidate_count"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__AUTO_REVIEW_CANDIDATE = ["true", "false"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__EVIDENCE_ACTION = ["submit-new-evidence", "verify-existing-evidence", "replace-stale-evidence", "review-existing-evidence", "maintainer-review-existing-evidence", "monitor"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__IDENTITY_LEVEL = ["none", "directory", "partial", "complete"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__LANE = ["direct-submission", "maintainer-review", "adapter-candidate", "monitoring-followup", "baseline-monitoring"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__MANUAL_REVIEW_REQUIRED = ["true", "false"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__MISSING_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__PROFILE_LEVEL = ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__SORT = ["auto_review_candidate", "evidence_action", "identity_level", "kind", "lane", "manual_review_required", "name", "netuid", "priority_score", "profile_level", "submission_route", "target_action", "target_type"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__SUBMISSION_ROUTE = ["direct-candidate-pr", "adapter-request", "maintainer-review", "status-report"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__TARGET_ACTION = ["submit-new-candidate", "replace-stale-candidate", "verify-existing-candidate", "review-existing-candidate", "adapter-review", "maintainer-review", "monitoring-followup"];
+var QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__TARGET_TYPE = ["surface-candidate", "adapter-review", "maintainer-review", "monitoring-followup"];
+var QUERY_ENUM_REVIEW_GAPS__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_REVIEW_GAPS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_REVIEW_GAPS__MISSING_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_GAPS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_REVIEW_GAPS__SORT = ["candidate_count", "curation_level", "missing_kinds", "name", "netuid", "priority_score", "surface_count", "verified_candidate_count"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__CONFIDENCE = ["low", "medium", "high"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__IDENTITY_LEVEL = ["none", "directory", "partial", "complete"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__IDENTITY_PROMOTION_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__NATIVE_NAME_QUALITY = ["chain", "placeholder", "empty"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__PROFILE_LEVEL = ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"];
+var QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__SORT = ["candidate_count", "completeness_score", "identity_level", "identity_promotion_kind_count", "identity_surface_count", "live_identity_candidate_kind_count", "missing_critical_count", "name", "native_identity_signal_count", "native_name_quality", "netuid", "priority_score", "profile_level", "stale_identity_candidate_kind_count"];
+var QUERY_ENUM_RPC_ENDPOINTS__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_RPC_ENDPOINTS__KNOWN_STATUS = ["true", "false"];
+var QUERY_ENUM_RPC_ENDPOINTS__LAYER = ["bittensor-base", "data-provider", "docs-provider", "subnet-app"];
+var QUERY_ENUM_RPC_ENDPOINTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_RPC_ENDPOINTS__POOL_ELIGIBLE = ["true", "false"];
+var QUERY_ENUM_RPC_ENDPOINTS__PUBLICATION_STATE = ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"];
+var QUERY_ENUM_RPC_ENDPOINTS__SORT = ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"];
+var QUERY_ENUM_RPC_ENDPOINTS__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_RPC_POOLS__KIND = ["subtensor-rpc", "subtensor-wss", "archive"];
+var QUERY_ENUM_RPC_POOLS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_RPC_POOLS__SORT = ["eligible_count", "endpoint_count", "id", "kind"];
+var QUERY_ENUM_RPC_USAGE__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_RUNTIME__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SEARCH__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SEARCH__SORT = ["netuid", "slug", "title", "type"];
+var QUERY_ENUM_SEARCH__TYPE = ["subnet", "surface", "provider"];
+var QUERY_ENUM_SEARCH_INDEX__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SEARCH_INDEX__SORT = ["netuid", "slug", "title", "type"];
+var QUERY_ENUM_SEARCH_INDEX__TYPE = ["subnet", "surface", "provider"];
+var QUERY_ENUM_SEARCH_SEMANTIC__TYPE = ["subnet", "surface", "provider"];
+var QUERY_ENUM_SOURCE_SNAPSHOTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SOURCE_SNAPSHOTS__SORT = ["id", "kind", "path", "record_count"];
+var QUERY_ENUM_SUBNETS__COVERAGE_LEVEL = ["native-only", "manifested", "probed"];
+var QUERY_ENUM_SUBNETS__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_SUBNETS__DOMAIN = ["agents", "compute", "data", "finance", "inference", "media", "prediction", "privacy", "robotics", "science", "search", "security", "storage", "training"];
+var QUERY_ENUM_SUBNETS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS__SORT = ["block", "candidate_count", "coverage_level", "curation_level", "integration_readiness", "mechanism_count", "name", "netuid", "participant_count", "probed_surface_count", "status", "subnet_type", "surface_count", "tempo"];
+var QUERY_ENUM_SUBNETS__STATUS = ["active", "inactive"];
+var QUERY_ENUM_SUBNETS__SUBNET_TYPE = ["root", "application"];
+var QUERY_ENUM_SUBNETS_MOVERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_MOVERS__SORT = ["stake", "emission", "validators", "neurons"];
+var QUERY_ENUM_SUBNETS_MOVERS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_AXON_REMOVALS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__WINDOW = ["24h", "7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__CONFIDENCE = ["low", "medium", "high"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__SORT = ["confidence", "id", "kind", "name", "netuid", "provider", "state"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__STATE = ["schema-invalid", "schema-valid", "maintainer-review", "verified", "stale", "rejected"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CONCENTRATION_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_CONCENTRATION_HISTORY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATION_RANKING_HISTORY__WINDOW = ["7d", "30d", "90d", "180d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATIONS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW = ["7d", "30d", "90d", "180d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__KNOWN_STATUS = ["true", "false"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__LAYER = ["bittensor-base", "data-provider", "docs-provider", "subnet-app"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__POOL_ELIGIBLE = ["true", "false"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__PUBLICATION_STATE = ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__SORT = ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EVENT_SUMMARY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EVENTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EVIDENCE__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_EVIDENCE__SORT = ["claim", "source_url", "subject", "verified_at"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__MISSING_KINDS = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__SORT = ["candidate_count", "curation_level", "missing_kinds", "name", "netuid", "priority_score", "surface_count", "verified_candidate_count"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__CLASSIFICATION = ["auth-required", "content-mismatch", "dead", "live", "rate-limited", "redirected", "timeout", "transient", "unsupported", "unsafe", "wrong-chain"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__SORT = ["classification", "kind", "last_checked", "last_ok", "latency_ms", "netuid", "provider", "status", "status_code", "surface_id", "verified_at"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__STATUS = ["ok", "degraded", "failed", "unknown"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH_INCIDENTS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH_PERCENTILES__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HISTORY__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_HYPERPARAMETERS_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_IDENTITY_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_LIFECYCLE__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_METAGRAPH__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_METAGRAPH__VALIDATOR_PERMIT = ["true"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_MINER_FAIRNESS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_NEURONS_BY_UID_HISTORY__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL = ["1h", "1d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_OWNER_CAPTURE__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_REGISTRATIONS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_REVENUE__WINDOW = ["1d", "7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SERVING__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_FLOW__DIRECTION = ["all", "in", "out"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_FLOW__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_MOVES__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_QUOTE__DIRECTION = ["stake", "unstake"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_TRANSFERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__AUTH_REQUIRED = ["true", "false"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__PUBLIC_SAFE = ["true", "false"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__RATE_LIMITED = ["true", "false"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__SORT = ["id", "kind", "name", "netuid", "provider"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_SWAP_QUOTE__DIRECTION = ["tao_for_alpha", "alpha_for_tao"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__SORT = ["date", "completeness_score", "surface_count", "endpoint_count"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_TURNOVER__CHANGES = ["true", "false"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_TURNOVER__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_UPTIME__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_UPTIME__WINDOW = ["90d", "1y"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_VALIDATOR_ECONOMICS_HISTORY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_VALIDATORS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_WEIGHTS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_WEIGHTS_SETTERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_YIELD__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_YIELD_HISTORY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUBNETS_BY_NETUID_YIELD_HISTORY__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_SUDO__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SUDO__SUCCESS = ["true", "false"];
+var QUERY_ENUM_SURFACES__AUTH_REQUIRED = ["true", "false"];
+var QUERY_ENUM_SURFACES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_SURFACES__KIND = ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"];
+var QUERY_ENUM_SURFACES__ORDER = ["asc", "desc"];
+var QUERY_ENUM_SURFACES__PUBLIC_SAFE = ["true", "false"];
+var QUERY_ENUM_SURFACES__RATE_LIMITED = ["true", "false"];
+var QUERY_ENUM_SURFACES__SORT = ["id", "kind", "name", "netuid", "provider"];
+var QUERY_ENUM_VALIDATORS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_VALIDATORS__SORT = ["avg_validator_trust", "max_validator_trust", "stake_dominance", "subnet_count", "total_emission", "total_stake", "uid_count"];
+var QUERY_ENUM_VALIDATORS_ECONOMICS__SORT = ["earning_floor_cost_tao", "permit_floor_cost_tao", "permit_to_earning_multiple", "tao_inflow_per_day", "validator_headroom"];
+var QUERY_ENUM_VALIDATORS_BY_HOTKEY_HISTORY__WINDOW = ["7d", "30d", "90d", "1y", "all"];
+var QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__BASIS = ["flow", "positions"];
+var QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__SORT = ["net_staked", "gross_staked", "last_activity"];
+var QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__WINDOW = ["7d", "30d", "90d"];
+var QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_BALANCE__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_CHILDREN__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_PARENTS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_ROOT_CLAIM__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_SUMMARY__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_CHAIN_EVENTS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS_STATS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_ALPHA_VOLUME__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_ALPHA_VOLUME__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_BURN__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__GROUP_BY = ["module", "module_function"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_FEES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_FEES__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_FEES__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__SORT = ["tx_count", "total_fee_tao"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__SORT = ["volume", "count"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__WINDOW = ["7d", "30d"];
+var QUERY_ENUM_BY_NETWORK_COVERAGE__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CROWDLOANS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_CROWDLOANS_BY_CROWDLOAN_ID__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_ECONOMICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_ECONOMICS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_ECONOMICS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_BY_NETWORK_ECONOMICS__REGISTRATION_ALLOWED = ["true", "false"];
+var QUERY_ENUM_BY_NETWORK_ECONOMICS__SORT = ["alpha_fdv_tao", "alpha_market_cap_tao", "alpha_price_change_1d", "alpha_price_change_1h", "alpha_price_change_1m", "alpha_price_change_7d", "alpha_price_tao", "block", "emission_share", "max_stake_alpha", "max_uids", "max_validators", "miner_count", "miner_readiness", "name", "netuid", "open_slots", "registration_cost_tao", "subnet_volume_tao", "total_stake_alpha", "validator_count"];
+var QUERY_ENUM_BY_NETWORK_EVM_ADDRESS_BY_H160__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_EXPORT_CHAIN_EVENTS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_EXTRINSICS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_EXTRINSICS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_EXTRINSICS__SUCCESS = ["true", "false"];
+var QUERY_ENUM_BY_NETWORK_EXTRINSICS_BY_HASH__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_NETWORK_PARAMETERS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_NETWORK_RANDOMNESS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_NETWORKS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SEARCH_RESOLVE__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__COVERAGE_LEVEL = ["native-only", "manifested", "probed"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__CURATION_LEVEL = ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__DOMAIN = ["agents", "compute", "data", "finance", "inference", "media", "prediction", "privacy", "robotics", "science", "search", "security", "storage", "training"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__FORMAT = ["json", "csv"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__ORDER = ["asc", "desc"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__SORT = ["block", "candidate_count", "coverage_level", "curation_level", "integration_readiness", "mechanism_count", "name", "netuid", "participant_count", "probed_surface_count", "status", "subnet_type", "surface_count", "tempo"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__STATUS = ["active", "inactive"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS__SUBNET_TYPE = ["root", "application"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_BURN__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_LEASE__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_RECYCLED__NETWORK = ["finney", "mainnet", "test", "testnet"];
+var QUERY_ENUM_BY_NETWORK_SUDO_KEY__NETWORK = ["finney", "mainnet", "test", "testnet"];
 var QUERY_PARAMETER_ENUMS = {
   "/api/v1/accounts": {
-    "format": ["json", "csv"],
-    "sort": ["total_stake", "total_emission", "subnet_count", "uid_count", "validator_count", "stake_dominance", "last_active"]
+    "format": QUERY_ENUM_ACCOUNTS__FORMAT,
+    "sort": QUERY_ENUM_ACCOUNTS__SORT
   },
   "/api/v1/accounts/top-holders": {
-    "format": ["json", "csv"],
-    "sort": ["total_tao", "free_tao", "delegated_tao", "net_flow_7d", "net_flow_30d", "net_flow_90d"]
+    "format": QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__FORMAT,
+    "sort": QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__SORT
   },
   "/api/v1/accounts/{ss58}/axon-removals": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_AXON_REMOVALS__WINDOW
   },
   "/api/v1/accounts/{ss58}/counterparties": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_ACCOUNTS_BY_SS58_COUNTERPARTIES__FORMAT
   },
   "/api/v1/accounts/{ss58}/deregistrations": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_DEREGISTRATIONS__WINDOW
   },
   "/api/v1/accounts/{ss58}/events": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_ACCOUNTS_BY_SS58_EVENTS__FORMAT
   },
   "/api/v1/accounts/{ss58}/extrinsics": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_ACCOUNTS_BY_SS58_EXTRINSICS__FORMAT
   },
   "/api/v1/accounts/{ss58}/history": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_ACCOUNTS_BY_SS58_HISTORY__FORMAT
   },
   "/api/v1/accounts/{ss58}/identity-history": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_ACCOUNTS_BY_SS58_IDENTITY_HISTORY__FORMAT
   },
   "/api/v1/accounts/{ss58}/prometheus": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_PROMETHEUS__WINDOW
   },
   "/api/v1/accounts/{ss58}/registrations": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_REGISTRATIONS__WINDOW
   },
   "/api/v1/accounts/{ss58}/relations": {
-    "family": ["identity", "proxy", "multisig", "key_swap", "evm", "liquidity", "limit_order", "lease", "crowdloan", "gamma", "hashed_account", "safe_mode", "contract"]
+    "family": QUERY_ENUM_ACCOUNTS_BY_SS58_RELATIONS__FAMILY
   },
   "/api/v1/accounts/{ss58}/serving": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_SERVING__WINDOW
   },
   "/api/v1/accounts/{ss58}/stake-flow": {
-    "direction": ["all", "in", "out"],
-    "window": ["7d", "30d", "90d"]
+    "direction": QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_FLOW__DIRECTION,
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_FLOW__WINDOW
   },
   "/api/v1/accounts/{ss58}/stake-moves": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_MOVES__WINDOW
   },
   "/api/v1/accounts/{ss58}/subnets/{netuid}/history": {
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_SUBNETS_BY_NETUID_HISTORY__WINDOW
   },
   "/api/v1/accounts/{ss58}/transfers": {
-    "direction": ["all", "sent", "received"],
-    "format": ["json", "csv"]
+    "direction": QUERY_ENUM_ACCOUNTS_BY_SS58_TRANSFERS__DIRECTION,
+    "format": QUERY_ENUM_ACCOUNTS_BY_SS58_TRANSFERS__FORMAT
   },
   "/api/v1/accounts/{ss58}/weight-setters": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_ACCOUNTS_BY_SS58_WEIGHT_SETTERS__WINDOW
   },
   "/api/v1/agent-catalog": {
-    "order": ["asc", "desc"],
-    "sort": ["netuid", "callable_count", "completeness_score", "example_count"]
+    "order": QUERY_ENUM_AGENT_CATALOG__ORDER,
+    "sort": QUERY_ENUM_AGENT_CATALOG__SORT
   },
   "/api/v1/blocks": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_BLOCKS__FORMAT
   },
   "/api/v1/blocks/{ref}/events": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_BLOCKS_BY_REF_EVENTS__FORMAT
   },
   "/api/v1/blocks/{ref}/extrinsics": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_BLOCKS_BY_REF_EXTRINSICS__FORMAT
   },
   "/api/v1/candidates": {
-    "confidence": ["low", "medium", "high"],
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["confidence", "id", "kind", "name", "netuid", "provider", "state"],
-    "state": ["schema-invalid", "schema-valid", "maintainer-review", "verified", "stale", "rejected"]
+    "confidence": QUERY_ENUM_CANDIDATES__CONFIDENCE,
+    "format": QUERY_ENUM_CANDIDATES__FORMAT,
+    "kind": QUERY_ENUM_CANDIDATES__KIND,
+    "order": QUERY_ENUM_CANDIDATES__ORDER,
+    "sort": QUERY_ENUM_CANDIDATES__SORT,
+    "state": QUERY_ENUM_CANDIDATES__STATE
   },
   "/api/v1/chain-events": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_CHAIN_EVENTS__FORMAT
   },
   "/api/v1/chain/activity": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_ACTIVITY__FORMAT,
+    "window": QUERY_ENUM_CHAIN_ACTIVITY__WINDOW
   },
   "/api/v1/chain/alpha-volume": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_CHAIN_ALPHA_VOLUME__FORMAT
   },
   "/api/v1/chain/axon-removals": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_AXON_REMOVALS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_AXON_REMOVALS__WINDOW
   },
   "/api/v1/chain/baskets/returns": {
-    "rank_by": ["staker_return", "display_price_return"],
-    "window": ["1d", "7d", "30d"]
+    "rank_by": QUERY_ENUM_CHAIN_BASKETS_RETURNS__RANK_BY,
+    "window": QUERY_ENUM_CHAIN_BASKETS_RETURNS__WINDOW
   },
   "/api/v1/chain/calls": {
-    "format": ["json", "csv"],
-    "group_by": ["module", "module_function"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_CALLS__FORMAT,
+    "group_by": QUERY_ENUM_CHAIN_CALLS__GROUP_BY,
+    "window": QUERY_ENUM_CHAIN_CALLS__WINDOW
   },
   "/api/v1/chain/concentration/history": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_CHAIN_CONCENTRATION_HISTORY__WINDOW
   },
   "/api/v1/chain/concentration/subnets": {
-    "lens": ["emission", "stake", "entity_emission", "entity_stake", "validator_stake"],
-    "order": ["asc", "desc"],
-    "sort": ["nakamoto_coefficient", "gini", "holders", "top_1pct_share", "total", "netuid"]
+    "lens": QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__LENS,
+    "order": QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__ORDER,
+    "sort": QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT
   },
   "/api/v1/chain/deregistrations": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW
   },
   "/api/v1/chain/emission-pipeline": {
-    "order": ["asc", "desc"],
-    "sort": ["final_share", "emission_share", "weighted_share", "gated_share", "gate_delta", "distance_to_bar", "tao_in_emission", "excess_tao", "tao_total", "liquidity_fraction", "miner_burned", "netuid"]
+    "order": QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER,
+    "sort": QUERY_ENUM_CHAIN_EMISSION_PIPELINE__SORT
   },
   "/api/v1/chain/fees": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_FEES__FORMAT,
+    "window": QUERY_ENUM_CHAIN_FEES__WINDOW
   },
   "/api/v1/chain/governance/emission-changes": {
-    "kind": ["param", "subnet", "flow"]
+    "kind": QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__KIND
   },
   "/api/v1/chain/holders": {
-    "sort": ["top1_share", "top5_share", "top10_share", "top20_share", "holder_count", "total_alpha"]
+    "sort": QUERY_ENUM_CHAIN_HOLDERS__SORT
   },
   "/api/v1/chain/prometheus": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_PROMETHEUS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_PROMETHEUS__WINDOW
   },
   "/api/v1/chain/registrations": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_REGISTRATIONS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_REGISTRATIONS__WINDOW
   },
   "/api/v1/chain/revenue-coverage": {
-    "window": ["1d", "7d", "30d"]
+    "window": QUERY_ENUM_CHAIN_REVENUE_COVERAGE__WINDOW
   },
   "/api/v1/chain/serving": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_SERVING__FORMAT,
+    "window": QUERY_ENUM_CHAIN_SERVING__WINDOW
   },
   "/api/v1/chain/signers": {
-    "format": ["json", "csv"],
-    "sort": ["tx_count", "total_fee_tao"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_SIGNERS__FORMAT,
+    "sort": QUERY_ENUM_CHAIN_SIGNERS__SORT,
+    "window": QUERY_ENUM_CHAIN_SIGNERS__WINDOW
   },
   "/api/v1/chain/stake-flow": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_STAKE_FLOW__FORMAT,
+    "window": QUERY_ENUM_CHAIN_STAKE_FLOW__WINDOW
   },
   "/api/v1/chain/stake-moves": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_STAKE_MOVES__FORMAT,
+    "window": QUERY_ENUM_CHAIN_STAKE_MOVES__WINDOW
   },
   "/api/v1/chain/stake-transfers": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_STAKE_TRANSFERS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_STAKE_TRANSFERS__WINDOW
   },
   "/api/v1/chain/stream": {
-    "topics": ["blocks", "extrinsics", "chain_events", "account_events"]
+    "topics": QUERY_ENUM_CHAIN_STREAM__TOPICS
   },
   "/api/v1/chain/subnet-lifecycle": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "format": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT,
+    "window": QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW
   },
   "/api/v1/chain/transfer-pairs": {
-    "format": ["json", "csv"],
-    "sort": ["volume", "count"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT,
+    "sort": QUERY_ENUM_CHAIN_TRANSFER_PAIRS__SORT,
+    "window": QUERY_ENUM_CHAIN_TRANSFER_PAIRS__WINDOW
   },
   "/api/v1/chain/transfers": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_TRANSFERS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_TRANSFERS__WINDOW
   },
   "/api/v1/chain/turnover": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d"]
+    "format": QUERY_ENUM_CHAIN_TURNOVER__FORMAT,
+    "window": QUERY_ENUM_CHAIN_TURNOVER__WINDOW
   },
   "/api/v1/chain/weights": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_WEIGHTS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_WEIGHTS__WINDOW
   },
   "/api/v1/chain/weights/setters": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_CHAIN_WEIGHTS_SETTERS__FORMAT,
+    "window": QUERY_ENUM_CHAIN_WEIGHTS_SETTERS__WINDOW
   },
   "/api/v1/contracts": {
-    "order": ["asc", "desc"],
-    "sort": ["id", "path", "contract_version"]
+    "order": QUERY_ENUM_CONTRACTS__ORDER,
+    "sort": QUERY_ENUM_CONTRACTS__SORT
   },
   "/api/v1/coverage-depth": {
-    "agent_status": ["callable", "base-layer", "candidate", "needs-evidence", "blocked"],
-    "blocker_level": ["none", "hard-blocked", "needs-review", "missing-data"],
-    "format": ["json", "csv"],
-    "order": ["asc", "desc"],
-    "sort": ["agent_status", "blocker_level", "name", "netuid", "priority_score", "score", "tier"],
-    "tier": ["agent-ready", "machine-usable", "candidate-review", "needs-evidence", "hard-blocked", "missing-interface"]
+    "agent_status": QUERY_ENUM_COVERAGE_DEPTH__AGENT_STATUS,
+    "blocker_level": QUERY_ENUM_COVERAGE_DEPTH__BLOCKER_LEVEL,
+    "format": QUERY_ENUM_COVERAGE_DEPTH__FORMAT,
+    "order": QUERY_ENUM_COVERAGE_DEPTH__ORDER,
+    "sort": QUERY_ENUM_COVERAGE_DEPTH__SORT,
+    "tier": QUERY_ENUM_COVERAGE_DEPTH__TIER
   },
   "/api/v1/curation": {
-    "coverage_level": ["native-only", "manifested", "probed"],
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "order": ["asc", "desc"],
-    "sort": ["coverage_level", "curation_level", "name", "netuid"]
+    "coverage_level": QUERY_ENUM_CURATION__COVERAGE_LEVEL,
+    "curation_level": QUERY_ENUM_CURATION__CURATION_LEVEL,
+    "order": QUERY_ENUM_CURATION__ORDER,
+    "sort": QUERY_ENUM_CURATION__SORT
   },
   "/api/v1/domains/{tag}/summary": {
-    "tag": ["agents", "compute", "data", "finance", "inference", "media", "prediction", "privacy", "robotics", "science", "search", "security", "storage", "training"]
+    "tag": QUERY_ENUM_DOMAINS_BY_TAG_SUMMARY__TAG
   },
   "/api/v1/economics": {
-    "format": ["json", "csv"],
-    "order": ["asc", "desc"],
-    "registration_allowed": ["true", "false"],
-    "sort": ["alpha_fdv_tao", "alpha_market_cap_tao", "alpha_price_change_1d", "alpha_price_change_1h", "alpha_price_change_1m", "alpha_price_change_7d", "alpha_price_tao", "block", "emission_share", "max_stake_alpha", "max_uids", "max_validators", "miner_count", "miner_readiness", "name", "netuid", "open_slots", "registration_cost_tao", "subnet_volume_tao", "total_stake_alpha", "validator_count"]
+    "format": QUERY_ENUM_ECONOMICS__FORMAT,
+    "order": QUERY_ENUM_ECONOMICS__ORDER,
+    "registration_allowed": QUERY_ENUM_ECONOMICS__REGISTRATION_ALLOWED,
+    "sort": QUERY_ENUM_ECONOMICS__SORT
   },
   "/api/v1/economics/trends": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "format": QUERY_ENUM_ECONOMICS_TRENDS__FORMAT,
+    "window": QUERY_ENUM_ECONOMICS_TRENDS__WINDOW
   },
   "/api/v1/endpoint-incidents": {
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "severity": ["critical", "warning", "info"],
-    "sort": ["detected_at", "endpoint_id", "kind", "last_checked", "netuid", "provider", "severity", "state", "status"],
-    "state": ["active", "resolved"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "kind": QUERY_ENUM_ENDPOINT_INCIDENTS__KIND,
+    "order": QUERY_ENUM_ENDPOINT_INCIDENTS__ORDER,
+    "severity": QUERY_ENUM_ENDPOINT_INCIDENTS__SEVERITY,
+    "sort": QUERY_ENUM_ENDPOINT_INCIDENTS__SORT,
+    "state": QUERY_ENUM_ENDPOINT_INCIDENTS__STATE,
+    "status": QUERY_ENUM_ENDPOINT_INCIDENTS__STATUS
   },
   "/api/v1/endpoint-pools": {
-    "kind": ["subtensor-rpc", "subtensor-wss", "archive"],
-    "order": ["asc", "desc"],
-    "sort": ["eligible_count", "endpoint_count", "id", "kind"]
+    "kind": QUERY_ENUM_ENDPOINT_POOLS__KIND,
+    "order": QUERY_ENUM_ENDPOINT_POOLS__ORDER,
+    "sort": QUERY_ENUM_ENDPOINT_POOLS__SORT
   },
   "/api/v1/endpoints": {
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "known_status": ["true", "false"],
-    "layer": ["bittensor-base", "data-provider", "docs-provider", "subnet-app"],
-    "order": ["asc", "desc"],
-    "pool_eligible": ["true", "false"],
-    "publication_state": ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"],
-    "sort": ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "format": QUERY_ENUM_ENDPOINTS__FORMAT,
+    "kind": QUERY_ENUM_ENDPOINTS__KIND,
+    "known_status": QUERY_ENUM_ENDPOINTS__KNOWN_STATUS,
+    "layer": QUERY_ENUM_ENDPOINTS__LAYER,
+    "order": QUERY_ENUM_ENDPOINTS__ORDER,
+    "pool_eligible": QUERY_ENUM_ENDPOINTS__POOL_ELIGIBLE,
+    "publication_state": QUERY_ENUM_ENDPOINTS__PUBLICATION_STATE,
+    "sort": QUERY_ENUM_ENDPOINTS__SORT,
+    "status": QUERY_ENUM_ENDPOINTS__STATUS
   },
   "/api/v1/evidence": {
-    "order": ["asc", "desc"],
-    "sort": ["claim", "source_url", "subject", "verified_at"]
+    "order": QUERY_ENUM_EVIDENCE__ORDER,
+    "sort": QUERY_ENUM_EVIDENCE__SORT
   },
   "/api/v1/extrinsics": {
-    "format": ["json", "csv"],
-    "success": ["true", "false"]
+    "format": QUERY_ENUM_EXTRINSICS__FORMAT,
+    "success": QUERY_ENUM_EXTRINSICS__SUCCESS
   },
   "/api/v1/fixtures": {
-    "order": ["asc", "desc"],
-    "sort": ["captured_at", "netuid", "surface_id"]
+    "order": QUERY_ENUM_FIXTURES__ORDER,
+    "sort": QUERY_ENUM_FIXTURES__SORT
   },
   "/api/v1/gaps": {
-    "coverage_level": ["native-only", "manifested", "probed"],
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "order": ["asc", "desc"],
-    "sort": ["coverage_level", "curation_level", "gap_count", "name", "netuid"]
+    "coverage_level": QUERY_ENUM_GAPS__COVERAGE_LEVEL,
+    "curation_level": QUERY_ENUM_GAPS__CURATION_LEVEL,
+    "order": QUERY_ENUM_GAPS__ORDER,
+    "sort": QUERY_ENUM_GAPS__SORT
   },
   "/api/v1/governance/config-changes": {
-    "format": ["json", "csv"],
-    "success": ["true", "false"]
+    "format": QUERY_ENUM_GOVERNANCE_CONFIG_CHANGES__FORMAT,
+    "success": QUERY_ENUM_GOVERNANCE_CONFIG_CHANGES__SUCCESS
   },
   "/api/v1/health": {
-    "order": ["asc", "desc"],
-    "sort": ["avg_latency_ms", "degraded_count", "failed_count", "last_checked", "last_ok", "name", "netuid", "ok_count", "status", "surface_count", "unknown_count"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "order": QUERY_ENUM_HEALTH__ORDER,
+    "sort": QUERY_ENUM_HEALTH__SORT,
+    "status": QUERY_ENUM_HEALTH__STATUS
   },
   "/api/v1/health/failure-reasons": {
-    "window": ["7d", "30d", "90d", "180d"]
+    "window": QUERY_ENUM_HEALTH_FAILURE_REASONS__WINDOW
   },
   "/api/v1/health/history/{date}": {
-    "classification": ["auth-required", "content-mismatch", "dead", "live", "rate-limited", "redirected", "timeout", "transient", "unsupported", "unsafe", "wrong-chain"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["classification", "kind", "last_checked", "last_ok", "latency_ms", "netuid", "provider", "status", "status_code", "surface_id", "verified_at"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "classification": QUERY_ENUM_HEALTH_HISTORY_BY_DATE__CLASSIFICATION,
+    "kind": QUERY_ENUM_HEALTH_HISTORY_BY_DATE__KIND,
+    "order": QUERY_ENUM_HEALTH_HISTORY_BY_DATE__ORDER,
+    "sort": QUERY_ENUM_HEALTH_HISTORY_BY_DATE__SORT,
+    "status": QUERY_ENUM_HEALTH_HISTORY_BY_DATE__STATUS
   },
   "/api/v1/health/trends": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_HEALTH_TRENDS__WINDOW
   },
   "/api/v1/incidents": {
-    "order": ["asc", "desc"],
-    "sort": ["downtime_ms", "incident_count", "netuid", "surface_id"],
-    "window": ["7d", "30d"]
+    "order": QUERY_ENUM_INCIDENTS__ORDER,
+    "sort": QUERY_ENUM_INCIDENTS__SORT,
+    "window": QUERY_ENUM_INCIDENTS__WINDOW
   },
   "/api/v1/network/tao-usd": {
-    "window": ["1h", "24h", "7d", "30d"]
+    "window": QUERY_ENUM_NETWORK_TAO_USD__WINDOW
   },
   "/api/v1/profiles": {
-    "confidence": ["low", "medium", "high"],
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "format": ["json", "csv"],
-    "order": ["asc", "desc"],
-    "profile_level": ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"],
-    "sort": ["candidate_count", "completeness_score", "curation_level", "interface_count", "missing_critical_count", "name", "netuid", "operational_interface_count", "profile_level", "review_state"],
-    "subnet_type": ["root", "application"]
+    "confidence": QUERY_ENUM_PROFILES__CONFIDENCE,
+    "curation_level": QUERY_ENUM_PROFILES__CURATION_LEVEL,
+    "format": QUERY_ENUM_PROFILES__FORMAT,
+    "order": QUERY_ENUM_PROFILES__ORDER,
+    "profile_level": QUERY_ENUM_PROFILES__PROFILE_LEVEL,
+    "sort": QUERY_ENUM_PROFILES__SORT,
+    "subnet_type": QUERY_ENUM_PROFILES__SUBNET_TYPE
   },
   "/api/v1/providers": {
-    "authority": ["community", "official", "provider-claimed", "registry-observed"],
-    "format": ["json", "csv"],
-    "kind": ["data-provider", "docs-provider", "infrastructure-provider", "registry", "subnet-team"],
-    "order": ["asc", "desc"],
-    "sort": ["authority", "id", "kind", "name"]
+    "authority": QUERY_ENUM_PROVIDERS__AUTHORITY,
+    "format": QUERY_ENUM_PROVIDERS__FORMAT,
+    "kind": QUERY_ENUM_PROVIDERS__KIND,
+    "order": QUERY_ENUM_PROVIDERS__ORDER,
+    "sort": QUERY_ENUM_PROVIDERS__SORT
   },
   "/api/v1/providers/{slug}/endpoints": {
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "known_status": ["true", "false"],
-    "layer": ["bittensor-base", "data-provider", "docs-provider", "subnet-app"],
-    "order": ["asc", "desc"],
-    "pool_eligible": ["true", "false"],
-    "publication_state": ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"],
-    "sort": ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "format": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__FORMAT,
+    "kind": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__KIND,
+    "known_status": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__KNOWN_STATUS,
+    "layer": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__LAYER,
+    "order": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__ORDER,
+    "pool_eligible": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__POOL_ELIGIBLE,
+    "publication_state": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__PUBLICATION_STATE,
+    "sort": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__SORT,
+    "status": QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__STATUS
   },
   "/api/v1/registry/leaderboards": {
-    "board": ["healthiest", "fastest-rpc", "most-complete", "most-enriched", "fastest-growing", "most-reliable", "open-slots", "cheapest-registration", "highest-emission", "validator-headroom", "biggest-alpha-gain-1d", "biggest-alpha-gain-7d"]
+    "board": QUERY_ENUM_REGISTRY_LEADERBOARDS__BOARD
   },
   "/api/v1/review/adapter-candidates": {
-    "candidate_api_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "format": ["json", "csv"],
-    "operational_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "recommended_adapter_kind": ["custom-adapter", "data-artifact-adapter", "generic-openapi-or-custom", "stream-adapter"],
-    "sort": ["candidate_api_count", "candidate_api_kinds", "curation_level", "name", "netuid", "operational_kinds", "operational_surface_count", "priority_score", "recommended_adapter_kind"]
+    "candidate_api_kinds": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__CANDIDATE_API_KINDS,
+    "curation_level": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__CURATION_LEVEL,
+    "format": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__FORMAT,
+    "operational_kinds": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__OPERATIONAL_KINDS,
+    "order": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__ORDER,
+    "recommended_adapter_kind": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__RECOMMENDED_ADAPTER_KIND,
+    "sort": QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__SORT
   },
   "/api/v1/review/enrichment-evidence": {
-    "direct_submission_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "evidence_action": ["submit-new-evidence", "verify-existing-evidence", "replace-stale-evidence", "review-existing-evidence", "maintainer-review-existing-evidence", "monitor"],
-    "lane": ["direct-submission", "maintainer-review", "adapter-candidate", "monitoring-followup", "baseline-monitoring"],
-    "missing_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["evidence_action", "lane", "name", "netuid", "priority_score"]
+    "direct_submission_kinds": QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__DIRECT_SUBMISSION_KINDS,
+    "evidence_action": QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__EVIDENCE_ACTION,
+    "lane": QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__LANE,
+    "missing_kinds": QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__MISSING_KINDS,
+    "order": QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__ORDER,
+    "sort": QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__SORT
   },
   "/api/v1/review/enrichment-queue": {
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "direct_submission_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "evidence_action": ["submit-new-evidence", "verify-existing-evidence", "replace-stale-evidence", "review-existing-evidence", "maintainer-review-existing-evidence", "monitor"],
-    "format": ["json", "csv"],
-    "identity_level": ["none", "directory", "partial", "complete"],
-    "lane": ["direct-submission", "maintainer-review", "adapter-candidate", "monitoring-followup", "baseline-monitoring"],
-    "manual_review_required": ["true", "false"],
-    "missing_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "profile_level": ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"],
-    "sort": ["adapter_score", "candidate_count", "completeness_score", "curation_level", "endpoint_count", "evidence_action", "identity_level", "identity_surface_count", "lane", "name", "netuid", "operational_interface_count", "priority_score", "profile_level", "review_state", "stale_candidate_count", "surface_count", "verified_candidate_count"]
+    "curation_level": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__CURATION_LEVEL,
+    "direct_submission_kinds": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__DIRECT_SUBMISSION_KINDS,
+    "evidence_action": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__EVIDENCE_ACTION,
+    "format": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__FORMAT,
+    "identity_level": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__IDENTITY_LEVEL,
+    "lane": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__LANE,
+    "manual_review_required": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__MANUAL_REVIEW_REQUIRED,
+    "missing_kinds": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__MISSING_KINDS,
+    "order": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__ORDER,
+    "profile_level": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__PROFILE_LEVEL,
+    "sort": QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__SORT
   },
   "/api/v1/review/enrichment-targets": {
-    "auto_review_candidate": ["true", "false"],
-    "evidence_action": ["submit-new-evidence", "verify-existing-evidence", "replace-stale-evidence", "review-existing-evidence", "maintainer-review-existing-evidence", "monitor"],
-    "identity_level": ["none", "directory", "partial", "complete"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "lane": ["direct-submission", "maintainer-review", "adapter-candidate", "monitoring-followup", "baseline-monitoring"],
-    "manual_review_required": ["true", "false"],
-    "missing_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "profile_level": ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"],
-    "sort": ["auto_review_candidate", "evidence_action", "identity_level", "kind", "lane", "manual_review_required", "name", "netuid", "priority_score", "profile_level", "submission_route", "target_action", "target_type"],
-    "submission_route": ["direct-candidate-pr", "adapter-request", "maintainer-review", "status-report"],
-    "target_action": ["submit-new-candidate", "replace-stale-candidate", "verify-existing-candidate", "review-existing-candidate", "adapter-review", "maintainer-review", "monitoring-followup"],
-    "target_type": ["surface-candidate", "adapter-review", "maintainer-review", "monitoring-followup"]
+    "auto_review_candidate": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__AUTO_REVIEW_CANDIDATE,
+    "evidence_action": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__EVIDENCE_ACTION,
+    "identity_level": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__IDENTITY_LEVEL,
+    "kind": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__KIND,
+    "lane": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__LANE,
+    "manual_review_required": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__MANUAL_REVIEW_REQUIRED,
+    "missing_kinds": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__MISSING_KINDS,
+    "order": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__ORDER,
+    "profile_level": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__PROFILE_LEVEL,
+    "sort": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__SORT,
+    "submission_route": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__SUBMISSION_ROUTE,
+    "target_action": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__TARGET_ACTION,
+    "target_type": QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__TARGET_TYPE
   },
   "/api/v1/review/gaps": {
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "format": ["json", "csv"],
-    "missing_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["candidate_count", "curation_level", "missing_kinds", "name", "netuid", "priority_score", "surface_count", "verified_candidate_count"]
+    "curation_level": QUERY_ENUM_REVIEW_GAPS__CURATION_LEVEL,
+    "format": QUERY_ENUM_REVIEW_GAPS__FORMAT,
+    "missing_kinds": QUERY_ENUM_REVIEW_GAPS__MISSING_KINDS,
+    "order": QUERY_ENUM_REVIEW_GAPS__ORDER,
+    "sort": QUERY_ENUM_REVIEW_GAPS__SORT
   },
   "/api/v1/review/profile-completeness": {
-    "confidence": ["low", "medium", "high"],
-    "format": ["json", "csv"],
-    "identity_level": ["none", "directory", "partial", "complete"],
-    "identity_promotion_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "native_name_quality": ["chain", "placeholder", "empty"],
-    "order": ["asc", "desc"],
-    "profile_level": ["directory-only", "identity-partial", "identity-complete", "operational", "adapter-backed"],
-    "sort": ["candidate_count", "completeness_score", "identity_level", "identity_promotion_kind_count", "identity_surface_count", "live_identity_candidate_kind_count", "missing_critical_count", "name", "native_identity_signal_count", "native_name_quality", "netuid", "priority_score", "profile_level", "stale_identity_candidate_kind_count"]
+    "confidence": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__CONFIDENCE,
+    "format": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__FORMAT,
+    "identity_level": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__IDENTITY_LEVEL,
+    "identity_promotion_kinds": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__IDENTITY_PROMOTION_KINDS,
+    "native_name_quality": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__NATIVE_NAME_QUALITY,
+    "order": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__ORDER,
+    "profile_level": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__PROFILE_LEVEL,
+    "sort": QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__SORT
   },
   "/api/v1/rpc/endpoints": {
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "known_status": ["true", "false"],
-    "layer": ["bittensor-base", "data-provider", "docs-provider", "subnet-app"],
-    "order": ["asc", "desc"],
-    "pool_eligible": ["true", "false"],
-    "publication_state": ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"],
-    "sort": ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "kind": QUERY_ENUM_RPC_ENDPOINTS__KIND,
+    "known_status": QUERY_ENUM_RPC_ENDPOINTS__KNOWN_STATUS,
+    "layer": QUERY_ENUM_RPC_ENDPOINTS__LAYER,
+    "order": QUERY_ENUM_RPC_ENDPOINTS__ORDER,
+    "pool_eligible": QUERY_ENUM_RPC_ENDPOINTS__POOL_ELIGIBLE,
+    "publication_state": QUERY_ENUM_RPC_ENDPOINTS__PUBLICATION_STATE,
+    "sort": QUERY_ENUM_RPC_ENDPOINTS__SORT,
+    "status": QUERY_ENUM_RPC_ENDPOINTS__STATUS
   },
   "/api/v1/rpc/pools": {
-    "kind": ["subtensor-rpc", "subtensor-wss", "archive"],
-    "order": ["asc", "desc"],
-    "sort": ["eligible_count", "endpoint_count", "id", "kind"]
+    "kind": QUERY_ENUM_RPC_POOLS__KIND,
+    "order": QUERY_ENUM_RPC_POOLS__ORDER,
+    "sort": QUERY_ENUM_RPC_POOLS__SORT
   },
   "/api/v1/rpc/usage": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_RPC_USAGE__WINDOW
   },
   "/api/v1/runtime": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_RUNTIME__FORMAT
   },
   "/api/v1/search": {
-    "order": ["asc", "desc"],
-    "sort": ["netuid", "slug", "title", "type"],
-    "type": ["subnet", "surface", "provider"]
+    "order": QUERY_ENUM_SEARCH__ORDER,
+    "sort": QUERY_ENUM_SEARCH__SORT,
+    "type": QUERY_ENUM_SEARCH__TYPE
   },
   "/api/v1/search-index": {
-    "order": ["asc", "desc"],
-    "sort": ["netuid", "slug", "title", "type"],
-    "type": ["subnet", "surface", "provider"]
+    "order": QUERY_ENUM_SEARCH_INDEX__ORDER,
+    "sort": QUERY_ENUM_SEARCH_INDEX__SORT,
+    "type": QUERY_ENUM_SEARCH_INDEX__TYPE
   },
   "/api/v1/search/semantic": {
-    "type": ["subnet", "surface", "provider"]
+    "type": QUERY_ENUM_SEARCH_SEMANTIC__TYPE
   },
   "/api/v1/source-snapshots": {
-    "order": ["asc", "desc"],
-    "sort": ["id", "kind", "path", "record_count"]
+    "order": QUERY_ENUM_SOURCE_SNAPSHOTS__ORDER,
+    "sort": QUERY_ENUM_SOURCE_SNAPSHOTS__SORT
   },
   "/api/v1/subnets": {
-    "coverage_level": ["native-only", "manifested", "probed"],
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "domain": ["agents", "compute", "data", "finance", "inference", "media", "prediction", "privacy", "robotics", "science", "search", "security", "storage", "training"],
-    "format": ["json", "csv"],
-    "order": ["asc", "desc"],
-    "sort": ["block", "candidate_count", "coverage_level", "curation_level", "integration_readiness", "mechanism_count", "name", "netuid", "participant_count", "probed_surface_count", "status", "subnet_type", "surface_count", "tempo"],
-    "status": ["active", "inactive"],
-    "subnet_type": ["root", "application"]
+    "coverage_level": QUERY_ENUM_SUBNETS__COVERAGE_LEVEL,
+    "curation_level": QUERY_ENUM_SUBNETS__CURATION_LEVEL,
+    "domain": QUERY_ENUM_SUBNETS__DOMAIN,
+    "format": QUERY_ENUM_SUBNETS__FORMAT,
+    "order": QUERY_ENUM_SUBNETS__ORDER,
+    "sort": QUERY_ENUM_SUBNETS__SORT,
+    "status": QUERY_ENUM_SUBNETS__STATUS,
+    "subnet_type": QUERY_ENUM_SUBNETS__SUBNET_TYPE
   },
   "/api/v1/subnets/movers": {
-    "format": ["json", "csv"],
-    "sort": ["stake", "emission", "validators", "neurons"],
-    "window": ["7d", "30d", "90d"]
+    "format": QUERY_ENUM_SUBNETS_MOVERS__FORMAT,
+    "sort": QUERY_ENUM_SUBNETS_MOVERS__SORT,
+    "window": QUERY_ENUM_SUBNETS_MOVERS__WINDOW
   },
   "/api/v1/subnets/{netuid}/axon-removals": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_AXON_REMOVALS__WINDOW
   },
   "/api/v1/subnets/{netuid}/burn/history": {
-    "window": ["24h", "7d", "30d", "90d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/candidates": {
-    "confidence": ["low", "medium", "high"],
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["confidence", "id", "kind", "name", "netuid", "provider", "state"],
-    "state": ["schema-invalid", "schema-valid", "maintainer-review", "verified", "stale", "rejected"]
+    "confidence": QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__CONFIDENCE,
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__FORMAT,
+    "kind": QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__KIND,
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__ORDER,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__SORT,
+    "state": QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__STATE
   },
   "/api/v1/subnets/{netuid}/concentration/history": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_CONCENTRATION_HISTORY__FORMAT,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_CONCENTRATION_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/deregistration-ranking/history": {
-    "window": ["7d", "30d", "90d", "180d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATION_RANKING_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/deregistrations": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATIONS__WINDOW
   },
   "/api/v1/subnets/{netuid}/emission-pipeline/history": {
-    "window": ["7d", "30d", "90d", "180d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/emission-split/history": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/endpoints": {
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "known_status": ["true", "false"],
-    "layer": ["bittensor-base", "data-provider", "docs-provider", "subnet-app"],
-    "order": ["asc", "desc"],
-    "pool_eligible": ["true", "false"],
-    "publication_state": ["candidate", "verified", "monitored", "pool-eligible", "disabled", "rejected"],
-    "sort": ["kind", "last_checked", "latency_ms", "layer", "netuid", "pool_eligible", "provider", "publication_state", "score", "status"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__FORMAT,
+    "kind": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__KIND,
+    "known_status": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__KNOWN_STATUS,
+    "layer": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__LAYER,
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__ORDER,
+    "pool_eligible": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__POOL_ELIGIBLE,
+    "publication_state": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__PUBLICATION_STATE,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__SORT,
+    "status": QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__STATUS
   },
   "/api/v1/subnets/{netuid}/event-summary": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_EVENT_SUMMARY__WINDOW
   },
   "/api/v1/subnets/{netuid}/events": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_EVENTS__FORMAT
   },
   "/api/v1/subnets/{netuid}/evidence": {
-    "order": ["asc", "desc"],
-    "sort": ["claim", "source_url", "subject", "verified_at"]
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_EVIDENCE__ORDER,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_EVIDENCE__SORT
   },
   "/api/v1/subnets/{netuid}/gaps": {
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "format": ["json", "csv"],
-    "missing_kinds": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["candidate_count", "curation_level", "missing_kinds", "name", "netuid", "priority_score", "surface_count", "verified_candidate_count"]
+    "curation_level": QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__CURATION_LEVEL,
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__FORMAT,
+    "missing_kinds": QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__MISSING_KINDS,
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__ORDER,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__SORT
   },
   "/api/v1/subnets/{netuid}/health": {
-    "classification": ["auth-required", "content-mismatch", "dead", "live", "rate-limited", "redirected", "timeout", "transient", "unsupported", "unsafe", "wrong-chain"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "sort": ["classification", "kind", "last_checked", "last_ok", "latency_ms", "netuid", "provider", "status", "status_code", "surface_id", "verified_at"],
-    "status": ["ok", "degraded", "failed", "unknown"]
+    "classification": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__CLASSIFICATION,
+    "kind": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__KIND,
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__ORDER,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__SORT,
+    "status": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__STATUS
   },
   "/api/v1/subnets/{netuid}/health/incidents": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH_INCIDENTS__WINDOW
   },
   "/api/v1/subnets/{netuid}/health/percentiles": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH_PERCENTILES__WINDOW
   },
   "/api/v1/subnets/{netuid}/history": {
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/hyperparameters/history": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_HYPERPARAMETERS_HISTORY__FORMAT
   },
   "/api/v1/subnets/{netuid}/identity-history": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_IDENTITY_HISTORY__FORMAT
   },
   "/api/v1/subnets/{netuid}/lifecycle": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_LIFECYCLE__FORMAT
   },
   "/api/v1/subnets/{netuid}/metagraph": {
-    "format": ["json", "csv"],
-    "validator_permit": ["true"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_METAGRAPH__FORMAT,
+    "validator_permit": QUERY_ENUM_SUBNETS_BY_NETUID_METAGRAPH__VALIDATOR_PERMIT
   },
   "/api/v1/subnets/{netuid}/miner-fairness": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_MINER_FAIRNESS__WINDOW
   },
   "/api/v1/subnets/{netuid}/neurons/{uid}/history": {
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_NEURONS_BY_UID_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/ohlc": {
-    "interval": ["1h", "1d"]
+    "interval": QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL
   },
   "/api/v1/subnets/{netuid}/owner-capture": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_OWNER_CAPTURE__WINDOW
   },
   "/api/v1/subnets/{netuid}/performance/history": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/prometheus": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW
   },
   "/api/v1/subnets/{netuid}/registrations": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_REGISTRATIONS__WINDOW
   },
   "/api/v1/subnets/{netuid}/revenue": {
-    "window": ["1d", "7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_REVENUE__WINDOW
   },
   "/api/v1/subnets/{netuid}/serving": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_SERVING__WINDOW
   },
   "/api/v1/subnets/{netuid}/stake-flow": {
-    "direction": ["all", "in", "out"],
-    "window": ["7d", "30d", "90d"]
+    "direction": QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_FLOW__DIRECTION,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_FLOW__WINDOW
   },
   "/api/v1/subnets/{netuid}/stake-moves": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_MOVES__WINDOW
   },
   "/api/v1/subnets/{netuid}/stake-quote": {
-    "direction": ["stake", "unstake"]
+    "direction": QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_QUOTE__DIRECTION
   },
   "/api/v1/subnets/{netuid}/stake-transfers": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_TRANSFERS__WINDOW
   },
   "/api/v1/subnets/{netuid}/surfaces": {
-    "auth_required": ["true", "false"],
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "public_safe": ["true", "false"],
-    "rate_limited": ["true", "false"],
-    "sort": ["id", "kind", "name", "netuid", "provider"]
+    "auth_required": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__AUTH_REQUIRED,
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__FORMAT,
+    "kind": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__KIND,
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__ORDER,
+    "public_safe": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__PUBLIC_SAFE,
+    "rate_limited": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__RATE_LIMITED,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__SORT
   },
   "/api/v1/subnets/{netuid}/swap-quote": {
-    "direction": ["tao_for_alpha", "alpha_for_tao"]
+    "direction": QUERY_ENUM_SUBNETS_BY_NETUID_SWAP_QUOTE__DIRECTION
   },
   "/api/v1/subnets/{netuid}/trajectory": {
-    "format": ["json", "csv"],
-    "order": ["asc", "desc"],
-    "sort": ["date", "completeness_score", "surface_count", "endpoint_count"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__FORMAT,
+    "order": QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__ORDER,
+    "sort": QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__SORT
   },
   "/api/v1/subnets/{netuid}/turnover": {
-    "changes": ["true", "false"],
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "changes": QUERY_ENUM_SUBNETS_BY_NETUID_TURNOVER__CHANGES,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_TURNOVER__WINDOW
   },
   "/api/v1/subnets/{netuid}/uptime": {
-    "format": ["json", "csv"],
-    "window": ["90d", "1y"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_UPTIME__FORMAT,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_UPTIME__WINDOW
   },
   "/api/v1/subnets/{netuid}/validator-economics/history": {
-    "window": ["7d", "30d", "90d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_VALIDATOR_ECONOMICS_HISTORY__WINDOW
   },
   "/api/v1/subnets/{netuid}/validators": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_VALIDATORS__FORMAT
   },
   "/api/v1/subnets/{netuid}/weights": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_WEIGHTS__WINDOW
   },
   "/api/v1/subnets/{netuid}/weights/setters": {
-    "window": ["7d", "30d"]
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_WEIGHTS_SETTERS__WINDOW
   },
   "/api/v1/subnets/{netuid}/yield": {
-    "format": ["json", "csv"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_YIELD__FORMAT
   },
   "/api/v1/subnets/{netuid}/yield/history": {
-    "format": ["json", "csv"],
-    "window": ["7d", "30d", "90d"]
+    "format": QUERY_ENUM_SUBNETS_BY_NETUID_YIELD_HISTORY__FORMAT,
+    "window": QUERY_ENUM_SUBNETS_BY_NETUID_YIELD_HISTORY__WINDOW
   },
   "/api/v1/sudo": {
-    "format": ["json", "csv"],
-    "success": ["true", "false"]
+    "format": QUERY_ENUM_SUDO__FORMAT,
+    "success": QUERY_ENUM_SUDO__SUCCESS
   },
   "/api/v1/surfaces": {
-    "auth_required": ["true", "false"],
-    "format": ["json", "csv"],
-    "kind": ["archive", "dashboard", "data-artifact", "docs", "example", "openapi", "repo-registry", "sdk", "source-repo", "sse", "subnet-api", "subtensor-rpc", "subtensor-wss", "website"],
-    "order": ["asc", "desc"],
-    "public_safe": ["true", "false"],
-    "rate_limited": ["true", "false"],
-    "sort": ["id", "kind", "name", "netuid", "provider"]
+    "auth_required": QUERY_ENUM_SURFACES__AUTH_REQUIRED,
+    "format": QUERY_ENUM_SURFACES__FORMAT,
+    "kind": QUERY_ENUM_SURFACES__KIND,
+    "order": QUERY_ENUM_SURFACES__ORDER,
+    "public_safe": QUERY_ENUM_SURFACES__PUBLIC_SAFE,
+    "rate_limited": QUERY_ENUM_SURFACES__RATE_LIMITED,
+    "sort": QUERY_ENUM_SURFACES__SORT
   },
   "/api/v1/validators": {
-    "format": ["json", "csv"],
-    "sort": ["avg_validator_trust", "max_validator_trust", "stake_dominance", "subnet_count", "total_emission", "total_stake", "uid_count"]
+    "format": QUERY_ENUM_VALIDATORS__FORMAT,
+    "sort": QUERY_ENUM_VALIDATORS__SORT
   },
   "/api/v1/validators/economics": {
-    "sort": ["earning_floor_cost_tao", "permit_floor_cost_tao", "permit_to_earning_multiple", "tao_inflow_per_day", "validator_headroom"]
+    "sort": QUERY_ENUM_VALIDATORS_ECONOMICS__SORT
   },
   "/api/v1/validators/{hotkey}/history": {
-    "window": ["7d", "30d", "90d", "1y", "all"]
+    "window": QUERY_ENUM_VALIDATORS_BY_HOTKEY_HISTORY__WINDOW
   },
   "/api/v1/validators/{hotkey}/nominators": {
-    "basis": ["flow", "positions"],
-    "format": ["json", "csv"],
-    "sort": ["net_staked", "gross_staked", "last_activity"],
-    "window": ["7d", "30d", "90d"]
+    "basis": QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__BASIS,
+    "format": QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__FORMAT,
+    "sort": QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__SORT,
+    "window": QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__WINDOW
   },
   "/api/v1/{network}/accounts/{ss58}/balance": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_BALANCE__NETWORK
   },
   "/api/v1/{network}/accounts/{ss58}/children": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_CHILDREN__NETWORK
   },
   "/api/v1/{network}/accounts/{ss58}/parents": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_PARENTS__NETWORK
   },
   "/api/v1/{network}/accounts/{ss58}/root-claim": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_ROOT_CLAIM__NETWORK
   },
   "/api/v1/{network}/blocks": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "format": QUERY_ENUM_BY_NETWORK_BLOCKS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_BLOCKS__NETWORK
   },
   "/api/v1/{network}/blocks/summary": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_SUMMARY__NETWORK
   },
   "/api/v1/{network}/blocks/{ref}": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF__NETWORK
   },
   "/api/v1/{network}/blocks/{ref}/chain-events": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_CHAIN_EVENTS__NETWORK
   },
   "/api/v1/{network}/blocks/{ref}/events": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "format": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__NETWORK
   },
   "/api/v1/{network}/blocks/{ref}/extrinsics": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "format": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__NETWORK
   },
   "/api/v1/{network}/chain-events": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__NETWORK
   },
   "/api/v1/{network}/chain-events/stats": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS_STATS__NETWORK
   },
   "/api/v1/{network}/chain/activity": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__WINDOW
   },
   "/api/v1/{network}/chain/alpha-volume": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_ALPHA_VOLUME__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_ALPHA_VOLUME__NETWORK
   },
   "/api/v1/{network}/chain/burn": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_BURN__NETWORK
   },
   "/api/v1/{network}/chain/calls": {
-    "format": ["json", "csv"],
-    "group_by": ["module", "module_function"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__FORMAT,
+    "group_by": QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__GROUP_BY,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__WINDOW
   },
   "/api/v1/{network}/chain/deregistrations": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__WINDOW
   },
   "/api/v1/{network}/chain/fees": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_FEES__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_FEES__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_FEES__WINDOW
   },
   "/api/v1/{network}/chain/prometheus": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__WINDOW
   },
   "/api/v1/{network}/chain/registrations": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__WINDOW
   },
   "/api/v1/{network}/chain/serving": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__WINDOW
   },
   "/api/v1/{network}/chain/signers": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "sort": ["tx_count", "total_fee_tao"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__NETWORK,
+    "sort": QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__SORT,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__WINDOW
   },
   "/api/v1/{network}/chain/stake-flow": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__WINDOW
   },
   "/api/v1/{network}/chain/stake-moves": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__WINDOW
   },
   "/api/v1/{network}/chain/stake-transfers": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__WINDOW
   },
   "/api/v1/{network}/chain/transfer-pairs": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "sort": ["volume", "count"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__NETWORK,
+    "sort": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__SORT,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__WINDOW
   },
   "/api/v1/{network}/chain/transfers": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__WINDOW
   },
   "/api/v1/{network}/chain/weights": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__WINDOW
   },
   "/api/v1/{network}/chain/weights/setters": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "window": ["7d", "30d"]
+    "format": QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__NETWORK,
+    "window": QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__WINDOW
   },
   "/api/v1/{network}/coverage": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_COVERAGE__NETWORK
   },
   "/api/v1/{network}/crowdloans": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_CROWDLOANS__NETWORK
   },
   "/api/v1/{network}/crowdloans/{crowdloan_id}": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_CROWDLOANS_BY_CROWDLOAN_ID__NETWORK
   },
   "/api/v1/{network}/economics": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "order": ["asc", "desc"],
-    "registration_allowed": ["true", "false"],
-    "sort": ["alpha_fdv_tao", "alpha_market_cap_tao", "alpha_price_change_1d", "alpha_price_change_1h", "alpha_price_change_1m", "alpha_price_change_7d", "alpha_price_tao", "block", "emission_share", "max_stake_alpha", "max_uids", "max_validators", "miner_count", "miner_readiness", "name", "netuid", "open_slots", "registration_cost_tao", "subnet_volume_tao", "total_stake_alpha", "validator_count"]
+    "format": QUERY_ENUM_BY_NETWORK_ECONOMICS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_ECONOMICS__NETWORK,
+    "order": QUERY_ENUM_BY_NETWORK_ECONOMICS__ORDER,
+    "registration_allowed": QUERY_ENUM_BY_NETWORK_ECONOMICS__REGISTRATION_ALLOWED,
+    "sort": QUERY_ENUM_BY_NETWORK_ECONOMICS__SORT
   },
   "/api/v1/{network}/evm/address/{h160}": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_EVM_ADDRESS_BY_H160__NETWORK
   },
   "/api/v1/{network}/export/chain-events": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_EXPORT_CHAIN_EVENTS__NETWORK
   },
   "/api/v1/{network}/extrinsics": {
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "success": ["true", "false"]
+    "format": QUERY_ENUM_BY_NETWORK_EXTRINSICS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_EXTRINSICS__NETWORK,
+    "success": QUERY_ENUM_BY_NETWORK_EXTRINSICS__SUCCESS
   },
   "/api/v1/{network}/extrinsics/{hash}": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_EXTRINSICS_BY_HASH__NETWORK
   },
   "/api/v1/{network}/network/parameters": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_NETWORK_PARAMETERS__NETWORK
   },
   "/api/v1/{network}/network/randomness": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_NETWORK_RANDOMNESS__NETWORK
   },
   "/api/v1/{network}/networks": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_NETWORKS__NETWORK
   },
   "/api/v1/{network}/search/resolve": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_SEARCH_RESOLVE__NETWORK
   },
   "/api/v1/{network}/subnets": {
-    "coverage_level": ["native-only", "manifested", "probed"],
-    "curation_level": ["native", "candidate-discovered", "community-seeded", "machine-verified", "maintainer-reviewed", "adapter-backed"],
-    "domain": ["agents", "compute", "data", "finance", "inference", "media", "prediction", "privacy", "robotics", "science", "search", "security", "storage", "training"],
-    "format": ["json", "csv"],
-    "network": ["finney", "mainnet", "test", "testnet"],
-    "order": ["asc", "desc"],
-    "sort": ["block", "candidate_count", "coverage_level", "curation_level", "integration_readiness", "mechanism_count", "name", "netuid", "participant_count", "probed_surface_count", "status", "subnet_type", "surface_count", "tempo"],
-    "status": ["active", "inactive"],
-    "subnet_type": ["root", "application"]
+    "coverage_level": QUERY_ENUM_BY_NETWORK_SUBNETS__COVERAGE_LEVEL,
+    "curation_level": QUERY_ENUM_BY_NETWORK_SUBNETS__CURATION_LEVEL,
+    "domain": QUERY_ENUM_BY_NETWORK_SUBNETS__DOMAIN,
+    "format": QUERY_ENUM_BY_NETWORK_SUBNETS__FORMAT,
+    "network": QUERY_ENUM_BY_NETWORK_SUBNETS__NETWORK,
+    "order": QUERY_ENUM_BY_NETWORK_SUBNETS__ORDER,
+    "sort": QUERY_ENUM_BY_NETWORK_SUBNETS__SORT,
+    "status": QUERY_ENUM_BY_NETWORK_SUBNETS__STATUS,
+    "subnet_type": QUERY_ENUM_BY_NETWORK_SUBNETS__SUBNET_TYPE
   },
   "/api/v1/{network}/subnets/{netuid}": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID__NETWORK
   },
   "/api/v1/{network}/subnets/{netuid}/burn": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_BURN__NETWORK
   },
   "/api/v1/{network}/subnets/{netuid}/lease": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_LEASE__NETWORK
   },
   "/api/v1/{network}/subnets/{netuid}/recycled": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_RECYCLED__NETWORK
   },
   "/api/v1/{network}/sudo/key": {
-    "network": ["finney", "mainnet", "test", "testnet"]
+    "network": QUERY_ENUM_BY_NETWORK_SUDO_KEY__NETWORK
   }
 };
 
-export { MetagraphedError, QUERY_PARAMETER_ENUMS, createLruEtagCache, createMetagraphedClient, metagraphedFetch, metagraphedPaginate, metagraphedRpc };
+export { MetagraphedError, QUERY_ENUM_ACCOUNTS_BY_SS58_AXON_REMOVALS__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_COUNTERPARTIES__FORMAT, QUERY_ENUM_ACCOUNTS_BY_SS58_DEREGISTRATIONS__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_EVENTS__FORMAT, QUERY_ENUM_ACCOUNTS_BY_SS58_EXTRINSICS__FORMAT, QUERY_ENUM_ACCOUNTS_BY_SS58_HISTORY__FORMAT, QUERY_ENUM_ACCOUNTS_BY_SS58_IDENTITY_HISTORY__FORMAT, QUERY_ENUM_ACCOUNTS_BY_SS58_PROMETHEUS__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_REGISTRATIONS__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_RELATIONS__FAMILY, QUERY_ENUM_ACCOUNTS_BY_SS58_SERVING__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_FLOW__DIRECTION, QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_FLOW__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_STAKE_MOVES__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_SUBNETS_BY_NETUID_HISTORY__WINDOW, QUERY_ENUM_ACCOUNTS_BY_SS58_TRANSFERS__DIRECTION, QUERY_ENUM_ACCOUNTS_BY_SS58_TRANSFERS__FORMAT, QUERY_ENUM_ACCOUNTS_BY_SS58_WEIGHT_SETTERS__WINDOW, QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__FORMAT, QUERY_ENUM_ACCOUNTS_TOP_HOLDERS__SORT, QUERY_ENUM_ACCOUNTS__FORMAT, QUERY_ENUM_ACCOUNTS__SORT, QUERY_ENUM_AGENT_CATALOG__ORDER, QUERY_ENUM_AGENT_CATALOG__SORT, QUERY_ENUM_BLOCKS_BY_REF_EVENTS__FORMAT, QUERY_ENUM_BLOCKS_BY_REF_EXTRINSICS__FORMAT, QUERY_ENUM_BLOCKS__FORMAT, QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_BALANCE__NETWORK, QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_CHILDREN__NETWORK, QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_PARENTS__NETWORK, QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_ROOT_CLAIM__NETWORK, QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_CHAIN_EVENTS__NETWORK, QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__FORMAT, QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__NETWORK, QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__FORMAT, QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__NETWORK, QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF__NETWORK, QUERY_ENUM_BY_NETWORK_BLOCKS_SUMMARY__NETWORK, QUERY_ENUM_BY_NETWORK_BLOCKS__FORMAT, QUERY_ENUM_BY_NETWORK_BLOCKS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_ALPHA_VOLUME__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_ALPHA_VOLUME__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_BURN__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__GROUP_BY, QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_CALLS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_DEREGISTRATIONS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS_STATS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_FEES__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_FEES__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_FEES__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_PROMETHEUS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_REGISTRATIONS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_SERVING__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__SORT, QUERY_ENUM_BY_NETWORK_CHAIN_SIGNERS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_FLOW__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_MOVES__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_STAKE_TRANSFERS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFERS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__SORT, QUERY_ENUM_BY_NETWORK_CHAIN_TRANSFER_PAIRS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS_SETTERS__WINDOW, QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__FORMAT, QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__NETWORK, QUERY_ENUM_BY_NETWORK_CHAIN_WEIGHTS__WINDOW, QUERY_ENUM_BY_NETWORK_COVERAGE__NETWORK, QUERY_ENUM_BY_NETWORK_CROWDLOANS_BY_CROWDLOAN_ID__NETWORK, QUERY_ENUM_BY_NETWORK_CROWDLOANS__NETWORK, QUERY_ENUM_BY_NETWORK_ECONOMICS__FORMAT, QUERY_ENUM_BY_NETWORK_ECONOMICS__NETWORK, QUERY_ENUM_BY_NETWORK_ECONOMICS__ORDER, QUERY_ENUM_BY_NETWORK_ECONOMICS__REGISTRATION_ALLOWED, QUERY_ENUM_BY_NETWORK_ECONOMICS__SORT, QUERY_ENUM_BY_NETWORK_EVM_ADDRESS_BY_H160__NETWORK, QUERY_ENUM_BY_NETWORK_EXPORT_CHAIN_EVENTS__NETWORK, QUERY_ENUM_BY_NETWORK_EXTRINSICS_BY_HASH__NETWORK, QUERY_ENUM_BY_NETWORK_EXTRINSICS__FORMAT, QUERY_ENUM_BY_NETWORK_EXTRINSICS__NETWORK, QUERY_ENUM_BY_NETWORK_EXTRINSICS__SUCCESS, QUERY_ENUM_BY_NETWORK_NETWORKS__NETWORK, QUERY_ENUM_BY_NETWORK_NETWORK_PARAMETERS__NETWORK, QUERY_ENUM_BY_NETWORK_NETWORK_RANDOMNESS__NETWORK, QUERY_ENUM_BY_NETWORK_SEARCH_RESOLVE__NETWORK, QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_BURN__NETWORK, QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_LEASE__NETWORK, QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID_RECYCLED__NETWORK, QUERY_ENUM_BY_NETWORK_SUBNETS_BY_NETUID__NETWORK, QUERY_ENUM_BY_NETWORK_SUBNETS__COVERAGE_LEVEL, QUERY_ENUM_BY_NETWORK_SUBNETS__CURATION_LEVEL, QUERY_ENUM_BY_NETWORK_SUBNETS__DOMAIN, QUERY_ENUM_BY_NETWORK_SUBNETS__FORMAT, QUERY_ENUM_BY_NETWORK_SUBNETS__NETWORK, QUERY_ENUM_BY_NETWORK_SUBNETS__ORDER, QUERY_ENUM_BY_NETWORK_SUBNETS__SORT, QUERY_ENUM_BY_NETWORK_SUBNETS__STATUS, QUERY_ENUM_BY_NETWORK_SUBNETS__SUBNET_TYPE, QUERY_ENUM_BY_NETWORK_SUDO_KEY__NETWORK, QUERY_ENUM_CANDIDATES__CONFIDENCE, QUERY_ENUM_CANDIDATES__FORMAT, QUERY_ENUM_CANDIDATES__KIND, QUERY_ENUM_CANDIDATES__ORDER, QUERY_ENUM_CANDIDATES__SORT, QUERY_ENUM_CANDIDATES__STATE, QUERY_ENUM_CHAIN_ACTIVITY__FORMAT, QUERY_ENUM_CHAIN_ACTIVITY__WINDOW, QUERY_ENUM_CHAIN_ALPHA_VOLUME__FORMAT, QUERY_ENUM_CHAIN_AXON_REMOVALS__FORMAT, QUERY_ENUM_CHAIN_AXON_REMOVALS__WINDOW, QUERY_ENUM_CHAIN_BASKETS_RETURNS__RANK_BY, QUERY_ENUM_CHAIN_BASKETS_RETURNS__WINDOW, QUERY_ENUM_CHAIN_CALLS__FORMAT, QUERY_ENUM_CHAIN_CALLS__GROUP_BY, QUERY_ENUM_CHAIN_CALLS__WINDOW, QUERY_ENUM_CHAIN_CONCENTRATION_HISTORY__WINDOW, QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__LENS, QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__ORDER, QUERY_ENUM_CHAIN_CONCENTRATION_SUBNETS__SORT, QUERY_ENUM_CHAIN_DEREGISTRATIONS__FORMAT, QUERY_ENUM_CHAIN_DEREGISTRATIONS__WINDOW, QUERY_ENUM_CHAIN_EMISSION_PIPELINE__ORDER, QUERY_ENUM_CHAIN_EMISSION_PIPELINE__SORT, QUERY_ENUM_CHAIN_EVENTS__FORMAT, QUERY_ENUM_CHAIN_FEES__FORMAT, QUERY_ENUM_CHAIN_FEES__WINDOW, QUERY_ENUM_CHAIN_GOVERNANCE_EMISSION_CHANGES__KIND, QUERY_ENUM_CHAIN_HOLDERS__SORT, QUERY_ENUM_CHAIN_PROMETHEUS__FORMAT, QUERY_ENUM_CHAIN_PROMETHEUS__WINDOW, QUERY_ENUM_CHAIN_REGISTRATIONS__FORMAT, QUERY_ENUM_CHAIN_REGISTRATIONS__WINDOW, QUERY_ENUM_CHAIN_REVENUE_COVERAGE__WINDOW, QUERY_ENUM_CHAIN_SERVING__FORMAT, QUERY_ENUM_CHAIN_SERVING__WINDOW, QUERY_ENUM_CHAIN_SIGNERS__FORMAT, QUERY_ENUM_CHAIN_SIGNERS__SORT, QUERY_ENUM_CHAIN_SIGNERS__WINDOW, QUERY_ENUM_CHAIN_STAKE_FLOW__FORMAT, QUERY_ENUM_CHAIN_STAKE_FLOW__WINDOW, QUERY_ENUM_CHAIN_STAKE_MOVES__FORMAT, QUERY_ENUM_CHAIN_STAKE_MOVES__WINDOW, QUERY_ENUM_CHAIN_STAKE_TRANSFERS__FORMAT, QUERY_ENUM_CHAIN_STAKE_TRANSFERS__WINDOW, QUERY_ENUM_CHAIN_STREAM__TOPICS, QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__FORMAT, QUERY_ENUM_CHAIN_SUBNET_LIFECYCLE__WINDOW, QUERY_ENUM_CHAIN_TRANSFERS__FORMAT, QUERY_ENUM_CHAIN_TRANSFERS__WINDOW, QUERY_ENUM_CHAIN_TRANSFER_PAIRS__FORMAT, QUERY_ENUM_CHAIN_TRANSFER_PAIRS__SORT, QUERY_ENUM_CHAIN_TRANSFER_PAIRS__WINDOW, QUERY_ENUM_CHAIN_TURNOVER__FORMAT, QUERY_ENUM_CHAIN_TURNOVER__WINDOW, QUERY_ENUM_CHAIN_WEIGHTS_SETTERS__FORMAT, QUERY_ENUM_CHAIN_WEIGHTS_SETTERS__WINDOW, QUERY_ENUM_CHAIN_WEIGHTS__FORMAT, QUERY_ENUM_CHAIN_WEIGHTS__WINDOW, QUERY_ENUM_CONTRACTS__ORDER, QUERY_ENUM_CONTRACTS__SORT, QUERY_ENUM_COVERAGE_DEPTH__AGENT_STATUS, QUERY_ENUM_COVERAGE_DEPTH__BLOCKER_LEVEL, QUERY_ENUM_COVERAGE_DEPTH__FORMAT, QUERY_ENUM_COVERAGE_DEPTH__ORDER, QUERY_ENUM_COVERAGE_DEPTH__SORT, QUERY_ENUM_COVERAGE_DEPTH__TIER, QUERY_ENUM_CURATION__COVERAGE_LEVEL, QUERY_ENUM_CURATION__CURATION_LEVEL, QUERY_ENUM_CURATION__ORDER, QUERY_ENUM_CURATION__SORT, QUERY_ENUM_DOMAINS_BY_TAG_SUMMARY__TAG, QUERY_ENUM_ECONOMICS_TRENDS__FORMAT, QUERY_ENUM_ECONOMICS_TRENDS__WINDOW, QUERY_ENUM_ECONOMICS__FORMAT, QUERY_ENUM_ECONOMICS__ORDER, QUERY_ENUM_ECONOMICS__REGISTRATION_ALLOWED, QUERY_ENUM_ECONOMICS__SORT, QUERY_ENUM_ENDPOINTS__FORMAT, QUERY_ENUM_ENDPOINTS__KIND, QUERY_ENUM_ENDPOINTS__KNOWN_STATUS, QUERY_ENUM_ENDPOINTS__LAYER, QUERY_ENUM_ENDPOINTS__ORDER, QUERY_ENUM_ENDPOINTS__POOL_ELIGIBLE, QUERY_ENUM_ENDPOINTS__PUBLICATION_STATE, QUERY_ENUM_ENDPOINTS__SORT, QUERY_ENUM_ENDPOINTS__STATUS, QUERY_ENUM_ENDPOINT_INCIDENTS__KIND, QUERY_ENUM_ENDPOINT_INCIDENTS__ORDER, QUERY_ENUM_ENDPOINT_INCIDENTS__SEVERITY, QUERY_ENUM_ENDPOINT_INCIDENTS__SORT, QUERY_ENUM_ENDPOINT_INCIDENTS__STATE, QUERY_ENUM_ENDPOINT_INCIDENTS__STATUS, QUERY_ENUM_ENDPOINT_POOLS__KIND, QUERY_ENUM_ENDPOINT_POOLS__ORDER, QUERY_ENUM_ENDPOINT_POOLS__SORT, QUERY_ENUM_EVIDENCE__ORDER, QUERY_ENUM_EVIDENCE__SORT, QUERY_ENUM_EXTRINSICS__FORMAT, QUERY_ENUM_EXTRINSICS__SUCCESS, QUERY_ENUM_FIXTURES__ORDER, QUERY_ENUM_FIXTURES__SORT, QUERY_ENUM_GAPS__COVERAGE_LEVEL, QUERY_ENUM_GAPS__CURATION_LEVEL, QUERY_ENUM_GAPS__ORDER, QUERY_ENUM_GAPS__SORT, QUERY_ENUM_GOVERNANCE_CONFIG_CHANGES__FORMAT, QUERY_ENUM_GOVERNANCE_CONFIG_CHANGES__SUCCESS, QUERY_ENUM_HEALTH_FAILURE_REASONS__WINDOW, QUERY_ENUM_HEALTH_HISTORY_BY_DATE__CLASSIFICATION, QUERY_ENUM_HEALTH_HISTORY_BY_DATE__KIND, QUERY_ENUM_HEALTH_HISTORY_BY_DATE__ORDER, QUERY_ENUM_HEALTH_HISTORY_BY_DATE__SORT, QUERY_ENUM_HEALTH_HISTORY_BY_DATE__STATUS, QUERY_ENUM_HEALTH_TRENDS__WINDOW, QUERY_ENUM_HEALTH__ORDER, QUERY_ENUM_HEALTH__SORT, QUERY_ENUM_HEALTH__STATUS, QUERY_ENUM_INCIDENTS__ORDER, QUERY_ENUM_INCIDENTS__SORT, QUERY_ENUM_INCIDENTS__WINDOW, QUERY_ENUM_NETWORK_TAO_USD__WINDOW, QUERY_ENUM_PROFILES__CONFIDENCE, QUERY_ENUM_PROFILES__CURATION_LEVEL, QUERY_ENUM_PROFILES__FORMAT, QUERY_ENUM_PROFILES__ORDER, QUERY_ENUM_PROFILES__PROFILE_LEVEL, QUERY_ENUM_PROFILES__SORT, QUERY_ENUM_PROFILES__SUBNET_TYPE, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__FORMAT, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__KIND, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__KNOWN_STATUS, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__LAYER, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__ORDER, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__POOL_ELIGIBLE, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__PUBLICATION_STATE, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__SORT, QUERY_ENUM_PROVIDERS_BY_SLUG_ENDPOINTS__STATUS, QUERY_ENUM_PROVIDERS__AUTHORITY, QUERY_ENUM_PROVIDERS__FORMAT, QUERY_ENUM_PROVIDERS__KIND, QUERY_ENUM_PROVIDERS__ORDER, QUERY_ENUM_PROVIDERS__SORT, QUERY_ENUM_REGISTRY_LEADERBOARDS__BOARD, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__CANDIDATE_API_KINDS, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__CURATION_LEVEL, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__FORMAT, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__OPERATIONAL_KINDS, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__ORDER, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__RECOMMENDED_ADAPTER_KIND, QUERY_ENUM_REVIEW_ADAPTER_CANDIDATES__SORT, QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__DIRECT_SUBMISSION_KINDS, QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__EVIDENCE_ACTION, QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__LANE, QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__MISSING_KINDS, QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__ORDER, QUERY_ENUM_REVIEW_ENRICHMENT_EVIDENCE__SORT, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__CURATION_LEVEL, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__DIRECT_SUBMISSION_KINDS, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__EVIDENCE_ACTION, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__FORMAT, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__IDENTITY_LEVEL, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__LANE, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__MANUAL_REVIEW_REQUIRED, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__MISSING_KINDS, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__ORDER, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__PROFILE_LEVEL, QUERY_ENUM_REVIEW_ENRICHMENT_QUEUE__SORT, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__AUTO_REVIEW_CANDIDATE, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__EVIDENCE_ACTION, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__IDENTITY_LEVEL, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__KIND, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__LANE, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__MANUAL_REVIEW_REQUIRED, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__MISSING_KINDS, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__ORDER, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__PROFILE_LEVEL, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__SORT, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__SUBMISSION_ROUTE, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__TARGET_ACTION, QUERY_ENUM_REVIEW_ENRICHMENT_TARGETS__TARGET_TYPE, QUERY_ENUM_REVIEW_GAPS__CURATION_LEVEL, QUERY_ENUM_REVIEW_GAPS__FORMAT, QUERY_ENUM_REVIEW_GAPS__MISSING_KINDS, QUERY_ENUM_REVIEW_GAPS__ORDER, QUERY_ENUM_REVIEW_GAPS__SORT, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__CONFIDENCE, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__FORMAT, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__IDENTITY_LEVEL, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__IDENTITY_PROMOTION_KINDS, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__NATIVE_NAME_QUALITY, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__ORDER, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__PROFILE_LEVEL, QUERY_ENUM_REVIEW_PROFILE_COMPLETENESS__SORT, QUERY_ENUM_RPC_ENDPOINTS__KIND, QUERY_ENUM_RPC_ENDPOINTS__KNOWN_STATUS, QUERY_ENUM_RPC_ENDPOINTS__LAYER, QUERY_ENUM_RPC_ENDPOINTS__ORDER, QUERY_ENUM_RPC_ENDPOINTS__POOL_ELIGIBLE, QUERY_ENUM_RPC_ENDPOINTS__PUBLICATION_STATE, QUERY_ENUM_RPC_ENDPOINTS__SORT, QUERY_ENUM_RPC_ENDPOINTS__STATUS, QUERY_ENUM_RPC_POOLS__KIND, QUERY_ENUM_RPC_POOLS__ORDER, QUERY_ENUM_RPC_POOLS__SORT, QUERY_ENUM_RPC_USAGE__WINDOW, QUERY_ENUM_RUNTIME__FORMAT, QUERY_ENUM_SEARCH_INDEX__ORDER, QUERY_ENUM_SEARCH_INDEX__SORT, QUERY_ENUM_SEARCH_INDEX__TYPE, QUERY_ENUM_SEARCH_SEMANTIC__TYPE, QUERY_ENUM_SEARCH__ORDER, QUERY_ENUM_SEARCH__SORT, QUERY_ENUM_SEARCH__TYPE, QUERY_ENUM_SOURCE_SNAPSHOTS__ORDER, QUERY_ENUM_SOURCE_SNAPSHOTS__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_AXON_REMOVALS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_BURN_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__CONFIDENCE, QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__KIND, QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_CANDIDATES__STATE, QUERY_ENUM_SUBNETS_BY_NETUID_CONCENTRATION_HISTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_CONCENTRATION_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATIONS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_DEREGISTRATION_RANKING_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_PIPELINE_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_EMISSION_SPLIT_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__KIND, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__KNOWN_STATUS, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__LAYER, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__POOL_ELIGIBLE, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__PUBLICATION_STATE, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_ENDPOINTS__STATUS, QUERY_ENUM_SUBNETS_BY_NETUID_EVENTS__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_EVENT_SUMMARY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_EVIDENCE__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_EVIDENCE__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__CURATION_LEVEL, QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__MISSING_KINDS, QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_GAPS__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH_INCIDENTS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH_PERCENTILES__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__CLASSIFICATION, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__KIND, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_HEALTH__STATUS, QUERY_ENUM_SUBNETS_BY_NETUID_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_HYPERPARAMETERS_HISTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_IDENTITY_HISTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_LIFECYCLE__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_METAGRAPH__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_METAGRAPH__VALIDATOR_PERMIT, QUERY_ENUM_SUBNETS_BY_NETUID_MINER_FAIRNESS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_NEURONS_BY_UID_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_OHLC__INTERVAL, QUERY_ENUM_SUBNETS_BY_NETUID_OWNER_CAPTURE__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_PERFORMANCE_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_PROMETHEUS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_REGISTRATIONS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_REVENUE__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_SERVING__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_FLOW__DIRECTION, QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_FLOW__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_MOVES__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_QUOTE__DIRECTION, QUERY_ENUM_SUBNETS_BY_NETUID_STAKE_TRANSFERS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__AUTH_REQUIRED, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__KIND, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__PUBLIC_SAFE, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__RATE_LIMITED, QUERY_ENUM_SUBNETS_BY_NETUID_SURFACES__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_SWAP_QUOTE__DIRECTION, QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__ORDER, QUERY_ENUM_SUBNETS_BY_NETUID_TRAJECTORY__SORT, QUERY_ENUM_SUBNETS_BY_NETUID_TURNOVER__CHANGES, QUERY_ENUM_SUBNETS_BY_NETUID_TURNOVER__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_UPTIME__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_UPTIME__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_VALIDATORS__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_VALIDATOR_ECONOMICS_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_WEIGHTS_SETTERS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_WEIGHTS__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_YIELD_HISTORY__FORMAT, QUERY_ENUM_SUBNETS_BY_NETUID_YIELD_HISTORY__WINDOW, QUERY_ENUM_SUBNETS_BY_NETUID_YIELD__FORMAT, QUERY_ENUM_SUBNETS_MOVERS__FORMAT, QUERY_ENUM_SUBNETS_MOVERS__SORT, QUERY_ENUM_SUBNETS_MOVERS__WINDOW, QUERY_ENUM_SUBNETS__COVERAGE_LEVEL, QUERY_ENUM_SUBNETS__CURATION_LEVEL, QUERY_ENUM_SUBNETS__DOMAIN, QUERY_ENUM_SUBNETS__FORMAT, QUERY_ENUM_SUBNETS__ORDER, QUERY_ENUM_SUBNETS__SORT, QUERY_ENUM_SUBNETS__STATUS, QUERY_ENUM_SUBNETS__SUBNET_TYPE, QUERY_ENUM_SUDO__FORMAT, QUERY_ENUM_SUDO__SUCCESS, QUERY_ENUM_SURFACES__AUTH_REQUIRED, QUERY_ENUM_SURFACES__FORMAT, QUERY_ENUM_SURFACES__KIND, QUERY_ENUM_SURFACES__ORDER, QUERY_ENUM_SURFACES__PUBLIC_SAFE, QUERY_ENUM_SURFACES__RATE_LIMITED, QUERY_ENUM_SURFACES__SORT, QUERY_ENUM_VALIDATORS_BY_HOTKEY_HISTORY__WINDOW, QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__BASIS, QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__FORMAT, QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__SORT, QUERY_ENUM_VALIDATORS_BY_HOTKEY_NOMINATORS__WINDOW, QUERY_ENUM_VALIDATORS_ECONOMICS__SORT, QUERY_ENUM_VALIDATORS__FORMAT, QUERY_ENUM_VALIDATORS__SORT, QUERY_PARAMETER_ENUMS, createLruEtagCache, createMetagraphedClient, metagraphedFetch, metagraphedPaginate, metagraphedRpc };

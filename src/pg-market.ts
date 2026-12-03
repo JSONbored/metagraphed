@@ -1179,7 +1179,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
                 BASKET_COVERAGE_LIST_CAP,
               ],
             );
-      const [first] =
+      const [first = null] =
         fromBlock === null
           ? []
           : await database.read.query(
@@ -1192,7 +1192,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       const answer = {
         capture,
         points: points.reverse(),
-        coverage: { from_block: fromBlock, first: first ?? null, lives, gaps },
+        coverage: { from_block: fromBlock, first, lives, gaps },
       };
       if (!range) return answer;
       const at = async (block: number | null) => {
@@ -1268,8 +1268,10 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       const finalized = BigInt(String(capture.finalized_block));
       const span = BigInt(BASKET_HISTORY_SPAN_BLOCKS);
       const fromBlock = (finalized > span ? finalized - span : 0n).toString();
+      // A capture is a sampled block, so the span holds one at least: the
+      // store object is always built, and the gap list is never null.
       const [{ store, gaps }] = await database.read.query<{
-        store: Record<string, unknown> | null;
+        store: Record<string, unknown>;
         gaps: Record<string, unknown>[];
       }>(
         "WITH RECURSIVE walk AS (" +
@@ -1281,12 +1283,17 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
           "sampled AS (SELECT block_number AS after_block, " +
           "lead(block_number) OVER (ORDER BY block_number) AS before_block " +
           "FROM walk WHERE block_number IS NOT NULL) " +
-          "SELECT (SELECT CASE WHEN count(*) = 0 THEN NULL ELSE json_build_object(" +
+          "SELECT (SELECT json_build_object(" +
+          "'first_sample_block', (SELECT block_number FROM basket_samples " +
+          "ORDER BY block_number LIMIT 1)::text, " +
+          "'first_sample_observed_at_ms', (SELECT (extract(epoch FROM observed_at) * 1000)::bigint " +
+          "FROM basket_samples ORDER BY block_number LIMIT 1)::text, " +
+          "'span_from_block', ?::bigint::text, " +
           "'newest_sample_block', max(after_block)::text, " +
           "'sample_block_count', count(*)::int, " +
           "'gap_count', count(*) FILTER (WHERE before_block - after_block > ?)::int, " +
           "'largest_gap_blocks', max(before_block - after_block) " +
-          "FILTER (WHERE before_block - after_block > ?)::text) END FROM sampled) AS store, " +
+          "FILTER (WHERE before_block - after_block > ?)::text) FROM sampled) AS store, " +
           "(SELECT coalesce(json_agg(json_build_object(" +
           "'after_block', g.after_block::text, 'before_block', g.before_block::text) " +
           "ORDER BY g.after_block DESC), '[]'::json) FROM (" +
@@ -1294,25 +1301,13 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
           "WHERE before_block - after_block > ? ORDER BY after_block DESC LIMIT ?) g) AS gaps",
         [
           fromBlock,
+          fromBlock,
           BASKET_GAP_THRESHOLD_BLOCKS,
           BASKET_GAP_THRESHOLD_BLOCKS,
           BASKET_GAP_THRESHOLD_BLOCKS,
           BASKET_COVERAGE_LIST_CAP,
         ],
       );
-      if (store) {
-        const [first] = await database.read.query<{
-          block: string;
-          at: string;
-        }>(
-          "SELECT block_number::text AS block, " +
-            "(extract(epoch FROM observed_at) * 1000)::bigint::text AS at " +
-            "FROM basket_samples ORDER BY block_number LIMIT 1",
-        );
-        store.first_sample_block = first?.block ?? null;
-        store.first_sample_observed_at_ms = first?.at ?? null;
-        store.span_from_block = fromBlock;
-      }
       // Each fund at the newest capture, with its first sample ever: one
       // primary-key probe per fund.
       const funds = await database.read.query(
@@ -1326,7 +1321,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
           "WHERE c.block_number = ? ORDER BY f.block_number, c.hotkey LIMIT ?",
         [capture.finalized_block, BASKET_FUND_CAP],
       );
-      return { capture, store: store ?? null, gaps: gaps ?? [], funds };
+      return { capture, store, gaps, funds };
     },
     async anchorTaoUsdFeed(state: TaoUsdFeedState) {
       return database.transaction(async (tx) => {

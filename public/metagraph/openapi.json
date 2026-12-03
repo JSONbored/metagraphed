@@ -2734,7 +2734,8 @@
               ],
               "largest_gap_blocks": "example",
               "newest_sample_block": "example",
-              "sample_block_count": 5000000
+              "sample_block_count": 5000000,
+              "span_from_block": "example"
             }
           },
           "meta": {
@@ -17119,7 +17120,8 @@
                 }
               ],
               "newest_sample_block": "example",
-              "sample_count": 1
+              "sample_count": 1,
+              "span_from_block": "example"
             },
             "field_sources": {
               "example": {
@@ -25713,10 +25715,10 @@
       },
       "BasketFundCoverage": {
         "additionalProperties": false,
-        "description": "This fund's whole stored history, past the points' span: how far back it reaches, its lives, and its holes (#12020's backfill report, per fund).",
+        "description": "This fund's coverage (#12020's backfill report, per fund): its oldest sample ever, and over the points' span its lives and holes. Bounded by the span, so a request costs the same for a fund of any age.",
         "properties": {
           "first_sample_block": {
-            "description": "How far back this fund's history reaches: its oldest sample. Null when the store holds none.",
+            "description": "How far back this fund's history reaches: its oldest sample ever, which may precede span_from_block. Null when the store holds none.",
             "type": [
               "string",
               "null"
@@ -25740,7 +25742,7 @@
             "type": "integer"
           },
           "gaps": {
-            "description": "Newest first, at most 64; gap_count is whole.",
+            "description": "Holes between this fund's samples from span_from_block, newest first, at most 64; gap_count is whole.",
             "items": {
               "$ref": "#/components/schemas/BasketGap"
             },
@@ -25758,7 +25760,7 @@
             "type": "integer"
           },
           "lives": {
-            "description": "Oldest first, at most 64; life_count is whole.",
+            "description": "The lives sampled from span_from_block, oldest first, at most 64; life_count is whole.",
             "items": {
               "$ref": "#/components/schemas/BasketFundLife"
             },
@@ -25771,14 +25773,22 @@
             ]
           },
           "sample_count": {
-            "description": "Every sample of this fund the store holds, all lives.",
+            "description": "This fund's samples from span_from_block, all lives.",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "span_from_block": {
+            "description": "The first block the counts, lives and holes below look at: the points' span (the longest window plus the baseline tolerance) before this fund's newest sample. Null when the store holds none.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "gap_threshold_blocks",
+          "span_from_block",
           "sample_count",
           "first_sample_block",
           "first_sample_observed_at",
@@ -26365,7 +26375,7 @@
       },
       "BasketStoreCoverage": {
         "additionalProperties": false,
-        "description": "The basket store's sampled blocks: reach and holes.",
+        "description": "The basket store's sampled blocks: its reach, and over the history span its count and holes.",
         "properties": {
           "first_sample_block": {
             "description": "The oldest block the store sampled any fund at.",
@@ -26390,7 +26400,7 @@
             ]
           },
           "gaps": {
-            "description": "Holes between consecutive sampled blocks, newest first, at most 64; gap_count is whole.",
+            "description": "Holes between consecutive sampled blocks from span_from_block, newest first, at most 64; gap_count is whole.",
             "items": {
               "$ref": "#/components/schemas/BasketGap"
             },
@@ -26419,12 +26429,20 @@
                 "type": "null"
               }
             ],
-            "description": "How many blocks the store sampled (one per capture)."
+            "description": "How many blocks the store sampled from span_from_block (one per capture)."
+          },
+          "span_from_block": {
+            "description": "The first block the count and holes below look at: the history span (the longest window plus the baseline tolerance) before the newest capture.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "first_sample_block",
           "first_sample_observed_at",
+          "span_from_block",
           "newest_sample_block",
           "sample_block_count",
           "gap_count",

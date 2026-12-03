@@ -431,6 +431,84 @@ describe("buildBasketBenchmark: one shared period, every fund named", () => {
   });
 });
 
+describe("buildBasketBenchmark: ties, edges and declines", () => {
+  // Five funds over the same day: 0xa1 has no staker return (a zero TWR
+  // baseline) and a +20% holder return; 0xa2 and 0xa3 are identical, a flat
+  // staker and +20% holder; 0xa4 and 0xa5 are identical, no staker return
+  // and a flat holder.
+  const TIES: Row[] = [
+    row(0xa1, START, twr(0n)),
+    row(0xa1, END, price((ONE * 3n) / 5n)),
+    row(0xa2, START),
+    row(0xa2, END, price((ONE * 3n) / 5n)),
+    row(0xa3, START),
+    row(0xa3, END, price((ONE * 3n) / 5n)),
+    row(0xa4, START, twr(0n)),
+    row(0xa4, END),
+    row(0xa5, START, twr(0n)),
+    row(0xa5, END),
+  ];
+  const order = (body: Row) =>
+    funds(body).map((fund) => [fund.account_id, fund.rank]);
+
+  test("on the holder series: a missing staker return ranks below a present one, then the account", () => {
+    const body = benchmark(
+      { ...DAY, rankBy: "display_price_return" },
+      loaded({ rows: TIES }),
+    );
+    assert.deepEqual(order(body), [
+      [account(0xa2), 1],
+      [account(0xa3), 2],
+      [account(0xa1), 3],
+      [account(0xa4), 4],
+      [account(0xa5), 5],
+    ]);
+  });
+
+  test("on the staker series: funds without one are unranked, ordered by the holder series, then the account", () => {
+    const body = benchmark(DAY, loaded({ rows: TIES }));
+    assert.deepEqual(order(body), [
+      [account(0xa2), 1],
+      [account(0xa3), 2],
+      [account(0xa1), null],
+      [account(0xa4), null],
+      [account(0xa5), null],
+    ]);
+    assert.equal(body.ranked_count, 2);
+  });
+
+  test("a custom start at or past the newest capture is a period of no blocks, never served", () => {
+    const body = benchmark(
+      { ...DAY, window: null, blockStart: END + 300 },
+      loaded({ start_block: String(END), start_target: String(END + 300) }),
+    );
+    const period = body.benchmark as Row;
+    assert.equal(period.window, "custom");
+    assert.equal(period.window_blocks, 0);
+    assert.equal(period.status, "insufficient_history");
+    assert.deepEqual(funds(body), []);
+  });
+
+  test("samples with no observation time serve the period with its times null", () => {
+    const untimed = ROWS.map((one) => ({ ...one, observed_at_ms: null }));
+    const body = benchmark(DAY, loaded({ rows: untimed }));
+    const period = body.benchmark as Row;
+    assert.equal(period.status, "served");
+    assert.equal(period.start_observed_at, null);
+    assert.equal(period.end_observed_at, null);
+    assert.equal(body.ranked_count, benchmark(DAY).ranked_count);
+  });
+
+  test("a capture row missing its identity declines both reports", () => {
+    const unpinned = { ...CAPTURE, finalized_block_hash: null };
+    const returns = benchmark(DAY, loaded({ capture: unpinned }));
+    assert.deepEqual([returns.capture, returns.benchmark], [null, null]);
+    const coverage = buildBasketCoverage({ ...COVERAGE, capture: unpinned });
+    BasketCoverageArtifactSchema.parse(coverage);
+    assert.deepEqual([coverage.capture, coverage.store], [null, null]);
+  });
+});
+
 describe("loadBasketBenchmark", () => {
   test("no store, a misbound one, or a failed read declines", async () => {
     assert.equal(await loadBasketBenchmark({}, DAY), null);
@@ -803,6 +881,30 @@ describe("get_basket_returns and get_basket_coverage (MCP)", () => {
     );
     const coverage = await call("get_basket_coverage", {}, env);
     assert.deepEqual(coverage.structuredContent, buildBasketCoverage(COVERAGE));
+  });
+
+  test("a call with no arguments is the route's defaults", async () => {
+    const env = { ...createLocalArtifactEnv(), ...boundEnv() };
+    const res = await handleMcpRequest(
+      new Request("https://api.metagraph.sh/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "get_basket_returns" },
+        }),
+      }),
+      env as never,
+      { waitUntil() {}, passThroughOnException() {} } as never,
+    );
+    const result = ((await res.json()) as Row).result as Row;
+    assert.notEqual(result.isError, true);
+    assert.deepEqual(
+      result.structuredContent,
+      buildBasketBenchmark(loaded(), { ...DAY, window: "30d" }),
+    );
   });
 
   test("a request the route refuses is refused as invalid_params", async () => {

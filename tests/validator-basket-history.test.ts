@@ -720,6 +720,40 @@ describe("a fund's coverage: its reach, its lives and its holes", () => {
     });
   });
 
+  test("the reach is read off the lives' blocks, whatever order they arrive in", () => {
+    const life = (first: string, last: string) => ({
+      first_block: first,
+      first_sample_block: first,
+      last_sample_block: last,
+      sample_count: 2,
+      first_observed_at_ms: first === "9100000" ? "1700000000000" : null,
+      life_count: 3,
+    });
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: [],
+        coverage: {
+          lives: [
+            life("9300000", "9300300"),
+            life("9100000", "9100300"),
+            life("9200000", "9200300"),
+          ],
+          gaps: [],
+        },
+      },
+      HOTKEY,
+    );
+    const coverage = body.coverage as Row;
+    assert.equal(coverage.first_sample_block, "9100000");
+    assert.equal(
+      coverage.first_sample_observed_at,
+      new Date(1_700_000_000_000).toISOString(),
+    );
+    assert.equal(coverage.newest_sample_block, "9300300");
+    assert.equal(coverage.sample_count, 6);
+  });
+
   test("the first sample ever comes from its own probe; the rest are the span's", () => {
     const body = buildValidatorBasketHistory(
       {

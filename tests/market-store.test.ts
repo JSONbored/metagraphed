@@ -2288,6 +2288,16 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
       null,
     );
     await seed();
+    // A fund the store never sampled: no span, no first sample, nothing
+    // walked.
+    const never = await market.basketHistory(hex(0x44));
+    assert.deepEqual(never?.points, []);
+    assert.deepEqual(never?.coverage, {
+      from_block: null,
+      first: null,
+      lives: [],
+      gaps: [],
+    });
     const plain = await market.basketHistory(hex(0x22));
     assert.equal(plain?.range, undefined);
     assert.deepEqual(plain?.coverage, {
@@ -2416,6 +2426,22 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
       windowBlocks: null,
     });
     assert.deepEqual([before?.end_block, before?.rows], [null, []]);
+    // A start target older than every sample: the end is found, the start is
+    // none, and no fund's rows are read.
+    const unsampled = await market.basketBenchmark({
+      blockEnd: null,
+      blockStart: end - 20_000,
+      windowBlocks: null,
+    });
+    assert.deepEqual(
+      [
+        unsampled?.end_block,
+        unsampled?.start_target,
+        unsampled?.start_block,
+        unsampled?.rows,
+      ],
+      [String(end), String(end - 20_000), null, []],
+    );
     for (const request of [
       { blockEnd: null, blockStart: null, windowBlocks: null },
       { blockEnd: null, blockStart: 5, windowBlocks: 300 },

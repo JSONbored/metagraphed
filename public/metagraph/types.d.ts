@@ -8408,23 +8408,25 @@ export interface components {
             fund_first_block: string | null;
             hotkey: string | null;
         };
-        /** @description This fund's whole stored history, past the points' span: how far back it reaches, its lives, and its holes (#12020's backfill report, per fund). */
+        /** @description This fund's coverage (#12020's backfill report, per fund): its oldest sample ever, and over the points' span its lives and holes. Bounded by the span, so a request costs the same for a fund of any age. */
         BasketFundCoverage: {
-            /** @description How far back this fund's history reaches: its oldest sample. Null when the store holds none. */
+            /** @description How far back this fund's history reaches: its oldest sample ever, which may precede span_from_block. Null when the store holds none. */
             first_sample_block: string | null;
             first_sample_observed_at: string | null;
             gap_count: number;
             /** @description Consecutive samples further apart than this are a hole: the return baseline tolerance. */
             gap_threshold_blocks: number;
-            /** @description Newest first, at most 64; gap_count is whole. */
+            /** @description Holes between this fund's samples from span_from_block, newest first, at most 64; gap_count is whole. */
             gaps: components["schemas"]["BasketGap"][];
             largest_gap_blocks: string | null;
             life_count: number;
-            /** @description Oldest first, at most 64; life_count is whole. */
+            /** @description The lives sampled from span_from_block, oldest first, at most 64; life_count is whole. */
             lives: components["schemas"]["BasketFundLife"][];
             newest_sample_block: string | null;
-            /** @description Every sample of this fund the store holds, all lives. */
+            /** @description This fund's samples from span_from_block, all lives. */
             sample_count: number;
+            /** @description The first block the counts, lives and holes below look at: the points' span (the longest window plus the baseline tolerance) before this fund's newest sample. Null when the store holds none. */
+            span_from_block: string | null;
         };
         /** @description One fund life as the store holds it. A revived fund starts a new life at par; returns never span two. */
         BasketFundLife: {
@@ -8570,18 +8572,20 @@ export interface components {
             /** @description The window's length in blocks (7,200 a day): target_end_block minus target_start_block. 0 only for a custom window whose start is not before its end. */
             window_blocks: number;
         };
-        /** @description The basket store's sampled blocks: reach and holes. */
+        /** @description The basket store's sampled blocks: its reach, and over the history span its count and holes. */
         BasketStoreCoverage: {
             /** @description The oldest block the store sampled any fund at. */
             first_sample_block: string;
             first_sample_observed_at: string | null;
             gap_count: number | null;
-            /** @description Holes between consecutive sampled blocks, newest first, at most 64; gap_count is whole. */
+            /** @description Holes between consecutive sampled blocks from span_from_block, newest first, at most 64; gap_count is whole. */
             gaps: components["schemas"]["BasketGap"][];
             largest_gap_blocks: string | null;
             newest_sample_block: string | null;
-            /** @description How many blocks the store sampled (one per capture). */
+            /** @description How many blocks the store sampled from span_from_block (one per capture). */
             sample_block_count: number | null;
+            /** @description The first block the count and holes below look at: the history span (the longest window plus the baseline tolerance) before the newest capture. */
+            span_from_block: string | null;
         };
         /** @description One target-allocation entry of a validator's basket. */
         BasketTarget: {
@@ -33921,7 +33925,8 @@ export interface operations {
                      *           ],
                      *           "largest_gap_blocks": "example",
                      *           "newest_sample_block": "example",
-                     *           "sample_block_count": 5000000
+                     *           "sample_block_count": 5000000,
+                     *           "span_from_block": "example"
                      *         }
                      *       },
                      *       "meta": {
@@ -64756,7 +64761,8 @@ export interface operations {
                      *             }
                      *           ],
                      *           "newest_sample_block": "example",
-                     *           "sample_count": 1
+                     *           "sample_count": 1,
+                     *           "span_from_block": "example"
                      *         },
                      *         "field_sources": {
                      *           "example": {
