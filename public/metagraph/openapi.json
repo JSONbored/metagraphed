@@ -33190,7 +33190,7 @@
           "setters": {
             "items": {
               "additionalProperties": false,
-              "description": "One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet).",
+              "description": "One validator's network-wide weight-setting activity in the window. netuid is set only when hotkey is null (a uid-only identity has no meaning outside its own subnet); a uid-only row also has a null netuid when its sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet.",
               "properties": {
                 "first_set_at": {
                   "type": [
@@ -92843,7 +92843,7 @@
     },
     "/api/v1/chain/weights": {
       "get": {
-        "description": "Fetch network-wide validator weight-setting activity over a 7d or 30d window across the subnets with observed weight-setting activity (subnets with no WeightsSet events are absent): a per-subnet leaderboard (distinct weight-setting validators, WeightsSet event count, and average updates per validator) ranked by total events, a network rollup with the true distinct setter count (a validator setting weights on several subnets counts once) and total events, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet update intensity. `limit` caps the leaderboard (default 20, max 100). Computed live from the account_events WeightsSet stream; schema-stable empty block when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + intensity distribution stay JSON-only).",
+        "description": "Fetch network-wide validator weight-setting activity over a 7d or 30d window across the subnets with observed weight-setting activity (subnets with no WeightsSet events are absent): a per-subnet leaderboard (distinct weight-setting validators, WeightsSet event count, and average updates per validator) ranked by total events, a network rollup with the true distinct setter count (a validator setting weights on several subnets counts once) and total events, and a distribution summary (count, mean, min, p25, median, p75, p90, max) of the per-subnet update intensity. `limit` caps the leaderboard (default 20, max 100). Computed live from the account_events WeightsSet stream; schema-stable empty block when cold. Pass ?format=csv to download the per-subnet leaderboard as CSV (the network rollup + intensity distribution stay JSON-only). What the totals count: a WeightsSet event names its subnet by the chain's mechanism storage index (netuid + mechanism x 4096), and only mechanism 0 is attributed to a subnet today, so the per-subnet rows and `network.weight_sets` count mechanism-0 sets, while `network.distinct_setters` counts every setter, secondary mechanisms included. GET /api/v1/chain/weights/setters counts every set, so its `weight_sets` exceeds this route's `network.weight_sets` by the secondary-mechanism sets.",
         "operationId": "chainWeights",
         "parameters": [
           {
@@ -92996,7 +92996,7 @@
     },
     "/api/v1/chain/weights/setters": {
       "get": {
-        "description": "Fetch the network-wide weight-setter leaderboard over a 7d or 30d window: the individual validators driving consensus across every subnet ranked by activity, each with its total WeightsSet count (summed across every subnet it operates on), its share of the network total, and its first/last set time. `limit` caps the returned page (default 20, max 100); `distinct_setters` always reports the true network-wide total regardless of `limit`. The network-wide companion to GET /api/v1/subnets/{netuid}/weights/setters. Computed live from the account_events WeightsSet stream; schema-stable empty leaderboard when cold. Pass ?format=csv to download the leaderboard as CSV.",
+        "description": "Fetch the network-wide weight-setter leaderboard over a 7d or 30d window: the individual validators driving consensus across every subnet ranked by activity, each with its total WeightsSet count (summed across every subnet it operates on), its share of the network total, and its first/last set time. `limit` caps the returned page (default 20, max 100); `distinct_setters` always reports the true network-wide total regardless of `limit`. The network-wide companion to GET /api/v1/subnets/{netuid}/weights/setters. Computed live from the account_events WeightsSet stream; schema-stable empty leaderboard when cold. Pass ?format=csv to download the leaderboard as CSV. What the totals count: every WeightsSet event, including sets on a subnet's secondary mechanism (the event's storage index is netuid + mechanism x 4096). Those are not attributed to a subnet today, so their uid-only rows carry `netuid: null`, and `weight_sets` here exceeds GET /api/v1/chain/weights' mechanism-0 `network.weight_sets` by exactly those sets.",
         "operationId": "chainWeightSetters",
         "parameters": [
           {
