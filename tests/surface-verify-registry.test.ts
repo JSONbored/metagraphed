@@ -77,7 +77,7 @@ function verifyEnv({
           key.endsWith("/surfaces.json") &&
           !key.endsWith("operational-surfaces.json")
         )
-          return registry === undefined ? null : r2Object(registry);
+          return registry === null ? null : r2Object(registry);
         return null;
       },
     },
@@ -179,7 +179,8 @@ describe("verify on a registry surface outside the operational catalog", () => {
   });
 
   test("an unreadable or malformed registry is a 404, never a 500", async () => {
-    for (const registry of [undefined, { surfaces: "nope" }, []]) {
+    // null is an absent object: undefined would take the default registry.
+    for (const registry of [null, { surfaces: "nope" }, []]) {
       const { status, body } = await verify(
         "bittensor-networks-docs",
         verifyEnv({ registry }),
