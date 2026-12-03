@@ -1013,6 +1013,21 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // multisigs), never written, dropped once their readers moved to the state
   // relations (0095).
   "0107_superseded_relation_tables_dropped.sql": { tables: [], anchors: [] },
+  // Keys on 0105's transfer spans by sender and by recipient, newest span
+  // first: no table, read by an account's counterparties.
+  "0108_chain_core_transfer_pair_account_keys.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/chain-core-counterparties.ts",
+        symbol: "t.network_id = ? AND t.sender = p.account",
+      },
+      {
+        file: "src/chain-core-counterparties.ts",
+        symbol: "t.network_id = ? AND t.recipient = p.account",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

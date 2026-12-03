@@ -75,12 +75,24 @@ export interface CounterpartiesResult {
   counterparties: Counterparty[];
 }
 
-interface PartyEntry {
+/** One counterparty's flow with the account, in exact rao. */
+export interface CounterpartyFlow {
   address: string;
   sentRao: bigint;
   receivedRao: bigint;
   count: number;
   lastBlock: number | null;
+}
+type PartyEntry = CounterpartyFlow;
+
+/** The rows a list answers for a caller's `limit`: 1 to 100. */
+export function counterpartiesCap(limit: number): number {
+  return Math.max(1, Math.min(limit, 100));
+}
+
+/** A counterparty's volume, as the list ranks it first (sent plus received). */
+export function counterpartyVolume(flow: CounterpartyFlow): number {
+  return raoBigToTao(flow.sentRao) + raoBigToTao(flow.receivedRao);
 }
 
 // Aggregate an account's Transfer rows into per-counterparty fund flow: for each
@@ -145,7 +157,35 @@ export function buildCounterparties(
     byParty.set(party, entry);
   }
 
-  const ranked: Counterparty[] = [...byParty.values()]
+  return summarizeCounterparties(ss58, byParty.values(), {
+    counterpartyCount: byParty.size,
+    sentRao: totalSentRao,
+    receivedRao: totalReceivedRao,
+    scanned: list.length,
+    limit,
+  });
+}
+
+/**
+ * The list's card from its flows: `flows` holds at least every counterparty
+ * the list ranks within its `limit` (ties at the edge included), and the
+ * summary counts every one the scan found. buildCounterparties passes them
+ * all; the chain core's keyed read (src/chain-core-counterparties.ts) names
+ * only those it ranks, so it resolves no address it does not show.
+ */
+export function summarizeCounterparties(
+  ss58: string,
+  flows: Iterable<CounterpartyFlow>,
+  summary: {
+    counterpartyCount: number;
+    sentRao: bigint;
+    receivedRao: bigint;
+    scanned: number;
+    limit?: number;
+  },
+): CounterpartiesResult {
+  const { limit = COUNTERPARTIES_LIMIT_DEFAULT } = summary;
+  const ranked: Counterparty[] = [...flows]
     .map((entry) => ({
       address: entry.address,
       sent_tao: raoBigToTao(entry.sentRao),
@@ -164,16 +204,15 @@ export function buildCounterparties(
       return a.address < b.address ? -1 : 1;
     });
 
-  const cap = Math.max(1, Math.min(limit, 100));
   return {
     schema_version: 1,
     ss58,
-    counterparty_count: byParty.size,
-    transfers_scanned: list.length,
-    scan_capped: list.length >= COUNTERPARTIES_SCAN_CAP,
-    total_sent_tao: raoBigToTao(totalSentRao),
-    total_received_tao: raoBigToTao(totalReceivedRao),
-    counterparties: ranked.slice(0, cap),
+    counterparty_count: summary.counterpartyCount,
+    transfers_scanned: summary.scanned,
+    scan_capped: summary.scanned >= COUNTERPARTIES_SCAN_CAP,
+    total_sent_tao: raoBigToTao(summary.sentRao),
+    total_received_tao: raoBigToTao(summary.receivedRao),
+    counterparties: ranked.slice(0, counterpartiesCap(limit)),
   };
 }
 
