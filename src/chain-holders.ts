@@ -77,7 +77,9 @@ export interface ChainHoldersRead {
  * No stake state store, or a failed read, is `unavailable`; a store whose
  * producer has not yet observed both stake families is `pool_totals_unproven`,
  * the decline the retired ledger gave before its first complete pool pass. */
-export async function loadChainHolders(env?: unknown): Promise<ChainHoldersRead> {
+export async function loadChainHolders(
+  env?: unknown,
+): Promise<ChainHoldersRead> {
   const declined = (decline: ChainHoldersDecline): ChainHoldersRead => ({
     rows: [],
     capturedAt: null,

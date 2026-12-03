@@ -213,7 +213,10 @@ describe("syncLaneUsesQueue", () => {
     // A lane cannot be routed to a queue that is not bound, and reading the
     // flag alone would send it nowhere.
     assert.equal(
-      syncLaneUsesQueue({ SYNC_QUEUE_LANES: "subnet-hyperparams" }, "subnet-hyperparams"),
+      syncLaneUsesQueue(
+        { SYNC_QUEUE_LANES: "subnet-hyperparams" },
+        "subnet-hyperparams",
+      ),
       false,
     );
   });
@@ -229,7 +232,10 @@ describe("syncLaneUsesQueue", () => {
   });
 
   test("tolerates spacing in the list", () => {
-    const env = { ...bound, SYNC_QUEUE_LANES: " subnet-hyperparams , neurons " };
+    const env = {
+      ...bound,
+      SYNC_QUEUE_LANES: " subnet-hyperparams , neurons ",
+    };
     assert.equal(syncLaneUsesQueue(env, "subnet-hyperparams"), true);
     assert.equal(syncLaneUsesQueue(env, "neurons"), true);
   });
@@ -530,15 +536,16 @@ describe("packSyncBatchMessages", () => {
   });
 
   test("a real 722-position coldkey packs, which is the case that broke", () => {
-    // The measured shape: nominator-positions' largest coldkey. Rows carry a
-    // coldkey, a hotkey, a netuid, an alpha and a captured_at -- ~150 bytes --
-    // so 722 of them is ~108 KB: over the 96 KB budget, under the 128 KB cap.
+    // The measured shape: the retired nominator-positions lane's largest
+    // coldkey, carried here as one neurons key group of the same byte size
+    // (~182 bytes a row, so 722 of them is ~131 KB: over the cap until the
+    // key is hoisted).
     const coldkey = `5${"C".repeat(47)}`;
     const rows = Array.from({ length: 722 }, (_, i) => ({
       netuid: coldkey,
       hotkey: `5${String(i).padStart(47, "H")}`,
       uid: i % 129,
-      alpha: 1234.56789 + i,
+      stake_tao: 1234.56789 + i,
       captured_at: 1_785_970_245_474,
     }));
     // 722 x 200 bytes is ~141 KB -- over the 128 KB cap -- so this only fits

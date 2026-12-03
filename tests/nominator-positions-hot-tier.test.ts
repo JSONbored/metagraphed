@@ -119,10 +119,7 @@ describe("loadAccountPositionsFromStore", () => {
   test("declines with no store, an unobserved state, an unstamped read or a throwing read", async () => {
     assert.equal(await loadAccountPositionsFromStore(undefined, COLDKEY), null);
     assert.equal(await loadAccountPositionsFromStore(null, COLDKEY), null);
-    assert.equal(
-      await loadAccountPositionsFromStore({} as Env, COLDKEY),
-      null,
-    );
+    assert.equal(await loadAccountPositionsFromStore({} as Env, COLDKEY), null);
     assert.equal(
       await loadAccountPositionsFromStore(
         stakeEnv(async () => null),

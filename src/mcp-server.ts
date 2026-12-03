@@ -10768,10 +10768,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
           }
         }
         return buildNominatorPositions(
-          await loadNominatorPositions(
-            hotkey,
-            ctx.env,
-          ),
+          await loadNominatorPositions(hotkey, ctx.env),
           hotkey,
           // Its own page expressions rather than ones shared with the flow
           // path below, matching how handleValidatorNominators splits the two
@@ -11908,9 +11905,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         CHAIN_HOLDERS_LIMIT_DEFAULT,
         CHAIN_HOLDERS_LIMIT_MAX,
       );
-      const read = await loadChainHolders(
-        ctx.env,
-      );
+      const read = await loadChainHolders(ctx.env);
       return buildChainHolders(read, { sort, limit });
     },
   },
@@ -12239,11 +12234,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         SUBNET_HOLDERS_LIMIT_DEFAULT,
         SUBNET_HOLDERS_LIMIT_MAX,
       );
-      const read = await loadSubnetHolders(
-        netuid,
-        { limit },
-        ctx.env,
-      );
+      const read = await loadSubnetHolders(netuid, { limit }, ctx.env);
       return buildSubnetHolders(read, netuid, { limit });
     },
   },

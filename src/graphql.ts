@@ -3194,9 +3194,7 @@ const rootValue = {
         { extensions: { code: "BAD_USER_INPUT" } },
       );
     }
-    const read = await loadChainHolders(
-      context.env,
-    );
+    const read = await loadChainHolders(context.env);
     return buildChainHolders(read, {
       sort: sort ?? DEFAULT_CHAIN_HOLDERS_SORT,
       limit: limit ?? CHAIN_HOLDERS_LIMIT_DEFAULT,
@@ -6446,10 +6444,7 @@ const rootValue = {
       // last reader still handed the raw binding, so it kept asking the store
       // the alpha-pricing tables had already left -- and a frozen table answers
       // with a schema-stable wrong number rather than an error.
-      const positions = await loadNominatorPositions(
-        hotkey,
-        context.env,
-      );
+      const positions = await loadNominatorPositions(hotkey, context.env);
       return buildNominatorPositions(positions, hotkey, {
         limit: limit ?? GLOBAL_VALIDATOR_LIMIT_DEFAULT,
         offset: offset ?? 0,
@@ -6938,8 +6933,7 @@ const rootValue = {
       ((await loadAccountPositionsFromStore(
         context.env,
         ss58,
-      )) as Row | null) ??
-      unavailableAccountPositions(ss58);
+      )) as Row | null) ?? unavailableAccountPositions(ss58);
     return {
       schema_version: data.schema_version ?? 1,
       ss58: data.ss58 ?? ss58,

@@ -216,7 +216,10 @@ describe("loadSubnetHolders declines", () => {
       (await loadSubnetHolders(NETUID, {}, undefined)).decline,
       "unavailable",
     );
-    assert.equal((await loadSubnetHolders(NETUID, {}, {})).decline, "unavailable");
+    assert.equal(
+      (await loadSubnetHolders(NETUID, {}, {})).decline,
+      "unavailable",
+    );
   });
 
   test("an unobserved state declines rather than ranking a partial set", async () => {

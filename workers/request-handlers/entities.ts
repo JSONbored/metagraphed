@@ -1737,10 +1737,7 @@ export async function handleValidatorNominators(
     }
     const positionsLimit = pageLimit(url);
     const positionsOffset = routeInt(url, "offset") ?? 0;
-    const read = await loadNominatorPositions(
-      hotkey,
-      env,
-    );
+    const read = await loadNominatorPositions(hotkey, env);
     const positionsData = buildNominatorPositions(read, hotkey, {
       limit: positionsLimit,
       offset: positionsOffset,
@@ -7178,11 +7175,7 @@ export async function handleSubnetHolders(
   if (validationError) return analyticsQueryError(validationError);
   const limit = pageLimit(url);
 
-  const read = await loadSubnetHolders(
-    netuid,
-    { limit: limit },
-    env,
-  );
+  const read = await loadSubnetHolders(netuid, { limit: limit }, env);
   const data = buildSubnetHolders(read, netuid, { limit: limit });
   return envelopeResponse(
     request,
@@ -7339,9 +7332,7 @@ export async function handleChainHolders(request: Request, env: Env, url: URL) {
   }
   const limit = pageLimit(url);
 
-  const read = await loadChainHolders(
-    env,
-  );
+  const read = await loadChainHolders(env);
   const data = buildChainHolders(read, { sort, limit: limit });
   return envelopeResponse(
     request,

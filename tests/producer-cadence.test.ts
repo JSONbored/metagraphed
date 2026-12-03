@@ -112,7 +112,11 @@ describe("the cadence table", () => {
   test("the retired stake lanes declare no cadence and map to no producer", () => {
     // They retired with their sync routes (MET-7467); a leftover mapping would
     // bound a lane nothing writes any more.
-    for (const producer of ["hotkey_alpha", "validator_nominators", "self_stake"])
+    for (const producer of [
+      "hotkey_alpha",
+      "validator_nominators",
+      "self_stake",
+    ])
       assert.equal(producer in PRODUCER_CADENCE_SECS, false, producer);
     for (const lane of [
       "hotkey-alpha",
@@ -322,4 +326,3 @@ describe("cronIntervalSecs", () => {
     }
   });
 });
-

@@ -16,55 +16,70 @@
 // with a `degraded` block and `holders: []` without one are opposite claims —
 // "we cannot rank this" versus "nobody holds any" — and GraphQL is exactly
 // where that distinction has been lost before.
+//
+// The app ledgers this read before retired with their sync lanes (MET-7467):
+// both surfaces answer from the STAKE_STATE_STORE seam, so the double below is
+// that seam and the agreement is over one set of rows.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
-// One store since #10179: the ROUTE/GraphQL/MCP surfaces reach it through
-// src/read-store.ts, which builds `new Client(...)` itself -- there is no
-// binding to hand a request handler any more. The loader assertions below keep
-// passing `d1()` straight in, because `load*(db, ...)` takes a db; only the
-// surface half needs the module mock. See tests/helpers/pg-mock.ts for why it
-// is a module mock and why the controller is built inside vi.hoisted.
+// The surfaces still build a PostgreSQL client for their envelope reads; the
+// module mock keeps that offline. See tests/helpers/pg-mock.ts.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
 vi.mock("pg", () => pg.module);
 
 import { FIELD_COMPLEXITY, SDL, handleGraphQLRequest } from "../src/graphql.ts";
-import { SUBNET_HOLDERS_LIMIT_MAX } from "../src/subnet-holders.ts";
+import {
+  HOLDER_CONCENTRATION_RANKS,
+  SUBNET_HOLDERS_LIMIT_MAX,
+} from "../src/subnet-holders.ts";
 import { handleRequest } from "../workers/api.ts";
 import type { Row } from "./row-type.ts";
-
-const MIGRATIONS = [
-  "0011_nominator_positions.sql",
-  "0019_hotkey_alpha.sql",
-  "0021_hotkey_alpha_passes.sql",
-  "0022_nominator_positions_hotkey_netuid.sql",
-  "0023_nominator_positions_netuid.sql",
-].map((file) =>
-  fs.readFileSync(
-    path.join(process.cwd(), "tests/fixtures/sqlite-schema", file),
-    "utf8",
-  ),
-);
 
 const NETUID = 74;
 const PASS = 1_785_900_000_000;
 const POSITIONS_AT = 1_785_953_674_407;
 const ck = (n: number) => `5Coldkey${String(n).padStart(40, "0")}`;
-const hk = (n: number) => `5Hotkey0${String(n).padStart(40, "0")}`;
 
-let db: InstanceType<typeof DatabaseSync>;
+/** The whole holder set the fake state store answers from, by netuid, ranked
+ * by alpha; null until the producer has "observed" stake. */
+let holders: Map<number, Row[]> | null = null;
 
-/** The surface's env: a connection string for readStore to find, every table
- * declared Neon's, and the in-memory engine behind the `pg` double answering
- * every read -- so a surface assertion and a loader assertion are looking at
- * one set of rows. */
-const env = () => ({ ...pgMockEnv() }) as unknown as Env;
+/** What the state read answers: the capped page, and the aggregate over the
+ * FULL set. */
+async function heldSubnet(netuid: number, limit: number) {
+  if (!holders) return null;
+  const all = holders.get(netuid) ?? [];
+  const alphas = all.map((row) => Number(row.alpha));
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const aggregate: Row = {
+    holder_count: all.length,
+    total_alpha: all.length ? sum(alphas) : null,
+    positions_captured_at: all.length ? POSITIONS_AT : null,
+  };
+  for (const n of HOLDER_CONCENTRATION_RANKS)
+    aggregate[`top${n}_alpha`] = all.length ? sum(alphas.slice(0, n)) : null;
+  return { rows: all.slice(0, limit), aggregate, capturedAt: PASS };
+}
+
+/** The surface's env: the stake state seam over `holders`, one set of rows
+ * for both surfaces. */
+const env = () => {
+  const unused = async () => null;
+  return {
+    ...pgMockEnv(),
+    STAKE_STATE_STORE: {
+      subnetHolders: heldSubnet,
+      chainHolders: unused,
+      validatorNominators: unused,
+      accountPositions: unused,
+      topHoldings: unused,
+    },
+  } as unknown as Env;
+};
 
 async function gql(query: string, e: Env = env()) {
   const res = await handleGraphQLRequest(
@@ -78,31 +93,19 @@ async function gql(query: string, e: Env = env()) {
   return (await res.json()) as Row;
 }
 
-/** The same five holders the REST suite uses: 250/200/150/100/50 on a 1,000
- * alpha pool, inserted out of rank order. */
+/** The same five holders the REST suite uses: 250/200/150/100/50 alpha on
+ * one hotkey pool. */
 function fiveHolders() {
-  db.prepare(
-    `INSERT INTO hotkey_alpha_passes
-       (captured_at, expected_rows, received_rows, completed_at)
-     VALUES (?, ?, ?, ?)`,
-  ).run(PASS, 1, 1, PASS + 1000);
-  db.prepare(
-    `INSERT INTO hotkey_alpha (hotkey, netuid, total_alpha, captured_at)
-     VALUES (?, ?, ?, ?)`,
-  ).run(hk(1), NETUID, 1000, PASS);
-  for (const [coldkey, fraction] of [
-    [ck(3), 0.15],
-    [ck(1), 0.25],
-    [ck(5), 0.05],
-    [ck(2), 0.2],
-    [ck(4), 0.1],
-  ] as [string, number][]) {
-    db.prepare(
-      `INSERT INTO nominator_positions
-         (coldkey, hotkey, netuid, share_fraction, captured_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(coldkey, hk(1), NETUID, fraction, POSITIONS_AT);
-  }
+  holders = new Map([
+    [
+      NETUID,
+      [250, 200, 150, 100, 50].map((alpha, i) => ({
+        coldkey: ck(i + 1),
+        alpha,
+        hotkey_count: 1,
+      })),
+    ],
+  ]);
 }
 
 const FULL_QUERY = (netuid: number, limit?: number) => `{
@@ -121,14 +124,12 @@ const FULL_QUERY = (netuid: number, limit?: number) => `{
 }`;
 
 beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  for (const schema of MIGRATIONS) db.exec(schema);
+  holders = null;
   pg.control.queries.length = 0;
   pg.control.answers = [];
   pg.control.rows = null;
   pg.control.failNext = null;
   pg.control.onQuery = null;
-  pg.control.db = db;
 });
 
 describe("subnet_holders agrees with REST over the same database", () => {
@@ -189,7 +190,7 @@ describe("subnet_holders agrees with REST over the same database", () => {
 
 describe("subnet_holders declines rather than answering zero", () => {
   test("an unproven pool ledger carries a reason, not an empty ranking", async () => {
-    // Rows exist and would rank perfectly well — that is the danger. An empty
+    // The state read has not observed stake, so it answers null. An empty
     // list with no reason would read as "nobody holds this subnet's alpha".
     const card = ((await gql(FULL_QUERY(NETUID))).data as Row)
       .subnet_holders as Row;

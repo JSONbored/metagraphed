@@ -66,7 +66,10 @@ describe("VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS", () => {
   test("keeps the retired watchdog's 30h bound", () => {
     // The bound the counts' zero-fill gate used while the sync lane's watchdog
     // owned it; moved here unchanged when that lane retired (MET-7467).
-    assert.equal(VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS, 30 * 3_600_000);
+    assert.equal(
+      VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS,
+      30 * 3_600_000,
+    );
   });
 });
 

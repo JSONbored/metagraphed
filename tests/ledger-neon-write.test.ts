@@ -171,26 +171,22 @@ describe("mirrorLedgerToNeon", () => {
 
   test("a failing write is reported, never thrown", async () => {
     const spy = laneSpy();
-    const out = await mirrorLedgerToNeon(
-      {},
-      ctx,
-      "account-balances",
-      rows,
-      { sql: fakeSql(true), laneHealthDb: spy.db, now: () => NOW },
-    );
+    const out = await mirrorLedgerToNeon({}, ctx, "account-balances", rows, {
+      sql: fakeSql(true),
+      laneHealthDb: spy.db,
+      now: () => NOW,
+    });
     assert.equal(out.result?.ok, false);
     assert.equal(spy.rows[0].verdict, "stale");
   });
 
   test("enabled with no binding records the misconfiguration", async () => {
     const spy = laneSpy();
-    const out = await mirrorLedgerToNeon(
-      {},
-      ctx,
-      "account-balances",
-      rows,
-      { sql: null, laneHealthDb: spy.db, now: () => NOW },
-    );
+    const out = await mirrorLedgerToNeon({}, ctx, "account-balances", rows, {
+      sql: null,
+      laneHealthDb: spy.db,
+      now: () => NOW,
+    });
     assert.deepEqual(out, { attempted: true });
     assert.equal(spy.rows[0].lane, "neon:account-balances");
     assert.match(String(spy.rows[0].detail), /missing_store/);

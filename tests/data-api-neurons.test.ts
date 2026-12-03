@@ -4106,7 +4106,7 @@ test("the bulk ranking takes its burn sinks from the state schema once observed"
   );
 });
 
-test("internal comparison batch uses five PostgreSQL reads and preserves single-detail order", async () => {
+test("internal comparison batch uses four PostgreSQL reads and preserves single-detail order", async () => {
   const keys = [
     "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
     "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
@@ -4121,7 +4121,9 @@ test("internal comparison batch uses five PostgreSQL reads and preserves single-
   );
   assert.equal(response.status, 200);
   const batch = await response.json<Row>();
-  assert.equal(pg.control.queries.length, 5);
+  // Four: the nominator counts are the state read's since the app ledger
+  // retired (MET-7467), not a fifth app query.
+  assert.equal(pg.control.queries.length, 4);
   assert.deepEqual(
     batch.details.map((r: Row) => r.hotkey),
     [keys[1], keys[0]],
