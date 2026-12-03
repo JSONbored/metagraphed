@@ -1,7 +1,8 @@
 // The chain-ownership lane over the chain core reads the SubnetOwnerChanged
-// stream by its event kind (src/chain-core-ownership.ts), held here to the rows
-// the lanes' derived events table gives for the same floor, on PGlite with the
-// chain core's own migrations.
+// stream from the table 0100's insert trigger keeps (src/chain-core-ownership.ts),
+// held here to the rows the lanes' derived events table gives for the same
+// floor, on PGlite with the chain core's own migrations; and declines until the
+// writer's fill of the rows held before 0100 has passed its first block.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -31,6 +32,7 @@ const CHAIN_CORE = [
   "0064_chain_core_extrinsic_keys.sql",
   "0067_chain_core_block_headers.sql",
 ];
+const OWNER_CHANGES = "0100_chain_core_owner_changes.sql";
 
 const BASE = 9_700_000;
 const BLOCKS = 400;
@@ -119,9 +121,13 @@ function range(from: number, to: number, ownerChanges = true): ChainCoreRows {
 async function loaded({
   from = 0,
   ownerChanges = true,
-}: { from?: number; ownerChanges?: boolean } = {}) {
+  heldBefore = false,
+}: { from?: number; ownerChanges?: boolean; heldBefore?: boolean } = {}) {
   const db = new PGlite();
   for (const file of CHAIN_CORE) await db.exec(sql(file));
+  // 0100 before the writes (its trigger keeps every row), or after them (the
+  // rows held before it are its fill's).
+  if (!heldBefore) await db.exec(sql(OWNER_CHANGES));
   const core = createPgChainCore({
     transaction: (callback) =>
       db.transaction((tx) =>
@@ -134,6 +140,7 @@ async function loaded({
   });
   for (let at = 0; at < BLOCKS; at += 100)
     await core.write("finney", range(at, at + 99, ownerChanges));
+  if (heldBefore) await db.exec(sql(OWNER_CHANGES));
   await db.exec(`
     DELETE FROM chain.coverage;
     INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
@@ -165,7 +172,7 @@ const canonical = (rows: Record<string, unknown>[]) =>
   );
 
 describe("the chain-ownership lane over the chain core", () => {
-  test("reads by kind and gives the derived table's rows, from the same floor", async () => {
+  test("reads the trigger's table and gives the derived table's rows, from the same floor", async () => {
     const made = await loaded({ from: 100 });
     const env = await chainCoreProjectionEnv(
       made.env as unknown as Env,
@@ -210,8 +217,12 @@ describe("the chain-ownership lane over the chain core", () => {
     assert.equal(body.events_from, new Date(floorMs).toISOString());
     assert.equal(body.generated_at, new Date(NOW).toISOString());
 
-    // The stream is read by the kind's id, never through the derived table.
-    assert.ok(reads.some((text) => /e\.kind = \d+ ORDER BY/.test(text)));
+    // The stream is the trigger's table, never chain.events or the derived
+    // table.
+    assert.ok(
+      reads.some((text) => text.includes("FROM chain.subnet_owner_changes o")),
+    );
+    assert.ok(reads.every((text) => !text.includes("chain.events")));
     assert.ok(reads.every((text) => !text.includes("FROM (SELECT")));
     await made.db.close();
   });
@@ -226,7 +237,7 @@ describe("the chain-ownership lane over the chain core", () => {
             statements.push(text);
             if (statements.length === 1)
               return [
-                { floor_block: "0", floor_ms: "1584000000000", kind: 41 },
+                { floor_block: "0", floor_ms: "1584000000000", filled: true },
               ];
             assert.deepEqual(values, ["finney", 0]);
             return [{ block_number: "5", pallet: "SubtensorModule" }];
@@ -239,7 +250,7 @@ describe("the chain-ownership lane over the chain core", () => {
       rows: [{ block_number: "5", pallet: "SubtensorModule" }],
       fromMs: null,
     });
-    assert.match(statements[1]!, /e\.kind = 41 ORDER BY/);
+    assert.match(statements[1]!, /FROM chain\.subnet_owner_changes o /);
   });
 
   test("through the lane, a genesis core states no events_from, and an unreadable args cell declines", async () => {
@@ -249,7 +260,7 @@ describe("the chain-ownership lane over the chain core", () => {
         store: {
           query: async (text: string) =>
             text.includes("chain.coverage")
-              ? [{ floor_block: 0, floor_ms: 1584000000000, kind: 41 }]
+              ? [{ floor_block: 0, floor_ms: 1584000000000, filled: true }]
               : [
                   {
                     block_number: 5,
@@ -287,7 +298,92 @@ describe("the chain-ownership lane over the chain core", () => {
     const stream = await loadChainCoreOwnershipRows(made.env, "mainnet");
     assert.deepEqual(stream?.rows, []);
     assert.equal(typeof stream?.fromMs, "number");
-    assert.equal(made.statements.length, 1, "no stream read without a kind");
+    await made.db.close();
+  });
+
+  test("the rows held before 0100 are its fill's: declines until the fill passes its first block, then the same stream", async () => {
+    const made = await loaded({ from: 100, heldBefore: true });
+    const env = await chainCoreProjectionEnv(
+      made.env as unknown as Env,
+      ["mainnet"],
+      NOW,
+    );
+    // Held before the trigger existed: nothing in the table, and the fill's
+    // record covers every block the core holds.
+    const [record] = (
+      await made.db.query<{ first_block: number; pending_through: number }>(
+        "SELECT first_block::int, pending_through::int FROM chain.subnet_owner_change_fill",
+      )
+    ).rows;
+    assert.deepEqual(record, {
+      first_block: BASE,
+      pending_through: BASE + BLOCKS - 1,
+    });
+    assert.equal(await loadChainCoreOwnershipRows(made.env, "mainnet"), null);
+    assert.equal(await lane.compute(env!, "mainnet"), null);
+
+    // A slice at a time, 250 blocks each, every slice but the last still
+    // declining.
+    let slices = 0;
+    for (;;) {
+      const [left] = (
+        await made.db.query<{ pending: boolean }>(
+          "SELECT bool_or(pending_through >= first_block) AS pending FROM chain.subnet_owner_change_fill",
+        )
+      ).rows;
+      if (!left!.pending) break;
+      assert.equal(await loadChainCoreOwnershipRows(made.env, "mainnet"), null);
+      await made.db.exec("SELECT chain.fill_subnet_owner_changes()");
+      slices += 1;
+      assert.ok(slices <= 10, "the fill ends");
+    }
+    assert.equal(slices, Math.ceil(BLOCKS / 250));
+
+    const filled = await made.db.query<{ block_number: number }>(
+      "SELECT block_number::int FROM chain.subnet_owner_changes ORDER BY 1",
+    );
+    // Every SubnetOwnerChanged the core holds, block 3 below the floor
+    // included, and never the other pallet's event of the same name.
+    assert.deepEqual(
+      filled.rows.map((row) => row.block_number),
+      [BASE + 3, BASE + 150, BASE + 151],
+    );
+    const body = await lane.compute(env!, "mainnet");
+    assert.ok(body);
+    assert.deepEqual(
+      (body.rows as { block_number: unknown }[]).map((row) =>
+        Number(row.block_number),
+      ),
+      [BASE + 150, BASE + 151],
+    );
+
+    // A later insert's own change is the trigger's, not a slice's.
+    const next = block(BLOCKS, false);
+    next.chainEventRows.push({
+      ...next.chainEventRows[0]!,
+      event_index: 2,
+      pallet: "SubtensorModule",
+      method: "SubnetOwnerChanged",
+      args: JSON.stringify([9, "0x" + "06".repeat(32), "0x" + "07".repeat(32)]),
+    });
+    const core = createPgChainCore({
+      transaction: (callback) =>
+        made.db.transaction((tx) =>
+          callback({
+            query: async (text, values = []) =>
+              (await tx.query(toPositionalPlaceholders(text), values))
+                .rows as never,
+          }),
+        ),
+    });
+    await core.write("finney", next);
+    // The write restates the coverage from the blocks the core holds, so the
+    // floor is BASE again and block 3's change is served beside the new one.
+    const stream = await loadChainCoreOwnershipRows(made.env, "mainnet");
+    assert.deepEqual(
+      stream?.rows.map((row) => Number(row.block_number)),
+      [BASE + 3, BASE + 150, BASE + 151, BASE + BLOCKS],
+    );
     await made.db.close();
   });
 
@@ -316,13 +412,14 @@ describe("the chain-ownership lane over the chain core", () => {
     assert.equal(await loadChainCoreOwnershipRows(failing, "mainnet"), null);
   });
 
-  test("an unreadable floor or kind declines rather than reading the whole table", async () => {
+  test("an unreadable floor, or a fill not stated done, declines before the stream is read", async () => {
     for (const row of [
-      { floor_block: null, floor_ms: 1, kind: 3 },
-      { floor_block: "x", floor_ms: 1, kind: 3 },
-      { floor_block: 5, floor_ms: -1, kind: 3 },
-      { floor_block: 5, floor_ms: 1, kind: "3; DROP TABLE x" },
-      { floor_block: 5, floor_ms: 1, kind: 40_000 },
+      { floor_block: null, floor_ms: 1, filled: true },
+      { floor_block: "x", floor_ms: 1, filled: true },
+      { floor_block: 5, floor_ms: -1, filled: true },
+      { floor_block: 5, floor_ms: 1, filled: false },
+      { floor_block: 5, floor_ms: 1, filled: "true" },
+      { floor_block: 5, floor_ms: 1 },
     ]) {
       const statements: string[] = [];
       const env = {
