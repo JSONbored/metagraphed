@@ -133,7 +133,11 @@ const typed = async () => ({
     await rows(
       "SELECT encode(sha256, 'hex') AS sha256, body, metadata FROM registry.publication_objects ORDER BY 1",
     )
-  ).map((row) => ({ ...row, body: (row.body as Buffer).toString() })),
+  ).map((row) => ({
+    sha256: row.sha256 as string,
+    body: (row.body as Buffer).toString(),
+    metadata: row.metadata as string | null,
+  })),
   manifests: (
     await rows(
       "SELECT encode(sha256, 'hex') AS sha256 FROM registry.publication_manifests ORDER BY 1",
