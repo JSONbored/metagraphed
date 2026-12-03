@@ -489,7 +489,7 @@ function customWindow(
   points: Row[],
   start: number,
   end: number | null,
-  coverage?: { lives?: Row[]; gaps?: Row[] },
+  coverage?: { lives: Row[]; gaps: Row[] },
 ): Row {
   const body = buildValidatorBasketHistory(
     { capture: CAPTURE, points, range: lookup(points, start, end), coverage },

@@ -2348,9 +2348,15 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
     assert.equal(open?.range?.start, null);
     assert.equal(open?.range?.end?.block_number, String(end));
     assert.deepEqual(open?.coverage?.gaps, []);
-    // A hotkey with no sample: no lives, no holes, no samples.
+    // A hotkey with no sample: no span to bound, no first sample, no lives,
+    // no holes.
     const none = await market.basketHistory(hex(0x44), { start: 0, end: null });
-    assert.deepEqual(none?.coverage, { lives: [], gaps: [] });
+    assert.deepEqual(none?.coverage, {
+      from_block: null,
+      first: null,
+      lives: [],
+      gaps: [],
+    });
     assert.deepEqual(none?.range, { start: null, end: null });
     for (const range of [
       { start: -1, end: null },
