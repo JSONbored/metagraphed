@@ -736,6 +736,18 @@ export const ScoreDistributionSchema = z
 export type ScoreDistribution = z.infer<typeof ScoreDistributionSchema>;
 
 /**
+ * How old the refused TAO/USD reading is, beside `tao_usd_unavailable`
+ * (MET-7458). Declared once for the overlay's carriers and the block rows.
+ */
+export const TAO_USD_AGE_SECONDS = z
+  .int()
+  .min(0)
+  .optional()
+  .describe(
+    "Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under `index_stale` this is how long it has gone without a price, against the 7200 s bound a price is served within.",
+  );
+
+/**
  * The blob-level USD overlay, declared ONCE for its three carriers (#10790).
  *
  * `withAlphaUsd`/`withAlphaUsdEconomics` stamp exactly one of these two at
@@ -768,6 +780,7 @@ export const ALPHA_USD_OVERLAY = {
     .describe(
       "Why there are no _usd fields. `index_unpriced` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.",
     ),
+  tao_usd_age_seconds: TAO_USD_AGE_SECONDS,
 } as const;
 
 /**

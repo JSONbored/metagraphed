@@ -10,6 +10,7 @@
 import { z } from "zod";
 import { EventStreamDegradedSchema } from "./event-stream-honesty.ts";
 import { ALPHA_USD_UNAVAILABLE } from "../../src/alpha-usd.ts";
+import { TAO_USD_AGE_SECONDS } from "../shared.ts";
 
 export const BlockSchema = z
   .object({
@@ -35,6 +36,7 @@ export const BlockSchema = z
     tao_usd_observed_at: z.string().nullable(),
     tao_usd_basis: z.string().nullable(),
     tao_usd_unavailable: z.enum(ALPHA_USD_UNAVAILABLE).optional(),
+    tao_usd_age_seconds: TAO_USD_AGE_SECONDS,
   })
   .strict();
 

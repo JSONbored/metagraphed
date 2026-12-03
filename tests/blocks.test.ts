@@ -164,6 +164,7 @@ test("formatBlock preserves complete, pending and unavailable economics honestly
     subnet_ids: "[19, 7, 19]",
     tao_usd_basis: "tao-usd-index",
     tao_usd_unavailable: "index_stale",
+    tao_usd_age_seconds: 7_300,
   })!;
   assert.equal(complete.decode_status, "complete");
   assert.equal(complete.economic_activity_tao, 3.75);
@@ -171,6 +172,15 @@ test("formatBlock preserves complete, pending and unavailable economics honestly
   assert.deepEqual(complete.subnet_ids, [7, 19]);
   assert.equal(complete.tao_usd_basis, "tao-usd-index");
   assert.equal(complete.tao_usd_unavailable, "index_stale");
+  assert.equal(complete.tao_usd_age_seconds, 7_300);
+  // An age that is not a whole non-negative count of seconds is dropped.
+  for (const junk of [-1, 1.5, "7300", null]) {
+    assert.equal(
+      "tao_usd_age_seconds" in
+        formatBlock({ block_number: 1, tao_usd_age_seconds: junk })!,
+      false,
+    );
+  }
 
   const pending = formatBlock({
     block_number: 1001,

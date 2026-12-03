@@ -42,6 +42,7 @@ const blockFields = [
   "tao_usd_observed_at",
   "tao_usd_basis",
   "tao_usd_unavailable",
+  "tao_usd_age_seconds",
 ];
 const request = (path: string) => new Request(`https://api.test${path}`);
 function fixture(amount: number | null, age: number | null = 1000) {
@@ -123,6 +124,13 @@ for (const [label, amount, age, expectedUsd] of [
     ).data as Row;
     assert.equal(restDetail.block.economic_activity_usd, expectedUsd);
     assert.equal(restFeed.blocks[0].economic_activity_usd, expectedUsd);
+    // MET-7458: a refused price says how old it is; a served one does not.
+    if (label === "stale price") {
+      assert.equal(restDetail.block.tao_usd_unavailable, "index_stale");
+      assert.ok(restDetail.block.tao_usd_age_seconds >= 3 * 3600);
+    } else {
+      assert.equal(restDetail.block.tao_usd_age_seconds, undefined);
+    }
     const mcpDetail = await MCP_TOOLS.find(
       (t) => t.name === "get_block",
     )!.handler({ ref: "123" } as never, { env } as never);

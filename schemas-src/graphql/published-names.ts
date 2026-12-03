@@ -1251,6 +1251,8 @@ export const PROJECTED_TYPES: Readonly<Record<string, ProjectedType>> = {
       // publishing two fields that would be absent on every request.
       "tao_usd",
       "tao_usd_unavailable",
+      // MET-7458: the age of a refused reading, same overlay, same reason.
+      "tao_usd_age_seconds",
     ],
   },
   EndpointList: {

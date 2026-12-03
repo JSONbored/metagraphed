@@ -8691,10 +8691,26 @@ export async function writeTaoUsdIndexRow(
  * and the consumer falls back to declining a USD figure, which is the correct
  * behaviour anyway -- see taoUsdUsable in src/alpha-usd.ts, where an absent
  * reading is `no_index_reading` rather than a silent zero.
+ *
+ * A DECLINED TICK WRITES NOTHING (MET-7458). The key holds the last PRICED
+ * reading, with that reading's own `observed_at`, and every reader judges its
+ * age against TAO_USD_MAX_AGE_MS. Writing the decline over it threw a price
+ * one minute old away on the next tick that missed quorum -- 603 of 1,212
+ * ticks in the 24 h measured on 2026-12-03 -- so /economics, the volume
+ * routes and the blocks feed flickered between USD and none at minute
+ * cadence. The decline itself stays in the durable series, where
+ * /api/v1/network/tao-usd publishes it per tick with its pool provenance.
  */
 async function writeTaoUsdCurrentKv(env: DataApiEnv, row: TaoUsdIndexRow) {
   const kv = env.METAGRAPH_CONTROL;
   if (!kv?.put) return;
+  if (
+    typeof row.usd_per_tao !== "number" ||
+    !Number.isFinite(row.usd_per_tao) ||
+    row.usd_per_tao <= 0
+  ) {
+    return;
+  }
   try {
     await kv.put(
       KV_TAO_USD_CURRENT,
