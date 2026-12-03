@@ -2499,7 +2499,7 @@ describe("runLaneAlarm", () => {
     });
     const seen: {
       error: unknown;
-      route?: string;
+      route?: string | null;
       fingerprintDetail?: string;
     }[] = [];
     await runLaneAlarm(db.env, {
