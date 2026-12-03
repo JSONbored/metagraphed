@@ -4908,6 +4908,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/baskets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the basket funds holding or targeting a subnet
+         * @description Fetch the Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021) -- a holding is what a fund owns, a target what it steers toward, and neither is inferred from the other. Holding funds come from the newest holdings capture (its block is holdings_block, named apart from the basket capture's), largest spot value first then by account id, each with its quantity, spot and realizable value in rao and whole-fund spot NAV; targeting funds carry their weight out of 65,535, and v497's funds hold none, so targeted is a measured empty list. Served live from the market store; a null capture with null counts is the decline.
+         */
+        get: operations["subnetBaskets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/burn": {
         parameters: {
             query?: never;
@@ -13750,6 +13770,23 @@ export interface components {
             schema_version: number;
             window: ("7d" | "30d") | null;
         };
+        /** @description The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021). Mirrors GET /api/v1/subnets/{netuid}/baskets. */
+        SubnetBasketsArtifact: {
+            /** @description The newest basket capture. NULL is the decline: no market store bound, or no capture yet. */
+            capture: components["schemas"]["BasketCapture"] | null;
+            /** @description The funds holding the subnet, largest spot value first, then by account id; at most 2,048. */
+            held: components["schemas"]["SubnetHeldBasket"][];
+            /** @description held.length. NULL with no capture or no holdings capture; 0 is a measurement that no fund holds the subnet. */
+            held_count: number | null;
+            /** @description The block of the newest holdings capture every held row comes from (u64 decimal string). Null while no holdings capture is held, with held_count null. */
+            holdings_block: string | null;
+            netuid: number;
+            schema_version: number;
+            /** @description targeted.length. NULL with no capture. v497's funds hold no target weights, so 0 is the measurement today. */
+            target_count: number | null;
+            /** @description The funds whose target allocation names the subnet. Never inferred from holdings. */
+            targeted: components["schemas"]["SubnetTargetingBasket"][];
+        };
         /** @description Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn. */
         SubnetBurnArtifact: {
             burn_tao?: number | null;
@@ -14702,6 +14739,23 @@ export interface components {
             /** @constant */
             schema_version: 1;
             slug?: string;
+        };
+        /** @description One fund holding the subnet at the newest holdings capture. */
+        SubnetHeldBasket: {
+            /** @description The hotkey as raw 0x account-id hex. */
+            account_id: string;
+            /** @description The whole fund's spot NAV at the basket capture's block, in rao; null when the capture holds no sample of the fund. */
+            fund_spot_nav_rao: string | null;
+            /** @description The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded. */
+            hotkey: string | null;
+            /** @description The quantity held, as a u64 decimal string in quantity_unit. */
+            quantity_atomic: string | null;
+            /** @description rao on netuid 0 (the TAO slot); alpha_atomic on every subnet. */
+            quantity_unit: ("rao" | "alpha_atomic") | null;
+            /** @description What selling the holding would realize, in rao. */
+            realizable_value_rao: string | null;
+            /** @description The holding's value at spot, in rao. */
+            spot_value_rao: string | null;
         };
         /** @description One subnet's daily history series (#7172) from the neuron_daily rollup, newest first. Empty series (point_count 0) on a cold/absent store. Mirrors GET /api/v1/subnets/{netuid}/history' data envelope. */
         SubnetHistoryArtifact: {
@@ -16093,6 +16147,13 @@ export interface components {
             fee_rate: number | null;
             /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0. */
             tao_reservoir: string | null;
+        };
+        /** @description One fund whose target allocation names the subnet. */
+        SubnetTargetingBasket: {
+            account_id: string;
+            hotkey: string | null;
+            /** @description The fund's target weight for the subnet, out of 65,535. */
+            weight: number;
         };
         /** @description One subnet's weekly structural + economics trajectory from the daily snapshots (#5887). Mirrors GET /api/v1/subnets/{netuid}/trajectory's data envelope. The REST envelope's window-keyed deltas map (7d/30d) is exposed here as a list carrying each window label, since those keys are not valid GraphQL field names. */
         SubnetTrajectoryArtifact: {
@@ -50896,6 +50957,145 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetAxonRemovalsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetBaskets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "capture": {
+                     *           "accepted_at": "2026-06-01T00:00:00.000Z",
+                     *           "decoder_version": "2026-06-29.1",
+                     *           "finalized_block": "example",
+                     *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "runtime_spec_version": 1
+                     *         },
+                     *         "held": [
+                     *           {
+                     *             "account_id": "example",
+                     *             "fund_spot_nav_rao": "example",
+                     *             "hotkey": "example",
+                     *             "quantity_atomic": "example",
+                     *             "quantity_unit": "rao",
+                     *             "realizable_value_rao": "example",
+                     *             "spot_value_rao": "example"
+                     *           }
+                     *         ],
+                     *         "held_count": 1,
+                     *         "holdings_block": "example",
+                     *         "netuid": 7,
+                     *         "schema_version": 1,
+                     *         "target_count": 1,
+                     *         "targeted": [
+                     *           {
+                     *             "account_id": "example",
+                     *             "hotkey": "example",
+                     *             "weight": 1
+                     *           }
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetBasketsArtifact"];
                     };
                 };
             };
