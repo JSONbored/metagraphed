@@ -937,6 +937,23 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Each Transfer's (span, sender, recipient) beside the columnstore, kept by
+  // 0106's trigger, and the record of the writer's fill of the rows held
+  // before it: the chain-transfers and chain-transfer-pairs lanes read their
+  // windows from them.
+  "0106_chain_core_transfer_pairs.sql": {
+    tables: ["chain.transfer_pair_spans", "chain.transfer_pair_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-transfers.ts",
+        symbol: "FROM chain.transfer_pair_spans",
+      },
+      {
+        file: "src/chain-core-transfers.ts",
+        symbol: "FROM chain.transfer_pair_fill",
+      },
+    ],
+  },
   // The registry's published generations on typed tables in the registry
   // schema (ADR 0029 phase 7): the intake's artifacts, manifests and pointer,
   // kept by 0101's trigger on auth.kv_entries and read by the control
