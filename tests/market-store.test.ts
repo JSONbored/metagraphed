@@ -2545,8 +2545,18 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
          0, 0, 1, 0.5, 1, 150, false, false
        FROM generate_series(300, ${young}, 300) AS b`,
     );
-    const history = await market.basketHistory(hex(0x55));
-    assert.equal(history?.points.length, 10);
+    const history = await market.basketHistory(hex(0x55), {
+      start: 2_000,
+      end: null,
+    });
+    // Blocks of three and four digits, in block order: every read orders by
+    // the column, never by its text ("1200" sorts before "300").
+    assert.deepEqual(
+      history?.points.map((point) => point.block_number),
+      Array.from({ length: 10 }, (_, i) => String(300 * (i + 1))),
+    );
+    assert.equal(history?.range?.start?.block_number, "1800");
+    assert.equal(history?.range?.end?.block_number, String(young));
     assert.equal(history?.coverage?.from_block, "0");
     assert.equal(history?.coverage?.first?.block_number, "300");
     assert.deepEqual(
@@ -2565,5 +2575,15 @@ describe("custom windows, shared periods and the backfill report (#12020)", () =
     assert.equal(report?.store?.first_sample_block, "300");
     assert.equal(report?.store?.sample_block_count, 10);
     assert.equal(report?.store?.gap_count, 0);
+    // A shared period across the same digit boundary: start before end.
+    const period = await market.basketBenchmark({
+      blockEnd: null,
+      blockStart: null,
+      windowBlocks: 2_100,
+    });
+    assert.deepEqual(
+      period?.rows.map((row) => row.block_number),
+      ["900", String(young)],
+    );
   });
 });

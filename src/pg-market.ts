@@ -928,13 +928,16 @@ async function replaceHoldings(
 
 export function createPgMarketStore(database: MarketDatabase): MarketStore {
   // One fund's newest sample at or before a block (its newest when null):
-  // one primary-key probe, (hotkey, block_number) descending.
+  // one primary-key probe, (hotkey, block_number) descending. Every ORDER BY
+  // over HISTORY_POINT_COLUMNS names the table's column: a bare
+  // `block_number` binds to the text output alias, which sorts "1200"
+  // before "300" and walks no index.
   const basketPointAt = async (key: string, block: number | null) => {
     const [row] = await database.read.query(
       `SELECT ${HISTORY_POINT_COLUMNS} FROM basket_samples ` +
         "WHERE hotkey = decode(?, 'hex') " +
         (block === null ? "" : "AND block_number <= ? ") +
-        "ORDER BY block_number DESC LIMIT 1",
+        "ORDER BY basket_samples.block_number DESC LIMIT 1",
       block === null ? [key] : [key, block],
     );
     return row ?? null;
@@ -1143,7 +1146,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         `SELECT ${HISTORY_POINT_COLUMNS} ` +
           "FROM basket_samples WHERE hotkey = decode(?, 'hex') AND block_number >= " +
           "(SELECT max(block_number) FROM basket_samples WHERE hotkey = decode(?, 'hex')) - ?::bigint " +
-          "ORDER BY block_number DESC LIMIT ?",
+          "ORDER BY basket_samples.block_number DESC LIMIT ?",
         [key, key, BASKET_HISTORY_SPAN_BLOCKS, BASKET_HISTORY_POINT_CAP],
       );
       // The fund's coverage over the same span: each fund life (its stamped
@@ -1198,7 +1201,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
               "SELECT block_number::text AS block_number, " +
                 "(extract(epoch FROM observed_at) * 1000)::bigint::text AS observed_at_ms " +
                 "FROM basket_samples WHERE hotkey = decode(?, 'hex') " +
-                "ORDER BY block_number LIMIT 1",
+                "ORDER BY basket_samples.block_number LIMIT 1",
               [key],
             );
       const answer = {
@@ -1252,7 +1255,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       const rows = await database.read.query(
         `SELECT '0x' || encode(hotkey, 'hex') AS hotkey, ${HISTORY_POINT_COLUMNS} ` +
           "FROM basket_samples WHERE block_number IN (?, ?) " +
-          "ORDER BY hotkey, block_number LIMIT ?",
+          "ORDER BY basket_samples.hotkey, basket_samples.block_number LIMIT ?",
         [start, end, 2 * BASKET_FUND_CAP],
       );
       return {
