@@ -483,7 +483,7 @@ describe("computeTopHoldersFlow", () => {
     } as Env);
     assert.ok(body);
     // Keyed by the leg's set alone, in one statement.
-    assert.deepEqual(named, [["5Exchange", "5Whale"]]);
+    assert.deepEqual(named, ["5Exchange,5Whale"]);
     assert.deepEqual(body.sorts, TOP_HOLDERS_LIVE_SORTS);
     const rows = body.rows as Record<string, unknown>[];
     const whale = rows.find((row) => row.ss58 === "5Whale");

@@ -26,7 +26,7 @@ function coreStore(window: Record<string, unknown> | null) {
     async query(sql: string, values?: unknown[]) {
       calls.push({ sql, values });
       if (sql === TOP_HOLDER_FLOW_WINDOW_SQL) return window ? [window] : [];
-      const named = values?.at(-1) as string[];
+      const named = String(values?.at(-1)).split(",");
       return named.map((coldkey) => ({ coldkey, net_flow_7d: 1 }));
     },
   };
@@ -50,11 +50,14 @@ describe("loadChainCoreTopHolderFlows", () => {
       );
       assert.equal(rows?.length, n);
       assert.equal(calls.length, 2, `${n} accounts`);
-      // The set is one array bound, never a statement or a placeholder each.
+      // The set is one bound value, never a statement or a placeholder each.
       const flows = calls[1]!;
-      assert.deepEqual(flows.values?.at(-1), accounts(n));
+      assert.deepEqual(flows.values?.at(-1), accounts(n).join(","));
       assert.equal(flows.values?.length, 3 * 2 + 3);
-      assert.match(flows.sql, /a\.ss58 = ANY\(\?::text\[\]\)/);
+      assert.match(
+        flows.sql,
+        /a\.ss58 = ANY\(string_to_array\(\?::text, ','\)\)/,
+      );
     }
   });
 
@@ -77,7 +80,7 @@ describe("loadChainCoreTopHolderFlows", () => {
       "2026-08-11",
       "finney",
       "2026-08-11",
-      ["5A"],
+      "5A",
     ]);
   });
 

@@ -36,7 +36,8 @@ export const TOP_HOLDER_FLOW_WINDOW_SQL =
   "WHERE b.network_id = c.network_id AND b.block_number = c.complete_from) + 1)::text AS whole_from " +
   "FROM chain.coverage c WHERE c.network_id = ? AND c.family = 'account_events'";
 
-/** (each window's first day twice, network, widest first day, accounts):
+/** (each window's first day twice, network, widest first day, accounts
+ * joined by commas):
  * each named account's net flow per window, in TAO. A window holding a day
  * group whose amount the chain did not state (a null `amount_rao`) is null,
  * not the sum of the rest; a window with no stake event is 0. */
@@ -55,7 +56,7 @@ export const topHolderFlowsSql = (windows: readonly string[]) =>
   "AND r.account = a.account AND r.side IN (1, 3) AND r.day >= ?::date " +
   "JOIN chain.event_kinds k ON k.kind = r.kind " +
   `AND k.name IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
-  "WHERE a.ss58 = ANY(?::text[]) GROUP BY a.ss58";
+  "WHERE a.ss58 = ANY(string_to_array(?::text, ',')) GROUP BY a.ss58";
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -99,7 +100,8 @@ export async function loadChainCoreTopHolderFlows(
       ...keys.flatMap((key) => [firstDay(key), firstDay(key)]),
       core,
       firstDay(widest),
-      named,
+      // SS58 addresses are base58, so a comma never occurs inside one.
+      named.join(","),
     ]);
   } catch (error) {
     console.warn(
