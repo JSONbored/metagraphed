@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, describe, test, vi } from "vitest";
+import { CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS } from "../src/chain-core-account-feed.ts";
 import { createPgChainCore } from "../src/chain-core-pg.ts";
 import type { ChainCoreRows } from "../src/chain-core-pg.ts";
 import {
@@ -508,7 +509,7 @@ describe("a validator's nominators over the spans", () => {
     const left: Row[][] = [];
     store.query = async (text: string, values: unknown[] = []) => {
       const rows = await query(text, values);
-      if (text.includes("WITH g AS")) left.push(rows);
+      if (text.includes("WITH spans_read AS")) left.push(rows as Row[]);
       return rows;
     };
     for (const sort of ["net_staked", "gross_staked"]) {
@@ -534,6 +535,85 @@ describe("a validator's nominators over the spans", () => {
         sort,
       );
       assert.equal(left[0]!.length, 1 + 3, sort);
+    }
+    await made.db.close();
+  }, 240_000);
+
+  test("past the rows' fold's bound the statement stops reading and the read declines, as the fold declines", async () => {
+    const made = await loaded();
+    const query = { coldkey: null, sort: "net_staked", limit: 10, offset: 0 };
+    const cutoff = at(BASE + 500);
+    const store = made.env.NATIVE_CHAIN_READ_STORE.store;
+    const read = store.query;
+    const totals: Row[] = [];
+    store.query = async (text: string, values: unknown[] = []) => {
+      const rows = (await read(text, values)) as Row[];
+      if (text.includes("WITH spans_read AS"))
+        totals.push(rows.find((row) => row.part === "total")!);
+      return rows;
+    };
+    const answered = await loadChainCoreValidatorNominators(
+      made.env,
+      VALIDATOR,
+      cutoff,
+      query,
+    );
+    assert.ok(answered && answered.totalCount > 3);
+    const held = Number(totals[0]!.read_rows);
+    assert.ok(held > 0 && held <= CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS, `${held}`);
+    // One span row more than the bound, each a nominator of its own, in a
+    // span inside the window: the groups alone would pass the bound.
+    await made.db.exec("BEGIN");
+    try {
+      await made.db.query(
+        "INSERT INTO chain.stake_nominator_spans (network_id, hotkey, span, coldkey, kind, events, " +
+          "amount_rao, first_block, last_block) " +
+          "SELECT 'finney', (SELECT account FROM chain.accounts WHERE ss58 = $1), $2, 1000000 + g, " +
+          "(SELECT kind FROM chain.event_kinds WHERE name = 'StakeAdded'), 1, 500000000, $3, $3 " +
+          `FROM generate_series(1, ${CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1 - held}) g`,
+        [VALIDATOR, (BASE + 1000) / CHAIN_CORE_STAKE_SPAN, BASE + 1000],
+      );
+      totals.length = 0;
+      assert.equal(
+        await loadChainCoreValidatorNominators(
+          made.env,
+          VALIDATOR,
+          cutoff,
+          query,
+        ),
+        undefined,
+      );
+      // The statement read one row past the bound and no more, and grouped
+      // and ranked only those: then the read declined.
+      assert.equal(totals.length, 1);
+      assert.equal(
+        Number(totals[0]!.read_rows),
+        CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1,
+      );
+      assert.ok(
+        Number(totals[0]!.event_count) <= CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1,
+      );
+      // At the bound itself it still answers, every group counted.
+      await made.db.query(
+        "DELETE FROM chain.stake_nominator_spans WHERE coldkey = 1000001",
+      );
+      totals.length = 0;
+      const atBound = await loadChainCoreValidatorNominators(
+        made.env,
+        VALIDATOR,
+        cutoff,
+        query,
+      );
+      assert.equal(
+        Number(totals[0]!.read_rows),
+        CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS,
+      );
+      assert.equal(
+        atBound!.totalCount,
+        answered!.totalCount + CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS - held,
+      );
+    } finally {
+      await made.db.exec("ROLLBACK");
     }
     await made.db.close();
   }, 240_000);
@@ -629,7 +709,7 @@ describe("the nominators' read on a store's answers", () => {
         query: async (text: string) => {
           if (text.includes("chain.coverage")) return window ? [window] : [];
           if (text.includes("AS high")) return [{ low: 2000, high: 4000 }];
-          if (text.includes("WITH g AS")) return parts;
+          if (text.includes("WITH spans_read AS")) return parts;
           throw new Error(`unexpected statement ${text}`);
         },
       },
@@ -655,7 +735,7 @@ describe("the nominators' read on a store's answers", () => {
   });
 
   test("its rows are read as the fold's cells, and an unreadable one fails the read, logged", async () => {
-    const total = { part: "total", event_count: "1" };
+    const total = { part: "total", event_count: "1", read_rows: "2" };
     assert.deepEqual(await read(fake(WINDOW, [total, ROW])), {
       rows: [
         {
@@ -675,9 +755,10 @@ describe("the nominators' read on a store's answers", () => {
       [ROW],
       [total, { ...ROW, event_count: null }],
       [total, { ...ROW, staked_tao: "not a sum" }],
+      [{ ...total, read_rows: null }, ROW],
     ])
       assert.equal(await read(fake(WINDOW, parts)), undefined);
-    assert.equal(logged.mock.calls.length, 3);
+    assert.equal(logged.mock.calls.length, 4);
     assert.match(
       String(logged.mock.calls[0]![0]),
       /"event":"chain-core-validator-nominators","ok":false/,
@@ -692,11 +773,17 @@ describe("the nominators' read on a store's answers", () => {
       },
     };
     assert.equal(await read(thrown), undefined);
-    assert.match(String(logged.mock.calls[3]![0]), /"reason":"refused"/);
+    assert.match(String(logged.mock.calls[4]![0]), /"reason":"refused"/);
+    // Past the fold's bound the read declines, as the fold does: no failure.
+    assert.equal(
+      await read(fake(WINDOW, [{ ...total, read_rows: "50001" }, ROW])),
+      undefined,
+    );
+    assert.equal(logged.mock.calls.length, 5);
   });
 
   test("ties at the page's edge are ordered as the fold orders them: a NULL cell first, a NULL coldkey last", async () => {
-    const total = { part: "total", event_count: "4" };
+    const total = { part: "total", event_count: "4", read_rows: "9" };
     const rows = [
       { ...ROW, coldkey: null, net_staked_tao: 1 },
       { ...ROW, coldkey: "5B", net_staked_tao: 1 },

@@ -29,6 +29,7 @@
 // recent windows answer before it is done). Otherwise this returns undefined
 // and the route folds the rows as before; a failed read is logged and does
 // the same.
+import { CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS } from "./chain-core-account-feed.ts";
 import { chainCoreSelectorBlocks } from "./chain-core-account-spans.ts";
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
@@ -87,7 +88,12 @@ const SORT_CELLS: Record<string, keyof ChainCoreNominatorGroup> = {
 /**
  * The window's statement: every nominator's group from the whole spans
  * `[firstSpan, lastSpan]` and the account index's blocks in `edges`, then
- * the total and the page's ranked rows, rendered.
+ * the total and the page's ranked rows, rendered. At most
+ * CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1 span and edge rows enter the
+ * grouping, and the total says how many did, so the read declines past the
+ * bound the rows' fold (loadIndexedAccountFeedAggregate) declines past: a span
+ * row holds at least one event, so every window the fold answered, this
+ * answers, and no request makes it group a validator's whole history.
  */
 function nominatorsSql(key: string, edges: number, coldkey: boolean): string {
   const narrow = (alias: string) =>
@@ -97,17 +103,19 @@ function nominatorsSql(key: string, edges: number, coldkey: boolean): string {
     "WHERE e.network_id = ? AND e.block_number BETWEEN ? AND ? AND e.hotkey = ?::bigint " +
     `AND e.kind = ANY(?::smallint[])${narrow("e")}`;
   return (
-    "WITH g AS (SELECT p.coldkey, sum(p.n)::bigint AS n, " +
-    "sum(CASE WHEN k.name = 'StakeAdded' THEN p.rao END) AS added_rao, " +
-    "sum(CASE WHEN k.name = 'StakeAdded' THEN NULL ELSE p.rao END) AS removed_rao, " +
-    "max(p.last_block) AS last_block FROM (" +
+    "WITH spans_read AS (" +
     [
       "SELECT s.coldkey, s.events::bigint AS n, s.kind, s.amount_rao AS rao, s.last_block " +
         "FROM chain.stake_nominator_spans s WHERE s.network_id = ? AND s.hotkey = ?::bigint " +
         `AND s.span BETWEEN ? AND ?${narrow("s")}`,
       ...Array.from({ length: edges }, () => edge),
     ].join(" UNION ALL ") +
-    ") p JOIN chain.event_kinds k ON k.kind = p.kind GROUP BY p.coldkey), " +
+    " LIMIT ?), " +
+    "g AS (SELECT p.coldkey, sum(p.n)::bigint AS n, " +
+    "sum(CASE WHEN k.name = 'StakeAdded' THEN p.rao END) AS added_rao, " +
+    "sum(CASE WHEN k.name = 'StakeAdded' THEN NULL ELSE p.rao END) AS removed_rao, " +
+    "max(p.last_block) AS last_block " +
+    "FROM spans_read p JOIN chain.event_kinds k ON k.kind = p.kind GROUP BY p.coldkey), " +
     "cells AS (SELECT g.*, CASE WHEN added_rao IS NULL AND removed_rao IS NULL THEN NULL " +
     "ELSE COALESCE(added_rao, 0) - COALESCE(removed_rao, 0) END AS net_rao, " +
     "CASE WHEN added_rao IS NULL AND removed_rao IS NULL THEN NULL " +
@@ -118,12 +126,13 @@ function nominatorsSql(key: string, edges: number, coldkey: boolean): string {
     "FROM ranked r LEFT JOIN chain.accounts a ON a.account = r.coldkey WHERE r.place <= ?) " +
     "SELECT 'total' AS part, NULL::text AS coldkey, count(*)::bigint AS event_count, " +
     "NULL::float8 AS staked_tao, NULL::float8 AS unstaked_tao, NULL::float8 AS net_staked_tao, " +
-    "NULL::float8 AS gross_staked_tao, NULL::bigint AS last_observed FROM g " +
+    "NULL::float8 AS gross_staked_tao, NULL::bigint AS last_observed, " +
+    "(SELECT count(*) FROM spans_read)::bigint AS read_rows FROM g " +
     "UNION ALL SELECT 'row', p.ss58, p.n, (p.added_rao / 1000000000)::float8, " +
     "(p.removed_rao / 1000000000)::float8, (p.net_rao / 1000000000)::float8, " +
     "(p.gross_rao / 1000000000)::float8, " +
     "(SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) FROM chain.blocks b " +
-    "WHERE b.network_id = ? AND b.block_number = p.last_block) " +
+    "WHERE b.network_id = ? AND b.block_number = p.last_block), NULL::bigint " +
     "FROM placed p WHERE p.place_named <= ?"
   );
 }
@@ -171,6 +180,8 @@ type NominatorPartRow = {
   gross_staked_tao: string | number | null;
   event_count: string | number | null;
   last_observed: string | number | null;
+  /** The total's count of the span and edge rows grouped; null on a row. */
+  read_rows: string | number | null;
 };
 
 /** The read itself, on a bound store; undefined where the spans cannot
@@ -252,6 +263,7 @@ async function readNominators(
         kinds,
         ...narrow,
       ]),
+      CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1,
       pageRows,
       core,
       pageRows,
@@ -259,7 +271,11 @@ async function readNominators(
   );
   const total = parts.find((row) => row.part === "total");
   const totalCount = wholeNumber(total?.event_count);
-  if (totalCount === null) throw new Error("Nominator total unreadable");
+  const read = wholeNumber(total?.read_rows);
+  if (totalCount === null || read === null)
+    throw new Error("Nominator total unreadable");
+  // Past the fold's bound: the rows' fold declines it the same way.
+  if (read > CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS) return undefined;
   const rows = parts
     .filter((row) => row.part === "row")
     .map((row): ChainCoreNominatorGroup => {
