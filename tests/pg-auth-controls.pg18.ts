@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { before, beforeEach, after, describe, it } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import {
   createPgStoreRuntime,
   type PgStoreRuntime,
@@ -10,7 +9,7 @@ import {
 import { createPgRateLimits } from "../src/pg-rate-limits.ts";
 import { createPgDailyQuota } from "../src/pg-daily-quota.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
-import dataWorker, { ACCOUNT_STATE_TABLES } from "../workers/data-api.ts";
+import dataWorker from "../workers/data-api.ts";
 import { handleRequest, DATA_TIERED_RATE_LIMIT } from "../workers/api.ts";
 import { handleMcpRequest } from "../src/mcp-server.ts";
 import { MCP_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
@@ -36,13 +35,6 @@ const quotaInput = {
   limit: 10,
   nowMs: stamp,
 };
-const source = new Miniflare({
-  modules: true,
-  script: "export default { fetch() { return new Response('fixture'); } };",
-  d1Databases: ["DB"],
-  compatibilityDate: "2026-06-06",
-});
-let sourceDb: D1Database;
 const originalNow = Date.now;
 const day = new Date(stamp).toISOString().slice(0, 10);
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
@@ -225,10 +217,6 @@ describe(
           errors.push(error);
         },
       });
-      sourceDb = await source.getD1Database("DB");
-      await sourceDb.exec(
-        "CREATE TABLE api_quota_daily(account_kind TEXT,account_id INTEGER,day TEXT,units_spent INTEGER,updated_at INTEGER,PRIMARY KEY(account_kind,account_id,day))",
-      );
     });
     beforeEach(async () => {
       Date.now = () => stamp;
@@ -246,12 +234,10 @@ describe(
         "INSERT INTO app.users(kind, id, github_user_id, github_login, created_at) " +
           "SELECT 'github', g, g, 'fixture-' || g, now() FROM generate_series(1, 50) g",
       );
-      await sourceDb.exec("DELETE FROM api_quota_daily");
       errors.length = 0;
     });
     after(async () => {
       Date.now = originalNow;
-      await source.dispose();
       await runtime?.close();
       await control.query(
         "DROP SCHEMA IF EXISTS auth CASCADE; DROP SCHEMA IF EXISTS app CASCADE",
@@ -596,10 +582,6 @@ describe(
     });
 
     it("the quota route answers the D1 bytes for every whole-unit spend, and refuses a fraction on the typed counter", async () => {
-      const sourceEnv = {
-        D1_STATE: sourceDb,
-        D1_STATE_TABLES: ACCOUNT_STATE_TABLES.join(","),
-      };
       const nativeEnv = { DAILY_QUOTA_STORE: createPgDailyQuota(runtime) };
       const cases: { initial: number | null; cost: number; limit: number }[] = [
         { initial: null, cost: 1, limit: 3 },
@@ -608,13 +590,19 @@ describe(
         { initial: null, cost: 4, limit: 3 },
         { initial: 9007199254740990, cost: 1, limit: 9007199254740991 },
       ];
+      // Each case's [allowed, used, stored counter] as the retired D1 quota
+      // answered it (MET-7472); a refused first spend stores nothing.
+      const answers: [boolean, number, string | null][] = [
+        [true, 1, "1"],
+        [true, 3, "3"],
+        [false, 3, "3"],
+        [false, 0, null],
+        [true, 9007199254740991, "9007199254740991"],
+      ];
       for (const [index, entry] of cases.entries()) {
         const accountId = index + 1;
+        const [allowed, used, stored] = answers[index]!;
         if (entry.initial !== null) {
-          await sourceDb
-            .prepare("INSERT INTO api_quota_daily VALUES ('rpc',?,?,?,0)")
-            .bind(accountId, day, entry.initial)
-            .run();
           await control.query(
             "INSERT INTO app.quota_daily(user_kind,user_id,day,units_spent,updated_at) VALUES ('rpc',$1,$2::date,$3,now())",
             [accountId, day, entry.initial],
@@ -626,31 +614,26 @@ describe(
           cost: entry.cost,
           limit: entry.limit,
         };
-        const expected = await quotaRoute(sourceEnv, body),
-          actual = await quotaRoute(nativeEnv, body);
-        assert.equal(actual.status, expected.status, `case ${index} status`);
+        const actual = await quotaRoute(nativeEnv, body);
+        assert.equal(actual.status, 200, `case ${index} status`);
         assert.deepEqual(
           await actual.json(),
-          await expected.json(),
+          {
+            allowed,
+            used,
+            limit: entry.limit,
+            remaining: entry.limit - used,
+            resetAt: "2026-11-05T00:00:00.000Z",
+          },
           `case ${index} response`,
         );
-        const sourceValue = await sourceDb
-          .prepare(
-            "SELECT quote(units_spent) AS quoted FROM api_quota_daily WHERE account_id=?",
-          )
-          .bind(accountId)
-          .first<{ quoted: string }>();
         const actualValue = (
           await control.query(
             "SELECT units_spent::text AS used FROM app.quota_daily WHERE user_kind='rpc' AND user_id=$1",
             [accountId],
           )
         ).rows[0]?.used;
-        assert.equal(
-          actualValue ?? null,
-          sourceValue?.quoted ?? null,
-          `case ${index} stored value`,
-        );
+        assert.equal(actualValue ?? null, stored, `case ${index} stored value`);
       }
       const fractional = await quotaRoute(nativeEnv, {
         account_id: 1,

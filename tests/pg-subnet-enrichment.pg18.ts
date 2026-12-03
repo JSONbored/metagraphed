@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { before, beforeEach, after, describe, it, mock } from "node:test";
 import { Client } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { createPgSubnetEnrichmentStore } from "../src/pg-subnet-enrichment.ts";
@@ -13,7 +12,8 @@ import { createPgNeuronSnapshotStore } from "../src/pg-neuron-snapshot.ts";
 import { createPgNeuronMetricStore } from "../src/pg-neuron-metrics.ts";
 import worker from "../workers/data-api.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
-import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18Reference } from "./helpers/pg18-reference.ts";
 
 const connectionString = pg18FixtureUrl().toString();
 const control = new Client({
@@ -31,14 +31,8 @@ const runtime = createPgStoreRuntime({
 });
 const decoder = createSqliteDocumentDecoder({ maxAuditBytes: 1048576 });
 const binary = new DatabaseSync(":memory:");
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database,
-  ownApp = false,
+const reference = pg18Reference("pg-subnet-enrichment");
+let ownApp = false,
   ownMarket = false;
 /** Migration 0079's statements, each by its leading words. */
 const typedTaoUsd = (lead: string) => {
@@ -74,8 +68,6 @@ const docTables = [
   "neurons_passes",
   "neuron_document_projections",
 ];
-const tables =
-  "neurons,neurons_passes,neuron_daily,account_position_daily,subnet_snapshots,subnet_ownership,subnet_hyperparams,validator_nominator_counts,nominator_positions,tao_usd_index,treasury_readings,compute_declarations";
 const enrichment = createPgSubnetEnrichmentStore(runtime, decoder);
 function nativeEnv(store = enrichment) {
   return {
@@ -86,9 +78,6 @@ function nativeEnv(store = enrichment) {
     NEURON_SNAPSHOT_STORE: createPgNeuronSnapshotStore(runtime, decoder),
     NEURON_METRIC_STORE: createPgNeuronMetricStore(runtime, decoder),
   };
-}
-function sourceEnv() {
-  return dataApiEnv({ D1_STATE: db, D1_STATE_TABLES: tables });
 }
 const ctx = { waitUntil() {} };
 const routes = [
@@ -104,10 +93,9 @@ async function compare() {
     const request = new Request(
       `https://example.com/api/v1/subnets/7/${route}`,
     );
-    const expected = await worker.fetch(request.clone(), sourceEnv(), ctx);
     const actual = await worker.fetch(request, nativeEnv(), ctx);
-    assert.equal(actual.status, expected.status, route);
-    assert.equal(await actual.text(), await expected.text(), route);
+    assert.equal(actual.status, reference.next(route), route);
+    assert.equal(await actual.text(), reference.next(route), route);
   }
 }
 async function insert(day: string, shard = 0, uids = [1, 2]) {
@@ -116,10 +104,6 @@ async function insert(day: string, shard = 0, uids = [1, 2]) {
   const members = live ? "neurons_members" : "neuron_daily_members";
   const json = `{"${uids[0]}":{"validator_permit":1,"emission_tao":2,"take":0.1,"incentive":0.4,"captured_at":${stamp},"block_number":100},"${uids[0]}":{"validator_permit":0,"emission_tao":999},"${uids[1]}":{"validator_permit":0,"emission_tao":1,"incentive":0.6,"captured_at":${stamp},"block_number":100}}`;
   const payload = binary.prepare("SELECT jsonb(?) AS value").get(json)!.value;
-  await db
-    .prepare(`INSERT INTO ${documents} VALUES(7,?,?,?,jsonb(?))`)
-    .bind(day, shard, stamp, json)
-    .run();
   await control.query(`INSERT INTO app.${documents} VALUES(7,$1,$2,$3,$4)`, [
     day,
     shard,
@@ -137,12 +121,6 @@ async function insert(day: string, shard = 0, uids = [1, 2]) {
           uid === uids[0] ? "owner" : "foreign",
           shard,
         ];
-    await db
-      .prepare(
-        `INSERT INTO ${members}(${live ? "netuid,uid,hotkey,coldkey,shard" : "netuid,snapshot_date,uid,hotkey,coldkey,shard"}) VALUES(${values.map(() => "?").join(",")})`,
-      )
-      .bind(...values)
-      .run();
     await control.query(
       `INSERT INTO app.${members}(${live ? "netuid,uid,hotkey,coldkey,shard" : "netuid,snapshot_date,uid,hotkey,coldkey,shard"}) VALUES(${values.map((_, index) => `$${index + 1}`).join(",")})`,
       values,
@@ -153,36 +131,31 @@ async function seed() {
   await insert("");
   await insert("2026-10-15");
   await insert("2026-11-01");
-  for (const prefix of ["", "app."]) {
-    const query = async (sql: string) =>
-      prefix ? control.query(sql) : db.prepare(sql).run();
-    await query(
-      `INSERT INTO ${prefix}subnet_snapshots(netuid,snapshot_date,alpha_out_emission,alpha_price_tao,miner_burned_fraction) VALUES(7,'2026-11-01',100,2,0.1)`,
-    );
-    await query(
-      `INSERT INTO ${prefix}subnet_ownership(netuid,owner_hotkey,owner_coldkey,captured_at) VALUES(7,'hot-2','owner',${stamp})`,
-    );
-    await query(
-      `INSERT INTO ${prefix}nominator_positions(coldkey,hotkey,netuid,share_fraction,captured_at) VALUES('owner','hot-1',7,0.5,${stamp}),('foreign','hot-1',7,0.5,${stamp}),('old','old-hot',7,1,${stamp - 1})`,
-    );
-    await query(
-      `INSERT INTO ${prefix}tao_usd_index(block_number,observed_at,usd_per_tao,price_basis,pool_count,pools) VALUES(99,${stamp - 60000},300,'wrapped_onchain_median',1,'[]'),(100,${stamp - 60000},320,'wrapped_onchain_median',1,'[]'),(101,${stamp},340,'wrapped_onchain_median',1,'[]')`,
-    );
-    // The reader reads the typed series (migration 0079), filled from the
-    // app table by the migration's own copy.
-    if (prefix)
-      await control.query(typedTaoUsd("INSERT INTO market\\.tao_usd "));
-    await query(
-      `INSERT INTO ${prefix}compute_declarations(netuid,source_url,read_at_sha,observed_at,first_seen,found,spec_version) VALUES(7,'https://example.com/source','revision',${stamp},${stamp},${prefix ? "false" : "0"},'1')`,
-    );
-    await query(
-      `INSERT INTO ${prefix}treasury_readings(netuid,source_url,read_at_sha,observed_at,first_seen,found,declared_share,review_state,reviewed_at) VALUES(7,'https://example.com/source','revision',${stamp},${stamp},${prefix ? "true" : "1"},0.1,'reviewed',${stamp})`,
-    );
-  }
+  await control.query(
+    `INSERT INTO app.subnet_snapshots(netuid,snapshot_date,alpha_out_emission,alpha_price_tao,miner_burned_fraction) VALUES(7,'2026-11-01',100,2,0.1)`,
+  );
+  await control.query(
+    `INSERT INTO app.subnet_ownership(netuid,owner_hotkey,owner_coldkey,captured_at) VALUES(7,'hot-2','owner',${stamp})`,
+  );
+  await control.query(
+    `INSERT INTO app.nominator_positions(coldkey,hotkey,netuid,share_fraction,captured_at) VALUES('owner','hot-1',7,0.5,${stamp}),('foreign','hot-1',7,0.5,${stamp}),('old','old-hot',7,1,${stamp - 1})`,
+  );
+  await control.query(
+    `INSERT INTO app.tao_usd_index(block_number,observed_at,usd_per_tao,price_basis,pool_count,pools) VALUES(99,${stamp - 60000},300,'wrapped_onchain_median',1,'[]'),(100,${stamp - 60000},320,'wrapped_onchain_median',1,'[]'),(101,${stamp},340,'wrapped_onchain_median',1,'[]')`,
+  );
+  // The reader reads the typed series (migration 0079), filled from the
+  // app table by the migration's own copy.
+  await control.query(typedTaoUsd("INSERT INTO market\\.tao_usd "));
+  await control.query(
+    `INSERT INTO app.compute_declarations(netuid,source_url,read_at_sha,observed_at,first_seen,found,spec_version) VALUES(7,'https://example.com/source','revision',${stamp},${stamp},false,'1')`,
+  );
+  await control.query(
+    `INSERT INTO app.treasury_readings(netuid,source_url,read_at_sha,observed_at,first_seen,found,declared_share,review_state,reviewed_at) VALUES(7,'https://example.com/source','revision',${stamp},${stamp},true,0.1,'reviewed',${stamp})`,
+  );
 }
 
 describe(
-  "native subnet economics on PostgreSQL18 and actual D1",
+  "native subnet economics on PostgreSQL18",
   { concurrency: false },
   () => {
     before(async () => {
@@ -226,13 +199,6 @@ describe(
       await control.query(typed[0]);
       await control.query(typedTaoUsd("CREATE INDEX tao_usd_observed_ms"));
       await control.query(typedTaoUsd("CREATE VIEW market\\.tao_usd_index"));
-      db = await source.getD1Database("DB");
-      const root = new URL("../migrations/d1/", import.meta.url);
-      for (const file of readdirSync(root).filter(pg18Applies).sort())
-        for (const sql of readFileSync(new URL(file, root), "utf8").split(
-          "-- statement-breakpoint",
-        ))
-          if (sql.trim()) await db.prepare(sql).run();
     });
     beforeEach(async () => {
       for (const name of [
@@ -243,13 +209,11 @@ describe(
         ...relationMigrations.map(([name]) => name),
       ]) {
         await control.query(`DELETE FROM app.${name}`);
-        await db.prepare(`DELETE FROM ${name}`).run();
       }
       await control.query("DELETE FROM market.tao_usd");
     });
     after(async () => {
       mock.timers.reset();
-      await source.dispose();
       decoder.close();
       binary.close();
       await runtime.close();
@@ -266,38 +230,24 @@ describe(
         ])
           await control.query(`DROP TABLE IF EXISTS app.${name} CASCADE`);
       await control.end();
+      reference.done();
     });
     it("matches cold economics and history routes", compare);
     it("matches duplicate-key rows, missing daily snapshots, burn and owner enrichment", async () => {
       await seed();
-      const sourcePositions = await db
-        .prepare(
-          "SELECT np.coldkey,np.hotkey,np.share_fraction FROM nominator_positions np WHERE np.netuid=7 AND np.captured_at=(SELECT MAX(captured_at) FROM nominator_positions WHERE netuid=7)",
-        )
-        .all();
       assert.deepEqual(
         await enrichment.ownerPositions(7),
-        sourcePositions.results,
+        reference.next("owner-positions"),
       );
       await compare();
     });
     it("retains the source cap boundary across multiple shards", async () => {
       await seed();
       await insert("2026-11-01", 1, [0, 3]);
-      const expected = await db
-        .prepare(
-          "SELECT nd.snapshot_date,nd.uid,nd.hotkey,nd.validator_permit,nd.emission_tao,ss.alpha_out_emission,ss.alpha_price_tao FROM neuron_daily nd LEFT JOIN subnet_snapshots ss ON ss.netuid=nd.netuid AND ss.snapshot_date=nd.snapshot_date WHERE nd.netuid=7 AND nd.snapshot_date>='2026-10-01' ORDER BY nd.snapshot_date DESC LIMIT 2",
-        )
-        .all();
       assert.deepEqual(
         await enrichment.dailyRows(7, "2026-10-01", "emission", 2),
-        expected.results,
+        reference.next("daily-rows"),
       );
-      const concentration = await db
-        .prepare(
-          "SELECT snapshot_date,stake_tao,emission_tao FROM neuron_daily WHERE netuid=7 AND snapshot_date>='2026-10-01' ORDER BY snapshot_date DESC LIMIT 2",
-        )
-        .all();
       const canonical = createPgNeuronDailyViewStore(runtime, decoder);
       assert.deepEqual(
         await canonical.rows({
@@ -307,7 +257,7 @@ describe(
           sameDayOrder: "shard",
           limit: 2,
         }),
-        concentration.results,
+        reference.next("concentration"),
       );
     });
     it("keeps joined metadata on the same snapshot during a concurrent update", async () => {
@@ -335,14 +285,9 @@ describe(
         { ...runtime, transaction },
         decoder,
       );
-      const expected = await db
-        .prepare(
-          "SELECT nd.snapshot_date,nd.uid,nd.hotkey,nd.validator_permit,nd.emission_tao,ss.alpha_out_emission,ss.alpha_price_tao FROM neuron_daily nd LEFT JOIN subnet_snapshots ss ON ss.netuid=nd.netuid AND ss.snapshot_date=nd.snapshot_date WHERE nd.netuid=7 AND nd.snapshot_date>='2026-10-01' ORDER BY nd.snapshot_date DESC,nd.uid LIMIT 50000",
-        )
-        .all();
       assert.deepEqual(
         await isolated.dailyRows(7, "2026-10-01", "emission", 50000),
-        expected.results,
+        reference.next("daily-rows-isolated"),
       );
       assert.equal(updated, true);
     });

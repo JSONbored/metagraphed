@@ -1,0 +1,72 @@
+[
+  {
+    "label": "session",
+    "value": {
+      "status": 200,
+      "text": "{\"session_token\":\"eyJhY2NvdW50X2lkIjoxLCJzczU4IjoiNUNTaGJUcXhLVWdLWkJSRHUxVkdWcGl2bTNtNDE1c3R6ODZBNUdCZG9WN3dyVTFkIiwiZXhwIjoxNzk2MjUzNDQzfQ.a496a23d98f3eea3bc4096beeaa0094baefff71dc6f918fd14970b01c6b24ca3\",\"expires_in_seconds\":3600,\"account\":{\"ss58\":\"5CShbTqxKUgKZBRDu1VGVpivm3m415stz86A5GBdoV7wrU1d\",\"tier\":\"free\"}}"
+    }
+  },
+  {
+    "label": "auth/github/upsert-account",
+    "value": {
+      "status": 200,
+      "text": "{\"id\":1,\"github_login\":\"fixture\",\"tier\":\"free\"}"
+    }
+  },
+  {
+    "label": "internal/keys/usage",
+    "value": {
+      "status": 200,
+      "text": "{\"ok\":true}"
+    }
+  },
+  {
+    "label": "internal/keys/quota",
+    "value": {
+      "status": 200,
+      "text": "{\"allowed\":true,\"used\":1,\"limit\":10,\"remaining\":9,\"resetAt\":\"2026-12-03T00:00:00.000Z\"}"
+    }
+  },
+  {
+    "label": "internal/usage-rollup",
+    "value": {
+      "status": 200,
+      "text": "{\"ok\":true,\"applied\":1}"
+    }
+  },
+  {
+    "label": "internal/usage-rollup?group_by=shape",
+    "value": {
+      "status": 200,
+      "text": "{\"window_days\":30,\"since\":\"2026-11-02\",\"group_by\":\"shape\",\"total_requests\":1,\"total_keyed\":1,\"keyless_share\":0,\"rows\":[{\"cost_shape\":\"edge\",\"request_count\":1,\"keyed_count\":1}]}"
+    }
+  },
+  {
+    "label": "keys/usage",
+    "value": {
+      "status": 200,
+      "text": "{\"window_days\":7,\"tier\":\"paid\",\"quota\":{\"units_spent\":1,\"daily_units\":2000000,\"remaining\":1999999,\"resets_at\":\"2026-12-03T00:00:00.000Z\"},\"days\":[{\"day\":\"2026-12-02\",\"count\":1,\"rejected\":0}],\"top_routes\":[{\"route\":\"/fixture\",\"count\":1,\"rejected\":0}],\"rejected_total\":0}"
+    }
+  },
+  {
+    "label": "internal/keys/block",
+    "value": {
+      "status": 200,
+      "text": "{\"account_kind\":\"rpc\",\"account_id\":1,\"reason_code\":\"abuse_manual\",\"already_blocked\":false,\"active_blocks\":1}"
+    }
+  },
+  {
+    "label": "keys/status",
+    "value": {
+      "status": 200,
+      "text": "{\"blocked\":true,\"reason_code\":\"abuse_manual\",\"message\":\"Blocked by a maintainer after review; see the accompanying note.\",\"blocked_at\":1796249843667}"
+    }
+  },
+  {
+    "label": "internal/keys/unblock",
+    "value": {
+      "status": 200,
+      "text": "{\"account_id\":1,\"unblocked\":true,\"active_blocks\":0}"
+    }
+  }
+]

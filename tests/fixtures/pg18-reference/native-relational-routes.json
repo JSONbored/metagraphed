@@ -1,0 +1,466 @@
+[
+  {
+    "label": "internal/health-status-live",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "internal/health-status-live?since=15",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=15",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "internal/health-status-live?since=10.5",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=10.5",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "internal/health-status-live?since=1e30",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=1e30",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "subnets/7/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/99/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/99/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters/history",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/1111111111111111168/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/1111111111111111168/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/999999999999999999999999999999/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/999999999999999999999999999999/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&offset=1",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&offset=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/missing/identity",
+    "value": 503
+  },
+  {
+    "label": "accounts/missing/identity",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%00/identity",
+    "value": 503
+  },
+  {
+    "label": "accounts/%00/identity",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&offset=1",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&offset=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%00/identity-history",
+    "value": 503
+  },
+  {
+    "label": "accounts/%00/identity-history",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "internal/health-status-live",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live",
+    "value": "{\"rows\":[{\"surface_id\":\"a\",\"surface_key\":null,\"netuid\":7,\"kind\":null,\"provider\":null,\"url\":null,\"status\":\"up\",\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":10,\"last_ok\":null,\"consecutive_failures\":0},{\"surface_id\":\"wide\",\"surface_key\":null,\"netuid\":9007199254740992,\"kind\":null,\"provider\":null,\"url\":null,\"status\":null,\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":9007199254740992,\"last_ok\":null,\"consecutive_failures\":0},{\"surface_id\":\"\u00e9\",\"surface_key\":null,\"netuid\":null,\"kind\":null,\"provider\":null,\"url\":null,\"status\":\"down\",\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":20,\"last_ok\":null,\"consecutive_failures\":2}]}"
+  },
+  {
+    "label": "internal/health-status-live?since=15",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=15",
+    "value": "{\"rows\":[{\"surface_id\":\"wide\",\"surface_key\":null,\"netuid\":9007199254740992,\"kind\":null,\"provider\":null,\"url\":null,\"status\":null,\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":9007199254740992,\"last_ok\":null,\"consecutive_failures\":0},{\"surface_id\":\"\u00e9\",\"surface_key\":null,\"netuid\":null,\"kind\":null,\"provider\":null,\"url\":null,\"status\":\"down\",\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":20,\"last_ok\":null,\"consecutive_failures\":2}]}"
+  },
+  {
+    "label": "internal/health-status-live?since=10.5",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=10.5",
+    "value": "{\"rows\":[{\"surface_id\":\"wide\",\"surface_key\":null,\"netuid\":9007199254740992,\"kind\":null,\"provider\":null,\"url\":null,\"status\":null,\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":9007199254740992,\"last_ok\":null,\"consecutive_failures\":0},{\"surface_id\":\"\u00e9\",\"surface_key\":null,\"netuid\":null,\"kind\":null,\"provider\":null,\"url\":null,\"status\":\"down\",\"classification\":null,\"latency_ms\":null,\"status_code\":null,\"last_checked\":20,\"last_ok\":null,\"consecutive_failures\":2}]}"
+  },
+  {
+    "label": "internal/health-status-live?since=1e30",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=1e30",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "subnets/7/hyperparameters",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/hyperparameters",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":null,\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":12,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":true,\"target_regs_per_interval\":null,\"min_burn_tao\":0.125,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null}}"
+  },
+  {
+    "label": "subnets/99/hyperparameters",
+    "value": 200
+  },
+  {
+    "label": "subnets/99/hyperparameters",
+    "value": "{\"schema_version\":1,\"netuid\":99,\"captured_at\":null,\"block_number\":null,\"hyperparameters\":null}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters/history",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/1111111111111111168/hyperparameters",
+    "value": 200
+  },
+  {
+    "label": "subnets/1111111111111111168/hyperparameters",
+    "value": "{\"schema_version\":1,\"netuid\":1111111111111111200,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"block_number\":null,\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":99,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":false,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null}}"
+  },
+  {
+    "label": "subnets/999999999999999999999999999999/hyperparameters",
+    "value": 200
+  },
+  {
+    "label": "subnets/999999999999999999999999999999/hyperparameters",
+    "value": "{\"schema_version\":1,\"netuid\":1e+30,\"captured_at\":null,\"block_number\":null,\"hyperparameters\":null}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&offset=1",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&offset=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity",
+    "value": 200
+  },
+  {
+    "label": "accounts/%C3%A9/identity",
+    "value": "{\"schema_version\":1,\"account\":\"\u00e9\",\"has_identity\":true,\"captured_at\":\"2026-11-01T00:00:00.000Z\",\"name\":\"Native identity\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}"
+  },
+  {
+    "label": "accounts/missing/identity",
+    "value": 200
+  },
+  {
+    "label": "accounts/missing/identity",
+    "value": "{\"schema_version\":1,\"account\":\"missing\",\"has_identity\":false,\"captured_at\":null,\"name\":null,\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}"
+  },
+  {
+    "label": "accounts/%00/identity",
+    "value": 200
+  },
+  {
+    "label": "accounts/%00/identity",
+    "value": "{\"schema_version\":1,\"account\":\"\\u0000\",\"has_identity\":false,\"captured_at\":null,\"name\":null,\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&offset=1",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&offset=1",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%00/identity-history",
+    "value": 503
+  },
+  {
+    "label": "accounts/%00/identity-history",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "internal/health-status-live",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "internal/health-status-live?since=15",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=15",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "internal/health-status-live?since=10.5",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=10.5",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "internal/health-status-live?since=1e30",
+    "value": 200
+  },
+  {
+    "label": "internal/health-status-live?since=1e30",
+    "value": "{\"rows\":[]}"
+  },
+  {
+    "label": "subnets/7/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/7/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/99/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/99/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/hyperparameters/history",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_count\":2,\"limit\":100,\"offset\":0,\"next_cursor\":null,\"entries\":[{\"block_number\":null,\"observed_at\":\"2026-11-02T00:00:00.000Z\",\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":3,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":false,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null},\"hyperparams_hash\":\"h3\"},{\"block_number\":null,\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":1,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":true,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null},\"hyperparams_hash\":\"h1\"}]}"
+  },
+  {
+    "label": "subnets/1111111111111111168/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/1111111111111111168/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/999999999999999999999999999999/hyperparameters",
+    "value": 503
+  },
+  {
+    "label": "subnets/999999999999999999999999999999/hyperparameters",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_count\":1,\"limit\":1,\"offset\":0,\"next_cursor\":\"1793577600000.3\",\"entries\":[{\"block_number\":null,\"observed_at\":\"2026-11-02T00:00:00.000Z\",\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":3,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":false,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null},\"hyperparams_hash\":\"h3\"}]}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&offset=1",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&offset=1",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_count\":1,\"limit\":1,\"offset\":1,\"next_cursor\":\"1793491200000.1\",\"entries\":[{\"block_number\":null,\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":1,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":true,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null},\"hyperparams_hash\":\"h1\"}]}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity",
+    "value": 503
+  },
+  {
+    "label": "accounts/%C3%A9/identity",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/missing/identity",
+    "value": 503
+  },
+  {
+    "label": "accounts/missing/identity",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%00/identity",
+    "value": 503
+  },
+  {
+    "label": "accounts/%00/identity",
+    "value": "{\"error\":\"store tier cold: no sync has landed yet\"}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history",
+    "value": 200
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history",
+    "value": "{\"schema_version\":1,\"account\":\"\u00e9\",\"entry_count\":2,\"limit\":100,\"offset\":0,\"next_cursor\":null,\"entries\":[{\"observed_at\":\"2026-11-02T00:00:00.000Z\",\"identity_hash\":\"h3\",\"name\":\"Identity 3\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null},{\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"identity_hash\":\"h1\",\"name\":\"Identity 1\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}]}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": 200
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": "{\"schema_version\":1,\"account\":\"\u00e9\",\"entry_count\":1,\"limit\":1,\"offset\":0,\"next_cursor\":\"1793577600000.3\",\"entries\":[{\"observed_at\":\"2026-11-02T00:00:00.000Z\",\"identity_hash\":\"h3\",\"name\":\"Identity 3\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}]}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&offset=1",
+    "value": 200
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&offset=1",
+    "value": "{\"schema_version\":1,\"account\":\"\u00e9\",\"entry_count\":1,\"limit\":1,\"offset\":1,\"next_cursor\":\"1793491200000.1\",\"entries\":[{\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"identity_hash\":\"h1\",\"name\":\"Identity 1\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}]}"
+  },
+  {
+    "label": "accounts/%00/identity-history",
+    "value": 200
+  },
+  {
+    "label": "accounts/%00/identity-history",
+    "value": "{\"schema_version\":1,\"account\":\"\\u0000\",\"entry_count\":0,\"limit\":100,\"offset\":0,\"next_cursor\":null,\"entries\":[]}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_count\":1,\"limit\":1,\"offset\":0,\"next_cursor\":\"1793577600000.3\",\"entries\":[{\"block_number\":null,\"observed_at\":\"2026-11-02T00:00:00.000Z\",\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":3,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":false,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null},\"hyperparams_hash\":\"h3\"}]}"
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&cursor=1793577600000.3",
+    "value": 200
+  },
+  {
+    "label": "subnets/7/hyperparameters/history?limit=1&cursor=1793577600000.3",
+    "value": "{\"schema_version\":1,\"netuid\":7,\"entry_count\":1,\"limit\":1,\"offset\":0,\"next_cursor\":\"1793491200000.1\",\"entries\":[{\"block_number\":null,\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"hyperparameters\":{\"kappa_ratio\":null,\"immunity_period\":null,\"min_allowed_weights\":null,\"max_weight_limit_ratio\":null,\"tempo\":1,\"weights_version\":null,\"weights_rate_limit\":null,\"activity_cutoff\":null,\"activity_cutoff_factor\":null,\"registration_allowed\":true,\"target_regs_per_interval\":null,\"min_burn_tao\":null,\"max_burn_tao\":null,\"burn_half_life\":null,\"burn_increase_mult\":null,\"bonds_moving_avg_raw\":null,\"max_regs_per_block\":null,\"serving_rate_limit\":null,\"max_validators\":null,\"commit_reveal_period\":null,\"commit_reveal_enabled\":false,\"alpha_high_ratio\":null,\"alpha_low_ratio\":null,\"liquid_alpha_enabled\":false,\"alpha_sigmoid_steepness\":null,\"yuma_version\":null,\"subnet_is_active\":false,\"transfers_enabled\":false,\"bonds_reset_enabled\":false,\"user_liquidity_enabled\":false,\"owner_cut_enabled\":false,\"owner_cut_auto_lock_enabled\":false,\"min_childkey_take_ratio\":null},\"hyperparams_hash\":\"h1\"}]}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": 200
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1",
+    "value": "{\"schema_version\":1,\"account\":\"\u00e9\",\"entry_count\":1,\"limit\":1,\"offset\":0,\"next_cursor\":\"1793577600000.3\",\"entries\":[{\"observed_at\":\"2026-11-02T00:00:00.000Z\",\"identity_hash\":\"h3\",\"name\":\"Identity 3\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}]}"
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&cursor=1793577600000.3",
+    "value": 200
+  },
+  {
+    "label": "accounts/%C3%A9/identity-history?limit=1&cursor=1793577600000.3",
+    "value": "{\"schema_version\":1,\"account\":\"\u00e9\",\"entry_count\":1,\"limit\":1,\"offset\":0,\"next_cursor\":\"1793491200000.1\",\"entries\":[{\"observed_at\":\"2026-11-01T00:00:00.000Z\",\"identity_hash\":\"h1\",\"name\":\"Identity 1\",\"url\":null,\"github\":null,\"image\":null,\"discord\":null,\"description\":null,\"additional\":null,\"storage_version\":null}]}"
+  }
+]

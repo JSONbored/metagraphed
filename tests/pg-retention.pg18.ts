@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { before, after, beforeEach, describe, it } from "node:test";
 import { Client, Pool } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgRetentionStore } from "../src/pg-retention.ts";
 import { NEON_PRUNE_PLANS } from "../src/neon-prune.ts";
 import { LANE_HEALTH_RETENTION_MS } from "../src/lane-health.ts";
-import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 const connectionString = pg18FixtureUrl().toString();
@@ -47,13 +46,6 @@ const ops = {
 };
 const native = createPgRetentionStore(app, ops);
 let cleanupOps: (() => Promise<void>) | undefined;
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
 let ownApp = false;
 const tables: string[] = [];
 const functions: string[] = [];
@@ -101,18 +93,10 @@ describe("native rolling-window retention", { concurrency: false }, () => {
     cleanupOps = await applyOpsSchema({
       query: (text, values) => control.query(text, values),
     });
-    db = await source.getD1Database("DB");
-    const root = new URL("../migrations/d1/", import.meta.url);
-    for (const file of readdirSync(root).filter(pg18Applies).sort())
-      for (const sql of readFileSync(new URL(file, root), "utf8").split(
-        "-- statement-breakpoint",
-      ))
-        if (sql.trim()) await db.prepare(sql).run();
   });
   beforeEach(async () => {
     for (const table of ["surface_checks", "subnet_burn_history"]) {
       await control.query(`DELETE FROM app.${table}`);
-      await db.prepare(`DELETE FROM ${table}`).run();
     }
     await control.query(
       "DELETE FROM ops.retention_state; DELETE FROM ops.lane_verdicts; DELETE FROM ops.lanes",
@@ -120,7 +104,6 @@ describe("native rolling-window retention", { concurrency: false }, () => {
   });
   after(async () => {
     await runtime.close();
-    await source.dispose();
     try {
       await cleanupOps?.();
       for (const table of tables.reverse())
@@ -146,23 +129,11 @@ describe("native rolling-window retention", { concurrency: false }, () => {
             "INSERT INTO app.surface_checks(surface_id,checked_at) VALUES('fixture',$1)",
             [at],
           );
-          await db
-            .prepare(
-              "INSERT INTO surface_checks(surface_id,checked_at) VALUES('fixture',?)",
-            )
-            .bind(at)
-            .run();
         } else {
           await control.query(
             "INSERT INTO app.subnet_burn_history(netuid,observed_at,burn_tao) VALUES(7,$1,1)",
             [at],
           );
-          await db
-            .prepare(
-              "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) VALUES(7,?,1)",
-            )
-            .bind(at)
-            .run();
         }
       }
     }
@@ -205,26 +176,16 @@ describe("native rolling-window retention", { concurrency: false }, () => {
         },
       ],
     );
+    // The retired D1 prune (`DELETE ... WHERE column < cutoff`) kept exactly
+    // the cutoff row and the one after it.
     for (const plan of Object.values(NEON_PRUNE_PLANS)) {
       const cutoff = now - plan.retentionMs;
-      const deletion = await db
-        .prepare(`DELETE FROM ${plan.table} WHERE ${plan.column}<?`)
-        .bind(cutoff)
-        .run();
-      assert.equal(deletion.meta.changes, 2);
       const actual = (
         await control.query(
           `SELECT ${plan.column}::float8 at FROM app.${plan.table} ORDER BY ${plan.column}`,
         )
       ).rows;
-      const expected = (
-        await db
-          .prepare(
-            `SELECT ${plan.column} at FROM ${plan.table} ORDER BY ${plan.column}`,
-          )
-          .all()
-      ).results;
-      assert.deepEqual(actual, expected);
+      assert.deepEqual(actual, [{ at: cutoff }, { at: cutoff + 1 }]);
     }
     assert(
       (await native.prune(now)).every(

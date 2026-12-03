@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { before, after, beforeEach, describe, it } from "node:test";
 import { Client, Pool } from "pg";
-import { Miniflare } from "miniflare";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createPgRegistrySyncStore } from "../src/pg-registry-sync.ts";
 import { createPgGeneratedArtifactStore } from "../src/pg-generated-artifacts.ts";
 import { createPgSelfHealthStore } from "../src/pg-self-health.ts";
-import { generatedArtifactStore } from "../src/generated-artifact-store.ts";
 import { runSelfHealthProbe } from "../src/self-health-prober.ts";
 import { selfHealthSql } from "../src/self-health-store.ts";
 import { loadSelfHealthNeon } from "../src/self-health-neon.ts";
 import type { RegistrySyncPayload } from "../src/registry-sync-neon.ts";
-import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
+import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { applyOpsSchema } from "./helpers/ops-schema.ts";
 
 const connectionString = pg18FixtureUrl().toString();
@@ -39,13 +37,6 @@ const runtime = createPgStoreRuntime(
 const registry = createPgRegistrySyncStore(runtime, () => "fixture-surface");
 const generated = createPgGeneratedArtifactStore(runtime);
 const health = createPgSelfHealthStore(runtime);
-const source = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
 let ownApp = false;
 let cleanupOps: (() => Promise<void>) | undefined;
 const tables: string[] = [];
@@ -106,13 +97,6 @@ describe(
       cleanupOps = await applyOpsSchema({
         query: (text, values) => control.query(text, values),
       });
-      db = await source.getD1Database("DB");
-      const root = new URL("../migrations/d1/", import.meta.url);
-      for (const file of readdirSync(root).filter(pg18Applies).sort())
-        for (const sql of readFileSync(new URL(file, root), "utf8").split(
-          "-- statement-breakpoint",
-        ))
-          if (sql.trim()) await db.prepare(sql).run();
     });
     beforeEach(async () => {
       for (const table of [
@@ -125,13 +109,11 @@ describe(
         "self_health_daily",
       ]) {
         await control.query(`DELETE FROM app.${table}`);
-        await db.prepare(`DELETE FROM ${table}`).run();
       }
       await control.query("DELETE FROM ops.generated_artifacts");
     });
     after(async () => {
       await runtime.close();
-      await source.dispose();
       try {
         await cleanupOps?.();
         for (const table of tables.reverse())
@@ -293,16 +275,13 @@ describe(
     });
 
     it("preserves generated snapshot reads, replacement and invalid JSON handling", async () => {
-      const original = generatedArtifactStore(db)!;
-      for (const store of [original, generated]) {
-        assert.equal(await store.get("absent"), null);
-        await store.put("fixture", '{"version":1}');
-        assert.deepEqual(await store.get("fixture"), { version: 1 });
-        await store.put("fixture", '{"version":2}');
-        assert.deepEqual(await store.get("fixture"), { version: 2 });
-        await assert.rejects(store.put("invalid", "{"));
-        assert.equal(await store.get("invalid"), null);
-      }
+      assert.equal(await generated.get("absent"), null);
+      await generated.put("fixture", '{"version":1}');
+      assert.deepEqual(await generated.get("fixture"), { version: 1 });
+      await generated.put("fixture", '{"version":2}');
+      assert.deepEqual(await generated.get("fixture"), { version: 2 });
+      await assert.rejects(generated.put("invalid", "{"));
+      assert.equal(await generated.get("invalid"), null);
       await generated.put("bounded", JSON.stringify({ text: "a".repeat(100) }));
       assert.equal(await generated.get("bounded", 64), null);
       assert.deepEqual(await generated.get("bounded", 1024), {
