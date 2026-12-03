@@ -40,7 +40,7 @@ import {
   type ParquetReadBudget,
 } from "./indexed-parquet.ts";
 import { recordOrNull } from "./read-store.ts";
-import { readRetainedBlockRows } from "./retained-blocks-d1.ts";
+import { readRetainedBlockRows } from "./retained-blocks-read.ts";
 import { HistoryEconomicsSubnetIdsSchema } from "../schemas-src/artifacts/history-generation.ts";
 
 // Keep generated catalog types while requiring every reducer input to exist.

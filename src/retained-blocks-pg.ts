@@ -3,7 +3,7 @@ import { BLOCKS_COLUMNS } from "../generated/lakehouse/types.ts";
 import { BlocksRowSchema } from "../schemas-src/lakehouse.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
 import type { PgTransaction } from "./pg-pool.ts";
-import { checkedRetainedBlockState } from "./retained-blocks-d1.ts";
+import { checkedRetainedBlockState } from "./retained-blocks-read.ts";
 import {
   retainedBlockDigest,
   type RetainedBlocksSyncInput,

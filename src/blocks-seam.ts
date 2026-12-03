@@ -7,7 +7,7 @@ import {
 import {
   readRetainedBlockCensus,
   type RetainedBlocksEnv,
-} from "./retained-blocks-d1.ts";
+} from "./retained-blocks-read.ts";
 import { RetainedHistoryUnavailableError } from "./retained-history-store.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
 import {
@@ -32,17 +32,17 @@ registerModuleStateReset("src/blocks-seam.ts", () => {
 function retainedSeamCensus(env: unknown, deps: DecodeWatermarkDeps) {
   const selected = env as RetainedBlocksEnv | null | undefined;
   const now = (deps.now ?? Date.now)();
-  const db = selected?.D1_RETAINED_BLOCKS;
+  const store = selected?.RETAINED_BLOCKS_STORE;
   if (
     deps.fresh ||
-    !db ||
+    !store ||
     !selected?.RETAINED_BLOCKS_NETWORKS?.split(",").includes("mainnet")
   )
     return readRetainedBlockCensus(selected, "mainnet", now);
-  const cached = retainedMemo.get(db);
+  const cached = retainedMemo.get(store);
   if (cached && cached.expiresAt > now) return cached.value;
   const value = readRetainedBlockCensus(selected, "mainnet", now);
-  retainedMemo.set(db, { expiresAt: now + RETAINED_SEAM_TTL_MS, value });
+  retainedMemo.set(store, { expiresAt: now + RETAINED_SEAM_TTL_MS, value });
   return value;
 }
 

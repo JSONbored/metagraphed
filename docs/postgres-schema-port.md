@@ -27,7 +27,8 @@ The application DDL, generated object list and retained DDL are public source
 references. Live account identifiers and custody records stay in the private
 qualification path. [Application DDL](../db/d1-schema.sql),
 [object inventory](../generated/db/d1-schema.json),
-[retained source DDL](../migrations/retained-blocks/0001_retained_blocks.sql)
+[retained source DDL](https://github.com/JSONbored/metagraphed/blob/efe1b0fbef13b3b21b4d153839482fad007c3270/migrations/retained-blocks/0001_retained_blocks.sql)
+(retired with the D1 receiver)
 
 The application table families account for all 99 physical tables. Every name
 below needs a concrete target mapping and typed data reconciliation.
@@ -184,7 +185,7 @@ including null placement and physical source/ordinal ties. Its plan fixture
 checks that the index can supply that order. Full-history latency, the complete
 source import and production cutover retain their separate acceptance evidence.
 [Sync owner](../src/retained-blocks-sync.ts),
-[reader owner](../src/retained-blocks-d1.ts),
+[reader owner](../src/retained-blocks-read.ts),
 [PostgreSQL capability](../src/retained-blocks-pg.ts),
 [cursor index](../migrations/postgres/0003_retained_feed_order.sql)
 

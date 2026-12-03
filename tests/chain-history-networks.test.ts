@@ -34,8 +34,8 @@ const native = vi.hoisted(() => ({
   block: vi.fn(),
   extrinsics: vi.fn(),
 }));
-vi.mock("../src/retained-blocks-d1.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../src/retained-blocks-d1.ts")>()),
+vi.mock("../src/retained-blocks-read.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/retained-blocks-read.ts")>()),
   readRetainedBlockRows: native.blocks,
 }));
 vi.mock("../src/indexed-history-store.ts", async (importOriginal) => ({

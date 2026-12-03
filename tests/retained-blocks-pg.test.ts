@@ -11,7 +11,7 @@ import {
   readRetainedBlockCensus,
   readRetainedBlockObservedAt,
   readRetainedBlockRows,
-} from "../src/retained-blocks-d1.ts";
+} from "../src/retained-blocks-read.ts";
 import { hasRetainedHistoryStore } from "../src/retained-history-store.ts";
 
 const now = 1000;

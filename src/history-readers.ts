@@ -5,7 +5,6 @@ export interface HistoryReadEnv extends TelemetryEnv {
   D1_STATE?: unknown;
   D1_STATE_TABLES?: string;
   NATIVE_PROJECTIONS?: string;
-  D1_RETAINED_BLOCKS?: import("./d1-store.ts").D1StoreBinding;
   RETAINED_BLOCKS_NETWORKS?: string;
   RETAINED_BLOCKS_STORE?: import("./retained-blocks-store.ts").RetainedBlocksStore;
   NEURON_HISTORY_STORE?: import("./neuron-history-store.ts").NeuronHistoryStore;

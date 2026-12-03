@@ -1,7 +1,7 @@
 import { afterEach, vi } from "vitest";
 import * as history from "../../src/indexed-history-store.ts";
 import * as feeds from "../../src/indexed-extrinsic-feeds.ts";
-import * as blocks from "../../src/retained-blocks-d1.ts";
+import * as blocks from "../../src/retained-blocks-read.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -11,8 +11,9 @@ afterEach(() => {
 type Row = Record<string, unknown>;
 /** Surface-wiring fixture at the native storage boundary. The actual formatters,
  * input guards, seam/cursor composition and REST/MCP/GraphQL dispatch still run.
- * Real D1, immutable Parquet and feed-tree semantics have separate integration
- * fixtures in retained-blocks-d1, history-generation and indexed-extrinsic-feeds. */
+ * Retained-block PostgreSQL, immutable Parquet and feed-tree semantics have
+ * separate integration fixtures in retained-blocks-runtime, history-generation
+ * and indexed-extrinsic-feeds. */
 export function nativeDetailReaders(input: {
   blocks?: Row[];
   extrinsics?: Row[];

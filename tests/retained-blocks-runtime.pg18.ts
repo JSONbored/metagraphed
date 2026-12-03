@@ -16,7 +16,7 @@ import {
   readRetainedBlockCensus,
   readRetainedBlockObservedAt,
   readRetainedBlockRows,
-} from "../src/retained-blocks-d1.ts";
+} from "../src/retained-blocks-read.ts";
 import { fetchBlockRowsFromR2Sql } from "../src/r2-sql-blocks.ts";
 import { encodeCursor } from "../src/cursor.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
