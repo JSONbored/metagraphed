@@ -4,7 +4,7 @@
 // WHY THIS IS A GATE AND NOT A CONVENTION. The DELETED `createD1Sql` (#10179)
 // coerced every object/array bind through JSON.stringify, so a `string[]`
 // reached the store as JSON text and the matching `parseJsonColumn` read it
-// straight back. `createPgSql` deliberately does NOT coerce -- it hands the
+// straight back. A `PgSql` runner deliberately does NOT coerce -- it hands the
 // value to node-postgres, which applies its OWN rules:
 //
 //   ["a","b"]            -> {"a","b"}        a Postgres ARRAY LITERAL, not JSON
@@ -109,7 +109,7 @@ export function findRiskyBinds(
    * matcher walks straight past. They happen to carry no interpolations today,
    * which is exactly how a gate goes quietly green while its blind spot grows.
    *
-   * The structural test is what the runner IS: `createPgSql` returns something
+   * The structural test is what the runner IS: a `PgSql` runner is something
    * callable that also has `.unsafe` (PgSql/D1Sql are defined that way, so the
    * two stay interchangeable). That holds for any variable name. The name check
    * remains as a fallback for a tag whose type does not resolve.

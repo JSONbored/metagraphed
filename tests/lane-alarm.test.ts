@@ -164,7 +164,7 @@ describe("laneAlarmPlan", () => {
   // #10695: the verdict the OPEN path had no case for.
   //
   // The close path already refused to treat `unknown` as recovery, and
-  // migrations/neon/0006 says collapsing it into `ok` "would report an unmeasured
+  // tests/fixtures/neon-schema/0006 says collapsing it into `ok` "would report an unmeasured
   // lane as a healthy one" -- but nothing opened an alarm for it. A lane that went
   // `ok` -> `unknown` and stayed there was invisible: not stale, and not silent
   // because it kept recording. Measured consequence: #10676 moved

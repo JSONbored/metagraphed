@@ -146,11 +146,11 @@ It preserves duplicate physical rows across source files.
   with row locking or equivalent compare-and-set for each source/network.
   Separate pool calls cannot stand in for that transaction.
 
-The old PostgreSQL snapshot and Neon migrations are useful evidence for column
-history and established query forms. They predate the current physical document,
-capture and revision tables and cannot initialize the complete destination by
-themselves. [Legacy PostgreSQL DDL](../db/schema.sql),
-[historical migrations](../migrations/neon)
+The old PostgreSQL snapshot and the retired Neon migrations are useful evidence
+for column history and established query forms. They predate the current
+physical document, capture and revision tables and cannot initialize the
+complete destination by themselves. [Legacy PostgreSQL DDL](../db/schema.sql);
+the Neon migrations are in git history before their removal.
 
 ## First complete schema slice
 

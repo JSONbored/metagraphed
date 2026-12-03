@@ -173,17 +173,12 @@ describe("NEURON_MIRROR_PLANS", () => {
     assert.match(String(spy.rows[0].detail), /missing_store/);
   });
 
-  test("a bound Hyperdrive alone is unbound, not a crash", async () => {
-    // The Hyperdrive runner retired with phase 8.
+  test("nothing bound is unbound, not a crash", async () => {
     const spy = laneSpy();
-    const out = await mirrorNeuronSnapshotToNeon(
-      {
-        HYPERDRIVE: { connectionString: "postgres://x" },
-      } as never,
-      null,
-      input,
-      { laneHealthDb: spy.db, now: () => NOW },
-    );
+    const out = await mirrorNeuronSnapshotToNeon({} as never, null, input, {
+      laneHealthDb: spy.db,
+      now: () => NOW,
+    });
     assert.equal(out.attempted, true);
     assert.match(String(spy.rows[0].detail), /missing_store/);
   });

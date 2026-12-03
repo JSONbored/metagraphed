@@ -729,6 +729,7 @@ async function writeTyped(
           capturedAt,
           baskets.funds,
           baskets.holdings,
+          baskets.receipt,
         ),
       );
     const oracle = snapshot.oracle;

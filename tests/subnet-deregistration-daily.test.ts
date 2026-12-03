@@ -24,9 +24,9 @@ import {
 } from "../src/subnet-deregistration-daily.ts";
 import { NATIVE_PRODUCER_LANES } from "../src/pg-producer-store.ts";
 
-const MIGRATIONS = ["migrations/neon/0015_subnet_deregistration_daily.sql"].map(
-  (f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"),
-);
+const MIGRATIONS = [
+  "tests/fixtures/neon-schema/0015_subnet_deregistration_daily.sql",
+].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 const T = 1_786_300_000_000;
 const DATE = snapshotDateFor(T);
@@ -347,28 +347,20 @@ describe("the lane", () => {
     assert.equal(verdicts().length, 1, "an unbound store must still report");
   });
 
-  test("a bound Hyperdrive alone is no store", async () => {
-    // The Hyperdrive runner retired with phase 8: only the native lane runner
-    // (or an injected one) can append.
-    const out = await runSubnetDeregistrationDailyLane(
-      {
-        HYPERDRIVE: {
-          connectionString: "postgresql://unused.invalid/database",
-        },
-      } as never,
-      {
-        readEconomics: async () => blob(DEREGISTRATION_DAILY_COVERAGE_FLOOR),
-        laneHealthDb,
-        now: () => T,
-      },
-    );
+  test("nothing bound is no store", async () => {
+    // Only the native lane runner (or an injected one) can append.
+    const out = await runSubnetDeregistrationDailyLane({} as never, {
+      readEconomics: async () => blob(DEREGISTRATION_DAILY_COVERAGE_FLOOR),
+      laneHealthDb,
+      now: () => T,
+    });
     assert.equal(out.reason, "no_store_bound");
     assert.equal(verdicts().length, 1);
   });
 
   test("a native deployment writes through its own lane runner", async () => {
-    // No D1 and no Hyperdrive: the native application binds neither, and a
-    // lane that looked only for those found no store on every tick.
+    // The native application binds only its own lane runner; a lane that
+    // looked for another store found none on every tick.
     const out = await runSubnetDeregistrationDailyLane(
       {
         ...(env as object),

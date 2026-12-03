@@ -280,12 +280,10 @@ test("self-health selection moves reads and complete tick writes together", asyn
     );
 });
 
-test("unselected self-health has no SQL, whatever Hyperdrive or ctx says", () => {
-  // The Hyperdrive runner retired with phase 8: only the native store answers.
-  const env = { HYPERDRIVE: { connectionString: "fixture-connection" } };
+test("unselected self-health has no SQL, whatever ctx says", () => {
+  // Only the native store answers.
   assert.equal(selfHealthSql({}), null);
-  assert.equal(selfHealthSql(env), null);
-  assert.equal(selfHealthSql(env, { waitUntil() {} }), null);
+  assert.equal(selfHealthSql({}, { waitUntil() {} }), null);
 });
 
 test("the real self-health prober selects the complete native tick writer", async () => {

@@ -11,6 +11,7 @@ import type { TaoUsdIndexRow } from "./tao-usd-ingest.ts";
 import type {
   BasketFund,
   BasketHolding,
+  BasketReceipt,
   ChainSample,
   PoolSample,
 } from "./market-capture.ts";
@@ -679,12 +680,15 @@ export interface MarketStore {
    * the last BASKET_SAMPLE_SPACING blocks; the rows written. With
    * `holdings`, a capture that sampled also replaces the holdings in the
    * same transaction, so the funds and their holdings commit as one
-   * generation or not at all (#12019); the count is then both tables'. */
+   * generation or not at all (#12019); the count is then both tables'.
+   * With `receipt`, the capture's expected counts and the rows it wrote are
+   * recorded on its chain sample in the same transaction (migration 0104). */
   writeBasketSamples(
     block: number,
     observedAtMs: number,
     funds: readonly BasketFund[],
     holdings?: readonly BasketHolding[],
+    receipt?: BasketReceipt,
   ): Promise<number>;
   /** The pool samples' (or the basket samples') oldest and newest blocks,
    * null while none is held: where the producer's archive walk continues
@@ -786,7 +790,10 @@ async function basketCapture(
       "c.spec_version AS runtime_spec_version, " +
       "'metagraphed/chain-gamma-capture' AS decoder_version, " +
       "(extract(epoch FROM c.observed_at) * 1000)::bigint::text AS accepted_at_ms, " +
-      "(SELECT max(block_number) FROM chain_samples)::text AS newest_chain_block " +
+      "(SELECT max(block_number) FROM chain_samples)::text AS newest_chain_block, " +
+      "c.basket_funds_expected AS funds_expected, c.basket_funds_received AS funds_received, " +
+      "c.basket_funds_priced AS funds_priced, c.basket_holdings_expected AS holdings_expected, " +
+      "c.basket_holdings_received AS holdings_received, c.basket_pricing_pages AS pricing_pages " +
       "FROM chain_samples c WHERE c.block_number = " +
       "(SELECT max(block_number) FROM basket_samples)",
   );
@@ -877,6 +884,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       observedAtMs: number,
       funds: readonly BasketFund[],
       holdings?: readonly BasketHolding[],
+      receipt?: BasketReceipt,
     ) {
       if (funds.length === 0) return 0;
       const names = BASKET_COLUMNS.map(([name]) => name);
@@ -908,7 +916,26 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         // The holdings' values move with the fund sample: replaced only when
         // this capture sampled, inside its transaction.
         if (!holdings || row.n === 0) return row.n;
-        return row.n + (await replaceHoldings(tx, block, holdings));
+        const held = await replaceHoldings(tx, block, holdings);
+        // The receipt: what the capture read beside what this transaction
+        // wrote, on the chain sample that is its identity.
+        if (receipt)
+          await tx.query(
+            "UPDATE chain_samples SET basket_funds_expected = ?, basket_funds_received = ?, " +
+              "basket_funds_priced = ?, basket_holdings_expected = ?, " +
+              "basket_holdings_received = ?, basket_pricing_pages = ? " +
+              "WHERE block_number = ?",
+            [
+              receipt.funds_expected,
+              row.n,
+              receipt.funds_priced,
+              receipt.holdings_expected,
+              held,
+              receipt.pricing_pages,
+              block,
+            ],
+          );
+        return row.n + held;
       });
     },
     async replaceBasketHoldings(

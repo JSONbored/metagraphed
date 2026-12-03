@@ -86,8 +86,18 @@ function position(index: number): string {
 /** The decoder's bound on a WeightsSet netuid: the chain's reveal hook has
  * emitted garbage values above 4,000 in that one field, so anything at or
  * past 1024 is no subnet and reads as unknown, never a guess. */
+/** The one event the account table reads from the events table. */
+const WEIGHTS_SET = "WeightsSet";
+
 const WEIGHTS_NETUID =
   `(CASE WHEN ${position(0)} < 1024 ` + `THEN ${position(0)} END)`;
+
+/** The event kinds a statement reads from the account index: their names,
+ * and the ids chain.event_kinds holds under them. */
+export interface ChainCoreLakeKind {
+  names: readonly string[];
+  ids: readonly number[];
+}
 
 /**
  * The derived table standing in for one lakehouse table on one network, its
@@ -97,11 +107,20 @@ const WEIGHTS_NETUID =
  * chunk, since the time is the block's and only the join knows it, and the
  * lanes' 7-day aggregates ran into the 30 s statement timeout every few
  * minutes (measured 2026-12-01).
+ *
+ * `kind`, for the account index, is the kinds the statement reads it for
+ * (accountEventsKinds): their ids filter the base table as constants, so the
+ * columnstore's bloom(kind) skips every batch with none, and the WeightsSet
+ * rows from the events table are read only when WeightsSet is one of them.
+ * Filtered after the union by the kind's name, a 30-day transfer leaderboard
+ * read every account event of the window and every WeightsSet event beside
+ * it into the 30 s statement timeout (2026-12-03).
  */
 export function chainCoreLakeTable(
   table: ChainCoreLakeTable,
   network: ChainNetworkId,
   firstBlock: number | null = null,
+  kind: ChainCoreLakeKind | null = null,
 ): string {
   // A closed set of two names (chainCoreNetwork), never caller input, and a
   // block height the reader read and checked as a safe integer.
@@ -138,9 +157,17 @@ export function chainCoreLakeTable(
         `${BLOCK("e")} JOIN chain.event_kinds k ON k.kind = e.kind ` +
         `WHERE ${where("e")})`
       );
-    case "account_events":
-      return (
-        "(SELECT e.block_number, e.event_index, e.extrinsic_index, " +
+    case "account_events": {
+      // The ids are checked safe integers (chainCoreProjectionReader); names
+      // no id holds select nothing.
+      const kinds =
+        kind === null
+          ? ""
+          : kind.ids.length
+            ? ` AND e.kind IN (${kind.ids.join(", ")})`
+            : " AND false";
+      const index =
+        "SELECT e.block_number, e.event_index, e.extrinsic_index, " +
         "k.name AS event_kind, h.ss58 AS hotkey, c.ss58 AS coldkey, " +
         `e.netuid, e.uid, ${TAO("e.amount_rao")} AS amount_tao, ` +
         `${TAO("e.alpha_rao")} AS alpha_amount, ${TIME} AS observed_at ` +
@@ -148,7 +175,11 @@ export function chainCoreLakeTable(
         "JOIN chain.event_kinds k ON k.kind = e.kind " +
         "LEFT JOIN chain.accounts h ON h.account = e.hotkey " +
         "LEFT JOIN chain.accounts c ON c.account = e.coldkey " +
-        `WHERE ${where("e")} UNION ALL ` +
+        `WHERE ${where("e")}${kinds}`;
+      if (kind !== null && !kind.names.includes(WEIGHTS_SET))
+        return `(${index})`;
+      return (
+        `(${index} UNION ALL ` +
         "SELECT e.block_number, e.event_index, e.extrinsic_index, " +
         'k.name AS event_kind, NULL::text COLLATE "C" AS hotkey, ' +
         'NULL::text COLLATE "C" AS coldkey, ' +
@@ -156,9 +187,10 @@ export function chainCoreLakeTable(
         "NULL::float8 AS amount_tao, NULL::float8 AS alpha_amount, " +
         `${TIME} AS observed_at FROM chain.events e ${BLOCK("e")} ` +
         "JOIN chain.event_kinds k ON k.kind = e.kind " +
-        "AND k.pallet = 'SubtensorModule' AND k.name = 'WeightsSet' " +
+        `AND k.pallet = 'SubtensorModule' AND k.name = '${WEIGHTS_SET}' ` +
         `WHERE ${where("e")})`
       );
+    }
   }
 }
 
@@ -169,17 +201,60 @@ function isLakeTable(value: string): value is ChainCoreLakeTable {
 const REFERENCE = /\b(chain_testnet|chain)\.([a-z_]+)\b/g;
 const CUTOFF = /\bobserved_at\s*>=\s*(\d+)/g;
 
+const ACCOUNT_EVENTS = /\b(?:chain_testnet|chain)\.account_events\b/g;
+const KIND_NAME = "'([A-Za-z0-9_]+)'";
+/** An account-table reference whose own WHERE starts with its kinds, as
+ * `event_kind = 'A'` or `event_kind IN ('A', 'B')`, that conjunct ending where
+ * the next one, the clause or the statement does. */
+const ACCOUNT_EVENTS_OF_KINDS = new RegExp(
+  "\\b(?:chain_testnet|chain)\\.account_events\\s+WHERE\\s+event_kind\\s*" +
+    `(?:=\\s*${KIND_NAME}|IN\\s*\\(\\s*(${KIND_NAME}(?:\\s*,\\s*${KIND_NAME})*)\\s*\\))` +
+    "(?=\\s+(?:AND|GROUP|ORDER|LIMIT)\\b|\\s*\\)|\\s*$)",
+  "g",
+);
+
+/**
+ * The event kinds a statement reads the account table for, sorted, or null:
+ * every reference to it is filtered by its own WHERE to the same kinds as a
+ * conjunct (`FROM chain.account_events WHERE event_kind = 'Transfer' AND
+ * ...`), and the statement has no OR that could widen a WHERE past it. Then no
+ * row of another kind reaches the statement, and the derived table need hold
+ * none. Anything else, null, which leaves the table whole.
+ */
+export function accountEventsKinds(sql: string): string[] | null {
+  if (/\bOR\b/i.test(sql)) return null;
+  const references = [...sql.matchAll(ACCOUNT_EVENTS)].length;
+  const sets = [...sql.matchAll(ACCOUNT_EVENTS_OF_KINDS)].map((match) =>
+    [
+      ...new Set(
+        match[1] !== undefined
+          ? [match[1]]
+          : [...match[2]!.matchAll(/'([A-Za-z0-9_]+)'/g)].map(
+              (name) => name[1]!,
+            ),
+      ),
+    ].sort(),
+  );
+  // A name is [A-Za-z0-9_]+, so a comma joins a set into one key.
+  const keys = new Set(sets.map((set) => set.join(",")));
+  return references > 0 && sets.length === references && keys.size === 1
+    ? sets[0]!
+    : null;
+}
+
 /**
  * A lane statement with each lakehouse table replaced by its chain-core
  * derived table, or null when the core cannot answer it whole: a table it
  * does not map, a family with no window, a window that starts before the
  * family's floor, or a history read over a family that does not start at
- * genesis.
+ * genesis. `kind` narrows the account table to the kinds the statement reads
+ * it for (accountEventsKinds), and is the caller's to have checked.
  */
 export function chainCoreLakeStatement(
   sql: string,
   floors: Readonly<Partial<Record<ChainNetworkId, ChainCoreLakeFloors>>>,
   firstBlocks: Readonly<Partial<Record<ChainNetworkId, number>>> = {},
+  kind: ChainCoreLakeKind | null = null,
 ): string | null {
   const cutoffs = [...sql.matchAll(CUTOFF)].map((match) => Number(match[1]));
   let whole = true;
@@ -201,7 +276,12 @@ export function chainCoreLakeStatement(
           ? cutoffs.every((cutoff) => cutoff >= floor.ms)
           : table === "blocks" || floor.block === 0;
       if (!covered) whole = false;
-      return chainCoreLakeTable(table, network, firstBlocks[network] ?? null);
+      return chainCoreLakeTable(
+        table,
+        network,
+        firstBlocks[network] ?? null,
+        table === "account_events" ? kind : null,
+      );
     },
   );
   return whole && text !== sql ? text : null;
@@ -278,6 +358,12 @@ const WINDOW_FIRST_BLOCK_SQL =
   "(SELECT COALESCE(max(block_number) + 1, 0) FROM chain.blocks WHERE network_id = ?)) " +
   "AS first_block";
 
+/** (names...): the ids chain.event_kinds holds under some event names. */
+const kindIdsSql = (count: number) =>
+  "SELECT kind FROM chain.event_kinds WHERE name IN (" +
+  new Array(count).fill("?").join(", ") +
+  ")";
+
 /** The earliest window a statement reads, or null when it reads none. */
 function windowStart(sql: string): number | null {
   const cutoffs = [...sql.matchAll(CUTOFF)].map((match) => Number(match[1]));
@@ -288,7 +374,10 @@ function windowStart(sql: string): number | null {
  * declined read, the lanes' own null. A windowed statement reads from the
  * first block of its earliest window: every lane filters its window as
  * `observed_at >= cutoff` on each table it reads, so no row below that block
- * is one it counts. Each first block is read once per window start. */
+ * is one it counts. Each first block is read once per window start. A
+ * statement that reads the account table for its event kinds
+ * (accountEventsKinds) reads only their rows, by their ids, read once per set
+ * of names. */
 export function chainCoreProjectionReader(
   store: ChainViewsStore,
   floors: Readonly<Partial<Record<ChainNetworkId, ChainCoreLakeFloors>>>,
@@ -313,6 +402,28 @@ export function chainCoreProjectionReader(
     }
     return found;
   };
+  const kindIds = new Map<string, Promise<number[]>>();
+  const accountKind = async (
+    names: string[] | null,
+  ): Promise<ChainCoreLakeKind | null> => {
+    if (names === null) return null;
+    const key = names.join(",");
+    let found = kindIds.get(key);
+    if (!found) {
+      found = store
+        .query<{ kind: unknown }>(kindIdsSql(names.length), names)
+        .then((rows) =>
+          rows.map((row) => {
+            const id = Number(row.kind);
+            if (!Number.isSafeInteger(id) || id < 0)
+              throw new Error("event kind id unreadable");
+            return id;
+          }),
+        );
+      kindIds.set(key, found);
+    }
+    return { names, ids: await found };
+  };
   return async (_env, sql) => {
     if (chainCoreLakeStatement(sql, floors) === null) return null;
     try {
@@ -323,8 +434,9 @@ export function chainCoreProjectionReader(
           const network = NAMESPACE_NETWORK.get(namespace!)!;
           bounds[network] ??= await firstBlock(network, since);
         }
+      const kind = await accountKind(accountEventsKinds(sql));
       return await store.query<ChainCoreLakeRow>(
-        chainCoreLakeStatement(sql, floors, bounds)!,
+        chainCoreLakeStatement(sql, floors, bounds, kind)!,
       );
     } catch {
       return null;

@@ -50,8 +50,8 @@ const { default: worker } = await import("../workers/data-api.ts");
  * from here even though the tally is what these tests are about.
  */
 const MIGRATIONS = [
-  "migrations/neon/0005_remaining_d1_tables.sql",
-  "migrations/neon/0007_hand_created_tables.sql",
+  "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
+  "tests/fixtures/neon-schema/0007_hand_created_tables.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 /** Tables a test may write, emptied between tests. */
