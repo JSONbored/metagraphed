@@ -7,6 +7,7 @@ import { handleNativeHistoryExport } from "./native-history-export.ts";
 import { handleRootBasketExport } from "./root-basket-export.ts";
 import { handleSyncDeadLetterExport } from "./sync-dead-letter-export.ts";
 import { selectedNativeStateExport } from "./native-state-export.ts";
+import { D1_EXPORT_TABLES } from "./d1-export-tables.ts";
 import { ISO_DAY } from "./iso-date-window.ts";
 const scalar = z.union([z.string().max(2048), z.number().safe()]);
 export const RequestSchema = z
@@ -95,6 +96,10 @@ export async function handleD1StateExport(
   } catch {
     return fail(503, "native export unavailable; no snapshot was acknowledged");
   }
-  // The native export is the only source since the D1 export retired.
+  // A malformed request is the caller's error whatever is bound; a valid one
+  // has no source but the native export since the D1 export retired.
+  const parsed = RequestSchema.safeParse(inputBody);
+  if (!parsed.success || !Object.hasOwn(D1_EXPORT_TABLES, parsed.data.table))
+    return fail(400, "invalid export request");
   return fail(503, "state export requires the native store");
 }

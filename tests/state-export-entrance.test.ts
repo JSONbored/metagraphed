@@ -43,7 +43,7 @@ test("the entrance is provisioned, authenticated and POST-only before any export
   assert.deepEqual(calls, []);
 });
 
-test("without a native export the entrance answers 503, with no D1 source to fall back on", async () => {
+test("without a native export a valid request answers 503, with no D1 source to fall back on, and a malformed one 400", async () => {
   const response = await handleD1StateExport(req(payload), {
     STATE_EXPORT_SECRET: "secret",
     D1_STATE: {
@@ -56,6 +56,16 @@ test("without a native export the entrance answers 503, with no D1 source to fal
   assert.deepEqual(await response.json(), {
     error: "state export requires the native store",
   });
+  for (const body of [null, [], { table: "api_keys", kind: "schema" }])
+    assert.equal(
+      (
+        await handleD1StateExport(req(body), {
+          STATE_EXPORT_SECRET: "secret",
+        })
+      ).status,
+      400,
+      JSON.stringify(body),
+    );
 });
 
 test("main and data Workers expose only the protected internal export route", async () => {
