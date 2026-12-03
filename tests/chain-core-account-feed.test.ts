@@ -425,7 +425,11 @@ describe("loadChainCoreAccountFeed", () => {
   });
 
   test("an aggregate past its bound declines rather than folding part of the window", async () => {
-    const rows = new Array(CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1).fill({});
+    // Each a row of its own: the reads' rows are merged by their position.
+    const rows = Array.from(
+      { length: CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1 },
+      (_, index) => ({ block_number: index, event_index: 0 }),
+    );
     assert.equal(
       await loadChainCoreAccountTail(
         fake([{ floor: 1, head: 9 }], rows),

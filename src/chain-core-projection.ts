@@ -225,22 +225,20 @@ export function accountEventsKinds(sql: string): string[] | null {
   if (/\bOR\b/i.test(sql)) return null;
   const references = [...sql.matchAll(ACCOUNT_EVENTS)].length;
   const sets = [...sql.matchAll(ACCOUNT_EVENTS_OF_KINDS)].map((match) =>
-    JSON.stringify(
-      [
-        ...new Set(
-          match[1] !== undefined
-            ? [match[1]]
-            : [...match[2]!.matchAll(/'([A-Za-z0-9_]+)'/g)].map(
-                (name) => name[1]!,
-              ),
-        ),
-      ].sort(),
-    ),
+    [
+      ...new Set(
+        match[1] !== undefined
+          ? [match[1]]
+          : [...match[2]!.matchAll(/'([A-Za-z0-9_]+)'/g)].map(
+              (name) => name[1]!,
+            ),
+      ),
+    ].sort(),
   );
-  return references > 0 &&
-    sets.length === references &&
-    new Set(sets).size === 1
-    ? (JSON.parse(sets[0]!) as string[])
+  // A name is [A-Za-z0-9_]+, so a comma joins a set into one key.
+  const keys = new Set(sets.map((set) => set.join(",")));
+  return references > 0 && sets.length === references && keys.size === 1
+    ? sets[0]!
     : null;
 }
 
