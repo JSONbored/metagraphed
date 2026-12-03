@@ -225,8 +225,14 @@ describe("loadExtrinsicFeedColdTier -- the hot head", () => {
     assert.ok(page);
     assert.equal(page.extrinsics.length, 2);
     assert.equal(q.length, 0, `expected no R2 SQL:\n${q.join("\n")}`);
+    // The window's coverage record is read beside the page; every page read
+    // is in the feed's order.
+    const pages = seen.filter(
+      (read) => !read.sql.includes("FROM chain.coverage"),
+    );
+    assert.ok(pages.length > 0);
     assert.ok(
-      seen.every((read) =>
+      pages.every((read) =>
         /ORDER BY (?:\w+\.)?block_number DESC, (?:\w+\.)?extrinsic_index DESC/.test(
           read.sql,
         ),
