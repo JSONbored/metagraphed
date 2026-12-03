@@ -386,11 +386,16 @@ describe("account feed aggregates from the chain core", () => {
 describe("loadChainCoreAccountFeed", () => {
   const page = (streams: Parameters<typeof mergeAccountFeedPage>[0]) =>
     mergeAccountFeedPage(streams, 1, 0);
+  // The account's id, read before its rows; every other read answers `rows`.
   const fake = (coverage: unknown[], rows: unknown[] = []) => ({
     NATIVE_CHAIN_READ_STORE: {
       store: {
         query: async (text: string) =>
-          text.includes("chain.coverage") ? coverage : rows,
+          text.includes("chain.coverage")
+            ? coverage
+            : text.includes("AS counterparty")
+              ? [{ account: "1", counterparty: null, kinds: null }]
+              : rows,
       },
     },
   });
