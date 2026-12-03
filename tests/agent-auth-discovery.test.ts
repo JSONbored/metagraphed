@@ -339,12 +339,24 @@ describe("discovery readiness cache", () => {
       return { promise, settle };
     }
 
-    /** One request, answered by the 1 s bound and not before it. */
-    async function answeredAtBound(env: AgentAuthEnv): Promise<Response> {
+    /** One request, answered by the 1 s bound and not before it, once
+     * ready() has been called `calls` times in all. The probe imports the
+     * signing key before it reaches the store, real work no fake clock
+     * advances, so the clock moves only after the store is asked. */
+    async function answeredAtBound(
+      env: AgentAuthEnv,
+      ready: Harness["ready"],
+      calls: number,
+    ): Promise<Response> {
       let answered: Response | undefined;
       const pending = probe(env).then((out) => {
         answered = out;
       });
+      for (let turn = 0; ready.mock.calls.length < calls; turn += 1) {
+        assert.ok(turn < 10_000, "the probe never asked the store");
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      assert.equal(ready.mock.calls.length, calls);
       await vi.advanceTimersByTimeAsync(999);
       assert.equal(answered, undefined);
       await vi.advanceTimersByTimeAsync(1);
@@ -361,7 +373,10 @@ describe("discovery readiness cache", () => {
       const store = deferred();
       ready.mockReturnValueOnce(store.promise);
       for (let i = 0; i < 3; i += 1)
-        assert.equal(await agentAuth(await answeredAtBound(env)), undefined);
+        assert.equal(
+          await agentAuth(await answeredAtBound(env, ready, 1)),
+          undefined,
+        );
       // One probe, in flight through all three.
       assert.equal(ready.mock.calls.length, 1);
       store.settle(true);
@@ -385,11 +400,11 @@ describe("discovery readiness cache", () => {
       vi.setSystemTime(T0 + 30_000);
       ready.mockReturnValueOnce(deferred().promise);
       assert.deepEqual(
-        await agentAuth(await answeredAtBound(env)),
+        await agentAuth(await answeredAtBound(env, ready, 2)),
         AGENT_AUTH_BLOCK,
       );
       assert.deepEqual(
-        await agentAuth(await answeredAtBound(env)),
+        await agentAuth(await answeredAtBound(env, ready, 2)),
         AGENT_AUTH_BLOCK,
       );
       assert.equal(ready.mock.calls.length, 2);
@@ -398,7 +413,10 @@ describe("discovery readiness cache", () => {
     test("a probe past its 10 s deadline is unready, and the next probe is new", async () => {
       const { env, ready } = harness();
       ready.mockReturnValueOnce(deferred().promise);
-      assert.equal(await agentAuth(await answeredAtBound(env)), undefined);
+      assert.equal(
+        await agentAuth(await answeredAtBound(env, ready, 1)),
+        undefined,
+      );
       // The deadline at T0 + 10 s settles it unready, for 5 s from then.
       await vi.advanceTimersByTimeAsync(9_000);
       await vi.advanceTimersByTimeAsync(4_999);
@@ -417,7 +435,10 @@ describe("discovery readiness cache", () => {
       const { env, ready } = harness();
       const lost = deferred();
       ready.mockReturnValueOnce(lost.promise);
-      assert.equal(await agentAuth(await answeredAtBound(env)), undefined);
+      assert.equal(
+        await agentAuth(await answeredAtBound(env, ready, 1)),
+        undefined,
+      );
       // The clock passes the deadline with no timer run, as in a runtime that
       // never resumes a request's leftover work.
       vi.setSystemTime(T0 + 10_000);
