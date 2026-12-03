@@ -349,7 +349,7 @@ export async function loadAccountBasketClaimEventsHotTier(
     need,
     ACCOUNT_EVENT_COLUMNS,
   );
-  if (keyed !== undefined) return keyed?.map((row) => ({ ...row })) ?? null;
+  if (keyed !== undefined) return keyed.map((row) => ({ ...row }));
   const list = kinds.map((kind) => `'${kind}'`).join(",");
   return read(env, {
     sql: CHAIN_CORE_DETAIL.accountKindEvents(ACCOUNT_EVENT_COLUMNS, list),

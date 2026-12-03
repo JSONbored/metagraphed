@@ -14,6 +14,7 @@ import {
   loadAccountKindEventsKeyed,
 } from "../src/chain-core-basket-claims.ts";
 import { CHAIN_CORE_DETAIL } from "../src/chain-core-read.ts";
+import type { ChainViewsStore } from "../src/chain-core-read.ts";
 import { ROOT_CLAIM_BASKET_EVENT_KINDS } from "../src/account-root-claim.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -148,16 +149,13 @@ function range(from: number, to: number): ChainCoreRows {
 
 let db: PGlite;
 const sent: string[] = [];
-const env = {
-  NATIVE_CHAIN_READ_STORE: {
-    store: {
-      query: async (text: string, values: unknown[] = []) => {
-        sent.push(text);
-        return (await db.query(toPositionalPlaceholders(text), values)).rows;
-      },
-    },
+const store: ChainViewsStore = {
+  query: async <Row>(text: string, values: unknown[] = []) => {
+    sent.push(text);
+    return (await db.query<Row>(toPositionalPlaceholders(text), values)).rows;
   },
 };
+const env = { NATIVE_CHAIN_READ_STORE: { store } };
 
 /** The statement the root-claim surface sent before. */
 async function before(ss58: string, limit: number) {
@@ -276,7 +274,6 @@ describe("an account's claims from their keys", () => {
   });
 
   test("a kind the core has never decoded, or an account with no keys there, holds no claims", async () => {
-    const store = env.NATIVE_CHAIN_READ_STORE.store;
     assert.deepEqual(
       await loadAccountKindEventsKeyed(
         store,
@@ -303,10 +300,10 @@ describe("an account's claims from their keys", () => {
     assert.equal((await claims(RARE, 100))!.length, 1);
   });
 
-  test("a failed keyed read is logged and declines, never throws", async () => {
+  test("a failed keyed read is logged and declines to the window's statement, never throws", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const failing = {
+      const failing: ChainViewsStore = {
         query: async () => {
           throw new Error("canceling statement due to statement timeout");
         },
@@ -320,8 +317,10 @@ describe("an account's claims from their keys", () => {
           100,
           COLUMNS,
         ),
-        null,
+        undefined,
       );
+      // The window's statement fails on the same store: no claims, not a
+      // throw.
       assert.equal(
         await loadAccountBasketClaimEventsHotTier(
           { NATIVE_CHAIN_READ_STORE: { store: failing } },
@@ -330,6 +329,26 @@ describe("an account's claims from their keys", () => {
           100,
         ),
         null,
+      );
+      // A core without the rollup (migration 0093 not applied) reads as it
+      // did before it.
+      const before0093: ChainViewsStore = {
+        query: async <Row>(text: string, values: unknown[] = []) => {
+          if (text.includes("chain.account_event_rollup"))
+            throw new Error(
+              'relation "chain.account_event_rollups" does not exist',
+            );
+          return store.query<Row>(text, values);
+        },
+      };
+      assert.deepEqual(
+        await loadAccountBasketClaimEventsHotTier(
+          { NATIVE_CHAIN_READ_STORE: { store: before0093 } },
+          COLD,
+          ROOT_CLAIM_BASKET_EVENT_KINDS,
+          100,
+        ),
+        await before(COLD, 100),
       );
       assert.deepEqual(JSON.parse(String(error.mock.calls[0]![0])), {
         event: "chain-core-basket-claims",
@@ -359,6 +378,22 @@ describe("boundedRanges", () => {
         ),
         JSON.stringify(range),
       );
+    // Evenly spaced ranges pair up: none grows over its neighbours' blocks.
+    assert.deepEqual(
+      boundedRanges(
+        Array.from({ length: 8 }, (_, i) => ({
+          column: "coldkey" as const,
+          lo: i * 100,
+          hi: i * 100 + 10,
+        })),
+        4,
+      ),
+      [600, 400, 200, 0].map((lo) => ({
+        column: "coldkey",
+        lo,
+        hi: lo + 110,
+      })),
+    );
     // Overlapping and adjacent ranges of one column are one.
     assert.deepEqual(
       boundedRanges(

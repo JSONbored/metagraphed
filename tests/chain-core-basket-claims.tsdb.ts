@@ -6,13 +6,19 @@
 // A synthetic account index shaped like finney's (10 account events a block:
 // fees, stakes onto 300 validators, a transfer) plus 5 BasketClaimed events a
 // block from 1,500 other coldkeys, so a claim kind is in every batch and its
-// Bloom filter prunes nothing. The account under test claims once an epoch
-// (360 blocks) and has dust skipped every 1,000th block, with a stake every
-// block on the side. 8 chunks of 5,040 blocks (a tenth of the fleet's chunk),
-// all but the newest compressed as chain.compress_covered_chunks would, with
-// migrations 0068's keys and 0093's rollup kept by their triggers. Then the
-// card's page of 100 through both reads: the same rows, from a fraction of
-// the pages.
+// Bloom filter prunes nothing. Three accounts under test: one that never
+// claims and one that claims 9 times, each staking every 1,000th block, and one
+// that claims once an epoch (360 blocks) from each of the 5 validators it
+// stakes on, has dust skipped every 1,000th block and stakes every block. 8
+// chunks of 5,040 blocks (a tenth of the fleet's chunk), all but the newest
+// compressed as chain.compress_covered_chunks would, with migrations 0068's
+// keys and 0093's rollup kept by their triggers.
+//
+// The statement before could not stop short of its page: an account with
+// fewer claims than the card shows -- nearly every account -- walked the
+// whole window. Through the keys such an account costs its own claims, from a
+// fraction of the pages; an account whose claims fill the page in the newest
+// blocks costs what those blocks hold, as before.
 //
 // The run prints one `chain-core-basket-claims:` line with what it measured,
 // and the new reads' plans.
@@ -51,10 +57,12 @@ const KIND = {
   BasketClaimed: 4,
   BasketClaimDustSkipped: 5,
 } as const;
-/** Ids: signers 1-1,500, validators 2,001-2,300, the account 3,001. */
+/** Ids: signers 1-1,500, validators 2,001-2,300, the accounts 3,001-3,003. */
 const VALIDATOR = 2001;
 const CLAIMER = 3001;
-const ACCOUNTS = 3001;
+const SPARSE = 3002;
+const NEVER = 3003;
+const ACCOUNTS = 3003;
 const ss58 = (id: number) =>
   "5" + String(id).padStart(47, "A").replace(/0/g, "z");
 const COLUMNS =
@@ -73,14 +81,19 @@ function batch(first: number, count: number): string {
       CASE WHEN i < 5 THEN ${KIND.Withdraw} WHEN i < 8 THEN ${KIND.StakeAdded}
         WHEN i < 10 THEN ${KIND.Transfer} WHEN i < 15 THEN ${KIND.BasketClaimed}
         WHEN i = 15 THEN ${KIND.StakeAdded}
-        WHEN i = 16 THEN ${KIND.BasketClaimed} ELSE ${KIND.BasketClaimDustSkipped} END,
-      CASE WHEN i >= 15 THEN ${CLAIMER} ELSE 1 + ${h("c")} % 1500 END,
-      CASE WHEN i BETWEEN 5 AND 7 OR i BETWEEN 10 AND 16 THEN ${VALIDATOR} + ${h("v")} % 300 END,
+        WHEN i BETWEEN 16 AND 20 THEN ${KIND.BasketClaimed}
+        WHEN i = 21 THEN ${KIND.BasketClaimDustSkipped}
+        WHEN i = 22 THEN ${KIND.BasketClaimed} ELSE ${KIND.StakeAdded} END,
+      CASE WHEN i BETWEEN 15 AND 21 THEN ${CLAIMER} WHEN i = 22 OR i = 23 THEN ${SPARSE}
+        WHEN i = 24 THEN ${NEVER} ELSE 1 + ${h("c")} % 1500 END,
+      CASE WHEN i BETWEEN 5 AND 7 OR i BETWEEN 10 AND 20 OR i >= 22
+        THEN ${VALIDATOR} + ${h("v")} % 300 END,
       CASE WHEN i >= 5 THEN ${h("u")} % 16 END, NULL,
       1000000 + i, NULL
     FROM generate_series(${first}, ${first + count - 1}) b,
-      generate_series(0, 17) i
-    WHERE i < 16 OR (i = 16 AND b % 360 = 0) OR (i = 17 AND b % 1000 = 7)
+      generate_series(0, 24) i
+    WHERE i < 16 OR (i BETWEEN 16 AND 20 AND b % 360 = 0) OR (i = 21 AND b % 1000 = 7)
+      OR (i = 22 AND b % 5000 = 11) OR (i >= 23 AND b % 1000 = 3)
     ORDER BY b, i
     ON CONFLICT DO NOTHING`;
 }
@@ -171,14 +184,15 @@ describe("an account's Root claims on TimescaleDB", () => {
     await client.end();
   });
 
-  it("reads the card's 100 claims from their keys, a fraction of the window's pages", async () => {
+  /** The card's page for `account` through the statement before and through
+   * the keys: the same rows, and what each read cost. */
+  async function bothReads(account: number) {
     const list = ROOT_CLAIM_BASKET_EVENT_KINDS.map((k) => `'${k}'`).join(",");
     const old = CHAIN_CORE_DETAIL.accountKindEvents(COLUMNS, list);
-    const params = ["finney", ss58(CLAIMER), ss58(CLAIMER), 100];
+    const params = ["finney", ss58(account), ss58(account), 100];
     const expected = (await client.query(toPositionalPlaceholders(old), params))
       .rows;
-    const oldPlan = await explain(old, params);
-
+    const before = await explain(old, params);
     const sent: { text: string; values: unknown[]; plan: Plan }[] = [];
     const env = {
       NATIVE_CHAIN_READ_STORE: {
@@ -193,81 +207,68 @@ describe("an account's Root claims on TimescaleDB", () => {
     };
     const rows = await loadAccountBasketClaimEventsHotTier(
       env,
-      ss58(CLAIMER),
+      ss58(account),
       ROOT_CLAIM_BASKET_EVENT_KINDS,
       100,
     );
     assert.deepEqual(rows, expected);
+    assert.ok(
+      sent.every(({ text }) => !text.includes("chain.account_event_rows")),
+      "the window's statement was sent",
+    );
+    const after = {
+      pages: sent.reduce((sum, one) => sum + one.plan.pages, 0),
+      ms: sent.reduce((sum, one) => sum + one.plan.ms, 0),
+      statements: sent.length,
+    };
+    return { expected, before, after, sent };
+  }
+
+  it("an account that never claimed answers from its rollup, not the window", async () => {
+    const { expected, before, after } = await bothReads(NEVER);
+    assert.equal(expected.length, 0);
+    measured.never_claimed = { rows: 0, before, after };
+    assert.equal(after.statements, 1);
+    assert.ok(
+      after.pages * 20 < before.pages,
+      `after ${after.pages} pages, before ${before.pages}`,
+    );
+  });
+
+  it("an account with a few claims reads their spans, not the window", async () => {
+    const { expected, before, after, sent } = await bothReads(SPARSE);
+    assert.equal(expected.length, 9);
+    measured.sparse = { rows: expected.length, before, after };
+    for (const [i, one] of sent.entries())
+      await printPlan(`sparse-${i + 1}`, one.text, one.values);
+    assert.ok(
+      after.pages * 5 < before.pages,
+      `after ${after.pages} pages, before ${before.pages}`,
+    );
+  });
+
+  it("an epoch claimer's full page costs the blocks that hold it, as before", async () => {
+    const { expected, before, after } = await bothReads(CLAIMER);
     assert.equal(expected.length, 100);
     // Dust and claims both, on the coldkey side.
     assert.deepEqual(
       [...new Set(expected.map((row) => row.event_kind))].sort(),
       ["BasketClaimDustSkipped", "BasketClaimed"],
     );
+    measured.epoch_claimer = { rows: expected.length, before, after };
     assert.ok(
-      sent.every(({ text }) => !text.includes("chain.account_event_rows")),
-    );
-    const fresh = {
-      pages: sent.reduce((sum, one) => sum + one.plan.pages, 0),
-      ms: sent.reduce((sum, one) => sum + one.plan.ms, 0),
-      statements: sent.length,
-    };
-    measured.claims = {
-      rows: expected.length,
-      before: { pages: oldPlan.pages, ms: oldPlan.ms },
-      after: fresh,
-    };
-    for (const [i, one] of sent.entries())
-      await printPlan(`statement-${i + 1}`, one.text, one.values);
-    assert.ok(
-      fresh.pages * 4 < oldPlan.pages,
-      `after ${fresh.pages} pages, before ${oldPlan.pages}`,
+      after.pages <= before.pages * 1.25,
+      `after ${after.pages} pages, before ${before.pages}`,
     );
   });
 
-  it("a claimer among 1,500 reads its own claim days, not the window", async () => {
-    const list = ROOT_CLAIM_BASKET_EVENT_KINDS.map((k) => `'${k}'`).join(",");
-    const old = CHAIN_CORE_DETAIL.accountKindEvents(COLUMNS, list);
-    const signer = ss58(1);
-    const params = ["finney", signer, signer, 100];
-    const oldPlan = await explain(old, params);
-    const sent: Plan[] = [];
-    const env = {
-      NATIVE_CHAIN_READ_STORE: {
-        store: {
-          query: async (text: string, values: unknown[] = []) => {
-            sent.push(await explain(text, values));
-            return (await client.query(toPositionalPlaceholders(text), values))
-              .rows;
-          },
-        },
-      },
-    };
-    const expected = (await client.query(toPositionalPlaceholders(old), params))
-      .rows;
+  it("a claimer among 1,500 reads the same rows, at about the window's cost", async () => {
+    const { expected, before, after } = await bothReads(1);
     assert.ok(expected.length >= 50, `${expected.length} claims`);
-    assert.deepEqual(
-      await loadAccountBasketClaimEventsHotTier(
-        env,
-        signer,
-        ROOT_CLAIM_BASKET_EVENT_KINDS,
-        100,
-      ),
-      expected,
-    );
-    const pages = sent.reduce((sum, one) => sum + one.pages, 0);
-    measured.busy_claimer = {
-      rows: expected.length,
-      before: { pages: oldPlan.pages, ms: oldPlan.ms },
-      after: {
-        pages,
-        ms: sent.reduce((sum, one) => sum + one.ms, 0),
-        statements: sent.length,
-      },
-    };
+    measured.busy_claimer = { rows: expected.length, before, after };
     assert.ok(
-      pages * 2 < oldPlan.pages,
-      `after ${pages}, before ${oldPlan.pages}`,
+      after.pages <= before.pages * 1.25,
+      `after ${after.pages} pages, before ${before.pages}`,
     );
   });
 });

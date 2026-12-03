@@ -24,14 +24,16 @@
 //    and each row rendered by a lookup a row, as the view renders it.
 //
 // The rollup holds every claim once the writer's fill is done; until then the
-// read declines (undefined) and the caller keeps its own statement.
+// read declines (undefined) and the caller keeps its own statement, as it does
+// on a failed read, which is logged with its reason.
 import type { ChainViewsStore } from "./chain-core-read.ts";
 
 /** The blocks an account span covers (migration 0068). */
 const SPAN = 100;
 /** The most block ranges one row statement reads: past it, the nearest ranges
- * are joined, which reads blocks between them and never misses a row. */
-const MAX_RANGES = 64;
+ * are joined, which reads blocks between them and never misses a row. A page
+ * of 100 claims is at most 100 spans, so a card's read joins none. */
+const MAX_RANGES = 128;
 
 /** A side's column: the rollup's sides 1 (coldkey only) and 3 (both) are the
  * account as coldkey, 2 (hotkey only) as hotkey, and the span sides are 1 and
@@ -108,20 +110,26 @@ function merged(ranges: readonly Range[]): Range[] {
 }
 
 /** At most `max` ranges: the two of a column nearest each other are joined
- * until they fit. A joined range reads the blocks between, never fewer. */
+ * until they fit, of equally near pairs the one that joins the fewest blocks,
+ * so evenly spaced ranges pair up rather than one range swallowing its
+ * neighbours. A joined range reads the blocks between, never fewer. */
 export function boundedRanges(ranges: readonly Range[], max: number): Range[] {
   let out = merged(ranges);
   while (out.length > max) {
     let best = -1;
     let gap = Infinity;
+    let size = Infinity;
     const sorted = [...out].sort(
       (a, b) => a.column.localeCompare(b.column) || a.lo - b.lo,
     );
     for (let i = 1; i < sorted.length; i += 1) {
       const a = sorted[i - 1]!;
       const b = sorted[i]!;
-      if (a.column === b.column && b.lo - a.hi < gap) {
-        gap = b.lo - a.hi;
+      if (a.column !== b.column) continue;
+      const between = b.lo - a.hi;
+      if (between < gap || (between === gap && b.hi - a.lo < size)) {
+        gap = between;
+        size = b.hi - a.lo;
         best = i;
       }
     }
@@ -192,8 +200,8 @@ const RENDER: Record<string, string> = {
 /**
  * The account's newest events of `kinds`, newest first, at most `limit`, in
  * chain.account_event_rows' shape for `columns`; undefined when the rollup's
- * fill has not folded every block yet, so the caller reads as before; null on
- * a failed read, which is logged with its reason.
+ * fill has not folded every block yet, or on a failed read (logged with its
+ * reason), so the caller reads as before.
  */
 export async function loadAccountKindEventsKeyed(
   store: ChainViewsStore,
@@ -202,7 +210,7 @@ export async function loadAccountKindEventsKeyed(
   kinds: readonly string[],
   limit: number,
   columns: string,
-): Promise<Record<string, unknown>[] | null | undefined> {
+): Promise<Record<string, unknown>[] | undefined> {
   try {
     return await readAccountKindEventsKeyed(
       store,
@@ -221,7 +229,7 @@ export async function loadAccountKindEventsKeyed(
         reason: reason.slice(0, 300),
       }),
     );
-    return null;
+    return undefined;
   }
 }
 
