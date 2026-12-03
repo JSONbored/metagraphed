@@ -178,13 +178,10 @@ async function exact(
   return result;
 }
 
-/** Native catalog rows select verified content in the existing 16 stores.
- * Missing selected content fails closed. Only an absent pointer can use the
- * transitional legacy reader; tombstones and corruption never fall back. */
-export function archiveObjectStore(env: ArchiveEnv) {
-  const catalog = env.ARCHIVE_CATALOG_STORE;
-  const content = env.ARCHIVE_CONTENT_STORE;
-  // The native catalog is the only manifest store since the D1 one retired.
+/** The native catalog is the only manifest store since the D1 one retired. */
+function selectedCatalog(
+  catalog: ArchiveCatalogStore | undefined,
+): ArchiveCatalogStore {
   if (catalog === undefined)
     throw new Error("Archive object database is unavailable");
   if (
@@ -194,6 +191,15 @@ export function archiveObjectStore(env: ArchiveEnv) {
     typeof catalog.replace !== "function"
   )
     throw new TypeError("Invalid archive catalog store");
+  return catalog;
+}
+
+/** Native catalog rows select verified content in the existing 16 stores.
+ * Missing selected content fails closed. Only an absent pointer can use the
+ * transitional legacy reader; tombstones and corruption never fall back. */
+export function archiveObjectStore(env: ArchiveEnv) {
+  const catalog = selectedCatalog(env.ARCHIVE_CATALOG_STORE);
+  const content = env.ARCHIVE_CONTENT_STORE;
   if (content !== undefined && (!content || typeof content.get !== "function"))
     throw new TypeError("Invalid archive content store");
   const legacy =
