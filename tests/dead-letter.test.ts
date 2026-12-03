@@ -12,6 +12,7 @@ import {
   DEAD_LETTER_LANES,
   DEAD_LETTER_MAX_NAMED_SUBJECTS,
   DEAD_LETTER_PRESERVATION_REASON_MAX,
+  deadLetterPreservationLine,
   handleDeadLetterBatch,
   isDeadLetterQueue,
   summarizeDeadLetterBatch,
@@ -349,6 +350,42 @@ describe("handleDeadLetterBatch", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  test("the preservation line measures every body shape and never throws", () => {
+    const line = (
+      message: Parameters<typeof deadLetterPreservationLine>[1],
+      error: unknown = new Error("refused"),
+    ) => deadLetterPreservationLine("sync-batches-dlq", message, error);
+    const limit = `${SYNC_DEAD_LETTER_MAX_BODY_BYTES}-byte limit`;
+    // Transport bytes are counted as bytes, as preservation stores them.
+    assert.ok(
+      line({ id: "a", body: new Uint8Array(5), attempts: 2 }).endsWith(
+        `message a (attempt 2) was not preserved: 5 byte(s) against a ${limit}: refused`,
+      ),
+    );
+    assert.ok(
+      line({ id: "b", body: new ArrayBuffer(7), attempts: 1 }).includes(
+        ": 7 byte(s) against",
+      ),
+    );
+    // A body JSON cannot measure, an absent identity and a non-Error throw
+    // still produce the line rather than a second failure.
+    assert.equal(
+      line({ body: undefined }, "plain"),
+      "dead-letter: sync-batches-dlq message unknown (attempt unknown) was not " +
+        `preserved: unmeasured byte(s) against a ${limit}: plain`,
+    );
+    assert.ok(
+      line({ id: "c", body: { n: 1n }, attempts: 1 }).includes(
+        ": unmeasured byte(s) against",
+      ),
+    );
+    assert.ok(
+      line({ id: "d".repeat(300), body: {}, attempts: 1 }).includes(
+        `message ${"d".repeat(64)} (attempt 1)`,
+      ),
+    );
   });
 
   test("failed retry registrations reject after processing the suffix", async () => {
