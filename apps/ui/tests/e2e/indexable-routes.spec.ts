@@ -747,7 +747,11 @@ test.describe("sitewide payload and entry-bundle ratchets", () => {
     const entry = await (await request.get(entryPath!)).body();
     const rawKib = Math.round(entry.byteLength / 1024);
     const gzipKib = Math.round(gzipSync(entry).byteLength / 1024);
-    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(740);
+    // 740 -> 741 (#12020): the generated QUERY_PARAMETER_ENUMS is one object,
+    // which the entry carries whole for the validator directory's sort list,
+    // and the chain basket returns route adds its window and rank_by enums to
+    // it. Measured 741 KiB raw in CI at 6140d076; no rendered code moved in.
+    expect(rawKib, `global entry grew to ${rawKib} KiB`).toBeLessThanOrEqual(741);
     expect(gzipKib, `global entry grew to ${gzipKib} KiB gzip`).toBeLessThanOrEqual(240);
     const source = entry.toString("utf8");
     expect(source, "the global entry contains the full query registry").not.toContain(

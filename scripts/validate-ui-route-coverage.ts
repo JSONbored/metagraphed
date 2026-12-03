@@ -139,12 +139,6 @@ export const PROSE_ONLY_ROUTES: readonly string[] = [
   // the entry when a real consumer lands, which the stale-entry check
   // enforces.
   "/api/v1/chain/baskets",
-  // #12020 serves every fund's return over one shared period and the basket
-  // history's backfill report; the validator page reads one fund's windows
-  // and coverage. Remove the entries when a real consumer lands, which the
-  // stale-entry check enforces.
-  "/api/v1/chain/baskets/returns",
-  "/api/v1/chain/baskets/coverage",
   // The runtime's stake fee is a calculator over a caller's own account,
   // hotkeys and subnets: no explorer page holds those arguments. Remove the
   // entry when one does, which the stale-entry check enforces.

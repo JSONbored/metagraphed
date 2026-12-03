@@ -7173,7 +7173,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "admin-actions": "List the chain's admin actions",
   "subnet-baskets": "List the basket funds holding or targeting a subnet",
   "chain-baskets": "Fetch every validator's Root basket fund",
-  "chain-basket-returns": "Compare every basket fund's return over one period",
+  "chain-basket-returns":
+    "List every basket fund's return over one shared period",
   "chain-basket-coverage": "Fetch the basket history's backfill report",
   "validator-basket": "Fetch one validator's Root basket detail",
   "validator-basket-history":

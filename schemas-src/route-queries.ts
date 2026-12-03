@@ -267,7 +267,8 @@ const basketTargetBlockSchema = (edge: "first" | "last") =>
     .min(0)
     .describe(
       edge === "first"
-        ? "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end."
+        ? "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too." +
+            orderingNote("first")
         : "A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample." +
             orderingNote("last"),
     )

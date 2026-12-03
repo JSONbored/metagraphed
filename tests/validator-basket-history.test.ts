@@ -512,6 +512,16 @@ describe("basketReturnRange: a custom window's pair, for REST and MCP alike", ()
     assert.deepEqual(basketReturnRange({ block_start: 5, block_end: 6 }), {
       range: { start: 5, end: 6 },
     });
+    // An MCP client's explicit null is an unset argument, not a refusal.
+    assert.deepEqual(
+      basketReturnRange({ block_start: null, block_end: null }),
+      {
+        range: null,
+      },
+    );
+    assert.deepEqual(basketReturnRange({ block_start: 5, block_end: null }), {
+      range: { start: 5, end: null },
+    });
   });
 
   test("each refusal names its parameter", () => {
@@ -527,7 +537,7 @@ describe("basketReturnRange: a custom window's pair, for REST and MCP alike", ()
       refused({ block_start: Number.MAX_SAFE_INTEGER + 1 }),
       "block_start",
     );
-    assert.equal(refused({ block_start: 1, block_end: null }), "block_end");
+    assert.equal(refused({ block_start: 1, block_end: "6" }), "block_end");
     assert.equal(refused({ block_end: 5 }), "block_end");
     assert.equal(refused({ block_start: 5, block_end: 5 }), "block_start");
     assert.equal(refused({ block_start: 6, block_end: 5 }), "block_start");

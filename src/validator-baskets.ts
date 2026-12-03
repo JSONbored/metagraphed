@@ -562,14 +562,19 @@ export type BasketQueryError = { parameter: string; message: string };
 const isBlockNumber = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
 
+/** An explicit null is an absent parameter: MCP clients send one for an
+ * optional argument they leave unset. */
+const absentIfNull = (value: unknown): unknown =>
+  value === null ? undefined : value;
+
 /** A history request's custom window, checked the same way for REST and
  * MCP (whose dispatch validates no schema): none without block_start, and a
  * start before its end. */
-export function basketReturnRange(query: {
-  block_start?: unknown;
-  block_end?: unknown;
-}): { range: BasketReturnRange | null } | { error: BasketQueryError } {
-  const { block_start: start, block_end: end } = query;
+export function basketReturnRange(
+  query: Readonly<Record<string, unknown>>,
+): { range: BasketReturnRange | null } | { error: BasketQueryError } {
+  const start = absentIfNull(query.block_start);
+  const end = absentIfNull(query.block_end);
   if (start !== undefined && !isBlockNumber(start))
     return {
       error: {
@@ -819,19 +824,22 @@ export const BASKET_BENCHMARK_FIELD_SOURCES = {
 /** A benchmark request from the route's (or the tool's) parameters: a
  * fixed window (30d when nothing names the start) or a custom block_start,
  * never both; an optional block_end after the start; the ranked series. */
-export function basketBenchmarkRequest(query: {
-  window?: unknown;
-  block_start?: unknown;
-  block_end?: unknown;
-  rank_by?: unknown;
-}): { request: BasketBenchmarkRequest } | { error: BasketQueryError } {
-  const { window, rank_by: rankBy } = query;
+export function basketBenchmarkRequest(
+  query: Readonly<Record<string, unknown>>,
+): { request: BasketBenchmarkRequest } | { error: BasketQueryError } {
+  const window = absentIfNull(query.window);
+  const rankBy = absentIfNull(query.rank_by);
+  const blockStart = absentIfNull(query.block_start);
+  const blockEnd = absentIfNull(query.block_end);
   if (
     window !== undefined &&
     !BASKET_RETURN_WINDOWS.some((spec) => spec.window === window)
   )
     return {
-      error: { parameter: "window", message: "window must be 1d, 7d or 30d." },
+      error: {
+        parameter: "window",
+        message: `window must be one of ${BASKET_RETURN_WINDOWS.map((spec) => spec.window).join(", ")}.`,
+      },
     };
   if (
     rankBy !== undefined &&
@@ -843,7 +851,7 @@ export function basketBenchmarkRequest(query: {
         message: "rank_by must be staker_return or display_price_return.",
       },
     };
-  if (window !== undefined && query.block_start !== undefined)
+  if (window !== undefined && blockStart !== undefined)
     return {
       error: {
         parameter: "window",
@@ -854,11 +862,11 @@ export function basketBenchmarkRequest(query: {
   // The end alone is a valid request here (a window before it), so the
   // range check reads it only beside a start.
   const checked = basketReturnRange({
-    block_start: query.block_start,
-    block_end: query.block_start === undefined ? undefined : query.block_end,
+    block_start: blockStart,
+    block_end: blockStart === undefined ? undefined : blockEnd,
   });
   if ("error" in checked) return checked;
-  if (query.block_end !== undefined && !isBlockNumber(query.block_end))
+  if (blockEnd !== undefined && !isBlockNumber(blockEnd))
     return {
       error: {
         parameter: "block_end",
@@ -872,7 +880,7 @@ export function basketBenchmarkRequest(query: {
           ? ((window as BasketBenchmarkRequest["window"]) ?? "30d")
           : null,
       blockStart: checked.range?.start ?? null,
-      blockEnd: (query.block_end as number | undefined) ?? null,
+      blockEnd: (blockEnd as number | undefined) ?? null,
       rankBy: (rankBy as BasketBenchmarkRanking | undefined) ?? "staker_return",
     },
   };
@@ -1026,8 +1034,8 @@ export function buildBasketBenchmark(
   const entries: Entry[] = [];
   for (const [account, { start, end }] of byHotkey) {
     const fund = periodReturn({
-      window: benchmark.window,
-      window_blocks: benchmark.window_blocks,
+      window: benchmark.window as string,
+      window_blocks: benchmark.window_blocks as number,
       target_start_block: targetStart,
       target_end_block: targetEnd,
       start,

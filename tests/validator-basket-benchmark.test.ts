@@ -203,6 +203,21 @@ describe("basketBenchmarkRequest: one period, for REST and MCP alike", () => {
     assert.equal(refused({ block_start: 5, block_end: 5 }), "block_start");
     assert.equal(refused({ block_end: "x" }), "block_end");
     assert.equal(refused({ block_end: -1 }), "block_end");
+    const window = basketBenchmarkRequest({ window: "2d" });
+    assert.ok("error" in window);
+    assert.match(window.error.message, /1d, 7d, 30d/);
+  });
+
+  test("an explicit null is an unset parameter", () => {
+    assert.deepEqual(
+      basketBenchmarkRequest({
+        window: null,
+        block_start: null,
+        block_end: null,
+        rank_by: null,
+      }),
+      basketBenchmarkRequest({}),
+    );
   });
 
   test("the route's windows and rankings are the builder's", () => {
