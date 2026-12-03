@@ -269,28 +269,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     file: "src/retained-blocks-sync.ts",
     why: "Dedicated D1 binding and credential; never accepts a generic store runner. Native receiver tests cover atomic source selection.",
   },
-  {
-    // Found by the function derivation, which flagged its `hex(data)`: correct
-    // about the function and wrong about the file.
-    file: "src/raw-capture-d1.ts",
-    why: 'Takes a `Pick<D1Database, "prepare" | "batch">` -- a D1 binding structurally, never a generic store runner -- and its one call site is reached only when RAW_CAPTURE_STORAGE is "d1".',
-    premise: [
-      {
-        marker: 'Pick<D1Database, "prepare" | "batch">',
-        means:
-          "the store takes a D1 binding structurally; widened past this, it could receive a Postgres runner and the skip must stop covering it",
-      },
-      {
-        file: "workers/api.ts",
-        marker: 'env.RAW_CAPTURE_STORAGE === "d1"',
-        means: "the only call site is still gated on the D1 storage mode",
-      },
-    ],
-    // #13187 PAUSED this lane (RAW_CAPTURE_ENABLED=false) and did not delete
-    // it -- its watermark persists so re-enabling resumes where it stopped. So
-    // this line retires with the D1 plane at cutover, not with that pause.
-    retiresWith: 'the D1 plane at cutover (RAW_CAPTURE_STORAGE leaves "d1")',
-  },
 ];
 
 /**
@@ -589,10 +567,10 @@ describe("store-neutral SQL", () => {
   });
 
   test("every declared premise is still stated by the source", () => {
-    // DIRECTION TWO. The reasoning, not the symptom: if raw-capture-d1.ts is
-    // widened past its D1 binding, or the treasury script loses its
-    // management-credential path, the exception stops being true while still
-    // reading as deliberate. The failure names what the marker meant so
+    // DIRECTION TWO. The reasoning, not the symptom: if an excepted file is
+    // widened past the premise its entry states (as the retired D1 raw
+    // capture writer's binding once was), the exception stops being true while
+    // still reading as deliberate. The failure names what the marker meant so
     // whoever hits it can tell a rename from a real widening.
     const broken: string[] = [];
     for (const owner of SINGLE_STORE_OWNERS)

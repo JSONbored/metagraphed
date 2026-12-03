@@ -4,7 +4,6 @@ import { afterAll, beforeAll, test } from "vitest";
 import { Miniflare } from "miniflare";
 import { apiEnv } from "./helpers/worker-env.ts";
 import { handleRequest } from "../workers/api.ts";
-import { neonWatermark, runRawCaptureSync } from "../src/raw-capture-sync.ts";
 import { loadEmissionChanges } from "../src/emission-gate-changes.ts";
 import { createD1Store } from "../src/d1-store.ts";
 const runtime = new Miniflare({
@@ -15,15 +14,6 @@ const runtime = new Miniflare({
 });
 let db: D1Database;
 const stamp = 1790090000000;
-const tables =
-  "raw_capture_state,emission_gate_param_history,subnet_emission_enabled_history,emission_flow_watch";
-function env() {
-  return apiEnv({
-    D1_STATE: db,
-    D1_STATE_TABLES: tables,
-    HYPERDRIVE: undefined,
-  });
-}
 beforeAll(async () => {
   db = await runtime.getD1Database("DB");
   for (const sql of readFileSync(
@@ -34,41 +24,6 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await runtime.dispose();
-});
-test("capture cursor reads its own monotonic writes without Hyperdrive or an execution context", async () => {
-  const store = neonWatermark(env(), undefined, "mainnet", () => stamp);
-  assert.equal(await store.read(), null);
-  await store.write(9120000);
-  await store.write(9119999);
-  assert.equal(await store.read(), 9120000);
-  const testnet = neonWatermark(env(), undefined, "testnet", () => stamp);
-  assert.equal(await testnet.read(), null);
-  await testnet.write(8050000);
-  assert.equal(await testnet.read(), 8050000);
-  let rpcCalls = 0;
-  const result = await runRawCaptureSync(
-    {
-      ...env(),
-      RAW_CAPTURE_ENABLED: "true",
-      RAW_CAPTURE_STORAGE: "d1",
-    },
-    {
-      d1CaptureStore: {
-        async put() {
-          throw new Error("no capture expected");
-        },
-      },
-      fetchImpl: async () => {
-        rpcCalls++;
-        throw new Error("injected RPC failure");
-      },
-      sleepFn: async () => {},
-      recordException: async () => true,
-      endpointDeps: { readArtifact: async () => ({ ok: false }) },
-    },
-  );
-  assert.notEqual(result.reason, "watermark_unavailable");
-  assert.ok(rpcCalls > 0);
 });
 test("governance diff and append runs on the native producer store and a repeated observation writes nothing", async () => {
   const body = {
