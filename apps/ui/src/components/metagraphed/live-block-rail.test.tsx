@@ -7,7 +7,12 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { blockEconomicLabel, LIVE_BLOCK_LIMIT, LiveBlockRail } from "./live-block-rail";
+import {
+  blockEconomicLabel,
+  LIVE_BLOCK_LIMIT,
+  LiveBlockRail,
+  newerBlockCount,
+} from "./live-block-rail";
 
 async function render() {
   const blocks = Array.from({ length: LIVE_BLOCK_LIMIT }, (_, index) => ({
@@ -60,5 +65,21 @@ describe("LiveBlockRail", () => {
     expect(html.indexOf('href="/blocks/1000"')).toBeLessThan(html.indexOf('href="/blocks/989"'));
     expect(html.match(/href="\/blocks\//g)).toHaveLength(LIVE_BLOCK_LIMIT);
     expect(html).toContain("newest at left");
+  });
+});
+
+describe("newerBlockCount", () => {
+  const block = (block_number: number) =>
+    ({ block_number, block_hash: `h${block_number}` }) as never;
+
+  it("counts the heads that arrived after the window a reader holds", () => {
+    expect(
+      newerBlockCount([block(12), block(11), block(10), block(9)], [block(10), block(9)]),
+    ).toBe(2);
+  });
+
+  it("is zero when nothing newer arrived or nothing is held", () => {
+    expect(newerBlockCount([block(10), block(9)], [block(10), block(9)])).toBe(0);
+    expect(newerBlockCount([block(10)], [])).toBe(0);
   });
 });
