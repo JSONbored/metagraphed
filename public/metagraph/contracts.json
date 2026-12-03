@@ -774,6 +774,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "Validator weight-vector similarity for one subnet (#9391) — the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), its mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs — computed live from state.weights at /api/v1/subnets/{netuid}/weights/similarity (no static file). validator_count is null until the producer has observed the weights family.",
+      "id": "subnet-weight-similarity",
+      "path": "/metagraph/subnets/{netuid}/weights/similarity.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightSimilarityArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "One subnet's current Gamma state (#13164) — the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the emission counters (u64 atomic units as decimal strings) with their capture stamp — served live from the Gamma store at /api/v1/subnets/{netuid}/gamma (no static file). gamma: null until a Gamma capture is observed: an absent capture is not a measured Gamma-off subnet, so a zeroed state is never published.",
       "id": "subnet-gamma",
       "path": "/metagraph/subnets/{netuid}/gamma.json",
@@ -3431,7 +3442,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 206,
+    "mainnet_only_route_count": 207,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

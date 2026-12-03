@@ -271,6 +271,11 @@ type Query {
   subnet_alpha_dividends(netuid: Int!): SubnetAlphaDividends!
 
   """
+  Validator weight-vector similarity on one subnet (#9391): the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), with the distribution's mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs. Until the producer has observed the weights family this resolves to the schema-stable decline -- validator_count NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity.
+  """
+  subnet_weight_similarity(netuid: Int!): SubnetWeightSimilarity!
+
+  """
   One subnet's current Gamma state (#13164): the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the SubnetGammaEmission / PendingGammaEmission / UnconvertedGammaEmission counters (u64 atomic units as decimal strings) with their capture stamp. Until a Gamma capture is observed, the store holds no rows and this resolves to the schema-stable decline -- gamma NULL, never a zeroed state, because an absent capture is not a measured Gamma-off subnet. Mirrors GET /api/v1/subnets/{netuid}/gamma.
   """
   subnet_gamma(netuid: Int!): SubnetGamma!
@@ -2626,6 +2631,98 @@ type SubnetAlphaDividend {
   """
   root_alpha_divs: String
   captured_at: String
+}
+
+"""
+Validator weight-vector similarity on one subnet (#9391): the pairwise cosine of every validator's current mechanism-0 weights, self-weight excluded. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity.
+"""
+type SubnetWeightSimilarity {
+  schema_version: Int!
+  netuid: Int!
+
+  """
+  The mechanism whose weights are compared; mechanism 0's storage index is the netuid.
+  """
+  mechanism: Int!
+
+  """The cosine at or above which a pair counts as near-identical."""
+  near_identical_threshold: Float!
+
+  """
+  When the producer last observed the weights family whole; null on the decline.
+  """
+  captured_at: String
+
+  """
+  Validators compared -- those holding a weight on any UID other than their own. NULL when no store answered or the weights family has not been observed.
+  """
+  validator_count: Int
+
+  """
+  Weight rows left out because no weight remained once the self-weight was dropped: a zero vector has no direction to compare.
+  """
+  excluded_count: Int
+
+  """validator_count * (validator_count - 1) / 2."""
+  pair_count: Int
+
+  """
+  True when the subnet held more weight rows than the 256 one reading compares; the lowest UIDs are compared.
+  """
+  truncated: Boolean!
+
+  """Null when fewer than two validators were compared."""
+  summary: WeightSimilaritySummary
+
+  """Every compared validator, most similar nearest neighbour first."""
+  validators: [WeightSimilarityValidator!]!
+
+  """The 100 most similar pairs, highest cosine first."""
+  pairs: [WeightSimilarityPair!]!
+}
+
+"""The distribution of pairwise cosines across the subnet."""
+type WeightSimilaritySummary {
+  """Mean cosine over every compared pair."""
+  mean_cosine: Float!
+
+  """Median cosine over every compared pair."""
+  median_cosine: Float!
+
+  """Pairs whose cosine is at or above near_identical_threshold."""
+  near_identical_pairs: Int!
+
+  """near_identical_pairs / pair_count."""
+  near_identical_share: Float!
+}
+
+"""One validator and the validator it most resembles."""
+type WeightSimilarityValidator {
+  uid: Int!
+
+  """
+  The UID's current hotkey (SS58), or null when its registration is not held.
+  """
+  hotkey: String
+
+  """How many UIDs this validator weights, its own UID excluded."""
+  target_count: Int!
+
+  """
+  The validator whose vector is most like this one; null when it is the only one compared.
+  """
+  nearest_uid: Int
+  nearest_hotkey: String
+  nearest_cosine: Float
+}
+
+"""Two validators and the cosine of their weight vectors."""
+type WeightSimilarityPair {
+  uid_a: Int!
+  hotkey_a: String
+  uid_b: Int!
+  hotkey_b: String
+  cosine: Float!
 }
 
 """
