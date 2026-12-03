@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "vitest";
 import {
+  capacityRetryMs,
   createPgAccountUsage,
   isCalendarDay,
 } from "../src/account-usage-pg.ts";
+import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
 import type { PgStoreRuntime } from "../src/pg-store-runtime.ts";
 import type { UsageRollupBucket } from "../src/usage-rollup.ts";
 
@@ -294,4 +296,56 @@ test("only connection failures retry a receipt-guarded rollup, at most once", as
     /still unavailable/,
   );
   assert.equal(calls, 2);
+});
+
+test("a rollup refused at admission waits 1 to 2 s once, then writes under the same receipt", async () => {
+  assert.equal(
+    capacityRetryMs(() => 0),
+    1_000,
+  );
+  assert.equal(
+    capacityRetryMs(() => 0.999_999),
+    1_999,
+  );
+  const f = fixture();
+  let calls = 0;
+  const waits: number[] = [];
+  const runtime: Pick<PgStoreRuntime, "transaction"> = {
+    async transaction(callback, options) {
+      calls += 1;
+      if (calls === 1) throw new PgRuntimeAtCapacityError();
+      return f.runtime.transaction(callback, options);
+    },
+  };
+  await createPgAccountUsage(runtime).writeRollup([bucket], {
+    batchId: "batch-1",
+    wait: async (ms) => {
+      waits.push(ms);
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0]! >= 1_000 && waits[0]! < 2_000, `waited ${waits[0]} ms`);
+  assert.equal(rollupWrites(f).length, 1);
+  assert.deepEqual(f.locks[0], ["usage-batch", "batch-1"]);
+});
+
+test("a rollup refused twice is not tried a third time, and the refusal reaches its caller", async () => {
+  let calls = 0;
+  const waits: number[] = [];
+  await assert.rejects(
+    createPgAccountUsage({
+      async transaction() {
+        calls += 1;
+        throw new PgRuntimeAtCapacityError();
+      },
+    }).writeRollup([bucket], {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+    }),
+    PgRuntimeAtCapacityError,
+  );
+  assert.equal(calls, 2);
+  assert.equal(waits.length, 1);
 });

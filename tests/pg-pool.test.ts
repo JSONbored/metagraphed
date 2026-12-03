@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
+import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
+import { runAsPgCaller } from "../src/pg-caller.ts";
 import {
   createPooledPgRuntime,
   type PgPool,
@@ -164,6 +166,60 @@ describe("pooled PostgreSQL statements", () => {
     wait.resolve();
     await Promise.all([first, second]);
     await f.runtime.store.query("SELECT 4");
+  });
+
+  test("a refusal says who was refused and who held the pool, once a second", async () => {
+    const f = fixture();
+    const wait = deferred<void>();
+    f.setQueryWait(wait.promise);
+    const lines: unknown[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line) => {
+      lines.push(JSON.parse(String(line)));
+    });
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 3, 16, 20, 6) });
+    try {
+      const held = [
+        runAsPgCaller("POST /api/v1/internal/chain-core/write", () =>
+          f.runtime.store.query("SELECT 1"),
+        ),
+        f.runtime.store.query("SELECT 2"),
+      ];
+      const refused = () =>
+        runAsPgCaller("POST /api/v1/internal/usage-rollup", () =>
+          f.runtime.store.query("SELECT 3"),
+        );
+      await assert.rejects(refused(), PgRuntimeAtCapacityError);
+      // Two more inside the second are counted, not written.
+      await assert.rejects(refused(), PgRuntimeAtCapacityError);
+      vi.advanceTimersByTime(999);
+      await assert.rejects(refused(), PgRuntimeAtCapacityError);
+      vi.advanceTimersByTime(1);
+      await assert.rejects(refused(), PgRuntimeAtCapacityError);
+      const line = {
+        event: "pg-admission-refused",
+        active: 2,
+        max: 2,
+        route: "POST /api/v1/internal/usage-rollup",
+        holders: {
+          "POST /api/v1/internal/chain-core/write": 1,
+          unscoped: 1,
+        },
+      };
+      assert.deepEqual(lines, [
+        { ...line, refused: 1 },
+        { ...line, refused: 3 },
+      ]);
+      wait.resolve();
+      await Promise.all(held);
+      // A freed slot admits again, and writes nothing.
+      await runAsPgCaller("GET /api/v1/blocks", () =>
+        f.runtime.store.query("SELECT 4"),
+      );
+      assert.equal(lines.length, 2);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
   });
 
   test("releases admission after a failed statement", async () => {
