@@ -20,7 +20,7 @@ const selectResults = vi.hoisted(() => ({
 const failure = vi.hoisted(() => ({ error: null as Error | null }));
 
 /**
- * A pg client fake, wired in through `registrySyncDeps` (#10101).
+ * A pg client fake, under the native registry store's transaction (#10101).
  *
  * These tests assert the handler's PAYLOAD rules -- required fields, the
  * prune's authority scoping, the defaults, surface_history's action -- none of
@@ -57,12 +57,11 @@ class FakePg {
   }
 }
 
-import type { RegistryPgClient } from "../src/registry-sync-neon.ts";
+import { createPgRegistrySyncStore } from "../src/pg-registry-sync.ts";
 import { registrySyncEnv } from "./helpers/worker-env.ts";
 import type { RegistrySyncWorkerEnv } from "../workers/types.ts";
 
-const { default: worker, registrySyncDeps } =
-  await import("../workers/registry-sync-api.ts");
+const { default: worker } = await import("../workers/registry-sync-api.ts");
 
 const SECRET = "test-registry-sync-secret";
 
@@ -85,12 +84,31 @@ function post(
   return new Request("https://registry-sync.internal/", init);
 }
 
+/** The native registry store, its transaction running every statement on a
+ * fresh FakePg. Typed `object` so a typed env literal can spread it. */
+function registryStore(): object {
+  const fake = new FakePg();
+  const runtime = {
+    transaction: <T>(
+      fn: (transaction: {
+        run(text: string): Promise<unknown>;
+        query(text: string, values?: unknown[]): Promise<unknown[]>;
+      }) => Promise<T>,
+    ) =>
+      fn({
+        run: (text) => fake.query(text),
+        query: async (text, values) => (await fake.query(text, values)).rows,
+      }),
+  };
+  return { REGISTRY_SYNC_STORE: createPgRegistrySyncStore(runtime as never) };
+}
+
 function baseEnv(
   overrides: Record<string, unknown> = {},
 ): RegistrySyncWorkerEnv {
   return registrySyncEnv({
     REGISTRY_SYNC_SECRET: SECRET,
-    HYPERDRIVE: { connectionString: "postgresql://example/db" },
+    ...registryStore(),
     ...overrides,
   });
 }
@@ -125,8 +143,6 @@ const findCall = (pattern: RegExp) =>
   sqlCalls.find((c) => pattern.test(c.text as string))!;
 
 beforeEach(() => {
-  registrySyncDeps.clientFactory = () =>
-    new FakePg() as unknown as RegistryPgClient;
   sqlCalls.length = 0;
   selectResults.doomed = [];
   selectResults.existingSurface = null;
@@ -141,9 +157,7 @@ test("rejects non-POST (405)", async () => {
 test("is disabled (503) when REGISTRY_SYNC_SECRET is not configured", async () => {
   const res = await worker.fetch(
     post({ providers: [provider()] }, { secret: SECRET }),
-    registrySyncEnv({
-      HYPERDRIVE: { connectionString: "postgresql://example/db" },
-    }),
+    registrySyncEnv({ ...registryStore() }),
   );
   expect(res.status).toBe(503);
 });
@@ -207,7 +221,7 @@ test("rate limiting: rejects an invalid token before consulting the limiter", as
   expect(limiter.limit.mock.calls.length).toBe(0);
 });
 
-test("returns 503 when the HYPERDRIVE binding is unavailable", async () => {
+test("returns 503 when no registry store is bound", async () => {
   const res = await worker.fetch(
     post({ providers: [provider()] }, { secret: SECRET }),
     registrySyncEnv({ REGISTRY_SYNC_SECRET: SECRET }),
