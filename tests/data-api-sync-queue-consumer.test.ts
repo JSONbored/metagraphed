@@ -253,7 +253,7 @@ describe("the sync queue consumer", () => {
     // meant an EMPTY writer map, and an empty map acks every message for every
     // lane and drops the rows. The Neon writers never needed that binding.
     const m = positionMessage();
-    await consume([m], { HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS });
+    await consume([m], { ...NO_NATIVE_WRITERS });
     assert.deepEqual(m.calls, ["retry"]);
   });
 
