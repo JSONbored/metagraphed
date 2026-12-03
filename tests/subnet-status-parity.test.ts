@@ -1,34 +1,58 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
-import { Miniflare } from "miniflare";
 import { loadSubnetStatus } from "../src/subnet-status-read.ts";
 import { handleSubnetHyperparams } from "../workers/request-handlers/entities.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { buildSubnetHyperparams } from "../src/subnet-hyperparams.ts";
-import { createD1Store } from "../src/d1-store.ts";
+import {
+  createProducerStore,
+  type ProducerStore,
+} from "../src/producer-store.ts";
 
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["STATE"],
+const pg = new PGlite({
+  parsers: {
+    // The production pool's INT8 parser (src/pg-sql.ts).
+    20: (value: string) => {
+      const asNumber = Number(value);
+      return Number.isSafeInteger(asNumber) ? asNumber : value;
+    },
+  },
 });
-let db: D1Database;
+const createStore = (): ProducerStore =>
+  createProducerStore("postgresql://example/db", {
+    clientFactory: () => ({
+      connect: async () => {},
+      end: async () => {},
+      query: async (text, values = []) => {
+        const result = await pg.query(text, values);
+        return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
+      },
+    }),
+  });
+const at = 1_790_000_000_000;
 beforeAll(async () => {
-  db = (await runtime.getD1Database("STATE")) as unknown as D1Database;
-  await db.exec(
-    "CREATE TABLE subnet_lifecycle (id INTEGER PRIMARY KEY,netuid INTEGER,event TEXT,block_number INTEGER,observed_at INTEGER,predates_capture INTEGER,_invalidated_at INTEGER)",
+  await pg.exec(
+    readFileSync(
+      new URL(
+        "../migrations/postgres/0012_economic_history.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
   );
+  await pg.exec("SET search_path TO app");
 });
-afterAll(() => runtime.dispose());
+afterAll(() => pg.close());
 function env(extra: Record<string, unknown> = {}) {
   return {
-    // The native application's read binding, over a SQLite copy of the
-    // table: the invalidation predicate is chosen by this selection.
+    // The native application's read binding, over the PostgreSQL table:
+    // the invalidation predicate is chosen by this selection.
     NATIVE_READ_STORE: {
       tables: ["subnet_lifecycle"],
-      store: createD1Store(db),
+      store: createStore(),
     },
     METAGRAPH_SUBNET_HYPERPARAMS_SOURCE: "data-api",
     DATA_API: {
@@ -72,28 +96,26 @@ async function cards(e: Env) {
 }
 test("REST, GraphQL and MCP share the latest valid lifecycle status", async () => {
   assert.equal(await cards(env()), null);
-  await db
-    .prepare(
-      "INSERT INTO subnet_lifecycle VALUES (1,19,'registered',NULL,100,1,NULL)",
-    )
-    .run();
+  await pg.query(
+    "INSERT INTO subnet_lifecycle (id,netuid,event,block_number,observed_at,predates_capture) VALUES (1,19,'registered',NULL,$1,true)",
+    [at + 100],
+  );
   assert.equal(await cards(env()), "live");
-  await db
-    .prepare(
-      "INSERT INTO subnet_lifecycle VALUES (2,19,'deregistered',99,200,0,NULL)",
-    )
-    .run();
+  await pg.query(
+    "INSERT INTO subnet_lifecycle (id,netuid,event,block_number,observed_at,predates_capture) VALUES (2,19,'deregistered',99,$1,false)",
+    [at + 200],
+  );
   assert.equal(await cards(env()), "deregistered");
-  await db
-    .prepare("UPDATE subnet_lifecycle SET _invalidated_at=300 WHERE id=2")
-    .run();
+  await pg.query("UPDATE subnet_lifecycle SET _invalidated_at=$1 WHERE id=2", [
+    at + 300,
+  ]);
   assert.equal(await cards(env()), "live");
 });
 test("missing or failed lifecycle ownership remains explicitly unknown on every surface", async () => {
   assert.equal(await cards(env({ NATIVE_READ_STORE: undefined })), null);
   assert.equal(
     await cards(
-      env({ NATIVE_READ_STORE: { tables: [], store: createD1Store(db) } }),
+      env({ NATIVE_READ_STORE: { tables: [], store: createStore() } }),
     ),
     null,
   );

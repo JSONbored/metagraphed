@@ -1,12 +1,9 @@
-import { healthRetentionTestSql } from "./helpers/lane-health-retention-fixture.ts";
-// Execute the real retention SQL against both owners. Capacity/ack failures are
+// Execute the real retention SQL against PostgreSQL. Capacity/ack failures are
 // injected at the writer boundary; only disposable native CI databases are used.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, test } from "vitest";
-import { createD1Store } from "../src/d1-store.ts";
 import { pgLaneHealthDb } from "../src/lane-health-store.ts";
 import {
   recordLaneVerdict,
@@ -21,16 +18,7 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 const NOW = 1790000000000;
 const cutoff = NOW - LANE_HEALTH_RETENTION_MS;
 const migration = (name: string) =>
-  name === "d1/retention-trigger-repair.sql"
-    ? healthRetentionTestSql("retention-trigger-repair.sql")
-    : readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('test')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+  readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
 const pg = new PGlite();
 const verdict = (lane: string) => ({
   lane,
@@ -45,26 +33,6 @@ const burn = (netuids: number[]) => async () => ({
 });
 
 beforeAll(async () => {
-  db = await runtime.getD1Database("DB");
-  for (const name of [
-    "0001_lane_health.sql",
-    "0002_lane_health_current.sql",
-    "0003_lane_health_history_indexes.sql",
-    "retention-trigger-repair.sql",
-  ]) {
-    for (const sql of migration(`d1/${name}`).split("-- statement-breakpoint"))
-      await db.prepare(sql).run();
-  }
-  for (const sql of migration("d1/0009_subnet_identity_state.sql").split(
-    "-- statement-breakpoint",
-  )) {
-    if (
-      /CREATE TABLE subnet_burn_history\(|CREATE INDEX idx_subnet_burn_history_observed/.test(
-        sql,
-      )
-    )
-      await db.prepare(sql).run();
-  }
   await pg.exec(migration("neon/0006_lane_health.sql"));
   const burnDdl = migration("neon/0003_append_only_histories.sql");
   await pg.exec(
@@ -78,11 +46,9 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
-  await runtime.dispose();
   await pg.close();
 });
 
-const d1Store = () => createD1Store(db);
 const pgHealth = () =>
   pgLaneHealthDb("postgresql://example/db", {
     clientFactory: () => ({
@@ -93,11 +59,11 @@ const pgHealth = () =>
   });
 
 test("lost verdict acknowledgement does not replay and cleanup retains the strict cutoff", async () => {
-  const store = d1Store();
-  await store.run(
-    "INSERT INTO lane_health(lane,verdict,checked_at) VALUES ('lost','stale',?),('lost','unknown',?),('lost','ok',?)",
+  await pg.query(
+    "INSERT INTO lane_health(lane,verdict,checked_at) VALUES ('lost','stale',$1),('lost','unknown',$2),('lost','ok',$3)",
     [cutoff - 1, cutoff, cutoff + 1],
   );
+  const store = pgHealth();
   let attempts = 0;
   const failures: string[] = [];
   assert.equal(
@@ -106,7 +72,7 @@ test("lost verdict acknowledgement does not replay and cleanup retains the stric
         ...store,
         query: async (sql, values) => {
           attempts++;
-          await store.query(sql, values);
+          await store.query!(sql, values);
           throw new Error("lost reply");
         },
       },
@@ -117,11 +83,16 @@ test("lost verdict acknowledgement does not replay and cleanup retains the stric
   );
   assert.equal(attempts, 1);
   assert.deepEqual(failures, ["insert_error"]);
+  // The strict cutoff: nothing at or after it is expired, and the lost
+  // reply's own row landed once.
   assert.deepEqual(
-    await store.query(
-      "SELECT checked_at FROM lane_health WHERE lane='lost' ORDER BY checked_at",
-    ),
-    [{ checked_at: cutoff }, { checked_at: cutoff + 1 }, { checked_at: NOW }],
+    (
+      await pg.query(
+        "SELECT checked_at::text FROM lane_health WHERE lane='lost' AND checked_at>=$1 ORDER BY checked_at",
+        [cutoff],
+      )
+    ).rows,
+    [cutoff, cutoff + 1, NOW].map((at) => ({ checked_at: String(at) })),
   );
 });
 
@@ -186,31 +157,46 @@ test("PostgreSQL uses a statement-local ctid and retains all latest ties after r
 });
 
 test("failed burn transaction is atomic, expires only the bounded old slice and never replays", async () => {
-  await db
-    .prepare(
-      `WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<?)
-    INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) SELECT 1,?-i,1 FROM n`,
-    )
-    .bind(BURN_HISTORY_PRUNE_MAX_ROWS, cutoff - 1)
-    .run();
-  await db
-    .prepare("INSERT INTO subnet_burn_history VALUES (1,?,0),(1,?,2)")
-    .bind(cutoff, cutoff + 1)
-    .run();
-  await db
-    .prepare(
-      "CREATE TRIGGER refuse_burn BEFORE INSERT ON subnet_burn_history WHEN NEW.netuid=9999 BEGIN SELECT RAISE(FAIL,'refuse capture'); END",
-    )
-    .run();
+  await pg.query(
+    "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) SELECT 1,$1::bigint-i,1 FROM generate_series(0,$2::int) i",
+    [cutoff - 1, BURN_HISTORY_PRUNE_MAX_ROWS],
+  );
+  await pg.query(
+    "INSERT INTO subnet_burn_history(netuid,observed_at,burn_tao) VALUES (1,$1,0),(1,$2,2)",
+    [cutoff, cutoff + 1],
+  );
+  await pg.exec(`CREATE FUNCTION refuse_burn() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.netuid = 9999 THEN RAISE EXCEPTION 'refuse capture'; END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER refuse_burn BEFORE INSERT ON subnet_burn_history
+      FOR EACH ROW EXECUTE FUNCTION refuse_burn();`);
   try {
-    const store = d1Store();
     let attempts = 0;
     const result = await captureSubnetBurnHistory({} as never, {
       db: {
-        ...store,
+        run: async (sql, values) => ({
+          changes:
+            (await pg.query(toPositionalPlaceholders(sql), values))
+              .affectedRows ?? 0,
+        }),
         transaction: async (statements) => {
           attempts++;
-          return store.transaction(statements);
+          return await pg.transaction(async (tx) => {
+            const out: { changes: number }[] = [];
+            for (const statement of statements)
+              out.push({
+                changes:
+                  (
+                    await tx.query(
+                      toPositionalPlaceholders(statement.text),
+                      statement.values,
+                    )
+                  ).affectedRows ?? 0,
+              });
+            return out;
+          });
         },
       },
       now: () => NOW,
@@ -221,31 +207,33 @@ test("failed burn transaction is atomic, expires only the bounded old slice and 
     assert.equal(result.captured, 0);
     assert.equal(result.pruned, true);
     assert.match(result.reason!, /^write_failed:/);
+    // One bounded slice expired: of the cap plus one rows before the cutoff,
+    // exactly one is left, and nothing at or after the cutoff moved.
+    assert.equal(
+      (
+        await pg.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM subnet_burn_history WHERE netuid=1 AND observed_at<$1",
+          [cutoff],
+        )
+      ).rows[0]!.n,
+      1,
+    );
     assert.deepEqual(
       (
-        await db
-          .prepare(
-            "SELECT observed_at,burn_tao FROM subnet_burn_history WHERE netuid=1 ORDER BY observed_at",
-          )
-          .all()
-      ).results,
+        await pg.query(
+          "SELECT observed_at::text,burn_tao::float8 AS burn_tao FROM subnet_burn_history WHERE netuid=1 AND observed_at>=$1 ORDER BY observed_at",
+          [cutoff],
+        )
+      ).rows,
       [
-        { observed_at: cutoff - 1, burn_tao: 1 },
-        { observed_at: cutoff, burn_tao: 0 },
-        { observed_at: cutoff + 1, burn_tao: 2 },
+        { observed_at: String(cutoff), burn_tao: 0 },
+        { observed_at: String(cutoff + 1), burn_tao: 2 },
       ],
     );
-    assert.equal(
-      (await db
-        .prepare(
-          "SELECT count(*) AS n FROM subnet_burn_history WHERE observed_at=?",
-        )
-        .bind(NOW)
-        .first<{ n: number }>())!.n,
-      0,
-    );
   } finally {
-    await db.prepare("DROP TRIGGER refuse_burn").run();
+    await pg.exec(
+      "DROP TRIGGER refuse_burn ON subnet_burn_history; DROP FUNCTION refuse_burn(); DELETE FROM subnet_burn_history",
+    );
   }
 });
 

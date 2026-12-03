@@ -1,29 +1,56 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
-import { Miniflare } from "miniflare";
 import { apiEnv } from "./helpers/worker-env.ts";
 import { handleRequest } from "../workers/api.ts";
 import { loadEmissionChanges } from "../src/emission-gate-changes.ts";
-import { createD1Store } from "../src/d1-store.ts";
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default { fetch() { return new Response('test'); } }",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
+import {
+  createProducerStore,
+  type ProducerStore,
+} from "../src/producer-store.ts";
+
+// The production pool's INT8 parser (src/pg-sql.ts).
+const pg = new PGlite({
+  parsers: {
+    20: (value: string) => {
+      const asNumber = Number(value);
+      return Number.isSafeInteger(asNumber) ? asNumber : value;
+    },
+  },
 });
-let db: D1Database;
+const createStore = (): ProducerStore =>
+  createProducerStore("postgresql://example/db", {
+    clientFactory: () => ({
+      connect: async () => {},
+      end: async () => {},
+      query: async (text, values = []) => {
+        const result = await pg.query(text, values);
+        return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
+      },
+    }),
+  });
 const stamp = 1790090000000;
+const historyRows = async () =>
+  (
+    await pg.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM emission_gate_param_history",
+    )
+  ).rows[0]!.n;
 beforeAll(async () => {
-  db = await runtime.getD1Database("DB");
-  for (const sql of readFileSync(
-    new URL("../migrations/d1/0006_capture_governance.sql", import.meta.url),
-    "utf8",
-  ).split("-- statement-breakpoint"))
-    if (sql.trim()) await db.prepare(sql).run();
+  await pg.exec(
+    readFileSync(
+      new URL(
+        "../migrations/postgres/0012_economic_history.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  await pg.exec("SET search_path TO app");
 });
 afterAll(async () => {
-  await runtime.dispose();
+  await pg.close();
 });
 test("governance diff and append runs on the native producer store and a repeated observation writes nothing", async () => {
   const body = {
@@ -62,14 +89,14 @@ test("governance diff and append runs on the native producer store and a repeate
       }),
       apiEnv({
         // The native application's binding: its producer store owns the three
-        // history tables and no Hyperdrive or D1 is bound beside it.
+        // history tables and no Hyperdrive is bound beside it.
         NATIVE_PRODUCER_STORE: {
           tables: [
             "emission_gate_param_history",
             "subnet_emission_enabled_history",
             "emission_flow_watch",
           ],
-          store: createD1Store(db),
+          store: createStore(),
         },
         HYPERDRIVE: undefined,
         EMISSION_GATE_SYNC_SECRET: "fixture",
@@ -78,18 +105,11 @@ test("governance diff and append runs on the native producer store and a repeate
     );
   const first = await post();
   assert.equal(first.status, 200, await first.text());
-  const before = await db
-    .prepare("SELECT COUNT(*) AS n FROM emission_gate_param_history")
-    .first("n");
+  const before = await historyRows();
   assert.equal(before, 4);
   const second = await post();
   assert.equal(second.status, 200, await second.text());
-  assert.equal(
-    await db
-      .prepare("SELECT COUNT(*) AS n FROM emission_gate_param_history")
-      .first("n"),
-    before,
-  );
-  const changes = await loadEmissionChanges(createD1Store(db), {});
+  assert.equal(await historyRows(), before);
+  const changes = await loadEmissionChanges(createStore(), {});
   assert.ok(changes);
 });

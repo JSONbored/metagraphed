@@ -293,20 +293,41 @@ describe("estimated price-share composition", () => {
 });
 
 describe("bounded snapshot query on a disposable SQLite fixture", () => {
-  const schema = readFileSync(
-    new URL("../db/d1-schema.sql", import.meta.url),
-    "utf8",
-  );
+  // The table and index as the retired SQLite schema (db/d1-schema.sql)
+  // declared them: a disposable fixture for the bounded query's shape.
+  const table = `CREATE TABLE subnet_snapshots(
+ netuid INTEGER NOT NULL,
+ snapshot_date TEXT NOT NULL,
+ completeness_score INTEGER,
+ surface_count INTEGER,
+ endpoint_count INTEGER,
+ monitored_count INTEGER,
+ candidate_count INTEGER,
+ captured_at INTEGER,
+ validator_count INTEGER,
+ miner_count INTEGER,
+ total_stake_tao REAL,
+ alpha_price_tao REAL,
+ emission_share REAL,
+ tao_in_pool_tao REAL,
+ alpha_in_pool REAL,
+ alpha_out_pool REAL,
+ subnet_volume_tao REAL,
+ tao_in_emission_tao REAL,
+ excess_tao REAL,
+ alpha_in_emission REAL,
+ alpha_out_emission REAL,
+ miner_burned_fraction REAL,
+ emission_enabled INTEGER CHECK (emission_enabled IN (0,1)),
+ subtoken_enabled INTEGER CHECK (subtoken_enabled IN (0,1)),
+ first_emission_block INTEGER,
+ pipeline_block INTEGER,
+ pipeline_block_hash TEXT,
+ PRIMARY KEY(netuid,snapshot_date)
+) WITHOUT ROWID;`;
+  const index = `CREATE INDEX idx_subnet_snapshots_date_netuid ON subnet_snapshots(snapshot_date,netuid);`;
   function fixture() {
     const sqlite = new DatabaseSync(":memory:");
-    const table = schema.match(
-      /CREATE TABLE subnet_snapshots\([\s\S]*?\) WITHOUT ROWID;/,
-    )?.[0];
-    const index = schema.match(
-      /CREATE INDEX idx_subnet_snapshots_date_netuid[^;]+;/,
-    )?.[0];
-    if (!table || !index)
-      throw new Error("Canonical snapshot table/index missing");
     sqlite.exec(table);
     sqlite.exec(index);
     const query = async <T>(

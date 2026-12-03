@@ -1,21 +1,38 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, test } from "vitest";
-import { Miniflare } from "miniflare";
-import { createD1Store } from "../src/d1-store.ts";
+import {
+  createProducerStore,
+  type ProducerStore,
+} from "../src/producer-store.ts";
 import {
   persistOriginCheck,
   type OriginCheck,
   type OriginStoreDb,
 } from "../src/origin-reachability.ts";
 
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default { fetch() { return new Response('test'); } }",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
+// The production pool's INT8 parser (src/pg-sql.ts): a safe integer is a
+// number, anything wider stays its exact decimal string.
+const pg = new PGlite({
+  parsers: {
+    20: (value: string) => {
+      const asNumber = Number(value);
+      return Number.isSafeInteger(asNumber) ? asNumber : value;
+    },
+  },
 });
-let db: D1Database;
+const createStore = (): ProducerStore =>
+  createProducerStore("postgresql://example/db", {
+    clientFactory: () => ({
+      connect: async () => {},
+      end: async () => {},
+      query: async (text, values = []) => {
+        const result = await pg.query(text, values);
+        return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
+      },
+    }),
+  });
 const check: OriginCheck = {
   origin: "https://original.example",
   checked_at: 1_786_320_000_000,
@@ -35,40 +52,33 @@ const retained = {
   checked_at: check.checked_at - 1,
 };
 beforeAll(async () => {
-  db = await runtime.getD1Database("DB");
-  for (const migration of [
-    "0004_probe_metadata.sql",
-    "0016_archive_export_revisions.sql",
-  ]) {
-    const sql = readFileSync(
-      new URL(`../migrations/d1/${migration}`, import.meta.url),
+  await pg.exec(
+    readFileSync(
+      new URL(
+        "../migrations/postgres/0007_registry_health.sql",
+        import.meta.url,
+      ),
       "utf8",
-    );
-    for (const statement of sql.split("-- statement-breakpoint"))
-      await db.prepare(statement).run();
-  }
+    ),
+  );
+  await pg.exec("SET search_path TO app");
 });
 beforeEach(async () => {
-  await db.prepare("DELETE FROM origin_reachability").run();
-  await db.prepare("DELETE FROM archive_export_revisions").run();
-  assert.deepEqual(
-    await persistOriginCheck(
-      createD1Store(db, ["origin_reachability"]),
-      retained,
-    ),
-    { ok: true },
-  );
+  await pg.exec("DELETE FROM origin_reachability");
+  assert.deepEqual(await persistOriginCheck(createStore(), retained), {
+    ok: true,
+  });
 });
 afterAll(async () => {
-  await runtime.dispose();
+  await pg.close();
 });
 
-async function stored(expected = check, revision = 2) {
-  const rows = await db
-    .prepare("SELECT * FROM origin_reachability ORDER BY origin")
-    .all();
+async function stored(expected = check) {
+  const rows = await pg.query(
+    "SELECT * FROM origin_reachability ORDER BY origin",
+  );
   assert.deepEqual(
-    rows.results,
+    rows.rows,
     [expected, retained].map((row) => ({
       origin: row.origin,
       checked_at: row.checked_at,
@@ -77,18 +87,12 @@ async function stored(expected = check, revision = 2) {
       verdict: row.verdict,
     })),
   );
-  const revisions = await db
-    .prepare("SELECT * FROM archive_export_revisions")
-    .all();
-  assert.deepEqual(revisions.results, [
-    { table_name: "origin_reachability", revision },
-  ]);
 }
 
 describe("origin write acknowledgement recovery", () => {
   for (const committed of [false, true]) {
-    test(`a lost reply ${committed ? "after" : "before"} commit preserves the original check and export fence`, async () => {
-      const native = createD1Store(db, ["origin_reachability"]);
+    test(`a lost reply ${committed ? "after" : "before"} commit preserves the original check`, async () => {
+      const native = createStore();
       let writes = 0;
       const attempts: unknown[][] = [];
       const result = await persistOriginCheck(
@@ -113,7 +117,7 @@ describe("origin write acknowledgement recovery", () => {
   }
 
   test("two lost replies can acknowledge the committed second write without a third write", async () => {
-    const native = createD1Store(db, ["origin_reachability"]);
+    const native = createStore();
     let writes = 0;
     assert.deepEqual(
       await persistOriginCheck(
@@ -133,10 +137,10 @@ describe("origin write acknowledgement recovery", () => {
   });
 
   test("an identical queued check is acknowledged without changing the observation", async () => {
-    const native = createD1Store(db, ["origin_reachability"]);
+    const native = createStore();
     assert.deepEqual(await persistOriginCheck(native, check), { ok: true });
     assert.deepEqual(await persistOriginCheck(native, check), { ok: true });
-    await stored(check, 3);
+    await stored();
   });
 
   test("a primary BIGINT string is compared without rounding its timestamp", async () => {
@@ -160,7 +164,7 @@ describe("origin write acknowledgement recovery", () => {
   });
 
   test("a newer stored check acknowledges an older lost reply without replaying it", async () => {
-    const native = createD1Store(db, ["origin_reachability"]);
+    const native = createStore();
     const newer: OriginCheck = {
       ...check,
       checked_at: check.checked_at + 1,
@@ -186,7 +190,7 @@ describe("origin write acknowledgement recovery", () => {
   });
 
   test("a newer check arriving between readback and replay cannot be overwritten", async () => {
-    const native = createD1Store(db, ["origin_reachability"]);
+    const native = createStore();
     const newer: OriginCheck = {
       ...check,
       checked_at: check.checked_at + 1,
@@ -210,11 +214,11 @@ describe("origin write acknowledgement recovery", () => {
       { ok: true },
     );
     assert.equal(writes, 2);
-    await stored(newer, 3);
+    await stored(newer);
   });
 
   test("an older stored check is advanced by the same pinned observation", async () => {
-    const native = createD1Store(db, ["origin_reachability"]);
+    const native = createStore();
     assert.deepEqual(
       await persistOriginCheck(native, {
         ...check,
@@ -236,11 +240,11 @@ describe("origin write acknowledgement recovery", () => {
       ),
       { ok: true },
     );
-    await stored(check, 3);
+    await stored();
   });
 
   test("mutation of the caller's check cannot change a replayed observation", async () => {
-    const native = createD1Store(db, ["origin_reachability"]);
+    const native = createStore();
     const mutable = {
       ...check,
       surface_ids: [...check.surface_ids],
@@ -369,15 +373,13 @@ describe("origin write acknowledgement recovery", () => {
     { verdict: "unreachable" },
   ]) {
     test(`a same-time conflicting stored observation cannot be acknowledged: ${JSON.stringify(changed)}`, async () => {
-      const native = createD1Store(db, ["origin_reachability"]);
+      const native = createStore();
       assert.deepEqual(await persistOriginCheck(native, check), { ok: true });
       const columns = Object.keys(changed);
-      await db
-        .prepare(
-          "UPDATE origin_reachability SET " + columns[0] + "=? WHERE origin=?",
-        )
-        .bind(Object.values(changed)[0], check.origin)
-        .run();
+      await pg.query(
+        "UPDATE origin_reachability SET " + columns[0] + "=$1 WHERE origin=$2",
+        [Object.values(changed)[0], check.origin],
+      );
       const result = await persistOriginCheck(native, check);
       assert.deepEqual(result, {
         ok: false,

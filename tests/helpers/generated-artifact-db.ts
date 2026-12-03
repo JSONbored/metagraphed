@@ -1,3 +1,12 @@
+/** The D1 store port's table, as the retired migrations/d1/0027 declared it.
+ * The port still reads it until the D1_STATE fallback leaves the store.
+ */
+export const GENERATED_ARTIFACTS_SQLITE_DDL = `CREATE TABLE generated_artifacts (
+  key TEXT PRIMARY KEY NOT NULL,
+  payload TEXT NOT NULL CHECK(json_valid(payload) AND json_type(payload)='object'),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+) WITHOUT ROWID;`;
+
 /** Bridge existing cron fault-injection fixtures to the small D1 store port.
  * The real SQL and constraints are covered by generated-artifact-store.test.ts.
  */
