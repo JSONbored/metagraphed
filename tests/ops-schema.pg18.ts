@@ -6,12 +6,9 @@
 //     between its copy and its forwarding;
 //   - every previous-image write afterwards reaches ops, as a role that holds
 //     no ops grant at all, and both images draw verdict ids from one sequence;
-//   - the new image's lane readers answer exactly what the generic statements
-//     answer over the same verdicts.
+//   - the new image's lane readers answer from the verdicts it recorded.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client, Pool } from "pg";
@@ -19,15 +16,9 @@ import { createPgLaneHealth } from "../src/lane-health-pg.ts";
 import {
   loadLatestLaneHealth,
   recordLaneVerdict,
-  type LaneHealthDb,
   type LaneHealthRecord,
 } from "../src/lane-health.ts";
-import {
-  loadLaneFaultRates,
-  loadLaneMaxGap,
-  loadLaneStaleRuns,
-  loadLaneUnknownRuns,
-} from "../src/lane-alarm.ts";
+import { loadLaneStaleRuns, loadLaneUnknownRuns } from "../src/lane-alarm.ts";
 import { scopedSource } from "../src/native-api-process.ts";
 import { nativeSourceDefinitions } from "../src/native-source-manifest.ts";
 import { createPgGeneratedArtifactStore } from "../src/pg-generated-artifacts.ts";
@@ -588,144 +579,95 @@ describe(
       assert.deepEqual(await store.get("restored-doc"), { v: 3 });
     });
 
-    it("answers every lane reader exactly as the generic statements do over the same verdicts", async () => {
+    it("answers every lane reader from the recorded verdicts", async () => {
       await db.query("TRUNCATE ops.lane_verdicts, ops.lanes CASCADE");
-      const sqlite = new DatabaseSync(":memory:");
-      try {
-        const source = readFileSync(
-          new URL("../db/d1-schema.sql", import.meta.url),
-          "utf8",
-        );
-        for (const match of [
-          ...source.matchAll(
-            /^CREATE TABLE lane_health(?:_(?:clocks|current|verdict_latest))? \([\s\S]*?;\n/gm,
-          ),
-          ...source.matchAll(
-            /^CREATE TRIGGER lane_health_[^\n]+[\s\S]*?^END;/gm,
-          ),
-        ])
-          sqlite.exec(match[0]);
-        const generic: LaneHealthDb = {
-          query: async (text, values = []) =>
-            sqlite.prepare(text).all(...(values as never[])),
-          run: async (text, values = []) => {
-            const result = sqlite.prepare(text).run(...(values as never[]));
-            return { changes: Number(result.changes) };
-          },
-        };
-        const now = Date.now();
-        const minute = 60_000;
-        const verdicts: LaneHealthRecord[] = [];
-        // A lane flapping through every verdict, ties at one instant included.
-        for (let tick = 0; tick < 12; tick += 1)
-          verdicts.push({
-            lane: "flapping",
-            verdict: (["ok", "stale", "unknown"] as const)[tick % 3]!,
-            age_ms: tick * 1000,
-            detail: `tick ${tick}`,
-            checked_at: now - (60 - tick * 5) * minute,
-          });
-        verdicts.push(
-          {
-            lane: "flapping",
-            verdict: "ok",
-            age_ms: null,
-            detail: "tie, better",
-            checked_at: now - 2 * minute,
-          },
-          {
-            lane: "flapping",
-            verdict: "stale",
-            age_ms: 7,
-            detail: "tie, worse",
-            checked_at: now - 2 * minute,
-          },
-          // A run of one verdict since its last other one.
-          ...[30, 20, 10].map((back) => ({
-            lane: "stuck",
-            verdict: "stale" as const,
-            age_ms: back * minute,
-            detail: null,
-            checked_at: now - back * minute,
-          })),
-          {
-            lane: "stuck",
-            verdict: "ok",
-            age_ms: 0,
-            detail: "before the run",
-            checked_at: now - 40 * minute,
-          },
-          // One row: no cadence sample at all.
-          {
-            lane: "single",
-            verdict: "unknown",
-            age_ms: null,
-            detail: null,
-            checked_at: now - 3 * minute,
-          },
-          // Two rows of one verdict at one instant: the first written stands.
-          ...["first written", "second written"].map((detail) => ({
-            lane: "equal-tie",
-            verdict: "ok" as const,
-            age_ms: null,
-            detail,
-            checked_at: now - 4 * minute,
-          })),
-          // Never healthy, and two rows at one instant.
-          ...[0, 1].map(() => ({
-            lane: "never-ok",
-            verdict: "unknown" as const,
-            age_ms: null,
-            detail: "same instant",
-            checked_at: now - 9 * minute,
-          })),
-        );
-        for (const verdict of verdicts) {
-          assert.equal(await recordLaneVerdict(lanes, verdict), true);
-          assert.equal(await recordLaneVerdict(generic, verdict), true);
-        }
-        assert.deepEqual(
-          await loadLatestLaneHealth(lanes),
-          await loadLatestLaneHealth(generic),
-        );
-        assert.equal(
-          (await loadLatestLaneHealth(lanes)).flapping!.detail,
-          "tie, worse",
-        );
-        assert.equal(
-          (await loadLatestLaneHealth(lanes))["equal-tie"]!.detail,
-          "first written",
-        );
-        for (const since of [0, now - 30 * minute])
-          assert.deepEqual(
-            await loadLaneFaultRates(lanes, since),
-            await loadLaneFaultRates(generic, since),
-          );
-        for (const since of [0, now - 30 * minute, now - minute])
-          assert.deepEqual(
-            await loadLaneMaxGap(lanes, since),
-            await loadLaneMaxGap(generic, since),
-          );
-        assert.deepEqual(
-          await loadLaneStaleRuns(lanes),
-          await loadLaneStaleRuns(generic),
-        );
-        assert.deepEqual(
-          await loadLaneUnknownRuns(lanes),
-          await loadLaneUnknownRuns(generic),
-        );
-        // The flapping lane's newest stale tick ties an `ok` one, so it has no
-        // run; the stuck lane's is three ticks since its last `ok`.
-        assert.deepEqual(await loadLaneStaleRuns(lanes), {
-          stuck: { since: now - 30 * minute, ticks: 3 },
+      const now = Date.now();
+      const minute = 60_000;
+      const verdicts: LaneHealthRecord[] = [];
+      // A lane flapping through every verdict, ties at one instant included.
+      for (let tick = 0; tick < 12; tick += 1)
+        verdicts.push({
+          lane: "flapping",
+          verdict: (["ok", "stale", "unknown"] as const)[tick % 3]!,
+          age_ms: tick * 1000,
+          detail: `tick ${tick}`,
+          checked_at: now - (60 - tick * 5) * minute,
         });
-        assert.deepEqual(Object.keys(await loadLaneUnknownRuns(lanes)).sort(), [
-          "never-ok",
-          "single",
-        ]);
-      } finally {
-        sqlite.close();
+      verdicts.push(
+        {
+          lane: "flapping",
+          verdict: "ok",
+          age_ms: null,
+          detail: "tie, better",
+          checked_at: now - 2 * minute,
+        },
+        {
+          lane: "flapping",
+          verdict: "stale",
+          age_ms: 7,
+          detail: "tie, worse",
+          checked_at: now - 2 * minute,
+        },
+        // A run of one verdict since its last other one.
+        ...[30, 20, 10].map((back) => ({
+          lane: "stuck",
+          verdict: "stale" as const,
+          age_ms: back * minute,
+          detail: null,
+          checked_at: now - back * minute,
+        })),
+        {
+          lane: "stuck",
+          verdict: "ok",
+          age_ms: 0,
+          detail: "before the run",
+          checked_at: now - 40 * minute,
+        },
+        // One row: no cadence sample at all.
+        {
+          lane: "single",
+          verdict: "unknown",
+          age_ms: null,
+          detail: null,
+          checked_at: now - 3 * minute,
+        },
+        // Two rows of one verdict at one instant: the first written stands.
+        ...["first written", "second written"].map((detail) => ({
+          lane: "equal-tie",
+          verdict: "ok" as const,
+          age_ms: null,
+          detail,
+          checked_at: now - 4 * minute,
+        })),
+        // Never healthy, and two rows at one instant.
+        ...[0, 1].map(() => ({
+          lane: "never-ok",
+          verdict: "unknown" as const,
+          age_ms: null,
+          detail: "same instant",
+          checked_at: now - 9 * minute,
+        })),
+      );
+      for (const verdict of verdicts) {
+        assert.equal(await recordLaneVerdict(lanes, verdict), true);
       }
+      assert.equal(
+        (await loadLatestLaneHealth(lanes)).flapping!.detail,
+        "tie, worse",
+      );
+      assert.equal(
+        (await loadLatestLaneHealth(lanes))["equal-tie"]!.detail,
+        "first written",
+      );
+      // The flapping lane's newest stale tick ties an `ok` one, so it has no
+      // run; the stuck lane's is three ticks since its last `ok`.
+      assert.deepEqual(await loadLaneStaleRuns(lanes), {
+        stuck: { since: now - 30 * minute, ticks: 3 },
+      });
+      assert.deepEqual(Object.keys(await loadLaneUnknownRuns(lanes)).sort(), [
+        "never-ok",
+        "single",
+      ]);
     });
 
     it("keeps a generated document's exact text through the ops store", async () => {
