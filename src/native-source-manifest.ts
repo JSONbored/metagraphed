@@ -172,6 +172,8 @@ export const NATIVE_SOURCE_RELATIONS = Object.freeze({
     "extrinsic_signers",
     "extrinsics",
     "networks",
+    "stake_nominator_fill",
+    "stake_nominator_spans",
     "subnet_owner_change_fill",
     "subnet_owner_changes",
     "transfer_pair_fill",

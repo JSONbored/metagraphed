@@ -278,6 +278,7 @@ describe("the chain core's concurrent writes on TimescaleDB", () => {
       "0099_chain_core_compress_locks.sql",
       "0100_chain_core_owner_changes.sql",
       "0105_chain_core_transfer_pairs.sql",
+      "0108_chain_core_stake_nominator_spans.sql",
     ])
       await client.query(migration(name));
     for (const table of [
