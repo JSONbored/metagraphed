@@ -360,6 +360,31 @@ test("a stale replay cannot regress the latest-only table", async () => {
 // report accompanying this change; a deregistered subnet now keeps its
 // hyperparameter card forever, with an ageing captured_at as the only signal.
 
+test("hyperparams backfill writes through the native producer store, and 503s without one", async () => {
+  const post = (envOverride: DataApiWorkerEnv) =>
+    call(
+      req("/api/v1/internal/subnet-hyperparams-backfill", {
+        method: "POST",
+        headers: { "x-subnet-hyperparams-sync-token": HYPERPARAMS_SECRET },
+        body: { rows: [] },
+      }),
+      envOverride,
+    );
+  const written = await post(env());
+  assert.equal(written.status, 200);
+  assert.deepEqual(await written.json(), {
+    ok: true,
+    attempted: 0,
+    rejected: [],
+  });
+  const noStore = await post(env({ ...NO_NATIVE_WRITERS }));
+  assert.equal(noStore.status, 503);
+  assert.equal(
+    ((await noStore.json()) as Row).error,
+    "no store bound for this route",
+  );
+});
+
 test("hyperparams sync answers 503 with no store, 502 when the write fails", async () => {
   const noStore = await postHyperparams(
     [hyperparamsSyncRow()],

@@ -172,6 +172,19 @@ export const AccountBasketsArtifactSchema = z
       .describe(
         "get_root_basket_claim_previews: what claiming each would do now.",
       ),
+    staking_hotkey_count: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        "How many validators the account stakes to (SubtensorModule.StakingHotkeys) at the same block.",
+      ),
+    beta_positions_complete: z
+      .boolean()
+      .nullable()
+      .describe(
+        "False when the account stakes to more than 256 validators: get_beta_portfolio visits at most 256 staking relationships and has no continuation, so beta_positions may omit some. Holder positions are read live and never stored as a complete list.",
+      ),
   })
   .strict()
   .describe(

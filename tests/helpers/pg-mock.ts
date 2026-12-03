@@ -454,13 +454,34 @@ export function mockNativeProducer(
       await exec(text, values);
       return { changes: 0 };
     },
+    // The store's contract (src/producer-store.ts): all or nothing, on one
+    // connection -- BEGIN, each statement in order, COMMIT.
     async transaction(statements: readonly ProducerStatement[]) {
-      const results: { changes: number }[] = [];
-      for (const statement of statements) {
-        await exec(statement.text, statement.values);
-        results.push({ changes: 0 });
+      const Client =
+        activeMockClient ??
+        ((await import("pg")).Client as unknown as MockClientClass);
+      const client = new Client({ connectionString: "postgresql://mock/db" });
+      await client.connect();
+      try {
+        await client.query("BEGIN");
+        const results: { changes: number }[] = [];
+        try {
+          for (const statement of statements) {
+            await client.query(
+              dollarPlaceholders(statement.text),
+              statement.values ?? [],
+            );
+            results.push({ changes: 0 });
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK").catch(() => undefined);
+          throw error;
+        }
+        return results;
+      } finally {
+        await client.end().catch(() => undefined);
       }
-      return results;
     },
   };
   const runner = { unsafe: exec };

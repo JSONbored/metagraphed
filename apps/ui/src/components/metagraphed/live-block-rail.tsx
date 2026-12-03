@@ -36,6 +36,17 @@ export function visibleBlocks(blocks: readonly Block[], limit = LIVE_BLOCK_LIMIT
     .slice(0, Math.max(0, limit));
 }
 
+/**
+ * How many blocks in `incoming` are newer than the window a reader is holding
+ * (#12013, #12025): the rail stops moving under a pointer or keyboard focus,
+ * and says how much it is holding back instead of shifting the tile in use.
+ */
+export function newerBlockCount(incoming: readonly Block[], shown: readonly Block[]): number {
+  const head = shown[0]?.block_number;
+  if (head == null) return 0;
+  return incoming.filter((block) => block.block_number > head).length;
+}
+
 /** A supplemental relative mark; exact counts remain visible in each tile. */
 export function blockActivityRatio(
   extrinsicCount: number | null | undefined,
@@ -97,7 +108,14 @@ export function LiveBlockRail({
   /** Integrates the live window into an existing analytical hero. */
   compact?: boolean;
 }) {
-  const latest = useMemo(() => visibleBlocks(blocks), [blocks]);
+  const incoming = useMemo(() => visibleBlocks(blocks), [blocks]);
+  // While a pointer rests on the rail or focus is inside it, the window the
+  // reader is using is held still; new heads wait and are counted (#12025).
+  const [held, setHeld] = useState<Block[] | null>(null);
+  const latest = held ?? incoming;
+  const waiting = held ? newerBlockCount(incoming, held) : 0;
+  const hold = () => setHeld((current) => current ?? (incoming.length > 0 ? incoming : null));
+  const release = () => setHeld(null);
   const highestCount = useMemo(
     () => Math.max(0, ...latest.map((block) => block.extrinsic_count ?? 0)),
     [latest],
@@ -196,7 +214,13 @@ export function LiveBlockRail({
           <h2 id="live-blocks-title">{compact ? "Latest blocks." : "Latest indexed blocks."}</h2>
         </div>
         <p className="mg-live-blocks-status">
-          {error && latest.length > 0 ? (
+          {held ? (
+            waiting > 0 ? (
+              `Paused while you read · ${formatNumber(waiting)} newer ${waiting === 1 ? "block" : "blocks"} waiting.`
+            ) : (
+              "Paused while you read · new blocks wait until you move away."
+            )
+          ) : error && latest.length > 0 ? (
             "Showing the last indexed result; the latest refresh did not complete."
           ) : indexedAt ? (
             <>
@@ -213,6 +237,17 @@ export function LiveBlockRail({
           className="mg-live-blocks-viewport"
           aria-label="Latest indexed blocks, newest at left. Scroll or swipe to inspect all blocks."
           tabIndex={0}
+          data-held={held ? "true" : undefined}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") hold();
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") release();
+          }}
+          onFocus={hold}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) release();
+          }}
         >
           <ol className="mg-live-blocks-list">
             {latest.map((block) => {

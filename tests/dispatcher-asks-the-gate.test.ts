@@ -96,6 +96,6 @@ describe("the read dispatcher", () => {
       fn,
       /selectedNativeRelationalSql\(env, tables\) \?\? undefined/,
     );
-    assert.doesNotMatch(fn, /HYPERDRIVE/);
+    assert.doesNotMatch(fn, /HYPERDRIVE|createPgSql/);
   });
 });

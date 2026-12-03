@@ -660,7 +660,6 @@ import type {
   ApiUsageRollup,
   GithubAccounts,
   NeuronDaily,
-  Neurons,
   RpcAccounts,
   SubnetHyperparams,
   SubnetHyperparamsHistory,
@@ -1799,7 +1798,7 @@ const SUBNET_HYPERPARAMS_BACKFILL_MAX_ROWS = 500;
 async function handleSubnetHyperparamsBackfill(
   request: Request,
   env: DataApiEnv,
-  ctx: AppExecutionContext,
+  _ctx: AppExecutionContext,
 ): Promise<Response> {
   const provided =
     request.headers.get(SUBNET_HYPERPARAMS_SYNC_TOKEN_HEADER) || "";
@@ -2900,17 +2899,16 @@ export function neonOwnsFamily(env: DataApiEnv, lane: string): boolean {
 }
 
 /** The diff read and its capture writer must select the same complete family.
- * Callers ask `neonOwnsFamily` first, so a missing producer store here is a
- * binding fault, never a fallback. */
+ * Every caller asks `neonOwnsFamily` (the lane's native write runner) first,
+ * and with a write runner bound the selector refuses a missing or partial
+ * producer store by throwing rather than answering undefined -- so this never
+ * falls back, and has no undefined to handle. */
 function captureFamilyRunner(env: DataApiEnv, lane: string): PgSql {
   const plan = FAMILY_MIRROR_PLANS[lane];
-  const native = selectedNativeProducerSql(env, [
+  return selectedNativeProducerSql(env, [
     plan.latest.table,
     plan.history.table,
-  ]);
-  if (!native)
-    throw new TypeError(`No native producer store owns the ${lane} family`);
-  return native;
+  ])!;
 }
 
 export const ALERT_TRIGGER_TABLES = [

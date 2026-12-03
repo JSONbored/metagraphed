@@ -1154,6 +1154,7 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       runtime_spec_version: 497,
       decoder_version: "metagraphed/chain-gamma-capture",
       accepted_at_ms: String(T),
+      newest_chain_block: "9626000",
     });
     assert.deepEqual(
       listed?.funds.map((f) => [f.hotkey, f.realizable_nav_rao]),
@@ -1199,6 +1200,61 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       oldest_block: null,
       newest_block: null,
     });
+  });
+
+  test("a basket capture's funds and holdings commit as one generation (#12019)", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const holding = (byte: number, netuid: number, alpha: string) => ({
+      hotkey: key(byte),
+      netuid,
+      alpha,
+      spot_tao: "1",
+      realizable_tao: "1",
+    });
+    // Both tables written in one call: two samples and two holdings.
+    assert.equal(
+      await market.writeBasketSamples(
+        9_626_000,
+        T,
+        [fund(0x22, "368"), fund(0x33, "4749")],
+        [holding(0x22, 104, "5"), holding(0x33, 7, "9")],
+      ),
+      4,
+    );
+    const held = async () =>
+      (
+        await db.query<{ n: number; block: string | null }>(
+          "SELECT count(*)::integer AS n, max(block_number)::text AS block " +
+            "FROM market.basket_holdings_latest",
+        )
+      ).rows[0];
+    assert.deepEqual(await held(), { n: 2, block: "9626000" });
+    // Inside the hour nothing samples, so the holdings are not touched.
+    assert.equal(
+      await market.writeBasketSamples(
+        9_626_075,
+        T + 900_000,
+        [fund(0x22, "1")],
+        [holding(0x22, 104, "6")],
+      ),
+      0,
+    );
+    assert.deepEqual(await held(), { n: 2, block: "9626000" });
+    // A holding the table refuses rolls the fund samples back with it: no
+    // capture's funds are held without its holdings.
+    await assert.rejects(
+      market.writeBasketSamples(
+        9_627_000,
+        T + 3_600_000,
+        [fund(0x22, "400")],
+        [holding(0x22, 104, "-1")],
+      ),
+    );
+    assert.deepEqual(await market.sampledRange("basket_samples"), {
+      oldest_block: 9_626_000,
+      newest_block: 9_626_000,
+    });
+    assert.deepEqual(await held(), { n: 2, block: "9626000" });
   });
 
   test("basket holdings and weight delegates as validity ranges", async () => {
