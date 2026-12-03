@@ -220,7 +220,8 @@ describe(
       await db.query(sql("0086_ops_schema.sql"));
       await db.query("COMMIT");
       // The daily subnet snapshot's typed tables and the TAO/USD index's
-      // typed series, then their views (0087, 0090).
+      // typed series, then their views (0087, 0090); then 0101, which drops
+      // the retired stake ledgers and their export families' revisions.
       for (const name of [
         "0060_subnet_emission_state.sql",
         "0061_subnet_commitments.sql",
@@ -231,6 +232,7 @@ describe(
         "0085_subnet_days.sql",
         "0087_subnet_snapshots_view.sql",
         "0090_tao_usd_index_view.sql",
+        "0101_stake_ledgers_dropped.sql",
       ]) {
         await db.query("BEGIN");
         await db.query(sql(name));
