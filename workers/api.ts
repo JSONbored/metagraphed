@@ -4977,7 +4977,31 @@ async function handleNeuronsSyncProxy(request: Request, env: Env) {
 // and each cost a minute's wait (2026-12-01: 7-10 an hour, about a seventh of
 // the fill). Its own 300 a minute still bounds a leaked secret, at 16 blocks
 // and 80,000 rows a request.
+//
+// The backfill fills that bucket by itself, so the lanes that follow the head
+// (chain-detail's block POST) and re-post held blocks (chain-repost) were
+// refused behind it and delayed (2026-12-03: 7 and 15 in 7 hours; nothing
+// lost, each waits and retries). A POST that names one of those lanes in
+// CHAIN_DETAIL_LANE_HEADER takes that lane's own bucket; any other POST,
+// the backfill's included, keeps this one at its full limit, since its
+// throughput is the chain fill. A lane is a budget, not a credential: the
+// header is the poller's to send with the same secret, and a leaked secret
+// naming every lane reaches each bucket's 300 a minute, no further.
 const CHAIN_DETAIL_SYNC_BUCKET = "chain-detail-sync";
+const CHAIN_DETAIL_LANE_HEADER = "x-chain-detail-lane";
+const CHAIN_DETAIL_LANE_BUCKETS: Readonly<Record<string, string>> = {
+  follow: "chain-detail-follow",
+  repost: "chain-detail-repost",
+};
+/** The bucket a chain-detail POST spends: its named lane's, or the fill's. */
+function chainDetailSyncBucket(request: Request): string {
+  const lane = request.headers.get(CHAIN_DETAIL_LANE_HEADER)?.trim();
+  return (
+    (lane && Object.hasOwn(CHAIN_DETAIL_LANE_BUCKETS, lane)
+      ? CHAIN_DETAIL_LANE_BUCKETS[lane]
+      : undefined) ?? CHAIN_DETAIL_SYNC_BUCKET
+  );
+}
 async function handleChainDetailSyncProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -4985,15 +5009,18 @@ async function handleChainDetailSyncProxy(request: Request, env: Env) {
       "The chain-detail sync tier is not bound to this deployment.",
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
-    rateLimitBucket: CHAIN_DETAIL_SYNC_BUCKET,
+    rateLimitBucket: chainDetailSyncBucket(request),
   });
 }
 
 // Proxies GET /api/v1/internal/chain-detail-sync/head -- the producer's resume
 // point (#9208). A GET rather than a POST because it reads one integer and
 // changes nothing; it carries the same token as the sync itself, so it is not a
-// public read. The backfill reads it before every pass, so it shares the
-// POST's bucket.
+// public read. Every chain lane reads it (the backfill before each pass, the
+// re-post lane and the follower when they start), a few a minute between
+// them, so it keeps a bucket of its own: shared with the backfill's POSTs, it
+// refused the re-post lane's reads behind them.
+const CHAIN_DETAIL_HEAD_BUCKET = "chain-detail-head";
 async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -5002,7 +5029,7 @@ async function handleChainDetailSyncHeadProxy(request: Request, env: Env) {
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
     method: "GET",
-    rateLimitBucket: CHAIN_DETAIL_SYNC_BUCKET,
+    rateLimitBucket: CHAIN_DETAIL_HEAD_BUCKET,
   });
 }
 
