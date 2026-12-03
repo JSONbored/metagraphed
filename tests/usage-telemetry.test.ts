@@ -392,7 +392,7 @@ describe("recordMcpToolCallEvent", () => {
     [POSTHOG_PROJECT_TOKEN_ENV]: "phc_token",
   } as unknown as Env;
 
-  test("D1 timings add bounded dimensions to the same native tool event", async () => {
+  test("chain core timings add bounded dimensions to the same native tool event", async () => {
     const calls: Row[] = [];
     await recordMcpToolCallEvent(
       CONFIGURED,
@@ -400,7 +400,8 @@ describe("recordMcpToolCallEvent", () => {
         isError: false,
         durationMs: 20,
         backendTimings: new Map([
-          ["d1", { count: 3, durationMs: 27 }],
+          ["core", { count: 3, durationMs: 27 }],
+          ["d1", { count: 3, durationMs: 5 }],
           ["d1_sql", { count: 3, durationMs: 0.1234 }],
           ["caller-controlled", { count: 1, durationMs: 123 }],
         ]),
@@ -411,14 +412,15 @@ describe("recordMcpToolCallEvent", () => {
     assert.equal(calls[0].body.event, "$mcp_tool_call");
     const props = calls[0].body.properties;
     assert.equal(props.$mcp_duration_ms, 20);
-    assert.equal(props.mcp_d1_call_count, 3);
-    assert.equal(props.mcp_d1_duration_ms, 27);
-    assert.equal(props.mcp_d1_sql_call_count, 3);
-    assert.equal(props.mcp_d1_sql_duration_ms, 0.1234);
+    assert.equal(props.mcp_core_call_count, 3);
+    assert.equal(props.mcp_core_duration_ms, 27);
+    // The retired D1 names are boundary names like any other now: dropped.
+    assert.equal(props.mcp_d1_call_count, undefined);
+    assert.equal(props.mcp_d1_sql_call_count, undefined);
     assert.equal(JSON.stringify(props).includes("caller-controlled"), false);
   });
 
-  test("D1 timing rejects invalid measurements and does not invent zero latency", async () => {
+  test("core timing rejects invalid measurements and does not invent zero latency", async () => {
     for (const timing of [
       { count: 0, durationMs: 1 },
       { count: -1, durationMs: 1 },
@@ -436,21 +438,21 @@ describe("recordMcpToolCallEvent", () => {
         {
           isError: true,
           durationMs: 0,
-          backendTimings: new Map([["d1", timing]]),
+          backendTimings: new Map([["core", timing]]),
         },
         { fetch: fakeFetch({ onCall: (call) => calls.push(call) }) },
       );
       assert.equal(calls.length, 1);
       const props = calls[0].body.properties;
       if (timing.durationMs === 0) {
-        assert.equal(props.mcp_d1_call_count, 1);
-        assert.equal(props.mcp_d1_duration_ms, undefined);
+        assert.equal(props.mcp_core_call_count, 1);
+        assert.equal(props.mcp_core_duration_ms, undefined);
       } else if (timing.count === 2_000_000) {
-        assert.equal(props.mcp_d1_call_count, 1_000_000);
-        assert.equal(props.mcp_d1_duration_ms, 86_400_000);
+        assert.equal(props.mcp_core_call_count, 1_000_000);
+        assert.equal(props.mcp_core_duration_ms, 86_400_000);
       } else {
-        assert.equal(props.mcp_d1_call_count, undefined);
-        assert.equal(props.mcp_d1_duration_ms, undefined);
+        assert.equal(props.mcp_core_call_count, undefined);
+        assert.equal(props.mcp_core_duration_ms, undefined);
       }
       assert.equal(props.$mcp_duration_ms, undefined);
     }
