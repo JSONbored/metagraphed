@@ -321,6 +321,23 @@ describe("buildValidatorBasketHistory", () => {
     assert.equal((body.points as Row[]).at(-1)?.first_block, null);
   });
 
+  test("an unstamped baseline names no life either", () => {
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: series(FULL_FROM, (block) =>
+          block === END - 7200 ? { first_block: null } : {},
+        ),
+      },
+      HOTKEY,
+    );
+    const [day, week] = windows(body);
+    assert.equal(day.status, "unstamped_fund_life");
+    assert.equal(day.start_block, String(END - 7200));
+    assert.equal(day.fund_first_block, "9000000");
+    assert.equal(week.status, "served");
+  });
+
   test("a provisional baseline is flagged; a zero start mark nulls only its return", () => {
     const body = buildValidatorBasketHistory(
       {
