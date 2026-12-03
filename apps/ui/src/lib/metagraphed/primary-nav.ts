@@ -1,28 +1,17 @@
-// Which primary header destination a path belongs to (#12025).
+// Whether a primary header destination is the active one (#12025).
 //
-// The header marked a destination active only for paths under its own
-// prefix, so a block, extrinsic or event page -- whose breadcrumbs start at
-// Chain -- left the header with nothing active. One function now names the
-// single owning destination for every path, so at most one item is active
-// and it agrees with the page's breadcrumbs.
+// The header marked a destination active only under its own prefix, so a
+// block, extrinsic or event page -- whose breadcrumbs start at Chain -- left
+// the header with nothing active. Those pages, and providers, now name their
+// owner, so exactly one item is active and it agrees with the breadcrumbs.
+// The routes that only redirect (/runtime, /sudo, /endpoints and the like)
+// never render a header, so they need no entry. Kept small: this ships in the
+// global entry, which has a size ratchet.
 
-/** Path prefixes owned by each primary destination, beyond its own. */
-const OWNED_PREFIXES: Readonly<Record<string, readonly string[]>> = {
-  "/subnets": ["/subnets"],
-  "/validators": ["/validators"],
-  "/chain": ["/chain", "/blocks", "/extrinsics", "/events", "/runtime", "/sudo"],
-  "/accounts": ["/accounts", "/portfolio"],
-  "/apis": ["/apis", "/providers", "/endpoints", "/surfaces", "/schemas"],
-  "/agents": ["/agents"],
-};
+const CHAIN_ENTITY = /^\/(?:blocks|extrinsics|events)(?:\/|$)/;
+const API_ENTITY = /^\/providers(?:\/|$)/;
 
-const owns = (pathname: string, prefix: string): boolean =>
-  pathname === prefix || pathname.startsWith(`${prefix}/`);
-
-/** The primary destination that owns `pathname`, or null for none. */
-export function primaryNavFor(pathname: string): string | null {
-  for (const [to, prefixes] of Object.entries(OWNED_PREFIXES)) {
-    if (prefixes.some((prefix) => owns(pathname, prefix))) return to;
-  }
-  return null;
+export function isPrimaryNavActive(pathname: string, to: string): boolean {
+  const owner = CHAIN_ENTITY.test(pathname) ? "/chain" : API_ENTITY.test(pathname) ? "/apis" : null;
+  return owner ? owner === to : pathname === to || pathname.startsWith(`${to}/`);
 }
