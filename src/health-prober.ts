@@ -74,10 +74,7 @@ import {
 import { emptyStatusCounts } from "./endpoint-score.ts";
 import { readLiveSurfaceStatus } from "./health-status-live.ts";
 import { LIVE_CRON_PROBER } from "./field-provenance.ts";
-import {
-  recordOrNull,
-  recordsOrEmpty,
-} from "./read-store.ts";
+import { recordOrNull, recordsOrEmpty } from "./read-store.ts";
 import type { ArtifactEnv, StorageReadResult } from "../workers/storage.ts";
 export const OPERATIONAL_SURFACES_PATH = "/metagraph/operational-surfaces.json";
 
