@@ -120,7 +120,8 @@ describe("checkQueryArguments", () => {
     // swap_quote, stake_fee, account_baskets and validator_basket_live add
     // four more, the same way. ADR 0029 phase 5 adds two more
     // (account_relations, admin_actions), the same way.
-    assert.equal(report.exact, 236);
+    // #9391 adds one more (subnet_weight_similarity), the same way.
+    assert.equal(report.exact, 237);
     assert.equal(report.skipped, 0);
   });
 

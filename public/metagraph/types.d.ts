@@ -6408,6 +6408,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/weights/similarity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one subnet's validator weight similarity
+         * @description Fetch how alike one subnet's validators weight the miners (#9391): the cosine similarity of every pair of validators' current mechanism-0 weight vectors (SubtensorModule.Weights, self-weight excluded), with the mean, median and near-identical (cosine >= 0.99) share, each validator's nearest neighbour and the 100 most similar pairs. Computed per request from state.weights, bounded at 256 vectors (32,640 pairs). A cluster of near-identical vectors is what weight copying looks like, and also what one obvious scoring function looks like, so this publishes the measurement and not a verdict. Until the producer has observed the weights family the response is the schema-stable decline: validator_count null, never 0.
+         */
+        get: operations["subnetWeightSimilarity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/yield": {
         parameters: {
             query?: never;
@@ -16444,6 +16464,31 @@ export interface components {
             weight_sets: number;
             window: ("7d" | "30d") | null;
         };
+        /** @description Validator weight-vector similarity on one subnet (#9391): the pairwise cosine of every validator's current mechanism-0 weights, self-weight excluded. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity. */
+        SubnetWeightSimilarityArtifact: {
+            /** @description When the producer last observed the weights family whole; null on the decline. */
+            captured_at: string | null;
+            /** @description Weight rows left out because no weight remained once the self-weight was dropped: a zero vector has no direction to compare. */
+            excluded_count: number | null;
+            /** @description The mechanism whose weights are compared; mechanism 0's storage index is the netuid. */
+            mechanism: number;
+            /** @description The cosine at or above which a pair counts as near-identical. */
+            near_identical_threshold: number;
+            netuid: number;
+            /** @description validator_count * (validator_count - 1) / 2. */
+            pair_count: number | null;
+            /** @description The 100 most similar pairs, highest cosine first. */
+            pairs: components["schemas"]["WeightSimilarityPair"][];
+            schema_version: number;
+            /** @description Null when fewer than two validators were compared. */
+            summary: components["schemas"]["WeightSimilaritySummary"] | null;
+            /** @description True when the subnet held more weight rows than the 256 one reading compares; the lowest UIDs are compared. */
+            truncated: boolean;
+            /** @description Validators compared -- those holding a weight on any UID other than their own. NULL when no store answered or the weights family has not been observed. */
+            validator_count: number | null;
+            /** @description Every compared validator, most similar nearest neighbour first. */
+            validators: components["schemas"]["WeightSimilarityValidator"][];
+        };
         SubnetYieldArtifact: {
             block_number: number | null;
             captured_at: string | null;
@@ -17428,6 +17473,37 @@ export interface components {
             mechanism: number;
             /** @description The capture block this delegation was first observed at. */
             since_block: number;
+        };
+        /** @description Two validators and the cosine of their weight vectors. */
+        WeightSimilarityPair: {
+            cosine: number;
+            hotkey_a: string | null;
+            hotkey_b: string | null;
+            uid_a: number;
+            uid_b: number;
+        };
+        /** @description The distribution of pairwise cosines across the subnet. */
+        WeightSimilaritySummary: {
+            /** @description Mean cosine over every compared pair. */
+            mean_cosine: number;
+            /** @description Median cosine over every compared pair. */
+            median_cosine: number;
+            /** @description Pairs whose cosine is at or above near_identical_threshold. */
+            near_identical_pairs: number;
+            /** @description near_identical_pairs / pair_count. */
+            near_identical_share: number;
+        };
+        /** @description One validator and the validator it most resembles. */
+        WeightSimilarityValidator: {
+            /** @description The UID's current hotkey (SS58), or null when its registration is not held. */
+            hotkey: string | null;
+            nearest_cosine: number | null;
+            nearest_hotkey: string | null;
+            /** @description The validator whose vector is most like this one; null when it is the only one compared. */
+            nearest_uid: number | null;
+            /** @description How many UIDs this validator weights, its own UID excluded. */
+            target_count: number;
+            uid: number;
         };
         /** @description Direct x402 v2 payment quote, also base64-encoded in PAYMENT-REQUIRED. Select an accepts entry and preserve it unchanged as the signed payload's accepted field. */
         X402PaymentRequired: {
@@ -62151,6 +62227,149 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetWeightSettersArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetWeightSimilarity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "excluded_count": 1,
+                     *         "mechanism": 1,
+                     *         "near_identical_threshold": 0.5,
+                     *         "netuid": 7,
+                     *         "pair_count": 1,
+                     *         "pairs": [
+                     *           {
+                     *             "cosine": 0.5,
+                     *             "hotkey_a": "example",
+                     *             "hotkey_b": "example",
+                     *             "uid_a": 1,
+                     *             "uid_b": 1
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "summary": {
+                     *           "mean_cosine": 0.5,
+                     *           "median_cosine": 0.5,
+                     *           "near_identical_pairs": 1,
+                     *           "near_identical_share": 0.5
+                     *         },
+                     *         "truncated": false,
+                     *         "validator_count": 1,
+                     *         "validators": [
+                     *           {
+                     *             "hotkey": "example",
+                     *             "nearest_cosine": 0.5,
+                     *             "nearest_hotkey": "example",
+                     *             "nearest_uid": 1,
+                     *             "target_count": 1,
+                     *             "uid": 1
+                     *           }
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetWeightSimilarityArtifact"];
                     };
                 };
             };

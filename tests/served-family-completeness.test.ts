@@ -629,6 +629,11 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
     anchors: [
       { file: "src/db/state-sync-census.ts", symbol: "writeSubnetValues" },
       { file: "src/db/state-sync-census.ts", symbol: "writeStakeLocks" },
+      // #9391: /subnets/{netuid}/weights/similarity reads state.weights.
+      {
+        file: "src/db/state-weight-vectors.ts",
+        symbol: "createStateWeightVectorsStore",
+      },
       { file: "schemas-src/state-sync.ts", symbol: "SubnetValuesSyncSchema" },
     ],
   },

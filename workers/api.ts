@@ -428,6 +428,7 @@ import {
   handleSubnetLease,
   handleSubnetMechanisms,
   handleSubnetAlphaDividends,
+  handleSubnetWeightSimilarity,
   handleAccountLocks,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
@@ -903,6 +904,7 @@ import {
   SUBNET_LEASE_PATH_PATTERN,
   SUBNET_MECHANISMS_PATH_PATTERN,
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
+  SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
@@ -7388,6 +7390,19 @@ async function dispatchRequest(
         Number(alphaDividendsMatch[1]),
       );
     }
+    const weightSimilarityMatch = SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (weightSimilarityMatch) {
+      // #9391: one subnet's weight-vector similarity -- one bounded read of
+      // state.weights and a bounded pairwise pass, dispatched directly like
+      // the sibling dividends card (no edge-cache wrapper).
+      return handleSubnetWeightSimilarity(
+        request,
+        env,
+        Number(weightSimilarityMatch[1]),
+      );
+    }
     const accountLocksMatch = ACCOUNT_LOCKS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -8757,6 +8772,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13163: app.subnet_alpha_dividends / state.stake_locks carry no network
     // dimension.
     SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN.test(pathname) ||
+    // #9391: state.weights carries no network dimension.
+    SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
     // #13166: app.coldkey_swap_announcements / app.coldkey_swap_policy /
     // app.key_successors carry no network dimension.
