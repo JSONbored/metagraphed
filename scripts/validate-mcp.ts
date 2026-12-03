@@ -2764,8 +2764,9 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
       `validated against a real response (${RESPONSE_UNVALIDATED_REASONS.size} declared ` +
       `unanswerable by the hermetic harness); ${COLLECTIONS_UNEXERCISED_REASONS.size} validated ` +
       // NAMED, and it exists (#9879). This line used to say "the production
-      // sweep", which was `npm run smoke:mcp` -- an opt-in script scheduled
-      // nowhere. CI claimed something else covered these and nothing did.
+      // sweep", which was `npm run smoke:mcp` (since retired) -- an opt-in
+      // script scheduled nowhere. CI claimed something else covered these and
+      // nothing did.
       // check-mcp-conformance.yml runs daily against api.metagraph.sh and
       // FAILS on a schema violation, so the deferral now has a receiver.
       `over empty collections, so their item shapes are covered by the daily ` +

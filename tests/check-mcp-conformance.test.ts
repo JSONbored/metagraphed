@@ -14,13 +14,21 @@ import {
   projectionArgumentFor,
   requiredArgumentNames,
 } from "../scripts/mcp-tool-arguments.ts";
+import { BRIDGE_TOOLS, catalogEndpoint } from "../scripts/mcp-catalog.ts";
 import {
+  SKIPPED_READ_TOOLS,
   formatReport,
+  reportFails,
   run,
+  statedToolCount,
   violationsFor,
   type ConformanceReport,
 } from "../scripts/check-mcp-conformance.ts";
-import { listToolDefinitions } from "../src/mcp-server.ts";
+import {
+  AUTH_REQUIRED_TOOL_NAMES,
+  MCP_DISCOVERY_TOOL_NAMES,
+  listToolDefinitions,
+} from "../src/mcp-server.ts";
 import type { Row } from "./row-type.ts";
 
 describe("argument building is shared with validate:mcp (#9879)", () => {
@@ -164,6 +172,14 @@ describe("the report is legible on a clean run and on a failing one", () => {
     declined: [],
     undocumented: [],
     violations: [],
+    catalogued: 225,
+    statedCount: 225,
+    readTools: 221,
+    writeTools: [],
+    skipped: [],
+    uncovered: [],
+    catalogFailures: [],
+    suspect: [],
   };
 
   test("a clean run says so in words, not by silence", () => {
@@ -183,6 +199,17 @@ describe("the report is legible on a clean run and on a failing one", () => {
     assert.match(text, /get_x \[plain\] \/degraded: boom/);
   });
 
+  test("a suspect shape is named per tool and never fails the run", () => {
+    const report = {
+      ...base,
+      suspect: ["list_x EMPTY rows=0 path=items"],
+    };
+    const text = formatReport(report);
+    assert.match(text, /SUSPECT -- 1 answer shape/);
+    assert.match(text, /list_x EMPTY rows=0 path=items/);
+    assert.equal(reportFails(report), false);
+  });
+
   test("an unexercised projection is NAMED, so it cannot hide in a count", () => {
     const text = formatReport({ ...base, projectionUnexercised: ["list_y"] });
     assert.match(text, /projection unexercised.*list_y/);
@@ -200,11 +227,8 @@ describe("the manual workflow that runs it", () => {
     assert.match(workflow, /workflow_dispatch/);
   });
 
-  test("runs the checker rather than the noisy triage sweep", () => {
-    // mcp-smoke-sweep.ts is a TRIAGE list where a SUSPECT flag never fails;
-    // this workflow must run the check that fails on a schema violation.
+  test("runs the checker that fails on a schema violation", () => {
     assert.match(workflow, /scripts\/check-mcp-conformance\.ts/);
-    assert.equal(workflow.includes("mcp-smoke-sweep"), false);
   });
 
   test("does not mask a failure", () => {
@@ -212,38 +236,60 @@ describe("the manual workflow that runs it", () => {
   });
 });
 
-describe("complete per-tool evidence", () => {
-  test("continues after plain and projected timeouts without calling them declines", async () => {
-    const schema = {
-      type: "object",
-      properties: { items: { type: "array" } },
-      required: ["items"],
-    };
+const SCHEMA = {
+  type: "object",
+  properties: { items: { type: "array" } },
+  required: ["items"],
+};
+
+/** A catalog entry as tools/list?catalog=full publishes it. */
+function tool(name: string, overrides: Row = {}): Row {
+  return {
+    name,
+    outputSchema: SCHEMA,
+    inputSchema: { properties: {} },
+    annotations: { readOnlyHint: true },
+    ...overrides,
+  };
+}
+
+const discovered = (count: number) => async () => ({
+  acknowledged: true,
+  additional_tools_available: true,
+  message: `${count} tools are available. Use search_tools ...`,
+});
+
+const healthy = async () => ({
+  result: { structuredContent: { items: [{ id: 1 }] } },
+});
+
+describe("the whole catalog, with coverage as a floor", () => {
+  test("every read tool is called through the bridge; each one not validated fails the run by name", async () => {
     const tools = [
-      "timeout",
-      "projection_timeout",
-      "declined",
-      "bad_shape",
-      "healthy",
-      "undocumented",
-      "no_schema",
-    ].map((name) => ({
-      name,
-      outputSchema: name === "no_schema" ? undefined : schema,
-      inputSchema:
-        name === "undocumented"
-          ? { required: ["secret"], properties: {} }
-          : {
-              properties:
-                name === "projection_timeout"
-                  ? { fields: { type: "string" } }
-                  : {},
-            },
-    }));
+      tool("invoke_tool"),
+      tool("invoke_read_tool"),
+      tool("write_thing", { annotations: { readOnlyHint: false } }),
+      tool("timeout"),
+      tool("projection_timeout", {
+        inputSchema: { properties: { fields: { type: "string" } } },
+      }),
+      tool("declined"),
+      tool("bad_shape"),
+      tool("healthy"),
+      tool("undocumented", {
+        inputSchema: { required: ["secret"], properties: {} },
+      }),
+      tool("no_schema", { outputSchema: undefined }),
+      tool("excused"),
+    ];
+    const called: string[] = [];
     const receipts: string[] = [];
     const report = await run({
+      discover: discovered(tools.length),
       listTools: async () => tools,
+      skip: new Map([["excused", "a reason a reviewer can weigh"]]),
       call: async (name, args) => {
+        called.push(name);
         if (name === "timeout" || args.fields)
           throw new DOMException("timed out", "AbortError");
         if (name === "declined")
@@ -253,16 +299,21 @@ describe("complete per-tool evidence", () => {
               structuredContent: { error: { code: "auth_required" } },
             },
           };
-        return {
-          result: {
-            structuredContent:
-              name === "bad_shape" ? {} : { items: [{ id: 1 }] },
-          },
-        };
+        if (name === "bad_shape") return { result: { structuredContent: {} } };
+        return healthy();
       },
       onResult: (evidence) =>
         receipts.push(`${evidence.tool}:${evidence.outcome}`),
     });
+    // Neither bridge, the write tool, nor the skipped tool is ever called.
+    assert.deepEqual(called, [
+      "timeout",
+      "projection_timeout",
+      "projection_timeout",
+      "declined",
+      "bad_shape",
+      "healthy",
+    ]);
     assert.deepEqual(receipts, [
       "timeout:transport_error",
       "projection_timeout:validated",
@@ -273,18 +324,208 @@ describe("complete per-tool evidence", () => {
       "undocumented:undocumented",
       "no_schema:no_schema",
     ]);
-    assert.equal(report.transportFailures.length, 2);
-    assert.deepEqual(report.declined, ["declined"]);
-    assert.equal(report.checked, 3);
-    assert.equal(report.violations.length, 1);
-    assert.equal(
-      report.calls.find((c) => c.tool === "declined")?.errorCode,
-      "auth_required",
+    assert.deepEqual(report.writeTools, ["write_thing"]);
+    assert.equal(report.readTools, 8);
+    assert.deepEqual(report.skipped, [
+      "excused: a reason a reviewer can weigh",
+    ]);
+    assert.equal(report.checked, 2);
+    assert.deepEqual(report.uncovered, [
+      "timeout (transport_error: AbortError)",
+      "declined (declined: auth_required)",
+      "bad_shape (schema_violation)",
+      "undocumented (undocumented)",
+      "no_schema (no_schema)",
+    ]);
+    assert.equal(reportFails(report), true);
+    const text = formatReport(report);
+    assert.match(text, /coverage floor: 2\/7 read tools validated/);
+    assert.match(
+      text,
+      /BELOW THE FLOOR -- 5 read tool\(s\) not validated: timeout/,
     );
-    assert.ok(report.calls.find((c) => c.tool === "healthy")!.jsonBytes! > 0);
+    assert.match(
+      text,
+      /bad_shape \[plain\] \(root\): must have required property 'items'/,
+    );
+  });
+
+  test("a whole catalog validated is the only green", async () => {
+    const tools = [tool("invoke_read_tool"), tool("a"), tool("b")];
+    const report = await run({
+      discover: discovered(3),
+      listTools: async () => tools,
+      skip: new Map(),
+      call: healthy,
+    });
+    assert.equal(report.checked, 2);
+    assert.deepEqual(report.uncovered, []);
+    assert.deepEqual(report.catalogFailures, []);
+    assert.equal(reportFails(report), false);
+    assert.match(formatReport(report), /coverage floor: 2\/2/);
+  });
+
+  test("a validated answer with a suspect row set is triaged, not failed", async () => {
+    // The shape triage the retired smoke sweep kept: an empty row set and a
+    // field null on every row are named for a person to confirm, and the run
+    // stays green because the answers match the schema they publish.
+    const tools = [tool("invoke_read_tool"), tool("empty"), tool("nulls")];
+    const report = await run({
+      discover: discovered(3),
+      listTools: async () => tools,
+      skip: new Map(),
+      call: async (name) => ({
+        result: {
+          structuredContent: {
+            items: name === "empty" ? [] : [{ id: 1, owner: null }],
+          },
+        },
+      }),
+    });
+    assert.equal(report.checked, 2);
+    assert.deepEqual(report.suspect, [
+      "empty EMPTY rows=0 path=items",
+      "nulls ALL_NULL(owner) rows=1 path=items",
+    ]);
+    assert.equal(reportFails(report), false);
+  });
+
+  test("a healthy row set raises no suspect line", async () => {
+    const report = await run({
+      discover: discovered(2),
+      listTools: async () => [tool("invoke_read_tool"), tool("a")],
+      skip: new Map(),
+      call: healthy,
+    });
+    assert.deepEqual(report.suspect, []);
+    assert.doesNotMatch(formatReport(report), /SUSPECT/);
+  });
+
+  test("a catalog shorter than get_more_tools states fails, naming both counts", async () => {
+    const report = await run({
+      discover: discovered(225),
+      listTools: async () => [tool("invoke_read_tool"), tool("a")],
+      skip: new Map(),
+      call: healthy,
+    });
+    assert.deepEqual(report.catalogFailures, [
+      "the full catalog lists 2 tools but get_more_tools states 225",
+    ]);
+    assert.equal(reportFails(report), true);
     assert.match(
       formatReport(report),
-      /TRANSPORT FAILURE.*timeout.*projection_timeout/,
+      /CATALOG FAILURE: the full catalog lists 2 tools/,
     );
+  });
+
+  test("no stated count is a failure, never a pass", async () => {
+    const report = await run({
+      discover: async () => null,
+      listTools: async () => [tool("a")],
+      skip: new Map(),
+      call: healthy,
+    });
+    assert.match(report.catalogFailures[0], /stated no tool count/);
+    assert.equal(reportFails(report), true);
+  });
+
+  test("a skip entry the catalog does not list as a read tool is stale and fails", async () => {
+    const report = await run({
+      discover: discovered(2),
+      listTools: async () => [
+        tool("a"),
+        tool("now_writes", { annotations: { readOnlyHint: false } }),
+      ],
+      skip: new Map([
+        ["gone", "retired"],
+        ["now_writes", "was read-only"],
+      ]),
+      call: healthy,
+    });
+    assert.deepEqual(report.catalogFailures, [
+      "SKIPPED_READ_TOOLS names gone, which the catalog does not list as a read tool",
+      "SKIPPED_READ_TOOLS names now_writes, which the catalog does not list as a read tool",
+    ]);
+    assert.equal(reportFails(report), true);
+  });
+
+  test("zero validated tools fails even with nothing else wrong", () => {
+    const empty: ConformanceReport = {
+      calls: [],
+      transportFailures: [],
+      checked: 0,
+      projectionChecked: 0,
+      projectionUnexercised: [],
+      declined: [],
+      undocumented: [],
+      violations: [],
+      catalogued: 0,
+      statedCount: 0,
+      readTools: 0,
+      writeTools: [],
+      skipped: [],
+      uncovered: [],
+      catalogFailures: [],
+      suspect: [],
+    };
+    assert.equal(reportFails(empty), true);
+  });
+
+  test("the stated count is read from get_more_tools' own message", () => {
+    assert.equal(
+      statedToolCount({ message: "225 tools are available. Use" }),
+      225,
+    );
+    assert.equal(
+      statedToolCount({ message: "No additional tools exist" }),
+      null,
+    );
+    assert.equal(statedToolCount(null), null);
+  });
+
+  test("the catalog is the same server's ?catalog=full", () => {
+    assert.equal(
+      catalogEndpoint("https://api.metagraph.sh/mcp"),
+      "https://api.metagraph.sh/mcp?catalog=full",
+    );
+  });
+});
+
+describe("the skip list against the registry this branch ships", () => {
+  const catalog = listToolDefinitions("full") as Row[];
+  const read = catalog.filter(
+    (t) => !BRIDGE_TOOLS.has(t.name) && t.annotations?.readOnlyHint === true,
+  );
+
+  test("every entry names a registered read tool", () => {
+    const names = new Set(read.map((t) => t.name));
+    for (const name of SKIPPED_READ_TOOLS.keys())
+      assert.ok(names.has(name), `${name} is not a registered read tool`);
+  });
+
+  test("every read tool a client-credentials caller is refused is skipped", () => {
+    for (const t of read)
+      if (AUTH_REQUIRED_TOOL_NAMES.has(t.name))
+        assert.ok(SKIPPED_READ_TOOLS.has(t.name), `${t.name} needs a reason`);
+  });
+
+  test("every other read tool can be called and validated from its own definition", () => {
+    const unready = read
+      .filter((t) => !SKIPPED_READ_TOOLS.has(t.name))
+      .flatMap((t) => {
+        const problems: string[] = [];
+        if (!t.outputSchema) problems.push(`${t.name}: no outputSchema`);
+        const { undocumented } = buildToolArguments(t.inputSchema as Row);
+        if (undocumented.length)
+          problems.push(`${t.name}: no example for ${undocumented.join(", ")}`);
+        return problems;
+      });
+    assert.deepEqual(unready, []);
+  });
+
+  test("the discovery surface's tools are in the full catalog", () => {
+    const names = new Set(catalog.map((t) => t.name));
+    for (const name of MCP_DISCOVERY_TOOL_NAMES)
+      assert.ok(names.has(name), name);
   });
 });
