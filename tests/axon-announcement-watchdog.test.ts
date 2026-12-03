@@ -451,7 +451,7 @@ describe("the defensive fallbacks, each exercised", () => {
     assert.equal(result.alerted, true);
     assert.ok(
       pg.control.queries.some((q) =>
-        q.text.includes("INSERT INTO lane_health"),
+        q.text.includes("INSERT INTO ops.lane_verdicts"),
       ),
       "the verdict landed even though the exception capture threw",
     );
@@ -499,7 +499,7 @@ describe("the watchdog tick", () => {
 
   const recordedVerdict = () => {
     const insert = pg.control.queries.find((q) =>
-      q.text.includes("INSERT INTO lane_health"),
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.ok(insert, "the tick recorded a verdict");
     return {
@@ -961,7 +961,7 @@ describe("the tick reports the mechanism it measured", () => {
 
   const verdict = () => {
     const insert = pg.control.queries.find((q) =>
-      q.text.includes("INSERT INTO lane_health"),
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.ok(insert);
     return String(insert.values[3]);
@@ -970,7 +970,7 @@ describe("the tick reports the mechanism it measured", () => {
   /** The VERDICT column, where `verdict()` above returns the detail. */
   const verdictValue = () => {
     const insert = pg.control.queries.find((q) =>
-      q.text.includes("INSERT INTO lane_health"),
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.ok(insert);
     return String(insert.values[1]);
@@ -1545,7 +1545,7 @@ describe("IP concentration — one host, or the subnet", () => {
     assert.equal(result.findings[0].kind, "announcements-withdrawn");
     assert.equal(result.findings[0].lossesDistinctIps, 1);
     const insert = pg.control.queries.find((q) =>
-      q.text.includes("INSERT INTO lane_health"),
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.match(String(insert?.values[3]), /ALL FROM ONE ADDRESS/);
   });

@@ -17,6 +17,7 @@ import {
   tallySql,
   type ClassifyingLane,
 } from "../src/degenerate-output-watchdog.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const SWEEP = CLASSIFYING_LANES[0]!;
 
@@ -167,10 +168,11 @@ describe("runDegenerateOutputWatchdog", () => {
       {
         db: db([{ verdict: "no-sources", rows: 128, work: 0 }]),
         laneHealthDb: {
-          query: async () => [],
-          run: async (_sql: string, values?: unknown[]) => {
-            health.written.push({ values });
-            return { changes: 1 };
+          insert: async (r: LaneHealthRecord) => {
+            health.written.push({
+              values: [r.lane, r.verdict, r.age_ms, r.detail, r.checked_at],
+            });
+            return [];
           },
         },
         now: () => 1_785_000_000_000,
@@ -195,10 +197,9 @@ describe("runDegenerateOutputWatchdog", () => {
           { verdict: "candidates-found", rows: 28, work: 9 },
         ]),
         laneHealthDb: {
-          query: async () => [],
-          run: async (_sql: string, values?: unknown[]) => {
-            written.push(values ?? []);
-            return { changes: 1 };
+          insert: async (r: LaneHealthRecord) => {
+            written.push([r.lane, r.verdict, r.age_ms, r.detail, r.checked_at]);
+            return [];
           },
         },
       },
@@ -220,11 +221,9 @@ describe("runDegenerateOutputWatchdog", () => {
     const seen: unknown[] = [];
     const written: unknown[][] = [];
     const health = {
-      query: async () => [],
-      run: async (sql: string, values?: unknown[]) => {
-        if (sql.startsWith("INSERT INTO lane_health "))
-          written.push(values ?? []);
-        return { changes: 1 };
+      insert: async (r: LaneHealthRecord) => {
+        written.push([r.lane, r.verdict, r.age_ms, r.detail, r.checked_at]);
+        return [];
       },
     };
     const result = await runDegenerateOutputWatchdog(

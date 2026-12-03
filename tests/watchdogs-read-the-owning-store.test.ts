@@ -35,10 +35,10 @@ const idleObservations = {
     run(idleObservations),
 };
 const unreachableLaneStore = {
-  async query(): Promise<unknown[]> {
+  async insert(): Promise<unknown[]> {
     throw new Error("lane store unreachable");
   },
-  async run(): Promise<{ changes: number }> {
+  async latest(): Promise<unknown[]> {
     throw new Error("lane store unreachable");
   },
 };

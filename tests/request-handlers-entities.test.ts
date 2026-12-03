@@ -6405,7 +6405,7 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // everything else the handler asks without touching the router.
     pg.control.answers = [
       {
-        match: /FROM lane_health/i,
+        match: /FROM ops\.lanes l CROSS JOIN LATERAL \(\s+SELECT \*/i,
         rows: [
           {
             // `neon:neurons`, not the bare spelling: that one is RETIRED

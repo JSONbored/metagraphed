@@ -306,11 +306,8 @@ test("the real self-health prober selects the complete native tick writer", asyn
       fetch: async () => new Response(null, { status: 200 }),
       wait: () => new Promise<void>(() => {}),
       laneHealthDb: {
-        async query() {
+        async insert() {
           return [];
-        },
-        async run() {
-          return { changes: 1 };
         },
       },
     },

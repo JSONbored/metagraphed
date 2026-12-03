@@ -108,10 +108,7 @@ function bufferedLanes(): string[] {
 }
 
 function fakeDb(rows: Record<string, unknown>[]) {
-  return {
-    query: async () => rows,
-    run: async () => ({ changes: 1 }),
-  };
+  return { latest: async () => rows };
 }
 
 const row = (lane: string, verdict = "stale", checked_at = 1) => ({

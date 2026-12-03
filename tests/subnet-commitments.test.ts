@@ -337,11 +337,10 @@ describe("the capture lane, hourly on the burn tick", () => {
     return {
       rows,
       LANE_HEALTH_STORE: {
-        run: async (_text: string, values: unknown[]) => {
-          rows.push(values);
-          return { changes: 1 };
+        insert: async (r: Record<string, unknown>) => {
+          rows.push([r.lane, r.verdict, r.age_ms, r.detail, r.checked_at]);
+          return [];
         },
-        retentionReady: async () => false,
       },
     };
   };

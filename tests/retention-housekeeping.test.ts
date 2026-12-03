@@ -37,7 +37,6 @@ const burn = (netuids: number[]) => async () => ({
 });
 
 beforeAll(async () => {
-  await pg.exec(migration("0006_lane_health.sql"));
   const burnDdl = migration("0003_append_only_histories.sql");
   await pg.exec(
     burnDdl.slice(
@@ -53,114 +52,27 @@ afterAll(async () => {
   await pg.close();
 });
 
-// A SQL-shaped lane store over the test database: the statements
-// recordLaneVerdict hands a store that takes SQL, run as written.
-const pgHealth = (): LaneHealthDb => ({
-  historyRowId: "ctid",
-  query: async (text, values = []) =>
-    (await pg.query(toPositionalPlaceholders(text), values)).rows,
-  run: async (text, values = []) => {
-    await pg.query(toPositionalPlaceholders(text), values);
-    return { changes: 0 };
-  },
-});
-
-test("lost verdict acknowledgement does not replay and cleanup retains the strict cutoff", async () => {
-  await pg.query(
-    "INSERT INTO lane_health(lane,verdict,checked_at) VALUES ('lost','stale',$1),('lost','unknown',$2),('lost','ok',$3)",
-    [cutoff - 1, cutoff, cutoff + 1],
-  );
-  const store = pgHealth();
+// The verdict write's retention is the retention lane's (src/pg-retention.ts),
+// never the write's: the write-time prune retired with the SQL-shaped store in
+// phase 8. What stays here is the write's own refusal to replay.
+test("a lost verdict acknowledgement is reported once and never replayed", async () => {
   let attempts = 0;
   const failures: string[] = [];
+  const store: LaneHealthDb = {
+    insert: async () => {
+      attempts++;
+      throw new Error("lost reply");
+    },
+  };
   assert.equal(
-    await recordLaneVerdict(
-      {
-        ...store,
-        query: async (sql, values) => {
-          attempts++;
-          await store.query!(sql, values);
-          throw new Error("lost reply");
-        },
-      },
-      verdict("lost"),
-      { confirm: true, onFailure: (reason) => failures.push(reason) },
-    ),
+    await recordLaneVerdict(store, verdict("lost"), {
+      confirm: true,
+      onFailure: (reason) => failures.push(reason),
+    }),
     false,
   );
   assert.equal(attempts, 1);
   assert.deepEqual(failures, ["insert_error"]);
-  // The strict cutoff: nothing at or after it is expired, and the lost
-  // reply's own row landed once.
-  assert.deepEqual(
-    (
-      await pg.query(
-        "SELECT checked_at::text FROM lane_health WHERE lane='lost' AND checked_at>=$1 ORDER BY checked_at",
-        [cutoff],
-      )
-    ).rows,
-    [cutoff, cutoff + 1, NOW].map((at) => ({ checked_at: String(at) })),
-  );
-});
-
-test("PostgreSQL uses a statement-local ctid and retains all latest ties after rejection", async () => {
-  await pg.query(
-    "INSERT INTO lane_health(lane,verdict,checked_at) SELECT 'pg-failed','ok',$1::bigint-i FROM generate_series(1,25) i",
-    [cutoff - 1],
-  );
-  await pg.query(
-    "INSERT INTO lane_health(lane,verdict,checked_at) VALUES ('pg-failed','ok',$1),('pg-failed','stale',$1),('pg-boundary','unknown',$2)",
-    [cutoff - 1, cutoff],
-  );
-  const store = pgHealth();
-  let attempts = 0;
-  const failed = {
-    ...store,
-    query: async () => {
-      attempts++;
-      throw new Error("full");
-    },
-  };
-  assert.equal(
-    await recordLaneVerdict(failed, verdict("pg-failed"), { confirm: true }),
-    false,
-  );
-  assert.equal(
-    (
-      await pg.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM lane_health WHERE lane='pg-failed'",
-      )
-    ).rows[0].n,
-    7,
-  );
-  assert.equal(
-    await recordLaneVerdict(failed, verdict("pg-failed"), { confirm: true }),
-    false,
-  );
-  assert.equal(attempts, 2);
-  assert.deepEqual(
-    (
-      await pg.query(
-        "SELECT verdict,checked_at::text FROM lane_health WHERE lane='pg-failed' ORDER BY verdict",
-      )
-    ).rows,
-    [
-      { verdict: "ok", checked_at: String(cutoff - 1) },
-      { verdict: "stale", checked_at: String(cutoff - 1) },
-    ],
-  );
-  assert.equal(
-    await recordLaneVerdict(store, verdict("pg-boundary"), { confirm: true }),
-    true,
-  );
-  assert.equal(
-    (
-      await pg.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM lane_health WHERE lane='pg-boundary'",
-      )
-    ).rows[0].n,
-    2,
-  );
 });
 
 test("failed burn transaction is atomic, expires only the bounded old slice and never replays", async () => {
@@ -296,51 +208,25 @@ test("PostgreSQL burn cleanup survives a lost commit reply and keeps capture unc
   );
 });
 
-test("PostgreSQL packet confirms only exact replies across 50 attempts without replay", async () => {
-  await pg.query(
-    "INSERT INTO lane_health(lane,verdict,checked_at) SELECT 'pg-packet','stale',$1::bigint-i FROM generate_series(1,45) i",
-    [cutoff],
-  );
-  const native = pgHealth();
+test("a packet of confirmed writes confirms only exact replies, without replay", async () => {
+  // Fifty confirmed writes against a store that commits the first 26 and
+  // rejects the rest before commit, losing the 26th reply after its commit.
+  const committed: unknown[] = [];
   let attempts = 0;
-  let cleanups = 0;
-  let confirmed = 0;
-  const store = {
-    ...native,
-    query: async (sql: string, values?: unknown[]) => {
+  const store: LaneHealthDb = {
+    insert: async (record) => {
       attempts++;
       if (attempts > 26) throw new Error("rejected before commit");
-      const rows = await native.query!(sql, values);
+      committed.push(record);
       if (attempts === 26) throw new Error("lost committed reply");
-      return rows;
-    },
-    run: async (sql: string, values?: unknown[]) => {
-      cleanups++;
-      return native.run!(sql, values);
+      return [{ ...record }];
     },
   };
+  let confirmed = 0;
   for (let i = 0; i < 50; i++)
     if (await recordLaneVerdict(store, verdict("pg-packet"), { confirm: true }))
       confirmed++;
   assert.equal(confirmed, 25);
   assert.equal(attempts, 50);
-  assert.equal(cleanups, 50);
-  assert.equal(
-    (
-      await pg.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM lane_health WHERE lane='pg-packet' AND checked_at=$1",
-        [NOW],
-      )
-    ).rows[0].n,
-    26,
-  );
-  assert.equal(
-    (
-      await pg.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM lane_health WHERE lane='pg-packet' AND checked_at<$1",
-        [cutoff],
-      )
-    ).rows[0].n,
-    0,
-  );
+  assert.equal(committed.length, 26);
 });

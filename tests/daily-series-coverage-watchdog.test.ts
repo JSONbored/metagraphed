@@ -240,14 +240,14 @@ describe("the watchdog tick", () => {
         rows: days.map((d) => ({ date: d.date, rows: d.rows })),
       });
     }
-    // Everything else (the lane_health insert and its prune) answers empty.
+    // Everything else (the verdict insert) answers empty.
     pg.control.answers.push({ match: /.*/, rows: [] });
   }
 
   /** The verdict the tick durably recorded, read off the recorded statements. */
   function recordedVerdict() {
     const insert = pg.control.queries.find((q) =>
-      q.text.includes("INSERT INTO lane_health"),
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.ok(insert, "the tick recorded a verdict");
     return {

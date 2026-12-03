@@ -444,7 +444,7 @@ describe("the neurons lane, reached through the watchdog registry", () => {
     // `lane` value -- so this asserts the count and the per-lane assertions
     // live in tests/subnet-lifecycle.test.ts, which can see the binds.
     const writes = queries.filter((q: string) =>
-      q.includes("INSERT INTO lane_health"),
+      q.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.equal(writes.length, 2);
   });

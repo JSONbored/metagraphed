@@ -831,19 +831,15 @@ test("preservation retries keep the existing incident open", async () => {
   const f = syncDeadLetterKv();
   const observed: LaneHealthRecord[] = [];
   const health = {
-    async query() {
+    async insert(r: LaneHealthRecord) {
+      observed.push({
+        lane: String(r.lane),
+        verdict: "stale",
+        age_ms: null,
+        detail: String(r.detail),
+        checked_at: Number(r.checked_at),
+      });
       return [];
-    },
-    async run(text: string, values: unknown[] = []) {
-      if (text.startsWith("INSERT INTO lane_health"))
-        observed.push({
-          lane: String(values[0]),
-          verdict: "stale",
-          age_ms: null,
-          detail: String(values[3]),
-          checked_at: Number(values[4]),
-        });
-      return { changes: 1 };
     },
   };
   const acks: string[] = [];

@@ -25,6 +25,7 @@ import {
   topHoldersFlowRows,
 } from "../src/top-holders-flow-tier.ts";
 import { runStalenessLane } from "./helpers/staleness-lane.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-08-05T02:00:00.000Z");
@@ -401,20 +402,15 @@ describe("runTopHoldersStalenessWatchdog", () => {
     return {
       rows,
       db: {
-        async query() {
+        async insert(r: LaneHealthRecord) {
+          rows.push({
+            lane: r.lane,
+            verdict: r.verdict,
+            age_ms: r.age_ms,
+            detail: r.detail,
+            checked_at: r.checked_at,
+          });
           return [];
-        },
-        async run(sql: string, values: unknown[] = []) {
-          if (sql.startsWith("INSERT")) {
-            rows.push({
-              lane: values[0],
-              verdict: values[1],
-              age_ms: values[2],
-              detail: values[3],
-              checked_at: values[4],
-            });
-          }
-          return { changes: 1 };
         },
       },
     };
@@ -790,10 +786,10 @@ describe("runTopHoldersStalenessWatchdog", () => {
       {
         now: () => NOW,
         laneHealthDb: {
-          prepare() {
-            throw new Error("no such table: lane_health");
+          insert() {
+            throw new Error('relation "ops.lane_verdicts" does not exist');
           },
-        } as never,
+        },
         recordException: (async () => {
           throw new Error("posthog is down");
         }) as never,

@@ -362,10 +362,9 @@ describe("the runner, and what it records", () => {
     return {
       rows,
       db: {
-        query: async () => [],
-        run: async (_sql: string, v: unknown[] = []) => {
+        insert: async () => {
           rows.push({ lane: v[0], verdict: v[1], detail: v[3] });
-          return { changes: 1 };
+          return [];
         },
       },
     };

@@ -11,6 +11,7 @@ import {
   runNeonPrune,
 } from "../src/neon-prune.ts";
 import type { PgTransaction, PgTransactionRunner } from "../src/pg-pool.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -376,12 +377,9 @@ test("the prune lane selects native storage and preserves health verdicts", asyn
   const deps = {
     now: () => 42,
     laneHealthDb: {
-      async query() {
+      async insert(r: LaneHealthRecord) {
+        writes.push([r.lane, r.verdict, r.age_ms, r.detail, r.checked_at]);
         return [];
-      },
-      async run(_text: string, values?: unknown[]) {
-        writes.push(values ?? []);
-        return { changes: 1 };
       },
     },
   };

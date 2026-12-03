@@ -23,6 +23,7 @@ import {
   SUBNET_DEREGISTRATION_DAILY_TABLE,
 } from "../src/subnet-deregistration-daily.ts";
 import { NATIVE_PRODUCER_LANES } from "../src/pg-producer-store.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const MIGRATIONS = [
   "tests/fixtures/neon-schema/0015_subnet_deregistration_daily.sql",
@@ -237,21 +238,16 @@ describe("the upsert, on real Postgres", () => {
 });
 
 describe("the lane", () => {
-  // Statement TEXT, not a call count. recordLaneVerdict issues two statements
-  // per verdict -- the INSERT and a retention DELETE -- so counting calls
-  // asserts an implementation detail of lane-health and breaks the day it
-  // gains or drops one. What this file cares about is that a verdict row was
-  // written on every path.
+  // What this file cares about is that a verdict row was written on every
+  // path: each verdict the store is handed, by lane.
   const statements: string[] = [];
   const laneHealthDb = {
-    query: async () => [],
-    run: async (text: string) => {
-      statements.push(text);
-      return { changes: 1 };
+    insert: async (r: LaneHealthRecord) => {
+      statements.push(r.lane);
+      return [];
     },
   } as never;
-  const verdicts = () =>
-    statements.filter((text) => /INSERT INTO lane_health/i.test(text));
+  const verdicts = () => statements;
   const env = {} as Record<string, unknown>;
 
   beforeEach(() => {
