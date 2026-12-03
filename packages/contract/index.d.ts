@@ -2132,7 +2132,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Compare every basket fund's return over one period
+         * List every basket fund's return over one shared period
          * @description Fetch every Root basket fund's return over one shared period (#12020), so funds compare over identical start and end sample blocks: ?window=1d|7d|30d (default 30d) before the end, or a custom ?block_start, and an optional ?block_end (the newest capture's block otherwise). The shared blocks are the newest sample blocks at or before each target, within the history route's baseline tolerance; benchmark.status says when none is. Each fund serves the root staker's return (staker_twr_end / staker_twr_start - 1) and the holder's display-price return as exact decimal strings over that period, or a status saying why not (not_sampled_at_start, not_sampled_at_end, unstamped_fund_life, fund_life_changed) -- never a shorter period. Ranked on ?rank_by=staker_return|display_price_return: non-provisional served returns first, provisional ones after them, then the rest unranked. Served live from the market store; a null capture is the decline. 400 for window with block_start, or a start not before the end.
          */
         get: operations["chainBasketReturns"];
@@ -34010,7 +34010,7 @@ export interface operations {
             query?: {
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "1d" | "7d" | "30d";
-                /** @description A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end. */
+                /** @description A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound. */
                 block_start?: number;
                 /** @description A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample. Must not be earlier than the range's lower bound. */
                 block_end?: number;
@@ -64686,7 +64686,7 @@ export interface operations {
     validatorBasketHistory: {
         parameters: {
             query?: {
-                /** @description A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end. */
+                /** @description A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound. */
                 block_start?: number;
                 /** @description A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample. Must not be earlier than the range's lower bound. */
                 block_end?: number;

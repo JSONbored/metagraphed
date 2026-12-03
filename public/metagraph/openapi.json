@@ -89502,7 +89502,7 @@
             }
           },
           {
-            "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end.",
+            "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound.",
             "in": "query",
             "name": "block_start",
             "required": false,
@@ -89619,7 +89619,7 @@
             "description": "Unexpected backend error."
           }
         },
-        "summary": "Compare every basket fund's return over one period",
+        "summary": "List every basket fund's return over one shared period",
         "tags": [
           "chain",
           "analytics"
@@ -122429,7 +122429,7 @@
             }
           },
           {
-            "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end.",
+            "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound.",
             "in": "query",
             "name": "block_start",
             "required": false,

@@ -9236,7 +9236,7 @@
           }
         },
         {
-          "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end.",
+          "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound.",
           "name": "block_start",
           "schema": {
             "minimum": 0,
@@ -9696,7 +9696,7 @@
       "query_filter_names": [],
       "query_parameters": [
         {
-          "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance. Must be earlier than block_end.",
+          "description": "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound.",
           "name": "block_start",
           "schema": {
             "minimum": 0,
