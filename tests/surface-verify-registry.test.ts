@@ -37,6 +37,24 @@ const REGISTRY = {
   ],
 };
 
+/** An R2 object holding `value`, as the archive binding returns one. */
+function r2Object(value: unknown) {
+  const text = JSON.stringify(value);
+  return {
+    json: async () => JSON.parse(text),
+    text: async () => text,
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer,
+    body: new Response(text).body,
+    httpEtag: '"test"',
+    etag: "test",
+    uploaded: new Date(0),
+    size: text.length,
+  };
+}
+
+// The operational catalog is a committed asset; the registry and the alias
+// map are R2-only artifacts (src/artifact-storage.ts), so each is served from
+// the binding production reads it from.
 function verifyEnv({
   registry = REGISTRY as unknown,
   aliases = null as Row | null,
@@ -47,13 +65,20 @@ function verifyEnv({
         const path = new URL(request.url).pathname;
         if (path === "/metagraph/operational-surfaces.json")
           return Response.json({ surfaces: [] });
-        if (path === "/metagraph/surfaces.json") {
-          if (registry === undefined)
-            return new Response("nope", { status: 404 });
-          return Response.json(registry);
-        }
-        if (aliases) return Response.json(aliases);
         return new Response("nope", { status: 404 });
+      },
+    },
+    METAGRAPH_R2_LATEST_PREFIX: "latest/",
+    METAGRAPH_ARCHIVE: {
+      async get(key: string) {
+        if (key.endsWith("/surface-aliases.json"))
+          return aliases ? r2Object(aliases) : null;
+        if (
+          key.endsWith("/surfaces.json") &&
+          !key.endsWith("operational-surfaces.json")
+        )
+          return registry === undefined ? null : r2Object(registry);
+        return null;
       },
     },
   } as unknown as Env;
