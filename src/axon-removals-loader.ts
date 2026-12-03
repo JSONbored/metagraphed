@@ -18,6 +18,7 @@ import { AXON_LOSS_SQL, axonSequenceSql } from "./axon-transition.ts";
 import {
   axonHotkeySlotsPgSql,
   axonSequencePgSql,
+  boundedStateSequencePgSql,
 } from "./axon-transition-pg.ts";
 import { accountIdFromSs58, isFinneySs58Address } from "./finney-ss58.ts";
 import { encodeAccountId32 } from "./ss58.ts";
@@ -104,6 +105,8 @@ export async function loadAxonRemovals(
   const nowMs = (deps.now ?? Date.now)();
   // Keep the existing 30-day context for short windows and read wider account
   // windows in full, plus the preceding daily observation at the boundary.
+  // The bound is a cap: the state readings start each subnet at its last
+  // epoch day before the window (src/axon-transition-pg.ts).
   const lookbackDays = Math.max(
     AXON_REMOVALS_LOOKBACK_DAYS,
     (deps.windowDays ?? 0) + 1,
@@ -113,7 +116,7 @@ export async function loadAxonRemovals(
     deps.windowDays === undefined
       ? undefined
       : isoDaysAgo(nowMs, deps.windowDays);
-  const rows = await loadAxonRemovalRows(env, deps, cutoff);
+  const rows = await loadAxonRemovalRows(env, deps, cutoff, sinceDate);
   if (rows === null) return null;
   return rollupAxonRemovals(
     deriveAxonRemovals(rows, {
@@ -128,6 +131,9 @@ export async function loadAxonRemovalRows(
   env: unknown,
   deps: AxonRemovalsLoadDeps,
   cutoff: string,
+  /** The window's first day; the state readings need history only to reach
+   * the reading before it. */
+  sinceDate?: string,
 ): Promise<NeuronAxonDayRow[] | null> {
   if (deps.query)
     return (await deps.query(CANDIDATE_SLOTS_SQL, [cutoff])) as
@@ -137,7 +143,7 @@ export async function loadAxonRemovalRows(
   // native schema.
   const composed = selectedAxonTransitionStore(env);
   if (!composed) return null;
-  return loadComposedAxonRemovalRows(composed, deps, cutoff);
+  return loadComposedAxonRemovalRows(composed, deps, cutoff, sinceDate);
 }
 
 /**
@@ -158,6 +164,7 @@ async function loadComposedAxonRemovalRows(
   store: AxonTransitionStore,
   deps: AxonRemovalsLoadDeps,
   cutoff: string,
+  sinceDate = cutoff,
 ): Promise<NeuronAxonDayRow[]> {
   const indexed = await store.readings();
   await store.assertReadable(indexed);
@@ -176,9 +183,26 @@ async function loadComposedAxonRemovalRows(
     scope.push(axonHotkeySlotsPgSql(indexed));
     values.push(state ? hotkeyHex(deps.hotkey) : deps.hotkey, cutoff);
   }
+  // The state readings take the subnet when one is asked for, the cap and
+  // the window's first day where they are made, ahead of the sequence's own
+  // placeholders; the member readings are plain tables, which the sequence's
+  // filter reaches.
+  const oneSubnet = deps.netuid !== undefined;
   const rows = await store.query<NeuronAxonDayRow>(
-    candidateSlotsSql(axonSequencePgSql(scope.join(" AND "), indexed)),
-    values,
+    candidateSlotsSql(
+      state
+        ? boundedStateSequencePgSql(scope.join(" AND "), oneSubnet)
+        : axonSequencePgSql(scope.join(" AND "), indexed),
+    ),
+    state
+      ? [
+          ...(oneSubnet ? [deps.netuid, deps.netuid] : []),
+          cutoff,
+          cutoff,
+          sinceDate,
+          ...values,
+        ]
+      : values,
   );
   return state
     ? rows.map((row) => ({

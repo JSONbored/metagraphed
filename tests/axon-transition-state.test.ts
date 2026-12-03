@@ -7,15 +7,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeEach, test } from "vitest";
+import { beforeEach, describe, test } from "vitest";
 import { StateSyncSchema } from "../schemas-src/state-sync.ts";
 import {
   loadAxonLossMechanisms,
   runAxonAnnouncementWatchdog,
 } from "../src/axon-announcement-watchdog.ts";
-import { loadAxonRemovalRows } from "../src/axon-removals-loader.ts";
+import {
+  loadAxonRemovalRows,
+  loadAxonRemovals,
+} from "../src/axon-removals-loader.ts";
 import {
   axonSequencePgSql,
+  boundedStateSequencePgSql,
   createPgAxonTransition,
 } from "../src/axon-transition-pg.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
@@ -254,5 +258,214 @@ test("the watchdog counts and attributes over the state readings", async () => {
     sameHotkey: 1,
     movedUnroutable: 0,
     distinctIps: 1,
+  });
+});
+
+/** The sequence's rows, ordered, from the given SQL and values. */
+async function sequence(sql: string, values: unknown[]) {
+  return (
+    await db.query<Record<string, unknown>>(
+      toPositionalPlaceholders(
+        `SELECT * FROM (${sql}) s ORDER BY netuid, uid, snapshot_date`,
+      ),
+      values,
+    )
+  ).rows;
+}
+
+test("from the window's first day on, the bounded state sequence is the unbounded one's, LAG included", async () => {
+  // Days 4 and 5 have no epoch: a window opening on day 5 or 6 must reach
+  // back to day 3 for its slots' previous readings.
+  await pass(800, D0 + 6 * DAY + 12 * 3_600_000, [
+    [A, "198.18.0.1"],
+    [B, "198.18.0.2"],
+    [E, null],
+  ]);
+  const inWindow = (rows: Record<string, unknown>[], since: string) =>
+    rows.filter((row) => String(row.snapshot_date) >= since);
+  // [cap, window's first day]: six windows under a cap before every epoch,
+  // and two caps that end the search inside the gap or before the first epoch.
+  const cases: [string, string][] = [
+    ...[day(-5), day(0), day(1), day(3), day(5), day(7)].map(
+      (since): [string, string] => [day(-30), since],
+    ),
+    [day(4), day(6)],
+    [day(-3), day(-1)],
+  ];
+  for (const [cap, since] of cases) {
+    const network = await sequence(axonSequencePgSql("", "state"), [cap]);
+    const bounded = await sequence(boundedStateSequencePgSql("", false), [
+      cap,
+      cap,
+      since,
+      cap,
+    ]);
+    assert.deepEqual(
+      inWindow(bounded, since),
+      inWindow(network, since),
+      `network-wide, cap ${cap}, window from ${since}`,
+    );
+    // Before the window, only the last epoch day before it (or nothing).
+    const before = network
+      .map((row) => String(row.snapshot_date))
+      .filter((date) => date < since);
+    assert.deepEqual(
+      [
+        ...new Set(
+          bounded
+            .map((row) => String(row.snapshot_date))
+            .filter((date) => date < since),
+        ),
+      ],
+      before.length ? [before.sort().at(-1)] : [],
+      `before the window, cap ${cap}, window from ${since}`,
+    );
+    for (const netuid of [7, 8])
+      assert.deepEqual(
+        inWindow(
+          await sequence(boundedStateSequencePgSql("netuid = ?", true), [
+            netuid,
+            netuid,
+            cap,
+            cap,
+            since,
+            cap,
+            netuid,
+          ]),
+          since,
+        ),
+        inWindow(
+          await sequence(axonSequencePgSql("netuid = ?", "state"), [
+            cap,
+            netuid,
+          ]),
+          since,
+        ),
+        `netuid ${netuid}, cap ${cap}, window from ${since}`,
+      );
+  }
+  // Not vacuous: a window opening on day 5 reads day 3 and day 6, and day
+  // 6's LAG reaches across the two days with no epoch.
+  const fromDay5 = await sequence(boundedStateSequencePgSql("", false), [
+    day(-30),
+    day(-30),
+    day(5),
+    day(-30),
+  ]);
+  assert.deepEqual(
+    fromDay5.map((row) => [row.uid, row.snapshot_date, row.prev_hotkey]),
+    [
+      [0, day(3), null],
+      [0, day(6), key(A).slice(2)],
+      [1, day(3), null],
+      [1, day(6), key(B).slice(2)],
+      [2, day(3), null],
+      [2, day(6), key(E).slice(2)],
+    ],
+  );
+});
+
+/** A 7d read whose window opens on `first`. */
+const sevenDays = (first: number, netuid?: number) =>
+  loadAxonRemovals(env(), {
+    windowDays: 7,
+    netuid,
+    now: () => D0 + (first + 7) * DAY + 20 * 3_600_000,
+  });
+
+test("a removal on a window's first day is counted when the day before it has no epoch", async () => {
+  // Day 4 has no epoch. UID 0's hotkey stops serving on day 5, and day 6
+  // confirms it.
+  for (const [block, i] of [
+    [800, 5],
+    [900, 6],
+  ])
+    await pass(block, D0 + i * DAY + 12 * 3_600_000, [
+      [A, null],
+      [B, null],
+      [E, null],
+    ]);
+  // The day before the window holds no reading of the subnet: a read that
+  // started there would see day 5 as UID 0's first reading.
+  assert.deepEqual(
+    (await sequence(axonSequencePgSql("netuid = ?", "state"), [day(4), 7])).map(
+      (row) => [row.uid, row.snapshot_date, row.prev_routable],
+    ),
+    [
+      [0, day(5), null],
+      [0, day(6), false],
+      [1, day(5), null],
+      [1, day(6), false],
+      [2, day(5), null],
+      [2, day(6), false],
+    ],
+  );
+  for (const netuid of [undefined, 7]) {
+    const out = (await sevenDays(5, netuid))!;
+    assert.deepEqual(
+      out.removals.map((removal) => [
+        removal.uid,
+        removal.hotkey,
+        removal.removed_on,
+        removal.previous_axon,
+      ]),
+      [[0, ss58(A), day(5), "198.18.0.1:8091"]],
+      `netuid ${netuid}`,
+    );
+    assert.equal(out.derivation.excluded_uid_reuse, 0);
+    assert.equal(out.derivation.pending_confirmation, 0);
+  }
+});
+
+describe("a window measures its first day against the day before it", () => {
+  // Day 4 confirms UID 1's day-3 drop: the same hotkey, still unserved.
+  beforeEach(async () => {
+    await pass(700, D0 + 4 * DAY + 12 * 3_600_000, [
+      [A, "198.18.0.1"],
+      [B, null],
+      [E, null],
+    ]);
+  });
+
+  test("a removal on the window's first day is counted", async () => {
+    for (const netuid of [undefined, 7]) {
+      const out = (await sevenDays(3, netuid))!;
+      assert.deepEqual(
+        out.removals.map((removal) => [
+          removal.uid,
+          removal.hotkey,
+          removal.removed_on,
+          removal.previous_axon,
+        ]),
+        [[1, ss58(B), day(3), "198.18.0.2:8091"]],
+        `netuid ${netuid}`,
+      );
+      // UID 2 changed hands on day 3, inside the window.
+      assert.equal(out.derivation.excluded_uid_reuse, 1);
+      assert.equal(out.derivation.pending_confirmation, 0);
+      // The cap the read may reach, as before.
+      assert.equal(out.derivation.lookback_days, 30);
+    }
+  });
+
+  test("a drop on the day before the window is not the window's", async () => {
+    for (const netuid of [undefined, 7]) {
+      const out = (await sevenDays(4, netuid))!;
+      assert.deepEqual(out.removals, [], `netuid ${netuid}`);
+      assert.equal(out.derivation.excluded_uid_reuse, 0);
+      assert.equal(out.derivation.pending_confirmation, 0);
+    }
+  });
+
+  test("a 30d read keeps its 31 days", async () => {
+    const out = (await loadAxonRemovals(env(), {
+      windowDays: 30,
+      now: () => D0 + 30 * DAY + 20 * 3_600_000,
+    }))!;
+    assert.equal(out.derivation.lookback_days, 31);
+    assert.deepEqual(
+      out.removals.map((removal) => [removal.uid, removal.removed_on]),
+      [[1, day(3)]],
+    );
   });
 });

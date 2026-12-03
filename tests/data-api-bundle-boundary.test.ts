@@ -579,6 +579,11 @@ describe("data-api's bundle boundary", () => {
     // families' stamps and account_api_keys): +3,252 source bytes in
     // src/table-freshness-watchdog.ts, no new module (measured 5,366,456 with
     // an earlier +5,163 draft, so 5,364,545 on its own base). Same margin.
+    // Axon removals start each subnet's state readings at its last epoch
+    // day before the window, bounded where they are made: +3,448 source
+    // bytes in
+    // src/axon-removals-loader.ts and src/axon-transition-pg.ts, no new
+    // module. Same margin.
     const firstParty = Object.entries(graph)
       .filter(([k]) => /^(src|workers|schemas-src|generated)\//.test(k))
       .reduce((sum, [, v]) => sum + v.bytes, 0);
