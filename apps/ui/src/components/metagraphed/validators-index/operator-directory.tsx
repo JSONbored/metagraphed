@@ -154,6 +154,8 @@ export function OperatorDirectory({
       key: "take",
       label: "Observed take",
       kind: "text",
+      // A percentage: aligned with the other number columns (#12013).
+      align: "right",
       sortable: true,
       value: (row) => {
         const known = row.keys.filter((key) => key.take !== null).length;

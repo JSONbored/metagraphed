@@ -14,7 +14,8 @@ const { pg } = await vi.hoisted(async () => ({
 }));
 vi.mock("pg", () => pg.module);
 
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { pgMockEnv as readStoreEnv } from "./helpers/pg-mock.ts";
+import { createPgAxonTransition } from "../src/axon-transition-pg.ts";
 import {
   AXON_BASELINE_FLOOR,
   AXON_FLEET_WIDE_FLAGS,
@@ -46,12 +47,35 @@ const flat = (n: number, withAxon: number, neurons = 256): AxonDay[] =>
     neurons,
   }));
 
+/** The read store over the pg double, so a suite's scripted answers reach
+ * the reads below. */
+const mockRead = () =>
+  (
+    readStoreEnv().NATIVE_READ_STORE as {
+      store: Parameters<typeof createPgAxonTransition>[0]["read"];
+    }
+  ).store;
+
 const pgLaneDb = () => ({
-  query: async (t: string, v?: unknown[]) =>
-    (await import("../src/read-store.ts")).readStore(pgMockEnv(), [
-      "neuron_daily",
-    ])!.query!(t, v),
+  query: (t: string, v?: unknown[]) => mockRead().query(t, v ?? []),
 });
+
+/** The env the watchdog runs under: the composed axon-transition store over
+ * the pg double -- the one source it reads -- beside a read store that serves
+ * every table, so a fallback to the Neon `neuron_daily` table would still be
+ * reachable and is caught by `neuronDailyReads` rather than by its absence. */
+const pgMockEnv = () => ({
+  ...readStoreEnv(),
+  AXON_TRANSITION_STORE: createPgAxonTransition({ read: mockRead() }),
+});
+
+/** The day-count read the watchdog runs over the native readings. */
+const DAY_COUNTS = /AS neurons FROM/;
+
+/** Statements that named the Neon `neuron_daily` table (the native readings'
+ * `app.neuron_daily_members` and documents are other relations). */
+const neuronDailyReads = () =>
+  pg.control.queries.filter((q) => /\bneuron_daily\b/.test(q.text));
 
 const then = (base: AxonDay[], ...tail: [number, number][]): AxonDay[] => [
   ...base,
@@ -429,7 +453,7 @@ describe("the defensive fallbacks, each exercised", () => {
     pg.control.queries.length = 0;
     pg.control.answers.length = 0;
     pg.control.answers.push({
-      match: /FROM neuron_daily/,
+      match: DAY_COUNTS,
       rows: [
         ...Array.from({ length: 8 }, (_, i) => ({
           netuid: 101,
@@ -493,7 +517,7 @@ describe("the watchdog tick", () => {
   });
 
   const answerWith = (rows: Record<string, unknown>[]) => {
-    pg.control.answers.push({ match: /FROM neuron_daily/, rows });
+    pg.control.answers.push({ match: DAY_COUNTS, rows });
     pg.control.answers.push({ match: /.*/, rows: [] });
   };
 
@@ -615,11 +639,33 @@ describe("the watchdog tick", () => {
       now: () => Date.parse("2026-08-15T12:00:00Z"),
       recordException: (async () => true) as never,
     });
-    const read = pg.control.queries.find((q) =>
-      q.text.includes("FROM neuron_daily"),
-    );
+    const read = pg.control.queries.find((q) => DAY_COUNTS.test(q.text));
     assert.ok(read);
     assert.equal(read.values[0], "2026-08-07");
+  });
+
+  test("it reads the native axon readings, never the Neon `neuron_daily` table", async () => {
+    answerWith(rowsFor(1, flat(9, 200)));
+    const result = (await runAxonAnnouncementWatchdog(pgMockEnv(), {
+      now: () => Date.parse("2026-08-15T12:00:00Z"),
+      recordException: (async () => true) as never,
+    })) as { ok: boolean };
+    assert.equal(result.ok, true);
+    assert.ok(pg.control.queries.some((q) => DAY_COUNTS.test(q.text)));
+    assert.deepEqual(neuronDailyReads(), []);
+  });
+
+  test("a read store without the axon-transition store is no store", async () => {
+    // The old portable arm read `FROM neuron_daily` through this read store,
+    // a relation no migration creates.
+    answerWith(rowsFor(1, flat(9, 200)));
+    const result = (await runAxonAnnouncementWatchdog(readStoreEnv(), {
+      now: () => 1000,
+      recordException: (async () => true) as never,
+    })) as { ok: boolean; reason: string };
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, "no store bound");
+    assert.deepEqual(pg.control.queries, []);
   });
 });
 
@@ -955,7 +1001,7 @@ describe("the tick reports the mechanism it measured", () => {
     mech: Record<string, unknown>[],
   ) => {
     pg.control.answers.push({ match: /FROM seq/, rows: mech });
-    pg.control.answers.push({ match: /FROM neuron_daily/, rows: days });
+    pg.control.answers.push({ match: DAY_COUNTS, rows: days });
     pg.control.answers.push({ match: /.*/, rows: [] });
   };
 
@@ -1529,7 +1575,7 @@ describe("IP concentration — one host, or the subnet", () => {
       rows: [{ netuid: 101, via_reuse: 0, same_hotkey: 75, distinct_ips: 1 }],
     });
     pg.control.answers.push({
-      match: /FROM neuron_daily/,
+      match: DAY_COUNTS,
       rows: then(flat(8, 223), [125, 256]).map((d) => ({
         netuid: 101,
         date: d.date,

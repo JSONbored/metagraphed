@@ -154,95 +154,6 @@ function censusTables(): Set<string> {
   );
 }
 
-/**
- * App tables migrations/postgres declares that the map has not classified yet.
- * The census read the Neon migrations until they retired, and none of these
- * was one of theirs: each is a native-store table whose freshness meaning
- * nobody has decided. Named here so the census can widen to the native schema
- * without pretending they are watched; each entry must still be an app table
- * and still unclassified, so a classification or a drop retires its entry.
- */
-const UNCLASSIFIED_APP_TABLES: readonly string[] = [
-  "_audit_neuron_docs_20260922",
-  "_audit_neuron_members_20260922",
-  "_migration_capture_governance",
-  "_migration_capture_governance_phase",
-  "_migration_user_state",
-  "_migration_user_state_phase",
-  "account_api_keys",
-  "account_position_daily_documents",
-  "account_position_daily_members",
-  "agent_auth_ceremonies",
-  "agent_auth_registrations",
-  "agent_auth_tokens",
-  "alert_deliveries",
-  "alert_triggers",
-  "alpha_assets",
-  "api_usage_rollup_batches",
-  "archive_export_revisions",
-  "chain_detail_payload_chunks",
-  "chain_gamma",
-  "child_keys_history",
-  "childkey_takes",
-  "childkey_thresholds",
-  "coldkey_swap_announcements",
-  "coldkey_swap_policy",
-  "evm_associations",
-  "gamma_deposits",
-  "gamma_events",
-  "generated_artifacts",
-  "iceberg_catalog_namespaces",
-  "iceberg_catalog_tables",
-  "key_successors",
-  "lane_health_clocks",
-  "lane_health_current",
-  "lane_health_verdict_latest",
-  "limit_order_events",
-  "limit_orders",
-  "multisigs",
-  "native_export_revisions",
-  "neuron_daily_documents",
-  "neuron_daily_members",
-  "neuron_document_projections",
-  "neurons_capture_batches",
-  "neurons_documents",
-  "neurons_members",
-  "oauth_provider_clients",
-  "oauth_provider_grants",
-  "oauth_provider_tokens",
-  "pending_child_keys",
-  "proxies",
-  "push_subscriptions",
-  "quota_daily",
-  "raw_capture_archives",
-  "raw_capture_batches",
-  "raw_capture_budget",
-  "raw_capture_chunks",
-  "raw_capture_publications",
-  "raw_capture_selected",
-  "route_usage_daily",
-  "route_usage_receipts",
-  "rpc_requests",
-  "rpc_usage_archive_days",
-  "rpc_usage_events",
-  "rpc_usage_prune_state",
-  "stake_locks",
-  "subnet_alpha_dividends",
-  "subnet_gamma",
-  "subnet_mechanisms",
-  "subnet_registry_days",
-  "subnet_services",
-  "swap_balancer",
-  "sync_dead_letters",
-  "tao_usd_oracle",
-  "usage_daily",
-  "user_blocks",
-  "users",
-  "webhook_deliveries",
-  "webhook_subscriptions",
-  "x402_payment_attempts",
-];
-
 describe("TABLE_FRESHNESS coverage", () => {
   test("unserved basket storage generates only reads supported by its actual migration", async () => {
     const db = new PGlite();
@@ -291,34 +202,13 @@ describe("TABLE_FRESHNESS coverage", () => {
       `only ${declared.size} tables parsed out of db/schema.sql plus ` +
         `migrations/postgres -- the parse broke, so this test is passing on nothing`,
     );
-    const missing = [...declared]
-      .filter(
-        (t) => !TABLE_FRESHNESS[t] && !UNCLASSIFIED_APP_TABLES.includes(t),
-      )
-      .sort();
+    const missing = [...declared].filter((t) => !TABLE_FRESHNESS[t]).sort();
     assert.deepEqual(
       missing,
       [],
       "these tables have no freshness classification. Add them to " +
         "TABLE_FRESHNESS -- `maxAgeMs: null` with a reason is a valid answer, " +
         `being absent is not:\n${missing.join("\n")}`,
-    );
-  });
-
-  test("every unclassified app table is still one, and still unclassified", () => {
-    // Both directions, so the list cannot outlive what it excuses: an entry
-    // the map has classified, or one migrations/postgres no longer declares,
-    // fails here until it is removed.
-    const app = appTables();
-    assert.deepEqual(
-      UNCLASSIFIED_APP_TABLES.filter((t) => !app.has(t)),
-      [],
-      "no longer an app table -- remove it from UNCLASSIFIED_APP_TABLES",
-    );
-    assert.deepEqual(
-      UNCLASSIFIED_APP_TABLES.filter((t) => TABLE_FRESHNESS[t]),
-      [],
-      "classified now -- remove it from UNCLASSIFIED_APP_TABLES",
     );
   });
 
@@ -368,45 +258,67 @@ describe("TABLE_FRESHNESS coverage", () => {
     // needs no credentials. It cannot see a migration that was never APPLIED
     // (raw_capture_state_v2, #9867) -- that is a different problem, and the
     // reason that entry is excluded with column: "" rather than corrected.
-    const dir = path.join(process.cwd(), "tests/fixtures/sqlite-schema");
+    //
+    // AND the app tables migrations/postgres declares, which is where every
+    // table the native store gained lives: without them a swept native table
+    // had no known columns, and the check skipped it as the table check's case.
     const columns = new Map<string, Set<string>>();
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql"))) {
-      const sql = readFileSync(path.join(dir, file), "utf8");
-      for (const m of sql.matchAll(
-        /CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)\s*\(([\s\S]*?)\n\s*\);/gi,
-      )) {
-        const table = m[1];
-        // Strip line comments FIRST: they contain commas, and splitting on
-        // those turns a comment word into a phantom column name.
-        const body = m[2].replace(/--[^\n]*/g, "");
-        const names = new Set<string>(columns.get(table) ?? []);
-        let depth = 0;
-        let cur = "";
-        for (const ch of body) {
-          if (ch === "(") depth += 1;
-          if (ch === ")") depth -= 1;
-          if (ch === "," && depth === 0) {
-            cur = "";
-            continue;
+    const sources = [
+      { dir: "tests/fixtures/sqlite-schema", schema: "" },
+      { dir: "migrations/postgres", schema: "app\\." },
+    ];
+    for (const { dir: relative, schema } of sources) {
+      const dir = path.join(process.cwd(), relative);
+      for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql"))) {
+        const sql = readFileSync(path.join(dir, file), "utf8");
+        for (const m of sql.matchAll(
+          new RegExp(
+            `CREATE TABLE\\s+(?:IF NOT EXISTS\\s+)?${schema}(\\w+)\\s*\\(([\\s\\S]*?)\\n\\s*\\);`,
+            "gi",
+          ),
+        )) {
+          const table = m[1];
+          // Strip line comments FIRST: they contain commas, and splitting on
+          // those turns a comment word into a phantom column name.
+          const body = m[2].replace(/--[^\n]*/g, "");
+          const names = new Set<string>(columns.get(table) ?? []);
+          let depth = 0;
+          let cur = "";
+          for (const ch of body) {
+            if (ch === "(") depth += 1;
+            if (ch === ")") depth -= 1;
+            if (ch === "," && depth === 0) {
+              cur = "";
+              continue;
+            }
+            cur += ch;
+            if (cur.trim().split(/\s+/).length === 1) continue;
+            const first = cur.trim().split(/\s+/)[0];
+            if (!/^(PRIMARY|UNIQUE|FOREIGN|CHECK|CONSTRAINT)$/i.test(first)) {
+              names.add(first.replace(/^["`[]|["`\]]$/g, ""));
+            }
           }
-          cur += ch;
-          if (cur.trim().split(/\s+/).length === 1) continue;
-          const first = cur.trim().split(/\s+/)[0];
-          if (!/^(PRIMARY|UNIQUE|FOREIGN|CHECK|CONSTRAINT)$/i.test(first)) {
-            names.add(first.replace(/^["`[]|["`\]]$/g, ""));
-          }
+          columns.set(table, names);
         }
-        columns.set(table, names);
-      }
-      // ALTER TABLE ... ADD COLUMN is how several of these arrived.
-      for (const m of sql.matchAll(
-        /ALTER TABLE\s+(\w+)\s+ADD COLUMN\s+(\w+)/gi,
-      )) {
-        const set = columns.get(m[1]) ?? new Set<string>();
-        set.add(m[2]);
-        columns.set(m[1], set);
+        // ALTER TABLE ... ADD COLUMN is how several of these arrived.
+        for (const m of sql.matchAll(
+          new RegExp(
+            `ALTER TABLE\\s+(?:IF EXISTS\\s+)?${schema}(\\w+)\\s+ADD COLUMN\\s+(?:IF NOT EXISTS\\s+)?(\\w+)`,
+            "gi",
+          ),
+        )) {
+          const set = columns.get(m[1]!) ?? new Set<string>();
+          set.add(m[2]!);
+          columns.set(m[1]!, set);
+        }
       }
     }
+    // The native half was read, or every native entry would pass unchecked.
+    assert.ok(
+      columns.get("chain_gamma")?.has("captured_at") &&
+        columns.get("neurons_capture_batches")?.has("captured_at"),
+      "migrations/postgres's app tables were not parsed",
+    );
     const missing: string[] = [];
     for (const [table, e] of Object.entries(TABLE_FRESHNESS)) {
       if (e.column === "") continue;

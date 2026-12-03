@@ -36,6 +36,12 @@ import {
   loadChainCoreWeightIdentityRollup,
   loadChainCoreWeightRollup,
 } from "./chain-core-weight-sets.ts";
+import {
+  loadChainCoreTransferPairs,
+  loadChainCoreTransfers,
+  type ChainCoreTransferPairsWindow,
+  type ChainCoreTransfersWindow,
+} from "./chain-core-transfers.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
 import {
@@ -299,6 +305,34 @@ function transferWindowSql(cutoff: number, network: ChainNetworkId): string[] {
   ];
 }
 
+/** One window's five answers from the rows, or null when one fails. */
+async function transferWindowRows(
+  env: Env,
+  cutoff: number,
+  network: ChainNetworkId,
+): Promise<ChainCoreTransfersWindow | null> {
+  const [
+    totalsSql,
+    sendersCountSql,
+    receiversCountSql,
+    sendersSql,
+    receiversSql,
+  ] = transferWindowSql(cutoff, network);
+  // Sequential on purpose: one second-scale scan in flight at a time, the
+  // posture every cold-tier caller of r2SqlQuery takes.
+  const totals = await laneQuery(env, totalsSql!);
+  if (totals === null) return null;
+  const senderCount = await laneQuery(env, sendersCountSql!);
+  if (senderCount === null) return null;
+  const receiverCount = await laneQuery(env, receiversCountSql!);
+  if (receiverCount === null) return null;
+  const senders = await laneQuery(env, sendersSql!);
+  if (senders === null) return null;
+  const receivers = await laneQuery(env, receiversSql!);
+  if (receivers === null) return null;
+  return { totals, senderCount, receiverCount, senders, receivers };
+}
+
 /** GET /api/v1/chain/transfers, every supported window, from the lakehouse
  * account_events Transfer feed — the R2 SQL replication of data-api's route
  * queries, windows computed from this run's generated_at. */
@@ -315,25 +349,19 @@ async function computeChainTransfers(
     ACCOUNT_TABLES,
     CHAIN_TRANSFER_WINDOWS,
   )) {
-    const [
-      totalsSql,
-      sendersCountSql,
-      receiversCountSql,
-      sendersSql,
-      receiversSql,
-    ] = transferWindowSql(generatedAt - days * DAY_MS, network);
-    // Sequential on purpose: one second-scale scan in flight at a time, the
-    // posture every cold-tier caller of r2SqlQuery takes.
-    const totals = await laneQuery(env, totalsSql!);
-    if (totals === null) return null;
-    const senderCount = await laneQuery(env, sendersCountSql!);
-    if (senderCount === null) return null;
-    const receiverCount = await laneQuery(env, receiversCountSql!);
-    if (receiverCount === null) return null;
-    const senders = await laneQuery(env, sendersSql!);
-    if (senders === null) return null;
-    const receivers = await laneQuery(env, receiversSql!);
-    if (receivers === null) return null;
+    const cutoff = generatedAt - days * DAY_MS;
+    // The chain core's transfer spans where they hold the window
+    // (src/chain-core-transfers.ts, migration 0105), otherwise the rows as
+    // before.
+    const window =
+      (await loadChainCoreTransfers(
+        env,
+        network,
+        cutoff,
+        CHAIN_TRANSFER_LIMIT_MAX,
+      )) ?? (await transferWindowRows(env, cutoff, network));
+    if (window === null) return null;
+    const { totals, senderCount, receiverCount, senders, receivers } = window;
     windows[label] = {
       days,
       // The exact `totals` object data-api hands buildChainTransfers: the
@@ -1355,6 +1383,25 @@ function chainTransferPairsWindowSql(
   ];
 }
 
+/** One window's three answers from the rows, or null when one fails. */
+async function transferPairsWindowRows(
+  env: Env,
+  cutoff: number,
+  network: ChainNetworkId,
+): Promise<ChainCoreTransferPairsWindow | null> {
+  const [totalsSql, volumeSql, countSql] = chainTransferPairsWindowSql(
+    cutoff,
+    network,
+  );
+  const totals = await laneQuery(env, totalsSql!);
+  if (totals === null) return null;
+  const volume = await laneQuery(env, volumeSql!);
+  if (volume === null) return null;
+  const count = await laneQuery(env, countSql!);
+  if (count === null) return null;
+  return { totals, volume, count };
+}
+
 /** GET /api/v1/chain/transfer-pairs, every supported window and both sorts. */
 async function computeChainTransferPairs(
   env: Env,
@@ -1369,16 +1416,19 @@ async function computeChainTransferPairs(
     ACCOUNT_TABLES,
     CHAIN_TRANSFER_PAIR_WINDOWS,
   )) {
-    const [totalsSql, volumeSql, countSql] = chainTransferPairsWindowSql(
-      generatedAt - days * DAY_MS,
-      network,
-    );
-    const totals = await laneQuery(env, totalsSql!);
-    if (totals === null) return null;
-    const volumePairs = await laneQuery(env, volumeSql!);
-    if (volumePairs === null) return null;
-    const countPairs = await laneQuery(env, countSql!);
-    if (countPairs === null) return null;
+    const cutoff = generatedAt - days * DAY_MS;
+    // The chain core's transfer spans where they hold the window
+    // (src/chain-core-transfers.ts, migration 0105), otherwise the rows as
+    // before.
+    const window =
+      (await loadChainCoreTransferPairs(
+        env,
+        network,
+        cutoff,
+        CHAIN_TRANSFER_PAIR_LIMIT_MAX,
+      )) ?? (await transferPairsWindowRows(env, cutoff, network));
+    if (window === null) return null;
+    const { totals, volume: volumePairs, count: countPairs } = window;
     windows[label] = {
       days,
       totals: totals[0] ?? null,

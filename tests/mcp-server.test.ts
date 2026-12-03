@@ -17538,11 +17538,13 @@ describe("MCP block-explorer tools — lakehouse cold tier answers when Postgres
         last_observed: 1750009000000,
       },
     ]);
-    // The slots leg reads `neurons` from the store; the counts leg reads the
+    // The slots leg reads the native neuron view; the counts leg reads the
     // lakehouse. Two sources, one card -- which is what the tuple IN list below
     // is the join between.
-    pg.control.rows = [{ netuid: 11, uid: 4 }];
-    const envWithD1 = { ...LAKE_ENV, ...pgMockEnv(["neurons"]) };
+    const envWithD1 = {
+      ...LAKE_ENV,
+      NEURON_VIEW_STORE: { rows: async () => [{ netuid: 11, uid: 4 }] },
+    };
     const res = await callTool(
       "get_account_weight_setters",
       { ss58: LAKE_EXTRINSIC.signer },
@@ -25383,8 +25385,9 @@ describe("MCP account activity feeds — what answers now that the tier is gone"
     /** The total the builder derives, and what it should come to. */
     total: string;
     expected: number;
-    /** Feeds whose predicate needs the live store as well as the lakehouse. */
-    store?: { tables: string[]; rows: Row[] };
+    /** Feeds whose predicate needs the hotkey's slots from the native neuron
+     * view as well as the lakehouse. */
+    slots?: Row[];
   }> = [
     {
       tool: "get_account_stake_flow",
@@ -25417,15 +25420,14 @@ describe("MCP account activity feeds — what answers now that the tier is gone"
       tool: "get_account_weight_setters",
       // TWO STORES, not one. The weight-sets rollup is on the lakehouse, but the
       // predicate it runs needs this account's (netuid, uid) slots first, and
-      // those come from `neurons` in the live store -- WeightsSet carries no
-      // hotkey at all, so the slots are the only way to attribute a set. An
-      // unbound store DECLINES the whole read, which is why this case has to
-      // bind both.
+      // those come from the native neuron view -- WeightsSet carries no hotkey
+      // at all, so the slots are the only way to attribute a set. An unbound
+      // view DECLINES the whole read, which is why this case has to bind both.
       rows: (sql: string) =>
         sql.includes("weight_sets") ? rollupRow("weight_sets") : [],
       total: "total_weight_sets",
       expected: 3,
-      store: { tables: ["neurons"], rows: [{ netuid: 7, uid: 4 }] },
+      slots: [{ netuid: 7, uid: 4 }],
     },
     {
       tool: "get_account_serving",
@@ -25441,11 +25443,10 @@ describe("MCP account activity feeds — what answers now that the tier is gone"
     },
   ];
 
-  for (const { tool, rows, total, expected, store } of CASES) {
+  for (const { tool, rows, total, expected, slots } of CASES) {
     test(`${tool}: the lakehouse rollup is what reaches the payload`, async () => {
       const tier = forbiddenDataApi();
       const lake = lakehouse(rows);
-      if (store) pg.control.rows = store.rows;
       try {
         const res = await callTool(
           tool,
@@ -25454,7 +25455,9 @@ describe("MCP account activity feeds — what answers now that the tier is gone"
             env: {
               ...LAKEHOUSE_ENV,
               ...tier,
-              ...(store ? pgMockEnv(store.tables) : {}),
+              ...(slots
+                ? { NEURON_VIEW_STORE: { rows: async () => slots } }
+                : {}),
             },
           },
         );

@@ -163,21 +163,21 @@ const NEURON_ROW = {
 };
 
 /**
- * An env with a lakehouse, an EMPTY hot tier, and a store holding one neuron.
+ * An env with a lakehouse, an EMPTY hot tier, and a native neuron view holding
+ * one neuron.
  *
- * Per-statement answers rather than one row set, because the two things this
- * env has to be at once are contradictory: the neurons read must return a row
- * (the card's registrations leg is what #9263 found missing) while the blocks
- * hot tier must return nothing (the whole first describe is about the LAKEHOUSE
- * answering for a historic block). A single `rows` would feed the block header
- * a neuron and the assertions would pass on the wrong tier.
+ * The neuron comes from the native view rather than a statement answer: the
+ * card's registrations leg (what #9263 found missing) reads that view alone,
+ * while the blocks hot tier must return nothing (the whole first describe is
+ * about the LAKEHOUSE answering for a historic block). A single `rows` would
+ * feed the block header a neuron and the assertions would pass on the wrong
+ * tier.
  *
  * Matched by regex, not substring, because the statement text arrives verbatim
  * from src/ -- multi-line, with its own indentation.
  */
 function env() {
   pg.control.answers = [
-    { match: /FROM\s+neurons/i, rows: [NEURON_ROW] },
     // The blocks hot tier's watermark probe: bound, present, and holding
     // nothing -- which is what routes a historic block to the cold tier.
     {
@@ -191,6 +191,7 @@ function env() {
     NATIVE_PROJECTIONS: "enabled",
     [NATIVE_FIXTURE_ENV]: "cfut_test",
     ...pgMockEnv(),
+    NEURON_VIEW_STORE: { rows: async () => [NEURON_ROW] },
   } as never;
 }
 
