@@ -3,6 +3,8 @@
 // proxy guard rails without routing through workers/api.ts.
 
 import assert from "node:assert/strict";
+import { formatRpcUsage } from "../src/health-serving.ts";
+import type { RpcUsageStore } from "../src/rpc-usage-store.ts";
 import { handleRequest } from "../workers/api.ts";
 import { describe, test, beforeEach } from "vitest";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
@@ -12,7 +14,7 @@ import {
 } from "../schemas-src/envelope.ts";
 import { RpcUsageArtifactSchema } from "../schemas-src/routes/providers-rpc.ts";
 import { SurfaceVerifyArtifactSchema } from "../schemas-src/routes/ai-native.ts";
-import { mockEnv, parseJsonBody, type Row } from "./row-type.ts";
+import { mockEnv, parseJsonBody } from "./row-type.ts";
 import {
   configureRpcProxy,
   graphqlRateLimited,
@@ -126,23 +128,27 @@ beforeEach(() => {
   });
 });
 
-// #9228: an env carrying the AE read token, so the hot tier is reachable at
-// all. Without it loadRpcUsageHotTier declines before issuing a query --
-// which is itself the shipping default and is covered below.
-const AE_ENV = { ANALYTICS_ENGINE_SQL_TOKEN: "test-token" };
-
-// A fetch double answering the AE SQL API with one canned result set per
-// query, in the order loadRpcUsageHotTier issues them (totals, endpoints,
-// networks, buckets). The SQL those queries contain is asserted in
-// tests/rpc-usage-hot-tier.test.ts -- this file only wires the tier ordering,
-// so it goes through the real client rather than the injectable query seam.
-function aeFetch(resultSets: Row[][]) {
-  let index = 0;
-  return (async () => {
-    const data = resultSets[index] ?? [];
-    index += 1;
-    return Response.json({ meta: [], data, rows: data.length });
-  }) as unknown as typeof fetch;
+// #9228: an env carrying the native usage store, so the live tier is
+// reachable at all. Without it loadRpcUsageHotTier declines -- covered below.
+function storeEnv(
+  load: RpcUsageStore["load"],
+  extra: Record<string, unknown> = {},
+): Env {
+  return {
+    ...extra,
+    RPC_USAGE_STORE: {
+      record: () => true,
+      load,
+      stats: () => ({
+        accepted: 0,
+        persisted: 0,
+        rejected: 0,
+        failures: 0,
+        pending: 0,
+        pendingBytes: 0,
+      }),
+    },
+  } as unknown as Env;
 }
 
 async function withFetch<T>(impl: typeof fetch, run: () => Promise<T>) {
@@ -182,91 +188,85 @@ describe("handleRpcUsage", () => {
     assert.equal(body.meta.parameter, "window");
   });
 
-  // #9228: the Analytics Engine hot tier is queried FIRST -- once capture is
-  // running it is the only tier that can answer with today's traffic, and the
-  // tiers below it are a dead Postgres mirror and a frozen lakehouse.
-  test("the AE hot tier answers ahead of the Postgres tier", async () => {
+  // #9228: the native store is queried FIRST -- it is the only tier that can
+  // answer with today's traffic.
+  test("the native store answers ahead of DATA_API", async () => {
     let dataApiCalled = false;
-    const env = {
-      ...AE_ENV,
-      DATA_API: {
-        fetch: async () => {
-          dataApiCalled = true;
-          return Response.json({ summary: { total_requests: 42 } });
+    const env = storeEnv(
+      async (window) =>
+        formatRpcUsage({
+          window,
+          observedAt: 1_700_000_000,
+          bucketGranularity: "1h",
+          totals: { total: 7, ok_count: 6, avg_latency_ms: 50 },
+          latency: { p50: 40, p95: 90 },
+          coverage: {
+            segments: [
+              {
+                source: "postgresql",
+                start: 1_699_996_400,
+                end: 1_700_000_000,
+              },
+            ],
+            latency: { start: 1_699_996_400, end: 1_700_000_000 },
+          },
+          endpointRows: [
+            {
+              endpoint_id: null,
+              provider: null,
+              network: "finney",
+              requests: 7,
+              ok_count: 6,
+            },
+          ],
+          networkRows: [{ network: "finney", requests: 7, ok_count: 6 }],
+          bucketRows: [
+            { ts: 1_700_000_000, requests: 7, ok_count: 6, errors: 1 },
+          ],
+        }),
+      {
+        DATA_API: {
+          fetch: async () => {
+            dataApiCalled = true;
+            return Response.json({ summary: { total_requests: 42 } });
+          },
         },
       },
-    };
-    const body = await withFetch(
-      aeFetch([
-        [{ total: 7, ok_count: 6, p50: 40, p95: 90, observed_at_s: 1_700_000 }],
-        [
-          {
-            endpoint_id: "",
-            provider: "",
-            network: "finney",
-            requests: 7,
-            ok_count: 6,
-          },
-        ],
-        [{ network: "finney", requests: 7, ok_count: 6 }],
-        [{ ts: 1_700_000, requests: 7, ok_count: 6 }],
-      ]),
-      async () =>
-        usageJson(
-          await handleRpcUsage(
-            req("/api/v1/rpc/usage"),
-            env as unknown as Env,
-            url("/api/v1/rpc/usage"),
-          ),
-        ),
+    );
+    const body = await usageJson(
+      await handleRpcUsage(
+        req("/api/v1/rpc/usage"),
+        env,
+        url("/api/v1/rpc/usage"),
+      ),
     );
     assert.equal(body.data.summary.total_requests, 7);
-    // The one deliberate tier difference, visible end to end: AE has weighted
-    // quantiles so these are measured, where the lakehouse tier reports null.
     assert.ok(body.data.summary.latency_ms);
     assert.equal(body.data.summary.latency_ms.p50, 40);
     assert.equal(body.data.summary.latency_ms.p95, 90);
-    // The "" sentinel is mapped back to the lakehouse tier's NULL group, so
-    // the two tiers serve the same endpoint shape.
     assert.equal(body.data.endpoints[0].endpoint_id, null);
     assert.equal(dataApiCalled, false);
   });
 
-  // REWRITTEN (#10190). This proved the fall-through by stubbing a DATA_API
-  // response behind `METAGRAPH_RPC_USAGE_SOURCE: "data-api"` and asserting its
-  // 42 came back. That flag reads "retired" in every deployed config and is
-  // absent from FORWARDABLE_TIER_FLAGS, so the arm it exercised declined on
-  // every real request -- the 42 only ever arrived in this test.
-  //
-  // The claim worth keeping is that an empty AE window is NOT published as an
-  // answer, which is #9269's bug. The cascade ORDER belongs to the composer's
-  // own suite (tests/rpc-usage-answer.test.ts); what this handler-level test
-  // uniquely proves is the wiring.
-  test("an empty AE window is not published as an answer", async () => {
-    const body = await withFetch(
-      aeFetch([[{ total: null }], [], [], []]),
-      async () =>
-        usageJson(
-          await handleRpcUsage(
-            req("/api/v1/rpc/usage"),
-            AE_ENV as unknown as Env,
-            url("/api/v1/rpc/usage"),
-          ),
-        ),
+  // The claim worth keeping from #9269: a store with nothing for the window is
+  // NOT published as an answer. The cascade ORDER belongs to the composer's
+  // own suite (tests/rpc-usage-answer.test.ts); this proves the wiring.
+  test("an empty store window is not published as an answer", async () => {
+    const body = await usageJson(
+      await handleRpcUsage(
+        req("/api/v1/rpc/usage"),
+        storeEnv(async () => null),
+        url("/api/v1/rpc/usage"),
+      ),
     );
-    // No lakehouse token and no live tier here, so the zeroed floor answers --
-    // and it says so, rather than an empty AE read passing for a measurement.
     assert.equal(body.data.summary.total_requests, 0);
   });
 
-  test("no AE read token means the route behaves exactly as it does today", async () => {
-    // The shipping default: capture starts on deploy, the read token is
-    // provisioned separately, and until it exists this route must not change
-    // its answer OR reach for a credential it does not have.
-    let aeCalled = false;
+  test("no usage store means the zeroed floor answers, without a fetch", async () => {
+    let fetched = false;
     const body = await withFetch(
       (async () => {
-        aeCalled = true;
+        fetched = true;
         return Response.json({ data: [] });
       }) as unknown as typeof fetch,
       async () =>
@@ -278,7 +278,7 @@ describe("handleRpcUsage", () => {
           ),
         ),
     );
-    assert.equal(aeCalled, false);
+    assert.equal(fetched, false);
     assert.equal(body.data.summary.total_requests, 0);
     assert.equal(body.data.observed_at, Date.parse(OBSERVED_AT));
   });
