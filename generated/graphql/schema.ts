@@ -8010,6 +8010,16 @@ type BasketCapture {
   When the receiver accepted the completed capture. Null when the acceptance stamp did not cross as a readable time.
   """
   accepted_at: String
+
+  """
+  The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples.
+  """
+  newest_chain_block: String
+
+  """
+  True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null.
+  """
+  stale: Boolean
 }
 
 """

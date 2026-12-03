@@ -1050,8 +1050,12 @@ export type BasketCapture = {
   /** The finalized block height the capture observed, as a u64 decimal string. */
   finalized_block: Scalars['String']['output'];
   finalized_block_hash: Scalars['String']['output'];
+  /** The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples. */
+  newest_chain_block?: Maybe<Scalars['String']['output']>;
   /** The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder). */
   runtime_spec_version: Scalars['Int']['output'];
+  /** True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null. */
+  stale?: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted. */
@@ -12236,7 +12240,9 @@ export type BasketCaptureResolvers<ContextType = GqlContext, ParentType extends 
   decoder_version?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   finalized_block?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   finalized_block_hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  newest_chain_block?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   runtime_spec_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  stale?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 }>;
 
 export type BasketClaimPreviewResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['BasketClaimPreview'] = ResolversParentTypes['BasketClaimPreview']> = ResolversObject<{

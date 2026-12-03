@@ -8243,8 +8243,12 @@ export interface components {
             /** @description The finalized block height the capture observed, as a u64 decimal string. */
             finalized_block: string;
             finalized_block_hash: string;
+            /** @description The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples. */
+            newest_chain_block: string | null;
             /** @description The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder). */
             runtime_spec_version: number;
+            /** @description True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null. */
+            stale: boolean | null;
         };
         /** @description What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted. */
         BasketClaimPreview: {
@@ -33521,7 +33525,9 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "fund_count": 1,
                      *         "schema_version": 1
@@ -51037,7 +51043,9 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "held": [
                      *           {
@@ -63989,7 +63997,9 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "holdings": [
                      *           {
@@ -64122,7 +64132,9 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "field_sources": {
                      *           "example": {

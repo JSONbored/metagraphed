@@ -10931,7 +10931,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "held": [
               {
@@ -16818,7 +16820,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "holdings": [
               {
@@ -16877,7 +16881,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "field_sources": {
               "example": {
@@ -17066,7 +17072,9 @@
               "decoder_version": "2026-06-29.1",
               "finalized_block": "example",
               "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-              "runtime_spec_version": 1
+              "newest_chain_block": "example",
+              "runtime_spec_version": 1,
+              "stale": false
             },
             "fund_count": 1,
             "schema_version": 1
@@ -24941,11 +24949,25 @@
           "finalized_block_hash": {
             "type": "string"
           },
+          "newest_chain_block": {
+            "description": "The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "runtime_spec_version": {
             "description": "The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder).",
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "stale": {
+            "description": "True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
@@ -24953,7 +24975,9 @@
           "finalized_block_hash",
           "runtime_spec_version",
           "decoder_version",
-          "accepted_at"
+          "accepted_at",
+          "newest_chain_block",
+          "stale"
         ],
         "type": "object"
       },
