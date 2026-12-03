@@ -35,11 +35,7 @@
 
 import { laneHealthStore } from "./lane-health-store.ts";
 import { assertIdentifier, type PgUnsafe } from "./neon-write.ts";
-import {
-  createPgSql,
-  type HyperdriveLike,
-  type WaitUntilLike,
-} from "./pg-sql.ts";
+import type { WaitUntilLike } from "./pg-sql.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { HISTORY_RETENTION_MS } from "./health-prober.ts";
 import { BURN_HISTORY_RETENTION_MS } from "./subnet-burn-history-retention.ts";
@@ -223,7 +219,7 @@ async function recordPruneResult(
 
 export async function runNeonPrune(
   env: NeonWriteEnv | null | undefined,
-  ctx: WaitUntilLike,
+  _ctx: WaitUntilLike,
   deps: PruneDeps = {},
 ): Promise<PruneOutcome> {
   const native = deps.sql ? null : selectedNativeRetentionStore(env);
@@ -232,8 +228,9 @@ export async function runNeonPrune(
     return recordPruneResult(env, deps, at, await native.prune(at));
   }
   const plans = Object.values(NEON_PRUNE_PLANS);
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  const sql = deps.sql ?? (hyperdrive ? createPgSql(hyperdrive, ctx) : null);
+  // The native retention store is the production path; an injected runner
+  // is the only other. No Hyperdrive connection is built here any more.
+  const sql = deps.sql ?? null;
   const now = deps.now ?? Date.now;
   if (!sql?.unsafe) return { attempted: false };
 
