@@ -1,5 +1,6 @@
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
 import { loadIndexedAccountFeedAggregate } from "./indexed-account-feeds.ts";
+import { loadChainCoreSubnetEventSummary } from "./chain-core-subnet-event-summary.ts";
 import {
   MAX_CANDLES,
   STAKE_ADDED_KIND,
@@ -75,13 +76,24 @@ export async function foldSubnetOhlcRows(
 }
 
 /** Match SQL's nullable SUM and hotkey-or-UID participant identities. Only
- * aggregate cells, distinct identities, and the requested recent page persist. */
-export function loadIndexedSubnetEventSummaryRows(
+ * aggregate cells, distinct identities, and the requested recent page persist:
+ * from the chain core's subnet spans where they hold the window whole
+ * (migration 0108, src/chain-core-subnet-event-summary.ts), whatever the
+ * subnet's rows; otherwise the fold of its rows, bounded as every aggregate
+ * is. */
+export async function loadIndexedSubnetEventSummaryRows(
   env: unknown,
   netuid: number,
   cutoff: number,
   limit: number,
 ): Promise<{ kinds: Row[]; recent: AccountEventsRow[] } | null | undefined> {
+  const spans = await loadChainCoreSubnetEventSummary(
+    env,
+    netuid,
+    cutoff,
+    limit,
+  );
+  if (spans) return spans;
   return loadIndexedAccountFeedAggregate(
     env,
     [{ side: "all", account: "*", netuid, observedStart: cutoff }],
