@@ -270,7 +270,9 @@ describe("the ingestion tick", () => {
     expect(priced.usd_per_tao).toBeGreaterThan(0);
     const pricedBlob = store.get("tao-usd:current");
 
-    const LATER = { number: "0x1876695", timestamp: "0x6a6c36eb" };
+    // The next block, 12 s on, where only the anchor's observe answers: every
+    // pool is unreadable, so the tick declines.
+    const LATER = { number: "0x19521af", timestamp: "0x6b1193a3" };
     stubRpc([{ result: LATER }, LIVE_BATCH.filter((e) => e.id === 0)]);
     const declined = await ingestTaoUsdIndex(kvEnv, ctx);
     expect(declined).toMatchObject({
@@ -281,7 +283,7 @@ describe("the ingestion tick", () => {
     // The decline is durable in the series, and the mirror is untouched.
     expect(store.get("tao-usd:current")).toBe(pricedBlob);
 
-    const observedMs = 0x6a6c36af * 1000;
+    const observedMs = 1_796_314_007 * 1000;
     const inside = observedMs + 30 * 60 * 1000;
     const past = observedMs + TAO_USD_MAX_AGE_MS + 60_000;
     const rate = priced.usd_per_tao as number;
