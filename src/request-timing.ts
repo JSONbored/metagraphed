@@ -25,7 +25,6 @@
 //   neon    `pgReadStore`'s runner      src/read-store.ts
 //   r2sql   `r2SqlQuery`                src/history-readers.ts
 //   r2      the projection's `readJson` src/account-summary-projection.ts
-//   d1      the owned read/producer adapter src/d1-store.ts
 //
 // Instrument those and every route -- including ones written next year -- is
 // covered without its author doing anything.
@@ -157,9 +156,5 @@ export function serverTimingHeader(
 export const TIMING_NEON = "neon";
 export const TIMING_R2_SQL = "r2sql";
 export const TIMING_R2 = "r2";
-export const TIMING_D1 = "d1";
 /** The chain core's read-only views (src/chain-core-read.ts). */
 export const TIMING_CORE = "core";
-// Successful statement execution reported by D1, excluding network time.
-// This is a subset of d1 duration, not additional request time to add to it.
-export const TIMING_D1_SQL = "d1_sql";

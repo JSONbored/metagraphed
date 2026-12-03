@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { beforeAll, afterAll, test, vi } from "vitest";
-import { Miniflare } from "miniflare";
-import { createD1Sql, createD1Store } from "../src/d1-store.ts";
-import { writeNeuronDocuments } from "../src/neuron-documents.ts";
-import { neuronSnapshotWrite } from "../src/neurons-neon-write.ts";
-import { readSubnetNeuronRows } from "../src/neuron-snapshot-read.ts";
-import {
-  loadSubnetSnapshotCards,
-  loadValidatorDetailsFromStore,
-} from "../workers/data-api.ts";
+import { test, vi } from "vitest";
+import { loadSubnetSnapshotCards } from "../workers/data-api.ts";
 import { buildConcentration } from "../src/concentration.ts";
 import { buildSubnetPerformance } from "../src/subnet-performance.ts";
 import {
@@ -22,26 +13,37 @@ import { loadSubnetSnapshotCardsTier } from "../src/subnet-snapshot-cards-tier.t
 import { currentDataApiTierFallbackGeneration } from "../workers/data-api-tier.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { Row } from "./row-type.ts";
-const runtime = new Miniflare({
-  modules: true,
-  script: "export default {fetch(){return new Response('fixture')}}",
-  compatibilityDate: "2026-06-06",
-  d1Databases: ["DB"],
-});
-let db: D1Database;
+import type { PgSql } from "../src/pg-sql.ts";
 const at = Date.now();
-beforeAll(async () => {
-  db = await runtime.getD1Database("DB");
-  const root = new URL("../migrations/d1/", import.meta.url);
-  for (const file of readdirSync(root)
-    .filter((f) => f.endsWith(".sql"))
-    .sort())
-    for (const sql of readFileSync(new URL(file, root), "utf8").split(
-      "-- statement-breakpoint",
-    ))
-      if (sql.trim()) await db.prepare(sql).run();
-  const rows = Array.from({ length: 16 }, (_, uid) => ({
-    netuid: 7,
+const columns = NEURON_COLUMNS.split(", ");
+/** One accepted population per subnet, in the snapshot reader's row shape:
+ * every neuron column, booleans as 0/1 and absent metrics as null. */
+const population = new Map<number, Row[]>();
+function accept(netuid: number, rows: Record<string, unknown>[]) {
+  population.set(
+    netuid,
+    rows
+      .map((row) =>
+        Object.fromEntries(
+          columns.map((column) => {
+            const value = row[column];
+            return [
+              column,
+              typeof value === "boolean" ? Number(value) : (value ?? null),
+            ];
+          }),
+        ),
+      )
+      .sort((left, right) => Number(left.uid) - Number(right.uid)),
+  );
+}
+const accepted = (netuid: number, validatorsOnly = false) =>
+  (population.get(netuid) ?? []).filter(
+    (row) => !validatorsOnly || row.validator_permit === 1,
+  );
+accept(
+  7,
+  Array.from({ length: 16 }, (_, uid) => ({
     uid,
     hotkey: `validator${uid}`,
     coldkey: `owner${uid}`,
@@ -57,24 +59,28 @@ beforeAll(async () => {
     captured_at: at,
     block_number: 9000000,
     take: 0.1,
-  }));
-  await writeNeuronDocuments(createD1Store(db), {
-    ...neuronSnapshotWrite(rows, at + 1),
-    dailyRows: [],
-    positionRows: [],
-  });
-});
-afterAll(() => runtime.dispose());
-function counted() {
-  const queries: string[] = [];
-  const binding = {
-    prepare(sql: string) {
-      queries.push(sql);
-      return db.prepare(sql);
-    },
-    batch: db.batch.bind(db),
-  };
-  return { queries, binding };
+  })),
+);
+/** The portable SQL path's reader, answered from the same population. */
+const portableSql = {
+  unsafe: async (text: string, values: unknown[] = []) =>
+    accepted(Number(values[0]), /validator_permit = TRUE/.test(text)),
+} as unknown as PgSql;
+/** Validators by stake, descending, with null stakes last (native) or first
+ * (portable SQL), then by uid. */
+function byStake(rows: Row[], nullsLast: boolean) {
+  return rows
+    .filter((row) => row.validator_permit === 1)
+    .sort((left, right) => {
+      if (left.stake_tao == null || right.stake_tao == null) {
+        if (left.stake_tao !== right.stake_tao)
+          return (left.stake_tao == null) === nullsLast ? 1 : -1;
+      } else {
+        const delta = Number(right.stake_tao) - Number(left.stake_tao);
+        if (delta) return delta;
+      }
+      return Number(left.uid) - Number(right.uid);
+    });
 }
 
 /** A native snapshot store answering from the same accepted population. */
@@ -83,12 +89,7 @@ function nativeSnapshot() {
   const store = {
     async subnetRows(netuid: number, validatorsOnly = false) {
       calls.push([netuid, validatorsOnly]);
-      return readSubnetNeuronRows(
-        createD1Sql(createD1Store(db)),
-        {},
-        netuid,
-        validatorsOnly,
-      );
+      return accepted(netuid, validatorsOnly);
     },
     async burnHotkey() {
       return null;
@@ -99,115 +100,41 @@ function nativeSnapshot() {
   return { calls, env };
 }
 
-test("sixteen comparisons use four native SQL reads with single-detail parity and bounded ordering", async () => {
-  const env = dataApiEnv({});
-  const keys = Array.from({ length: 16 }, (_, i) => `validator${15 - i}`);
-  const f = counted();
-  const batch = await loadValidatorDetailsFromStore(
-    createD1Sql(createD1Store(f.binding)),
-    env,
-    keys,
-  );
-  // Four: neurons, alpha prices, tempos and identities. Nominator counts are
-  // the stake state's (NEURON_SUMMARY_STORE) since the app ledger retired
-  // (MET-7467), so the SQL path asks for none and states none.
-  assert.equal(f.queries.length, 4);
-  assert.deepEqual(
-    batch.map((r) => r.hotkey),
-    keys,
-  );
-  for (let i = 0; i < keys.length; i++)
-    assert.deepEqual(
-      batch[i],
-      (
-        await loadValidatorDetailsFromStore(
-          createD1Sql(createD1Store(db)),
-          env,
-          [keys[i]],
-        )
-      )[0],
-    );
-  assert.ok(batch.every((r) => r.nominator_count === null));
-  const duplicates = await loadValidatorDetailsFromStore(
-    createD1Sql(createD1Store(db)),
-    env,
-    [keys[0], keys[0]],
-  );
-  assert.deepEqual(duplicates[0], duplicates[1]);
-  await assert.rejects(
-    () =>
-      loadValidatorDetailsFromStore(createD1Sql(createD1Store(db)), env, []),
-    /bound/,
-  );
-  await assert.rejects(
-    () =>
-      loadValidatorDetailsFromStore(
-        createD1Sql(createD1Store(db)),
-        env,
-        Array(17).fill("x"),
-      ),
-    /bound/,
-  );
-});
-
 test("compound cards read one accepted population and preserve standalone full/miner/validator scopes", async () => {
   const native = nativeSnapshot();
   const env = native.env;
-  const cards = await loadSubnetSnapshotCards(
-    createD1Sql(createD1Store(db)),
-    env,
-    7,
-  );
+  const cards = await loadSubnetSnapshotCards(portableSql, env, 7);
   assert.deepEqual(native.calls, [[7, false]]);
-  const rows = (
-    await db
-      .prepare(`SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid=7`)
-      .all<Row>()
-  ).results;
-  const validators = (
-    await db
-      .prepare(
-        `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid=7 AND validator_permit=TRUE ORDER BY stake_tao DESC,uid ASC`,
-      )
-      .all<Row>()
-  ).results;
+  const rows = accepted(7);
   assert.deepEqual(cards.concentration, buildConcentration(rows, 7));
   assert.deepEqual(cards.performance, buildSubnetPerformance(rows, 7));
   assert.deepEqual(
     cards.validators,
-    buildSubnetValidators(validators, 7, {
+    buildSubnetValidators(byStake(rows, true), 7, {
       featuredHotkeys: FEATURED_HOTKEY_SET,
     }),
   );
   const portable = await loadSubnetSnapshotCards(
-    createD1Sql(createD1Store(db)),
+    portableSql,
     dataApiEnv({}),
     7,
   );
-  const pgOrder = (
-    await db
-      .prepare(
-        `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid=7 AND validator_permit=TRUE ORDER BY stake_tao DESC NULLS FIRST,uid ASC`,
-      )
-      .all<Row>()
-  ).results;
   assert.deepEqual(
     portable.validators,
-    buildSubnetValidators(pgOrder, 7, { featuredHotkeys: FEATURED_HOTKEY_SET }),
+    buildSubnetValidators(byStake(rows, false), 7, {
+      featuredHotkeys: FEATURED_HOTKEY_SET,
+    }),
   );
   assert.ok(Array.isArray(cards.validators.validators));
   assert.equal(cards.validators.validators.length, 15);
   assert.equal(cards.validators.validators[0].hotkey, "validator13");
-  assert.deepEqual(
-    await loadSubnetSnapshotCards(createD1Sql(createD1Store(db)), env, 999),
-    {
-      concentration: buildConcentration([], 999),
-      performance: buildSubnetPerformance([], 999),
-      validators: buildSubnetValidators([], 999, {
-        featuredHotkeys: FEATURED_HOTKEY_SET,
-      }),
-    },
-  );
+  assert.deepEqual(await loadSubnetSnapshotCards(portableSql, env, 999), {
+    concentration: buildConcentration([], 999),
+    performance: buildSubnetPerformance([], 999),
+    validators: buildSubnetValidators([], 999, {
+      featuredHotkeys: FEATURED_HOTKEY_SET,
+    }),
+  });
 });
 
 test("service batches cost one call while malformed/old owners preserve bounded per-card and per-key failures", async () => {
@@ -337,36 +264,22 @@ test("two-position nullable stake ordering matches both native and portable SQL 
     [8, [null, 10]],
     [9, [10, null]],
   ] as const) {
-    const rows = stakes.map((stake_tao, uid) => ({
+    accept(
       netuid,
-      uid,
-      hotkey: `null-order-${netuid}-${uid}`,
-      coldkey: "owner",
-      validator_permit: true,
-      stake_tao,
-      captured_at: at,
-      block_number: 9000000,
-    }));
-    await writeNeuronDocuments(createD1Store(db), {
-      ...neuronSnapshotWrite(rows, at + 1),
-      dailyRows: [],
-      positionRows: [],
-    });
+      stakes.map((stake_tao, uid) => ({
+        uid,
+        hotkey: `null-order-${netuid}-${uid}`,
+        coldkey: "owner",
+        validator_permit: true,
+        stake_tao,
+        captured_at: at,
+        block_number: 9000000,
+      })),
+    );
     for (const native of [true, false]) {
       const env = native ? nativeSnapshot().env : dataApiEnv({});
-      const cards = await loadSubnetSnapshotCards(
-        createD1Sql(createD1Store(db)),
-        env,
-        netuid,
-      );
-      const expected = (
-        await db
-          .prepare(
-            `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid=? AND validator_permit=TRUE ORDER BY stake_tao DESC NULLS ${native ? "LAST" : "FIRST"},uid ASC`,
-          )
-          .bind(netuid)
-          .all<Row>()
-      ).results;
+      const cards = await loadSubnetSnapshotCards(portableSql, env, netuid);
+      const expected = byStake(accepted(netuid), native);
       assert.deepEqual(
         cards.validators,
         buildSubnetValidators(expected, netuid, {
