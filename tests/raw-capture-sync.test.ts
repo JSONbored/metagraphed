@@ -294,7 +294,6 @@ describe("runRawCaptureSync — capture", () => {
     let fail = false;
     const nativeEnv = {
       ...env,
-      HYPERDRIVE: undefined,
       NATIVE_RAW_CAPTURE: {
         store: {
           async put(key: string, value: string) {

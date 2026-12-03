@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, test, vi } from "vitest";
 import { createTriggerToken } from "../src/wallet-auth.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 import { wireQueuedPg } from "./user-state-store-queue.ts";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
@@ -217,7 +217,7 @@ test("create: 503 when no user-state store is bound", async () => {
       headers: { "x-alert-trigger-create-token": CREATE_TOKEN },
       body: { channel: "email", destination: "a@b.com", netuid: 7 },
     }),
-    dataApiEnv({ ...env, HYPERDRIVE: undefined }),
+    dataApiEnv({ ...env, ...NO_NATIVE_WRITERS }),
   );
   assert.equal(res.status, 503);
   // The message names the STORE GROUP, not the binding (#10144):

@@ -34,7 +34,6 @@ import { dataApiEnv } from "./helpers/worker-env.ts";
 
 const { default: worker } = await import("../workers/data-api.ts");
 
-const HYPERDRIVE = { connectionString: "postgresql://example/db" };
 const NEURONS_SYNC_SECRET = "neurons-secret";
 const NEURON_DAILY_BACKFILL_SECRET = "backfill-secret";
 const POLLER_LANE_HEALTH_SYNC_SECRET = "poller-secret";
@@ -50,8 +49,14 @@ const ctx = { waitUntil() {} } as unknown as ExecutionContext;
  * kept in the signature so the many call sites stay unchanged, #10051.) */
 function env(_owned: string): Record<string, unknown> {
   return {
-    HYPERDRIVE,
-    // Deliberately unreachable, as the Hyperdrive lane store it replaces was.
+    // Bound but unreachable: the route gets past the binding check, and the
+    // write itself fails.
+    NEURON_CAPTURE_STORE: {
+      async write(): Promise<number> {
+        throw new Error("capture store unreachable");
+      },
+    },
+    // Deliberately unreachable too.
     LANE_HEALTH_STORE: {
       async query(): Promise<unknown[]> {
         throw new Error("lane store unreachable");
@@ -172,8 +177,7 @@ describe("backfill-neuron-daily", () => {
     // year of history could be told `ok` for rows that landed nowhere.
     const res = await send(NEURON_TABLES);
     await assertReachedTheStore(res, "backfill-neuron-daily");
-    // No Postgres behind the fake Hyperdrive, so the write cannot succeed --
-    // and now that Neon is authoritative, that has to surface as a failure
+    // The capture store is unreachable, so the write cannot succeed -- and now that Neon is authoritative, that has to surface as a failure
     // rather than a 200 with a mirror block nobody reads.
     assert.equal(res.status, 502);
   });

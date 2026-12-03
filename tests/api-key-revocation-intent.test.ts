@@ -12,7 +12,7 @@ import {
 } from "vitest";
 import { validateApiKey } from "../src/api-key-validation.ts";
 import { createSessionToken } from "../src/wallet-auth.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { mockEnv } from "./row-type.ts";
 
@@ -203,7 +203,7 @@ test("intent persistence fails before the provider is called", async () => {
 });
 
 test("unbound storage fails without provider mutation or a pending claim", async () => {
-  const response = await revoke(7, { HYPERDRIVE: undefined });
+  const response = await revoke(7, { ...NO_NATIVE_WRITERS });
   assert.equal(response.status, 503);
   assert.equal(disable.mock.calls.length, 0);
   assert.deepEqual(await row(), {

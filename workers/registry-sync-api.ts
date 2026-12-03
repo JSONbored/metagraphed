@@ -33,10 +33,6 @@ import {
 } from "../src/tracing.ts";
 import { timingSafeEqual } from "../src/webhooks.ts";
 import { resolveClientIp } from "./config.ts";
-import {
-  applyRegistrySyncToNeon,
-  type RegistrySyncNeonDeps,
-} from "../src/registry-sync-neon.ts";
 import { selectedRegistrySyncStore } from "../src/registry-sync-store.ts";
 
 const TOKEN_HEADER = "x-registry-sync-token";
@@ -119,20 +115,6 @@ function isValidRow(row: unknown): row is Record<string, unknown> {
 // top-level catch for the write-failure path without this. Same gap, same
 // fix, as workers/api.ts's captureAiRouteError / workers/data-api.ts's
 // captureDataApiError.
-/**
- * The writer's dependencies, overridable for tests (#10101).
- *
- * The handler's payload handling -- required-field validation, the prune's
- * authority scoping, the defaults -- is store-independent and was covered by
- * twelve tests that drove it through a fake D1. Deleting the store writer took
- * their seam with it, and re-pointing them at a real connection string turned
- * them into DNS lookups.
- *
- * Mirrors configureAnalytics' shape rather than inventing one: a module-level
- * object the suite swaps a clientFactory into, so those twelve keep asserting
- * the payload rules without a database of either kind.
- */
-export const registrySyncDeps: RegistrySyncNeonDeps = {};
 
 async function captureRegistrySyncError(
   error: unknown,
@@ -187,10 +169,10 @@ async function dispatchRegistrySyncRequest(
         );
       }
     }
-    // The full registry family moves together, and a selected but unavailable
-    // store never falls back.
+    // The native store is the only writer: the full registry family moves
+    // together through its one transaction.
     const native = selectedRegistrySyncStore(env);
-    if (!native && !env.HYPERDRIVE?.connectionString) {
+    if (!native) {
       return json({ error: "registry database binding unavailable" }, 503);
     }
 
@@ -256,8 +238,8 @@ async function dispatchRegistrySyncRequest(
     }
 
     try {
-      // Both implementations commit the registry and its provenance together;
-      // there is no read-before-write window outside the transaction.
+      // The store commits the registry and its provenance together; there is
+      // no read-before-write window outside the transaction.
       const payload = {
         providers,
         subnets,
@@ -265,13 +247,7 @@ async function dispatchRegistrySyncRequest(
         pruneSurfaces,
         deleteSubnets,
       };
-      const summary = native
-        ? await native.apply(payload)
-        : await applyRegistrySyncToNeon(
-            env.HYPERDRIVE!.connectionString,
-            payload,
-            registrySyncDeps,
-          );
+      const summary = await native.apply(payload);
       return json({ ok: true, store: "neon", ...summary });
     } catch (err) {
       console.error("registry-sync-api write failed:", err);
@@ -297,8 +273,8 @@ export default {
    * being measured. This Worker is reached only through a service binding, so
    * the fetch leaves and comes back through the real edge -- the same DNS, TLS
    * and routing a user's request takes, which is what the lane claims to
-   * measure. It already has HYPERDRIVE for the write, and no crons of its own
-   * to collide with.
+   * measure. It already has the registry store for the write, and no crons of
+   * its own to collide with.
    */
   async scheduled(
     controller: AppScheduledEvent,

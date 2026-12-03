@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
 import { createSessionToken } from "../src/wallet-auth.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { Row } from "./row-type.ts";
 
@@ -230,7 +230,7 @@ test("each state request rereads pending and completed revocation", async () => 
 
 test("state read failure and missing storage never become unmanaged", async () => {
   assert.equal(
-    (await call(undefined, undefined, { HYPERDRIVE: undefined })).status,
+    (await call(undefined, undefined, { ...NO_NATIVE_WRITERS })).status,
     503,
   );
   pg.control.failNext = new Error("ledger unavailable");
