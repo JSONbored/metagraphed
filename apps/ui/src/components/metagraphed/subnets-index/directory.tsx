@@ -4,6 +4,7 @@ import { SubnetDirectoryControls } from "./directory-controls";
 import { RouterLink } from "@/components/metagraphed/router-link";
 import { SubnetCompareBar } from "@/components/metagraphed/compare-bar";
 import { CompareToggle } from "@/components/metagraphed/compare-toggle";
+import { ShareBar } from "@/components/metagraphed/share-bar";
 import { formatDecimal, formatNumber, formatPct } from "@/lib/metagraphed/format";
 import { fmtAlpha, type DirectoryRow } from "./subnets-index-logic";
 
@@ -47,6 +48,10 @@ export function DirectorySection({
   filterState?: "ready" | "pending" | "unavailable";
   status?: ReactNode;
 }) {
+  const largestEmission = useMemo(
+    () => Math.max(0, ...rows.map((row) => row.emission_share ?? 0)),
+    [rows],
+  );
   const columns = useMemo<DataTableColumn<DirectoryRow>[]>(
     () => [
       { key: "netuid", label: "UID", kind: "number", value: (row) => row.netuid, sortable: true },
@@ -85,6 +90,16 @@ export function DirectorySection({
         sortable: true,
         value: (row) => (row.emission_share == null ? null : row.emission_share * 100),
         format: (value) => (typeof value === "number" ? `${formatDecimal(value, 3)}%` : "—"),
+        // The exact share, with a bar against the largest share listed (#12013).
+        render: (row) => (
+          <ShareBar
+            value={row.emission_share}
+            largest={largestEmission}
+            label={
+              row.emission_share == null ? "—" : `${formatDecimal(row.emission_share * 100, 3)}%`
+            }
+          />
+        ),
         definition: "Emission share",
       },
       {
@@ -156,7 +171,7 @@ export function DirectorySection({
         definition: "Compare",
       },
     ],
-    [],
+    [largestEmission],
   );
 
   return (
