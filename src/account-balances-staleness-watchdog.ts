@@ -17,7 +17,7 @@
 // producer. Watching only the artifact is what left the underlying lane's
 // absence invisible for as long as it was.
 //
-// Same shape as src/nominator-positions-staleness-watchdog.ts deliberately: a
+// Same shape as the retired nominator-positions watchdog deliberately: a
 // single read, a pure rule, a summary rather than a throw, and one exception
 // event per stale tick on the project's alert channel. Zero alerts is the
 // correct steady state.

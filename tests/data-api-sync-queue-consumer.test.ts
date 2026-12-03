@@ -31,13 +31,6 @@ const SCHEMA =
   fs.readFileSync(
     path.join(
       process.cwd(),
-      "tests/fixtures/sqlite-schema/0011_nominator_positions.sql",
-    ),
-    "utf8",
-  ) +
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
       "tests/fixtures/sqlite-schema/0017_account_balances.sql",
     ),
     "utf8",
@@ -55,46 +48,9 @@ const SCHEMA =
       "tests/fixtures/sqlite-schema/0010_chain_detail.sql",
     ),
     "utf8",
-  ) +
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0012_validator_nominator_counts.sql",
-    ),
-    "utf8",
-  ) +
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0029_nominator_positions_passes.sql",
-    ),
-    "utf8",
-  ) +
-  // The vehicle lane (#10131). These tests are about the CONSUMER -- ack vs
-  // retry, per-message disposal, decompression -- not about any lane's SQL, so
-  // any lane with a real writer will do.
-  //
-  // The schema is still read from tests/fixtures/sqlite-schema: node:sqlite is the engine
-  // behind the pg double, and these DDL files are the closest executable
-  // description of the tables. What is under test here is the consumer's
-  // disposal decision, not the dialect.
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0019_hotkey_alpha.sql",
-    ),
-    "utf8",
-  ) +
-  fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "tests/fixtures/sqlite-schema/0021_hotkey_alpha_passes.sql",
-    ),
-    "utf8",
   );
 
 const COLDKEY = "5CXRfP2ekFhYQ6BCwEy5V8YyxgLmUmTNzHZTKAfTHKhKPBqE";
-const HOTKEY = "5FyVinYphF6JS5FZHzhMQffxtgbz1WxwUEBAxTRo9nABwb5g";
 
 let db: InstanceType<typeof DatabaseSync>;
 
@@ -113,16 +69,19 @@ function message(body: unknown) {
   };
 }
 
+// The vehicle lane (#10131). These tests are about the CONSUMER -- ack vs
+// retry, per-message disposal, decompression -- not about any lane's SQL, so
+// any lane with a real writer will do: account-balances since hotkey-alpha
+// retired (MET-7467).
 function positionMessage(overrides: Record<string, unknown> = {}) {
   return message({
-    lane: "hotkey-alpha",
+    lane: "account-balances",
     captured_at: 1_780_000_000_000,
-    key_complete: true,
     rows: [
       {
-        hotkey: HOTKEY,
-        netuid: 18,
-        total_alpha: 12.5,
+        ss58: COLDKEY,
+        free_tao: 12.5,
+        reserved_tao: 0,
         captured_at: 1_780_000_000_000,
       },
     ],
@@ -168,14 +127,6 @@ beforeEach(() => {
   pg.control.failNext = null;
   db = new DatabaseSync(":memory:");
   db.exec(SCHEMA);
-  // THE #9558 FILTER needs a referencing position, or hotkey_alpha stores
-  // nothing: D1 kept only pools a nominator_positions row actually names, so
-  // an unseeded fixture makes every "the row was written" assertion fail for a
-  // reason that has nothing to do with the consumer.
-  db.prepare(
-    "INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)" +
-      " VALUES (?, ?, ?, ?, ?)",
-  ).run(COLDKEY, HOTKEY, 18, 0.25, 1_780_000_000_000);
 });
 
 // WHAT COUNTS AS "THE ROWS LANDED", now that the store is Postgres.
@@ -197,8 +148,7 @@ function inserts(table: string) {
   );
 }
 
-const rows = () => inserts("hotkey_alpha");
-const balances = () => inserts("account_balances");
+const rows = () => inserts("account_balances");
 
 describe("the sync queue consumer", () => {
   test("writes account-balances and credits its declared pass", async () => {
@@ -220,7 +170,7 @@ describe("the sync queue consumer", () => {
     });
     await consume([m]);
     assert.deepEqual(m.calls, ["ack"]);
-    assert.equal(balances().length, 1);
+    assert.equal(rows().length, 1);
     const tally = inserts("account_balances_passes");
     assert.equal(tally.length, 1, "no tally statement was issued");
     assert.ok(
@@ -248,27 +198,18 @@ describe("the sync queue consumer", () => {
     // THE DATA-LOSS GUARD, end to end. Without `key_complete` the write
     // would prune a coldkey against a chunk that may not carry all its rows.
     // The consumer refuses instead, and nothing is written.
-    // Asserted on the lane that PRUNES. nominator-positions is Neon's now, so
-    // "nothing was written" can no longer be read out of this sqlite fixture --
-    // the disposition is the assertion: refused messages are ACKED, never
-    // retried, because a message that cannot assert completeness never will.
+    // Asserted on the lane that PRUNES (neurons, per netuid). The disposition
+    // is the assertion: refused messages are ACKED, never retried, because a
+    // message that cannot assert completeness never will.
     const m = message({
-      lane: "nominator-positions",
+      lane: "neurons",
       captured_at: 1_780_000_000_000,
-      rows: [
-        {
-          coldkey: COLDKEY,
-          hotkey: HOTKEY,
-          netuid: 18,
-          share_fraction: 0.25,
-          captured_at: 1_780_000_000_000,
-        },
-      ],
+      rows: [{ netuid: 18, uid: 0, captured_at: 1_780_000_000_000 }],
     });
     await consume([m]);
     assert.deepEqual(m.calls, ["ack"]);
-    // And the D1 lane's table is untouched, so the refusal did not leak into
-    // the fixture by another route.
+    // And no write was issued by another route.
+    assert.equal(inserts("neurons").length, 0);
     assert.equal(rows().length, 0);
   });
 
@@ -431,7 +372,7 @@ describe("the sync queue consumer", () => {
     const m = positionMessage({ pass_total: 2 });
     await consume([m]);
     assert.deepEqual(m.calls, ["ack"]);
-    const tally = inserts("hotkey_alpha_passes");
+    const tally = inserts("account_balances_passes");
     assert.equal(tally.length, 1, "no tally statement was issued");
     assert.ok(
       tally[0]!.values.includes(2),

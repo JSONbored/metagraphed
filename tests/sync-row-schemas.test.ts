@@ -19,10 +19,7 @@ import { describe, test } from "vitest";
 import {
   accountBalanceSyncRowSchema,
   accountIdentitySyncRowSchema,
-  hotkeyAlphaSyncRowSchema,
   neuronSyncRowSchema,
-  nominatorCountSyncRowSchema,
-  nominatorPositionSyncRowSchema,
   subnetHyperparamsSyncRowSchema,
   subnetOwnershipSyncRowSchema,
   validateSyncRows,
@@ -190,76 +187,6 @@ describe("subnet-ownership sync rows", () => {
   });
 });
 
-describe("nominator-count sync rows", () => {
-  const schema = nominatorCountSyncRowSchema({
-    columns: ["hotkey", "nominator_count", "captured_at"],
-    minCapturedAtMs: MIN_CAPTURED_AT,
-    maxKeyBytes: 128,
-  });
-  const valid = {
-    hotkey: "5Hot",
-    nominator_count: 12,
-    captured_at: CAPTURED_AT,
-  };
-
-  test("accepts a well-formed row and rejects the predicate's cases", () => {
-    assert.equal(schema.safeParse(valid).success, true);
-    assert.ok(rejects(schema, { ...valid, hotkey: "" }), "empty hotkey");
-    assert.ok(
-      rejects(schema, { ...valid, hotkey: "x".repeat(129) }),
-      "key over cap",
-    );
-    assert.ok(
-      rejects(schema, { ...valid, nominator_count: -1 }),
-      "negative count",
-    );
-    assert.ok(
-      rejects(schema, { ...valid, nominator_count: 1.5 }),
-      "fractional count",
-    );
-    assert.ok(rejects(schema, { ...valid, other: 1 }), "unknown column");
-  });
-});
-
-describe("nominator-position sync rows", () => {
-  const schema = nominatorPositionSyncRowSchema({
-    columns: ["coldkey", "hotkey", "netuid", "share_fraction", "captured_at"],
-    minCapturedAtMs: MIN_CAPTURED_AT,
-    maxKeyBytes: 128,
-    maxNetuid: 65_535,
-  });
-  const valid = {
-    coldkey: "5Cold",
-    hotkey: "5Hot",
-    netuid: 7,
-    share_fraction: 0.25,
-    captured_at: CAPTURED_AT,
-  };
-
-  test("bounds share_fraction to a real 0..1 slice", () => {
-    assert.equal(schema.safeParse(valid).success, true);
-    assert.equal(
-      schema.safeParse({ ...valid, share_fraction: 0 }).success,
-      true,
-    );
-    assert.equal(
-      schema.safeParse({ ...valid, share_fraction: 1 }).success,
-      true,
-    );
-    assert.ok(rejects(schema, { ...valid, share_fraction: -0.1 }), "below 0");
-    assert.ok(rejects(schema, { ...valid, share_fraction: 1.1 }), "above 1");
-    assert.ok(
-      rejects(schema, { ...valid, share_fraction: Number.NaN }),
-      "NaN share",
-    );
-  });
-
-  test("requires both keys", () => {
-    assert.ok(rejects(schema, { ...valid, coldkey: "" }), "empty coldkey");
-    assert.ok(rejects(schema, { ...valid, hotkey: "" }), "empty hotkey");
-  });
-});
-
 describe("account-balance sync rows", () => {
   const schema = accountBalanceSyncRowSchema({
     columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
@@ -288,52 +215,29 @@ describe("account-balance sync rows", () => {
   });
 });
 
-describe("hotkey-alpha sync rows", () => {
-  const schema = hotkeyAlphaSyncRowSchema({
-    columns: ["hotkey", "netuid", "total_alpha", "captured_at"],
+describe("validateSyncRows reports coordinates, which is the point", () => {
+  const schema = accountBalanceSyncRowSchema({
+    columns: ["ss58", "free_tao", "reserved_tao", "captured_at"],
     minCapturedAtMs: MIN_CAPTURED_AT,
     maxKeyBytes: 128,
   });
-  const valid = {
-    hotkey: "5Hot",
-    netuid: 7,
-    total_alpha: 1234.5,
+  const good = {
+    ss58: "5Acct",
+    free_tao: 1,
+    reserved_tao: 0,
     captured_at: CAPTURED_AT,
   };
 
-  test("accepts the composite identity and rejects the predicate's cases", () => {
-    assert.equal(schema.safeParse(valid).success, true);
-    assert.ok(rejects(schema, { ...valid, netuid: -1 }), "negative netuid");
-    assert.ok(rejects(schema, { ...valid, netuid: 1.5 }), "fractional netuid");
-    assert.ok(rejects(schema, { ...valid, total_alpha: -1 }), "negative alpha");
-    assert.ok(rejects(schema, { ...valid, hotkey: "" }), "empty hotkey");
-  });
-
-  // This route deliberately has no netuid ceiling — the predicate had none, and
-  // inventing one here would be a silent narrowing of a write path.
-  test("keeps this route's absent netuid ceiling", () => {
-    assert.equal(schema.safeParse({ ...valid, netuid: 999_999 }).success, true);
-  });
-});
-
-describe("validateSyncRows reports coordinates, which is the point", () => {
-  const schema = nominatorCountSyncRowSchema({
-    columns: ["hotkey", "nominator_count", "captured_at"],
-    minCapturedAtMs: MIN_CAPTURED_AT,
-    maxKeyBytes: 128,
-  });
-  const good = { hotkey: "5Hot", nominator_count: 1, captured_at: CAPTURED_AT };
-
   test("names the failing row index and field", () => {
     const result = validateSyncRows(
-      [good, good, { ...good, nominator_count: -1 }],
+      [good, good, { ...good, free_tao: -1 }],
       schema,
-      "nominator count",
+      "account balance",
     );
     assert.equal(result.ok, false);
     assert.match(
       (result as { error: string }).error,
-      /^row 2: nominator_count /,
+      /^row 2: free_tao /,
       "the operator needs the index AND the field, not just a shape name",
     );
   });
@@ -342,7 +246,7 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
     const result = validateSyncRows(
       [{ ...good, bogus: 1 }],
       schema,
-      "nominator count",
+      "account balance",
     );
     assert.equal(result.ok, false);
     assert.match((result as { error: string }).error, /row 0: bogus /);
@@ -353,7 +257,7 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
   // printing an empty field name.
   test("says `row` when the row itself is the problem, not a field", () => {
     for (const bad of [null, "nope", [good], 7]) {
-      const result = validateSyncRows([bad], schema, "nominator count");
+      const result = validateSyncRows([bad], schema, "account balance");
       assert.equal(result.ok, false, JSON.stringify(bad));
       assert.match((result as { error: string }).error, /^row 0: row /);
     }
@@ -361,7 +265,7 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
 
   test("accepts a fully valid batch", () => {
     assert.deepEqual(
-      validateSyncRows([good, good], schema, "nominator count"),
+      validateSyncRows([good, good], schema, "account balance"),
       {
         ok: true,
       },
@@ -371,11 +275,11 @@ describe("validateSyncRows reports coordinates, which is the point", () => {
   // Unchanged from the predicates: an empty batch is a client error, and the
   // message stays the old shape-level one because there is no row to point at.
   test("still rejects an empty batch with the shape-level message", () => {
-    const result = validateSyncRows([], schema, "nominator count");
+    const result = validateSyncRows([], schema, "account balance");
     assert.equal(result.ok, false);
     assert.equal(
       (result as { error: string }).error,
-      "rows must match the nominator count row shape",
+      "rows must match the account balance row shape",
     );
   });
 });

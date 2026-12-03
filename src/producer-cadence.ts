@@ -50,20 +50,14 @@
  * `roles/indexer-rust/tasks/main.yml` defaults and the binary's own fallbacks
  * in `services/indexer-rs/src/bin/poller/main.rs`.
  *
- * Keyed by producer, not by watchdog: `nominator-positions` and
- * `validator-nominator-counts` are two watchdogs over ONE producer, and giving
- * them one key is what stops them drifting apart.
+ * Keyed by producer, not by watchdog, so two watchdogs over one producer
+ * cannot drift apart. The stake ledgers' producers (hotkey alpha, validator
+ * nominators, self stake) retired with their sync lanes (MET-7467).
  */
 export const PRODUCER_CADENCE_SECS = {
   /** ACCOUNT_BALANCES_POLL_SECS. Measured 2026-08-09: p50 gap 5.79h, max 6.01h
    * across 19 passes -- the configured value, confirmed. */
   account_balances: 21_600,
-  /** HOTKEY_ALPHA_POLL_SECS. Measured 2026-08-09: 13 passes, max gap 23.64h,
-   * never exceeding the interval. The short gaps are container reboots, which
-   * fire every lane's first tick immediately -- see #10243. */
-  hotkey_alpha: 86_400,
-  /** VALIDATOR_NOMINATORS_POLL_SECS. One producer, two watchdogs. */
-  validator_nominators: 86_400,
   /** METAGRAPH_POLL_SECS. The one cadence buildEnvVars sets unconditionally. */
   metagraph: 900,
   /** The top-holders flow materialization, rebuilt daily. */
@@ -132,21 +126,6 @@ export const PRODUCER_CADENCE_SECS = {
    * Revisit once it has run a full day (metagraphed-infra#454).
    */
   subnet_ownership: 300,
-  /**
-   * SELF_STAKE_POLL_SECS -- daily (`20 4 * * *`), one pass of ~64 minutes.
-   *
-   * ABSENT UNTIL NOW, which is the whole defect (alerted 2026-08-12: "lane
-   * self-stake is stale: 20.2h (producer cadence 3.1h)"). With no declared
-   * cadence the alarm fell back to the OBSERVED gap between lane_health
-   * writes -- and this lane writes several verdicts per pass, so the gaps it
-   * measured were intra-pass minutes rather than the day between passes. The
-   * inferred ~187m bound is roughly an eighth of the real interval, so a
-   * perfectly healthy daily lane read `stale` for most of every day.
-   *
-   * Exactly what the floor in this table exists for, and the same trap
-   * `account_identity` hit in #10329 from the other direction.
-   */
-  self_stake: 86_400,
 } as const;
 
 export type ProducerLane = keyof typeof PRODUCER_CADENCE_SECS;
@@ -295,12 +274,12 @@ function evenlySpaced(field: string, period: number): number | null {
  * of (#10333).
  *
  * EXPLICIT, not derived by string surgery. The obvious rule -- strip a `neon:`
- * prefix and a `-pass` suffix, swap dashes for underscores -- gets four of
- * these right and `neon:nominator-positions-pass` wrong, because that lane's
- * producer is `validator_nominators`: ONE poller writes both the counts and the
- * positions, which is why PRODUCER_CADENCE_SECS is keyed by producer rather
- * than by watchdog. A rule that is right most of the time here fails silently,
- * in the direction of a bound that is too tight.
+ * prefix and a `-pass` suffix, swap dashes for underscores -- fails wherever
+ * one producer writes several lanes under different names (`metagraph` writes
+ * `neurons`, `neon:neuron_daily` and `neon:account_position_daily`), which is
+ * why PRODUCER_CADENCE_SECS is keyed by producer rather than by watchdog. A
+ * rule that is right most of the time here fails silently, in the direction of
+ * a bound that is too tight.
  *
  * The declared cadence is a FLOOR under the observed one, never a replacement.
  * Observation is what catches a lane whose real interval has drifted from the
@@ -317,22 +296,6 @@ export const LANE_PRODUCER: Readonly<Record<string, ProducerLane>> = {
   "account-balances": "account_balances",
   "neon:account-balances": "account_balances",
   "neon:account-balances-pass": "account_balances",
-  "hotkey-alpha": "hotkey_alpha",
-  "neon:hotkey-alpha": "hotkey_alpha",
-  "neon:hotkey-alpha-pass": "hotkey_alpha",
-  "validator-nominators": "validator_nominators",
-  // The SYNC lane names, unprefixed. Their `neon:` mirrors below were mapped
-  // and these were not, so `lane nominator-positions is silent: 29.4h` shipped
-  // to Discord with no cadence beside it -- 29.4h reads as a dead producer,
-  // and it is one missed pass of a 24h poller. The same misreading #10809 added
-  // the cadence suffix to prevent, reintroduced by a lane the map did not name.
-  "nominator-positions": "validator_nominators",
-  "validator-nominator-counts": "validator_nominators",
-  "neon:validator-nominator-counts": "validator_nominators",
-  "neon:validator-nominator-counts-pass": "validator_nominators",
-  "neon:nominator-positions": "validator_nominators",
-  "neon:nominator-positions-pass": "validator_nominators",
-  "neon:nominator-positions-prune": "validator_nominators",
   // Its own staleness watchdog already declares this producer --
   // `missedTicksMs("metagraph", 3)` in neurons-staleness-watchdog.ts -- so the
   // lane had a STALENESS floor and no SILENCE floor, which is the asymmetry
@@ -348,8 +311,6 @@ export const LANE_PRODUCER: Readonly<Record<string, ProducerLane>> = {
   // STALENESS bounds are separate and live in the watchdog itself.
   "top-holders-flow-staleness": "top_holders_staleness_watchdog",
   "top-holders-holdings-staleness": "top_holders_staleness_watchdog",
-  "self-stake": "self_stake",
-  "neon:self-stake": "self_stake",
   "subnet-identity": "subnet_identity",
   "neon:subnet-identity": "subnet_identity",
   // No `neon:` sibling: this lane writes Postgres directly rather than through
@@ -394,9 +355,9 @@ export function cadenceMs(lane: ProducerLane): number {
  *
  * Ticks rather than hours, because ticks is the unit the judgement is actually
  * in: "two full cadences of slack" survives a change to the producer, "48
- * hours" does not. Fractional is allowed -- `nominator-positions` sits at 1.25
- * ticks and forcing it to an integer would change a threshold for the sake of
- * the abstraction.
+ * hours" does not. Fractional is allowed -- the table freshness bounds sit at
+ * 1.5 and 2.5 ticks, and forcing them to an integer would change a threshold
+ * for the sake of the abstraction.
  */
 export function missedTicksMs(lane: ProducerLane, ticks: number): number {
   return Math.round(cadenceMs(lane) * ticks);

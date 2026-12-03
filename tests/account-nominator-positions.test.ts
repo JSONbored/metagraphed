@@ -2,16 +2,13 @@ import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
 import {
-  NOMINATOR_POSITION_INSERT_COLUMNS,
   POSITIONS_DEGRADED_REASONS,
   POSITIONS_DEGRADED_SNAPSHOT_PREDATES_ACTIVITY,
   POSITIONS_DEGRADED_TIER_UNAVAILABLE,
   POSITIONS_DEGRADED_UNPRICEABLE,
   annotatePositionsSnapshot,
   buildAccountPositions,
-  distinctHotkeys,
   shapeForwardedPositions,
-  stakeByHotkeyNetuid,
 } from "../src/account-nominator-positions.ts";
 import { handleRequest } from "../workers/api.ts";
 import { successEnvelopeSchema } from "../schemas-src/envelope.ts";
@@ -103,68 +100,6 @@ describe("GET /api/v1/accounts/{ss58}/positions (#5233)", () => {
   });
 });
 
-describe("stakeByHotkeyNetuid", () => {
-  test("builds a hotkey|netuid -> stake_tao Map from neurons rows", () => {
-    const map = stakeByHotkeyNetuid([
-      { hotkey: "5Hk1", netuid: 3, stake_tao: 1000 },
-      { hotkey: "5Hk1", netuid: 8, stake_tao: 500 },
-    ]);
-    assert.equal(map.get("5Hk1|3"), 1000);
-    assert.equal(map.get("5Hk1|8"), 500);
-    assert.equal(map.size, 2);
-  });
-
-  test("is cold-safe for non-array/empty input", () => {
-    assert.equal(stakeByHotkeyNetuid(null).size, 0);
-    assert.equal(stakeByHotkeyNetuid(undefined).size, 0);
-    assert.equal(stakeByHotkeyNetuid([]).size, 0);
-  });
-
-  test("skips a row missing hotkey/netuid/stake_tao", () => {
-    const map = stakeByHotkeyNetuid([
-      { netuid: 3, stake_tao: 1000 },
-      { hotkey: "5Hk1", stake_tao: 1000 },
-      { hotkey: "5Hk1", netuid: 3 },
-      { hotkey: "5Hk1", netuid: 3, stake_tao: -1 },
-    ]);
-    assert.equal(map.size, 0);
-  });
-
-  test("skips a row with a negative netuid or a blank/whitespace-only string netuid/stake_tao", () => {
-    const map = stakeByHotkeyNetuid([
-      { hotkey: "5Hk1", netuid: -1, stake_tao: 1000 },
-      { hotkey: "5Hk1", netuid: "", stake_tao: 1000 },
-      { hotkey: "5Hk1", netuid: "  ", stake_tao: 1000 },
-      { hotkey: "5Hk1", netuid: 3, stake_tao: "" },
-      { hotkey: "5Hk1", netuid: 3, stake_tao: "   " },
-    ]);
-    assert.equal(map.size, 0);
-  });
-
-  test("accepts a numeric-string netuid/stake_tao (D1/Postgres text cell coercion)", () => {
-    const map = stakeByHotkeyNetuid([
-      { hotkey: "5Hk1", netuid: "3", stake_tao: "1000" },
-    ]);
-    assert.equal(map.get("5Hk1|3"), 1000);
-  });
-});
-
-describe("distinctHotkeys", () => {
-  test("dedupes and preserves order", () => {
-    const hotkeys = distinctHotkeys([
-      { hotkey: "5Hk1" },
-      { hotkey: "5Hk2" },
-      { hotkey: "5Hk1" },
-    ]);
-    assert.deepEqual(hotkeys, ["5Hk1", "5Hk2"]);
-  });
-
-  test("is cold-safe and skips blank hotkeys", () => {
-    assert.deepEqual(distinctHotkeys(null), []);
-    assert.deepEqual(distinctHotkeys([{ hotkey: "" }, { hotkey: null }]), []);
-  });
-});
-
 describe("a position row's own alpha (MET-7467)", () => {
   // Chain at block 9636783: coldkey 5FWh37 holds 0.8505 of hotkey 5F74XG's
   // SN19 pool, 176,586.879 alpha. The neuron's runtime stake adds what the
@@ -208,17 +143,6 @@ describe("a position row's own alpha (MET-7467)", () => {
       assert.equal(data.position_count, 0, String(alpha));
       assert.equal(data.degraded?.reason, POSITIONS_DEGRADED_UNPRICEABLE);
     }
-  });
-
-  test("asks the neuron join only for rows that carry no alpha", () => {
-    assert.deepEqual(
-      distinctHotkeys([
-        ROW(1),
-        { ...ROW(null), hotkey: "5Pool" },
-        { hotkey: "5Ledger", netuid: 1, share_fraction: 1 },
-      ]),
-      ["5Ledger"],
-    );
   });
 });
 
@@ -615,29 +539,6 @@ describe("buildAccountPositions", () => {
       "5Cold",
     );
     assert.equal(data.captured_at, new Date(2000).toISOString());
-  });
-});
-
-describe("NOMINATOR_POSITION_INSERT_COLUMNS", () => {
-  test("is the exact column shape the migration/sync endpoint expect", () => {
-    // `shares` joined in metagraphed-infra#414. It is the raw u128 the chain
-    // holds, and it exists so `share_fraction` -- which is normalised across a
-    // whole (hotkey, netuid) pool and therefore unproducible one row at a time --
-    // stops being the only thing kept. That is what lets the producer stream
-    // instead of buffering the entire 762,577-row keyspace.
-    //
-    // ORDER MATTERS, which is why this is deepEqual and not a set comparison:
-    // coerceNominatorPositionSyncRow projects onto this list positionally and
-    // buildPgUpsert numbers its placeholders from it, so a reordering binds
-    // values to the wrong columns without failing anything.
-    assert.deepEqual(NOMINATOR_POSITION_INSERT_COLUMNS, [
-      "coldkey",
-      "hotkey",
-      "netuid",
-      "share_fraction",
-      "shares",
-      "captured_at",
-    ]);
   });
 });
 

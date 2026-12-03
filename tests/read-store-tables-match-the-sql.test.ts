@@ -20,17 +20,10 @@ import * as TABLES from "../src/read-store-tables.ts";
 
 /** constant -> every module whose SQL it has to cover.
  *
- * A LIST, because a loader's statements are not always all in one file. The
- * alpha-pricing set is the reason: `src/subnet-holders.ts` selects only
- * `nominator_positions`, and the `hotkey_alpha` / `hotkey_alpha_passes` half of
- * the same read lives in `src/hotkey-alpha-completeness.ts`, which it imports.
- * Checking one module would have declared that set over-broad and passed while
- * missing the two tables that actually matter. */
+ * A LIST, because a loader's statements are not always all in one file:
+ * checking one module of a read split across two would declare the set
+ * over-broad and pass while missing the tables that actually matter. */
 const OWNER: Record<string, string[]> = {
-  ALPHA_PRICING_TABLES: [
-    "src/subnet-holders.ts",
-    "src/hotkey-alpha-completeness.ts",
-  ],
   SUBNET_BURN_HISTORY_TABLES: ["src/subnet-burn-history.ts"],
   // #10773. Only the network feed's module is listed: the per-subnet loader
   // shares src/subnet-identity-history.ts with latestBlockNumber, whose

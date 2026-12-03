@@ -114,14 +114,12 @@ const SEEDED_TABLES = [
   "neuron_daily",
   "account_position_daily",
   "neurons_passes",
-  "validator_nominator_counts",
   "subnet_hyperparams",
   "subnet_snapshots",
   "tao_usd_index",
   "surface_checks",
   "surface_status",
   "subnet_ownership",
-  "nominator_positions",
   "treasury_readings",
   "compute_declarations",
 ];
@@ -1022,32 +1020,80 @@ test("GET /api/v1/validators/:hotkey aggregates membership without pricing votin
   assert.equal((body.coldkey_identity as Row).name, "Yuma");
 });
 
-// --- nominator_count, joined from D1 (#9146) ---------------------------------
+// --- nominator_count, from the stake state (#9146) --------------------------
 //
 // This field was null on EVERY validator for the whole period between the box
-// wipe and migration 0012: the side table was Postgres-only, so both builders
-// were handed a hardcoded empty map / null. What is under test is that the
-// join now answers, and -- just as important -- that a hotkey with no row
-// still reads as UNKNOWN rather than as a confident zero.
+// wipe and migration 0012. What is under test is that the join answers, and --
+// just as important -- that a hotkey with no count still reads as UNKNOWN
+// rather than as a confident zero. The counts are the stake state's
+// (NEURON_SUMMARY_STORE, src/db/state-stake-reads.ts) since the app ledger and
+// its sync lane retired (MET-7467); a fake summary store answers here in the
+// state read's shape: one row per requested hotkey, its count or null, and the
+// observed pass's stamp.
 
-/** One row in the counts side table. */
 /** A capture stamp inside the staleness threshold, so the zero-fill engages. */
 const FRESH_SCAN = () => Date.now();
 /** Far outside it -- absence then means "not looked recently", not "zero". */
 const STALE_SCAN = 1_000;
 
-async function insertNominatorCount(
-  hotkey: string,
-  count: number,
-  at = STALE_SCAN,
-) {
-  await seed(
-    "INSERT INTO validator_nominator_counts (hotkey, nominator_count, captured_at) VALUES (?, ?, ?)",
-    [hotkey, count, at],
-  );
+const counted = {
+  counts: new Map<string, number>(),
+  scanAt: null as number | null,
+  fail: false,
+};
+
+beforeEach(() => {
+  counted.counts.clear();
+  counted.scanAt = null;
+  counted.fail = false;
+});
+
+function insertNominatorCount(hotkey: string, count: number, at = STALE_SCAN) {
+  counted.counts.set(hotkey, count);
+  counted.scanAt = Math.max(counted.scanAt ?? 0, at);
 }
 
-test("GET /api/v1/validators fills nominator_count from D1; a STALE scan leaves the rest null", async () => {
+/** The route env with a summary store answering nominator counts alone; the
+ * validators routes keep their SQL path, which needs every native store. */
+function counting(): DataApiWorkerEnv {
+  const none = async () => [];
+  return env({
+    NEURON_SUMMARY_STORE: {
+      async nominatorCounts(hotkeys: readonly string[]) {
+        if (counted.fail) throw new Error("stake state unavailable");
+        return [...new Set(hotkeys)].map((hotkey) => ({
+          hotkey,
+          nominator_count: counted.counts.get(hotkey) ?? null,
+          scan_at: counted.scanAt,
+        }));
+      },
+      completeRows: none,
+      dailyValidators: none,
+      dailyTotals: none,
+      subnetHistory: none,
+    },
+  });
+}
+
+test("without a stake state the counts are unknown, never zero", async () => {
+  insertNeuron({
+    netuid: 0,
+    uid: 0,
+    hotkey: "5Val",
+    stake_tao: 100,
+    validator_permit: 1,
+  });
+  insertNominatorCount("5Other", 5, FRESH_SCAN());
+  const list = await call(req("/api/v1/validators"));
+  assert.equal(
+    (((await list.json()) as Row).validators as Row[])[0]!.nominator_count,
+    null,
+  );
+  const detail = await call(req("/api/v1/validators/5Val"));
+  assert.equal(((await detail.json()) as Row).nominator_count, null);
+});
+
+test("GET /api/v1/validators fills nominator_count from the stake state; a STALE scan leaves the rest null", async () => {
   insertNeuron({
     netuid: 0,
     uid: 0,
@@ -1064,7 +1110,7 @@ test("GET /api/v1/validators fills nominator_count from D1; a STALE scan leaves 
   });
   insertNominatorCount("5Counted", 42);
 
-  const res = await call(req("/api/v1/validators"));
+  const res = await call(req("/api/v1/validators"), counting());
   assert.equal(res.status, 200);
   const entries = ((await res.json()) as Row).validators as Row[];
   const byHotkey = new Map(entries.map((e) => [e.hotkey as string, e]));
@@ -1089,7 +1135,7 @@ test("GET /api/v1/validators/:hotkey fills nominator_count for that one hotkey",
   // A second hotkey's row must not leak into this one's answer.
   insertNominatorCount("5Other", 999);
 
-  const res = await call(req("/api/v1/validators/5Val"));
+  const res = await call(req("/api/v1/validators/5Val"), counting());
   assert.equal(res.status, 200);
   assert.equal(((await res.json()) as Row).nominator_count, 7);
 });
@@ -1105,7 +1151,7 @@ test("GET /api/v1/validators/:hotkey reports a zero count as a real answer", asy
     validator_permit: 1,
   });
   insertNominatorCount("5Val", 0);
-  const res = await call(req("/api/v1/validators/5Val"));
+  const res = await call(req("/api/v1/validators/5Val"), counting());
   assert.equal(((await res.json()) as Row).nominator_count, 0);
 });
 
@@ -1117,7 +1163,7 @@ test("GET /api/v1/validators/:hotkey leaves nominator_count null when the hotkey
     stake_tao: 100,
     validator_permit: 1,
   });
-  const res = await call(req("/api/v1/validators/5Val"));
+  const res = await call(req("/api/v1/validators/5Val"), counting());
   assert.equal(((await res.json()) as Row).nominator_count, null);
 });
 
@@ -1146,7 +1192,7 @@ test("a permitted validator absent from a FRESH scan serves 0, not null", async 
   });
   insertNominatorCount("5Counted", 42, FRESH_SCAN());
 
-  const res = await call(req("/api/v1/validators"));
+  const res = await call(req("/api/v1/validators"), counting());
   const entries = ((await res.json()) as Row).validators as Row[];
   const byHotkey = new Map(entries.map((e) => [e.hotkey as string, e]));
 
@@ -1178,7 +1224,7 @@ test("the same absence against a STALE scan stays null", async () => {
   });
   insertNominatorCount("5Counted", 42, STALE_SCAN);
 
-  const res = await call(req("/api/v1/validators"));
+  const res = await call(req("/api/v1/validators"), counting());
   const entries = ((await res.json()) as Row).validators as Row[];
   const byHotkey = new Map(entries.map((e) => [e.hotkey as string, e]));
   assert.equal(byHotkey.get("5Counted")!.nominator_count, 42);
@@ -1195,12 +1241,13 @@ test("the detail route applies the same fresh-vs-stale rule", async () => {
   });
   // No row for 5Val at all, but another hotkey's FRESH row stamps the scan.
   insertNominatorCount("5Other", 5, FRESH_SCAN());
-  const fresh = await call(req("/api/v1/validators/5Val"));
+  const fresh = await call(req("/api/v1/validators/5Val"), counting());
   assert.equal(((await fresh.json()) as Row).nominator_count, 0);
 
-  db.exec("DELETE FROM validator_nominator_counts");
+  counted.counts.clear();
+  counted.scanAt = null;
   insertNominatorCount("5Other", 5, STALE_SCAN);
-  const stale = await call(req("/api/v1/validators/5Val"));
+  const stale = await call(req("/api/v1/validators/5Val"), counting());
   assert.equal(((await stale.json()) as Row).nominator_count, null);
 });
 
@@ -1215,15 +1262,14 @@ test("an entirely empty counts table never invents zeros", async () => {
     stake_tao: 100,
     validator_permit: 1,
   });
-  const res = await call(req("/api/v1/validators"));
+  const res = await call(req("/api/v1/validators"), counting());
   const entries = ((await res.json()) as Row).validators as Row[];
   assert.equal(entries[0]!.nominator_count, null);
 });
 
 test("a failing counts read degrades to null rather than failing the request", async () => {
   // The whole lane's failure posture: the leaderboard is the product, the
-  // count is an enrichment. Dropping the table is the bluntest way to make the
-  // read throw for real, rather than asserting a mocked rejection.
+  // count is an enrichment.
   insertNeuron({
     netuid: 0,
     uid: 0,
@@ -1231,16 +1277,16 @@ test("a failing counts read degrades to null rather than failing the request", a
     stake_tao: 100,
     validator_permit: 1,
   });
-  await db.exec("DROP TABLE validator_nominator_counts");
+  counted.fail = true;
 
-  const list = await call(req("/api/v1/validators"));
+  const list = await call(req("/api/v1/validators"), counting());
   assert.equal(list.status, 200, "the leaderboard still serves");
   assert.equal(
     (((await list.json()) as Row).validators as Row[])[0]!.nominator_count,
     null,
   );
 
-  const detail = await call(req("/api/v1/validators/5Val"));
+  const detail = await call(req("/api/v1/validators/5Val"), counting());
   assert.equal(detail.status, 200, "the detail card still serves");
   assert.equal(((await detail.json()) as Row).nominator_count, null);
 });
@@ -1629,10 +1675,12 @@ test("GET /api/v1/subnets/:netuid/{concentration,performance,yield}/history serv
   }
 });
 
-// #10929: owner-capture is the only route in this family that joins THREE
-// tables, and two of them (`subnet_ownership`, `nominator_positions`) are
-// touched by nothing else here. Driven against the real DDL because the
-// pinned-`captured_at` subquery and the coldkey join only fail at execution.
+// #10929: owner-capture joins the daily rollup to the declared owner
+// (`subnet_ownership`, touched by nothing else here). Driven against the real
+// DDL because the ownership subquery and the coldkey join only fail at
+// execution. The stake split behind the owner's hotkey is the stake state's
+// (withStateOwnerPositions) since the app ledger retired (MET-7467): this SQL
+// path has no positions, so it reports the split as unknown, never as zero.
 test("GET /api/v1/subnets/:netuid/owner-capture joins the rollup to the declared owner", async () => {
   const date = dayAgo(1);
   await seed(
@@ -1658,19 +1706,6 @@ test("GET /api/v1/subnets/:netuid/owner-capture joins the rollup to the declared
     emission_tao: 70,
     snapshot_date: date,
   });
-  // Two captures of the stake behind the owner's hotkey. ONLY THE NEWER ONE
-  // may be read -- mixing two passes would produce fractions that sum past 1.
-  await seed(
-    `INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    ["5OwnerCold", "5OwnerHot", 7, 0.25, 2000],
-  );
-  await seed(
-    `INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    ["5Whale", "5OwnerHot", 7, 0.75, 2000],
-  );
-
   const res = await call(req("/api/v1/subnets/7/owner-capture"));
   assert.equal(res.status, 200);
   const body = (await res.json()) as Row;
@@ -1686,65 +1721,9 @@ test("GET /api/v1/subnets/:netuid/owner-capture joins the rollup to the declared
   const uid = (body.owner_uids as Row[])[0];
   assert.equal(uid.uid, 0);
   assert.equal(uid.take, 0.18);
-  assert.equal(uid.owner_stake_share, 0.25);
-  assert.equal(uid.nominator_share, 0.75);
-
-  // The whale is reported, and reported as UNRESOLVED. The coldkey holding
-  // three quarters of the owner's validator is exactly what a heuristic would
-  // promote; nothing in this lane may.
-  const whale = (body.attribution as Row[]).find(
-    (a) => a.coldkey === "5Whale",
-  ) as Row;
-  assert.equal(whale.verdict, "unresolved");
-  assert.deepEqual(whale.evidence, []);
-  const owner = (body.attribution as Row[]).find(
-    (a) => a.coldkey === "5OwnerCold",
-  ) as Row;
-  assert.equal(owner.verdict, "owner");
-});
-
-test("owner-capture reads only the newest nominator capture", async () => {
-  // The pinned-`captured_at` subquery, asserted rather than assumed. With both
-  // passes read the fractions would sum to 2 and the completeness guard would
-  // decline -- so a regression here is silent in the other direction: a null
-  // where a real split exists.
-  const date = dayAgo(1);
-  await seed(
-    `INSERT INTO subnet_ownership (netuid, owner_hotkey, owner_coldkey, captured_at)
-     VALUES (?, ?, ?, ?)`,
-    [7, "5OwnerHot", "5OwnerCold", Date.now()],
-  );
-  await insertDaily({
-    uid: 0,
-    hotkey: "5OwnerHot",
-    coldkey: "5OwnerCold",
-    validator_permit: 1,
-    emission_tao: 10,
-    snapshot_date: date,
-  });
-  // An older, DIFFERENT split for the same hotkey.
-  await seed(
-    `INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    ["5Stale", "5OwnerHot", 7, 1, 1000],
-  );
-  await seed(
-    `INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    ["5OwnerCold", "5OwnerHot", 7, 1, 3000],
-  );
-
-  const body = (await (
-    await call(req("/api/v1/subnets/7/owner-capture"))
-  ).json()) as Row;
-  const uid = (body.owner_uids as Row[])[0];
-  assert.equal(uid.owner_stake_share, 1, "the newest pass alone");
-  assert.equal(uid.nominator_share, 0);
-  assert.deepEqual(
-    (body.attribution as Row[]).map((a) => a.coldkey),
-    ["5OwnerCold"],
-    "the stale capture must not appear",
-  );
+  assert.equal(uid.owner_stake_share, null);
+  assert.equal(uid.nominator_share, null);
+  assert.deepEqual(body.attribution, []);
 });
 
 test("owner-capture with no ownership row answers with nulls, not zeros", async () => {

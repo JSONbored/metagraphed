@@ -31,8 +31,8 @@
 // static type says one is a `string[]`.
 //
 // THE ONE LEGITIMATE ARRAY BIND is a statement that declares it takes an array
-// -- `UNNEST($1::text[], $2::bigint[])` in src/neon-write.ts's pruneKeysInNeon,
-// where the array IS the intended parameter. Those are exempted by reading the
+// -- `UNNEST($1::text[], $2::bigint[])`, where the array IS the intended
+// parameter. Those are exempted by reading the
 // STATEMENT (does it cast a parameter to an array type?), never by listing a
 // file: a name-based allowlist would go stale into a blanket exemption, while a
 // statement that stops casting stops being exempt on its own.

@@ -300,8 +300,8 @@ const rollup = (row: Awaited<ReturnType<typeof dailyTotals>>[number]) => ({
 
 export function createStateNeuronSummaryStore(
   state: StateQuery,
-  fallback: NeuronSummaryStore,
-): NeuronSummaryStore {
+  fallback: Omit<NeuronSummaryStore, "nominatorCounts">,
+): Omit<NeuronSummaryStore, "nominatorCounts"> {
   return {
     async completeRows() {
       // The observation is the whole pass: every chunk of it landed.
@@ -316,8 +316,7 @@ export function createStateNeuronSummaryStore(
         block_number: Number(row.block),
       }));
     },
-    // Nominator counts are the stake routes' read, not this one's.
-    nominatorCounts: (hotkeys) => fallback.nominatorCounts(hotkeys),
+    // Nominator counts are the stake routes' read (withStateNominatorCounts).
     async dailyValidators(startDate, endDate) {
       if (!(await metagraphObserved(state)))
         return fallback.dailyValidators(startDate, endDate);

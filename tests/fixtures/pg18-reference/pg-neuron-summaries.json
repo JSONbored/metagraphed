@@ -140,29 +140,5 @@
   {
     "label": "complete",
     "value": "[]"
-  },
-  {
-    "label": "nominator-counts",
-    "value": []
-  },
-  {
-    "label": "nominator-counts",
-    "value": [
-      {
-        "hotkey": "b",
-        "nominator_count": 4,
-        "scan_at": 8
-      },
-      {
-        "hotkey": "missing",
-        "nominator_count": null,
-        "scan_at": 8
-      },
-      {
-        "hotkey": "a",
-        "nominator_count": 0,
-        "scan_at": 8
-      }
-    ]
   }
 ]

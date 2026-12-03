@@ -32,35 +32,6 @@
 // caller asks for the health dimension -- and declaring its one table anyway
 // costs a store choice that is then unused.
 
-/** The alpha-pricing trio, which must move together.
- *
- * `nominator_positions JOIN hotkey_alpha` split across stores does not error --
- * it returns no rows, and a holder list that is empty because the join found
- * nothing looks exactly like an account with no positions. hotkey_alpha_passes
- * is in the same set because the pricing read gates on the newest COMPLETE
- * pass; reading that from the other store would price against a scan the alpha
- * rows do not belong to. */
-export const ALPHA_PRICING_TABLES = [
-  "nominator_positions",
-  "hotkey_alpha",
-  "hotkey_alpha_passes",
-] as const;
-
-/** topHoldersHoldings -- the alpha-pricing set, plus the balances leg and the
- * snapshot prices its SQL joins against.
- *
- * ALL SIX OR NONE, and that is not conservatism: the statement is one query
- * with a CTE per leg, so a set split across stores would run a JOIN whose other
- * side is missing and answer an empty result rather than an error. Both pass
- * ledgers are in because each leg gates on its own newest COMPLETE pass --
- * pricing against a scan the rows do not belong to is the failure #9832 was. */
-export const TOP_HOLDERS_HOLDINGS_TABLES = [
-  ...ALPHA_PRICING_TABLES,
-  "account_balances",
-  "account_balances_passes",
-  "subnet_snapshots",
-] as const;
-
 /** loadSubnetTempo, in the weight-setters loader. */
 export const SUBNET_HYPERPARAMS_TEMPO_TABLES = ["subnet_hyperparams"] as const;
 

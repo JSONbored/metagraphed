@@ -13,22 +13,16 @@
 // present "we don't know" as a finding, on the route whose whole purpose is to
 // say which subnets are captured.
 //
-// The SQL runs against REAL SQLite through the real migrations: it leans on a
-// window function that the per-subnet twin deliberately avoids, so "does D1
-// support this" is a question only a database answers.
+// Every surface reads the chain-derived stake state (ADR 0029 phase 3) through
+// the STAKE_STATE_STORE seam; the app ledgers it read before retired with their
+// sync lanes (MET-7467). A fake store stands in for it here, and its SQL is
+// tested against PostgreSQL in tests/state-stake-reads.test.ts.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
-// One store since #10179: the ROUTE/GraphQL/MCP surfaces reach it through
-// src/read-store.ts, which builds `new Client(...)` itself -- there is no
-// binding to hand a request handler any more. The loader assertions below keep
-// passing `storeHandle()` straight in, because `load*(db, ...)` takes a db; only the
-// surface half needs the module mock. See tests/helpers/pg-mock.ts for why it
-// is a module mock and why the controller is built inside vi.hoisted.
+// The surfaces still build a PostgreSQL client for their envelope reads; the
+// module mock keeps that offline. See tests/helpers/pg-mock.ts.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -41,10 +35,10 @@ import {
   DEFAULT_CHAIN_HOLDERS_SORT,
   MAJORITY_SHARE,
   buildChainHolders,
-  chainHoldersSql,
   loadChainHolders,
   type ChainHoldersRead,
 } from "../src/chain-holders.ts";
+import type { StakeStateRead } from "../src/stake-state-store.ts";
 import { handleRequest } from "../workers/api.ts";
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
@@ -54,64 +48,45 @@ import { ChainHoldersArtifactSchema } from "../schemas-src/routes/chain-holders.
 
 const responseSchema = successEnvelopeSchema(ChainHoldersArtifactSchema);
 
-const MIGRATIONS = [
-  "0011_nominator_positions.sql",
-  "0019_hotkey_alpha.sql",
-  "0021_hotkey_alpha_passes.sql",
-  "0022_nominator_positions_hotkey_netuid.sql",
-  "0023_nominator_positions_netuid.sql",
-].map((f) =>
-  fs.readFileSync(
-    path.join(process.cwd(), "tests/fixtures/sqlite-schema", f),
-    "utf8",
-  ),
-);
-
 const PASS = 1_785_900_000_000;
 const POSITIONS_AT = 1_785_953_674_407;
 const ck = (n: number) => `5Coldkey${String(n).padStart(40, "0")}`;
-const hk = (n: number) => `5Hotkey0${String(n).padStart(40, "0")}`;
 
-let db: InstanceType<typeof DatabaseSync>;
+/** What the fake state store answers: null until the producer has observed
+ * stake, as the real read does. */
+let held: StakeStateRead | null = null;
 
-function storeHandle() {
+function stakeState(chainHolders: () => Promise<StakeStateRead | null>) {
+  const unused = async () => null;
   return {
-    async query<Row>(text: string, values: unknown[] = []) {
-      return db.prepare(text).all(...(values as never[])) as Row[];
-    },
-    async first(text: string, values: unknown[] = []) {
-      return db.prepare(text).get(...(values as never[])) ?? null;
-    },
+    subnetHolders: unused,
+    chainHolders,
+    validatorNominators: unused,
+    accountPositions: unused,
+    topHoldings: unused,
   };
 }
 
-/** The surface's env: a connection string for readStore to find, every table
- * declared Neon's, and the SAME in-memory engine `storeHandle()` reads answering behind
- * the `pg` double -- so a surface assertion and a loader assertion are looking
- * at one set of rows. */
-const env = () => ({ ...pgMockEnv() }) as unknown as Env;
+/** The surface's env: the stake state seam answering `held`. */
+const env = () =>
+  ({
+    ...pgMockEnv(),
+    STAKE_STATE_STORE: stakeState(async () => held),
+  }) as unknown as Env;
 
-function completePass(capturedAt = PASS) {
-  db.prepare(
-    `INSERT INTO hotkey_alpha_passes (captured_at, expected_rows, received_rows, completed_at)
-     VALUES (?, ?, ?, ?)`,
-  ).run(capturedAt, 1, 1, capturedAt + 1000);
-}
-function pool(hotkey: string, netuid: number, total: number, at = PASS) {
-  db.prepare(
-    `INSERT INTO hotkey_alpha (hotkey, netuid, total_alpha, captured_at) VALUES (?, ?, ?, ?)`,
-  ).run(hotkey, netuid, total, at);
-}
-function position(
-  coldkey: string,
-  hotkey: string,
-  netuid: number,
-  frac: number,
-) {
-  db.prepare(
-    `INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(coldkey, hotkey, netuid, frac, POSITIONS_AT);
+/** One per-subnet row in the shape the state read selects. */
+function subnetRow(netuid: number, holders: number, top1: number) {
+  return {
+    netuid,
+    holder_count: holders,
+    total_alpha: 1000,
+    top1_alpha: top1,
+    top5_alpha: 1000,
+    top10_alpha: 1000,
+    top20_alpha: 1000,
+    top_holder: ck(netuid),
+    positions_captured_at: POSITIONS_AT,
+  };
 }
 
 /**
@@ -121,124 +96,53 @@ function position(
  *   netuid 3 — four holders at 25% each (no majority holder)
  */
 function threeSubnets() {
-  completePass();
-  pool(hk(1), 1, 1000);
-  position(ck(1), hk(1), 1, 1.0);
-
-  pool(hk(2), 2, 1000);
-  position(ck(2), hk(2), 2, 0.6);
-  position(ck(3), hk(2), 2, 0.4);
-
-  pool(hk(3), 3, 1000);
-  for (const c of [4, 5, 6, 7]) position(ck(c), hk(3), 3, 0.25);
+  held = {
+    rows: [subnetRow(1, 1, 1000), subnetRow(2, 2, 600), subnetRow(3, 4, 250)],
+    capturedAt: PASS,
+  };
 }
 
 beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  for (const s of MIGRATIONS) db.exec(s);
+  held = null;
   pg.control.queries.length = 0;
   pg.control.answers = [];
   pg.control.rows = null;
   pg.control.failNext = null;
   pg.control.onQuery = null;
-  pg.control.db = db;
 });
 
-describe("loadChainHolders against real SQLite", () => {
-  test("ranks every subnet in one statement, window function and all", async () => {
+describe("loadChainHolders reads the stake state alone", () => {
+  test("an observed state answers its rows and stamp", async () => {
     threeSubnets();
-    const read = await loadChainHolders(storeHandle());
+    const read = await loadChainHolders(env());
     assert.equal(read.decline, null);
     assert.equal(read.capturedAt, PASS);
-    const byNetuid = Object.fromEntries(
-      read.rows.map((r) => [r.netuid, r]),
-    ) as Record<string, Row>;
-    assert.equal(byNetuid["1"].holder_count, 1);
-    assert.equal(byNetuid["1"].top1_alpha, 1000);
-    assert.equal(byNetuid["2"].holder_count, 2);
-    assert.equal(byNetuid["2"].top1_alpha, 600);
-    assert.equal(byNetuid["3"].holder_count, 4);
-    // top5 over four holders is all of them -- the prefix saturates rather than
-    // erroring, which is what makes a small subnet comparable to a large one.
-    assert.equal(byNetuid["3"].top5_alpha, 1000);
-    assert.equal(byNetuid["1"].top_holder, ck(1));
-  });
-
-  test("scopes to the proven pass, ignoring a newer unproven one", async () => {
-    completePass();
-    pool(hk(1), 1, 1000);
-    pool(hk(2), 2, 500, PASS + 5000);
-    position(ck(1), hk(1), 1, 1.0);
-    position(ck(2), hk(2), 2, 1.0);
-    const read = await loadChainHolders(storeHandle());
     assert.deepEqual(
       read.rows.map((r) => r.netuid),
-      [1],
-    );
-  });
-});
-
-describe("loadChainHolders declines", () => {
-  test("no binding is unavailable", async () => {
-    assert.equal((await loadChainHolders(null)).decline, "unavailable");
-    assert.equal((await loadChainHolders({} as never)).decline, "unavailable");
-  });
-
-  test("no complete pass declines rather than ranking a partial ledger", async () => {
-    pool(hk(1), 1, 1000);
-    position(ck(1), hk(1), 1, 1.0);
-    assert.equal(
-      (await loadChainHolders(storeHandle())).decline,
-      "pool_totals_unproven",
+      [1, 2, 3],
     );
   });
 
-  test("a missing passes table is unavailable", async () => {
-    db.exec("DROP TABLE hotkey_alpha_passes");
-    assert.equal(
-      (await loadChainHolders(storeHandle())).decline,
-      "unavailable",
-    );
+  test("an unobserved state is pool_totals_unproven", async () => {
+    assert.deepEqual(await loadChainHolders(env()), {
+      rows: [],
+      capturedAt: null,
+      decline: "pool_totals_unproven",
+    });
   });
 
-  test("a failed read declines rather than throwing", async () => {
-    completePass();
-    db.exec("DROP TABLE nominator_positions");
-    assert.equal(
-      (await loadChainHolders(storeHandle())).decline,
-      "unavailable",
-    );
+  test("no stake state store is unavailable", async () => {
+    assert.equal((await loadChainHolders(undefined)).decline, "unavailable");
+    assert.equal((await loadChainHolders({})).decline, "unavailable");
   });
 
-  test("a failing read declines", async () => {
-    // Was "a non-array result declines": the D1 envelope could answer without
-    // a `results` array, and that shape retired with it (#10909). A throw is
-    // the failure the decline now stands for.
-    completePass();
-    const broken = {
-      query: async () => {
-        throw new Error("store read failed");
-      },
-      first: storeHandle().first,
+  test("a failed state read declines rather than throwing", async () => {
+    const failing = {
+      STAKE_STATE_STORE: stakeState(async () => {
+        throw new Error("state down");
+      }),
     };
-    assert.equal(
-      (await loadChainHolders(broken as never)).decline,
-      "unavailable",
-    );
-  });
-});
-
-describe("the SQL states its own contract", () => {
-  test("partitions per subnet and scopes to the pass", () => {
-    const sql = chainHoldersSql(PASS);
-    assert.match(
-      sql,
-      /ROW_NUMBER\(\) OVER \(PARTITION BY netuid ORDER BY alpha DESC\)/,
-    );
-    assert.match(sql, new RegExp(`ha\\.captured_at = ${PASS}`));
-    for (const n of [1, 5, 10, 20]) {
-      assert.match(sql, new RegExp(`rn <= ${n} THEN alpha`));
-    }
+    assert.equal((await loadChainHolders(failing)).decline, "unavailable");
   });
 });
 

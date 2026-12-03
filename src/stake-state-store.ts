@@ -1,8 +1,8 @@
-// The stake state seam (ADR 0029 phase 3): what the holder, nominator,
-// position and top-holder loaders ask before the app ledgers they read. Its PostgreSQL
-// implementation is src/db/state-stake-reads.ts, kept out of the routes'
-// graph by this seam. Each read answers null until the producer has observed
-// the families it rests on, and the loader then reads what it read before.
+// The stake state seam (ADR 0029 phase 3): the one source of the holder,
+// nominator, position and top-holder loaders. Its PostgreSQL implementation is
+// src/db/state-stake-reads.ts, kept out of the routes' graph by this seam.
+// Each read answers null until the producer has observed the families it
+// rests on, and the loader then declines.
 
 type Row = Record<string, unknown>;
 

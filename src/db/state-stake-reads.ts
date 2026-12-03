@@ -1,12 +1,11 @@
-// Stake reads from the state schema (ADR 0029 phase 3, migration 0070) behind
-// the loaders and stores that read the app ledgers before it:
-// /subnets/{netuid}/holders, /chain/holders, /validators/{hotkey}/nominators
-// (positions basis), /accounts/{ss58}/positions, the nominator counts on
-// /validators and the owner's stake split on /subnets/{netuid}/owner-capture.
-// Each answers in the shape the app ledger's read gave, once the producer has
-// observed the families it rests on, and delegates (or answers null, for a
-// loader that falls back itself) until then, so a deployment ahead of its
-// first pass serves what it served before.
+// Stake reads from the state schema (ADR 0029 phase 3, migration 0070), the
+// one source of /subnets/{netuid}/holders, /chain/holders,
+// /validators/{hotkey}/nominators (positions basis),
+// /accounts/{ss58}/positions, the nominator counts on /validators and the
+// owner's stake split on /subnets/{netuid}/owner-capture. Each answers in the
+// shape the retired app ledger's read gave once the producer has observed the
+// families it rests on, and null until then: its loader declines rather than
+// reading the ledgers, which retired with their sync lanes (MET-7467).
 //
 // The pricing. state.stake_shares holds every coldkey's AlphaV2 shares of a
 // hotkey's pool, current as of the newest stake_shares pass, and
@@ -436,33 +435,30 @@ export function createStateStakeReads(
 }
 
 /** The neuron summary store with its nominator counts read from the state
- * once the producer has observed stake. */
+ * alone: none (every count unknown) until the producer has observed stake. */
 export function withStateNominatorCounts(
   reads: Pick<StateStakeReads, "nominatorCounts">,
-  store: NeuronSummaryStore,
+  store: Omit<NeuronSummaryStore, "nominatorCounts">,
 ): NeuronSummaryStore {
   return Object.freeze({
     ...store,
     async nominatorCounts(hotkeys: readonly string[]) {
-      return (
-        (await reads.nominatorCounts(hotkeys)) ?? store.nominatorCounts(hotkeys)
-      );
+      return (await reads.nominatorCounts(hotkeys)) ?? [];
     },
   });
 }
 
 /** The subnet enrichment store with its owner positions read from the state
- * once the producer has observed stake. */
+ * alone: none until the producer has observed stake, which owner-capture
+ * reports as no stake positions captured. */
 export function withStateOwnerPositions(
   reads: Pick<StateStakeReads, "ownerPositions">,
-  store: SubnetEnrichmentStore,
+  store: Omit<SubnetEnrichmentStore, "ownerPositions">,
 ): SubnetEnrichmentStore {
   return Object.freeze({
     ...store,
     async ownerPositions(netuid: number) {
-      return (
-        (await reads.ownerPositions(netuid)) ?? store.ownerPositions(netuid)
-      );
+      return (await reads.ownerPositions(netuid)) ?? [];
     },
   });
 }

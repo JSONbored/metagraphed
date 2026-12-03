@@ -4,7 +4,6 @@ import { createPgNeuronSummaryStore } from "../src/pg-neuron-summaries.ts";
 import { selectedNeuronSummaryStore } from "../src/neuron-summary-store.ts";
 import {
   readCompleteNeuronRows,
-  readDirectoryNominatorCounts,
   readNeuronDailyValidators,
   readNeuronDailyTotals,
   readSubnetDailyHistory,
@@ -32,7 +31,6 @@ function fixture(
   codec = decoder,
 ) {
   let failed = false;
-  let stamp: string | null = "9";
   const calls: { sql: string; params: unknown }[] = [];
   const rows = documents.flatMap(
     ({ netuid, day = "", shard = "0", json, members }) => [
@@ -62,15 +60,6 @@ function fixture(
     async query<Row>(sql: string, params: readonly unknown[] = []) {
       calls.push({ sql, params });
       if (failed) throw new Error("native unavailable");
-      if (sql.includes("unnest"))
-        return (params[0] as (string | Buffer)[]).map((value, index) => {
-          const hotkey = typeof value === "string" ? value : value.toString();
-          return {
-            ...(sql.includes("bytea[]") ? { ordinal: index + 1 } : { hotkey }),
-            nominator_count: hotkey === "a" ? "0" : null,
-            scan_at: stamp,
-          };
-        }) as Row[];
       return [
         ...rows.filter((row) => {
           if (
@@ -101,9 +90,6 @@ function fixture(
     rows,
     fail() {
       failed = true;
-    },
-    clearStamp() {
-      stamp = null;
     },
   };
 }
@@ -248,33 +234,19 @@ test("complete snapshots require matching newest receipt and exact distinct entr
   ).toEqual([{ netuid: 7, block_number: "8" }]);
 });
 
-test("nominator reads retain input order, confirmed zero, missing keys and whole-table stamp", async () => {
-  const f = fixture([]);
-  expect(await f.store.nominatorCounts(["missing", "a", "missing"])).toEqual([
-    { hotkey: "missing", nominator_count: null, scan_at: 9 },
-    { hotkey: "a", nominator_count: 0, scan_at: 9 },
-  ]);
-  expect(f.calls[0].params).toEqual([["missing", "a"]]);
-  expect(await f.store.nominatorCounts(["a", "b\0suffix", "\ud800"])).toEqual([
-    { hotkey: "a", nominator_count: 0, scan_at: 9 },
-    { hotkey: "b\0suffix", nominator_count: null, scan_at: 9 },
-    { hotkey: "\ud800", nominator_count: null, scan_at: 9 },
-  ]);
-  expect(f.calls[1].sql).toContain("convert_to(c.hotkey,'UTF8')");
-  expect(await f.store.nominatorCounts([])).toEqual([]);
-  f.clearStamp();
-  expect(await f.store.nominatorCounts(["a"])).toEqual([
-    { hotkey: "a", nominator_count: 0, scan_at: null },
-  ]);
-});
-
 test("summary selectors are explicit and selected failures never fall through", async () => {
+  // The PostgreSQL store no longer carries nominator counts: the state read
+  // adds them (src/db/state-stake-reads.ts, withStateNominatorCounts), and the
+  // selector still requires the composed store's whole surface.
   const f = fixture([]),
-    env = { NEURON_SUMMARY_STORE: f.store },
+    store = { ...f.store, nominatorCounts: async () => [] },
+    env = { NEURON_SUMMARY_STORE: store },
     sql = {} as PgSql;
-  expect(selectedNeuronSummaryStore(env)).toBe(f.store);
+  expect(selectedNeuronSummaryStore(env)).toBe(store);
+  expect(() =>
+    selectedNeuronSummaryStore({ NEURON_SUMMARY_STORE: f.store }),
+  ).toThrow("Invalid");
   expect(await readCompleteNeuronRows(env)).toEqual([]);
-  expect(await readDirectoryNominatorCounts(sql, env, [])).toEqual([]);
   expect(await readNeuronDailyValidators(sql, env, "a", "b")).toEqual([]);
   expect(await readNeuronDailyTotals(sql, env, "a", "b")).toEqual([]);
   expect(await readSubnetDailyHistory(sql, env, 7, null, 1)).toEqual([]);
@@ -282,7 +254,6 @@ test("summary selectors are explicit and selected failures never fall through", 
   f.fail();
   for (const operation of [
     () => readCompleteNeuronRows(env),
-    () => readDirectoryNominatorCounts(sql, env, []),
     () => readNeuronDailyValidators(sql, env, "a", "b"),
     () => readNeuronDailyTotals(sql, env, "a", "b"),
     () => readSubnetDailyHistory(sql, env, 7, null, 1),

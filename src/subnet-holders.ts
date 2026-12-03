@@ -10,7 +10,7 @@ import { round9 } from "./lib/rao.ts";
 // coldkey at a time. This is the reverse one: subnet -> holder coldkeys.
 //
 // THE DIFFERENTIATOR IS FREE HERE AND EXPENSIVE EVERYWHERE ELSE.
-// `nominator_positions` is keyed (coldkey, hotkey, netuid) whether or not that
+// `state.stake_shares` is keyed (coldkey, hotkey, netuid) whether or not that
 // hotkey holds a UID on that subnet, so alpha staked to UNREGISTERED hotkeys is
 // already in the table. Measured against production 2026-08-05, netuid 74 has 92
 // hotkeys carrying positions and 10 of them registered on 74 -- a source reading
@@ -34,18 +34,14 @@ import { round9 } from "./lib/rao.ts";
 // TWO STATES DECLINE RATHER THAN ANSWER, both because an empty leaderboard here
 // would read as a measurement:
 //
-//   1. No complete `hotkey_alpha` pass. This is MORE exposed than the chain-wide
+//   1. No whole observation of both stake families (state.stake_shares and
+//      state.hotkey_alpha_epochs). This is MORE exposed than the chain-wide
 //      ranking, not less: a handful of missing pool totals reorders a small
-//      subnet's top 10 outright, and an underpriced holder looks like data. See
-//      src/hotkey-alpha-completeness.ts for why a row count cannot answer this.
+//      subnet's top 10 outright, and an underpriced holder looks like data.
 //   2. netuid 0. `SubtensorModule::Alpha` carries no root data
 //      (src/account-nominator-positions.ts:16-19), so root has no holder set to
 //      rank -- distinct from a subnet that genuinely has no holders.
 
-import {
-  latestCompleteHotkeyAlphaPass,
-  mayPriceHotkeyAlpha,
-} from "./hotkey-alpha-completeness.ts";
 import {
   SUBNET_HOLDERS_LIMIT_DEFAULT,
   SUBNET_HOLDERS_LIMIT_MAX,
@@ -55,12 +51,6 @@ import { selectedStakeStateStore } from "./stake-state-store.ts";
 export { SUBNET_HOLDERS_LIMIT_DEFAULT, SUBNET_HOLDERS_LIMIT_MAX };
 
 type Row = Record<string, unknown>;
-
-/** The minimal store surface used here, so tests can inject a plain object. */
-export interface SubnetHoldersDb {
-  query?<Row>(text: string, values?: unknown[]): Promise<Row[]>;
-  first?(text: string, values?: unknown[]): Promise<unknown>;
-}
 
 /**
  * The netuid that has no holder set to rank.
@@ -94,67 +84,6 @@ export interface SubnetHoldersRead {
 }
 
 /**
- * Holders of one subnet, valued against a single proven pool pass.
- *
- * SCOPED TO ONE `ha.captured_at`, matching src/top-holders-holdings.ts's
- * delegated leg and for its reason: mixing pool stamps values one coldkey's
- * positions against totals read at different blocks, which is a silently
- * inconsistent sum rather than a merely stale one.
- */
-const holderCte = (alphaCapturedAt: number) =>
-  "holder AS (" +
-  "SELECT np.coldkey AS coldkey," +
-  " SUM(np.share_fraction * ha.total_alpha) AS alpha," +
-  " COUNT(DISTINCT np.hotkey) AS hotkey_count," +
-  " MAX(np.captured_at) AS positions_captured_at" +
-  " FROM nominator_positions np" +
-  " JOIN hotkey_alpha ha ON ha.hotkey = np.hotkey" +
-  " AND ha.netuid = np.netuid" +
-  ` AND ha.captured_at = ${alphaCapturedAt}` +
-  " WHERE np.netuid = ?" +
-  " GROUP BY np.coldkey)";
-
-/**
- * The ranked page.
- *
- * Exported for the same reason topHoldersHoldingsSql is: the scoping, the
- * ordering and the cap are the whole contract, and all three are decidable from
- * the string without a database.
- */
-export function subnetHoldersRowsSql(
-  alphaCapturedAt: number,
-  limit: number,
-): string {
-  return (
-    `WITH ${holderCte(alphaCapturedAt)}` +
-    " SELECT coldkey, alpha, hotkey_count FROM holder" +
-    ` ORDER BY alpha DESC, coldkey ASC LIMIT ${limit}`
-  );
-}
-
-/**
- * The whole-subnet aggregates, over every holder rather than the returned page.
- *
- * Each top-N sum is a `LIMIT` subquery rather than a window function: plain
- * SQLite either way, and this form states the "rank the full set, then take N"
- * rule directly in the shape of the query.
- */
-export function subnetHoldersAggregateSql(alphaCapturedAt: number): string {
-  const tops = HOLDER_CONCENTRATION_RANKS.map(
-    (n) =>
-      `(SELECT SUM(alpha) FROM (SELECT alpha FROM holder ORDER BY alpha DESC` +
-      ` LIMIT ${n})) AS top${n}_alpha`,
-  );
-  return (
-    `WITH ${holderCte(alphaCapturedAt)}` +
-    " SELECT (SELECT COUNT(*) FROM holder) AS holder_count," +
-    " (SELECT SUM(alpha) FROM holder) AS total_alpha," +
-    " (SELECT MAX(positions_captured_at) FROM holder) AS positions_captured_at," +
-    ` ${tops.join(", ")}`
-  );
-}
-
-/**
  * Read one subnet's holder ranking, or say why there isn't one.
  *
  * Returns a DECLINE rather than throwing on a missing binding or a failed
@@ -162,7 +91,6 @@ export function subnetHoldersAggregateSql(alphaCapturedAt: number): string {
  * its inputs should say so, not 500.
  */
 export async function loadSubnetHolders(
-  db: SubnetHoldersDb | null | undefined,
   netuid: number,
   { limit = SUBNET_HOLDERS_LIMIT_DEFAULT }: { limit?: number } = {},
   env?: unknown,
@@ -174,47 +102,22 @@ export async function loadSubnetHolders(
     decline,
   });
 
-  // Checked before the binding: root has no holder set whether or not D1 is
-  // reachable, so the reason a caller gets should not depend on that.
+  // Checked before the store: root has no holder set whether or not the state
+  // is reachable, so the reason a caller gets should not depend on that.
   if (netuid === ROOT_NETUID) return declined("root_not_in_alpha_map");
-  // The state tables answer once the producer has observed stake (ADR 0029
-  // phase 3); their failure is this route's, not a reason to read the ledger.
+  // The state tables answer once the producer has observed both stake
+  // families whole (ADR 0029 phase 3). "Not yet observed" is the pool totals
+  // being unproven; `unavailable` is kept for the store itself, which a caller
+  // can act on differently.
   const state = selectedStakeStateStore(env);
-  if (state) {
-    try {
-      const held = await state.subnetHolders(netuid, limit);
-      if (held)
-        return {
-          rows: held.rows,
-          aggregate: readAggregate(held.aggregate),
-          capturedAt: held.capturedAt,
-          decline: null,
-        };
-    } catch {
-      return declined("unavailable");
-    }
-  }
-  if (!db?.query) return declined("unavailable");
-
-  const alpha = await latestCompleteHotkeyAlphaPass(db);
-  if (!mayPriceHotkeyAlpha(alpha)) {
-    // "The table is missing" and "no pass has completed" are the same fact to a
-    // caller -- the pool totals are not proven -- so `unavailable` is reported
-    // only for the binding itself, which the caller can act on differently.
-    return declined(
-      alpha.reason === "unavailable" ? "unavailable" : "pool_totals_unproven",
-    );
-  }
-
+  if (!state) return declined("unavailable");
   try {
-    const [rowsRes, aggRes] = await Promise.all([
-      db.query!<Row>(subnetHoldersRowsSql(alpha.capturedAt, limit), [netuid]),
-      db.first!(subnetHoldersAggregateSql(alpha.capturedAt), [netuid]),
-    ]);
+    const held = await state.subnetHolders(netuid, limit);
+    if (!held) return declined("pool_totals_unproven");
     return {
-      rows: rowsRes,
-      aggregate: readAggregate(aggRes as Row | null),
-      capturedAt: alpha.capturedAt,
+      rows: held.rows,
+      aggregate: readAggregate(held.aggregate),
+      capturedAt: held.capturedAt,
       decline: null,
     };
   } catch {

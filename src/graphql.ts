@@ -609,7 +609,6 @@ import {
 } from "./identity-history-answer.ts";
 import { answerAccountEntities } from "./account-entities-answer.ts";
 import { loadValidatorNominatorsColdTier } from "./account-feeds-cold-tier.ts";
-import { loadAccountPositionsColdTier } from "./nominator-positions-cold-tier.ts";
 import { loadAccountPositionsFromStore } from "./nominator-positions-hot-tier.ts";
 import {
   coldTierChainEventsPayload,
@@ -1052,7 +1051,6 @@ import {
 import { loadRevenueObservations } from "./revenue-observations.ts";
 import { REVENUE_OBSERVATION_TABLES } from "./read-store-tables.ts";
 import {
-  ALPHA_PRICING_TABLES,
   CHAIN_CONCENTRATION_HISTORY_TABLES,
   EMISSION_CHANGES_TABLES,
   FAILURE_REASONS_TABLES,
@@ -3197,7 +3195,6 @@ const rootValue = {
       );
     }
     const read = await loadChainHolders(
-      readStore(context.env, ALPHA_PRICING_TABLES),
       context.env,
     );
     return buildChainHolders(read, {
@@ -3317,7 +3314,6 @@ const rootValue = {
     }
     const safeLimit = limit ?? SUBNET_HOLDERS_LIMIT_DEFAULT;
     const read = await loadSubnetHolders(
-      readStore(context.env, ALPHA_PRICING_TABLES),
       netuid,
       { limit: safeLimit },
       context.env,
@@ -6451,7 +6447,6 @@ const rootValue = {
       // the alpha-pricing tables had already left -- and a frozen table answers
       // with a schema-stable wrong number rather than an error.
       const positions = await loadNominatorPositions(
-        readStore(context.env, ALPHA_PRICING_TABLES),
         hotkey,
         context.env,
       );
@@ -6944,7 +6939,6 @@ const rootValue = {
         context.env,
         ss58,
       )) as Row | null) ??
-      ((await loadAccountPositionsColdTier(context.env, ss58)) as Row | null) ??
       unavailableAccountPositions(ss58);
     return {
       schema_version: data.schema_version ?? 1,

@@ -12,19 +12,17 @@
 // rather than two qualities of one answer: the default must not move, `window`
 // and `sort` must be REJECTED on the positions basis rather than silently
 // ignored, and alpha must never be summed across subnets.
+//
+// The app ledgers this basis read before retired with their sync lanes
+// (MET-7467): it answers from the STAKE_STATE_STORE seam alone, whose SQL is
+// exercised against PostgreSQL in tests/state-stake-reads.test.ts. A fake
+// store stands in for it here.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
-// The ROUTE reads its store through src/read-store.ts, which builds
-// `new Client(...)` from the `pg` module -- there is no binding to hand
-// `handleRequest(request, env, ctx)` any more (#10179). The loader tests below
-// keep injecting their db directly, because `loadNominatorPositions(db, ...)`
-// takes one; only the route half needs the module mock. See
-// tests/helpers/pg-mock.ts for why it is a mock and not an export.
+// The ROUTE still builds a PostgreSQL client for its envelope reads; the module
+// mock keeps that offline. See tests/helpers/pg-mock.ts.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -35,9 +33,9 @@ import {
   NOMINATOR_BASES,
   buildNominatorPositions,
   loadNominatorPositions,
-  nominatorPositionsSql,
   type NominatorPositionsRead,
 } from "../src/validator-nominator-positions.ts";
+import type { StakeStateRead } from "../src/stake-state-store.ts";
 import { handleRequest } from "../workers/api.ts";
 import { parseJsonBody, type Row } from "./row-type.ts";
 import { successEnvelopeSchema } from "../schemas-src/envelope.ts";
@@ -46,88 +44,84 @@ import {
   ValidatorNominatorsArtifactSchema,
 } from "../schemas-src/routes/validator-nominators.ts";
 
-const MIGRATIONS = [
-  "0011_nominator_positions.sql",
-  "0019_hotkey_alpha.sql",
-  "0021_hotkey_alpha_passes.sql",
-  "0022_nominator_positions_hotkey_netuid.sql",
-].map((f) =>
-  fs.readFileSync(
-    path.join(process.cwd(), "tests/fixtures/sqlite-schema", f),
-    "utf8",
-  ),
-);
-
 const HOTKEY = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
 const OTHER_HOTKEY = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
 const PASS = 1_785_900_000_000;
 const POSITIONS_AT = 1_785_953_674_407;
 const ck = (n: number) => `5Coldkey${String(n).padStart(40, "0")}`;
 
-let db: InstanceType<typeof DatabaseSync>;
+/** Every (coldkey, hotkey, netuid) position the fake state holds, already
+ * priced; null until the producer has "observed" stake. */
+let positions: Row[] | null = null;
+const asked: string[] = [];
 
-function storeHandle() {
+function stakeState(
+  validatorNominators: (hotkey: string) => Promise<StakeStateRead | null>,
+) {
+  const unused = async () => null;
   return {
-    async query<Row>(text: string, values: unknown[] = []) {
-      return db.prepare(text).all(...(values as never[])) as Row[];
-    },
-    async first(text: string, values: unknown[] = []) {
-      return db.prepare(text).get(...(values as never[])) ?? null;
-    },
+    subnetHolders: unused,
+    chainHolders: unused,
+    validatorNominators,
+    accountPositions: unused,
+    topHoldings: unused,
   };
 }
-/** The route's env: a connection string for readStore to find, every table
- * declared Neon's, and the SAME in-memory engine `storeHandle()` reads answering behind
- * the `pg` double -- so a route assertion and a loader assertion below are
- * looking at one set of rows. */
-const env = () => ({ ...pgMockEnv() }) as unknown as Env;
 
-function completePass() {
-  db.prepare(
-    `INSERT INTO hotkey_alpha_passes (captured_at, expected_rows, received_rows, completed_at)
-     VALUES (?, 1, 1, ?)`,
-  ).run(PASS, PASS + 1000);
+/** What the state read answers: one hotkey's rows, one per (coldkey, netuid). */
+async function heldNominators(hotkey: string) {
+  asked.push(hotkey);
+  if (!positions) return null;
+  return {
+    rows: positions.filter((row) => row.hotkey === hotkey),
+    capturedAt: PASS,
+  };
 }
-function pool(hotkey: string, netuid: number, total: number) {
-  db.prepare(
-    `INSERT INTO hotkey_alpha (hotkey, netuid, total_alpha, captured_at) VALUES (?, ?, ?, ?)`,
-  ).run(hotkey, netuid, total, PASS);
-}
+
+/** The route's env: the stake state seam over `positions`. */
+const env = (overrides: Record<string, unknown> = {}) =>
+  ({
+    ...pgMockEnv(),
+    STAKE_STATE_STORE: stakeState(heldNominators),
+    ...overrides,
+  }) as unknown as Env;
+
 function position(
   coldkey: string,
   hotkey: string,
   netuid: number,
-  frac: number,
+  alpha: number,
 ) {
-  db.prepare(
-    `INSERT INTO nominator_positions (coldkey, hotkey, netuid, share_fraction, captured_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(coldkey, hotkey, netuid, frac, POSITIONS_AT);
+  positions ??= [];
+  positions.push({
+    coldkey,
+    hotkey,
+    netuid,
+    alpha,
+    positions_captured_at: POSITIONS_AT,
+  });
 }
 
 beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  for (const s of MIGRATIONS) db.exec(s);
+  positions = null;
+  asked.length = 0;
   pg.control.queries.length = 0;
   pg.control.answers = [];
   pg.control.rows = null;
   pg.control.failNext = null;
   pg.control.onQuery = null;
-  pg.control.db = db;
 });
 
-describe("the positions basis reads the standing ledger", () => {
+describe("the positions basis reads the stake state", () => {
   test("returns every current delegator, per subnet", async () => {
-    completePass();
-    pool(HOTKEY, 1, 1000);
-    pool(HOTKEY, 2, 500);
-    position(ck(1), HOTKEY, 1, 0.5); // 500 alpha on netuid 1
-    position(ck(1), HOTKEY, 2, 0.4); // 200 alpha on netuid 2
-    position(ck(2), HOTKEY, 1, 0.25); // 250 alpha on netuid 1
-    const card = buildNominatorPositions(
-      await loadNominatorPositions(storeHandle(), HOTKEY),
-      HOTKEY,
-    );
+    position(ck(1), HOTKEY, 1, 500);
+    position(ck(1), HOTKEY, 2, 200);
+    position(ck(2), HOTKEY, 1, 250);
+    const read = await loadNominatorPositions(HOTKEY, env());
+    assert.equal(read.decline, null);
+    assert.equal(read.capturedAt, PASS);
+    assert.deepEqual(asked, [HOTKEY]);
+    const card = buildNominatorPositions(read, HOTKEY);
     assert.equal(card.basis, "positions");
     assert.equal(card.nominator_count, 2);
     const [first, second] = card.nominators as Row[];
@@ -147,13 +141,10 @@ describe("the positions basis reads the standing ledger", () => {
   test("NEVER publishes a cross-subnet alpha total", async () => {
     // Each subnet's alpha is a different token; #8803 is what summing them
     // produced last time.
-    completePass();
-    pool(HOTKEY, 1, 1000);
-    pool(HOTKEY, 2, 1000);
-    position(ck(1), HOTKEY, 1, 0.5);
-    position(ck(1), HOTKEY, 2, 0.5);
+    position(ck(1), HOTKEY, 1, 500);
+    position(ck(1), HOTKEY, 2, 500);
     const card = buildNominatorPositions(
-      await loadNominatorPositions(storeHandle(), HOTKEY),
+      await loadNominatorPositions(HOTKEY, env()),
       HOTKEY,
     );
     const nominator = (card.nominators as Row[])[0];
@@ -162,71 +153,45 @@ describe("the positions basis reads the standing ledger", () => {
     assert.equal("total_alpha" in card, false);
   });
 
-  test("filters to the requested hotkey", async () => {
-    completePass();
-    pool(HOTKEY, 1, 1000);
-    pool(OTHER_HOTKEY, 1, 1000);
-    position(ck(1), HOTKEY, 1, 0.5);
-    position(ck(2), OTHER_HOTKEY, 1, 0.5);
+  test("answers only the requested hotkey's delegators", async () => {
+    position(ck(1), HOTKEY, 1, 500);
+    position(ck(2), OTHER_HOTKEY, 1, 500);
     const card = buildNominatorPositions(
-      await loadNominatorPositions(storeHandle(), HOTKEY),
+      await loadNominatorPositions(HOTKEY, env()),
       HOTKEY,
     );
     assert.equal(card.nominator_count, 1);
     assert.equal((card.nominators as Row[])[0].coldkey, ck(1));
   });
-
-  test("the SQL filters by hotkey and scopes to the proven pass", () => {
-    const sql = nominatorPositionsSql(PASS);
-    assert.match(sql, /WHERE np\.hotkey = \?/);
-    assert.match(sql, new RegExp(`ha\\.captured_at = ${PASS}`));
-    assert.match(sql, /GROUP BY np\.coldkey, np\.netuid/);
-  });
 });
 
 describe("the positions basis declines rather than guessing", () => {
-  test("no complete pass declines", async () => {
-    pool(HOTKEY, 1, 1000);
-    position(ck(1), HOTKEY, 1, 0.5);
+  test("an unobserved state declines", async () => {
     assert.equal(
-      (await loadNominatorPositions(storeHandle(), HOTKEY)).decline,
+      (await loadNominatorPositions(HOTKEY, env())).decline,
       "pool_totals_unproven",
     );
   });
 
-  test("no binding and a failed read are unavailable", async () => {
+  test("no stake state store is unavailable", async () => {
     assert.equal(
-      (await loadNominatorPositions(null, HOTKEY)).decline,
+      (await loadNominatorPositions(HOTKEY, undefined)).decline,
       "unavailable",
     );
-    completePass();
-    db.exec("DROP TABLE nominator_positions");
     assert.equal(
-      (await loadNominatorPositions(storeHandle(), HOTKEY)).decline,
-      "unavailable",
-    );
-  });
-
-  test("a missing passes table is unavailable", async () => {
-    db.exec("DROP TABLE hotkey_alpha_passes");
-    assert.equal(
-      (await loadNominatorPositions(storeHandle(), HOTKEY)).decline,
+      (await loadNominatorPositions(HOTKEY, {})).decline,
       "unavailable",
     );
   });
 
-  test("a failing read declines", async () => {
-    // Was "a non-array result": the D1 envelope could answer without a
-    // `results` array, and that shape retired with it (#10909).
-    completePass();
-    const broken = {
-      query: async () => {
+  test("a failing state read declines", async () => {
+    const failing = env({
+      STAKE_STATE_STORE: stakeState(async () => {
         throw new Error("store read failed");
-      },
-      first: storeHandle().first,
-    };
+      }),
+    });
     assert.equal(
-      (await loadNominatorPositions(broken as never, HOTKEY)).decline,
+      (await loadNominatorPositions(HOTKEY, failing)).decline,
       "unavailable",
     );
   });
@@ -387,9 +352,7 @@ describe("GET /api/v1/validators/{hotkey}/nominators?basis=", () => {
   };
 
   test("serves the positions basis", async () => {
-    completePass();
-    pool(HOTKEY, 1, 1000);
-    position(ck(1), HOTKEY, 1, 0.5);
+    position(ck(1), HOTKEY, 1, 500);
     const data = await body(
       await get(`/api/v1/validators/${HOTKEY}/nominators?basis=positions`),
     );
@@ -449,9 +412,7 @@ describe("GET /api/v1/validators/{hotkey}/nominators?basis=", () => {
     );
   });
 
-  test("an unproven pool ledger declines with a stated reason", async () => {
-    pool(HOTKEY, 1, 1000);
-    position(ck(1), HOTKEY, 1, 0.5);
+  test("an unobserved stake state declines with a stated reason", async () => {
     const data = await body(
       await get(`/api/v1/validators/${HOTKEY}/nominators?basis=positions`),
     );

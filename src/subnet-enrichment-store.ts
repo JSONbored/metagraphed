@@ -1,8 +1,15 @@
 import type {
   ComputeDeclarations,
-  NominatorPositions,
   TreasuryReadings,
 } from "../generated/db/types.ts";
+
+/** One coldkey's share of one hotkey's stake on a subnet, from the
+ * chain-derived state tables (src/db/state-stake-reads.ts). */
+export interface OwnerPosition {
+  coldkey: string;
+  hotkey: string;
+  share_fraction: number | null;
+}
 
 export interface SubnetEnrichmentStore {
   dailyRows(
@@ -12,11 +19,7 @@ export interface SubnetEnrichmentStore {
     limit: number,
   ): Promise<Record<string, unknown>[]>;
   ownerColdkey(netuid: number): Promise<string | null>;
-  ownerPositions(
-    netuid: number,
-  ): Promise<
-    Pick<NominatorPositions, "coldkey" | "hotkey" | "share_fraction">[]
-  >;
+  ownerPositions(netuid: number): Promise<OwnerPosition[]>;
   declarations(netuid: number): Promise<ComputeDeclarations[]>;
   treasury(netuid: number): Promise<TreasuryReadings[]>;
   usdDays(

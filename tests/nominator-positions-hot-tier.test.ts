@@ -1,27 +1,21 @@
-// The hot leg for /accounts/{ss58}/positions (#9273) and the honest-zero
-// primitives it shares with the lakehouse leg.
+// The read for /accounts/{ss58}/positions (#9273) and the honest-zero
+// primitives it shares with every caller.
 //
-// The properties that matter: the cutover is a property of the DATA (an empty
-// ledger declines so the lakehouse still answers), a coldkey with no rows in a
-// POPULATED ledger is a real live zero and carries the ledger's stamp rather
-// than a null, the IN-list stays inside the 100-bound-parameter chunk this
-// reader was written against, and every failure declines rather than publishing
-// a total that is quietly too small.
+// The read answers from the chain-derived state tables alone since the app
+// ledger and the lakehouse cold tier retired with the stake sync lanes
+// (MET-7467). The properties that matter: an unobserved state declines so the
+// caller serves the labelled unavailable card, a coldkey with no rows in an
+// observed state is a real live zero and carries the observation's stamp
+// rather than a null, and every failure declines rather than publishing a
+// total that is quietly too small.
 import assert from "node:assert/strict";
-import { describe, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { beforeEach, describe, test } from "vitest";
 
-// One store since #10179, reached through `new Client(...)` inside
-// src/read-store.ts -- which this reader cannot be handed, because it takes
-// only `(env, ss58)`. See tests/helpers/pg-mock.ts for why the seam is a module
-// mock and why the controller is built inside vi.hoisted.
-const { pg } = await vi.hoisted(async () => ({
-  pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
-}));
-vi.mock("pg", () => pg.module);
-
-import { loadAccountPositionsFromStore } from "../src/nominator-positions-hot-tier.ts";
-import { POSITION_SCAN_CAP } from "../src/nominator-positions-cold-tier.ts";
+import {
+  POSITION_SCAN_CAP,
+  loadAccountPositionsFromStore,
+} from "../src/nominator-positions-hot-tier.ts";
+import type { StakeStateRead } from "../src/stake-state-store.ts";
 import {
   POSITIONS_DEGRADED_SNAPSHOT_PREDATES_ACTIVITY,
   POSITIONS_DEGRADED_TIER_UNAVAILABLE,
@@ -35,61 +29,32 @@ const HOTKEY_A = "5FyVinYphF6JS5FZHzhMQffxtgbz1WxwUEBAxTRo9nABwb5g";
 const HOTKEY_B = "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5";
 const CAPTURED_AT = 1_785_634_702_670;
 
-interface Stake {
-  hotkey: string;
-  netuid: number;
-  stake_tao: number;
+const asked: { coldkey: string; limit: number }[] = [];
+
+function stakeEnv(
+  accountPositions: (
+    coldkey: string,
+    limit: number,
+  ) => Promise<StakeStateRead | null>,
+) {
+  const unused = async () => null;
+  return {
+    STAKE_STATE_STORE: {
+      subnetHolders: unused,
+      chainHolders: unused,
+      validatorNominators: unused,
+      topHoldings: unused,
+      accountPositions: async (coldkey: string, limit: number) => {
+        asked.push({ coldkey, limit });
+        return accountPositions(coldkey, limit);
+      },
+    },
+  } as unknown as Env;
 }
 
-/**
- * A store stub that answers the three statements this reader issues: the
- * coldkey's position rows, the ledger's MAX(captured_at), and the chunked
- * `neurons` IN-lists. `mode` forces the failure shapes.
- *
- * The dispatch runs in the double's `onQuery`, which fires before it consults
- * its canned answers -- so assigning `control.rows` there is what lets one
- * double answer three different statements. A subscription rather than a
- * read-back because every caller destructures `calls` and reads it after the
- * loader has already run; see tests/helpers/pg-mock.ts.
- */
-function d1Stub(
-  positions: Record<string, unknown>[],
-  ledgerCapturedAt: number | null,
-  stakes: Stake[],
-  mode: "ok" | "throw" | "malformed" | "stake-throw" = "ok",
-) {
-  const calls: { sql: string; params: unknown[] }[] = [];
-  pg.control.queries.length = 0;
-  pg.control.answers = [];
-  pg.control.rows = null;
-  pg.control.failNext = null;
-  pg.control.onQuery = ({ text, values }) => {
-    calls.push({ sql: text, params: values });
-    pg.control.failNext = null;
-    if (text.includes("FROM neurons")) {
-      if (mode === "stake-throw") {
-        pg.control.failNext = new Error("neurons down");
-        return;
-      }
-      pg.control.rows = stakes.filter((row) => values.includes(row.hotkey));
-      return;
-    }
-    if (mode === "throw") {
-      pg.control.failNext = new Error("store down");
-      return;
-    }
-    if (text.includes("MAX(captured_at)")) {
-      pg.control.rows = [{ latest: ledgerCapturedAt }];
-      return;
-    }
-    // A store handing back something that is not a row array. readStore cannot
-    // manufacture one, so it is injected here -- the guard it trips is what
-    // stops `results.length` becoming a TypeError inside a decline path.
-    pg.control.rows =
-      mode === "malformed" ? ("not-an-array" as never) : positions;
-  };
-  return { calls, env: { ...pgMockEnv() } };
-}
+/** An observed state answering `rows` for the coldkey. */
+const observed = (rows: Record<string, unknown>[], capturedAt = CAPTURED_AT) =>
+  stakeEnv(async () => ({ rows, capturedAt }));
 
 function positionRow(hotkey: string, netuid: number, fraction: number) {
   return {
@@ -100,155 +65,85 @@ function positionRow(hotkey: string, netuid: number, fraction: number) {
   };
 }
 
+/** A state row: the position's own alpha, already priced by the state read. */
+function stateRow(hotkey: string, netuid: number, alpha: number) {
+  return { ...positionRow(hotkey, netuid, 0.5), alpha };
+}
+
+beforeEach(() => {
+  asked.length = 0;
+});
+
 describe("loadAccountPositionsFromStore", () => {
-  test("prices the ledger's share fractions off the live neurons table", async () => {
-    const { calls, env } = d1Stub(
-      [positionRow(HOTKEY_A, 18, 0.5), positionRow(HOTKEY_B, 4, 0.25)],
-      CAPTURED_AT,
-      [
-        { hotkey: HOTKEY_A, netuid: 18, stake_tao: 100 },
-        { hotkey: HOTKEY_B, netuid: 4, stake_tao: 40 },
-      ],
+  test("carries each position's own alpha, asking one row past the cap", async () => {
+    const result = await loadAccountPositionsFromStore(
+      observed([stateRow(HOTKEY_A, 18, 400), stateRow(HOTKEY_B, 64, 50)]),
+      COLDKEY,
     );
-    const data = await loadAccountPositionsFromStore(env as never, COLDKEY);
-
-    const positionsSql = calls.find((c) =>
-      c.sql.includes("FROM nominator_positions WHERE coldkey"),
-    )!;
-    assert.match(
-      positionsSql.sql,
-      /hotkey, netuid, share_fraction, captured_at/,
-    );
-    assert.deepEqual(
-      positionsSql.params,
-      [COLDKEY, POSITION_SCAN_CAP + 1],
-      "the address is BOUND, never interpolated, and the scan reads one row past the cap",
-    );
-
-    assert.equal(data!.position_count, 2);
-    assert.equal(data!.total_stake_alpha, 60);
-    assert.equal(data!.positions[0]!.stake_tao, 50);
-    assert.equal(data!.captured_at, new Date(CAPTURED_AT).toISOString());
-    assert.ok(!("degraded" in data!), "a real answer carries no degraded flag");
+    assert.equal(result?.position_count, 2);
+    assert.equal(result?.total_stake_alpha, 450);
+    assert.equal(result?.captured_at, new Date(CAPTURED_AT).toISOString());
+    assert.deepEqual(asked, [
+      { coldkey: COLDKEY, limit: POSITION_SCAN_CAP + 1 },
+    ]);
   });
 
-  test("an EMPTY ledger declines so the lakehouse still answers", async () => {
-    // The cutover is a property of the data, not of a deploy: until the
-    // revived lane posts anything, this leg must get out of the way.
-    const { env } = d1Stub([], null, []);
-    assert.equal(
-      await loadAccountPositionsFromStore(env as never, COLDKEY),
-      null,
-    );
-  });
-
-  test("a rowless coldkey in a POPULATED ledger is a live zero with a real stamp", async () => {
-    // This is the whole point: "the lane has not run" and "this account holds
-    // nothing" are different answers, and the old payload could not tell them
-    // apart because both were `position_count: 0, captured_at: null`.
-    const { calls, env } = d1Stub([], CAPTURED_AT, []);
-    const data = await loadAccountPositionsFromStore(env as never, COLDKEY);
-    assert.equal(data!.position_count, 0);
-    assert.equal(data!.total_stake_alpha, 0);
-    assert.equal(
-      data!.captured_at,
-      new Date(CAPTURED_AT).toISOString(),
-      "the ledger's own stamp, so the age of the zero is visible",
-    );
-    assert.ok(
-      !("degraded" in data!),
-      "a live lane's zero is a measurement, not a decline",
-    );
-    assert.equal(
-      calls.filter((c) => c.sql.includes("FROM neurons")).length,
-      0,
-      "no hotkeys means no fan-out",
-    );
-  });
-
-  test("chunks the neurons IN-list at D1's 100-bound-parameter binding limit", async () => {
-    // The binding rejects a statement over 100 parameters even though
-    // `wrangler d1 execute` accepts 1,200 from the CLI. The limit is asserted
-    // rather than a count, because the count grows with the network.
-    const hotkeys = Array.from(
-      { length: 250 },
-      (_unused, i) => `${HOTKEY_A.slice(0, 44)}${String(i).padStart(4, "0")}`,
-    );
-    const { calls, env } = d1Stub(
-      hotkeys.map((hotkey, i) => positionRow(hotkey, i, 1)),
-      CAPTURED_AT,
-      hotkeys.map((hotkey, i) => ({ hotkey, netuid: i, stake_tao: 2 })),
-    );
-    const data = await loadAccountPositionsFromStore(env as never, COLDKEY);
-    const stakeCalls = calls.filter((c) => c.sql.includes("FROM neurons"));
-    assert.equal(stakeCalls.length, 3);
-    for (const call of stakeCalls) assert.ok(call.params.length <= 100);
-    assert.equal(data!.position_count, 250);
+  test("a rowless coldkey in an observed state is a live zero with a real stamp", async () => {
+    const result = await loadAccountPositionsFromStore(observed([]), COLDKEY);
+    assert.equal(result?.position_count, 0);
+    assert.equal(result?.total_stake_alpha, 0);
+    assert.equal(result?.captured_at, new Date(CAPTURED_AT).toISOString());
+    assert.ok(result && !("degraded" in result));
   });
 
   test("declines a coldkey past the scan cap rather than under-reporting its total", async () => {
-    const { env } = d1Stub(
-      Array.from({ length: POSITION_SCAN_CAP + 1 }, (_unused, i) =>
-        positionRow(HOTKEY_A, i, 1),
-      ),
-      CAPTURED_AT,
-      [],
+    const rows = Array.from({ length: POSITION_SCAN_CAP + 1 }, (_, i) =>
+      stateRow(HOTKEY_A, i, 1),
     );
     assert.equal(
-      await loadAccountPositionsFromStore(env as never, COLDKEY),
+      await loadAccountPositionsFromStore(observed(rows), COLDKEY),
       null,
+    );
+    // Exactly at the cap still answers.
+    assert.equal(
+      (
+        await loadAccountPositionsFromStore(
+          observed(rows.slice(0, POSITION_SCAN_CAP)),
+          COLDKEY,
+        )
+      )?.position_count,
+      POSITION_SCAN_CAP,
     );
   });
 
-  test("declines with no binding, a throwing read, a malformed result, or a failed stake leg", async () => {
+  test("declines with no store, an unobserved state, an unstamped read or a throwing read", async () => {
+    assert.equal(await loadAccountPositionsFromStore(undefined, COLDKEY), null);
+    assert.equal(await loadAccountPositionsFromStore(null, COLDKEY), null);
     assert.equal(
-      await loadAccountPositionsFromStore({} as never, COLDKEY),
+      await loadAccountPositionsFromStore({} as Env, COLDKEY),
       null,
     );
-    assert.equal(await loadAccountPositionsFromStore(null, COLDKEY), null);
-    // Hyperdrive bound, but this deployment has not declared nominator_positions
-    // Neon's -- readStore returns nothing rather than reading a table it was
-    // not told the store owns.
     assert.equal(
       await loadAccountPositionsFromStore(
-        {
-          HYPERDRIVE: { connectionString: "postgresql://mock/db" },
-        } as never,
+        stakeEnv(async () => null),
         COLDKEY,
       ),
       null,
     );
-
-    const thrown = d1Stub([], CAPTURED_AT, [], "throw");
     assert.equal(
-      await loadAccountPositionsFromStore(thrown.env as never, COLDKEY),
+      await loadAccountPositionsFromStore(
+        stakeEnv(async () => ({ rows: [], capturedAt: null })),
+        COLDKEY,
+      ),
       null,
     );
-
-    // The "malformed result" arm retired with the shape doubt (#10909): the
-    // store guarantees an array (src/read-store.ts), so `results.length`
-    // cannot be a TypeError here and there is no non-array for this loader to
-    // decline on. A driver answering nonsense reads as zero rows, which
-    // tests/account-summary-card.test.ts pins directly against the store.
-
-    // A partial stake map silently DROPS the positions it could not price,
-    // and buildAccountPositions cannot tell that from a deregistered hotkey.
-    const stakeDown = d1Stub(
-      [positionRow(HOTKEY_A, 18, 1)],
-      CAPTURED_AT,
-      [],
-      "stake-throw",
-    );
     assert.equal(
-      await loadAccountPositionsFromStore(stakeDown.env as never, COLDKEY),
-      null,
-    );
-  });
-
-  test("a non-numeric ledger stamp is treated as an empty ledger", async () => {
-    const { env } = d1Stub([], "2026-08-02" as never, []);
-    assert.equal(
-      await loadAccountPositionsFromStore(env as never, COLDKEY),
+      await loadAccountPositionsFromStore(
+        stakeEnv(async () => {
+          throw new Error("state down");
+        }),
+        COLDKEY,
+      ),
       null,
     );
   });

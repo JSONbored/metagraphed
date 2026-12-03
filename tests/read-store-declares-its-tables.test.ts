@@ -24,8 +24,6 @@ import { describe, test } from "vitest";
 /** Ported in #10148. Each still owns its own table declaration; this only
  *  checks that the declaration covers the SQL. */
 const PORTED = [
-  "src/nominator-positions-hot-tier.ts",
-  "src/nominator-positions-cold-tier.ts",
   "src/account-summary-card.ts",
   "src/account-feeds-cold-tier.ts",
 ];

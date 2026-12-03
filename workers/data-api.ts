@@ -69,7 +69,6 @@ import {
   readNeuronPerformanceRows,
   readSubnetDailyHistory,
   readNeuronDirectoryRows,
-  readDirectoryNominatorCounts,
   readSubnetNeuronRows,
   readNewestNeuronCapture,
 } from "../src/neuron-snapshot-read.ts";
@@ -93,10 +92,7 @@ import { handleRetainedBlocksSync } from "../src/retained-blocks-sync.ts";
 import {
   accountBalanceSyncRowSchema,
   accountIdentitySyncRowSchema,
-  hotkeyAlphaSyncRowSchema,
   neuronSyncRowSchema,
-  nominatorCountSyncRowSchema,
-  nominatorPositionSyncRowSchema,
   subnetHyperparamsSyncRowSchema,
   subnetIdentitySyncRowSchema,
   subnetOwnershipSyncRowSchema,
@@ -251,10 +247,9 @@ import {
 import {
   fillConfirmedZeros,
   nominatorCountsByHotkey,
-  VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS,
+  VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS,
 } from "../src/validator-nominator-summary.ts";
 import { tempoByNetuid } from "../src/subnet-tempo.ts";
-import { NOMINATOR_POSITION_INSERT_COLUMNS } from "../src/account-nominator-positions.ts";
 import {
   identityHash,
   buildAccountIdentityHistory,
@@ -551,12 +546,6 @@ import {
   FAMILY_MIRROR_PLANS,
 } from "../src/hyperparams-identity-neon-write.ts";
 import {
-  coldkeyMaxCapturedAt,
-  mirrorNominatorPositionsToNeon,
-  POSITION_SOURCE_SELF_STAKE,
-  SELF_STAKE_NEON_LANE,
-} from "../src/nominator-positions-neon-write.ts";
-import {
   LEDGER_MIRROR_PLANS,
   mirrorLedgerToNeon,
 } from "../src/ledger-neon-write.ts";
@@ -578,7 +567,6 @@ import { runTaoUsdIndexWatchdog } from "../src/tao-usd-index-watchdog.ts";
 import { selectedMarketStore } from "../src/market-store.ts";
 import { handleMarketSync, marketSyncFamily } from "../src/market-sync.ts";
 
-import { VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS } from "../src/validator-nominator-counts-staleness-watchdog.ts";
 import {
   CHAIN_DETAIL_SYNC_MAX_BODY_BYTES,
   parseChainDetailSync,
@@ -711,10 +699,7 @@ import {
   type AccountApiKey,
   type AccountApiKeyStore,
 } from "../src/account-api-keys.ts";
-import {
-  ACCOUNT_BALANCE_INSERT_COLUMNS,
-  HOTKEY_ALPHA_INSERT_COLUMNS,
-} from "../src/ledger-neon-write.ts";
+import { ACCOUNT_BALANCE_INSERT_COLUMNS } from "../src/ledger-neon-write.ts";
 import type {
   AccountIdentity,
   AccountIdentityHistory,
@@ -727,14 +712,12 @@ import type {
   GithubAccounts,
   NeuronDaily,
   Neurons,
-  NominatorPositions,
   RpcAccounts,
   SubnetHyperparams,
   SubnetHyperparamsHistory,
   SubnetOwnership,
   SubnetSnapshots,
   SurfaceStatus,
-  ValidatorNominatorCounts,
 } from "../generated/db/types.ts";
 
 type Row = Record<string, unknown>;
@@ -977,7 +960,7 @@ async function handleNeuronsSync(
   }
   const pass = neuronsTally.pass ?? null;
 
-  // Enqueue or write, never both -- see handleHotkeyAlphaSync's own note.
+  // Enqueue or write, never both -- see syncLaneUsesQueue's own note.
   //
   // THE PRUNE IS WHY THIS LANE WAITED (metagraphed-infra#357). Its write
   // DELETES rows for a netuid older than the newest captured_at it saw for that
@@ -1170,7 +1153,7 @@ async function handleChainDetailSync(
     return writeJson({ error: "no store bound for this route" }, 503);
   }
 
-  // Enqueue or write, never both -- see handleHotkeyAlphaSync's own note.
+  // Enqueue or write, never both -- see syncLaneUsesQueue's own note.
   //
   // FOUR FAMILIES, ONE MESSAGE (metagraphed-infra#359). blocks, extrinsics,
   // chain events and account events are posted together because they must land
@@ -2367,7 +2350,7 @@ const SUBNET_OWNERSHIP_SYNC_TOKEN_HEADER = "x-subnet-ownership-sync-token";
 const SUBNET_OWNERSHIP_SYNC_MAX_BODY_BYTES = 500_000;
 const SUBNET_OWNERSHIP_SYNC_MAX_ROWS = 2_000;
 const SUBNET_OWNERSHIP_SYNC_MAX_NETUID = 65_535;
-// The same 128-byte ceiling nominator-positions-sync puts on its SS58 keys.
+// A 128-byte ceiling on its SS58 keys, as every sync route puts on them.
 const SUBNET_OWNERSHIP_SYNC_MAX_KEY_BYTES = 128;
 
 const SUBNET_OWNERSHIP_SYNC_ROW_SCHEMA = subnetOwnershipSyncRowSchema({
@@ -2495,606 +2478,6 @@ async function handleSubnetOwnershipSync(
   });
 }
 
-// --- POST /api/v1/internal/validator-nominator-counts-sync (#2549) --------
-//
-// RESTORED ON D1 (#9146). Retired by #9193 when the Postgres table it wrote
-// was destroyed with the box; this is the same route against
-// tests/fixtures/sqlite-schema/0011_validator_nominator_counts.sql instead.
-//
-// The write path into validator_nominator_counts -- simpler than
-// account-identity-sync above: latest-only, no history table (a nominator
-// count is a live gauge, not a fact worth diffing over time yet). Populated by
-// its own low-frequency job
-// (metagraphed-infra src/bin/poller/jobs/validator_nominators.rs, 24h),
-// decoupled from the fast neurons sync -- see that job's and the migration's
-// own header comments for why a full SubtensorModule::Alpha scan can't share
-// the neurons snapshot's cadence.
-//
-// THE PRODUCER CHUNKS; THIS ROUTE DOES NOT REASSEMBLE. One scan is ~112,550
-// rows, over the per-request cap below, so a scan arrives as several
-// independent requests. That is why there is no prune here and no batch-wide
-// bookkeeping: each request is a self-contained upsert, and correctness comes
-// from buildUpsert's captured_at guard rather than from requests arriving in
-// order or at all. A dropped chunk costs those hotkeys one cycle of freshness,
-// never a wrong value.
-const VALIDATOR_NOMINATOR_COUNTS_SYNC_TOKEN_HEADER =
-  "x-validator-nominator-counts-sync-token";
-
-// 50k rows x 3 narrow columns is ~4 MB, putting a full ~113k-row scan at 3
-// requests. Body bound first, row bound second -- neither alone is sufficient,
-// the same pairing nominator-positions-sync above spells out.
-const VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_BODY_BYTES = 8_000_000;
-const VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_ROWS = 50_000;
-// Same 128-byte ceiling nominator-positions-sync puts on its SS58 keys, for
-// the same reason: an address is 48 characters, and the slack is so a future
-// address format does not silently fail the whole batch.
-const VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_KEY_BYTES = 128;
-
-/**
- * Bounds-check one incoming row against
- * VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS.
- *
- * `nominator_count` is required to be a non-negative integer rather than
- * coerced into one, because the read side (nominatorCountsByHotkey) already
- * discards anything that isn't -- a value this route accepted but every reader
- * silently drops is worse than a 400 the producer can actually see.
- */
-const NOMINATOR_COUNT_SYNC_ROW_SCHEMA = nominatorCountSyncRowSchema({
-  columns: VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS,
-  minCapturedAtMs: SYNC_MIN_CAPTURED_AT_MS,
-  maxKeyBytes: VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_KEY_BYTES,
-});
-
-/** Project a validated row onto the writer's exact column list and order. */
-function coerceNominatorCountSyncRow(row: Row) {
-  const out: Row = {};
-  for (const col of VALIDATOR_NOMINATOR_COUNT_INSERT_COLUMNS)
-    out[col] = row[col];
-  return out;
-}
-
-async function handleValidatorNominatorCountsSync(
-  request: Request,
-  env: DataApiEnv,
-  ctx?: AppExecutionContext,
-) {
-  if (!env.VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET) {
-    return writeJson(
-      {
-        error:
-          "validator-nominator-counts sync is not provisioned on this deployment",
-      },
-      503,
-    );
-  }
-  const provided =
-    request.headers.get(VALIDATOR_NOMINATOR_COUNTS_SYNC_TOKEN_HEADER) || "";
-  if (
-    !provided ||
-    !timingSafeEqual(provided, env.VALIDATOR_NOMINATOR_COUNTS_SYNC_SECRET)
-  ) {
-    return writeJson(
-      {
-        error: `provide a valid ${VALIDATOR_NOMINATOR_COUNTS_SYNC_TOKEN_HEADER} header`,
-      },
-      401,
-    );
-  }
-
-  const raw = await request.text();
-  if (utf8Bytes(raw).length > VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_BODY_BYTES) {
-    return writeJson(
-      {
-        error: `body exceeds ${VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_BODY_BYTES} bytes`,
-      },
-      413,
-    );
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return writeJson({ error: "body must be JSON" }, 400);
-  }
-  // Both envelopes accepted, matching handleNeuronsSync's own tolerance -- the
-  // producer sends a bare array, but {rows:[...]} is what every other sync
-  // route here speaks and a mismatch is not worth a failed cycle.
-  const incoming = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.rows)
-      ? parsed.rows
-      : null;
-  if (!incoming) {
-    return writeJson(
-      {
-        error:
-          "body must be a JSON array of nominator count rows (or {rows:[...]})",
-      },
-      400,
-    );
-  }
-  if (incoming.length > VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_ROWS) {
-    return writeJson(
-      {
-        error: `at most ${VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_ROWS} rows per request`,
-      },
-      413,
-    );
-  }
-  const nominatorCountCheck = validateSyncRows(
-    incoming,
-    NOMINATOR_COUNT_SYNC_ROW_SCHEMA,
-    "nominator count",
-  );
-  if (!nominatorCountCheck.ok) {
-    return writeJson({ error: nominatorCountCheck.error }, 400);
-  }
-
-  const rows = incoming.map(coerceNominatorCountSyncRow);
-
-  // THE PASS DECLARATION (metagraphed-infra#346). This lane had none, which is
-  // why a short load here was indistinguishable from a validator genuinely
-  // losing delegators: a count cannot prove completeness, and only the producer
-  // knows how big its scan was. Optional, because a producer that has not been
-  // updated must keep working -- and inventing a total would mark an unproven
-  // load complete, which is the lie the tally exists to prevent.
-  const countsDeclared = declaredPassTotal(
-    parsed,
-    VALIDATOR_NOMINATOR_COUNTS_SYNC_MAX_ROWS * 100,
-  );
-  if (countsDeclared.error) {
-    return writeJson({ error: countsDeclared.error }, 400);
-  }
-  const countsTally = passTallyFromRows(rows, countsDeclared.total, Date.now());
-  if (countsTally.error) {
-    return writeJson({ error: countsTally.error }, 400);
-  }
-  const pass = countsTally.pass ?? null;
-
-  // Enqueue or write, never both -- see handleHotkeyAlphaSync's own note.
-  if (syncLaneUsesQueue(env, "validator-nominator-counts")) {
-    try {
-      await enqueueSyncBatch(env.SYNC_BATCHES!, {
-        lane: "validator-nominator-counts",
-        capturedAt: pass?.capturedAt ?? (rows[0]!.captured_at as number),
-        ...(pass ? { passTotal: pass.expectedRows } : {}),
-        rows,
-      });
-    } catch (err) {
-      console.error("data-api validator-nominator-counts enqueue failed:", err);
-      await captureDataApiError(err, "vnc-sync-queue", env);
-      return writeJson({ error: "enqueue failed" }, 502);
-    }
-    return writeJson({
-      ok: true,
-      nominator_counts_written: rows.length,
-      stores: ["queue"],
-      pass_total: pass?.expectedRows ?? null,
-    });
-  }
-
-  // NO D1 WRITE, and no store binding requirement: validator_nominator_counts and
-  // its pass ledger are Neon's outright (#10116). What used to be a
-  // write-then-mirror pair is now one write, below.
-  // ONE OF THIS LANE'S TWO WRITERS. The sync-batches queue consumer is the
-  // other and mirrors too -- #9728 was a single unmirrored writer leaving a
-  // table short while the row count looked nearly right.
-  const neon = await mirrorLedgerToNeon(
-    env,
-    ctx,
-    "validator-nominator-counts",
-    rows,
-    {},
-    // The tally follows the rows into whichever store holds them (#10056).
-    pass,
-  );
-
-  // Neon IS the store, so a pass that did not reach it did not happen.
-  if (!neon.result?.ok) {
-    const reason = neon.result?.reason ?? "neon write not attempted";
-    console.error(
-      "data-api validator-nominator-counts-sync Neon write failed:",
-      reason,
-    );
-    await captureDataApiError(
-      new Error(reason),
-      "validator-nominator-counts-sync-neon",
-      env,
-    );
-    return writeJson({ error: "neon write failed" }, 502);
-  }
-
-  return writeJson({
-    ok: true,
-    nominator_counts_written: rows.length,
-    stores: ["neon"],
-    // Echoed so a producer can see its declaration was understood rather than
-    // silently dropped -- the failure mode a purely optional field invites.
-    pass_total: pass?.expectedRows ?? null,
-  });
-}
-
-// --- POST /api/v1/internal/nominator-positions-sync (#5233, revived #9273) --
-//
-// The per-coldkey position ledger: one row per (coldkey, hotkey, netuid) with
-// that account's dimensionless share of the hotkey's alpha-pool shares on that
-// subnet, from the poller's SubtensorModule::Alpha full scan. Root (netuid 0)
-// is not covered -- Alpha carries no root data at all.
-//
-// RETIRED with the box (#9193) and REVIVED against D1 here, because nothing
-// replaced it: the lakehouse kept the frozen 153,611-row export and the route
-// over it has served a stamp that cannot advance ever since, answering
-// `positions: 0, total_stake_alpha: 0` for anyone who began delegating after
-// the export. Same request/{rows:[...]} shape, same token gate, and the same
-// D1-is-required posture as handleSubnetHyperparamsSync above.
-//
-// A FULL SCAN DOES NOT FIT ONE REQUEST. 153,611 rows is far past any single
-// body, so the poster chunks it -- and the prune below is therefore per-coldkey
-// rather than a batch-wide sweep (see
-// src/nominator-positions-d1-write.ts's header). The poster's contract is that
-// an account's positions all land in the same request; one split across two
-// requests would have its first half pruned by its second.
-const NOMINATOR_POSITIONS_SYNC_TOKEN_HEADER =
-  "x-nominator-positions-sync-token";
-// 25k rows x ~5 short columns sits well inside the Worker request ceiling and
-// puts a full ~154k-row scan at ~7 requests. Body bound first, row bound
-// second -- neither alone is sufficient (a few enormous SS58-shaped strings
-// pass the row bound; 25k tiny rows pass the byte bound).
-const NOMINATOR_POSITIONS_SYNC_MAX_BODY_BYTES = 8_000_000;
-const NOMINATOR_POSITIONS_SYNC_MAX_ROWS = 25_000;
-const NOMINATOR_POSITIONS_SYNC_MAX_NETUID = 65_535;
-// An SS58 address is 48 characters; the ceiling is generous rather than exact
-// so a future address format does not silently fail the whole batch.
-const NOMINATOR_POSITIONS_SYNC_MAX_KEY_BYTES = 128;
-
-/**
- * Bounds-check one incoming row against NOMINATOR_POSITION_INSERT_COLUMNS.
- *
- * share_fraction is a FRACTION, so it is range-checked, not merely
- * finite-checked: it multiplies a hotkey's whole stake at serve time
- * (buildAccountPositions), so a value of 12 would publish twelve times that
- * hotkey's stake as this account's position. That is the one field here whose
- * garbage would read as a plausible number rather than as an error.
- */
-const NOMINATOR_POSITION_SYNC_ROW_SCHEMA = nominatorPositionSyncRowSchema({
-  columns: NOMINATOR_POSITION_INSERT_COLUMNS,
-  minCapturedAtMs: SYNC_MIN_CAPTURED_AT_MS,
-  maxKeyBytes: NOMINATOR_POSITIONS_SYNC_MAX_KEY_BYTES,
-  maxNetuid: NOMINATOR_POSITIONS_SYNC_MAX_NETUID,
-});
-
-/** Project a validated row onto the writer's exact column list and order. */
-function coerceNominatorPositionSyncRow(row: Row) {
-  const out: Row = {};
-  for (const col of NOMINATOR_POSITION_INSERT_COLUMNS) out[col] = row[col];
-  return out;
-}
-
-async function handleNominatorPositionsSync(
-  request: Request,
-  env: DataApiEnv,
-  ctx?: AppExecutionContext,
-) {
-  if (!env.NOMINATOR_POSITIONS_SYNC_SECRET) {
-    return writeJson(
-      {
-        error: "nominator-positions sync is not provisioned on this deployment",
-      },
-      503,
-    );
-  }
-  const provided =
-    request.headers.get(NOMINATOR_POSITIONS_SYNC_TOKEN_HEADER) || "";
-  if (
-    !provided ||
-    !timingSafeEqual(provided, env.NOMINATOR_POSITIONS_SYNC_SECRET)
-  ) {
-    return writeJson(
-      {
-        error: `provide a valid ${NOMINATOR_POSITIONS_SYNC_TOKEN_HEADER} header`,
-      },
-      401,
-    );
-  }
-
-  const raw = await request.text();
-  if (utf8Bytes(raw).length > NOMINATOR_POSITIONS_SYNC_MAX_BODY_BYTES) {
-    return writeJson(
-      {
-        error: `body exceeds ${NOMINATOR_POSITIONS_SYNC_MAX_BODY_BYTES} bytes`,
-      },
-      413,
-    );
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return writeJson({ error: "body must be JSON" }, 400);
-  }
-  const incoming = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.rows)
-      ? parsed.rows
-      : null;
-  if (!incoming) {
-    return writeJson(
-      {
-        error:
-          "body must be a JSON array of nominator-position rows (or {rows:[...]})",
-      },
-      400,
-    );
-  }
-  if (incoming.length > NOMINATOR_POSITIONS_SYNC_MAX_ROWS) {
-    return writeJson(
-      {
-        error: `at most ${NOMINATOR_POSITIONS_SYNC_MAX_ROWS} rows per request`,
-      },
-      413,
-    );
-  }
-  const nominatorPositionCheck = validateSyncRows(
-    incoming,
-    NOMINATOR_POSITION_SYNC_ROW_SCHEMA,
-    "nominator-position",
-  );
-  if (!nominatorPositionCheck.ok) {
-    return writeJson({ error: nominatorPositionCheck.error }, 400);
-  }
-
-  const rows = incoming.map(coerceNominatorPositionSyncRow);
-  const cutoffs = coldkeyMaxCapturedAt(rows);
-
-  // THE PASS DECLARATION (metagraphed-infra#346), and this is the lane where
-  // its absence mattered most. `nominator_positions` feeds
-  // /accounts/{ss58}/positions, /subnets/{netuid}/holders, /chain/holders, the
-  // positions basis of /validators/{hotkey}/nominators, and `delegated_tao` on
-  // the top-holders leaderboard. Those already DECLINE while `hotkey_alpha`
-  // has no complete pass, because a partial POOL ledger underprices a holder.
-  // A partial POSITION ledger silently DROPS them, which is the same failure
-  // in a worse direction, and nothing measured it.
-  const positionsDeclared = declaredPassTotal(
-    parsed,
-    NOMINATOR_POSITIONS_SYNC_MAX_ROWS * 100,
-  );
-  if (positionsDeclared.error) {
-    return writeJson({ error: positionsDeclared.error }, 400);
-  }
-  const positionsTally = passTallyFromRows(
-    rows,
-    positionsDeclared.total,
-    Date.now(),
-  );
-  if (positionsTally.error) {
-    return writeJson({ error: positionsTally.error }, 400);
-  }
-  const pass = positionsTally.pass ?? null;
-
-  // Enqueue or write, never both -- see handleHotkeyAlphaSync's own note.
-  //
-  // `key_complete` is not ceremony. The write below PRUNES: it deletes rows
-  // for a `coldkey` older than the newest captured_at just seen for that key. Applied to a chunk missing some of those
-  // rows, that deletes rows the chunk never carried -- and no retry undoes a
-  // delete. The producer's `pack_coldkey_chunks` guarantees a per-coldkey group
-  // is never split, with a test a flat slice would fail; asserting it here
-  // turns a cross-repo assumption into something the consumer can refuse.
-  //
-  // Note the guarantee is ALREADY load-bearing on the HTTP path -- `cutoffs`
-  // above is computed from one POSTed chunk, not the whole pass. The queue
-  // changes the transport, not the contract.
-  if (syncLaneUsesQueue(env, "nominator-positions")) {
-    try {
-      // key_complete is no longer asserted here -- packSyncBatchMessages
-      // groups by this lane's prune key and never splits one across messages,
-      // so it sets the flag on each message it emits BECAUSE it made the claim
-      // true. Asserting it at the call site and slicing blindly downstream is
-      // how a claim outlives the property it describes.
-      await enqueueSyncBatch(env.SYNC_BATCHES!, {
-        lane: "nominator-positions",
-        capturedAt: pass?.capturedAt ?? (rows[0]!.captured_at as number),
-        ...(pass ? { passTotal: pass.expectedRows } : {}),
-        rows,
-      });
-    } catch (err) {
-      console.error("data-api nominator-positions enqueue failed:", err);
-      await captureDataApiError(err, "nominator-positions-sync-queue", env);
-      return writeJson({ error: "enqueue failed" }, 502);
-    }
-    return writeJson({
-      ok: true,
-      nominator_positions_written: rows.length,
-      stores: ["queue"],
-      pass_total: pass?.expectedRows ?? null,
-    });
-  }
-
-  // NO D1 WRITE, and no store binding requirement: nominator_positions and its
-  // pass ledger are Neon's outright (#10111). The queue consumer below is this
-  // lane's other entry point and it does not write D1 either.
-  const neon = await mirrorNominatorPositionsToNeon(env, ctx, {
-    rows,
-    coldkeyMaxCapturedAt: cutoffs,
-    pass,
-  });
-
-  // Once Neon is the store, a pass that did not reach it did not happen.
-  {
-    // The PRUNE and the PASS count as well as the write. Rows landing while
-    // stale coldkeys survive is not a partial success -- top-holders would
-    // serve both. And nominator_positions_passes has no other writer once this
-    // inverts, so a tally that did not land leaves a completeness ledger
-    // nobody can tell is empty.
-    const failed = [neon.write, neon.prune, neon.coverage, neon.pass].filter(
-      (r) => r && !r.ok,
-    );
-    if (!neon.attempted || failed.length > 0) {
-      const reason =
-        failed
-          .map((r) => r?.reason)
-          .filter(Boolean)
-          .join("; ") || "neon write not attempted while Neon owns the tables";
-      console.error(
-        "data-api nominator-positions-sync Neon write failed:",
-        reason,
-      );
-      await captureDataApiError(
-        new Error(reason),
-        "nominator-positions-sync-neon",
-        env,
-      );
-      return writeJson({ error: "neon write failed" }, 502);
-    }
-  }
-
-  return writeJson({
-    ok: true,
-    nominator_positions_written: rows.length,
-    coldkeys_pruned: cutoffs.size,
-    stores: ["neon"],
-    // Echoed so a producer can see its declaration was understood rather than
-    // silently dropped -- the failure mode a purely optional field invites.
-    pass_total: pass?.expectedRows ?? null,
-  });
-}
-
-// --- POST /api/v1/internal/self-stake-sync (#10845) -----------------------
-//
-// THE SAME TABLE AS nominator-positions-sync, AND NOT THE SAME ROUTE, which is
-// the whole point (metagraphed-infra#473).
-//
-// `self-stake` fills a gap `validator-nominators`' Alpha scan cannot: an owner's
-// own stake on their own hotkey frequently has NO `SubtensorModule::Alpha`
-// entry -- `{bits: 0}` on ~91% of one hotkey's registered pairs -- even when
-// the runtime-computed stake is large. Those rows belong in
-// `nominator_positions`, because a validator's own stake is often its largest
-// position and eight surfaces read that table.
-//
-// BUT IT CANNOT REUSE THE OTHER ROUTE, and reusing it would delete data. That
-// route PRUNES per `coldkey`: every row for a posted `coldkey` older than the
-// newest captured_at that same `coldkey` carries in the request. And
-// `validator-nominators` may do
-// that because `pack_coldkey_chunks` never splits a `coldkey`. `self-stake`
-// cannot: its rows are absent from the Alpha scan BY CONSTRUCTION, so they are
-// always "older than this pass" from the other lane's point of view, and any
-// owner who also nominates elsewhere would lose their self-stake row within a
-// day of it being written.
-//
-// So each producer owns a PRUNE DOMAIN -- 0027's `source` column -- and this
-// route writes `source='self-stake'` and prunes only that. `source` is stamped
-// by the writer, never accepted from the wire: a producer that could name its
-// own source could claim the other lane's domain and delete its rows.
-//
-// NO PASS TALLY, unlike its sibling. `nominator_positions_passes` records
-// completeness of a full keyspace scan; self-stake is a targeted read over
-// registered (hotkey, netuid) pairs and declaring it complete would corrupt
-// the ledger the other lane's consumers gate on.
-const SELF_STAKE_SYNC_TOKEN_HEADER = "x-self-stake-sync-token";
-// One runtime API call per (hotkey, netuid) pair makes this lane WEEKLY and
-// far smaller than the Alpha scan, but the ceilings match its sibling's so a
-// producer cannot be surprised by a different limit on the same table.
-const SELF_STAKE_SYNC_MAX_BODY_BYTES = 8_000_000;
-const SELF_STAKE_SYNC_MAX_ROWS = 25_000;
-
-async function handleSelfStakeSync(
-  request: Request,
-  env: DataApiEnv,
-  ctx: AppExecutionContext,
-) {
-  if (!env.SELF_STAKE_SYNC_SECRET) {
-    return writeJson(
-      { error: "self-stake sync is not provisioned on this deployment" },
-      503,
-    );
-  }
-  const provided = request.headers.get(SELF_STAKE_SYNC_TOKEN_HEADER) || "";
-  if (!provided || !timingSafeEqual(provided, env.SELF_STAKE_SYNC_SECRET)) {
-    return writeJson(
-      { error: `provide a valid ${SELF_STAKE_SYNC_TOKEN_HEADER} header` },
-      401,
-    );
-  }
-
-  const raw = await request.text();
-  if (utf8Bytes(raw).length > SELF_STAKE_SYNC_MAX_BODY_BYTES) {
-    return writeJson(
-      { error: `body exceeds ${SELF_STAKE_SYNC_MAX_BODY_BYTES} bytes` },
-      413,
-    );
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return writeJson({ error: "body must be JSON" }, 400);
-  }
-  const incoming = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.rows)
-      ? parsed.rows
-      : null;
-  if (!incoming) {
-    return writeJson(
-      {
-        error:
-          "body must be a JSON array of self-stake position rows (or {rows:[...]})",
-      },
-      400,
-    );
-  }
-  if (incoming.length > SELF_STAKE_SYNC_MAX_ROWS) {
-    return writeJson(
-      { error: `at most ${SELF_STAKE_SYNC_MAX_ROWS} rows per request` },
-      413,
-    );
-  }
-  // The SAME row schema as its sibling, deliberately: same table, same columns,
-  // same bounds. A second schema would be a second place for the shape to drift
-  // from the writer's own INSERT column list.
-  const check = validateSyncRows(
-    incoming,
-    NOMINATOR_POSITION_SYNC_ROW_SCHEMA,
-    "self-stake position",
-  );
-  if (!check.ok) {
-    return writeJson({ error: check.error }, 400);
-  }
-
-  const rows = incoming.map(coerceNominatorPositionSyncRow);
-  const cutoffs = coldkeyMaxCapturedAt(rows);
-
-  const neon = await mirrorNominatorPositionsToNeon(env, ctx, {
-    rows,
-    coldkeyMaxCapturedAt: cutoffs,
-    source: POSITION_SOURCE_SELF_STAKE,
-    lane: SELF_STAKE_NEON_LANE,
-  });
-
-  // AUTHORITATIVE, and the prune counts as much as the write: rows landing
-  // while this lane's own superseded rows survive is a ledger that
-  // double-counts an owner's stake.
-  {
-    const failed = [neon.write, neon.prune].filter((r) => r && !r.ok);
-    if (!neon.attempted || failed.length > 0) {
-      const reason =
-        failed
-          .map((r) => r?.reason)
-          .filter(Boolean)
-          .join("; ") || "neon write not attempted while Neon owns the table";
-      console.error("data-api self-stake-sync Neon write failed:", reason);
-      await captureDataApiError(new Error(reason), "self-stake-sync-neon", env);
-      return writeJson({ error: "neon write failed" }, 502);
-    }
-  }
-
-  return writeJson({
-    ok: true,
-    self_stake_positions_written: rows.length,
-    coldkeys_pruned: cutoffs.size,
-    stores: ["neon"],
-  });
-}
-
 // --- POST /api/v1/internal/account-balances-sync (#6742, revived #9478) ----
 //
 // Chain-wide free/reserved balance snapshot, one row per account with a
@@ -3111,16 +2494,15 @@ async function handleSelfStakeSync(
 // one-shot materialization taken 2026-08-02 ever since, with a `captured_at`
 // that cannot advance -- an account that has moved TAO since is misreported and
 // one first funded since is absent. Same request/{rows:[...]} shape, same token
-// gate, and the same D1-is-required posture as handleNominatorPositionsSync
-// above.
+// gate, and the same D1-is-required posture as the other ledger sync routes.
 //
 // A FULL PASS DOES NOT FIT ONE REQUEST. 542,618 System::Account entries at the
 // producer's own last live measurement puts a pass at ~22 requests against the
-// caps below. Unlike nominator-positions, the chunking is a plain flat slice
+// caps below. The chunking is a plain flat slice
 // and needs no packing rule: rows are keyed on (ss58) alone and this lane never
 // prunes, so a row may land in any request in any order.
 const ACCOUNT_BALANCES_SYNC_TOKEN_HEADER = "x-account-balances-sync-token";
-// Matched to the nominator-positions siblings rather than re-derived: 25k rows
+// Matched to the other ledger sync routes rather than re-derived: 25k rows
 // x 4 short columns sits well inside the Worker request ceiling. Body bound
 // first, row bound second -- neither alone is sufficient (a few enormous
 // SS58-shaped strings pass the row bound; 25k tiny rows pass the byte bound).
@@ -3400,263 +2782,6 @@ async function handleAccountBalancesSync(
   });
 }
 
-// --- POST /api/v1/internal/hotkey-alpha-sync (#9502) ----------------------
-//
-// The (hotkey, netuid) alpha-pool ledger `delegated_tao` needs. A staker's
-// `nominator_positions.share_fraction` is a dimensionless slice of a pool, and
-// nothing in either store held the pool total to value it against:
-// `neurons.stake_tao` covers only hotkeys registered on that exact subnet,
-// which is 512 of the 13,724 (hotkey, netuid) pairs the positions name, so
-// only 22.8% of position rows and 27.7% of staking accounts priced at all
-// (#9502).
-//
-// Recomputing the leaderboard from that join is not a staleness problem that
-// a label fixes: it puts an account the frozen snapshot ranks at 81,185 TAO at
-// 0 and drops another out of the payload entirely. A ranking cannot carry a
-// per-row degraded flag the way the per-account route does, which is why the
-// column waited for this table rather than shipping wrong.
-//
-// The producer reads `SubtensorModule::TotalHotkeyAlpha(hotkey, netuid)`
-// directly, the same posture as account-balances above: a direct state read
-// cannot drift, event-replay can.
-//
-// A FULL PASS DOES NOT FIT ONE REQUEST -- the sibling Alpha scan is ~762,577
-// entries -- so this takes the same {rows:[...]} shape, the same token gate,
-// and the same flat chunking as account-balances: rows are keyed on
-// (hotkey, netuid) and this lane never prunes, so a row may land in any
-// request in any order.
-const HOTKEY_ALPHA_SYNC_TOKEN_HEADER = "x-hotkey-alpha-sync-token";
-const HOTKEY_ALPHA_SYNC_MAX_BODY_BYTES = 8_000_000;
-const HOTKEY_ALPHA_SYNC_MAX_ROWS = 25_000;
-const HOTKEY_ALPHA_SYNC_MAX_KEY_BYTES = 128;
-// A ceiling on the producer's declared `pass_total` (#9502), the twin of
-// ACCOUNT_BALANCES_SYNC_MAX_PASS_TOTAL. `TotalHotkeyAlpha` is keyed
-// (hotkey, netuid) against the sibling `Alpha` scan's
-// (coldkey, hotkey, netuid), so its true size is a fraction of that scan's
-// 762,577 -- ten million is ample headroom while still small enough that a
-// garbage value cannot declare a pass that never completes and pin the reader
-// on an older one forever.
-const HOTKEY_ALPHA_SYNC_MAX_PASS_TOTAL = 10_000_000;
-
-/**
- * Bounds-check one incoming row against HOTKEY_ALPHA_INSERT_COLUMNS.
- *
- * `total_alpha` must be finite and NON-NEGATIVE: a negative alpha pool is not
- * a thing the chain can hold, and a NaN or Infinity arriving as null would
- * bind as NULL against a NOT NULL column and fail the whole batch at the
- * database rather than here, where the producer can see it. A genuine 0 IS
- * accepted -- an emptied pool is a real measurement, and the producer's own
- * skip rule is what keeps those out, not this validator.
- *
- * `netuid` is bounded to a non-negative integer for the same reason the
- * balance columns are bounded: the composite primary key means a junk netuid
- * silently creates a parallel row rather than updating the intended one.
- */
-const HOTKEY_ALPHA_SYNC_ROW_SCHEMA = hotkeyAlphaSyncRowSchema({
-  columns: HOTKEY_ALPHA_INSERT_COLUMNS,
-  minCapturedAtMs: SYNC_MIN_CAPTURED_AT_MS,
-  maxKeyBytes: HOTKEY_ALPHA_SYNC_MAX_KEY_BYTES,
-});
-
-/** Project a validated row onto the writer's exact column list and order. */
-function coerceHotkeyAlphaSyncRow(row: Row) {
-  const out: Row = {};
-  for (const col of HOTKEY_ALPHA_INSERT_COLUMNS) out[col] = row[col];
-  return out;
-}
-
-async function handleHotkeyAlphaSync(
-  request: Request,
-  env: DataApiEnv,
-  ctx?: AppExecutionContext,
-) {
-  if (!env.HOTKEY_ALPHA_SYNC_SECRET) {
-    return writeJson(
-      { error: "hotkey-alpha sync is not provisioned on this deployment" },
-      503,
-    );
-  }
-  const provided = request.headers.get(HOTKEY_ALPHA_SYNC_TOKEN_HEADER) || "";
-  if (!provided || !timingSafeEqual(provided, env.HOTKEY_ALPHA_SYNC_SECRET)) {
-    return writeJson(
-      { error: `provide a valid ${HOTKEY_ALPHA_SYNC_TOKEN_HEADER} header` },
-      401,
-    );
-  }
-
-  const raw = await request.text();
-  if (utf8Bytes(raw).length > HOTKEY_ALPHA_SYNC_MAX_BODY_BYTES) {
-    return writeJson(
-      { error: `body exceeds ${HOTKEY_ALPHA_SYNC_MAX_BODY_BYTES} bytes` },
-      413,
-    );
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return writeJson({ error: "body must be JSON" }, 400);
-  }
-  const incoming = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray(parsed?.rows)
-      ? parsed.rows
-      : null;
-  if (!incoming) {
-    return writeJson(
-      {
-        error:
-          "body must be a JSON array of hotkey-alpha rows (or {rows:[...]})",
-      },
-      400,
-    );
-  }
-  // OPTIONAL, and absent on the bare-array envelope: how many rows the whole
-  // pass will deliver (#9502). The producer knows this before its first request
-  // because it buffers the walk, and it is the only way a reader can tell a
-  // complete pool ledger from a partial one -- absence in `hotkey_alpha` is
-  // ambiguous by design (a genuine zero pool is skipped, not written), so no
-  // count over the table can recover completeness. See
-  // tests/fixtures/sqlite-schema/0021_hotkey_alpha_passes.sql.
-  const declaredTotal = Array.isArray(parsed) ? undefined : parsed?.pass_total;
-  if (
-    declaredTotal !== undefined &&
-    (!Number.isInteger(declaredTotal) ||
-      declaredTotal <= 0 ||
-      declaredTotal > HOTKEY_ALPHA_SYNC_MAX_PASS_TOTAL)
-  ) {
-    return writeJson(
-      {
-        error: `pass_total must be a positive integer no greater than ${HOTKEY_ALPHA_SYNC_MAX_PASS_TOTAL}`,
-      },
-      400,
-    );
-  }
-  if (incoming.length > HOTKEY_ALPHA_SYNC_MAX_ROWS) {
-    return writeJson(
-      { error: `at most ${HOTKEY_ALPHA_SYNC_MAX_ROWS} rows per request` },
-      413,
-    );
-  }
-  const hotkeyAlphaCheck = validateSyncRows(
-    incoming,
-    HOTKEY_ALPHA_SYNC_ROW_SCHEMA,
-    "hotkey-alpha",
-  );
-  if (!hotkeyAlphaCheck.ok) {
-    return writeJson({ error: hotkeyAlphaCheck.error }, 400);
-  }
-
-  const rows = incoming.map(coerceHotkeyAlphaSyncRow);
-
-  // A declared pass is keyed on its own captured_at, which the producer stamps
-  // once at scan start and repeats across every chunk. Requiring exactly one
-  // here is what makes the tally meaningful: two stamps in a request would
-  // credit rows to whichever one this code happened to pick, and the reader
-  // would trust a total that was never delivered under that key.
-  let pass: PassTallyInput | null = null;
-  if (declaredTotal !== undefined) {
-    const stamps = new Set<number>(
-      rows.map((row: Row) => row.captured_at as number),
-    );
-    if (stamps.size !== 1) {
-      return writeJson(
-        {
-          error:
-            "a request declaring pass_total must carry exactly one captured_at",
-        },
-        400,
-      );
-    }
-    if (declaredTotal < rows.length) {
-      return writeJson(
-        { error: "pass_total cannot be smaller than this request's row count" },
-        400,
-      );
-    }
-    pass = {
-      capturedAt: [...stamps][0]!,
-      expectedRows: declaredTotal as number,
-      receivedRows: rows.length,
-      nowMs: Date.now(),
-    };
-  }
-
-  // ENQUEUE OR WRITE, NEVER BOTH (metagraphed-infra#348). The producer is a
-  // Rust container that cannot hold queue credentials, so the switch lives
-  // here rather than in the producer: the route either hands the chunk to the
-  // queue or writes it directly, and `syncLaneUsesQueue` is the single place
-  // that decides. Dual-writing would double exactly the D1 load that caused the
-  // saturation this migration exists to fix, and duplicate arrivals would
-  // corrupt the completeness tally -- `received_rows` against a declared
-  // `pass_total` is what caught a ledger publishing 147,000 of 364,000 rows
-  // while looking fresh.
-  //
-  // WHY THIS IS THE USEFUL HALF OF THE MIGRATION. The problem was never the
-  // HTTP hop; it was the D1 WRITE landing unthrottled. Moving that write onto
-  // the consumer puts it behind `max_concurrency`, which is the backpressure
-  // the producer's one-second sleep was standing in for.
-  if (syncLaneUsesQueue(env, "hotkey-alpha")) {
-    try {
-      await enqueueSyncBatch(env.SYNC_BATCHES!, {
-        lane: "hotkey-alpha",
-        capturedAt: rows[0]!.captured_at as number,
-        ...(pass ? { passTotal: pass.expectedRows } : {}),
-        rows,
-      });
-    } catch (err) {
-      console.error("data-api hotkey-alpha-sync enqueue failed:", err);
-      await captureDataApiError(err, "hotkey-alpha-sync-queue", env);
-      // 502, not 200: the producer must retry a chunk that was never accepted,
-      // and reporting success here would lose it silently.
-      return writeJson({ error: "enqueue failed" }, 502);
-    }
-    return writeJson({
-      ok: true,
-      hotkey_alpha_written: rows.length,
-      stores: ["queue"],
-      pass_total: pass?.expectedRows ?? null,
-    });
-  }
-
-  // Checked HERE, after validation, not at the top: a malformed body is a 400
-  // whether or not a store happens to be bound (handleAccountBalancesSync's
-  // own 400-before-503 reasoning).
-  if (!neonOwnsLedger(env, "hotkey-alpha")) {
-    return writeJson({ error: "no store bound for this route" }, 503);
-  }
-
-  // ONE OF THIS LANE'S TWO WRITERS. The sync-batches queue consumer is the
-  // other -- #9728 was a single unmirrored writer leaving a table short while
-  // the row count looked nearly right. THE PASS RIDES ALONG: it did not, so
-  // the store's tally filled while hotkey_alpha_passes stayed empty in Neon.
-  const neon = await mirrorLedgerToNeon(
-    env,
-    ctx,
-    "hotkey-alpha",
-    rows,
-    {},
-    pass,
-  );
-
-  // Neon is the store, so a pass that did not reach it did not happen.
-  if (!neon.result?.ok) {
-    const reason = neon.result?.reason ?? "neon write not attempted";
-    console.error("data-api hotkey-alpha-sync Neon write failed:", reason);
-    await captureDataApiError(new Error(reason), "hotkey-alpha-sync-neon", env);
-    return writeJson({ error: "neon write failed" }, 502);
-  }
-
-  return writeJson({
-    ok: true,
-    hotkey_alpha_written: rows.length,
-    stores: ["neon"],
-    // Echoed so a producer can see its declaration was understood rather than
-    // silently dropped -- the failure mode a purely optional field invites.
-    pass_total: pass?.expectedRows ?? null,
-  });
-}
-
 // --- POST /api/v1/internal/poller-lane-health-sync -------------------------
 //
 // The poller reporting its OWN job outcomes (metagraphed-infra#343 phase 1).
@@ -3830,22 +2955,15 @@ export function neonOwnsNeuronsSnapshot(env: DataApiEnv): boolean {
   return Boolean(env.HYPERDRIVE?.connectionString);
 }
 
-/** Resolve the lane and its pass ledger together, including nominator rows
- * for hotkey-alpha. Shared writers must use the same store (#9728, #10056).
- * Lanes without a pass table select only their data table. */
+/** Resolve the lane and its pass ledger together. Shared writers must use the
+ * same store (#9728, #10056). Lanes without a pass table select only their
+ * data table. */
 export function neonOwnsLedger(env: DataApiEnv, lane: string): boolean {
   if (selectedNativeWriteRunner(env, lane)) return true;
   const tables = [LEDGER_MIRROR_PLANS[lane]?.table, PASS_TABLES[lane]].filter(
     (t): t is string => Boolean(t),
   );
   if (!tables.length) return false;
-  // the ownership term collapsed with the flag (#10051): Neon is the only
-  // store, so durability is the binding question alone.
-  return Boolean(env.HYPERDRIVE?.connectionString);
-}
-
-export function neonOwnsNominatorPositions(env: DataApiEnv): boolean {
-  if (selectedNativeWriteRunner(env, "nominator-positions")) return true;
   // the ownership term collapsed with the flag (#10051): Neon is the only
   // store, so durability is the binding question alone.
   return Boolean(env.HYPERDRIVE?.connectionString);
@@ -7297,10 +6415,10 @@ async function handleAccountKeysRoute(
 // response. A degraded placeholder that outlives the gap it stood in for reads
 // exactly like a real absence, which is why it survived this long.
 //
-// validator_nominator_counts NO LONGER BELONGS TO THAT LIST. It landed on D1
-// in tests/fixtures/sqlite-schema/0012, so the real read is wired below and this tier answers
-// nominator_count itself -- completely, since #9334 reads absence from a fresh
-// scan as a confirmed zero. The serving Worker's lakehouse overlay that covered
+// The nominator count no longer belongs to that list. The native neuron
+// summary store answers it from the state schema's stake shares, so this tier
+// answers nominator_count itself -- completely, since #9334 reads absence from a
+// fresh scan as a confirmed zero. The serving Worker's lakehouse overlay that covered
 // the gap in the meantime (#9146) is gone with #9337: it could only ever fire
 // on a null count, and there are none left to fill.
 type NeuronsStoreRouteHandler = (
@@ -7425,55 +6543,29 @@ async function loadStoreAlphaPricesByNetuid(
   }
 }
 
-// hotkey -> nominator_count for every permitted validator, from the store table
-// tests/fixtures/sqlite-schema/0012 created (#9146).
-//
-// CORRELATED SUBQUERY, NOT AN IN LIST, and that is load-bearing rather than
-// stylistic: the leaderboard covers ~1,031 hotkeys and the Workers store binding
-// caps a statement at 100 bound parameters, so an inlined key list would need
-// chunking into a dozen round trips (what the lakehouse reader has to do,
-// having no join to reach for). Joining against `neurons` inside SQLite costs
-// ZERO bound parameters and one query, and keeps the filter exactly in step
-// with the leaderboard's own `validator_permit = TRUE AND hotkey IS NOT NULL`.
+// hotkey -> nominator_count for every permitted validator, from the native
+// neuron summary store, which reads the distinct coldkeys staked to each hotkey
+// from the state schema's stake shares (src/db/state-stake-reads.ts).
 //
 // Same degrade-to-empty-map contract as loadStoreAlphaPricesByNetuid above: on
-// any failure every nominator_count stays null, which is precisely the state
-// this tier served before the table existed -- so a broken read is a lost
-// enrichment, never a wrong number.
+// any failure, or with no native store, every nominator_count stays null -- a
+// broken read is a lost enrichment, never a wrong number.
 //
-// ABSENCE MEANS ZERO, BUT ONLY FROM A FRESH SCAN (#9314). The producer emits a
-// row only for hotkeys it saw holding stake in SubtensorModule::Alpha, and it
-// has never once recorded a zero -- measured 2026-08-03, `WHERE
-// nominator_count = 0` returns nothing across 112,550 rows. So 471 of the 1,028
-// permitted validators have no row, and reading that as "unknown" understated
-// what we actually know: the producer's pass over Alpha is EXHAUSTIVE, so a
-// permitted validator absent from a completed pass genuinely has zero distinct
-// coldkeys staked to it.
-//
-// The freshness gate is what makes that inference safe rather than reckless.
-// Against a stale or truncated table the same absence means "we have not
-// looked recently", and publishing 0 for it would be a confident wrong number
-// -- the exact failure this family's own doctrine says is worse than an absent
-// one. So the zero-fill is conditioned on the scan being within the SAME
-// threshold the staleness watchdog alarms on, imported rather than restated so
-// the two can never disagree about what "fresh" means.
+// ABSENCE MEANS ZERO, BUT ONLY FROM A FRESH SCAN (#9314). A hotkey no coldkey
+// stakes to holds no stake-share row, and the stake pass is exhaustive, so a
+// permitted validator absent from a fresh pass genuinely has zero distinct
+// coldkeys staked to it. Against a stale pass the same absence means "we have
+// not looked recently", so the zero-fill is conditioned on the pass being
+// within VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS.
 async function loadNominatorCountsFromStore(
-  sql: PgSql | undefined,
   env: DataApiEnv,
   hotkeys: readonly string[],
+  context: string,
 ): Promise<Map<string, number>> {
   try {
-    // LEFT JOIN from the permitted set, not an inner read of the counts table:
-    // the rows with no match are precisely the ones the zero-fill is about, so
-    // they have to survive the query to be seen at all.
     const native = selectedNeuronSummaryStore(env);
-    const rows = native
-      ? await native.nominatorCounts(hotkeys)
-      : await readDirectoryNominatorCounts(
-          requiredEnrichmentSql(sql),
-          env,
-          hotkeys,
-        );
+    if (!native) return new Map();
+    const rows = await native.nominatorCounts(hotkeys);
     return fillConfirmedZeros(
       rows,
       nominatorCountsByHotkey(rows),
@@ -7481,52 +6573,8 @@ async function loadNominatorCountsFromStore(
       VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS,
     );
   } catch (err) {
-    console.error("validator_nominator_counts query failed:", err);
-    await captureDataApiError(err, "validator-nominator-counts-query", env);
-    return new Map();
-  }
-}
-
-// The single-hotkey twin of the above, for /api/v1/validators/{hotkey}. Same
-// rule: a real row wins, absence from a FRESH scan is a confirmed zero, and
-// absence from a stale one stays null.
-async function loadNominatorCountFromStore(
-  sql: PgSql | undefined,
-  hotkeys: readonly string[],
-  env: DataApiEnv,
-): Promise<Map<string, number>> {
-  try {
-    const native = selectedNeuronSummaryStore(env);
-    const rows = native
-      ? await native.nominatorCounts(hotkeys)
-      : await requiredEnrichmentSql(sql).unsafe<{
-          hotkey: ValidatorNominatorCounts["hotkey"];
-          nominator_count: ValidatorNominatorCounts["nominator_count"] | null;
-          scan_at: ValidatorNominatorCounts["captured_at"] | null;
-        }>(
-          hotkeys.length === 1
-            ? "SELECT ? AS hotkey," +
-                " (SELECT nominator_count FROM validator_nominator_counts WHERE hotkey = ?) AS nominator_count," +
-                " (SELECT MAX(captured_at) FROM validator_nominator_counts) AS scan_at"
-            : `WITH requested(hotkey) AS (VALUES ${hotkeys.map(() => "(?)").join(",")}), scan AS (SELECT MAX(captured_at) AS scan_at FROM validator_nominator_counts)
-          SELECT r.hotkey,c.nominator_count,scan.scan_at FROM requested r CROSS JOIN scan
-          LEFT JOIN validator_nominator_counts c ON c.hotkey=r.hotkey`,
-          hotkeys.length === 1 ? [hotkeys[0], hotkeys[0]] : [...hotkeys],
-        );
-    const counts = fillConfirmedZeros(
-      rows,
-      nominatorCountsByHotkey(rows),
-      Date.now(),
-      VALIDATOR_NOMINATOR_COUNTS_STALENESS_THRESHOLD_MS,
-    );
-    return counts;
-  } catch (err) {
-    console.error("validator_nominator_counts detail query failed:", err);
-    await captureDataApiError(
-      err,
-      "validator-nominator-count-detail-query",
-      env,
-    );
+    console.error("nominator count read failed:", err);
+    await captureDataApiError(err, context, env);
     return new Map();
   }
 }
@@ -7596,7 +6644,11 @@ export async function loadValidatorDetailsFromStore(
             unique,
           ),
       loadStoreAlphaPricesByNetuid(sql, env),
-      loadNominatorCountFromStore(sql, unique, env),
+      loadNominatorCountsFromStore(
+        env,
+        unique,
+        "validator-nominator-count-detail-query",
+      ),
       loadSubnetTemposFromStore(sql, env),
       loadIdentityByColdkeyMap((text, params) =>
         enrichment
@@ -7636,8 +6688,6 @@ const NEURON_ROUTE_TABLES = [
   "subnet_snapshots",
   "subnet_ownership",
   "subnet_hyperparams",
-  "validator_nominator_counts",
-  "nominator_positions",
   "treasury_readings",
 ] as const;
 const IDENTITY_ROUTE_TABLES = [
@@ -7815,9 +6865,9 @@ async function loadGlobalValidatorsFromStore(
       loadStoreAlphaPricesByNetuid(sql, env),
       memberships.then((rows) =>
         loadNominatorCountsFromStore(
-          sql,
           env,
           rows.map((row) => row.hotkey),
+          "validator-nominator-counts-query",
         ),
       ),
       loadSubnetTemposFromStore(sql, env),
@@ -8857,7 +7907,7 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
   // GET /api/v1/subnets/:netuid/owner-capture -- how much of the subnet's
   // emission reaches its owner (#10929).
   //
-  // THREE READS, and each one is load-bearing:
+  // TWO READS, and each one is load-bearing:
   //
   //   1. `subnet_ownership` for the declared `owner_coldkey`. Read HERE rather
   //      than passed in from the calling handler, because smuggling it through
@@ -8866,9 +7916,11 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
   //   2. `neuron_daily` WITH `coldkey` -- the column exists on that table and
   //      the emission-split read simply never selected it. That is the whole
   //      join: which UIDs are the owner's.
-  //   3. `nominator_positions` for the stake behind the owner's validator
-  //      hotkeys, pinned to the newest captured_at so a half-written pass
-  //      cannot mix two snapshots into one fraction.
+  //
+  // The stake behind the owner's validator hotkeys is the state schema's
+  // stake shares, which only the native subnet enrichment store reads
+  // (readNativeSubnetEnrichmentRoutes); without it this answers no positions,
+  // as the state read does before the producer has observed stake.
   //
   // A missing ownership row yields owner_coldkey null and every owner field
   // null -- not zero. "We do not know who owns this" and "the owner runs
@@ -8912,22 +7964,11 @@ function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
         ORDER BY nd.snapshot_date DESC, nd.uid ASC
         LIMIT ${OWNER_CAPTURE_HISTORY_ROW_CAP}`;
 
-      // Only meaningful when we know whose UIDs to look behind, so it is
-      // skipped entirely rather than read and discarded.
-      const positions = ownerColdkey
-        ? await sql<{
-            coldkey: NominatorPositions["coldkey"];
-            hotkey: NominatorPositions["hotkey"];
-            share_fraction: NominatorPositions["share_fraction"];
-          }>`
-        SELECT np.coldkey, np.hotkey, np.share_fraction
-        FROM nominator_positions np
-        WHERE np.netuid = ${netuid}
-          AND np.captured_at = (
-            SELECT MAX(captured_at) FROM nominator_positions
-            WHERE netuid = ${netuid}
-          )`
-        : [];
+      const positions: {
+        coldkey: string;
+        hotkey: string;
+        share_fraction: number;
+      }[] = [];
 
       return json(
         buildSubnetOwnerCapture(rows, netuid, {
@@ -10632,33 +9673,9 @@ async function dispatchDataApiRequest(
     }
     if (
       request.method === "POST" &&
-      url.pathname === "/api/v1/internal/validator-nominator-counts-sync"
-    ) {
-      return handleValidatorNominatorCountsSync(request, env, ctx);
-    }
-    if (
-      request.method === "POST" &&
-      url.pathname === "/api/v1/internal/nominator-positions-sync"
-    ) {
-      return handleNominatorPositionsSync(request, env, ctx);
-    }
-    if (
-      request.method === "POST" &&
-      url.pathname === "/api/v1/internal/self-stake-sync"
-    ) {
-      return handleSelfStakeSync(request, env, ctx);
-    }
-    if (
-      request.method === "POST" &&
       url.pathname === "/api/v1/internal/account-balances-sync"
     ) {
       return handleAccountBalancesSync(request, env, ctx);
-    }
-    if (
-      request.method === "POST" &&
-      url.pathname === "/api/v1/internal/hotkey-alpha-sync"
-    ) {
-      return handleHotkeyAlphaSync(request, env, ctx);
     }
     if (
       request.method === "POST" &&
@@ -11463,78 +10480,6 @@ export default {
       },
     };
     const writers: SyncBatchWriters = {
-      "hotkey-alpha": async (rows, pass) => {
-        const result = { statements: 0 };
-        const neon = await mirrorLedgerToNeon(
-          env,
-          ctx,
-          "hotkey-alpha",
-          rows,
-          {},
-          pass,
-        );
-        // UNCONDITIONAL, and the `neonOwns &&` that used to guard it was a
-        // silent data-loss path (#10179).
-        //
-        // neonOwnsLedger requires HYPERDRIVE to be bound. So on the one
-        // deployment where the write CANNOT happen -- no binding -- the guard
-        // read false, the throw was skipped, and the consumer acked a message
-        // whose rows reached no store at all. The condition disabled the check
-        // exactly when the check was needed.
-        //
-        // There is one store now, so "did the write succeed" is the whole
-        // question. writeSyncBatch turns a throw into a retry, which is the
-        // only thing that can still save the rows.
-        if (!neon.result?.ok) {
-          throw new Error(
-            `hotkey-alpha neon write failed: ${
-              neon.result?.reason ?? "not attempted"
-            }`,
-          );
-        }
-        return result;
-      }, // Recomputes the prune map from THIS message's rows, which is sound
-      // only because the message asserted `key_complete` -- the
-      // validator rejects it otherwise, so this writer never sees a chunk
-      // that could prune rows it did not carry.
-      "nominator-positions": async (rows, pass) => {
-        const cutoffs = coldkeyMaxCapturedAt(rows);
-        // D1 IS NOT WRITTEN -- nominator_positions and its pass ledger
-        // are Neon's outright (#10111). The "mirror" is now the write, and
-        // that changes what a failure MEANS here: while D1 held the rows a
-        // Neon failure cost a lane verdict, and this writer could return
-        // normally. Now returning normally ACKS the message and the rows
-        // are gone, so the failure has to throw -- writeSyncBatch turns a
-        // throw into a retry, which is the only thing that can still save
-        // them.
-        //
-        // The declared pass rides the transport (metagraphed-infra#346): a
-        // queue knows a message was DELIVERED, not whether the producer's
-        // whole scan arrived, and only the second fact catches a load that
-        // stopped halfway.
-        const neon = await mirrorNominatorPositionsToNeon(env, ctx, {
-          rows,
-          coldkeyMaxCapturedAt: cutoffs,
-          pass,
-        });
-        const failed = [
-          neon.write,
-          neon.prune,
-          neon.coverage,
-          neon.pass,
-        ].filter((r) => r && !r.ok);
-        if (!neon.attempted || failed.length > 0) {
-          throw new Error(
-            `nominator-positions neon write failed: ${
-              failed
-                .map((r) => r?.reason)
-                .filter(Boolean)
-                .join("; ") || "not attempted"
-            }`,
-          );
-        }
-        return { statements: 0 };
-      },
       "account-balances": async (rows, pass) => {
         // The ONLY writer for this lane -- the HTTP route enqueues and
         // never writes inline, so there is no second path to keep in step.
@@ -11604,28 +10549,6 @@ export default {
           .join("; ");
         if (reason) throw new Error(`neurons queue write failed: ${reason}`);
         return result;
-      },
-      "validator-nominator-counts": async (rows, pass) => {
-        // D1 is not written -- this lane is Neon's outright (#10116) --
-        // so the Neon write below is the ONLY one, and its failure must
-        // throw rather than return: a normal return acks the message and
-        // the rows are gone. writeSyncBatch turns a throw into a retry.
-        const neon = await mirrorLedgerToNeon(
-          env,
-          ctx,
-          "validator-nominator-counts",
-          rows,
-          {},
-          pass,
-        );
-        if (!neon.result?.ok) {
-          throw new Error(
-            `validator-nominator-counts neon write failed: ${
-              neon.result?.reason ?? "not attempted"
-            }`,
-          );
-        }
-        return { statements: 0 };
       },
     };
     let valid = 0;
