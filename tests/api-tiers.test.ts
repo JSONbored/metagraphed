@@ -32,6 +32,10 @@ import {
 } from "../workers/api.ts";
 import { FULLNODE_RPC_TIER_RATE_LIMITS } from "../workers/request-handlers/fullnode-rpc-proxy.ts";
 import { NATIVE_RATE_POLICIES } from "../src/native-rate-policies.ts";
+import {
+  CHAIN_DETAIL_SYNC_BUCKET_RATE_LIMIT,
+  CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
+} from "../src/chain-detail-sync-limits.ts";
 
 /** The native rate policies, by binding name. They replaced the retired
  * Worker configs' `ratelimits`, and the native authentication enforces them. */
@@ -181,6 +185,18 @@ const FLAT_LIMITERS: [
     "CHAIN_FIREHOSE_INGEST_RATE_LIMITER",
   ],
   ["x402-payment", X402_PAYMENT_RATE_LIMIT, "X402_PAYMENT_RATE_LIMITER"],
+  // The chain-detail sync POST's, which the data role takes after its secret:
+  // each lane's bucket, then the per-client total they all spend.
+  [
+    "chain-detail-sync bucket",
+    CHAIN_DETAIL_SYNC_BUCKET_RATE_LIMIT,
+    "INTERNAL_SYNC_RATE_LIMITER",
+  ],
+  [
+    "chain-detail-sync total",
+    CHAIN_DETAIL_SYNC_TOTAL_RATE_LIMIT,
+    "CHAIN_DETAIL_SYNC_RATE_LIMITER",
+  ],
 ];
 
 /**

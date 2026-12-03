@@ -685,11 +685,10 @@ describe("the workers/api.ts proxy", () => {
     assert.equal(seen.method, "POST");
   });
 
-  test("the POST and the head GET each keep a speed-bump bucket of their own", async () => {
-    // Shared with every other lane of the poller, the internal-sync bucket
-    // answered the backfill 429 every two minutes (2026-12-01); its own bucket
-    // still bounds a leaked secret. The head GET is every chain lane's, so it
-    // does not spend the backfill's POSTs' budget (2026-12-03).
+  test("the head GET keeps its own bucket in the proxy; the POST's is the data role's", async () => {
+    // The head GET is every chain lane's, so it does not spend the backfill's
+    // POSTs' budget (2026-12-03). The POST's speed bump is taken after its
+    // secret, which this process does not hold, so the proxy spends nothing.
     const keys: string[] = [];
     let allow = true;
     const seen: { path?: string; method?: string } = {};
@@ -708,58 +707,10 @@ describe("the workers/api.ts proxy", () => {
           "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
           {
             method: "POST",
-            headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" },
-            body: JSON.stringify(body()),
-          },
-        ),
-        env,
-        {} as never,
-      );
-    assert.equal((await post()).status, 200);
-    const read = await handleRequest(
-      new Request(
-        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync/head",
-        { headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" } },
-      ),
-      env,
-      {} as never,
-    );
-    assert.equal(read.status, 200);
-    assert.deepEqual(keys, [
-      "chain-detail-sync:203.0.113.7",
-      "chain-detail-head:203.0.113.7",
-    ]);
-    // Over its own budget, the route is still refused before the data role.
-    allow = false;
-    seen.path = undefined;
-    const refused = await post();
-    assert.equal(refused.status, 429);
-    assert.equal(seen.path, undefined);
-  });
-
-  test("a saturated backfill bucket no longer refuses the follower's or the re-post lane's POST, nor the head", async () => {
-    // A limiter whose backfill bucket is spent and every other has room.
-    const keys: string[] = [];
-    const seen: { path?: string; method?: string } = {};
-    const env = {
-      ...(proxyEnv(seen) as object),
-      INTERNAL_SYNC_RATE_LIMITER: {
-        limit: async ({ key }: { key: string }) => {
-          keys.push(key);
-          return { success: !key.startsWith("chain-detail-sync:") };
-        },
-      },
-    } as never;
-    const post = (lane?: string) =>
-      handleRequest(
-        new Request(
-          "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
-          {
-            method: "POST",
             headers: {
               [HEADER]: SECRET,
               "cf-connecting-ip": "203.0.113.7",
-              ...(lane === undefined ? {} : { "x-chain-detail-lane": lane }),
+              "x-chain-detail-lane": "follow",
             },
             body: JSON.stringify(body()),
           },
@@ -767,40 +718,219 @@ describe("the workers/api.ts proxy", () => {
         env,
         {} as never,
       );
-    // The backfill names no lane and is refused before the data role.
+    const read = () =>
+      handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/internal/chain-detail-sync/head",
+          { headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" } },
+        ),
+        env,
+        {} as never,
+      );
+    assert.equal((await post()).status, 200);
+    assert.equal((await read()).status, 200);
+    assert.deepEqual(keys, ["chain-detail-head:203.0.113.7"]);
+    // Over its budget, the head is still refused before the data role; the
+    // POST still reaches it, which decides.
+    allow = false;
     seen.path = undefined;
-    assert.equal((await post()).status, 429);
+    assert.equal((await read()).status, 429);
     assert.equal(seen.path, undefined);
-    // The follower and the re-post lane spend their own buckets and pass.
-    for (const lane of ["follow", "repost"]) {
-      seen.path = undefined;
-      assert.equal((await post(lane)).status, 200, lane);
-      assert.equal(seen.path, "/api/v1/internal/chain-detail-sync");
-    }
-    // The head read passes too.
-    const head = await handleRequest(
+    assert.equal((await post()).status, 200);
+    assert.equal(seen.path, "/api/v1/internal/chain-detail-sync");
+
+    // A refusal the data role takes keeps the rate-limit headers it sends,
+    // and only those.
+    const refused = await handleRequest(
       new Request(
-        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync/head",
-        { headers: { [HEADER]: SECRET, "cf-connecting-ip": "203.0.113.7" } },
+        "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
+        { method: "POST", headers: { [HEADER]: SECRET }, body: "{}" },
       ),
-      env,
+      {
+        DATA_API: {
+          fetch: async () =>
+            new Response('{"error":"slow down"}', {
+              status: 429,
+              headers: {
+                "content-type": "application/json",
+                "retry-after": "60",
+              },
+            }),
+        },
+      } as never,
       {} as never,
     );
-    assert.equal(head.status, 200);
+    assert.equal(refused.status, 429);
+    assert.equal(refused.headers.get("retry-after"), "60");
+  });
+
+  test("with the backfill's bucket spent, only an authenticated follow or repost POST passes", async () => {
+    const spent: string[] = [];
+    const limits = {
+      INTERNAL_SYNC_RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          spent.push(`bucket ${key}`);
+          return { success: !key.startsWith("chain-detail-sync:") };
+        },
+      },
+      CHAIN_DETAIL_SYNC_RATE_LIMITER: {
+        limit: async ({ key }: { key: string }) => {
+          spent.push(`total ${key}`);
+          return { success: true };
+        },
+      },
+    };
+    // Through the proxy to the real data role, as the poller reaches it.
+    const proxied = {
+      DATA_API: {
+        fetch: (request: Request) =>
+          dataApi.fetch(
+            request,
+            { ...(env as object), ...limits } as never,
+            CTX,
+          ),
+      },
+    } as never;
+    const post = (headers: Record<string, string>) =>
+      handleRequest(
+        new Request(
+          "https://api.metagraph.sh/api/v1/internal/chain-detail-sync",
+          {
+            method: "POST",
+            headers: { "cf-connecting-ip": "203.0.113.7", ...headers },
+            body: JSON.stringify(body()),
+          },
+        ),
+        proxied,
+        {} as never,
+      );
+    const backfill = await post({ [HEADER]: SECRET });
+    assert.equal(backfill.status, 429);
+    assert.equal(backfill.headers.get("retry-after"), "60");
+    assert.equal(backfill.headers.get("x-ratelimit-limit"), "300");
+    for (const lane of ["follow", "repost"])
+      assert.equal(
+        (await post({ [HEADER]: SECRET, "x-chain-detail-lane": lane })).status,
+        200,
+        lane,
+      );
     // A lane the route does not know, or an inherited property's name, is the
     // backfill's: naming one buys no budget.
     for (const lane of ["backfill", "", "constructor", "FOLLOW"])
-      assert.equal((await post(lane)).status, 429, JSON.stringify(lane));
-    assert.deepEqual(keys, [
-      "chain-detail-sync:203.0.113.7",
-      "chain-detail-follow:203.0.113.7",
-      "chain-detail-repost:203.0.113.7",
-      "chain-detail-head:203.0.113.7",
-      "chain-detail-sync:203.0.113.7",
-      "chain-detail-sync:203.0.113.7",
-      "chain-detail-sync:203.0.113.7",
-      "chain-detail-sync:203.0.113.7",
+      assert.equal(
+        (await post({ [HEADER]: SECRET, "x-chain-detail-lane": lane })).status,
+        429,
+        JSON.stringify(lane),
+      );
+    // Nor does naming a real lane without the secret, or with a wrong one.
+    for (const secret of [{}, { [HEADER]: "wrong" }])
+      assert.equal(
+        (await post({ ...secret, "x-chain-detail-lane": "follow" })).status,
+        429,
+      );
+    assert.deepEqual(spent, [
+      "bucket chain-detail-sync:203.0.113.7",
+      "bucket chain-detail-follow:203.0.113.7",
+      "total chain-detail-sync-total:203.0.113.7",
+      "bucket chain-detail-repost:203.0.113.7",
+      "total chain-detail-sync-total:203.0.113.7",
+      ...Array(6).fill("bucket chain-detail-sync:203.0.113.7"),
     ]);
+  });
+
+  test("an unauthenticated POST naming a lane spends the base bucket, then is refused", async () => {
+    // The lane header is read only after the secret matched: removing that
+    // gate puts chain-detail-follow in this list.
+    const spent: string[] = [];
+    const limiter = (name: string) => ({
+      limit: async ({ key }: { key: string }) => {
+        spent.push(`${name} ${key}`);
+        return { success: true };
+      },
+    });
+    for (const secret of [{}, { [HEADER]: "wrong" }]) {
+      const res = await dataApi.fetch(
+        new Request("https://d/api/v1/internal/chain-detail-sync", {
+          method: "POST",
+          headers: {
+            "cf-connecting-ip": "203.0.113.7",
+            "x-chain-detail-lane": "follow",
+            ...secret,
+          },
+          body: JSON.stringify(body()),
+        }),
+        {
+          ...(env as object),
+          INTERNAL_SYNC_RATE_LIMITER: limiter("bucket"),
+          CHAIN_DETAIL_SYNC_RATE_LIMITER: limiter("total"),
+        } as never,
+        CTX,
+      );
+      assert.equal(res.status, 401);
+    }
+    assert.deepEqual(spent, [
+      "bucket chain-detail-sync:203.0.113.7",
+      "total chain-detail-sync-total:203.0.113.7",
+      "bucket chain-detail-sync:203.0.113.7",
+      "total chain-detail-sync-total:203.0.113.7",
+    ]);
+    assert.equal(coreWrites.length, 0);
+  });
+
+  test("the lanes split the per-client total and never raise it", async () => {
+    // Scaled-down ceilings with the real order: a bucket of 2, a total of 3.
+    const counting = (ceiling: number, spent: string[]) => {
+      const used = new Map<string, number>();
+      return {
+        limit: async ({ key }: { key: string }) => {
+          const n = used.get(key) ?? 0;
+          if (n >= ceiling) return { success: false };
+          used.set(key, n + 1);
+          spent.push(key);
+          return { success: true };
+        },
+      };
+    };
+    const total: string[] = [];
+    const limits = {
+      INTERNAL_SYNC_RATE_LIMITER: counting(2, []),
+      CHAIN_DETAIL_SYNC_RATE_LIMITER: counting(3, total),
+    };
+    const post = (lane?: string) =>
+      dataApi.fetch(
+        new Request("https://d/api/v1/internal/chain-detail-sync", {
+          method: "POST",
+          headers: {
+            [HEADER]: SECRET,
+            "cf-connecting-ip": "203.0.113.7",
+            ...(lane === undefined ? {} : { "x-chain-detail-lane": lane }),
+          },
+          body: JSON.stringify(body()),
+        }),
+        { ...(env as object), ...limits } as never,
+        CTX,
+      );
+    const answers: Response[] = [];
+    for (const lane of [
+      undefined,
+      undefined,
+      undefined,
+      "follow",
+      "follow",
+      "repost",
+    ])
+      answers.push(await post(lane));
+    assert.deepEqual(
+      answers.map((res) => res.status),
+      [200, 200, 429, 200, 429, 429],
+    );
+    // The backfill's third is its bucket's refusal and spends no total; the
+    // lanes' are the total's, advertised as such.
+    assert.equal(answers[2]!.headers.get("x-ratelimit-limit"), "300");
+    assert.equal(answers[4]!.headers.get("x-ratelimit-limit"), "360");
+    assert.equal(answers[5]!.headers.get("x-ratelimit-limit"), "360");
+    assert.equal(total.length, 3);
+    assert.equal(coreWrites.length, 3);
   });
 
   test("forwards the head GET, and refuses the wrong method on each route", async () => {

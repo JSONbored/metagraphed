@@ -113,6 +113,13 @@ const policies: readonly NativeRateLimitDefinition[] = [
     period: 60,
   },
   {
+    // The chain-detail sync POST's per-client total, which every lane's own
+    // bucket also spends (src/chain-detail-sync-limits.ts).
+    binding: "CHAIN_DETAIL_SYNC_RATE_LIMITER",
+    limit: 360,
+    period: 60,
+  },
+  {
     binding: "CHAIN_FIREHOSE_INGEST_RATE_LIMITER",
     limit: 1200,
     period: 60,

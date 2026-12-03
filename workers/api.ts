@@ -4950,11 +4950,27 @@ async function proxyToDataApi(
     }
     return errorResponse(code, unreadableMessage, 502);
   }
+  const headers = new Headers({
+    "content-type": "application/json; charset=utf-8",
+  });
+  // A refusal the data role took itself keeps the numbers it advertises.
+  if (upstream.status === 429)
+    for (const name of RATE_LIMIT_HEADERS) {
+      const value = upstream.headers.get(name);
+      if (value !== null) headers.set(name, value);
+    }
   return new Response(JSON.stringify(body), {
     status: upstream.status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers,
   });
 }
+
+const RATE_LIMIT_HEADERS = [
+  "retry-after",
+  "x-ratelimit-limit",
+  "x-ratelimit-policy",
+  "x-ratelimit-remaining",
+] as const;
 
 // Proxies POST /api/v1/internal/neurons-sync -- the write path into the
 // chain-indexer Postgres's neurons/neuron_daily tables (#4771). Mirrors
@@ -4970,38 +4986,14 @@ async function handleNeuronsSyncProxy(request: Request, env: Env) {
 
 // Proxies POST /api/v1/internal/chain-detail-sync -- the write path into the
 // chain core and the chain-detail hot tier (#9208): the poller's block
-// follower, and its backfill that fills the core down to genesis. Same
-// DATA_API service binding as neurons-sync above, and the same per-IP speed
-// bump, but in a bucket of its own: shared with every other lane of the same
+// follower, its re-post lane, and its backfill that fills the core down to
+// genesis. Same DATA_API service binding as neurons-sync above, but its speed
+// bump is not taken here: the data role takes it after the route's secret, so
+// that an authenticated lane can spend its own bucket and an unverified claim
+// to one spends the base bucket (src/chain-detail-sync-limits.ts). This
+// process does not hold that secret. Shared with every other lane of the same
 // poller, the internal-sync bucket answered the backfill 429 every two minutes
-// and each cost a minute's wait (2026-12-01: 7-10 an hour, about a seventh of
-// the fill). Its own 300 a minute still bounds a leaked secret, at 16 blocks
-// and 80,000 rows a request.
-//
-// The backfill fills that bucket by itself, so the lanes that follow the head
-// (chain-detail's block POST) and re-post held blocks (chain-repost) were
-// refused behind it and delayed (2026-12-03: 7 and 15 in 7 hours; nothing
-// lost, each waits and retries). A POST that names one of those lanes in
-// CHAIN_DETAIL_LANE_HEADER takes that lane's own bucket; any other POST,
-// the backfill's included, keeps this one at its full limit, since its
-// throughput is the chain fill. A lane is a budget, not a credential: the
-// header is the poller's to send with the same secret, and a leaked secret
-// naming every lane reaches each bucket's 300 a minute, no further.
-const CHAIN_DETAIL_SYNC_BUCKET = "chain-detail-sync";
-const CHAIN_DETAIL_LANE_HEADER = "x-chain-detail-lane";
-const CHAIN_DETAIL_LANE_BUCKETS: Readonly<Record<string, string>> = {
-  follow: "chain-detail-follow",
-  repost: "chain-detail-repost",
-};
-/** The bucket a chain-detail POST spends: its named lane's, or the fill's. */
-function chainDetailSyncBucket(request: Request): string {
-  const lane = request.headers.get(CHAIN_DETAIL_LANE_HEADER)?.trim();
-  return (
-    (lane && Object.hasOwn(CHAIN_DETAIL_LANE_BUCKETS, lane)
-      ? CHAIN_DETAIL_LANE_BUCKETS[lane]
-      : undefined) ?? CHAIN_DETAIL_SYNC_BUCKET
-  );
-}
+// (2026-12-01: 7-10 an hour, about a seventh of the fill).
 async function handleChainDetailSyncProxy(request: Request, env: Env) {
   return proxyToDataApi(request, env, {
     code: "chain_detail_sync_unavailable",
@@ -5009,7 +5001,7 @@ async function handleChainDetailSyncProxy(request: Request, env: Env) {
       "The chain-detail sync tier is not bound to this deployment.",
     unreadableMessage:
       "The chain-detail sync tier returned an unreadable response.",
-    rateLimitBucket: chainDetailSyncBucket(request),
+    rateLimited: false,
   });
 }
 
