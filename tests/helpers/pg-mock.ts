@@ -326,7 +326,18 @@ export function mockNativeProducer(
       await client.end().catch(() => undefined);
     }
   };
-  const store = {
+  interface MockProducerStore {
+    query: typeof query;
+    first(
+      text: string,
+      values?: unknown[],
+    ): Promise<Record<string, unknown> | null>;
+    run(text: string, values?: unknown[]): Promise<{ changes: number }>;
+    transaction<T>(
+      callback: (scope: MockProducerStore) => Promise<T>,
+    ): Promise<T>;
+  }
+  const store: MockProducerStore = {
     query,
     first: async (text: string, values?: unknown[]) =>
       (await query(text, values))[0] ?? null,
@@ -334,8 +345,7 @@ export function mockNativeProducer(
       await query(text, values);
       return { changes: 0 };
     },
-    transaction: async <T>(callback: (scope: typeof store) => Promise<T>) =>
-      callback(store),
+    transaction: async (callback) => callback(store),
   };
   const runner = { unsafe: query };
   return {
