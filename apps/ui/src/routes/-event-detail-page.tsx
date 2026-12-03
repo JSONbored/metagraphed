@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   EntityHero,
@@ -15,6 +16,7 @@ import {
   eventArgRows,
   eventExtrinsicHref,
   eventLabel,
+  eventNeighbourHrefs,
 } from "@/components/metagraphed/chain-detail/chain-detail-logic";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { API_BASE } from "@/lib/metagraphed/config";
@@ -44,6 +46,11 @@ export function EventDetailPage() {
   // renders it outside the router in a test harness.
   const resolvedBlock = event?.block_number ?? payload.block_number ?? Number(block);
   const extrinsicHref = event ? eventExtrinsicHref(event) : null;
+  const neighbours = eventNeighbourHrefs(
+    resolvedBlock,
+    Number(index),
+    payload.events.map((row) => row.event_index),
+  );
   const label = event ? eventLabel(event) : `Event #${formatNumber(Number(index))}`;
   const summary =
     typeof event?.summary === "string" && event.summary.trim()
@@ -102,6 +109,30 @@ export function EventDetailPage() {
           { label: `Block #${formatNumber(resolvedBlock)}`, href: `/blocks/${resolvedBlock}` },
         ]}
         name={label}
+        secondary={
+          neighbours.prev || neighbours.next ? (
+            <>
+              {neighbours.prev ? (
+                <RouterLink
+                  href={neighbours.prev}
+                  className="mg-hero-icon-action"
+                  aria-label="Previous event in this block"
+                >
+                  <ArrowLeft aria-hidden size={14} />
+                </RouterLink>
+              ) : null}
+              {neighbours.next ? (
+                <RouterLink
+                  href={neighbours.next}
+                  className="mg-hero-icon-action"
+                  aria-label="Next event in this block"
+                >
+                  <ArrowRight aria-hidden size={14} />
+                </RouterLink>
+              ) : null}
+            </>
+          ) : undefined
+        }
         action={
           extrinsicHref ? (
             <RouterLink href={extrinsicHref} className="mg-hero-action">
