@@ -210,6 +210,7 @@ import {
   buildAccountsList,
   DEFAULT_ACCOUNTS_LIST_SORT,
   ACCOUNTS_LIST_LIMIT_DEFAULT,
+  type AccountsCapital,
 } from "../src/accounts-list.ts";
 import { buildAccountHolderDirectory } from "../src/account-holder-directory.ts";
 import {
@@ -7426,6 +7427,25 @@ function loadPortfolioCapital(
   });
 }
 
+/** Many addresses' own holdings, each read as a coldkey, and the network's
+ * total. */
+function loadAccountsCapital(
+  env: DataApiEnv,
+  rows: Array<Record<string, unknown>>,
+  context: string,
+): Promise<AccountsCapital | null> {
+  const addresses = [
+    ...new Set(
+      rows
+        .map((row) => row.hotkey)
+        .filter((value): value is string => typeof value === "string"),
+    ),
+  ];
+  return readStakeCapital(env, context, (store) =>
+    store.accountsHoldings(addresses),
+  );
+}
+
 /** Each named validator's pools, and the network's total. */
 export function loadValidatorPools(
   env: DataApiEnv,
@@ -7583,10 +7603,15 @@ async function readNativeEnrichedRoutes(
       live.directoryRows(),
       loadStoreAlphaPricesByNetuid(undefined, env),
     ]);
+    const capital = await loadAccountsCapital(
+      env,
+      rows ?? [],
+      directory ? "stake-capital-account-directory" : "stake-capital-accounts",
+    );
     const rawLimit = url.searchParams.get("limit");
     return json(
       directory
-        ? buildAccountHolderDirectory(rows, { priceByNetuid })
+        ? buildAccountHolderDirectory(rows, { priceByNetuid, capital })
         : buildAccountsList(rows, {
             sort: url.searchParams.get("sort") || DEFAULT_ACCOUNTS_LIST_SORT,
             limit:
@@ -7594,6 +7619,7 @@ async function readNativeEnrichedRoutes(
                 ? ACCOUNTS_LIST_LIMIT_DEFAULT
                 : Number(rawLimit),
             priceByNetuid,
+            capital,
           }),
     );
   } catch (error) {

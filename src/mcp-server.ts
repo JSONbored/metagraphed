@@ -14321,11 +14321,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "List the site-wide accounts leaderboard",
     description:
       "Fetch currently registered hotkeys (miners included), with membership " +
-      "counts and emission observations. Capital, dominance and nested stake_alpha " +
-      "are null: neuron voting weight does not establish holdings. Sort by " +
-      "total_emission, subnet_count, uid_count, validator_count or last_active; " +
-      "legacy total_stake (default) and stake_dominance sorts use neutral hotkey " +
-      "ordering. Membership slices use netuid/uid order. Mirrors GET /api/v1/accounts.",
+      "counts and emission observations. Capital is each address's own stake as " +
+      "a coldkey from the stake state's pools (capital_source stake_pools), with " +
+      "its dominance and each membership's own stake_alpha; null when that read " +
+      "is unavailable. Sort by total_stake (default), stake_dominance, " +
+      "total_emission, subnet_count, uid_count, validator_count or last_active. " +
+      "Membership slices use netuid/uid order. Mirrors GET /api/v1/accounts.",
     inputSchema: inputJsonSchema(ListAccountsInputSchema),
     async handler(args: z.infer<typeof ListAccountsInputSchema>, ctx: McpCtx) {
       const sort =

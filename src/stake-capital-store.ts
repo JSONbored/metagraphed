@@ -56,6 +56,13 @@ export interface StakeCapitalStore {
   hotkeyPools(
     hotkeys: readonly string[],
   ): Promise<(StakeCapitalRead & { networkTao: number }) | null>;
+  /** Many coldkeys' own positions at once, keyed by coldkey (SS58), and
+   * every pool's total in TAO; null before observed. */
+  accountsHoldings(coldkeys: readonly string[]): Promise<{
+    byColdkey: Map<string, CapitalRow[]>;
+    networkTao: number;
+    capturedAt: number;
+  } | null>;
 }
 
 export function selectedStakeCapitalStore(
@@ -68,7 +75,8 @@ export function selectedStakeCapitalStore(
     !store ||
     typeof store !== "object" ||
     typeof (store as Record<string, unknown>).accountHoldings !== "function" ||
-    typeof (store as Record<string, unknown>).hotkeyPools !== "function"
+    typeof (store as Record<string, unknown>).hotkeyPools !== "function" ||
+    typeof (store as Record<string, unknown>).accountsHoldings !== "function"
   )
     throw new TypeError("Invalid native stake capital store");
   return store as StakeCapitalStore;

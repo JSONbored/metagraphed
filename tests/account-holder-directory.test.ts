@@ -299,3 +299,65 @@ describe("hasLegacyAccountHolderCapital", () => {
     }
   });
 });
+
+// MET-7467: the stake ranking ranks each address's own stake as a coldkey.
+describe("buildAccountHolderDirectory with the stake capital read", () => {
+  const row = (hotkey: string, netuid: number) => ({
+    netuid,
+    uid: netuid,
+    hotkey,
+    coldkey: `ck-${hotkey}`,
+    emission_tao: 1,
+    stake_tao: 999,
+    block_number: 10,
+    captured_at: 1_750_000_000_000,
+  });
+  const held = (hotkey: string, tao: number) => ({
+    hotkey,
+    netuid: 0,
+    alpha: tao,
+    tao,
+    priced_at: null,
+    yield: null,
+  });
+  const capital = {
+    byColdkey: new Map([
+      ["hk-a", [held("hk-a", 40)]],
+      ["hk-b", [held("hk-x", 60)]],
+    ]),
+    networkTao: 200,
+    capturedAt: 1_750_000_000_000,
+  };
+
+  test("ranks holders by own stake, drops the stakeless, and sums the listed", () => {
+    const data = buildAccountHolderDirectory(
+      [row("hk-a", 1), row("hk-b", 2), row("hk-c", 3)],
+      {
+        priceByNetuid: new Map([
+          [1, 1],
+          [2, 1],
+          [3, 1],
+        ]),
+        capital,
+      },
+    );
+    assert.equal(data.capital_source, "stake_pools");
+    assert.equal(data.priced_registered_stake_tao, 100);
+    assert.deepEqual(
+      data.rankings.stake.map((e) => [
+        e.hotkey,
+        e.total_stake_tao,
+        e.stake_dominance,
+      ]),
+      [
+        ["hk-b", 60, 0.3],
+        ["hk-a", 40, 0.2],
+      ],
+    );
+    assert.equal(
+      data.rankings.emission.find((e) => e.hotkey === "hk-c")?.total_stake_tao,
+      0,
+    );
+    assert.equal(hasLegacyAccountHolderCapital(data), false);
+  });
+});

@@ -714,3 +714,87 @@ describe("hasLegacyAccountsListCapital", () => {
     }
   });
 });
+
+// MET-7467: capital is each listed address's own stake as a coldkey.
+describe("buildAccountsList with the stake capital read", () => {
+  const position = (
+    hotkey: string,
+    netuid: number,
+    alpha: number,
+    tao: number | null,
+    priced_at: number | null = 1_750_000_000_000,
+  ) => ({ hotkey, netuid, alpha, tao, priced_at, yield: null });
+  const capital = {
+    byColdkey: new Map([
+      // hk-a holds 100 alpha on its own netuid-1 pool (50 TAO), 30 alpha in
+      // another hotkey's netuid-2 pool (15 TAO) and 10 TAO on root.
+      [
+        "hk-a",
+        [
+          position("hk-a", 1, 100, 50),
+          position("hk-other", 2, 30, 15, 1_749_000_000_000),
+          position("hk-a", 0, 10, 10, null),
+        ],
+      ],
+      ["hk-c", [position("hk-c", 3, 5, null)]],
+    ]),
+    networkTao: 1000,
+    capturedAt: 1_750_000_100_000,
+  };
+  const rows = [
+    { ...ROW, hotkey: "hk-a", netuid: 1, uid: 0 },
+    { ...ROW, hotkey: "hk-a", netuid: 2, uid: 4 },
+    { ...ROW, hotkey: "hk-b", netuid: 1, uid: 1 },
+    { ...ROW, hotkey: "hk-c", netuid: 3, uid: 2 },
+  ];
+
+  test("sums the address's own holdings, prices dominance, and ranks by them", () => {
+    const data = buildAccountsList(rows, { capital });
+    assert.equal(data.capital_source, "stake_pools");
+    assert.equal(
+      data.stake_captured_at,
+      new Date(1_750_000_100_000).toISOString(),
+    );
+    assert.equal(
+      data.stake_priced_at,
+      new Date(1_749_000_000_000).toISOString(),
+    );
+    assert.deepEqual(
+      data.accounts.map((a) => [
+        a.hotkey,
+        a.total_stake_tao,
+        a.stake_dominance,
+      ]),
+      [
+        ["hk-a", 75, 0.075],
+        ["hk-b", 0, 0],
+        // An unpriced holding leaves the total unknown, never a partial sum.
+        ["hk-c", null, null],
+      ],
+    );
+    const a = data.accounts[0]!;
+    // Own alpha on the membership's own pool; the other hotkey's pool is not
+    // this membership's.
+    assert.deepEqual(
+      a.subnets.map((s) => [s.netuid, s.stake_alpha]),
+      [
+        [1, 100],
+        [2, 0],
+      ],
+    );
+    assert.equal(hasLegacyAccountsListCapital(data), false);
+    AccountsListArtifactSchema.parse(data);
+  });
+
+  test("without the read every capital key stays null and unsourced", () => {
+    const data = buildAccountsList(rows);
+    assert.equal(data.capital_source, null);
+    for (const account of data.accounts) {
+      assert.equal(account.total_stake_tao, null);
+      assert.equal(account.stake_dominance, null);
+      for (const subnet of account.subnets)
+        assert.equal(subnet.stake_alpha, null);
+    }
+    AccountsListArtifactSchema.parse(data);
+  });
+});

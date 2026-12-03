@@ -1243,6 +1243,21 @@ test.each([
 // and its capital passes; the same numbers without it stay legacy.
 test.each([
   [
+    "/api/v1/accounts",
+    { accounts: [{ hotkey: VALIDATOR_HOTKEY, total_stake_tao: 151 }] },
+  ],
+  [
+    "/api/v1/accounts/directory",
+    {
+      priced_registered_stake_tao: 151,
+      rankings: {
+        stake: [{ total_stake_tao: 151 }],
+        emission: [],
+        reach: [],
+      },
+    },
+  ],
+  [
     "/api/v1/accounts/{ss58}/portfolio",
     { positions: [], total_stake_tao: 151, overall_yield: 0.68 },
   ],
@@ -1280,7 +1295,11 @@ test.each([
 test("stake-pool provenance does not open the routes the seam does not fill", () => {
   const body = {
     capital_source: "stake_pools",
-    accounts: [{ total_stake_tao: 5 }],
+    points: [{ total_stake_tao: 5 }],
   };
-  assert.equal(normalizeNeuronCapitalForRoute("/api/v1/accounts", body), null);
+  const guarded = normalizeNeuronCapitalForRoute(
+    "/api/v1/validators/{hotkey}/history",
+    body,
+  );
+  assert.notDeepEqual(guarded, body);
 });

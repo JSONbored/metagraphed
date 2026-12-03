@@ -1533,21 +1533,21 @@ export const PUBLIC_ARTIFACTS = [
   artifact(
     "validator-operator-directory",
     "/metagraph/validators/operators.json",
-    "Website-sized validator operator directory: current validator hotkeys grouped only by a shared unambiguous observed owner account, with stable network-scoped IDs and explicit ownership evidence. Declared names do not establish ownership; unknown or conflicting owners remain hotkey-scoped. Capital, APY, dominance and multi-key unique nominator counts are unavailable. Operators and their primary hotkeys use neutral address ordering. Computed at /api/v1/validators/operators from the same neurons snapshot as /api/v1/validators.",
+    "Website-sized validator operator directory: current validator hotkeys grouped only by a shared unambiguous observed owner account, with stable network-scoped IDs and explicit ownership evidence. Declared names do not establish ownership; unknown or conflicting owners remain hotkey-scoped. Capital, APY and dominance come from the members' own pools in the stake state; multi-key unique nominator counts are unavailable. Operators and their primary hotkeys use neutral address ordering. Computed at /api/v1/validators/operators from the same neurons snapshot as /api/v1/validators.",
     "ValidatorOperatorDirectoryArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "accounts-list",
     "/metagraph/accounts.json",
-    "Currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are unavailable because voting weight does not establish holdings. Legacy capital sorts use neutral hotkey ordering; compact membership slices use netuid/uid order. Computed at /api/v1/accounts (no static file).",
+    "Currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a coldkey from the stake state's pools (capital_source stake_pools, root included, TAO at each subnet's newest pool price), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Capital sorts rank a null last; compact membership slices use netuid/uid order. Computed at /api/v1/accounts (no static file).",
     "AccountsListArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
     "account-holder-directory",
     "/metagraph/accounts/directory.json",
-    "Website account directory with bounded emission and subnet-reach rankings from one complete neuron snapshot. Capital and dominance are unavailable, the stake ranking is empty, and priced_registered_stake_tao is null: voting weight does not establish holdings or network-wide stake shares. Computed at /api/v1/accounts/directory (no static file).",
+    "Website account directory with bounded stake, emission and subnet-reach rankings from one complete neuron snapshot. Stake is each address's own stake as a coldkey from the stake state's pools (capital_source stake_pools); without that read the stake ranking is empty and capital is null. Computed at /api/v1/accounts/directory (no static file).",
     "AccountHolderDirectoryArtifact",
     COMPUTED_LIVE,
   ),
@@ -3726,7 +3726,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/validators/operators",
     "/metagraph/validators/operators.json",
-    "Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY, and stake dominance are unavailable (null): neuron voting weight cannot establish investment principal. Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.",
+    "Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY and stake dominance come from the members' own pools in the stake state (null when that state is unavailable). Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.",
     "short",
     ["validators", "analytics"],
     [],
@@ -3737,7 +3737,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/accounts",
     "/metagraph/accounts.json",
-    `Fetch currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are null because voting weight does not establish holdings. Sort by total_emission, subnet_count, uid_count, validator_count or last_active; legacy total_stake (default) and stake_dominance use neutral hotkey ordering. Membership slices use netuid/uid order. Limit defaults to ${ACCOUNTS_LIST_LIMIT_DEFAULT}, max ${ACCOUNTS_LIST_LIMIT_MAX}.`,
+    `Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a coldkey from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to ${ACCOUNTS_LIST_LIMIT_DEFAULT}, max ${ACCOUNTS_LIST_LIMIT_MAX}.`,
     "short",
     ["accounts", "analytics"],
     csvRouteQuery([]),
@@ -8035,10 +8035,7 @@ const FIXTURE_DETAIL_OPENAPI_EXAMPLE = {
   },
 };
 
-const UNAVAILABLE_VALIDATOR_EXAMPLE_ROUTES = new Set([
-  "validator-history",
-  "validator-operator-directory",
-]);
+const UNAVAILABLE_VALIDATOR_EXAMPLE_ROUTES = new Set(["validator-history"]);
 const UNAVAILABLE_VALIDATOR_EXAMPLE_FIELDS = new Set([
   "total_stake_tao",
   "root_stake_tao",

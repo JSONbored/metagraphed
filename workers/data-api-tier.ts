@@ -164,6 +164,9 @@ const VALIDATOR_CAPITAL_FIELDS = [
 ] as const;
 /** The policies whose live bodies the stake capital seam fills. */
 const STAKE_POOLS_POLICIES = new Set([
+  "account-directory",
+  "account-list",
+  "operator-directory",
   "portfolio",
   "validator-list",
   "validator-detail",

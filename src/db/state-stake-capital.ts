@@ -30,6 +30,11 @@ interface Query {
 export const STAKE_CAPITAL_HOTKEY_CAP = 16_384;
 /** The most positions one account read returns. */
 export const STAKE_CAPITAL_POSITION_CAP = 4096;
+/** The most coldkeys one many-account read names: every registered hotkey,
+ * at most 256 UIDs on each of 128 subnets and root's 64, with room. */
+export const STAKE_CAPITAL_ACCOUNT_CAP = 65_536;
+/** The most positions one many-account read returns. */
+export const STAKE_CAPITAL_ACCOUNTS_POSITION_CAP = 262_144;
 
 const keyHex = (ss58: string): string | null =>
   isFinneySs58Address(ss58)
@@ -72,6 +77,17 @@ export const ACCOUNT_HOLDINGS_SQL =
   "LEFT JOIN before o ON o.netuid = s.netuid AND o.hotkey = s.hotkey " +
   "WHERE s.coldkey = decode(?, 'hex') AND s.valid_to IS NULL " +
   "ORDER BY s.netuid, s.hotkey LIMIT ?";
+
+/** Many coldkeys' current positions, each with its coldkey. */
+export const ACCOUNTS_HOLDINGS_SQL =
+  CAPITAL_POOLS +
+  " SELECT encode(s.coldkey, 'hex') AS coldkey, encode(s.hotkey, 'hex') AS hotkey, s.netuid, " +
+  "(s.shares * p.alpha / p.shares / 1e9)::float8 AS alpha, " +
+  GROWTH +
+  " FROM stake_shares s JOIN pool p ON p.netuid = s.netuid AND p.hotkey = s.hotkey " +
+  "LEFT JOIN before o ON o.netuid = s.netuid AND o.hotkey = s.hotkey " +
+  "WHERE s.coldkey = ANY(?::bytea[]) AND s.valid_to IS NULL " +
+  "ORDER BY s.coldkey, s.netuid, s.hotkey LIMIT ?";
 
 export const HOTKEY_POOLS_SQL =
   CAPITAL_POOLS +
@@ -145,6 +161,19 @@ export function createStateStakeCapital(
         yield: annualizedYield(row.ratio, row.seconds),
       };
     });
+  const networkTao = async (
+    priced: Map<number, { price: number; ms: number }>,
+  ) => {
+    let total = 0;
+    for (const row of await state.query<{ netuid: number; alpha: number }>(
+      SUBNET_POOL_TOTALS_SQL,
+    )) {
+      const netuid = Number(row.netuid);
+      const price = netuid === 0 ? 1 : priced.get(netuid)?.price;
+      if (price !== undefined) total += Number(row.alpha) * price;
+    }
+    return total;
+  };
   const newestMs = (rows: PoolRow[]) =>
     rows.reduce((max, row) => Math.max(max, Number(row.pool_ms)), 0);
 
@@ -166,6 +195,37 @@ export function createStateStakeCapital(
       return { rows: valued(rows, priced), capturedAt: newestMs(rows) };
     },
 
+    async accountsHoldings(coldkeys: readonly string[]) {
+      const keys = [...new Set(coldkeys)]
+        .map(keyHex)
+        .filter((hex): hex is string => hex !== null);
+      if (keys.length > STAKE_CAPITAL_ACCOUNT_CAP)
+        throw new TypeError("Too many native stake capital coldkeys");
+      if (!(await seen())) return null;
+      const priced = await prices();
+      const [rows, total] = await Promise.all([
+        keys.length === 0
+          ? Promise.resolve([] as (PoolRow & { coldkey: string })[])
+          : state.query<PoolRow & { coldkey: string }>(ACCOUNTS_HOLDINGS_SQL, [
+              YIELD_WINDOW_DAYS,
+              keys.map((hex) => `\\x${hex}`),
+              STAKE_CAPITAL_ACCOUNTS_POSITION_CAP + 1,
+            ]),
+        networkTao(priced),
+      ]);
+      if (rows.length > STAKE_CAPITAL_ACCOUNTS_POSITION_CAP)
+        throw new RangeError("Native stake capital positions exceed the cap");
+      const byColdkey = new Map<string, CapitalRow[]>();
+      const values = valued(rows, priced);
+      rows.forEach((row, index) => {
+        const coldkey = ss58(row.coldkey);
+        const list = byColdkey.get(coldkey);
+        if (list) list.push(values[index]!);
+        else byColdkey.set(coldkey, [values[index]!]);
+      });
+      return { byColdkey, networkTao: total, capturedAt: newestMs(rows) };
+    },
+
     async hotkeyPools(hotkeys: readonly string[]) {
       const keys = [...new Set(hotkeys)]
         .map(keyHex)
@@ -173,25 +233,19 @@ export function createStateStakeCapital(
       if (keys.length > STAKE_CAPITAL_HOTKEY_CAP)
         throw new TypeError("Too many native stake capital hotkeys");
       if (!(await seen())) return null;
-      const [rows, totals, priced] = await Promise.all([
+      const priced = await prices();
+      const [rows, total] = await Promise.all([
         keys.length === 0
           ? Promise.resolve([] as PoolRow[])
           : state.query<PoolRow>(HOTKEY_POOLS_SQL, [
               YIELD_WINDOW_DAYS,
               keys.map((hex) => `\\x${hex}`),
             ]),
-        state.query<{ netuid: number; alpha: number }>(SUBNET_POOL_TOTALS_SQL),
-        prices(),
+        networkTao(priced),
       ]);
-      let networkTao = 0;
-      for (const total of totals) {
-        const netuid = Number(total.netuid);
-        const price = netuid === 0 ? 1 : priced.get(netuid)?.price;
-        if (price !== undefined) networkTao += Number(total.alpha) * price;
-      }
       return {
         rows: valued(rows, priced),
-        networkTao,
+        networkTao: total,
         capturedAt: newestMs(rows),
       };
     },
