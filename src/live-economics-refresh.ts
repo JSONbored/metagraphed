@@ -47,8 +47,6 @@
 // nobody can read.
 
 import { buildEconomicsArtifact } from "../scripts/lib/economics-artifacts.ts";
-import { readNeuronAggregates } from "./neuron-snapshot-read.ts";
-export { NEURON_AGGREGATE_QUERY } from "./neuron-snapshot-read.ts";
 import { shouldPublishEconomics } from "../scripts/economics-floor.ts";
 import { alphaPriceHistoryQuery } from "../scripts/lib/load-alpha-price-history.ts";
 import { indexAlphaPriceHistoryByNetuid } from "./alpha-price-change.ts";
@@ -452,12 +450,12 @@ export async function refreshLiveEconomics(
   // live-economics KV blob from a full neuron aggregate plus the alpha price
   // history -- off a frozen table it would republish yesterday's economics
   // every three hours, with a fresh timestamp on it.
+  // The neuron aggregate is the native state's alone: the relational
+  // `neurons` table it once fell back to is no longer written, so a read
+  // store without the native aggregate is no store.
   const native = selectedNeuronAggregateStore(env);
-  const db = readStore(
-    env,
-    native ? ["subnet_snapshots"] : ["neurons", "subnet_snapshots"],
-  );
-  if (!db?.query) return { ok: false, reason: "store_unavailable" };
+  const db = readStore(env, ["subnet_snapshots"]);
+  if (!native || !db?.query) return { ok: false, reason: "store_unavailable" };
 
   const now = deps.now ?? Date.now;
   try {
@@ -518,7 +516,7 @@ export async function refreshLiveEconomics(
       values[name] = await storage.readValue(hash, blockHash);
     }
 
-    const neuronRows = await readNeuronAggregates(db, env);
+    const neuronRows = await native.aggregateRows();
     const neurons = indexNeuronAggregates(neuronRows);
     // `now` threaded, not defaulted: every other timestamp in this tick comes
     // from the injected clock, and a cutoff read off Date.now would put the

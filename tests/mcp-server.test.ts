@@ -11109,33 +11109,10 @@ describe("MCP economics + metagraph data tools", () => {
     // agent and an HTTP caller cannot get different answers to the identical
     // question (#9229's parity lesson).
     // The hyperparams probe legitimately has no row here (the cap comes off the
-    // economics artifact below), so only the metagraph read is answered -- and
-    // it has to BE answered, or the whole card degrades and every assertion
-    // below passes on a null.
-    pg.control.answers = [
-      { match: /FROM subnet_hyperparams/i, rows: [] },
-      {
-        match: /FROM neurons/i,
-        rows: [
-          {
-            uid: 0,
-            stake_tao: 5000,
-            validator_permit: 1,
-            dividends: 0.5,
-            active: 1,
-            take: 0.18,
-          },
-          {
-            uid: 1,
-            stake_tao: 900,
-            validator_permit: 0,
-            dividends: 0,
-            active: 0,
-            take: null,
-          },
-        ],
-      },
-    ];
+    // economics artifact below), and the neurons come from the native live
+    // store -- they have to BE answered, or the whole card degrades and every
+    // assertion below passes on a null.
+    pg.control.answers = [{ match: /FROM subnet_hyperparams/i, rows: [] }];
     const res = await callTool(
       "get_subnet_validator_economics",
       { netuid: 64 },
@@ -11158,6 +11135,28 @@ describe("MCP economics + metagraph data tools", () => {
         ),
         env: {
           ...pgMockEnv(VALIDATOR_ECONOMICS_TABLES),
+          NEURON_LIVE_STORE: {
+            newestCapture: async () => 0,
+            economicsRows: async () => [
+              {
+                uid: 0,
+                stake_tao: 5000,
+                validator_permit: 1,
+                dividends: 0.5,
+                active: 1,
+                take: 0.18,
+              },
+              {
+                uid: 1,
+                stake_tao: 900,
+                validator_permit: 0,
+                dividends: 0,
+                active: 0,
+                take: null,
+              },
+            ],
+            directoryRows: async () => [],
+          },
           // StakeThreshold/TaoWeight are read from this KV snapshot before any
           // live RPC. Supplying it keeps the test deterministic — without it the
           // tool falls through to the chain, which passes in isolation and fails
@@ -11226,21 +11225,26 @@ describe("MCP economics + metagraph data tools", () => {
         rows: [{ snapshot_date: "2026-08-01", tao_in_emission_tao: 0.01 }],
       },
     ];
-    pg.control.rows = [
-      {
-        snapshot_date: "2026-08-01",
-        stake_tao: 4200,
-        validator_permit: 1,
-        dividends: 0.5,
-        active: 1,
-      },
-    ];
     const res = await callTool(
       "get_subnet_validator_economics_history",
       { netuid: 64, window: "7d" },
       {
         deps: makeDeps({}, {}),
-        env: pgMockEnv(VALIDATOR_ECONOMICS_HISTORY_TABLES) as unknown as Env,
+        env: {
+          ...pgMockEnv(VALIDATOR_ECONOMICS_HISTORY_TABLES),
+          NEURON_METRIC_STORE: {
+            performanceRows: async () => [],
+            dailyRows: async () => [
+              {
+                snapshot_date: "2026-08-01",
+                stake_tao: 4200,
+                validator_permit: 1,
+                dividends: 0.5,
+                active: 1,
+              },
+            ],
+          },
+        } as unknown as Env,
       },
     );
     const out = res.body.result.structuredContent;
@@ -11271,26 +11275,6 @@ describe("MCP economics + metagraph data tools", () => {
   test("list_validator_economics ranks subnets across the MCP surface", async () => {
     // The ranking reads economics through ctx like its per-subnet sibling, so
     // this exercises the real derivation rather than a degraded stub.
-    pg.control.rows = [
-      {
-        netuid: 5,
-        uid: 0,
-        stake_tao: 5000,
-        validator_permit: 1,
-        dividends: 0.5,
-        active: 1,
-        take: 0.18,
-      },
-      {
-        netuid: 7,
-        uid: 0,
-        stake_tao: 5000,
-        validator_permit: 1,
-        dividends: 0.5,
-        active: 1,
-        take: 0.02,
-      },
-    ];
     const res = await callTool(
       "list_validator_economics",
       { sort: "earning_floor_cost_tao" },
@@ -11322,6 +11306,30 @@ describe("MCP economics + metagraph data tools", () => {
         ),
         env: {
           ...pgMockEnv(VALIDATOR_ECONOMICS_RANKING_TABLES),
+          NEURON_LIVE_STORE: {
+            newestCapture: async () => 0,
+            economicsRows: async () => [
+              {
+                netuid: 5,
+                uid: 0,
+                stake_tao: 5000,
+                validator_permit: 1,
+                dividends: 0.5,
+                active: 1,
+                take: 0.18,
+              },
+              {
+                netuid: 7,
+                uid: 0,
+                stake_tao: 5000,
+                validator_permit: 1,
+                dividends: 0.5,
+                active: 1,
+                take: 0.02,
+              },
+            ],
+            directoryRows: async () => [],
+          },
           METAGRAPH_CONTROL: {
             get: async () => ({
               stake_threshold_tao: 1000,

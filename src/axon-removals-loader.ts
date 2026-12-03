@@ -14,7 +14,6 @@ import {
   type NeuronAxonDayRow,
   isoDaysAgo,
 } from "./axon-removal-derivation.ts";
-import { readStore } from "./read-store.ts";
 import { AXON_LOSS_SQL, axonSequenceSql } from "./axon-transition.ts";
 import {
   axonHotkeySlotsPgSql,
@@ -77,7 +76,9 @@ function candidateSlotsSql(sequence: string): string {
 const CANDIDATE_SLOTS_SQL = candidateSlotsSql(axonSequenceSql());
 
 export interface AxonRemovalsLoadDeps {
-  /** Injectable for tests; production reads Neon through `readStore`. */
+  /** Injectable for tests: a runner the shared candidate-slot SQL runs on
+   * over a `neuron_daily`-shaped relation. Production reads the composed
+   * axon-transition store. */
   query?: (sql: string, params: unknown[]) => Promise<unknown>;
   now?: () => number;
   /** Validated requested window. Older rows remain transition context only. */
@@ -128,19 +129,15 @@ export async function loadAxonRemovalRows(
   deps: AxonRemovalsLoadDeps,
   cutoff: string,
 ): Promise<NeuronAxonDayRow[] | null> {
-  let rows: unknown;
-  if (deps.query) {
-    rows = await deps.query(CANDIDATE_SLOTS_SQL, [cutoff]);
-  } else {
-    // Composed tree first, then the portable reader.
-    const composed = selectedAxonTransitionStore(env);
-    if (composed) return loadComposedAxonRemovalRows(composed, deps, cutoff);
-    const db = readStore(env, ["neuron_daily"]);
-    if (!db) return null;
-    rows = await db.query(CANDIDATE_SLOTS_SQL, [cutoff]);
-  }
-
-  return rows as NeuronAxonDayRow[] | null;
+  if (deps.query)
+    return (await deps.query(CANDIDATE_SLOTS_SQL, [cutoff])) as
+      NeuronAxonDayRow[] | null;
+  // The composed axon-transition store is the one source: the Neon
+  // `neuron_daily` table the portable reader fell back to is not in the
+  // native schema.
+  const composed = selectedAxonTransitionStore(env);
+  if (!composed) return null;
+  return loadComposedAxonRemovalRows(composed, deps, cutoff);
 }
 
 /**

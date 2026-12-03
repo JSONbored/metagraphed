@@ -7,10 +7,11 @@
 // deregistered subnet's row stays forever and its disappearance is never
 // observable. Using it would be circular.
 //
-// `neurons` is the source. The metagraph lane rewrites EVERY netuid on every
-// pass under one shared `captured_at` -- measured on production: 30,129 rows,
-// 129 netuids, and `COUNT(DISTINCT captured_at) = 1`. So the netuid set at the
-// newest stamp is the live subnet set, observed directly, and diffing two
+// The native neuron summary store's newest complete pass is the source (it
+// read the Neon `neurons` table until that retired). The metagraph lane
+// rewrites EVERY netuid on every pass -- measured on production: 30,129 rows,
+// 129 netuids, one shared `captured_at`. So the netuid set of the newest
+// complete pass is the live subnet set, observed directly, and diffing two
 // consecutive observations is the lifecycle event.
 //
 // ## The gate that makes this safe
@@ -34,12 +35,8 @@ import { SUBNET_LIFECYCLE_EVENTS } from "../schemas-src/routes/subnet-lifecycle.
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { readStore } from "./read-store.ts";
-import {
-  NEURONS_COVERAGE_FLOOR_NETUIDS,
-  NEURONS_PASS_WINDOW_MS,
-} from "./neurons-staleness-watchdog.ts";
+import { NEURONS_COVERAGE_FLOOR_NETUIDS } from "./neurons-staleness-watchdog.ts";
 import type { NeonWriteEnv } from "./neon-write.ts";
-import { readCompleteNeuronRows } from "./neuron-snapshot-read.ts";
 import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
 import { selectedNativeProducerStore } from "./native-producer-store.ts";
 import { lifecycleValidityPredicate } from "./subnet-lifecycle-read.ts";
@@ -148,12 +145,12 @@ export async function runSubnetLifecycleLane(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const floor = deps.coverageFloor ?? NEURONS_COVERAGE_FLOOR_NETUIDS;
+  // The observed netuids come from the native summary store's newest complete
+  // pass alone: the Neon `neurons` table the portable read fell back to is not
+  // in the native schema.
   const native = selectedNeuronSummaryStore(env);
-  const db = readStore(
-    env,
-    native ? ["subnet_lifecycle"] : ["neurons", "subnet_lifecycle"],
-  );
-  if (!db?.query) return { ok: false, reason: "no store bound" };
+  const db = readStore(env, ["subnet_lifecycle"]);
+  if (!native || !db?.query) return { ok: false, reason: "no store bound" };
 
   const record = async (
     verdict: "ok" | "stale",
@@ -169,17 +166,9 @@ export async function runSubnetLifecycleLane(
   };
 
   try {
-    // D1 requires receipt-backed distinct-row completeness. A recent partial
-    // pass above the coverage floor is not evidence that missing subnets left.
-    // The portable legacy store retains its existing pass-window read.
-    const observedRows =
-      (await readCompleteNeuronRows(env)) ??
-      (await db.query(
-        "SELECT DISTINCT netuid, MAX(block_number) AS block_number FROM neurons " +
-          "WHERE captured_at >= (SELECT MAX(captured_at) FROM neurons) - ? " +
-          "GROUP BY netuid",
-        [NEURONS_PASS_WINDOW_MS],
-      ));
+    // Receipt-backed distinct-row completeness: a recent partial pass above
+    // the coverage floor is not evidence that missing subnets left.
+    const observedRows = await native.completeRows();
 
     const observed = new Set<number>();
     let blockNumber: number | null = null;

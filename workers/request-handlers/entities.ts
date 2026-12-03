@@ -293,10 +293,6 @@ import {
   loadAccountParents,
 } from "../../src/child-hotkey-delegation.ts";
 import { loadSudoKey } from "../../src/sudo-key.ts";
-import {
-  readNeuronEconomicsRows,
-  readNeuronDailyMetricRows,
-} from "../../src/neuron-snapshot-read.ts";
 import { H160_PATTERN, loadAddressMapping } from "../../src/address-mapping.ts";
 import { loadNetworkParameters } from "../../src/network-parameters.ts";
 import { loadOwnerShare, loadOwnerShares } from "../../src/owner-share.ts";
@@ -4911,16 +4907,12 @@ export async function buildSubnetValidatorEconomicsPayload(
   const readParams = deps.loadParams ?? loadNetworkParameters;
   const readBurn = deps.loadBurn ?? loadSubnetBurn;
   const readEconomicsRow = deps.loadEconomicsRow ?? resolveSubnetEconomicsRow;
+  // The neurons come from the native live store alone: the Neon `neurons`
+  // table its fallback read is not in the native schema.
   const native = selectedNeuronLiveStore(env);
-  const db = readStore(
-    env,
-    native ? ["subnet_hyperparams"] : VALIDATOR_ECONOMICS_TABLES,
-  ) as ReadStoreDb | undefined;
-  const rows = native
-    ? await native.economicsRows(netuid)
-    : db
-      ? await readNeuronEconomicsRows(db, env, netuid)
-      : [];
+  const db = readStore(env, VALIDATOR_ECONOMICS_TABLES) as
+    ReadStoreDb | undefined;
+  const rows = native ? await native.economicsRows(netuid) : [];
 
   // The state schema's hyperparameters once the producer has observed them
   // (ADR 0029 phase 2); the app table's until then.
@@ -5142,12 +5134,10 @@ export async function buildSubnetValidatorEconomicsHistoryPayload(
   // it a decline. readStore awaits its own teardown, so there is no ctx to
   // thread and no caller left that can forget one.
   const native = selectedNeuronMetricStore(env);
-  const db = readStore(
-    env,
-    native
-      ? ["subnet_snapshots", "subnet_hyperparams_history"]
-      : VALIDATOR_ECONOMICS_HISTORY_TABLES,
-  ) as ReadStoreDb | undefined;
+  // The daily neuron rows come from the native metric store alone: the Neon
+  // `neuron_daily` table its fallback read is not in the native schema.
+  const db = readStore(env, VALIDATOR_ECONOMICS_HISTORY_TABLES) as
+    ReadStoreDb | undefined;
 
   const neuronRows = native
     ? await native.dailyRows<HistoryRow>(
@@ -5163,18 +5153,7 @@ export async function buildSubnetValidatorEconomicsHistoryPayload(
         ],
         VALIDATOR_ECONOMICS_HISTORY_ROW_CAP,
       )
-    : db
-      ? await readNeuronDailyMetricRows<HistoryRow>(
-          db,
-          env,
-          netuid,
-          cutoff,
-          // `hotkey` is selected only so the owner's unconditional permit can be kept
-          // out of the observed floor.
-          "snapshot_date, hotkey, stake_tao, validator_permit, dividends, active",
-          VALIDATOR_ECONOMICS_HISTORY_ROW_CAP,
-        )
-      : [];
+    : [];
 
   const emissionRows = db
     ? await db.query<HistoryEmissionRow>(
@@ -5317,18 +5296,11 @@ export async function buildValidatorEconomicsRankingPayload(
       };
     });
 
+  // The neurons come from the native live store alone, as above.
   const native = selectedNeuronLiveStore(env);
-  const db = readStore(
-    env,
-    native
-      ? ["subnet_burn_history", "subnet_hyperparams"]
-      : VALIDATOR_ECONOMICS_RANKING_TABLES,
-  ) as ReadStoreDb | undefined;
-  const neuronRead = native
-    ? native.economicsRows()
-    : db
-      ? readNeuronEconomicsRows(db, env)
-      : Promise.resolve([]);
+  const db = readStore(env, VALIDATOR_ECONOMICS_RANKING_TABLES) as
+    ReadStoreDb | undefined;
+  const neuronRead = native ? native.economicsRows() : Promise.resolve([]);
   // Only the burn lookup depends on the accepted neuron identities. Start the
   // other bulk inputs together, preserving their existing freshness and reads.
   const [
