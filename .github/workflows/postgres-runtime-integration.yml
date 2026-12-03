@@ -12,14 +12,12 @@ on:
       - src/**
       - workers/**
       - schemas-src/**
-      - generated/db/d1-schema.json
       - tests/*.pg18.ts
       - tests/*.tsdb.ts
       - tests/*.pgvector.ts
       - tests/helpers/**
       - tests/fixtures/**
       - migrations/postgres/**
-      - migrations/d1/**
   push:
     branches: [main]
     paths:
@@ -31,14 +29,12 @@ on:
       - src/**
       - workers/**
       - schemas-src/**
-      - generated/db/d1-schema.json
       - tests/*.pg18.ts
       - tests/*.tsdb.ts
       - tests/*.pgvector.ts
       - tests/helpers/**
       - tests/fixtures/**
       - migrations/postgres/**
-      - migrations/d1/**
   workflow_dispatch:
 
 permissions:

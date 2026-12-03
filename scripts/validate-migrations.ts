@@ -89,13 +89,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // renumbered to 0027 before the squash landed; byte-identical content,
   // verified on #13145). The postgres tree was previously unguarded, which is
   // exactly how the #12765/#12908-class prefix collision and this gap went
-  // unflagged there.
+  // unflagged there. migrations/d1 retired with D1 (phase 8).
   const KNOWN_GAPS: Record<string, ReadonlySet<number>> = {
     neon: new Set(),
-    d1: new Set(),
     postgres: new Set([23]),
   };
-  for (const store of ["neon", "d1", "postgres"]) {
+  for (const store of ["neon", "postgres"]) {
     const migrationsRoot = path.join(repoRoot, "migrations", store);
     const files = (await fs.readdir(migrationsRoot)).filter((name) =>
       name.endsWith(".sql"),
