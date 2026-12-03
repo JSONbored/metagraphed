@@ -17,7 +17,7 @@ const { pg } = await vi.hoisted(async () => ({
 }));
 vi.mock("pg", () => pg.module);
 
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeProducer, pgMockEnv } from "./helpers/pg-mock.ts";
 import {
   SUBNET_LIFECYCLE_LANE,
   diffSubnetSets,
@@ -155,8 +155,12 @@ describe("the lane tick", () => {
     return { lane: q.values[0], verdict: q.values[1], detail: q.values[3] };
   };
 
-  const env = () =>
-    pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]);
+  // Reads through the read store; the append through the native producer
+  // store, the only lifecycle writer since the Hyperdrive runner retired.
+  const env = () => ({
+    ...pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]),
+    ...mockNativeProducer(["subnet_lifecycle"]),
+  });
 
   test("A SHORT PASS WRITES NOTHING — the assertion that matters", async () => {
     // 40 of 129 is what a scan dying partway looks like. In an append-only
@@ -244,22 +248,15 @@ describe("the lane tick", () => {
   test("the lane name is stable", () => {
     assert.equal(SUBNET_LIFECYCLE_LANE, "subnet-lifecycle");
   });
-  test("a Postgres capture defers connection cleanup through the supplied context", async () => {
+  test("a read store without a native writer writes nothing and says so", async () => {
     answer([1]);
-    const pending: Promise<unknown>[] = [];
-    const result = await runSubnetLifecycleLane(env(), {
-      coverageFloor: 1,
-      now: () => 1_800_000_000_000,
-      ctx: {
-        waitUntil(promise) {
-          pending.push(promise);
-        },
-      },
-    });
-    await Promise.all(pending);
-    assert.equal(result.ok, true);
-    assert.equal(inserts().length, 1);
-    assert.ok(pending.length > 0);
+    const result = (await runSubnetLifecycleLane(
+      pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]),
+      { coverageFloor: 1, now: () => 1_800_000_000_000 },
+    )) as { ok: boolean; reason?: string; detail?: string };
+    assert.equal(result.ok, false);
+    assert.match(result.detail ?? "", /Native lifecycle writer is unavailable/);
+    assert.equal(inserts().length, 0);
   });
 });
 

@@ -3008,9 +3008,7 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
       // lifecycle write that throws must not cost the estate its staleness
       // verdict.
       const staleness = await runNeuronsStalenessWatchdog(env);
-      const lifecycle = runSubnetLifecycleLane(env, { ctx }).catch(
-        () => undefined,
-      );
+      const lifecycle = runSubnetLifecycleLane(env).catch(() => undefined);
       // waitUntil where there is one, AWAIT where there is not. A bare `{}` ctx
       // reaches here from callers that have none to give, and calling
       // `ctx.waitUntil` on it throws -- which would take the staleness alarm
@@ -3810,7 +3808,6 @@ async function dispatchScheduled(
     // producer change and no new chain read. Never throws: a capture lane that
     // could take down the cron it shares would be worse than a gap.
     return runSubnetDeregistrationDailyLane(env, {
-      ctx,
       readEconomics: () =>
         resolveEmissionPipelineEconomics({
           env,

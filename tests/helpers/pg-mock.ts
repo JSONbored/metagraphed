@@ -302,3 +302,46 @@ export const ALL_TABLES = [
   "providers",
   "surface_history",
 ] as const;
+
+/**
+ * The native producer bindings over the mocked `pg` client: a producer store
+ * owning `tables` and one write runner per named lane, each statement sent
+ * verbatim to `control` like the retired Hyperdrive runners' were. `pg` is
+ * imported at call time for the reason `vi.hoisted` gives above.
+ */
+export function mockNativeProducer(
+  tables: readonly string[],
+  lanes: readonly string[] = [],
+) {
+  const query = async (text: string, values: unknown[] = []) => {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: "postgresql://mock/db" });
+    try {
+      await client.connect();
+      return ((await client.query(text, values))?.rows ?? []) as Record<
+        string,
+        unknown
+      >[];
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  };
+  const store = {
+    query,
+    first: async (text: string, values?: unknown[]) =>
+      (await query(text, values))[0] ?? null,
+    run: async (text: string, values?: unknown[]) => {
+      await query(text, values);
+      return { changes: 0 };
+    },
+    transaction: async <T>(callback: (scope: typeof store) => Promise<T>) =>
+      callback(store),
+  };
+  const runner = { unsafe: query };
+  return {
+    NATIVE_PRODUCER_STORE: { tables: [...tables], store },
+    NATIVE_WRITE_RUNNERS: Object.fromEntries(
+      lanes.map((lane) => [lane, runner]),
+    ),
+  };
+}
