@@ -54,28 +54,22 @@ afterEach(() => {
 });
 const ADDR = "5EYCAe5jLQhn6ofDSvqF6iY53erXNkwhyE1aCEgvi1NNs91F";
 
-/** Exercise the real D1 adapter with controlled response rows; native SQL is bound. */
+/** Exercise the native history store with controlled response rows. */
 function reader(rows: Record<string, unknown>[] | null) {
   const seen: string[] = [],
     values: unknown[][] = [];
+  const answer =
+    (name: string) =>
+    async (...args: unknown[]) => {
+      seen.push(name);
+      values.push(args);
+      if (rows === null) throw Error("native history unavailable");
+      return rows;
+    };
   Object.assign(ENV, {
-    D1_STATE_TABLES: "neuron_daily,account_position_daily,subnet_snapshots",
-    D1_STATE: {
-      prepare(text: string) {
-        return {
-          bind(...args: unknown[]) {
-            seen.push(text);
-            values.push(args);
-            return {
-              async all() {
-                if (rows === null) throw Error("D1 unavailable");
-                return { success: true, results: rows };
-              },
-            };
-          },
-        };
-      },
-      batch: async () => [],
+    NEURON_HISTORY_STORE: {
+      neuronRows: answer("neuronRows"),
+      accountRows: answer("accountRows"),
     },
   });
   return { seen, values, env: ENV };
@@ -88,10 +82,7 @@ describe("retained history requires its selected native owner", () => {
       NATIVE_PROJECTIONS: "enabled",
       [NATIVE_FIXTURE_ENV]: "cfut_test",
     },
-    unselected: { ...ENV, D1_STATE_TABLES: "" },
-    missingBinding: {
-      D1_STATE_TABLES: "neuron_daily,account_position_daily,subnet_snapshots",
-    },
+    invalidStore: { NEURON_HISTORY_STORE: {} },
   })) {
     test(`${name} declines all four families without an archive request`, async () => {
       const input = env as Env | undefined;
@@ -196,9 +187,10 @@ describe("a malformed day is refused, never inlined", () => {
 
   test("a refused date declines the read instead of querying unbounded", async () => {
     const r = reader([]);
-    const got = await loadSubnetHistoryColdTier(
+    const got = await loadNeuronHistoryColdTier(
       ENV,
       5,
+      12,
       "2026-02-31",
       "2026-07-10",
       400,
@@ -209,59 +201,31 @@ describe("a malformed day is refused, never inlined", () => {
   });
 });
 
-describe("what the reader asks the native D1 owner", () => {
-  test("the subnet leg groups by day and bounds both ends", async () => {
-    const r = reader([
-      {
-        snapshot_date: "2026-07-01",
-        neuron_count: 256,
-        validator_count: 18,
-        total_stake_tao: 1.5,
-        total_emission_tao: 0.25,
-      },
-    ]);
-    const rows = await loadSubnetHistoryColdTier(
-      ENV,
-      64,
-      "2026-06-01",
-      "2026-07-10",
-      400,
+describe("what the reader asks the native history store", () => {
+  test("the subnet leg has no store below the seam, so it never looks", async () => {
+    const r = reader([{ snapshot_date: "2026-07-01", neuron_count: 256 }]);
+    assert.equal(
+      await loadSubnetHistoryColdTier(ENV, 64, "2026-06-01", "2026-07-10", 400),
+      null,
     );
-    assert.deepEqual(rows, [
-      {
-        snapshot_date: "2026-07-01",
-        neuron_count: 256,
-        validator_count: 18,
-        total_stake_tao: 1.5,
-        total_emission_tao: 0.25,
-      },
-    ]);
-    const sql = r.seen[0]!;
-    assert.match(sql, /FROM neuron_daily_documents d/);
-    assert.match(sql, /netuid=\?/);
-    assert.match(sql, /(?:snapshot_date|d\.day)<\?/);
-    assert.match(sql, /d\.day>=\?/);
-    assert.deepEqual(r.values[0], [64, "2026-06-01", "2026-07-10", 400]);
-    assert.match(sql, /GROUP BY m\.snapshot_date/);
+    assert.deepEqual(r.seen, []);
   });
 
   test("the neuron leg is keyed by both netuid and uid", async () => {
     const r = reader([{ snapshot_date: "2026-07-01", uid: 12 }]);
     await loadNeuronHistoryColdTier(ENV, 5, 12, null, "2026-07-10", 400);
-    const sql = r.seen[0]!;
-    assert.match(sql, /netuid=\? AND uid=\?/);
-    assert.deepEqual(r.values[0], [5, 12, "2026-07-10", 400]);
+    assert.deepEqual(r.seen, ["neuronRows"]);
     // No lower bound on an `all` window, but the seam still bounds the top.
-    assert.match(sql, /(?:snapshot_date|d\.day)<\?/);
-    assert.doesNotMatch(sql, /snapshot_date>=/);
+    assert.deepEqual(r.values[0], [5, 12, { lo: null, hi: "2026-07-10" }, 400]);
   });
 
   test("a non-numeric netuid never reaches the engine", async () => {
     const r = reader([]);
     assert.equal(
-      await loadSubnetHistoryColdTier(
+      await loadNeuronHistoryColdTier(
         ENV,
         "5; DROP TABLE",
+        12,
         null,
         "2026-07-10",
         400,
@@ -272,8 +236,9 @@ describe("what the reader asks the native D1 owner", () => {
   });
 
   test("a declining engine yields null, so the caller keeps the hot answer", async () => {
-    const rows = await loadSubnetHistoryColdTier(
+    const rows = await loadAccountPositionHistoryColdTier(
       reader(null).env,
+      ADDR,
       1,
       null,
       "2026-07-10",
@@ -386,30 +351,17 @@ describe("the overlay, where the tiers converge", () => {
     assert.deepEqual(r.seen, []);
   });
 
-  test("a window the hot tier ran out of is extended, and the coverage fields follow", async () => {
-    const _r = reader([
-      {
-        snapshot_date: "2026-07-05",
-        neuron_count: 250,
-        validator_count: 10,
-        total_stake_tao: 5,
-        total_emission_tao: 2,
-      },
-    ]);
+  test("a window the hot tier ran out of stays as it is: no store holds older totals", async () => {
+    const r = reader([{ snapshot_date: "2026-07-05", neuron_count: 250 }]);
     const hot = buildSubnetHistory([point("2026-07-10", 256)], 64, {
       window: "1y",
     });
-    assert.equal(hot.point_count, 1);
     const out = await overlaySubnetHistoryColdTier(ENV, hot, 64, {
       label: "1y",
       days: 365,
     });
-    assert.equal(out.point_count, 2);
-    // REBUILT, not patched: the coverage fields describe what is served.
-    assert.equal(out.oldest_day, "2026-07-05");
-    assert.equal(out.newest_day, "2026-07-10");
-    assert.equal(out.days_covered, 2);
-    assert.equal(out.window, "1y");
+    assert.equal(out, hot);
+    assert.deepEqual(r.seen, []);
   });
 
   test("a declining engine leaves the hot answer exactly as it was", async () => {
@@ -450,7 +402,7 @@ describe("the overlay, where the tiers converge", () => {
     });
     assert.equal(out.point_count, 2);
     assert.equal(out.oldest_day, "2026-07-05");
-    assert.match(r.seen[0]!, /netuid=\? AND uid=\?/);
+    assert.deepEqual(r.seen, ["neuronRows"]);
     assert.deepEqual(r.values[0].slice(0, 2), [5, 12]);
   });
 
@@ -483,10 +435,10 @@ describe("the edges the branch counter cares about", () => {
     });
   });
 
-  test("an unbounded range emits no date predicate at all", async () => {
+  test("an unbounded range passes no date bound at all", async () => {
     const r = reader([]);
-    await loadSubnetHistoryColdTier(ENV, 7, null, null, 400);
-    assert.doesNotMatch(r.seen[0]!, /snapshot_date [<>]/);
+    await loadNeuronHistoryColdTier(ENV, 5, 12, null, null, 400);
+    assert.deepEqual(r.values[0]![2], { lo: null, hi: null });
   });
 
   test("a malformed SEAM is refused, not just a malformed start", () => {
@@ -518,29 +470,6 @@ describe("the edges the branch counter cares about", () => {
     );
   });
 
-  test("aggregate cells that are blank or unparseable become null, not NaN", async () => {
-    const _r = reader([
-      {
-        snapshot_date: "2026-07-01",
-        neuron_count: "",
-        validator_count: "nope",
-        total_stake_tao: "1.5",
-        total_emission_tao: null,
-      },
-    ]);
-    const rows = await loadSubnetHistoryColdTier(ENV, 1, null, null, 400);
-    assert.deepEqual(rows, [
-      {
-        snapshot_date: "2026-07-01",
-        neuron_count: null,
-        validator_count: null,
-        // A numeric STRING is still a number -- some engines return them.
-        total_stake_tao: 1.5,
-        total_emission_tao: null,
-      },
-    ]);
-  });
-
   test("a coverage field that is not a string is treated as absent", () => {
     // asDay's guard: a non-string would otherwise reach a date comparison and
     // compare as garbage rather than fail.
@@ -564,27 +493,6 @@ describe("the edges the branch counter cares about", () => {
       ),
       null,
     );
-  });
-
-  test("a payload with no points array at all still overlays", async () => {
-    const _r = reader([
-      {
-        snapshot_date: "2026-07-05",
-        neuron_count: 1,
-        validator_count: 1,
-        total_stake_tao: 1,
-        total_emission_tao: 1,
-      },
-    ]);
-    const hot = { ...buildSubnetHistory([], 64, { window: "all" }) };
-    delete (hot as Record<string, unknown>).points;
-    (hot as Record<string, unknown>).oldest_day = "2026-07-10";
-    (hot as Record<string, unknown>).newest_day = "2026-07-10";
-    const out = await overlaySubnetHistoryColdTier(ENV, hot, 64, {
-      label: "all",
-      days: null,
-    });
-    assert.equal(out.point_count, 1);
   });
 });
 
@@ -685,12 +593,13 @@ describe("the other two families that reach 1y and all", () => {
       400,
     );
     assert.equal(rows?.length, 1);
-    const sql = r.seen[0]!;
-    assert.match(sql, /FROM account_position_daily/);
-    assert.match(sql, /account=\?/);
-    assert.deepEqual(r.values[0], [ADDR, 64, "2026-07-10", 400]);
-    assert.match(sql, /netuid=\?/);
-    assert.match(sql, /(?:snapshot_date|d\.day)<\?/);
+    assert.deepEqual(r.seen, ["accountRows"]);
+    assert.deepEqual(r.values[0], [
+      ADDR,
+      64,
+      { lo: null, hi: "2026-07-10" },
+      400,
+    ]);
   });
 
   test("a malformed ss58 never reaches the engine", async () => {
@@ -713,39 +622,21 @@ describe("the other two families that reach 1y and all", () => {
     assert.deepEqual(r.seen, []);
   });
 
-  test("the validator leg JOINs subnet_snapshots for the TAO pricing", async () => {
+  test("the validator leg has no store below the seam, so it never looks", async () => {
     const r = reader([{ snapshot_date: "2026-07-01", netuid: 1 }]);
-    await loadValidatorHistoryColdTier(
-      ENV,
-      ADDR,
-      null,
-      null,
-      "2026-07-10",
-      400,
-    );
-    const sql = r.seen[0]!;
-    assert.match(sql, /FROM neuron_daily nd/);
-    // Without this join the route can only serve alpha, never TAO -- which is
-    // why metagraphed-infra#447 carries subnet_snapshots at all.
-    assert.match(sql, /LEFT JOIN subnet_snapshots s/);
-    assert.match(sql, /nd\.hotkey=\?/);
-    assert.deepEqual(r.values[0], [ADDR, "2026-07-10", 400]);
-    // The date bound must name nd's column: BOTH tables carry snapshot_date.
-    assert.match(sql, /nd\.snapshot_date<\?/);
-    assert.doesNotMatch(sql, /[^.]snapshot_date<\?/);
-  });
-
-  test("the validator leg scopes to one subnet when asked, and refuses a bad one", async () => {
-    const r = reader([]);
-    await loadValidatorHistoryColdTier(ENV, ADDR, 7, null, null, 400);
-    assert.match(r.seen[0]!, /nd\.netuid=\?/);
-    assert.deepEqual(r.values[0], [ADDR, 7, 400]);
-    const r2 = reader([]);
-    assert.equal(
-      await loadValidatorHistoryColdTier(ENV, ADDR, -3, null, null, 400),
-      null,
-    );
-    assert.deepEqual(r2.seen, []);
+    for (const netuid of [null, 7, -3])
+      assert.equal(
+        await loadValidatorHistoryColdTier(
+          ENV,
+          ADDR,
+          netuid,
+          null,
+          "2026-07-10",
+          400,
+        ),
+        null,
+      );
+    assert.deepEqual(r.seen, []);
   });
 
   test("a malformed hotkey never reaches the engine", async () => {
@@ -817,7 +708,7 @@ describe("the other two families that reach 1y and all", () => {
     assert.deepEqual(none.seen, []);
   });
 
-  test("the validator overlay extends, declines and passes through too", async () => {
+  test("the validator overlay passes through in every case", async () => {
     const _ext = reader([{ snapshot_date: "2026-07-05", netuid: 1 }]);
     const hotVal = buildValidatorHistory(
       [{ snapshot_date: "2026-07-10", netuid: 1 }],
@@ -828,7 +719,9 @@ describe("the other two families that reach 1y and all", () => {
       label: "all",
       days: null,
     });
-    assert.equal(out.point_count, 2);
+    // No store holds older validator days: the hot series stands.
+    assert.equal(out, hotVal);
+    assert.deepEqual(_ext.seen, []);
 
     assert.equal(
       await overlayValidatorHistoryColdTier(
@@ -921,6 +814,6 @@ describe("the last edges on the two new legs", () => {
       null,
       { label: "all", days: null },
     );
-    assert.equal(outV.point_count, 1);
+    assert.equal(outV, val);
   });
 });

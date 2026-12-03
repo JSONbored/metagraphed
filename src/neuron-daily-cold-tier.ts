@@ -1,19 +1,12 @@
-import { createD1Sql, selectedD1Store } from "./d1-store.ts";
-import { readSubnetDailyHistory } from "./neuron-snapshot-read.ts";
-import type { ProducerStore } from "./producer-store.ts";
-// Retained D1 documents and membership indexes own all daily history.
+// The native history store owns the UID and account timelines below the seam.
 // Strict date seams keep each day in exactly one side of the composed series.
-// Subnet totals expand each bounded metric document once; UID, account and
-// validator timelines seek the native membership indexes before metric reads.
+// Subnet totals and validator timelines have no store below the seam: their
+// cold legs answer null, so the hot series is published as it is.
 import {
   safeBlockNumber,
   safeIsoDate,
   safeSs58Literal,
 } from "./history-readers.ts";
-import {
-  ACCOUNT_POSITION_DAILY_COLUMNS,
-  NEURON_DAILY_COLUMNS,
-} from "../generated/lakehouse/types.ts";
 import type {
   AccountPositionDailyRow,
   NeuronDailyRow,
@@ -42,81 +35,37 @@ async function readNativeDaily<Row>(
   }
 }
 
-/** Selected D1 failures cannot revive archive scans. */
-async function readOwnedDaily<Row>(
-  env: unknown,
-  tables: string[],
-  load: (store: ProducerStore) => Promise<Row[]>,
-): Promise<Row[] | null | undefined> {
-  try {
-    const store = selectedD1Store(env, tables);
-    return store ? await load(store) : undefined;
-  } catch {
-    return null;
-  }
-}
-function nativeDates(
-  range: { lo: string | null; hi: string | null },
-  column = "snapshot_date",
-) {
-  return {
-    text:
-      (range.lo === null ? "" : ` AND ${column}>=?`) +
-      (range.hi === null ? "" : ` AND ${column}<?`),
-    values: [
-      ...(range.lo === null ? [] : [range.lo]),
-      ...(range.hi === null ? [] : [range.hi]),
-    ],
-  };
-}
-
 /**
- * The columns the neuron-history payload reads, in the order the hot tier's
- * `NEURON_DAILY_READ_COLUMNS` selects them.
- *
- * Derived from the GENERATED tuple rather than hand-written, so a column the
- * catalog gains or renames cannot silently stop being read -- which is the
- * whole point of `validate:untyped-lakehouse-reads`. The hot list is
- * `snapshot_date, uid, hotkey, ... take`; `updated_at`, `netuid` and
- * `coldkey`'s position differ between the two stores' natural orders, so the
- * projection is stated by NAME and the row is keyed by name too.
- */
-const NEURON_HISTORY_FIELDS = [
-  "snapshot_date",
-  "uid",
-  "hotkey",
-  "coldkey",
-  "active",
-  "validator_permit",
-  "rank",
-  "trust",
-  "validator_trust",
-  "consensus",
-  "incentive",
-  "dividends",
-  "emission_tao",
-  "stake_tao",
-  "registered_at_block",
-  "is_immunity_period",
-  "axon",
-  "block_number",
-  "captured_at",
-  "take",
-] as const satisfies readonly (typeof NEURON_DAILY_COLUMNS)[number][];
-
-/**
- * One day of one neuron: exactly the columns `NEURON_HISTORY_FIELDS` projects,
- * typed by PICKING them off the generated row rather than restated.
+ * One day of one neuron, typed by PICKING the columns its native reader
+ * projects off the generated row, so a column the catalog renames breaks here.
  *
  * `Record<string, unknown>` would have been accepted by every compiler here
  * and rejected by `validate:untyped-db-reads`, which is the gate's whole
  * point -- a read that will not name what it returns is how 124 untyped reads
- * accumulated one PR at a time. Deriving it also means a column the catalog
- * renames breaks HERE rather than as a silently-absent field in a payload.
+ * accumulated one PR at a time.
  */
 export type ColdNeuronHistoryRow = Pick<
   NeuronDailyRow,
-  (typeof NEURON_HISTORY_FIELDS)[number]
+  | "snapshot_date"
+  | "uid"
+  | "hotkey"
+  | "coldkey"
+  | "active"
+  | "validator_permit"
+  | "rank"
+  | "trust"
+  | "validator_trust"
+  | "consensus"
+  | "incentive"
+  | "dividends"
+  | "emission_tao"
+  | "stake_tao"
+  | "registered_at_block"
+  | "is_immunity_period"
+  | "axon"
+  | "block_number"
+  | "captured_at"
+  | "take"
 >;
 
 /** One day of one subnet, in the shape the hot tier's GROUP BY produces. */
@@ -163,46 +112,16 @@ export function coldDateRange(
   return { lo, hi };
 }
 
-/**
- * One subnet's per-day rollup, below the seam.
- *
- * Returns null rather than [] when the lakehouse cannot answer, so the caller
- * keeps whatever the hot tier gave it instead of publishing a short series as
- * though it were the whole history. Every cold tier in this repo draws that
- * distinction, and it is the difference between "no older days exist" and "we
- * could not look".
- */
+/** One subnet's per-day rollup, below the seam: no store holds it. */
 export async function loadSubnetHistoryColdTier(
-  env: HistoryReadEnv | null | undefined,
-  netuid: unknown,
-  start: string | null,
-  seam: string | null,
-  limit: number,
+  _env: HistoryReadEnv | null | undefined,
+  _netuid: unknown,
+  _start: string | null,
+  _seam: string | null,
+  _limit: number,
 ): Promise<ColdSubnetHistoryRow[] | null> {
-  const id = safeBlockNumber(netuid);
-  if (id == null) return null;
-  const range = coldDateRange(start, seam);
-  if (range == null) return null;
-  const native = await readOwnedDaily(env, ["neuron_daily"], (store) =>
-    readSubnetDailyHistory(
-      createD1Sql(store),
-      env,
-      id,
-      range.lo,
-      Math.max(1, Math.trunc(limit)),
-      range.hi,
-    ),
-  );
-  if (native !== undefined)
-    return native === null
-      ? null
-      : native.map((row) => ({
-          ...row,
-          neuron_count: numeric(row.neuron_count),
-          validator_count: numeric(row.validator_count),
-          total_stake_tao: numeric(row.total_stake_tao),
-          total_emission_tao: numeric(row.total_emission_tao),
-        }));
+  // No store holds subnet totals below the seam since the D1 documents
+  // retired: "could not look", so the hot series stands as it is.
   return null;
 }
 
@@ -230,15 +149,7 @@ export async function loadNeuronHistoryColdTier(
   const migrated = await readNativeDaily(env, (store) =>
     store.neuronRows(id, slot, range, Math.max(1, Math.trunc(limit))),
   );
-  if (migrated !== undefined) return migrated;
-  const dates = nativeDates(range);
-  const native = await readOwnedDaily(env, ["neuron_daily"], (store) =>
-    store.query<ColdNeuronHistoryRow>(
-      `SELECT ${NEURON_HISTORY_FIELDS.join(", ")} FROM neuron_daily WHERE netuid=? AND uid=?${dates.text} ORDER BY snapshot_date DESC LIMIT ?`,
-      [id, slot, ...dates.values, Math.max(1, Math.trunc(limit))],
-    ),
-  );
-  return native ?? null;
+  return migrated ?? null;
 }
 
 /** A `snapshot_date`-shaped cell off a builder's generic `Row`. The builders
@@ -248,15 +159,6 @@ export async function loadNeuronHistoryColdTier(
  * would compare as garbage rather than fail. */
 function asDay(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
-}
-
-/** COUNT/SUM can arrive as numbers or as numeric strings from some
- * engines; the payload contract is a number or null, so neither may leak. */
-function numeric(value: unknown): number | null {
-  if (value == null) return null;
-  if (typeof value === "string" && value.trim() === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
 }
 
 /**
@@ -416,28 +318,21 @@ export async function overlayNeuronHistoryColdTier(
   });
 }
 
-/**
- * The columns `/accounts/{ss58}/subnets/{netuid}/history` reads, again derived
- * from the generated tuple rather than restated.
- */
-const ACCOUNT_POSITION_FIELDS = [
-  "snapshot_date",
-  "captured_at",
-  "uid",
-  "coldkey",
-  "active",
-  "validator_permit",
-  "rank",
-  "trust",
-  "incentive",
-  "dividends",
-  "stake_tao",
-  "emission_tao",
-] as const satisfies readonly (typeof ACCOUNT_POSITION_DAILY_COLUMNS)[number][];
-
+/** The columns `/accounts/{ss58}/subnets/{netuid}/history` reads. */
 export type ColdAccountPositionRow = Pick<
   AccountPositionDailyRow,
-  (typeof ACCOUNT_POSITION_FIELDS)[number]
+  | "snapshot_date"
+  | "captured_at"
+  | "uid"
+  | "coldkey"
+  | "active"
+  | "validator_permit"
+  | "rank"
+  | "trust"
+  | "incentive"
+  | "dividends"
+  | "stake_tao"
+  | "emission_tao"
 >;
 
 /**
@@ -464,18 +359,7 @@ export async function loadAccountPositionHistoryColdTier(
   const migrated = await readNativeDaily(env, (store) =>
     store.accountRows(account, id, range, Math.max(1, Math.trunc(limit))),
   );
-  if (migrated !== undefined) return migrated;
-  const dates = nativeDates(range);
-  const native = await readOwnedDaily(
-    env,
-    ["account_position_daily"],
-    (store) =>
-      store.query<ColdAccountPositionRow>(
-        `SELECT ${ACCOUNT_POSITION_FIELDS.join(", ")} FROM account_position_daily WHERE account=? AND netuid=?${dates.text} ORDER BY snapshot_date DESC LIMIT ?`,
-        [account, id, ...dates.values, Math.max(1, Math.trunc(limit))],
-      ),
-  );
-  return native ?? null;
+  return migrated ?? null;
 }
 
 /** The account-position twin of the history overlays; same seam, same rules. */
@@ -564,56 +448,18 @@ export interface ColdValidatorHistoryRow {
   total_emission_tao: number | null;
 }
 
-/**
- * One validator's per-day series, below the seam.
- *
- * THE JOIN IS WHY infra#447 EXISTS. The hot query prices stake and emission in
- * TAO through `LEFT JOIN subnet_snapshots ON netuid AND snapshot_date`, so a
- * lakehouse copy of neuron_daily alone cannot answer this route -- it would
- * have to serve the alpha-denominated columns and quietly drop the TAO ones,
- * which is the silent-shortening failure the seam exists to prevent. Carrying
- * subnet_snapshots costs ~124 rows a day and makes this expressible.
- *
- * netuid is OPTIONAL: the route is chain-wide by default and scoped on
- * request, exactly as the hot tier reads it.
- */
+/** One validator's per-day series, below the seam: no store holds it. */
 export async function loadValidatorHistoryColdTier(
-  env: HistoryReadEnv | null | undefined,
-  hotkey: unknown,
-  netuid: number | null,
-  start: string | null,
-  seam: string | null,
-  limit: number,
+  _env: HistoryReadEnv | null | undefined,
+  _hotkey: unknown,
+  _netuid: number | null,
+  _start: string | null,
+  _seam: string | null,
+  _limit: number,
 ): Promise<ColdValidatorHistoryRow[] | null> {
-  const key = safeSs58Literal(hotkey);
-  if (key == null) return null;
-  const scoped = netuid == null ? null : safeBlockNumber(netuid);
-  if (netuid != null && scoped == null) return null;
-  const range = coldDateRange(start, seam);
-  if (range == null) return null;
-  const nativeRange = nativeDates(range, "nd.snapshot_date");
-  const native = await readOwnedDaily(
-    env,
-    ["neuron_daily", "subnet_snapshots"],
-    (store) =>
-      store.query<ColdValidatorHistoryRow>(
-        `SELECT nd.snapshot_date AS snapshot_date,1 AS subnet_count,nd.netuid,nd.uid,
-      nd.stake_tao AS stake_alpha,nd.emission_tao AS emission_alpha,
-      nd.validator_trust,nd.consensus,nd.dividends,nd.take,nd.validator_permit,
-      s.total_stake_tao AS subnet_total_stake,
-      nd.stake_tao * CASE WHEN nd.netuid=0 THEN 1 ELSE s.tao_in_pool_tao/s.alpha_in_pool END AS total_stake_tao,
-      nd.emission_tao * CASE WHEN nd.netuid=0 THEN 1 ELSE s.tao_in_pool_tao/s.alpha_in_pool END AS total_emission_tao
-    FROM neuron_daily nd LEFT JOIN subnet_snapshots s ON s.netuid=nd.netuid AND s.snapshot_date=nd.snapshot_date
-    WHERE nd.hotkey=?${scoped === null ? "" : " AND nd.netuid=?"}${nativeRange.text} ORDER BY nd.snapshot_date DESC LIMIT ?`,
-        [
-          key,
-          ...(scoped === null ? [] : [scoped]),
-          ...nativeRange.values,
-          Math.max(1, Math.trunc(limit)),
-        ],
-      ),
-  );
-  return native ?? null;
+  // No store holds validator timelines below the seam since the D1 documents
+  // retired: "could not look", so the hot series stands as it is.
+  return null;
 }
 
 /** The validator twin of the history overlays. */

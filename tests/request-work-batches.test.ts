@@ -5,6 +5,7 @@ import { Miniflare } from "miniflare";
 import { createD1Sql, createD1Store } from "../src/d1-store.ts";
 import { writeNeuronDocuments } from "../src/neuron-documents.ts";
 import { neuronSnapshotWrite } from "../src/neurons-neon-write.ts";
+import { readSubnetNeuronRows } from "../src/neuron-snapshot-read.ts";
 import {
   loadSubnetSnapshotCards,
   loadValidatorDetailsFromStore,
@@ -76,6 +77,28 @@ function counted() {
   return { queries, binding };
 }
 
+/** A native snapshot store answering from the same accepted population. */
+function nativeSnapshot() {
+  const calls: unknown[][] = [];
+  const store = {
+    async subnetRows(netuid: number, validatorsOnly = false) {
+      calls.push([netuid, validatorsOnly]);
+      return readSubnetNeuronRows(
+        createD1Sql(createD1Store(db)),
+        {},
+        netuid,
+        validatorsOnly,
+      );
+    },
+    async burnHotkey() {
+      return null;
+    },
+  };
+  // The store binding is process-owned, so the worker's typed env omits it.
+  const env = Object.assign(dataApiEnv({}), { NEURON_SNAPSHOT_STORE: store });
+  return { calls, env };
+}
+
 test("sixteen comparisons use four native SQL reads with single-detail parity and bounded ordering", async () => {
   const env = dataApiEnv({});
   const keys = Array.from({ length: 16 }, (_, i) => `validator${15 - i}`);
@@ -128,14 +151,14 @@ test("sixteen comparisons use four native SQL reads with single-detail parity an
 });
 
 test("compound cards read one accepted population and preserve standalone full/miner/validator scopes", async () => {
-  const f = counted();
-  const env = dataApiEnv({ D1_STATE: f.binding, D1_STATE_TABLES: "neurons" });
+  const native = nativeSnapshot();
+  const env = native.env;
   const cards = await loadSubnetSnapshotCards(
     createD1Sql(createD1Store(db)),
     env,
     7,
   );
-  assert.equal(f.queries.length, 1);
+  assert.deepEqual(native.calls, [[7, false]]);
   const rows = (
     await db
       .prepare(`SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid=7`)
@@ -330,9 +353,7 @@ test("two-position nullable stake ordering matches both native and portable SQL 
       positionRows: [],
     });
     for (const native of [true, false]) {
-      const env = dataApiEnv(
-        native ? { D1_STATE: db, D1_STATE_TABLES: "neurons" } : {},
-      );
+      const env = native ? nativeSnapshot().env : dataApiEnv({});
       const cards = await loadSubnetSnapshotCards(
         createD1Sql(createD1Store(db)),
         env,
