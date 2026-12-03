@@ -159,4 +159,5 @@ export const REQUEST_ECHO_FIELDS: Record<string, readonly string[]> = {
   "/api/v1/accounts/{ss58}/children": ["account"],
   "/api/v1/accounts/{ss58}/parents": ["account"],
   "/api/v1/evm/address/{h160}": ["h160"],
+  "/api/v1/validators/{hotkey}/basket/history": ["hotkey"],
 };

@@ -2,7 +2,7 @@
 // hub's alarm/poll-start wiring with a storage-stubbed DO state.
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import { apiEnv } from "../scripts/lib/worker-env.ts";
 
 // The hub's only durable write is `mirrorBlocksHeadToNeon`, which reaches
@@ -443,6 +443,7 @@ test("alarm: broadcasts and durably records each new block, advancing last_seen"
     CHAIN_HEAD_POLL_ENABLED: "true",
     CHAIN_HEAD_RPC_URL: "https://rpc.example",
     ...pgMockEnv(),
+    ...mockNativeWriters(),
   };
   const { hub, alarm } = hubWith(env, storage);
   const seen: unknown[] = [];
@@ -502,6 +503,7 @@ for (const corrupt of CORRUPT_CURSORS) {
         CHAIN_HEAD_POLL_ENABLED: "true",
         CHAIN_HEAD_RPC_URL: "https://rpc.example",
         ...pgMockEnv(),
+        ...mockNativeWriters(),
       },
       storage,
     );
@@ -806,6 +808,7 @@ test("alarm: a block the RPC cannot describe is NOT broadcast", async () => {
       CHAIN_HEAD_POLL_ENABLED: "true",
       CHAIN_HEAD_RPC_URL: "https://rpc.example",
       ...pgMockEnv(),
+      ...mockNativeWriters(),
     },
     storage,
   );
@@ -871,7 +874,9 @@ function headPersistenceFixture(initialHead: number, withStore = true) {
       {
         CHAIN_HEAD_POLL_ENABLED: "true",
         CHAIN_HEAD_RPC_URL: "https://rpc.example",
-        ...(withStore ? pgMockEnv() : { HYPERDRIVE: undefined }),
+        ...(withStore
+          ? { ...pgMockEnv(), ...mockNativeWriters() }
+          : { HYPERDRIVE: undefined }),
       },
       storage,
     );

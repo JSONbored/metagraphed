@@ -56,9 +56,15 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // live from the Root basket capture store -- a baked copy would freeze a
   // capture the lane supersedes.
   /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket\.json$/,
+  // #12020: one validator's basket history and returns, computed live from
+  // the market store's samples -- a baked copy would freeze the windows.
+  /^validators\/(?:[1-9A-HJ-NP-Za-km-z]{47,48}|\{hotkey\})\/basket\/history\.json$/,
   // #13163: every validator's Root basket fund at the newest completed
   // capture, computed live from the same store.
   /^chain\/baskets\.json$/,
+  // #12021: the funds holding and targeting one subnet, computed live from
+  // the market store.
+  /^subnets\/(?:\d+|\{netuid\})\/baskets\.json$/,
   // #13164: the chain-wide Gamma state, computed live from the Gamma store --
   // a baked copy would freeze a state the engine has yet to fill.
   /^chain\/gamma\.json$/,
@@ -200,6 +206,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // dividends store -- a baked copy would freeze an accrual the engine has
   // yet to fill.
   /^subnets\/(?:\d+|\{netuid\})\/alpha-dividends\.json$/,
+  // #9391: one subnet's weight-vector similarity, computed live from
+  // state.weights -- a baked copy would freeze a reading that moves every
+  // weight-setting epoch.
+  /^subnets\/(?:\d+|\{netuid\})\/weights\/similarity\.json$/,
   // #13164: one subnet's Gamma card and its capture series, computed live
   // from the Gamma store -- a baked copy would freeze a state the engine has
   // yet to fill.

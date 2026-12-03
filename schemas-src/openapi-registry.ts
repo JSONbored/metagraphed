@@ -331,6 +331,12 @@ import {
   SubnetAlphaDividendsArtifactSchema,
 } from "./routes/subnet-alpha-dividends.ts";
 import {
+  SubnetWeightSimilarityArtifactSchema,
+  WeightSimilarityPairSchema,
+  WeightSimilaritySummarySchema,
+  WeightSimilarityValidatorSchema,
+} from "./routes/subnet-weight-similarity.ts";
+import {
   SubnetGammaStateSchema,
   SubnetGammaArtifactSchema,
   SubnetGammaHistoryArtifactSchema,
@@ -446,7 +452,16 @@ import {
   ValidatorBasketSchema,
   ValidatorBasketsArtifactSchema,
   ValidatorBasketArtifactSchema,
+  BasketHistoryPointSchema,
+  BasketReturnWindowSchema,
+  BasketReturnMethodologySchema,
+  ValidatorBasketHistoryArtifactSchema,
 } from "./routes/validator-baskets.ts";
+import {
+  SubnetBasketsArtifactSchema,
+  SubnetHeldBasketSchema,
+  SubnetTargetingBasketSchema,
+} from "./routes/subnet-baskets.ts";
 import {
   AccountSummaryArtifactSchema,
   AccountSubnetsArtifactSchema,
@@ -1009,6 +1024,13 @@ register(SubnetMechanismSchema, "SubnetMechanism");
 register(SubnetMechanismsArtifactSchema, "SubnetMechanismsArtifact");
 register(SubnetAlphaDividendSchema, "SubnetAlphaDividend");
 register(SubnetAlphaDividendsArtifactSchema, "SubnetAlphaDividendsArtifact");
+register(WeightSimilaritySummarySchema, "WeightSimilaritySummary");
+register(WeightSimilarityValidatorSchema, "WeightSimilarityValidator");
+register(WeightSimilarityPairSchema, "WeightSimilarityPair");
+register(
+  SubnetWeightSimilarityArtifactSchema,
+  "SubnetWeightSimilarityArtifact",
+);
 register(SubnetGammaStateSchema, "SubnetGammaState");
 register(SubnetGammaArtifactSchema, "SubnetGammaArtifact");
 register(SubnetGammaHistoryArtifactSchema, "SubnetGammaHistoryArtifact");
@@ -1086,6 +1108,16 @@ register(BasketHoldingSchema, "BasketHolding");
 register(BasketTargetSchema, "BasketTarget");
 register(ValidatorBasketsArtifactSchema, "ValidatorBasketsArtifact");
 register(ValidatorBasketArtifactSchema, "ValidatorBasketArtifact");
+register(SubnetHeldBasketSchema, "SubnetHeldBasket");
+register(SubnetTargetingBasketSchema, "SubnetTargetingBasket");
+register(SubnetBasketsArtifactSchema, "SubnetBasketsArtifact");
+register(BasketHistoryPointSchema, "BasketHistoryPoint");
+register(BasketReturnWindowSchema, "BasketReturnWindow");
+register(BasketReturnMethodologySchema, "BasketReturnMethodology");
+register(
+  ValidatorBasketHistoryArtifactSchema,
+  "ValidatorBasketHistoryArtifact",
+);
 register(SubnetWeightSettersArtifactSchema, "SubnetWeightSettersArtifact");
 register(AccountAxonRemovalsArtifactSchema, "AccountAxonRemovalsArtifact");
 register(

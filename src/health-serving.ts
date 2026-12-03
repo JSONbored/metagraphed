@@ -220,6 +220,9 @@ export function overlaySubnetHealth(
       status_code: live.status_code,
       last_checked: live.last_checked,
       last_ok: live.last_ok,
+      // #11069: the host's certificate state from the same sweep, or null
+      // when the surface is not HTTPS or no handshake completed.
+      tls: live.tls ?? null,
       observed_by: LIVE_CRON_PROBER,
     });
   }

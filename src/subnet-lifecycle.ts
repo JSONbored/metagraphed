@@ -31,11 +31,6 @@
 // empty listing and an unreachable one -- absence is only meaningful when you
 // know you looked properly.
 import { SUBNET_LIFECYCLE_EVENTS } from "../schemas-src/routes/subnet-lifecycle.ts";
-import {
-  createPgSql,
-  type HyperdriveLike,
-  type WaitUntilLike,
-} from "./pg-sql.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { readStore } from "./read-store.ts";
@@ -43,7 +38,7 @@ import {
   NEURONS_COVERAGE_FLOOR_NETUIDS,
   NEURONS_PASS_WINDOW_MS,
 } from "./neurons-staleness-watchdog.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 import { readCompleteNeuronRows } from "./neuron-snapshot-read.ts";
 import { selectedNeuronSummaryStore } from "./neuron-summary-store.ts";
 import { selectedNativeProducerStore } from "./native-producer-store.ts";
@@ -142,7 +137,6 @@ export interface SubnetLifecycleDeps {
   /** The write runner. `readStore`'s handle exposes all()/first() and no run()
    * -- it is a READ store, deliberately -- so the append needs its own. */
   sql?: { unsafe(text: string, values?: unknown[]): Promise<unknown> } | null;
-  ctx?: WaitUntilLike | null;
 }
 
 /**
@@ -234,16 +228,11 @@ export async function runSubnetLifecycleLane(
       const nativeWriter = selectedNativeProducerStore(env, [
         "subnet_lifecycle",
       ]);
-      if (native && !nativeWriter)
-        throw new Error("Native lifecycle writer is unavailable");
-      const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
+      // The native producer store is the only writer: the Hyperdrive runner
+      // retired with phase 8.
       const sql =
-        deps.sql ??
-        (nativeWriter
-          ? { unsafe: nativeWriter.run }
-          : // Outside the native application readStore above found the
-            // Hyperdrive connection in this invocation's immutable bindings.
-            createPgSql(hyperdrive!, deps.ctx ?? { waitUntil: () => {} }));
+        deps.sql ?? (nativeWriter ? { unsafe: nativeWriter.run } : null);
+      if (!sql) throw new Error("Native lifecycle writer is unavailable");
       for (const event of diff.events) {
         await sql.unsafe(
           "INSERT INTO subnet_lifecycle (netuid, event, block_number, observed_at, predates_capture)" +

@@ -249,6 +249,9 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_subnet_alpha_dividends: {
     operation: "subnet-alpha-dividends",
   },
+  get_subnet_weight_similarity: {
+    operation: "subnet-weight-similarity",
+  },
   get_account_locks: {
     operation: "account-locks",
   },
@@ -267,8 +270,14 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_admin_actions: {
     operation: "admin-actions",
   },
+  get_subnet_baskets: {
+    operation: "subnet-baskets",
+  },
   get_validator_baskets: {
     operation: "chain-baskets",
+  },
+  get_validator_basket_history: {
+    operation: "validator-basket-history",
   },
   get_subnet_gamma: {
     operation: "subnet-gamma",

@@ -5,6 +5,7 @@
     "compare-validators",
     "global-validators",
     "validator-basket",
+    "validator-basket-history",
     "validator-basket-live",
     "validator-detail",
     "validator-economics-ranking",

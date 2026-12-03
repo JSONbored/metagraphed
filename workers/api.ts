@@ -428,6 +428,7 @@ import {
   handleSubnetLease,
   handleSubnetMechanisms,
   handleSubnetAlphaDividends,
+  handleSubnetWeightSimilarity,
   handleAccountLocks,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
@@ -436,7 +437,9 @@ import {
   handleAccountRelations,
   handleAdminActions,
   handleChainBaskets,
+  handleSubnetBaskets,
   handleValidatorBasket,
+  handleValidatorBasketHistory,
   handleSubnetGamma,
   handleSubnetGammaHistory,
   handleChainGamma,
@@ -684,7 +687,6 @@ import {
 } from "./chain-firehose-hub.ts";
 import { McpSessionHub } from "./mcp-session-hub.ts";
 import { AlerterHub } from "./alerter-hub.ts";
-import { NeonWriteBufferHub } from "./neon-write-buffer-hub.ts";
 import { SubnetStatusHub } from "./subnet-status-hub.ts";
 import {
   handleFeedRequest,
@@ -902,6 +904,7 @@ import {
   SUBNET_LEASE_PATH_PATTERN,
   SUBNET_MECHANISMS_PATH_PATTERN,
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
+  SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
@@ -910,7 +913,9 @@ import {
   ACCOUNT_RELATIONS_PATH_PATTERN,
   ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
+  SUBNET_BASKETS_PATH_PATTERN,
   VALIDATOR_BASKET_PATH_PATTERN,
+  VALIDATOR_BASKET_HISTORY_PATH_PATTERN,
   SUBNET_GAMMA_HISTORY_PATH_PATTERN,
   SUBNET_GAMMA_PATH_PATTERN,
   CHAIN_GAMMA_PATH,
@@ -2379,13 +2384,7 @@ export async function handleWebhookQueue(
 // classes defined in chain-firehose-hub.ts/mcp-session-hub.ts is what
 // makes the "durable_objects"/"migrations" bindings in wrangler.jsonc
 // resolvable.
-export {
-  ChainFirehoseHub,
-  McpSessionHub,
-  AlerterHub,
-  SubnetStatusHub,
-  NeonWriteBufferHub,
-};
+export { ChainFirehoseHub, McpSessionHub, AlerterHub, SubnetStatusHub };
 
 // The staged-artifact loaders (request-handlers/staging.mjs, #1763) are fully
 // retired: loadStagedNeurons/Events/Blocks/Extrinsics went alongside their D1
@@ -3008,9 +3007,7 @@ export const STALENESS_WATCHDOGS: ReadonlyArray<
       // lifecycle write that throws must not cost the estate its staleness
       // verdict.
       const staleness = await runNeuronsStalenessWatchdog(env);
-      const lifecycle = runSubnetLifecycleLane(env, { ctx }).catch(
-        () => undefined,
-      );
+      const lifecycle = runSubnetLifecycleLane(env).catch(() => undefined);
       // waitUntil where there is one, AWAIT where there is not. A bare `{}` ctx
       // reaches here from callers that have none to give, and calling
       // `ctx.waitUntil` on it throws -- which would take the staleness alarm
@@ -3810,7 +3807,6 @@ async function dispatchScheduled(
     // producer change and no new chain read. Never throws: a capture lane that
     // could take down the cron it shares would be worse than a gap.
     return runSubnetDeregistrationDailyLane(env, {
-      ctx,
       readEconomics: () =>
         resolveEmissionPipelineEconomics({
           env,
@@ -7389,6 +7385,19 @@ async function dispatchRequest(
         Number(alphaDividendsMatch[1]),
       );
     }
+    const weightSimilarityMatch = SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (weightSimilarityMatch) {
+      // #9391: one subnet's weight-vector similarity -- one bounded read of
+      // state.weights and a bounded pairwise pass, dispatched directly like
+      // the sibling dividends card (no edge-cache wrapper).
+      return handleSubnetWeightSimilarity(
+        request,
+        env,
+        Number(weightSimilarityMatch[1]),
+      );
+    }
     const accountLocksMatch = ACCOUNT_LOCKS_PATH_PATTERN.exec(
       resolved.url.pathname,
     );
@@ -7521,11 +7530,38 @@ async function dispatchRequest(
       // gamma ledger store seam.
       return handleAccountGamma(request, env, accountGammaMatch[1]);
     }
+    const subnetBasketsMatch = SUBNET_BASKETS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (subnetBasketsMatch) {
+      // #12021: the funds holding and targeting one subnet, through the
+      // market store seam. Every request reads Postgres, so it spends the
+      // caller's data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-baskets",
+      );
+      if (limited) return limited;
+      return handleSubnetBaskets(request, env, Number(subnetBasketsMatch[1]));
+    }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {
       // #13163: every validator's Root basket fund at the newest completed
       // capture -- one bounded read through the capture store seam,
       // dispatched directly like the sibling cards above.
       return handleChainBaskets(request, env);
+    }
+    const validatorBasketHistoryMatch =
+      VALIDATOR_BASKET_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
+    if (validatorBasketHistoryMatch) {
+      // #12020: one validator's basket samples and comparable returns,
+      // through the market store seam.
+      return handleValidatorBasketHistory(
+        request,
+        env,
+        validatorBasketHistoryMatch[1],
+      );
     }
     const validatorBasketMatch = VALIDATOR_BASKET_PATH_PATTERN.exec(
       resolved.url.pathname,
@@ -8747,6 +8783,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13163: app.subnet_alpha_dividends / state.stake_locks carry no network
     // dimension.
     SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN.test(pathname) ||
+    // #9391: state.weights carries no network dimension.
+    SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
     // #13166: app.coldkey_swap_announcements / app.coldkey_swap_policy /
     // app.key_successors carry no network dimension.
@@ -8760,8 +8798,10 @@ export function isMainnetOnlyApiPath(pathname: string) {
     ACCOUNT_RELATIONS_PATH_PATTERN.test(pathname) ||
     pathname === ADMIN_ACTIONS_PATH ||
     // #13163: the basket loaders pin network='finney' by construction.
+    SUBNET_BASKETS_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_BASKETS_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
+    VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /
     // app.subnet_services carry no network dimension.
     SUBNET_GAMMA_HISTORY_PATH_PATTERN.test(pathname) ||

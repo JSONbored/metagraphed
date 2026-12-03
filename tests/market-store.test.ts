@@ -6,7 +6,11 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
 
-import { acceptedAfter, createPgMarketStore } from "../src/pg-market.ts";
+import {
+  BASKET_HISTORY_SPAN_BLOCKS,
+  acceptedAfter,
+  createPgMarketStore,
+} from "../src/pg-market.ts";
 import { createPgGammaStateStore } from "../src/pg-gamma-state.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -174,6 +178,7 @@ beforeEach(async () => {
     "0080_market_pool_days.sql",
     "0081_market_registration_cost.sql",
     "0088_market_chain_params.sql",
+    "0103_basket_holdings_subnet_index.sql",
   ])
     await db.exec(migration(file));
 });
@@ -1291,6 +1296,56 @@ describe("migration 0078: chain samples, baskets and the new ranges", () => {
       { alpha: "90000", valid_to: null },
     ]);
   });
+
+  test("one fund's history: its own span, oldest first, marks exact (#12020)", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    const hex = (byte: number) => "0x" + byte.toString(16).repeat(32);
+    assert.equal(await market.basketHistory(hex(0x22)), null);
+    const end = 9_626_000;
+    assert.equal(await market.writeChainSample(end, T, chainSample), true);
+    // Hourly samples reaching an hour past the span; 0x33 stops a day early.
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT decode(h, 'hex'), b, to_timestamp(b), 1, 1, 1, 0, 0, 1,
+         0.95833333333333335104196881726323908878839574754238128662109375,
+         1 + b::numeric / 1048576, 8767561, false, false
+       FROM (VALUES ('${"22".repeat(32)}', ${end}::bigint),
+                    ('${"33".repeat(32)}', ${end - 7_200}::bigint)) AS f(h, newest),
+         LATERAL generate_series(
+           newest - ${BASKET_HISTORY_SPAN_BLOCKS + 300}, newest, 300) AS b`,
+    );
+    const history = await market.basketHistory(hex(0x22));
+    assert.equal(history?.capture.finalized_block, String(end));
+    const blocks = history!.points.map((p) => Number(p.block_number));
+    assert.equal(blocks.length, BASKET_HISTORY_SPAN_BLOCKS / 300 + 1);
+    assert.equal(blocks[0], end - BASKET_HISTORY_SPAN_BLOCKS);
+    assert.equal(blocks.at(-1), end);
+    assert.ok(blocks.every((b, i) => i === 0 || b > blocks[i - 1]!));
+    const newest = history!.points.at(-1)!;
+    assert.equal(newest.display_price_q64_bits, "17678129737304987292");
+    // 1 + 9,626,000 / 2^20 as U64F64 bits: 2^64 + 9,626,000 * 2^44.
+    assert.equal(
+      newest.staker_twr_q64_bits,
+      String((1n << 64n) + 9_626_000n * (1n << 44n)),
+    );
+    assert.equal(newest.first_block, "8767561");
+    assert.equal(newest.provisional, 0);
+    assert.equal(newest.trading_frozen, 0);
+    assert.equal(newest.observed_at_ms, String(end * 1000));
+    // Another fund's span ends at its own newest sample, not the capture's.
+    const other = await market.basketHistory(hex(0x33));
+    assert.equal(other?.points.at(-1)?.block_number, String(end - 7_200));
+    assert.equal(
+      other?.points[0]?.block_number,
+      String(end - 7_200 - BASKET_HISTORY_SPAN_BLOCKS),
+    );
+    // A hotkey with no sample is a capture with no points.
+    assert.deepEqual((await market.basketHistory(hex(0x44)))?.points, []);
+    await assert.rejects(market.basketHistory("5Fnot"), /basket identity/);
+  });
 });
 
 describe("migration 0079: the TAO/USD index read from market.tao_usd", () => {
@@ -1988,5 +2043,95 @@ describe("migration 0087: app.subnet_snapshots, a view of its typed tables", () 
         .rows,
       [{ ...reading, emission_enabled: true, subtoken_enabled: false }],
     );
+  });
+});
+
+describe("the funds holding one subnet (#12021)", () => {
+  const T = 1_796_000_000_000;
+  const hex = (byte: number) => byte.toString(16).repeat(32);
+
+  test("held apart from targeted, ordered by value then account, NAV from the basket capture", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal(await market.subnetBaskets(104), null);
+    const end = 9_626_000;
+    await db.query(
+      `INSERT INTO market.chain_samples (block_number, block_hash, spec_version, observed_at)
+       VALUES (${end}, decode('${"ab".repeat(32)}', 'hex'), 497, to_timestamp(${T / 1000}))`,
+    );
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at, nav_tao,
+         spot_nav_tao, shares, deposited_tao, redeemed_tao, holdings_count, trading_frozen)
+       VALUES (decode('${hex(0x22)}', 'hex'), ${end}, to_timestamp(${T / 1000}), 9, 900, 1, 0, 0, 2, false),
+              (decode('${hex(0x33)}', 'hex'), ${end}, to_timestamp(${T / 1000}), 9, 700, 1, 0, 0, 1, false)`,
+    );
+    // A capture with no holdings capture names no fund as holding anything.
+    assert.deepEqual(await market.subnetBaskets(104), {
+      capture: (await market.baskets())!.capture,
+      holdings_block: null,
+      held: [],
+      targeted: [],
+    });
+    await db.query(
+      `INSERT INTO market.basket_holdings_latest (hotkey, netuid, block_number, alpha, spot_tao, realizable_tao)
+       VALUES (decode('${hex(0x22)}', 'hex'), 104, ${end - 300}, 80867, 368, 360),
+              (decode('${hex(0x33)}', 'hex'), 104, ${end - 300}, 1000, 368, 300),
+              (decode('${hex(0x44)}', 'hex'), 104, ${end - 300}, 50, 500, 490),
+              (decode('${hex(0x22)}', 'hex'), 0, ${end - 300}, 100, 100, 100)`,
+    );
+    const answer = await market.subnetBaskets(104);
+    assert.equal(answer?.holdings_block, String(end - 300));
+    assert.deepEqual(answer?.targeted, []);
+    assert.deepEqual(
+      answer?.held.map((row) => [
+        row.hotkey,
+        row.quantity_unit,
+        row.spot_value_rao,
+        row.fund_spot_nav_rao,
+      ]),
+      [
+        // 0x44 holds most, and the capture holds no sample of its fund.
+        ["0x" + hex(0x44), "alpha_atomic", "500", null],
+        // Equal values fall back to the account id.
+        ["0x" + hex(0x22), "alpha_atomic", "368", "900"],
+        ["0x" + hex(0x33), "alpha_atomic", "368", "700"],
+      ],
+    );
+    const tao = await market.subnetBaskets(0);
+    assert.deepEqual(
+      tao?.held.map((row) => [
+        row.hotkey,
+        row.quantity_unit,
+        row.quantity_atomic,
+      ]),
+      [["0x" + hex(0x22), "rao", "100"]],
+    );
+    // A subnet no fund holds is a measured empty list.
+    assert.deepEqual((await market.subnetBaskets(7))?.held, []);
+    await assert.rejects(market.subnetBaskets(65536), /basket subnet/);
+    await assert.rejects(market.subnetBaskets(-1), /basket subnet/);
+  });
+
+  test("one subnet's read and the capture's max use migration 0103's indexes", async () => {
+    // Re-applying is a no-op: the migration is idempotent.
+    await db.exec(migration("0103_basket_holdings_subnet_index.sql"));
+    await db.exec(`
+      INSERT INTO market.basket_holdings_latest (hotkey, netuid, block_number, alpha, spot_tao, realizable_tao)
+      SELECT decode(lpad(to_hex(f), 64, '0'), 'hex'), n, 9625700, 1000, f * 7 + n, f
+      FROM generate_series(1, 64) f, generate_series(0, 127) n;
+      ANALYZE market.basket_holdings_latest;`);
+    const explain = async (sql: string) =>
+      (await db.query<{ "QUERY PLAN": string }>(`EXPLAIN ${sql}`)).rows
+        .map((r) => r["QUERY PLAN"])
+        .join("\n");
+    const subnet = await explain(
+      "SELECT hotkey, spot_tao FROM market.basket_holdings_latest " +
+        "WHERE netuid = 104 ORDER BY spot_tao DESC, hotkey LIMIT 256",
+    );
+    assert.match(subnet, /basket_holdings_latest_netuid/);
+    assert.doesNotMatch(subnet, /Seq Scan/);
+    const newest = await explain(
+      "SELECT max(block_number) FROM market.basket_holdings_latest",
+    );
+    assert.match(newest, /basket_holdings_latest_block/);
   });
 });

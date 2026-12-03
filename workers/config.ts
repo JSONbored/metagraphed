@@ -679,6 +679,9 @@ export const SUBNET_MECHANISMS_PATH_PATTERN =
 // dividends store, no static file.
 export const SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/alpha-dividends$/;
+// #9391: validator weight-vector similarity, from state.weights.
+export const SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/weights\/similarity$/;
 // One account's conviction-lock state (#13163), live from the locks store,
 // no static file. The handler validates the ss58 itself, same as the
 // sibling account routes above.
@@ -714,10 +717,18 @@ export const ADMIN_ACTIONS_PATH = "/api/v1/admin-actions";
 // Every validator's Root basket fund at the newest completed capture
 // (#13163), live from the Root basket capture store, no static file.
 export const CHAIN_BASKETS_PATH = "/api/v1/chain/baskets";
+// The Root basket funds holding and targeting one subnet (#12021), live from
+// the market store, no static file.
+export const SUBNET_BASKETS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/baskets$/;
 // One validator's Root basket fund with holdings/targets (#13163), live from
 // the same store. The handler validates the ss58 itself.
 export const VALIDATOR_BASKET_PATH_PATTERN =
   /^\/api\/v1\/validators\/([^/]+)\/basket$/;
+// One validator's Root basket history and comparable returns (#12020), live
+// from the market store, no static file. The handler validates the ss58.
+export const VALIDATOR_BASKET_HISTORY_PATH_PATTERN =
+  /^\/api\/v1\/validators\/([^/]+)\/basket\/history$/;
 // One subnet's Gamma capture series (#13164), live from the Gamma store, no
 // static file. Dispatched BEFORE SUBNET_GAMMA (same ordering convention as
 // SUBNET_WEIGHT_SETTERS before SUBNET_WEIGHTS).

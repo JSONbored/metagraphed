@@ -15,7 +15,11 @@ import { gzipSync } from "node:zlib";
 import { beforeEach, describe, test, vi } from "vitest";
 
 import { syncDeadLetterKv } from "./helpers/sync-dead-letter-kv.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import {
+  NO_NATIVE_WRITERS,
+  mockNativeWriters,
+  pgMockEnv,
+} from "./helpers/pg-mock.ts";
 
 // The store is Postgres now (#10179). The consumer reaches it through
 // `new Client(...)` several layers down, so the module is the only injectable
@@ -115,7 +119,12 @@ async function consume(
   coreWrites = [];
   await worker.queue!(
     { messages } as never,
-    { ...pgMockEnv(), CHAIN_CORE_STORE, ...envOverrides } as never,
+    {
+      ...pgMockEnv(),
+      ...mockNativeWriters(),
+      CHAIN_CORE_STORE,
+      ...envOverrides,
+    } as never,
     { waitUntil: () => {} } as never,
   );
 }
@@ -244,7 +253,7 @@ describe("the sync queue consumer", () => {
     // meant an EMPTY writer map, and an empty map acks every message for every
     // lane and drops the rows. The Neon writers never needed that binding.
     const m = positionMessage();
-    await consume([m], { HYPERDRIVE: undefined });
+    await consume([m], { HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS });
     assert.deepEqual(m.calls, ["retry"]);
   });
 
@@ -398,6 +407,7 @@ describe("the sync queue consumer", () => {
         { queue: "sync-batches-dlq", messages: [m] } as never,
         {
           ...pgMockEnv(),
+          ...mockNativeWriters(),
           // Every lane-health call fails, as a full store does.
           LANE_HEALTH_STORE: new Proxy(
             {},
@@ -440,7 +450,7 @@ describe("the sync queue consumer", () => {
     };
     await worker.queue!(
       { queue: "sync-batches-dlq", messages: [m] } as never,
-      { ...pgMockEnv() } as never,
+      { ...pgMockEnv(), ...mockNativeWriters() } as never,
       { waitUntil: () => {} } as never,
     );
     assert.deepEqual(m.calls, ["retry"]);
@@ -460,7 +470,11 @@ describe("the sync queue consumer", () => {
     };
     await worker.queue!(
       { queue: "sync-batches-dlq", messages } as never,
-      { ...pgMockEnv(), METAGRAPH_CONTROL: f.kv } as never,
+      {
+        ...pgMockEnv(),
+        ...mockNativeWriters(),
+        METAGRAPH_CONTROL: f.kv,
+      } as never,
       { waitUntil: () => {} } as never,
     );
     assert.deepEqual(messages[0]!.calls, ["retry"]);
@@ -480,7 +494,7 @@ describe("the sync queue consumer", () => {
     const m = positionMessage();
     await worker.queue!(
       { queue: "sync-batches", messages: [m] } as never,
-      { ...pgMockEnv() } as never,
+      { ...pgMockEnv(), ...mockNativeWriters() } as never,
       { waitUntil: () => {} } as never,
     );
     assert.deepEqual(m.calls, ["ack"]);

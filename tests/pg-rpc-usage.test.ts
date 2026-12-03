@@ -250,8 +250,7 @@ test("invalid options, clocks, identities, dimensions and byte budgets fail expl
   await f.store.close();
 });
 
-test("selected native capture and read paths never call Analytics Engine", async () => {
-  const dataset = { writeDataPoint: vi.fn() };
+test("native capture and read paths answer from the store, and a throwing store is contained", async () => {
   const record = vi.fn(() => false),
     load = vi.fn(async () => null),
     stats = vi.fn(() => ({
@@ -263,13 +262,12 @@ test("selected native capture and read paths never call Analytics Engine", async
       pendingBytes: 0,
     }));
   const native = { record, load, stats };
-  expect(recordRpcUsageEvent(dataset, event, native)).toBe(false);
-  expect(dataset.writeDataPoint).not.toHaveBeenCalled();
+  expect(recordRpcUsageEvent(native, event)).toBe(false);
+  expect(record).toHaveBeenCalledWith(event);
   record.mockImplementation(() => {
     throw new Error("offline");
   });
-  expect(recordRpcUsageEvent(dataset, event, native)).toBe(false);
-  expect(dataset.writeDataPoint).not.toHaveBeenCalled();
+  expect(recordRpcUsageEvent(native, event)).toBe(false);
   expect(await loadRpcUsageHotTier(apiEnv({ RPC_USAGE_STORE: native }))).toBe(
     null,
   );

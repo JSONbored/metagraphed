@@ -653,6 +653,72 @@ describe("runHealthProber", () => {
     assert.equal(byId.get("unsafe-rpc")!.latest_block, null);
   });
 
+  test("records each HTTPS host's certificate state on its rows, one handshake per host (#11069)", async () => {
+    const { env } = makeProberEnv();
+    const kv = makeKv();
+    const asked: string[] = [];
+    const tls = {
+      not_after: "2026-12-11T12:00:00.000Z",
+      expires_in_days: 9,
+      issuer: "Let's Encrypt",
+      san_match: true,
+      self_signed: false,
+      authorized: true,
+      protocol: "TLSv1.3",
+      cipher: "TLS_AES_256_GCM_SHA384",
+      checked_at: "2026-12-02T00:00:00.000Z",
+    };
+    const ok = {
+      status: "ok",
+      classification: "live",
+      latency_ms: 10,
+      status_code: 200,
+    };
+    const run = (now: number) =>
+      runHealthProber(env, FAKE_CTX, {
+        now: () => now,
+        kv,
+        loadSurfaces: async () => [
+          ...SURFACES,
+          { ...SURFACES[0], surface_id: "sn7-api-2", surface_key: null },
+          {
+            ...SURFACES[0],
+            surface_id: "sn7-plain",
+            surface_key: null,
+            url: "http://plain.example.dev",
+          },
+        ],
+        probeSurface: (async () => ok) as never,
+        probeOptions: {},
+        inspectTls: async (key) => {
+          asked.push(key);
+          return key.startsWith("api.") ? tls : null;
+        },
+      });
+    const first = Date.parse(tls.checked_at);
+    await run(first);
+    // Two HTTPS hosts behind four surfaces; the plain-HTTP one is not dialled.
+    assert.deepEqual(asked.sort(), [
+      "api.example.dev:443",
+      "entrypoint-finney.opentensor.ai:443",
+    ]);
+    const rows = new Map<string, Row>(
+      kv
+        .json(KV_HEALTH_CURRENT)
+        .surfaces.map((row: Row): [string, Row] => [row.surface_id, row]),
+    );
+    assert.deepEqual(rows.get("sn7-api")!.tls, tls);
+    assert.deepEqual(rows.get("sn7-api-2")!.tls, tls);
+    assert.equal(rows.get("sn7-plain")!.tls, null);
+    assert.equal(rows.get("opentensor-finney-rpc")!.tls, null);
+
+    // An hour later the reading is reused: only the host with no reading is
+    // dialled again.
+    asked.length = 0;
+    await run(first + 60 * 60 * 1000);
+    assert.deepEqual(asked, ["entrypoint-finney.opentensor.ai:443"]);
+  });
+
   test("no-ops cleanly when there are no operational surfaces", async () => {
     const { env } = makeProberEnv();
     const result = await runHealthProber(env, FAKE_CTX, {

@@ -1771,6 +1771,18 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/weights/similarity",
+    (body) => {
+      // #9391: no weight-vector store is bound in this harness, so the one
+      // honest body is the decline -- a NULL validator_count, never 0.
+      assert.equal(body.data.validator_count, null);
+      assert.equal(body.data.pair_count, null);
+      assert.equal(body.data.summary, null);
+      assert.deepEqual(body.data.pairs, []);
+      assert.equal(body.data.netuid, 64);
+    },
+  ],
+  [
     "/api/v1/subnets/64/gamma",
     (body) => {
       // #13164: no Gamma store is bound in this harness, so the one honest
@@ -1985,6 +1997,19 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
     },
   ],
   [
+    "/api/v1/subnets/64/baskets",
+    (body) => {
+      // #12021: no market store is bound in this harness, so the one honest
+      // body is the decline -- a NULL capture with both counts NULL.
+      assert.equal(body.data.capture, null);
+      assert.equal(body.data.held_count, null);
+      assert.equal(body.data.target_count, null);
+      assert.deepEqual(body.data.held, []);
+      assert.deepEqual(body.data.targeted, []);
+      assert.equal(body.data.netuid, 64);
+    },
+  ],
+  [
     "/api/v1/chain/baskets",
     (body) => {
       // #13163: no capture store is bound in this harness, so the one honest
@@ -2004,6 +2029,22 @@ const checks: [string, (body: Row) => void, CheckOptions?][] = [
       assert.equal(body.data.basket, null);
       assert.deepEqual(body.data.holdings, []);
       assert.deepEqual(body.data.targets, []);
+      assert.equal(
+        body.data.hotkey,
+        "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+      );
+    },
+  ],
+  [
+    "/api/v1/validators/5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5/basket/history",
+    (body) => {
+      // #12020: no market store is bound in this harness, so the history
+      // declines -- capture and point_count NULL, no points or returns.
+      assert.equal(body.data.capture, null);
+      assert.equal(body.data.point_count, null);
+      assert.deepEqual(body.data.points, []);
+      assert.deepEqual(body.data.returns, []);
+      assert.equal(body.data.methodology.version, 1);
       assert.equal(
         body.data.hotkey,
         "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",

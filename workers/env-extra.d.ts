@@ -358,10 +358,6 @@ interface RawCaptureLaneEnv {
 // declines and /api/v1/rpc/usage falls through to the lakehouse cold tier.
 interface RpcUsageAnalyticsEnv {
   RPC_USAGE_STORE?: import("../src/rpc-usage-store.ts").RpcUsageStore;
-  RPC_USAGE_ANALYTICS?: AnalyticsEngineDataset;
-  /** `npx wrangler secret put ANALYTICS_ENGINE_SQL_TOKEN` */
-  ANALYTICS_ENGINE_SQL_TOKEN?: string;
-  ANALYTICS_ENGINE_SQL_ACCOUNT_ID?: string;
 }
 
 /**
@@ -402,10 +398,6 @@ interface LegacyStoreFixtureEnv {
    * NATIVE_SETTING_KEYS (tests/native-environment-contracts.test.ts enforces
    * that every RuntimeSecretEnv scalar is reviewed into that vocabulary). */
   METAGRAPH_STATE_SOURCE?: string;
-  NEON_WRITE_BUFFER_LANES?: string;
-}
-interface LegacyBufferFixtureEnv {
-  NEON_WRITE_BUFFER?: DurableObjectNamespace;
 }
 
 /** Logical object interface installed by withArchiveObjects at each main/data
@@ -444,7 +436,6 @@ interface Env
     RuntimeSecretEnv,
     ArchiveObjectEnv,
     LegacyStoreFixtureEnv,
-    LegacyBufferFixtureEnv,
     ChainHeadPollEnv,
     RawCaptureLaneEnv,
     RpcUsageAnalyticsEnv {}
@@ -461,8 +452,7 @@ interface DataApiEnv
     NativeProducerBindingEnv,
     RuntimeSecretEnv,
     ArchiveObjectEnv,
-    LegacyStoreFixtureEnv,
-    LegacyBufferFixtureEnv {}
+    LegacyStoreFixtureEnv {}
 
 /** The registry sync Worker authenticates its own callers. */
 interface RegistrySyncApiEnv extends RuntimeSecretEnv, LegacyStoreFixtureEnv {}

@@ -309,6 +309,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // bound lives in the store (SUBNET_ALPHA_DIVIDENDS_ROW_CAP), not in a
   // query parameter a caller could widen.
   "/api/v1/subnets/{netuid}/alpha-dividends",
+  // #9391: per-netuid similarity card over one bounded store read -- the
+  // vector bound lives in the store (WEIGHT_VECTOR_ROW_CAP), not in a query
+  // parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/weights/similarity",
   // #13164: per-netuid Gamma card -- one current state, not a series.
   "/api/v1/subnets/{netuid}/gamma",
   // #13164: the Gamma capture series -- the row bound lives in the store
@@ -374,7 +378,13 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // bound lives in the capture receiver's own fund ceiling, not in a query
   // parameter a caller could widen; the per-validator card takes none either.
   "/api/v1/chain/baskets",
+  // #12021: the funds holding and targeting one subnet -- bounded by the
+  // basket fund ceiling, not a query parameter a caller could widen.
+  "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  // #12020: the history's span is the longest return window, fixed so every
+  // answer's windows share one rule (methodology.version).
+  "/api/v1/validators/{hotkey}/basket/history",
   // One account's basket positions and one validator's basket, live from
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",

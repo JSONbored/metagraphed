@@ -38,7 +38,7 @@ import { type WaitUntilLike } from "./pg-sql.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
 import { SELF_HEALTH_COMPONENTS } from "./self-health.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 import { selfHealthSql } from "./self-health-store.ts";
 import { selectedNativeSelfHealthStore } from "./native-self-health-store.ts";
 

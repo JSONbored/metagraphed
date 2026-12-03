@@ -3,11 +3,17 @@
  */
 import type {
   ValidatorBasketLive,
+  ValidatorBasketReturns,
   ValidatorBasketTargets,
   ValidatorDetailSubnet,
   ValidatorNominatorEntry,
 } from "@/lib/metagraphed/types";
-import { formatAmount, formatAtomicAmount, formatDecimal } from "@/lib/metagraphed/format";
+import {
+  formatAmount,
+  formatAtomicAmount,
+  formatDecimal,
+  formatPct,
+} from "@/lib/metagraphed/format";
 import { atomicToWhole } from "@/lib/metagraphed/units";
 
 export const shortKey = (key: string): string =>
@@ -117,4 +123,39 @@ export function validatorBasketRows(
       target: weight.has(holding.netuid) ? weight.get(holding.netuid)! / 65_535 : null,
     }))
     .sort((a, b) => (atomicToWhole(b.spot_tao) ?? 0) - (atomicToWhole(a.spot_tao) ?? 0));
+}
+
+/** Why a return window is not served, in the reader's words. */
+const BASKET_RETURN_UNSERVED: Record<string, string> = {
+  insufficient_history: "Not enough history",
+  fund_life_changed: "Fund restarted",
+  unstamped_fund_life: "Baseline not stamped",
+  no_samples: "No samples",
+};
+
+/** The basket's 1d/7d/30d windows as rows: each return as a percentage where
+ * the window is served, otherwise the reason it is not -- never a zero. */
+export function validatorBasketReturnRows(returns: ValidatorBasketReturns | null | undefined): {
+  window: string;
+  staker: string;
+  holder: string;
+  staker_value: number | null;
+  holder_value: number | null;
+  baseline: string;
+}[] {
+  return (returns?.windows ?? []).map((row) => {
+    const served = row.status === "served";
+    const reason = BASKET_RETURN_UNSERVED[row.status] ?? "Unavailable";
+    const value = (text: string | null) => (served && text !== null ? Number(text) : null);
+    const cell = (text: string | null) =>
+      served ? `${formatPct(value(text), 2)}${row.provisional ? " (provisional)" : ""}` : reason;
+    return {
+      window: row.window,
+      staker: cell(row.staker_return),
+      holder: cell(row.display_price_return),
+      staker_value: value(row.staker_return),
+      holder_value: value(row.display_price_return),
+      baseline: row.start_block === null ? "—" : `block ${row.start_block}`,
+    };
+  });
 }

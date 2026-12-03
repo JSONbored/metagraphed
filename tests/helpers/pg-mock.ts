@@ -30,6 +30,10 @@
 // the `.results` shaping happens above, in pgReadStore.
 import { DatabaseSync } from "node:sqlite";
 import type { LaneHealthDb } from "../../src/lane-health.ts";
+import type {
+  ProducerStatement,
+  ProducerStore,
+} from "../../src/producer-store.ts";
 
 export interface RecordedQuery {
   text: string;
@@ -374,3 +378,144 @@ export const ALL_TABLES = [
   "providers",
   "surface_history",
 ] as const;
+
+/**
+ * The native producer bindings over the mocked `pg` client: a producer store
+ * owning `tables` and one write runner per named lane, each statement sent
+ * verbatim to `control` like the retired Hyperdrive runners' were. `pg` is
+ * imported at call time for the reason `vi.hoisted` gives above.
+ */
+export function mockNativeProducer(
+  tables: readonly string[],
+  lanes: readonly string[] = [],
+) {
+  const exec = async (text: string, values: unknown[] = []) => {
+    const Client =
+      activeMockClient ??
+      ((await import("pg")).Client as unknown as MockClientClass);
+    const client = new Client({ connectionString: "postgresql://mock/db" });
+    try {
+      await client.connect();
+      return ((await client.query(dollarPlaceholders(text), values))?.rows ??
+        []) as Record<string, unknown>[];
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  };
+  const store: Omit<ProducerStore, "close"> = {
+    async query<Row = Record<string, unknown>>(
+      text: string,
+      values?: unknown[],
+    ) {
+      return (await exec(text, values)) as Row[];
+    },
+    async first<Row = Record<string, unknown>>(
+      text: string,
+      values?: unknown[],
+    ) {
+      return ((await exec(text, values))[0] ?? null) as Row | null;
+    },
+    async run(text: string, values?: unknown[]) {
+      await exec(text, values);
+      return { changes: 0 };
+    },
+    async transaction(statements: readonly ProducerStatement[]) {
+      const results: { changes: number }[] = [];
+      for (const statement of statements) {
+        await exec(statement.text, statement.values);
+        results.push({ changes: 0 });
+      }
+      return results;
+    },
+  };
+  const runner = { unsafe: exec };
+  return {
+    NATIVE_PRODUCER_STORE: {
+      tables: tables === EVERY_TABLE ? EVERY_TABLE : [...tables],
+      store,
+    },
+    NATIVE_WRITE_RUNNERS: Object.fromEntries(
+      lanes.map((lane) => [lane, runner]),
+    ),
+  };
+}
+
+/**
+ * A table list that names every table, so a native selection's ownership
+ * check passes for any request -- as the retired Hyperdrive store answered
+ * for any table. A suite that cares which tables it touches lists them.
+ */
+class EveryTable extends Array<string> {
+  override includes(): boolean {
+    return true;
+  }
+}
+export const EVERY_TABLE: readonly string[] = new EveryTable();
+
+/** A runner set that holds `runner` under every lane name. */
+function everyLane<T>(runner: T): Readonly<Record<string, T>> {
+  return new Proxy({} as Record<string, T>, {
+    get: (_target, key) => (typeof key === "string" ? runner : undefined),
+    has: (_target, key) => typeof key === "string",
+    getOwnPropertyDescriptor: (_target, key) =>
+      typeof key === "string"
+        ? {
+            value: runner,
+            writable: false,
+            enumerable: true,
+            configurable: true,
+          }
+        : undefined,
+  });
+}
+
+/**
+ * The native write bindings every lane needs, over this suite's mocked `pg`:
+ * a producer store owning every table, a write runner under every lane, and
+ * a neuron capture store. The runners issue the lanes' own statements, so a
+ * suite sees them in `control.queries` as the retired Hyperdrive runners left
+ * them. The capture store runs the neurons lane's statements through an
+ * injected runner and commits all or nothing, as the native store does: any
+ * table that fails fails the write.
+ */
+export function mockNativeWriters() {
+  const producer = mockNativeProducer(EVERY_TABLE, []);
+  const runner = { unsafe: producer.NATIVE_PRODUCER_STORE.store.query };
+  return {
+    NATIVE_PRODUCER_STORE: producer.NATIVE_PRODUCER_STORE,
+    NATIVE_WRITE_RUNNERS: everyLane(runner),
+    NEURON_CAPTURE_STORE: {
+      async write(input: unknown, signal?: AbortSignal) {
+        const { mirrorNeuronSnapshotToNeon } =
+          await import("../../src/neurons-neon-write.ts");
+        const outcome = await mirrorNeuronSnapshotToNeon(
+          {} as never,
+          signal ? ({ waitUntil: () => undefined, signal } as never) : null,
+          input as never,
+          { sql: runner },
+        );
+        const failed = Object.entries(outcome.results ?? {}).filter(
+          ([, result]) => result && !result.ok,
+        );
+        if (failed.length)
+          throw new Error(
+            failed
+              .map(([table, result]) => `${table}: ${result?.reason}`)
+              .join(", "),
+          );
+        return Object.values(outcome.results ?? {}).reduce(
+          (sum, result) => sum + (result?.statements ?? 0),
+          0,
+        );
+      },
+    },
+  };
+}
+
+/** Spread after `mockNativeWriters()` to leave a suite with no native writer
+ * at all: the "no store bound" case. */
+export const NO_NATIVE_WRITERS = {
+  NATIVE_PRODUCER_STORE: undefined,
+  NATIVE_WRITE_RUNNERS: undefined,
+  NEURON_CAPTURE_STORE: undefined,
+};

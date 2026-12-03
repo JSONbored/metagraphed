@@ -347,18 +347,22 @@ describe("the lane", () => {
     assert.equal(verdicts().length, 1, "an unbound store must still report");
   });
 
-  test("outside the native application the lane takes Hyperdrive's connection", async () => {
-    // The connection is lazy: a blob that does not project returns before
-    // any statement, so an unreachable host proves the store was selected.
+  test("a bound Hyperdrive alone is no store", async () => {
+    // The Hyperdrive runner retired with phase 8: only the native lane runner
+    // (or an injected one) can append.
     const out = await runSubnetDeregistrationDailyLane(
       {
         HYPERDRIVE: {
           connectionString: "postgresql://unused.invalid/database",
         },
       },
-      { readEconomics: async () => null, laneHealthDb, now: () => T },
+      {
+        readEconomics: async () => blob(DEREGISTRATION_DAILY_COVERAGE_FLOOR),
+        laneHealthDb,
+        now: () => T,
+      },
     );
-    assert.equal(out.reason, "economics_unavailable");
+    assert.equal(out.reason, "no_store_bound");
     assert.equal(verdicts().length, 1);
   });
 

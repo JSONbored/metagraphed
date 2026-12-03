@@ -11,10 +11,6 @@ import {
 } from "../src/pg-producer-store.ts";
 import { producerStore } from "../workers/api.ts";
 import {
-  neonWriteRunner,
-  neonWriteBufferEnabled,
-} from "../src/neon-write-buffer.ts";
-import {
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
 } from "../src/capture-state-neon-write.ts";
@@ -106,12 +102,6 @@ function fixture() {
     HYPERDRIVE: {
       connectionString: "postgresql://unreachable.invalid/database",
     },
-    NEON_WRITE_BUFFER_LANES: lanes.join(","),
-    NEON_WRITE_BUFFER: {
-      idFromName() {
-        throw new Error("legacy buffer touched");
-      },
-    },
   };
   return { source, bindings, env, calls };
 }
@@ -171,16 +161,11 @@ describe("native producer ownership", () => {
   test("makes a missing native lane fail instead of falling back", () => {
     const f = fixture();
     assert.equal(
-      neonWriteRunner(f.env, null, "blocks-head", f.env.HYPERDRIVE),
+      selectedNativeWriteRunner(f.env, "blocks-head"),
       f.bindings.NATIVE_WRITE_RUNNERS["blocks-head"],
     );
-    assert.equal(neonWriteBufferEnabled(f.env, "blocks-head"), false);
     assert.throws(
-      () => neonWriteRunner(f.env, null, "neurons", f.env.HYPERDRIVE),
-      /unavailable/,
-    );
-    assert.throws(
-      () => neonWriteBufferEnabled(f.env, "missing"),
+      () => selectedNativeWriteRunner(f.env, "neurons"),
       /unavailable/,
     );
     assert.equal(selectedNativeWriteRunner({}, "blocks-head"), undefined);

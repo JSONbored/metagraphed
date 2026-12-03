@@ -11,7 +11,7 @@
 // Ethereum mainnet block 25,650,836, 2026-07-31.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
 import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
@@ -44,6 +44,7 @@ const { rowFromBatch } = await import("../src/tao-usd-ingest.ts");
 const ETH_RPC_URL = "https://eth-rpc.example/test";
 const env = {
   ...pgMockEnv(),
+  ...mockNativeWriters(),
   ETH_RPC_URL,
 } as unknown as Parameters<typeof ingestTaoUsdIndex>[0];
 const ctx = { waitUntil() {} } as unknown as ExecutionContext;
@@ -207,10 +208,8 @@ describe("writeTaoUsdIndexRow", () => {
   });
 
   it("issues the statement with bound parameters and no RETURNING", async () => {
-    // The uniform shape every other Neon write lane already has, and the
-    // precondition for buffering it: src/neon-write-buffer.ts REFUSES a
-    // RETURNING statement rather than hand back an empty result that would
-    // read as "already present".
+    // The uniform shape every other Neon write lane has: an idempotent insert
+    // whose duplicate is a no-op, never a RETURNING read of what landed.
     pg.control.queries.length = 0;
     await writeTaoUsdIndexRow(env, row, ctx);
     const text = pg.control.queries.at(-1)?.text ?? "";
@@ -221,18 +220,14 @@ describe("writeTaoUsdIndexRow", () => {
     expect(text).not.toMatch(/RETURNING/i);
   });
 
-  // The write DECLINES rather than falling back now that Neon is the only
-  // store (#10179). Both halves matter and neither is a formality: without
-  // Hyperdrive there is nowhere to write, and without a ctx there is nowhere
-  // to hand the pooled connection back, so writing anyway would leak one
-  // connection per minute-cadence tick.
+  // The write DECLINES rather than falling back (#10179): without its native
+  // write runner there is nowhere to write.
   it("declines, saying why, when no store is bound", async () => {
     const declined = {
       written: false,
       skipped: true,
       reason: "no store bound",
     };
-    await expect(writeTaoUsdIndexRow(env, row)).resolves.toEqual(declined);
     await expect(
       writeTaoUsdIndexRow({ ETH_RPC_URL } as typeof env, row, ctx),
     ).resolves.toEqual(declined);
@@ -334,6 +329,7 @@ describe("the ingestion tick", () => {
     await expect(
       ingestTaoUsdIndex({
         ...pgMockEnv(),
+        ...mockNativeWriters(),
       } as unknown as typeof env),
     ).resolves.toEqual({
       ok: false,

@@ -3413,6 +3413,25 @@ export interface SubnetMechanisms {
 }
 
 /** One on-chain service binding of a subnet (MET-7365). */
+/** One fund holding a subnet (`/subnets/{netuid}/baskets`). */
+export interface SubnetHeldBasket {
+  hotkey: string;
+  quantity_atomic: string | null;
+  spot_value_rao: string | null;
+  realizable_value_rao: string | null;
+  fund_spot_nav_rao: string | null;
+}
+
+/** The basket funds holding and targeting one subnet: two lists, never one
+ * inferred from the other. A null count is the decline. */
+export interface SubnetBaskets {
+  holdings_block: string | null;
+  held_count: number | null;
+  held: SubnetHeldBasket[];
+  target_count: number | null;
+  targeted: { hotkey: string; weight: number }[];
+}
+
 export interface SubnetService {
   hotkey: string;
   /** Verbatim as the key's owner published it: untrusted, never an unvetted href. */
@@ -3598,6 +3617,28 @@ export interface SubnetWeightDelegates {
   observed_block: number | null;
   delegate_count: number | null;
   delegates: WeightDelegate[];
+}
+
+/** Two validators and the cosine of their weight vectors. */
+export interface WeightSimilarityPair {
+  uid_a: number;
+  hotkey_a: string | null;
+  uid_b: number;
+  hotkey_b: string | null;
+  cosine: number;
+}
+
+export interface SubnetWeightSimilarity {
+  /** Null is the decline: the weights family has not been observed. */
+  validator_count: number | null;
+  pair_count: number | null;
+  near_identical_threshold: number;
+  mean_cosine: number | null;
+  median_cosine: number | null;
+  near_identical_pairs: number | null;
+  near_identical_share: number | null;
+  captured_at: string | null;
+  pairs: WeightSimilarityPair[];
 }
 
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
@@ -5454,6 +5495,22 @@ export interface ValidatorBasketLive {
   budget_tao: string | null;
   stake_price: string | null;
   provisional: boolean | null;
+}
+
+/** One validator's basket returns (`/validators/{hotkey}/basket/history`):
+ * the 1d/7d/30d windows, each served only where two samples of one fund life
+ * bracket it; otherwise its status says why. */
+export interface ValidatorBasketReturns {
+  methodology_version: number | null;
+  windows: {
+    window: string;
+    status: string;
+    start_block: string | null;
+    end_block: string | null;
+    staker_return: string | null;
+    display_price_return: string | null;
+    provisional: boolean | null;
+  }[];
 }
 
 /** The hourly capture's target allocations for one validator's basket

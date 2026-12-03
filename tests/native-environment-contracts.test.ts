@@ -86,8 +86,6 @@ test("native settings retain reviewed feature defaults without legacy selectors"
   const constructedOrRetired = new Set([
     "METAGRAPH_AI_GATEWAY",
     "RAW_CAPTURE_STORAGE",
-    "ANALYTICS_ENGINE_SQL_TOKEN",
-    "ANALYTICS_ENGINE_SQL_ACCOUNT_ID",
   ]);
   for (const name of [
     "RuntimeSecretEnv",

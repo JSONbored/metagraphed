@@ -10923,6 +10923,71 @@
           "schema_version": 1
         }
       },
+      "SubnetBasketsArtifactResponse": {
+        "value": {
+          "data": {
+            "capture": {
+              "accepted_at": "2026-06-01T00:00:00.000Z",
+              "decoder_version": "2026-06-29.1",
+              "finalized_block": "example",
+              "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "runtime_spec_version": 1
+            },
+            "held": [
+              {
+                "account_id": "example",
+                "fund_spot_nav_rao": "example",
+                "hotkey": "example",
+                "quantity_atomic": "example",
+                "quantity_unit": "rao",
+                "realizable_value_rao": "example",
+                "spot_value_rao": "example"
+              }
+            ],
+            "held_count": 1,
+            "holdings_block": "example",
+            "netuid": 7,
+            "schema_version": 1,
+            "target_count": 1,
+            "targeted": [
+              {
+                "account_id": "example",
+                "hotkey": "example",
+                "weight": 1
+              }
+            ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetBurnArtifactResponse": {
         "value": {
           "data": {
@@ -16138,6 +16203,75 @@
           "schema_version": 1
         }
       },
+      "SubnetWeightSimilarityArtifactResponse": {
+        "value": {
+          "data": {
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "excluded_count": 1,
+            "mechanism": 1,
+            "near_identical_threshold": 0.5,
+            "netuid": 7,
+            "pair_count": 1,
+            "pairs": [
+              {
+                "cosine": 0.5,
+                "hotkey_a": "example",
+                "hotkey_b": "example",
+                "uid_a": 1,
+                "uid_b": 1
+              }
+            ],
+            "schema_version": 1,
+            "summary": {
+              "mean_cosine": 0.5,
+              "median_cosine": 0.5,
+              "near_identical_pairs": 1,
+              "near_identical_share": 0.5
+            },
+            "truncated": false,
+            "validator_count": 1,
+            "validators": [
+              {
+                "hotkey": "example",
+                "nearest_cosine": 0.5,
+                "nearest_hotkey": "example",
+                "nearest_uid": 1,
+                "target_count": 1,
+                "uid": 1
+              }
+            ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetYieldArtifactResponse": {
         "value": {
           "data": {
@@ -16703,6 +16837,100 @@
                 "weight": 1
               }
             ]
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
+      "ValidatorBasketHistoryArtifactResponse": {
+        "value": {
+          "data": {
+            "capture": {
+              "accepted_at": "2026-06-01T00:00:00.000Z",
+              "decoder_version": "2026-06-29.1",
+              "finalized_block": "example",
+              "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "runtime_spec_version": 1
+            },
+            "field_sources": {
+              "example": {
+                "kind": "measured",
+                "storage": "example"
+              }
+            },
+            "hotkey": "example",
+            "methodology": {
+              "baseline_tolerance_blocks": 5000000,
+              "return_decimals": 1,
+              "span_blocks": 5000000,
+              "version": 1
+            },
+            "point_count": 1,
+            "points": [
+              {
+                "block_number": "example",
+                "deposited_rao": "example",
+                "display_price_q64_bits": "example",
+                "first_block": "example",
+                "holdings_count": 1,
+                "observed_at": "2026-06-01T00:00:00.000Z",
+                "provisional": false,
+                "realizable_nav_rao": "example",
+                "redeemed_rao": "example",
+                "shares_atomic": "example",
+                "spot_nav_rao": "example",
+                "stake_price_q64_bits": "example",
+                "staker_twr_q64_bits": "example",
+                "trading_frozen": false
+              }
+            ],
+            "returns": [
+              {
+                "display_price_end_q64_bits": "example",
+                "display_price_return": "example",
+                "display_price_start_q64_bits": "example",
+                "end_block": "example",
+                "end_observed_at": "2026-06-01T00:00:00.000Z",
+                "fund_first_block": "example",
+                "provisional": false,
+                "staker_return": "example",
+                "staker_twr_end_q64_bits": "example",
+                "staker_twr_start_q64_bits": "example",
+                "start_block": "example",
+                "start_observed_at": "2026-06-01T00:00:00.000Z",
+                "status": "served",
+                "window": "1d",
+                "window_blocks": 5000000
+              }
+            ],
+            "schema_version": 1
           },
           "meta": {
             "artifact_path": "example",
@@ -24792,6 +25020,125 @@
         ],
         "type": "object"
       },
+      "BasketHistoryPoint": {
+        "additionalProperties": false,
+        "description": "One hourly sample of a validator's basket fund.",
+        "properties": {
+          "block_number": {
+            "description": "The capture block of this sample, as a u64 decimal string.",
+            "type": "string"
+          },
+          "deposited_rao": {
+            "description": "Lifetime TAO deposited into the fund in rao: an external flow, kept apart from the price marks.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_price_q64_bits": {
+            "description": "Display share price as raw Q64.64 bits (u128 decimal string); divide by 2^64 for the price.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_block": {
+            "description": "The fund life's first block (u64 decimal string), which identifies the life; null while the baseline is provisional.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "holdings_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "description": "When the capture observed the block (ISO 8601).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provisional": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "realizable_nav_rao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redeemed_rao": {
+            "description": "Lifetime TAO redeemed from the fund in rao: an external flow, kept apart from the price marks.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shares_atomic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spot_nav_rao": {
+            "description": "Spot net asset value in rao, as a u64 decimal string.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stake_price_q64_bits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staker_twr_q64_bits": {
+            "description": "The runtime's canonical staker TWR index as raw Q64.64 bits: a level, whose ratio between two samples of one fund life is the staker's interval return.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trading_frozen": {
+            "description": "Whether BasketTradingFrozen held the fund at this block.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "block_number",
+          "observed_at",
+          "shares_atomic",
+          "spot_nav_rao",
+          "realizable_nav_rao",
+          "deposited_rao",
+          "redeemed_rao",
+          "display_price_q64_bits",
+          "stake_price_q64_bits",
+          "staker_twr_q64_bits",
+          "first_block",
+          "provisional",
+          "trading_frozen",
+          "holdings_count"
+        ],
+        "type": "object"
+      },
       "BasketHolding": {
         "additionalProperties": false,
         "description": "One holding leg of a validator's basket at the served capture.",
@@ -24880,6 +25227,170 @@
           "nav_tao",
           "value_tao",
           "spot_value_tao"
+        ],
+        "type": "object"
+      },
+      "BasketReturnMethodology": {
+        "additionalProperties": false,
+        "description": "The rule every return in this answer was computed under.",
+        "properties": {
+          "baseline_tolerance_blocks": {
+            "description": "How far before a window's target block its baseline sample may lie (two hourly sample spacings).",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "return_decimals": {
+            "description": "A return's decimal places, rounded half away from zero.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "span_blocks": {
+            "description": "How many blocks before the fund's newest sample the points reach: the longest window plus the baseline tolerance.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "version": {
+            "description": "The return arithmetic's version, bumped whenever a formula, the baseline rule or the rounding changes.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "span_blocks",
+          "baseline_tolerance_blocks",
+          "return_decimals"
+        ],
+        "type": "object"
+      },
+      "BasketReturnWindow": {
+        "additionalProperties": false,
+        "description": "One comparable return window over a validator's basket samples.",
+        "properties": {
+          "display_price_end_q64_bits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_price_return": {
+            "description": "The basket holder's return on the display share price: display_price_end / display_price_start - 1, same precision and nulls as staker_return. Not position P&L: deposits and redemptions move NAV, not this price.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_price_start_q64_bits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_block": {
+            "description": "The fund's newest sample's block, which ends every window.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_observed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fund_first_block": {
+            "description": "The end sample's fund life (its first_block).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provisional": {
+            "description": "True when either end's pricing baseline is provisional; null when neither end says.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "staker_return": {
+            "description": "The root staker's interval return: staker_twr_end / staker_twr_start - 1, exact, as a decimal string of methodology.return_decimals places. Null unless status is served and both marks are read and the start is non-zero.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staker_twr_end_q64_bits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "staker_twr_start_q64_bits": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_block": {
+            "description": "The baseline sample's block: the newest at or before end_block minus window_blocks. Null when none lies within the tolerance.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_observed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before end minus the window. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.",
+            "enum": [
+              "served",
+              "no_samples",
+              "insufficient_history",
+              "unstamped_fund_life",
+              "fund_life_changed"
+            ],
+            "type": "string"
+          },
+          "window": {
+            "enum": [
+              "1d",
+              "7d",
+              "30d"
+            ],
+            "type": "string"
+          },
+          "window_blocks": {
+            "description": "The window's length in blocks (7,200 a day).",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window",
+          "window_blocks",
+          "status",
+          "start_block",
+          "start_observed_at",
+          "end_block",
+          "end_observed_at",
+          "fund_first_block",
+          "staker_twr_start_q64_bits",
+          "staker_twr_end_q64_bits",
+          "display_price_start_q64_bits",
+          "display_price_end_q64_bits",
+          "staker_return",
+          "display_price_return",
+          "provisional"
         ],
         "type": "object"
       },
@@ -41911,6 +42422,68 @@
                 "surface_id": {
                   "type": "string"
                 },
+                "tls": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "authorized": {
+                          "type": "boolean"
+                        },
+                        "checked_at": {
+                          "type": "string"
+                        },
+                        "cipher": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "expires_in_days": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "issuer": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "not_after": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "san_match": {
+                          "type": "boolean"
+                        },
+                        "self_signed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "not_after",
+                        "expires_in_days",
+                        "issuer",
+                        "san_match",
+                        "self_signed",
+                        "authorized",
+                        "protocol",
+                        "cipher",
+                        "checked_at"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "url": {
                   "type": "string"
                 }
@@ -51863,6 +52436,91 @@
         ],
         "type": "object"
       },
+      "SubnetBasketsArtifact": {
+        "additionalProperties": false,
+        "description": "The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021). Mirrors GET /api/v1/subnets/{netuid}/baskets.",
+        "properties": {
+          "capture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BasketCapture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest basket capture. NULL is the decline: no market store bound, or no capture yet."
+          },
+          "held": {
+            "description": "The funds holding the subnet, largest spot value first, then by account id; at most 2,048.",
+            "items": {
+              "$ref": "#/components/schemas/SubnetHeldBasket"
+            },
+            "type": "array"
+          },
+          "held_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "held.length. NULL with no capture or no holdings capture; 0 is a measurement that no fund holds the subnet."
+          },
+          "holdings_block": {
+            "description": "The block of the newest holdings capture every held row comes from (u64 decimal string). Null while no holdings capture is held, with held_count null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "netuid": {
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "target_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "targeted.length. NULL with no capture. v497's funds hold no target weights, so 0 is the measurement today."
+          },
+          "targeted": {
+            "description": "The funds whose target allocation names the subnet. Never inferred from holdings.",
+            "items": {
+              "$ref": "#/components/schemas/SubnetTargetingBasket"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "capture",
+          "holdings_block",
+          "held_count",
+          "held",
+          "target_count",
+          "targeted"
+        ],
+        "type": "object"
+      },
       "SubnetBurnArtifact": {
         "additionalProperties": false,
         "description": "Live current registration/burn cost for one subnet, read directly from chain via RPC. burn_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/burn.",
@@ -56550,6 +57208,76 @@
           "netuid",
           "priorities",
           "enrichment_queue"
+        ],
+        "type": "object"
+      },
+      "SubnetHeldBasket": {
+        "additionalProperties": false,
+        "description": "One fund holding the subnet at the newest holdings capture.",
+        "properties": {
+          "account_id": {
+            "description": "The hotkey as raw 0x account-id hex.",
+            "type": "string"
+          },
+          "fund_spot_nav_rao": {
+            "description": "The whole fund's spot NAV at the basket capture's block, in rao; null when the capture holds no sample of the fund.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hotkey": {
+            "description": "The hotkey this fund belongs to, as a finney SS58 address. Null only when the stored account id could not be re-encoded.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity_atomic": {
+            "description": "The quantity held, as a u64 decimal string in quantity_unit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rao",
+                  "alpha_atomic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "rao on netuid 0 (the TAO slot); alpha_atomic on every subnet."
+          },
+          "realizable_value_rao": {
+            "description": "What selling the holding would realize, in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spot_value_rao": {
+            "description": "The holding's value at spot, in rao.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hotkey",
+          "account_id",
+          "quantity_atomic",
+          "quantity_unit",
+          "spot_value_rao",
+          "realizable_value_rao",
+          "fund_spot_nav_rao"
         ],
         "type": "object"
       },
@@ -63846,6 +64574,33 @@
         ],
         "type": "object"
       },
+      "SubnetTargetingBasket": {
+        "additionalProperties": false,
+        "description": "One fund whose target allocation names the subnet.",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weight": {
+            "description": "The fund's target weight for the subnet, out of 65,535.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hotkey",
+          "account_id",
+          "weight"
+        ],
+        "type": "object"
+      },
       "SubnetTrajectoryArtifact": {
         "additionalProperties": false,
         "description": "One subnet's weekly structural + economics trajectory from the daily snapshots (#5887). Mirrors GET /api/v1/subnets/{netuid}/trajectory's data envelope. The REST envelope's window-keyed deltas map (7d/30d) is exposed here as a list carrying each window label, since those keys are not valid GraphQL field names.",
@@ -65799,6 +66554,125 @@
           "overdue_tempo_multiple",
           "overdue_setter_count",
           "setters"
+        ],
+        "type": "object"
+      },
+      "SubnetWeightSimilarityArtifact": {
+        "additionalProperties": false,
+        "description": "Validator weight-vector similarity on one subnet (#9391): the pairwise cosine of every validator's current mechanism-0 weights, self-weight excluded. Mirrors GET /api/v1/subnets/{netuid}/weights/similarity.",
+        "properties": {
+          "captured_at": {
+            "description": "When the producer last observed the weights family whole; null on the decline.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excluded_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Weight rows left out because no weight remained once the self-weight was dropped: a zero vector has no direction to compare."
+          },
+          "mechanism": {
+            "description": "The mechanism whose weights are compared; mechanism 0's storage index is the netuid.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "near_identical_threshold": {
+            "description": "The cosine at or above which a pair counts as near-identical.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pair_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "validator_count * (validator_count - 1) / 2."
+          },
+          "pairs": {
+            "description": "The 100 most similar pairs, highest cosine first.",
+            "items": {
+              "$ref": "#/components/schemas/WeightSimilarityPair"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightSimilaritySummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when fewer than two validators were compared."
+          },
+          "truncated": {
+            "description": "True when the subnet held more weight rows than the 256 one reading compares; the lowest UIDs are compared.",
+            "type": "boolean"
+          },
+          "validator_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Validators compared -- those holding a weight on any UID other than their own. NULL when no store answered or the weights family has not been observed."
+          },
+          "validators": {
+            "description": "Every compared validator, most similar nearest neighbour first.",
+            "items": {
+              "$ref": "#/components/schemas/WeightSimilarityValidator"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "mechanism",
+          "near_identical_threshold",
+          "captured_at",
+          "validator_count",
+          "excluded_count",
+          "pair_count",
+          "truncated",
+          "summary",
+          "validators",
+          "pairs"
         ],
         "type": "object"
       },
@@ -68232,6 +69106,110 @@
         ],
         "type": "object"
       },
+      "ValidatorBasketHistoryArtifact": {
+        "additionalProperties": false,
+        "description": "One validator's Root basket history and comparable returns (#12020): hourly samples and the 1d/7d/30d staker TWR and display-price returns, each served only where two samples of one fund life bracket its window. Mirrors GET /api/v1/validators/{hotkey}/basket/history.",
+        "properties": {
+          "capture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BasketCapture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest basket capture: the as-of snapshot. NULL is the decline (no market store bound, or no capture yet)."
+          },
+          "field_sources": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "measured",
+                    "reconstructed"
+                  ],
+                  "type": "string"
+                },
+                "read_at": {
+                  "enum": [
+                    "capture",
+                    "chain_state.block"
+                  ],
+                  "type": "string"
+                },
+                "storage": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "storage"
+              ],
+              "type": "object"
+            },
+            "description": "Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "hotkey": {
+            "description": "The requested hotkey (SS58).",
+            "type": "string"
+          },
+          "methodology": {
+            "$ref": "#/components/schemas/BasketReturnMethodology"
+          },
+          "point_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "points.length. NULL with a null capture (the decline); 0 with a capture is a measurement: the store holds no sample of this hotkey."
+          },
+          "points": {
+            "description": "The fund's samples over methodology.span_blocks ending at its newest, oldest first, at most 1,500.",
+            "items": {
+              "$ref": "#/components/schemas/BasketHistoryPoint"
+            },
+            "type": "array"
+          },
+          "returns": {
+            "description": "The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample. Empty with a null capture.",
+            "items": {
+              "$ref": "#/components/schemas/BasketReturnWindow"
+            },
+            "type": "array"
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "hotkey",
+          "capture",
+          "methodology",
+          "point_count",
+          "points",
+          "returns",
+          "field_sources"
+        ],
+        "type": "object"
+      },
       "ValidatorBasketLiveArtifact": {
         "additionalProperties": false,
         "description": "One validator's Root basket at the finalized head, live from BetaBasketRuntimeApi (runtime spec 497): the fund, its trading status and its beta pricing. /api/v1/validators/{hotkey}/basket serves the hourly capture instead. Read-only. Mainnet only.",
@@ -70188,6 +71166,148 @@
           "hotkey",
           "delegate",
           "since_block"
+        ],
+        "type": "object"
+      },
+      "WeightSimilarityPair": {
+        "additionalProperties": false,
+        "description": "Two validators and the cosine of their weight vectors.",
+        "properties": {
+          "cosine": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "hotkey_a": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hotkey_b": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uid_a": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uid_b": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid_a",
+          "hotkey_a",
+          "uid_b",
+          "hotkey_b",
+          "cosine"
+        ],
+        "type": "object"
+      },
+      "WeightSimilaritySummary": {
+        "additionalProperties": false,
+        "description": "The distribution of pairwise cosines across the subnet.",
+        "properties": {
+          "mean_cosine": {
+            "description": "Mean cosine over every compared pair.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "median_cosine": {
+            "description": "Median cosine over every compared pair.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "near_identical_pairs": {
+            "description": "Pairs whose cosine is at or above near_identical_threshold.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "near_identical_share": {
+            "description": "near_identical_pairs / pair_count.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "mean_cosine",
+          "median_cosine",
+          "near_identical_pairs",
+          "near_identical_share"
+        ],
+        "type": "object"
+      },
+      "WeightSimilarityValidator": {
+        "additionalProperties": false,
+        "description": "One validator and the validator it most resembles.",
+        "properties": {
+          "hotkey": {
+            "description": "The UID's current hotkey (SS58), or null when its registration is not held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nearest_cosine": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nearest_hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nearest_uid": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The validator whose vector is most like this one; null when it is the only one compared."
+          },
+          "target_count": {
+            "description": "How many UIDs this validator weights, its own UID excluded.",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "uid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uid",
+          "hotkey",
+          "target_count",
+          "nearest_uid",
+          "nearest_hotkey",
+          "nearest_cosine"
         ],
         "type": "object"
       },
@@ -107471,6 +108591,117 @@
         ]
       }
     },
+    "/api/v1/subnets/{netuid}/baskets": {
+      "get": {
+        "description": "Fetch the Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021) -- a holding is what a fund owns, a target what it steers toward, and neither is inferred from the other. Holding funds come from the newest holdings capture (its block is holdings_block, named apart from the basket capture's), largest spot value first then by account id, each with its quantity, spot and realizable value in rao and whole-fund spot NAV; targeting funds carry their weight out of 65,535, and v497's funds hold none, so targeted is a measured empty list. Served live from the market store; a null capture with null counts is the decline.",
+        "operationId": "subnetBaskets",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetBasketsArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetBasketsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetBasketsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "List the basket funds holding or targeting a subnet",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/subnets/{netuid}/burn": {
       "get": {
         "description": "Fetch the live current registration/burn cost for one subnet (#6321) — the dynamic price between the static min_burn_tao/max_burn_tao bounds already in /subnets/{netuid}/hyperparameters, queried from the chain's own Burn storage map at request time with 120s KV cache. burn_tao is null on RPC failure; a subnet with a genuinely zero burn cost reads back a real 0.",
@@ -118220,6 +119451,117 @@
         ]
       }
     },
+    "/api/v1/subnets/{netuid}/weights/similarity": {
+      "get": {
+        "description": "Fetch how alike one subnet's validators weight the miners (#9391): the cosine similarity of every pair of validators' current mechanism-0 weight vectors (SubtensorModule.Weights, self-weight excluded), with the mean, median and near-identical (cosine >= 0.99) share, each validator's nearest neighbour and the 100 most similar pairs. Computed per request from state.weights, bounded at 256 vectors (32,640 pairs). A cluster of near-identical vectors is what weight copying looks like, and also what one obvious scoring function looks like, so this publishes the measurement and not a verdict. Until the producer has observed the weights family the response is the schema-stable decline: validator_count null, never 0.",
+        "operationId": "subnetWeightSimilarity",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetWeightSimilarityArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetWeightSimilarityArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetWeightSimilarityArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one subnet's validator weight similarity",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
     "/api/v1/subnets/{netuid}/yield": {
       "get": {
         "description": "Fetch the per-UID emission yield (emission/stake return rate) for one subnet over the current metagraph snapshot, ranked high to low with a distribution summary (subnet aggregate yield, mean, p25/median/p75/p90 percentiles), a validator/miner split, and a per-UID above/below-median label, computed live from the neurons store. Pass ?format=csv to download the ranked neuron rows as CSV.",
@@ -119762,6 +121104,116 @@
           }
         },
         "summary": "Fetch one validator's Root basket detail",
+        "tags": [
+          "validators",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/validators/{hotkey}/basket/history": {
+      "get": {
+        "description": "Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey.",
+        "operationId": "validatorBasketHistory",
+        "parameters": [
+          {
+            "description": "An SS58-encoded hotkey address identifying one validator identity.",
+            "example": "5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3",
+            "in": "path",
+            "name": "hotkey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ValidatorBasketHistoryArtifactResponse": {
+                    "$ref": "#/components/examples/ValidatorBasketHistoryArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ValidatorBasketHistoryArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch one validator's Root basket history and returns",
         "tags": [
           "validators",
           "analytics"

@@ -17,7 +17,11 @@ import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import {
+  NO_NATIVE_WRITERS,
+  mockNativeWriters,
+  pgMockEnv,
+} from "./helpers/pg-mock.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import type { Row } from "./row-type.ts";
 import { persistComputeDeclaration } from "../src/compute-declarations-lane.ts";
@@ -148,6 +152,7 @@ const BACKFILL_SECRET = "test-neuron-daily-backfill-secret";
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    ...mockNativeWriters(),
     // Both write paths run through mirrorNeuronSnapshotToNeon, which is a no-op
     // unless the lane is named here -- so a suite that left this out would
     // assert an empty table and call it a passing write.
@@ -558,7 +563,10 @@ test("a payload that D1 had to split into chunks now travels as one statement", 
 });
 
 test("neurons-sync 503s when there is no store bound for the route", async () => {
-  const res = await postSync([syncRow()], env({ HYPERDRIVE: undefined }));
+  const res = await postSync(
+    [syncRow()],
+    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
+  );
   assert.equal(res.status, 503);
   assert.deepEqual(await res.json(), {
     error: "no store bound for this route",
@@ -591,7 +599,7 @@ test("a failed table is a 502, and the tables written before it are NOT rolled b
     ([label]) => label === "neuron_snapshot_write_failure",
   );
   assert.ok(event);
-  assert.equal(event[1].write_path, "postgres-direct");
+  assert.equal(event[1].write_path, "postgres-native");
   assert.equal(event[1].confirmed_rows, null);
   assert.deepEqual(event[1].input_rows, {
     neurons: 1,
@@ -674,7 +682,7 @@ test("backfill-neuron-daily writes neuron_daily + account_position_daily and nev
 test("backfill-neuron-daily 503s with no store -- it writes, so it needs one", async () => {
   const noStore = await postBackfill(
     [syncRow()],
-    env({ HYPERDRIVE: undefined }),
+    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
   );
   assert.equal(noStore.status, 503);
   assert.deepEqual(await noStore.json(), {
@@ -715,7 +723,7 @@ test("a route no matcher claims falls through to the no-handler 503", async () =
 test("a neurons route 503s cleanly when there is no store bound", async () => {
   const res = await call(
     req("/api/v1/subnets/7/metagraph"),
-    env({ HYPERDRIVE: undefined }),
+    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
   );
   assert.equal(res.status, 503);
   assert.deepEqual(await res.json(), {

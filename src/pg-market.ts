@@ -706,6 +706,22 @@ export interface MarketStore {
     holdings: Record<string, unknown>[];
     targets: Record<string, unknown>[];
   } | null>;
+  /** Every fund holding one subnet at the newest holdings capture, largest
+   * spot value first, with the newest basket capture's identity; null before
+   * a capture. v497's funds hold no target weights, so none target it. */
+  subnetBaskets(netuid: number): Promise<{
+    capture: Record<string, unknown>;
+    holdings_block: string | null;
+    held: Record<string, unknown>[];
+    targeted: Record<string, unknown>[];
+  } | null>;
+  /** One validator's basket samples over the BASKET_HISTORY_SPAN_BLOCKS
+   * ending at its own newest sample, oldest first, with the newest basket
+   * capture's identity; null before a capture. */
+  basketHistory(accountHex: string): Promise<{
+    capture: Record<string, unknown>;
+    points: Record<string, unknown>[];
+  } | null>;
   /** The newest capture's holding values, replacing the last capture's. */
   replaceBasketHoldings(
     block: number,
@@ -735,6 +751,15 @@ export interface MarketStore {
 
 /** The basket routes' fund ceiling (VALIDATOR_BASKETS_FUND_CAP). */
 const BASKET_FUND_CAP = 2_048;
+/** The basket history route's span (src/validator-baskets.ts restates it):
+ * the longest return window, thirty days of 7,200 blocks, plus the baseline
+ * tolerance of two sample spacings, so a 30-day baseline is inside it. */
+export const BASKET_HISTORY_SPAN_BLOCKS =
+  30 * 7_200 + 2 * BASKET_SAMPLE_SPACING;
+/** The points one history read returns at most. Hourly samples make 723 over
+ * the span; an archive walk's backfill may sit between two hourly samples, so
+ * the ceiling leaves room for twice that, keeping the newest. */
+export const BASKET_HISTORY_POINT_CAP = 1_500;
 /** A U64F64 mark's raw bits: its exact decimal times 2^64. */
 const Q64 = (column: string) =>
   `(${column} * 18446744073709551616)::numeric(39, 0)::text`;
@@ -937,6 +962,62 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       );
       // v497's funds hold no target weights: none is a measurement.
       return { capture, fund, holdings, targets: [] };
+    },
+    async subnetBaskets(netuid: number) {
+      if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+        throw new TypeError("Invalid market basket subnet");
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      // The holdings table keeps one capture whole (replaceBasketHoldings),
+      // so its newest block is every row's; none held means no holdings
+      // capture yet, which names no fund as holding anything.
+      const [{ block }] = await database.read.query<{ block: string | null }>(
+        "SELECT max(block_number)::text AS block FROM basket_holdings_latest",
+      );
+      if (block === null)
+        return { capture, holdings_block: null, held: [], targeted: [] };
+      // The fund's own NAV is read at the basket capture's block, which the
+      // response names apart from the holdings' block.
+      const held = await database.read.query(
+        "SELECT '0x' || encode(h.hotkey, 'hex') AS hotkey, " +
+          "h.alpha::text AS quantity_atomic, " +
+          "CASE WHEN h.netuid = 0 THEN 'rao' ELSE 'alpha_atomic' END AS quantity_unit, " +
+          "h.spot_tao::text AS spot_value_rao, h.realizable_tao::text AS realizable_value_rao, " +
+          "s.spot_nav_tao::text AS fund_spot_nav_rao " +
+          "FROM basket_holdings_latest h LEFT JOIN basket_samples s " +
+          "ON s.hotkey = h.hotkey AND s.block_number = ? " +
+          "WHERE h.netuid = ? ORDER BY h.spot_tao DESC, h.hotkey LIMIT ?",
+        [capture.finalized_block, netuid, BASKET_FUND_CAP],
+      );
+      // v497's funds hold no target weights: none is a measurement.
+      return { capture, holdings_block: block, held, targeted: [] };
+    },
+    async basketHistory(accountHex: string) {
+      if (!/^0x[0-9a-f]{64}$/.test(accountHex))
+        throw new TypeError("Invalid market basket identity");
+      const capture = await basketCapture(database);
+      if (!capture) return null;
+      const key = accountHex.slice(2);
+      // The primary key (hotkey, block_number) answers both the newest
+      // sample and the span behind it; newest first under the cap, so a
+      // dense backfill drops the oldest points, never the newest.
+      const points = await database.read.query(
+        "SELECT block_number::text AS block_number, " +
+          "(extract(epoch FROM observed_at) * 1000)::bigint::text AS observed_at_ms, " +
+          "shares::text AS shares_atomic, spot_nav_tao::text AS spot_nav_rao, " +
+          "nav_tao::text AS realizable_nav_rao, deposited_tao::text AS deposited_rao, " +
+          "redeemed_tao::text AS redeemed_rao, " +
+          `${Q64("display_price")} AS display_price_q64_bits, ` +
+          `${Q64("stake_price")} AS stake_price_q64_bits, ` +
+          `${Q64("staker_twr")} AS staker_twr_q64_bits, ` +
+          "provisional::int AS provisional, first_block::text AS first_block, " +
+          "holdings_count, trading_frozen::int AS trading_frozen " +
+          "FROM basket_samples WHERE hotkey = decode(?, 'hex') AND block_number >= " +
+          "(SELECT max(block_number) FROM basket_samples WHERE hotkey = decode(?, 'hex')) - ?::bigint " +
+          "ORDER BY block_number DESC LIMIT ?",
+        [key, key, BASKET_HISTORY_SPAN_BLOCKS, BASKET_HISTORY_POINT_CAP],
+      );
+      return { capture, points: points.reverse() };
     },
     async anchorTaoUsdFeed(state: TaoUsdFeedState) {
       return database.transaction(async (tx) => {

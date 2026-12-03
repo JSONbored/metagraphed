@@ -33,13 +33,8 @@
 import { selectedNativeWriteRunner } from "./native-producer-store.ts";
 import { recordLaneVerdict, type LaneHealthDb } from "./lane-health.ts";
 import { laneHealthStore } from "./lane-health-store.ts";
-import { createPgSql } from "./pg-sql.ts";
 import { projectDeregistrationRanking } from "./subnet-deregistration-ranking.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
-
-interface WaitUntilLike {
-  waitUntil: (promise: Promise<unknown>) => void;
-}
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 export const SUBNET_DEREGISTRATION_DAILY_LANE = "subnet-deregistration-daily";
 
@@ -196,7 +191,6 @@ export interface DeregistrationDailyDeps {
   laneHealthDb?: LaneHealthDb | null;
   now?: () => number;
   coverageFloor?: number;
-  ctx?: WaitUntilLike | null;
 }
 
 /** `YYYY-MM-DD` in UTC, the key subnet_snapshots uses. */
@@ -230,25 +224,13 @@ export async function runSubnetDeregistrationDailyLane(
     });
   };
 
-  // Same derivation as the lifecycle lane: readStore hands back a READ handle
-  // with no run()/unsafe(), so an append needs its own runner. The bare
-  // `waitUntil: () => {}` covers callers with no ExecutionContext -- calling
-  // ctx.waitUntil on a `{}` throws, and taking the lane down over connection
-  // bookkeeping would be worse than the connection outliving the tick.
-  const hyperdrive = env?.HYPERDRIVE as
-    { connectionString: string } | undefined;
-  // The native application binds no Hyperdrive: its write lanes each get a
-  // runner over the process's own PostgreSQL. Without this the lane found no
-  // store on every tick there and the archive never took a row.
-  const native = deps.sql
-    ? undefined
-    : selectedNativeWriteRunner(env, SUBNET_DEREGISTRATION_DAILY_LANE);
+  // readStore hands back a READ handle with no run()/unsafe(), so an append
+  // needs its own runner: the native application's runner for this lane over
+  // the process's own PostgreSQL. The Hyperdrive runner retired with phase 8.
   const sql =
     deps.sql ??
-    native ??
-    (hyperdrive?.connectionString
-      ? createPgSql(hyperdrive, deps.ctx ?? { waitUntil: () => {} })
-      : null);
+    selectedNativeWriteRunner(env, SUBNET_DEREGISTRATION_DAILY_LANE) ??
+    null;
   if (!sql?.unsafe) {
     await record("stale", "no store bound");
     return { ok: false, reason: "no_store_bound" };

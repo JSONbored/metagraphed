@@ -16,6 +16,7 @@
 import { selectedRootBasketStore } from "./root-basket-store.ts";
 import { selectedMarketStore } from "./market-store.ts";
 import type { MarketStore } from "./pg-market.ts";
+import type { FieldSources } from "./field-provenance.ts";
 
 /** The bound market store; null when its binding is malformed (a decline);
  * undefined when none is bound, so the capture tables answer. */
@@ -268,6 +269,253 @@ export function buildValidatorBasket(
   };
 }
 
+// ── History and comparable returns (#12020) ────────────────────────────────
+//
+// One validator's hourly basket samples (market.basket_samples, migration
+// 0078) and the 1d/7d/30d returns read off them. Every sample is the
+// runtime's own value (BetaBasketRuntimeApi) at its capture block; a return
+// is our arithmetic over two of them, so it is labelled reconstructed.
+//
+// A RETURN IS SERVED ONLY WHERE THE SAMPLES SUPPORT IT. Its end is the fund's
+// newest sample; its baseline is the newest sample at or before end minus
+// the window, and only within BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS of that
+// target -- a gap or a short history is `insufficient_history`, never a
+// shorter window passed off as the full one. Both ends must carry the same
+// stamped first_block: a fund life is never stitched to the next one
+// (`fund_life_changed`), and an unstamped (provisional) baseline names no
+// life to compare (`unstamped_fund_life`). A zero or unread start mark leaves
+// that return null; the other may still be served.
+
+/** The longest window, thirty days of 7,200 blocks, plus the baseline
+ * tolerance: the span the market store reads (pg-market's
+ * BASKET_HISTORY_SPAN_BLOCKS, which tests/validator-basket-history.test.ts
+ * pins to this one -- restated because the pg module stays out of the
+ * request graphs that import this one). */
+export const BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS = 600;
+export const BASKET_HISTORY_SPAN_BLOCKS =
+  30 * 7_200 + BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS;
+/** A return's decimal places, rounded half away from zero. */
+export const BASKET_RETURN_DECIMALS = 18;
+/** The return arithmetic's version: bumped whenever a formula, the baseline
+ * rule or the rounding changes, so two answers name the rule they share. */
+export const BASKET_RETURN_METHODOLOGY_VERSION = 1;
+
+export const BASKET_RETURN_WINDOWS = [
+  { window: "1d", blocks: 7_200 },
+  { window: "7d", blocks: 50_400 },
+  { window: "30d", blocks: 216_000 },
+] as const;
+
+export const VALIDATOR_BASKET_HISTORY_FIELD_SOURCES = {
+  capture: { kind: "measured", storage: "System.BlockHash" },
+  methodology: { kind: "reconstructed", storage: null },
+  point_count: { kind: "reconstructed", storage: null },
+  points: {
+    kind: "measured",
+    storage: "BetaBasketRuntimeApi.get_all_validator_baskets",
+  },
+  returns: { kind: "reconstructed", storage: null },
+} as const satisfies FieldSources;
+
+const BASKET_RETURN_METHODOLOGY = Object.freeze({
+  version: BASKET_RETURN_METHODOLOGY_VERSION,
+  span_blocks: BASKET_HISTORY_SPAN_BLOCKS,
+  baseline_tolerance_blocks: BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS,
+  return_decimals: BASKET_RETURN_DECIMALS,
+});
+
+type HistoryPoint = {
+  block_number: string;
+  observed_at: string | null;
+  shares_atomic: string | null;
+  spot_nav_rao: string | null;
+  realizable_nav_rao: string | null;
+  deposited_rao: string | null;
+  redeemed_rao: string | null;
+  display_price_q64_bits: string | null;
+  stake_price_q64_bits: string | null;
+  staker_twr_q64_bits: string | null;
+  first_block: string | null;
+  provisional: boolean | null;
+  trading_frozen: boolean | null;
+  holdings_count: number | null;
+};
+
+function flag(value: unknown): boolean | null {
+  if (value == null) return null;
+  const n = Number(value);
+  return n === 1 ? true : n === 0 ? false : null;
+}
+
+export function formatBasketHistoryPoint(row: Row): HistoryPoint | null {
+  const block = decimalTextOrNull(row?.block_number, U64_MAX);
+  // A sample with no block names no instant; drop it rather than chart it.
+  if (block === null) return null;
+  const firstBlock = decimalTextOrNull(row?.first_block, U64_MAX);
+  return {
+    block_number: block,
+    observed_at: toIso(row?.observed_at_ms),
+    shares_atomic: decimalTextOrNull(row?.shares_atomic, U64_MAX),
+    spot_nav_rao: decimalTextOrNull(row?.spot_nav_rao, U64_MAX),
+    realizable_nav_rao: decimalTextOrNull(row?.realizable_nav_rao, U64_MAX),
+    deposited_rao: decimalTextOrNull(row?.deposited_rao, U64_MAX),
+    redeemed_rao: decimalTextOrNull(row?.redeemed_rao, U64_MAX),
+    display_price_q64_bits: decimalTextOrNull(
+      row?.display_price_q64_bits,
+      U128_MAX,
+    ),
+    stake_price_q64_bits: decimalTextOrNull(
+      row?.stake_price_q64_bits,
+      U128_MAX,
+    ),
+    staker_twr_q64_bits: decimalTextOrNull(row?.staker_twr_q64_bits, U128_MAX),
+    // first_block '0' is the provisional baseline's placeholder, not a block.
+    first_block: firstBlock === "0" ? null : firstBlock,
+    provisional: flag(row?.provisional),
+    trading_frozen: flag(row?.trading_frozen),
+    holdings_count: nonNegativeInt(row?.holdings_count),
+  };
+}
+
+/** end / start - 1 exactly, as a decimal string of BASKET_RETURN_DECIMALS
+ * places rounded half away from zero; null when either mark is unread or
+ * the start is zero (no ratio exists). */
+export function basketReturn(
+  endBits: string | null,
+  startBits: string | null,
+): string | null {
+  if (endBits === null || startBits === null) return null;
+  const start = BigInt(startBits);
+  if (start === 0n) return null;
+  const scale = 10n ** BigInt(BASKET_RETURN_DECIMALS);
+  let numerator = (BigInt(endBits) - start) * scale;
+  const negative = numerator < 0n;
+  if (negative) numerator = -numerator;
+  let quotient = numerator / start;
+  if ((numerator % start) * 2n >= start) quotient += 1n;
+  const whole = quotient / scale;
+  const fraction = (quotient % scale)
+    .toString()
+    .padStart(BASKET_RETURN_DECIMALS, "0");
+  return `${negative && quotient !== 0n ? "-" : ""}${whole}.${fraction}`;
+}
+
+function either(a: boolean | null, b: boolean | null): boolean | null {
+  if (a === true || b === true) return true;
+  return a === false && b === false ? false : null;
+}
+
+function basketWindowReturn(
+  points: readonly HistoryPoint[],
+  spec: (typeof BASKET_RETURN_WINDOWS)[number],
+): Row {
+  const end = points.at(-1);
+  const unserved = {
+    window: spec.window,
+    window_blocks: spec.blocks,
+    start_block: null,
+    start_observed_at: null,
+    end_block: end?.block_number ?? null,
+    end_observed_at: end?.observed_at ?? null,
+    fund_first_block: end?.first_block ?? null,
+    staker_twr_start_q64_bits: null,
+    staker_twr_end_q64_bits: end?.staker_twr_q64_bits ?? null,
+    display_price_start_q64_bits: null,
+    display_price_end_q64_bits: end?.display_price_q64_bits ?? null,
+    staker_return: null,
+    display_price_return: null,
+    provisional: end?.provisional ?? null,
+  };
+  if (end === undefined) return { ...unserved, status: "no_samples" };
+  const target = BigInt(end.block_number) - BigInt(spec.blocks);
+  let start: HistoryPoint | undefined;
+  for (const point of points) {
+    if (BigInt(point.block_number) > target) break;
+    start = point;
+  }
+  if (
+    target < 0n ||
+    start === undefined ||
+    target - BigInt(start.block_number) >
+      BigInt(BASKET_RETURN_BASELINE_TOLERANCE_BLOCKS)
+  )
+    return { ...unserved, status: "insufficient_history" };
+  const ends = {
+    ...unserved,
+    start_block: start.block_number,
+    start_observed_at: start.observed_at,
+    staker_twr_start_q64_bits: start.staker_twr_q64_bits,
+    display_price_start_q64_bits: start.display_price_q64_bits,
+    provisional: either(start.provisional, end.provisional),
+  };
+  if (start.first_block === null || end.first_block === null)
+    return { ...ends, status: "unstamped_fund_life" };
+  if (start.first_block !== end.first_block)
+    return { ...ends, status: "fund_life_changed" };
+  return {
+    ...ends,
+    status: "served",
+    staker_return: basketReturn(
+      end.staker_twr_q64_bits,
+      start.staker_twr_q64_bits,
+    ),
+    display_price_return: basketReturn(
+      end.display_price_q64_bits,
+      start.display_price_q64_bits,
+    ),
+  };
+}
+
+export function buildValidatorBasketHistory(
+  loaded: { capture: Row | null; points?: Row[] } | null,
+  hotkey: string,
+): Row {
+  const capture = formatBasketCapture(loaded?.capture ?? null);
+  const base = {
+    schema_version: 1,
+    hotkey,
+    methodology: { ...BASKET_RETURN_METHODOLOGY },
+    field_sources: VALIDATOR_BASKET_HISTORY_FIELD_SOURCES,
+  };
+  if (capture === null) {
+    return {
+      ...base,
+      capture: null,
+      point_count: null,
+      points: [],
+      returns: [],
+    };
+  }
+  const points = (loaded?.points ?? [])
+    .map((row) => formatBasketHistoryPoint(row))
+    .filter((row): row is HistoryPoint => row !== null)
+    .sort((a, b) => {
+      const d = BigInt(a.block_number) - BigInt(b.block_number);
+      return d < 0n ? -1 : d > 0n ? 1 : 0;
+    });
+  return {
+    ...base,
+    capture,
+    point_count: points.length,
+    points,
+    returns: BASKET_RETURN_WINDOWS.map((spec) =>
+      basketWindowReturn(points, spec),
+    ),
+  };
+}
+
+/** One validator's basket history from the market store, the only store that
+ * keeps one. No account id, no store, a misbound one or a failed read is the
+ * decline (null). */
+export async function loadValidatorBasketHistory(
+  env: unknown,
+  accountHex: string | null,
+): Promise<{ capture: Row; points: Row[] } | null> {
+  const market = marketStore(env);
+  if (!market || accountHex === null) return null;
+  return readMarket(() => market.basketHistory(accountHex));
+}
+
 /** The capture-identity row the newest-capture SELECT produces, named so the
  * read is drift-covered. Bigint columns cross as text (::text casts). */
 type BasketCaptureRow = {
@@ -410,4 +658,103 @@ export async function loadValidatorBasket(
     console.error("root basket store read failed:", error);
     return null;
   }
+}
+
+// ── Funds by subnet (#12021) ────────────────────────────────────────────────
+//
+// GET /api/v1/subnets/{netuid}/baskets: the funds HOLDING a subnet and the
+// funds TARGETING it, kept apart -- a holding is what a fund owns at the
+// newest holdings capture, a target is the weight it is steering toward, and
+// one is never inferred from the other. v497's funds hold no target weights,
+// so `targeted` is a measured empty list. The holdings' block is served beside
+// the basket capture's, since the two captures are separate generations.
+
+function formatHeldFund(row: Row): Row | null {
+  const accountId =
+    typeof row?.hotkey === "string" && ACCOUNT_HEX.test(row.hotkey)
+      ? row.hotkey
+      : null;
+  if (accountId === null) return null;
+  return {
+    hotkey: hexToSs58(accountId),
+    account_id: accountId,
+    quantity_atomic: decimalTextOrNull(row?.quantity_atomic, U64_MAX),
+    quantity_unit:
+      row?.quantity_unit === "rao" || row?.quantity_unit === "alpha_atomic"
+        ? row.quantity_unit
+        : null,
+    spot_value_rao: decimalTextOrNull(row?.spot_value_rao, U64_MAX),
+    realizable_value_rao: decimalTextOrNull(row?.realizable_value_rao, U64_MAX),
+    fund_spot_nav_rao: decimalTextOrNull(row?.fund_spot_nav_rao, U64_MAX),
+  };
+}
+
+function formatTargetingFund(row: Row): Row | null {
+  const accountId =
+    typeof row?.hotkey === "string" && ACCOUNT_HEX.test(row.hotkey)
+      ? row.hotkey
+      : null;
+  const weight = nonNegativeInt(row?.weight);
+  if (accountId === null || weight === null || weight > 65535) return null;
+  return { hotkey: hexToSs58(accountId), account_id: accountId, weight };
+}
+
+export function buildSubnetBaskets(
+  loaded: {
+    capture: Row | null;
+    holdings_block?: string | null;
+    held?: Row[];
+    targeted?: Row[];
+  } | null,
+  netuid: number,
+): Row {
+  const capture = formatBasketCapture(loaded?.capture ?? null);
+  if (capture === null) {
+    return {
+      schema_version: 1,
+      netuid,
+      capture: null,
+      holdings_block: null,
+      held_count: null,
+      held: [],
+      target_count: null,
+      targeted: [],
+    };
+  }
+  const holdingsBlock = decimalTextOrNull(loaded?.holdings_block, U64_MAX);
+  const held =
+    holdingsBlock === null
+      ? []
+      : (loaded?.held ?? [])
+          .map((row) => formatHeldFund(row))
+          .filter((row): row is Row => row !== null);
+  const targeted = (loaded?.targeted ?? [])
+    .map((row) => formatTargetingFund(row))
+    .filter((row): row is Row => row !== null);
+  return {
+    schema_version: 1,
+    netuid,
+    capture,
+    holdings_block: holdingsBlock,
+    held_count: holdingsBlock === null ? null : held.length,
+    held,
+    target_count: targeted.length,
+    targeted,
+  };
+}
+
+/** The funds holding and targeting one subnet, from the market store. No
+ * store bound, a misbound one or a failed read is the decline (null). */
+export async function loadSubnetBaskets(
+  env: unknown,
+  netuid: number,
+): Promise<{
+  capture: Row;
+  holdings_block: string | null;
+  held: Row[];
+  targeted: Row[];
+} | null> {
+  const market = marketStore(env);
+  if (!market) return null;
+  return readMarket(() => market.subnetBaskets(netuid));
 }

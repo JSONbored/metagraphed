@@ -9,11 +9,14 @@ import {
   cadencePoints,
   cadenceRange,
   eventArgRows,
+  extrinsicEventsEmpty,
   eventExtrinsicHref,
   eventHref,
   eventsByPallet,
   extrinsicFacts,
   extrinsicTitle,
+  eventNeighbourHrefs,
+  extrinsicNeighbourHrefs,
   neighbourHrefs,
   shouldFetchCountedBlockDetail,
 } from "./chain-detail-logic";
@@ -308,6 +311,42 @@ describe("extrinsicTitle", () => {
   });
 });
 
+describe("eventNeighbourHrefs", () => {
+  it("links the nearest indices the block's record holds, in either order", () => {
+    expect(eventNeighbourHrefs(100, 3, [5, 0, 3, 2, null, 9])).toEqual({
+      prev: "/events/100/2",
+      next: "/events/100/5",
+    });
+  });
+
+  it("has no link past either end, nor without a block", () => {
+    expect(eventNeighbourHrefs(100, 0, [0, 1])).toEqual({ prev: null, next: "/events/100/1" });
+    expect(eventNeighbourHrefs(100, 1, [0, 1])).toEqual({ prev: "/events/100/0", next: null });
+    expect(eventNeighbourHrefs(null, 1, [0, 1, 2])).toEqual({ prev: null, next: null });
+    expect(eventNeighbourHrefs(-1, 1, [0, 1, 2])).toEqual({ prev: null, next: null });
+  });
+});
+
+describe("extrinsicNeighbourHrefs", () => {
+  it("links the previous index above zero and the next one inside the known count", () => {
+    expect(extrinsicNeighbourHrefs(100, 2, 4)).toEqual({
+      prev: "/extrinsics/100-1",
+      next: "/extrinsics/100-3",
+    });
+    expect(extrinsicNeighbourHrefs(100, 0, 4)).toEqual({ prev: null, next: "/extrinsics/100-1" });
+    expect(extrinsicNeighbourHrefs(100, 3, 4)).toEqual({ prev: "/extrinsics/100-2", next: null });
+  });
+
+  it("offers no next link while the count is unknown, and nothing without a position", () => {
+    expect(extrinsicNeighbourHrefs(100, 2, null)).toEqual({
+      prev: "/extrinsics/100-1",
+      next: null,
+    });
+    expect(extrinsicNeighbourHrefs(null, 2, 4)).toEqual({ prev: null, next: null });
+    expect(extrinsicNeighbourHrefs(100, undefined, 4)).toEqual({ prev: null, next: null });
+  });
+});
+
 describe("neighbourHrefs", () => {
   it("builds both hrefs when both neighbours exist", () => {
     expect(neighbourHrefs(9, 11)).toEqual({ prev: "/blocks/9", next: "/blocks/11" });
@@ -320,5 +359,18 @@ describe("neighbourHrefs", () => {
 
   it("keeps block 0", () => {
     expect(neighbourHrefs(0, 1).prev).toBe("/blocks/0");
+  });
+});
+
+describe("extrinsicEventsEmpty", () => {
+  it("is the plain empty state when no tier holds anything", () => {
+    expect(extrinsicEventsEmpty(0)).toBe("No events are decoded for this extrinsic.");
+  });
+
+  it("names the silent tier when account-event effects were decoded", () => {
+    expect(extrinsicEventsEmpty(1)).toBe(
+      "The raw event index holds no events for this call. The 1 economic effect above comes from the account-event tier, which is kept separately, so this call did emit events.",
+    );
+    expect(extrinsicEventsEmpty(3)).toContain("The 3 economic effects above");
   });
 });

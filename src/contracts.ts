@@ -1362,6 +1362,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-weight-similarity",
+    "/metagraph/subnets/{netuid}/weights/similarity.json",
+    "Validator weight-vector similarity for one subnet (#9391) — the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), its mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs — computed live from state.weights at /api/v1/subnets/{netuid}/weights/similarity (no static file). validator_count is null until the producer has observed the weights family.",
+    "SubnetWeightSimilarityArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-gamma",
     "/metagraph/subnets/{netuid}/gamma.json",
     "One subnet's current Gamma state (#13164) — the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the emission counters (u64 atomic units as decimal strings) with their capture stamp — served live from the Gamma store at /api/v1/subnets/{netuid}/gamma (no static file). gamma: null until a Gamma capture is observed: an absent capture is not a measured Gamma-off subnet, so a zeroed state is never published.",
@@ -1572,6 +1579,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-baskets",
+    "/metagraph/subnets/{netuid}/baskets.json",
+    "The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021): each holding fund's quantity, spot and realizable value in rao and whole-fund spot NAV, largest spot value first then by account id, from the newest holdings capture whose block is named beside the basket capture's; and each targeting fund's weight. v497's funds hold no target weights, so targeted is a measured empty list. Served live from the market store at /api/v1/subnets/{netuid}/baskets (no static file). A null capture with null counts is the decline; held_count null with a capture means no holdings capture is held yet.",
+    "SubnetBasketsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-baskets",
     "/metagraph/chain/baskets.json",
     "Every validator's Root basket fund at the newest completed capture (#13163) — shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp — served live from the Root basket capture store at /api/v1/chain/baskets (no static file). capture: null with fund_count: null is the decline (no store, or no completed capture); fund_count: 0 appears only as a real measurement from a completed capture.",
@@ -1688,6 +1702,13 @@ export const PUBLIC_ARTIFACTS = [
     "/metagraph/validators/{hotkey}/basket.json",
     "One validator's Root basket fund with its holdings and target allocations at the newest completed capture (#13163), served live from the Root basket capture store at /api/v1/validators/{hotkey}/basket (no static file). basket: null with a present capture is a measurement (the completed capture enumerates every fund and this hotkey holds none); a null capture is the decline.",
     "ValidatorBasketArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "validator-basket-history",
+    "/metagraph/validators/{hotkey}/basket/history.json",
+    "One validator's Root basket history and comparable returns (#12020): its hourly samples (NAV, shares, deposit/redemption watermarks, the display, stake and staker-TWR marks as Q64.64 bits, fund life and provisional flags) over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample, each with its start and end blocks, both TWR marks, the staker return (the TWR ratio) and the display-price return, served only where two samples of one fund life bracket the window and otherwise null with the status saying why. Served live from the market store at /api/v1/validators/{hotkey}/basket/history (no static file). A null capture with a null point_count is the decline.",
+    "ValidatorBasketHistoryArtifact",
     COMPUTED_LIVE,
   ),
   artifact(
@@ -3499,6 +3520,17 @@ export const API_ROUTES = [
     [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
+    "subnet-weight-similarity",
+    "GET",
+    "/api/v1/subnets/{netuid}/weights/similarity",
+    "/metagraph/subnets/{netuid}/weights/similarity.json",
+    "Fetch how alike one subnet's validators weight the miners (#9391): the cosine similarity of every pair of validators' current mechanism-0 weight vectors (SubtensorModule.Weights, self-weight excluded), with the mean, median and near-identical (cosine >= 0.99) share, each validator's nearest neighbour and the 100 most similar pairs. Computed per request from state.weights, bounded at 256 vectors (32,640 pairs). A cluster of near-identical vectors is what weight copying looks like, and also what one obvious scoring function looks like, so this publishes the measurement and not a verdict. Until the producer has observed the weights family the response is the schema-stable decline: validator_count null, never 0.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
     "subnet-serving",
     "GET",
     "/api/v1/subnets/{netuid}/serving",
@@ -3752,6 +3784,17 @@ export const API_ROUTES = [
     [{ name: "hotkey", schema: { type: "string" } }],
   ),
   route(
+    "subnet-baskets",
+    "GET",
+    "/api/v1/subnets/{netuid}/baskets",
+    "/metagraph/subnets/{netuid}/baskets.json",
+    "Fetch the Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021) -- a holding is what a fund owns, a target what it steers toward, and neither is inferred from the other. Holding funds come from the newest holdings capture (its block is holdings_block, named apart from the basket capture's), largest spot value first then by account id, each with its quantity, spot and realizable value in rao and whole-fund spot NAV; targeting funds carry their weight out of 65,535, and v497's funds hold none, so targeted is a measured empty list. Served live from the market store; a null capture with null counts is the decline.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
     "chain-baskets",
     "GET",
     "/api/v1/chain/baskets",
@@ -3936,6 +3979,17 @@ export const API_ROUTES = [
     "/api/v1/validators/{hotkey}/basket",
     "/metagraph/validators/{hotkey}/basket.json",
     "Fetch one validator's Root basket fund with its holdings (per-netuid quantities and rao valuations) and target allocations at the newest completed capture (#13163). Served live from the Root basket capture store; basket null with a PRESENT capture is a measurement — the completed capture enumerates every fund and this hotkey holds none — while a null capture is the decline (no store bound, or no completed capture yet). Returns 400 on an invalid ss58 hotkey.",
+    "short",
+    ["validators", "analytics"],
+    [],
+    [{ name: "hotkey", schema: { type: "string" } }],
+  ),
+  route(
+    "validator-basket-history",
+    "GET",
+    "/api/v1/validators/{hotkey}/basket/history",
+    "/metagraph/validators/{hotkey}/basket/history.json",
+    "Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey.",
     "short",
     ["validators", "analytics"],
     [],
@@ -6111,8 +6165,10 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // #13163: the basket routes serve the newest completed FINNEY capture by
   // construction (the loader pins network='finney'); a testnet twin would
   // advertise captures the lane does not take for it.
+  "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  "/api/v1/validators/{hotkey}/basket/history",
   // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
   // app.subnet_services have no network column -- a testnet-addressed
   // request would be served MAINNET Gamma state the day the captures fill.
@@ -6327,6 +6383,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/health/history/{date}",
   "/api/v1/subnets/{netuid}/weights",
   "/api/v1/subnets/{netuid}/weights/setters",
+  // #9391: state.weights has no network column.
+  "/api/v1/subnets/{netuid}/weights/similarity",
   "/api/v1/subnets/{netuid}/serving",
   "/api/v1/subnets/{netuid}/prometheus",
   "/api/v1/subnets/{netuid}/stake-transfers",
@@ -7045,6 +7103,7 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-detail": "Fetch one subnet's full profile",
   "subnet-mechanisms": "Fetch one subnet's mechanism registry",
   "subnet-alpha-dividends": "Fetch one subnet's pending alpha dividends",
+  "subnet-weight-similarity": "Fetch one subnet's validator weight similarity",
   "subnet-gamma": "Fetch one subnet's current Gamma state",
   "subnet-gamma-history": "Fetch one subnet's Gamma capture series",
   "subnet-services": "Fetch one subnet's on-chain service URLs",
@@ -7074,8 +7133,11 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "account-multisigs": "List every multisig an account belongs to",
   "account-relations": "List one account's relations over time",
   "admin-actions": "List the chain's admin actions",
+  "subnet-baskets": "List the basket funds holding or targeting a subnet",
   "chain-baskets": "Fetch every validator's Root basket fund",
   "validator-basket": "Fetch one validator's Root basket detail",
+  "validator-basket-history":
+    "Fetch one validator's Root basket history and returns",
   "subnet-health": "Fetch probe-derived health for one subnet",
   "subnet-surfaces": "List the API surfaces one subnet publishes",
   "subnet-endpoints": "List live endpoints for one subnet, with probe results",

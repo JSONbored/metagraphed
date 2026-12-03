@@ -1455,6 +1455,10 @@ import {
   GetSubnetAlphaDividendsOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-alpha-dividends.ts";
 import {
+  GetSubnetWeightSimilarityInputSchema,
+  GetSubnetWeightSimilarityOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-similarity.ts";
+import {
   GetAccountLocksInputSchema,
   GetAccountLocksOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-locks.ts";
@@ -1480,6 +1484,14 @@ import {
   GetValidatorBasketsInputSchema,
   GetValidatorBasketsOutputSchema,
 } from "../schemas-src/mcp-tools/get-validator-baskets.ts";
+import {
+  GetSubnetBasketsInputSchema,
+  GetSubnetBasketsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-baskets.ts";
+import {
+  GetValidatorBasketHistoryInputSchema,
+  GetValidatorBasketHistoryOutputSchema,
+} from "../schemas-src/mcp-tools/get-validator-basket-history.ts";
 import {
   GetSubnetGammaInputSchema,
   GetSubnetGammaOutputSchema,
@@ -1569,7 +1581,12 @@ import {
   GetSubnetLimitOrdersOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-limit-orders.ts";
 import {
+  buildSubnetBaskets,
+  basketAccountHex,
+  buildValidatorBasketHistory,
   buildValidatorBaskets,
+  loadSubnetBaskets,
+  loadValidatorBasketHistory,
   loadValidatorBaskets,
 } from "./validator-baskets.ts";
 import { buildSubnetGamma, loadSubnetGamma } from "./subnet-gamma.ts";
@@ -1613,6 +1630,10 @@ import {
   buildSubnetAlphaDividends,
   loadSubnetAlphaDividends,
 } from "./subnet-alpha-dividends.ts";
+import {
+  buildSubnetWeightSimilarity,
+  loadSubnetWeightVectors,
+} from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildPendingColdkeySwaps,
@@ -9716,6 +9737,32 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_weight_similarity",
+    title: "Get a subnet's validator weight similarity",
+    description:
+      "Fetch how alike one subnet's validators weight the miners (#9391): " +
+      "the cosine of every pair of validators' current mechanism-0 weight " +
+      "vectors, self-weight excluded, with the mean, median and " +
+      "near-identical (cosine >= 0.99) share, each validator's nearest " +
+      "neighbour and the 100 most similar pairs. Until the producer has " +
+      "observed the weights family the response is the schema-stable " +
+      "decline: validator_count NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/weights/similarity.",
+    inputSchema: inputJsonSchema(GetSubnetWeightSimilarityInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightSimilarityInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      // Same loadSubnetWeightVectors -> buildSubnetWeightSimilarity decline
+      // contract the REST handler and the GraphQL resolver share.
+      return buildSubnetWeightSimilarity(
+        await loadSubnetWeightVectors(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_account_locks",
     title: "Get an account's conviction-lock state",
     description:
@@ -9910,6 +9957,35 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_baskets",
+    title: "Get the basket funds holding or targeting a subnet",
+    description:
+      "Fetch the Root basket funds holding one subnet and the funds " +
+      "targeting it, as two distinct lists (#12021): a holding is what a " +
+      "fund owns, a target what it steers toward, and neither is inferred " +
+      "from the other. Holding funds come from the newest holdings capture " +
+      "(holdings_block, named apart from the basket capture's block), " +
+      "largest spot value first then by account id, each with its quantity, " +
+      "spot and realizable value in rao and whole-fund spot NAV. Targeting " +
+      "funds carry their weight out of 65,535; v497's funds hold none, so " +
+      "targeted is a measured empty list. With no market store bound or no " +
+      "capture yet the response is the decline: capture NULL with both " +
+      "counts NULL. Mirrors GET /api/v1/subnets/{netuid}/baskets.",
+    inputSchema: inputJsonSchema(GetSubnetBasketsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetBasketsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      // Same loadSubnetBaskets -> buildSubnetBaskets contract as the REST
+      // handler.
+      return buildSubnetBaskets(
+        await loadSubnetBaskets(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_validator_baskets",
     title: "Get every validator's Root basket fund",
     description:
@@ -9933,6 +10009,39 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // Same loadValidatorBaskets -> buildValidatorBaskets decline contract
       // the REST handler and the GraphQL resolver share.
       return buildValidatorBaskets(await loadValidatorBaskets(ctx.env));
+    },
+  },
+  {
+    name: "get_validator_basket_history",
+    title: "Get a validator's basket history and returns",
+    description:
+      "Fetch one validator's Root basket history and comparable returns " +
+      "(#12020): its hourly samples over thirty days (NAV, shares, " +
+      "deposit/redemption watermarks, the display, stake and staker-TWR " +
+      "marks as Q64.64 bits, fund life and provisional flags), oldest " +
+      "first, and the 1d/7d/30d windows ending at its newest sample. Each " +
+      "window names its start and end blocks and both TWR marks, and serves " +
+      "the root staker's return (the runtime's canonical TWR ratio minus " +
+      "one) and the holder's display-price return as exact decimal strings " +
+      "-- only where a sample near the window's start and the end share one " +
+      "stamped fund life. Otherwise status says why (insufficient_history, " +
+      "unstamped_fund_life, fund_life_changed, no_samples) and the returns " +
+      "are null: fund lives are never stitched, and a short history is " +
+      "never a full window. With no market store bound or no capture yet " +
+      "the response is the decline: capture NULL, point_count NULL. Mirrors " +
+      "GET /api/v1/validators/{hotkey}/basket/history.",
+    inputSchema: inputJsonSchema(GetValidatorBasketHistoryInputSchema),
+    async handler(
+      args: z.infer<typeof GetValidatorBasketHistoryInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // requireHotkey checksum-checks the address; the same loader and
+      // builder serve the REST route.
+      const hotkey = requireHotkey(args);
+      return buildValidatorBasketHistory(
+        await loadValidatorBasketHistory(ctx.env, basketAccountHex(hotkey)),
+        hotkey,
+      );
     },
   },
   {
@@ -16726,6 +16835,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetMechanismsOutputSchema),
   get_subnet_alpha_dividends: () =>
     outputJsonSchema(GetSubnetAlphaDividendsOutputSchema),
+  get_subnet_weight_similarity: () =>
+    outputJsonSchema(GetSubnetWeightSimilarityOutputSchema),
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
   get_pending_coldkey_swaps: () =>
     outputJsonSchema(GetPendingColdkeySwapsOutputSchema),
@@ -16735,8 +16846,11 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
   get_account_relations: () =>
     outputJsonSchema(GetAccountRelationsOutputSchema),
   get_admin_actions: () => outputJsonSchema(GetAdminActionsOutputSchema),
+  get_subnet_baskets: () => outputJsonSchema(GetSubnetBasketsOutputSchema),
   get_validator_baskets: () =>
     outputJsonSchema(GetValidatorBasketsOutputSchema),
+  get_validator_basket_history: () =>
+    outputJsonSchema(GetValidatorBasketHistoryOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),
   get_gamma_deposits: () => outputJsonSchema(GetGammaDepositsOutputSchema),
   get_gamma_spends: () => outputJsonSchema(GetGammaSpendsOutputSchema),

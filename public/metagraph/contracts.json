@@ -774,6 +774,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "Validator weight-vector similarity for one subnet (#9391) — the cosine of every pair of validators' current mechanism-0 weight vectors (self-weight excluded), its mean, median and near-identical share, each validator's nearest neighbour and the 100 most similar pairs — computed live from state.weights at /api/v1/subnets/{netuid}/weights/similarity (no static file). validator_count is null until the producer has observed the weights family.",
+      "id": "subnet-weight-similarity",
+      "path": "/metagraph/subnets/{netuid}/weights/similarity.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetWeightSimilarityArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "One subnet's current Gamma state (#13164) — the SubnetGammaEnabled / SubnetGammaEmissionWhitelisted flags, the raw SubnetGammaPrice as a canonical decimal string, and the emission counters (u64 atomic units as decimal strings) with their capture stamp — served live from the Gamma store at /api/v1/subnets/{netuid}/gamma (no static file). gamma: null until a Gamma capture is observed: an absent capture is not a measured Gamma-off subnet, so a zeroed state is never published.",
       "id": "subnet-gamma",
       "path": "/metagraph/subnets/{netuid}/gamma.json",
@@ -1104,6 +1115,17 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "The Root basket funds holding one subnet and the funds targeting it, as two distinct lists (#12021): each holding fund's quantity, spot and realizable value in rao and whole-fund spot NAV, largest spot value first then by account id, from the newest holdings capture whose block is named beside the basket capture's; and each targeting fund's weight. v497's funds hold no target weights, so targeted is a measured empty list. Served live from the market store at /api/v1/subnets/{netuid}/baskets (no static file). A null capture with null counts is the decline; held_count null with a capture means no holdings capture is held yet.",
+      "id": "subnet-baskets",
+      "path": "/metagraph/subnets/{netuid}/baskets.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetBasketsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Every validator's Root basket fund at the newest completed capture (#13163) — shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp — served live from the Root basket capture store at /api/v1/chain/baskets (no static file). capture: null with fund_count: null is the decline (no store, or no completed capture); fund_count: 0 appears only as a real measurement from a completed capture.",
       "id": "chain-baskets",
       "path": "/metagraph/chain/baskets.json",
@@ -1285,6 +1307,17 @@
       "path": "/metagraph/validators/{hotkey}/basket.json",
       "retirement": null,
       "schema_ref": "#/components/schemas/ValidatorBasketArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "One validator's Root basket history and comparable returns (#12020): its hourly samples (NAV, shares, deposit/redemption watermarks, the display, stake and staker-TWR marks as Q64.64 bits, fund life and provisional flags) over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample, each with its start and end blocks, both TWR marks, the staker return (the TWR ratio) and the display-price return, served only where two samples of one fund life bracket the window and otherwise null with the status saying why. Served live from the market store at /api/v1/validators/{hotkey}/basket/history (no static file). A null capture with a null point_count is the decline.",
+      "id": "validator-basket-history",
+      "path": "/metagraph/validators/{hotkey}/basket/history.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/ValidatorBasketHistoryArtifact",
       "status": "live",
       "storage_tier": "r2"
     },
@@ -3431,7 +3464,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 206,
+    "mainnet_only_route_count": 209,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

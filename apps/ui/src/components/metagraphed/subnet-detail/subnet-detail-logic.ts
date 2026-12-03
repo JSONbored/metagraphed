@@ -18,10 +18,12 @@ import type {
   SubnetAlphaAssetsState,
   SubnetGammaState,
   SubnetMechanisms,
+  SubnetBaskets,
   SubnetServices,
   SubnetSwapState,
   SubnetPoolSample,
   SubnetWeightDelegates,
+  SubnetWeightSimilarity,
   SwapQuote,
   Surface,
   Uptime,
@@ -641,6 +643,21 @@ export function poolFlowNote(sample: SubnetPoolSample | null | undefined): strin
 }
 
 /** What the weight-delegate capture says, in a line. */
+export function weightSimilarityNote(data: SubnetWeightSimilarity | null | undefined): string {
+  if (!data || data.validator_count === null)
+    return "No weight capture observed yet · state.weights";
+  const count = data.validator_count;
+  const validators = `${formatNumber(count)} ${count === 1 ? "validator" : "validators"}`;
+  if (data.pair_count === null || data.pair_count === 0 || data.mean_cosine === null)
+    return `${validators} compared · state.weights`;
+  return `${validators} · median cosine ${formatDecimal(data.median_cosine, 3)} · ${formatNumber(
+    data.near_identical_pairs,
+  )} of ${formatNumber(data.pair_count)} pairs at or above ${formatDecimal(
+    data.near_identical_threshold,
+    2,
+  )} · state.weights`;
+}
+
 export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefined): string {
   if (!data || data.observed_block === null)
     return "No weight-delegate capture observed yet · chain-direct";
@@ -648,4 +665,24 @@ export function weightDelegatesNote(data: SubnetWeightDelegates | null | undefin
   return `${formatNumber(count)} ${count === 1 ? "delegation" : "delegations"} · block ${formatNumber(
     data.observed_block,
   )} · chain-direct`;
+}
+
+/** What the subnet's basket evidence says, keeping "no fund holds it" apart
+ * from "no holdings capture yet", and the target list apart from holdings. */
+export function basketsNote(baskets: SubnetBaskets | null | undefined): string {
+  const held = baskets?.held_count ?? null;
+  const targeted = baskets?.target_count ?? null;
+  if (held === null && targeted === null) return "No basket capture observed yet · chain-direct";
+  const holding =
+    held === null
+      ? "No holdings capture yet"
+      : held === 0
+        ? "No fund holds this subnet"
+        : `${formatNumber(held)} ${held === 1 ? "fund holds" : "funds hold"} this subnet`;
+  const at = held !== null && baskets?.holdings_block ? ` at block ${baskets.holdings_block}` : "";
+  const targets =
+    targeted === null || targeted === 0
+      ? "none targets it"
+      : `${formatNumber(targeted)} ${targeted === 1 ? "targets" : "target"} it`;
+  return `${holding}${at} · ${targets} · chain-direct`;
 }

@@ -355,6 +355,8 @@ import type {
   SubnetMechanism,
   SubnetMechanisms,
   SubnetService,
+  SubnetBaskets,
+  SubnetHeldBasket,
   SubnetServices,
   ChainGamma,
   ChainGammaSubnet,
@@ -365,13 +367,16 @@ import type {
   SubnetPool,
   SubnetPoolSample,
   SubnetWeightDelegates,
+  SubnetWeightSimilarity,
   WeightDelegate,
+  WeightSimilarityPair,
   GammaSpend,
   GammaSpends,
   SwapQuote,
   AccountBaskets,
   AccountBasketPosition,
   ValidatorBasketLive,
+  ValidatorBasketReturns,
   ValidatorBasketTargets,
   AccountGamma,
   AccountGammaDeposit,
@@ -9884,6 +9889,51 @@ export const subnetMechanismsQuery = (netuid: number) =>
   });
 
 /** The service URLs a subnet's hotkeys bind on chain (MET-7365). */
+/** The basket funds holding and targeting one subnet (#12021). */
+export const subnetBasketsQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-baskets", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/baskets`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const held = (Array.isArray(d.held) ? d.held : [])
+        .map((raw): SubnetHeldBasket | null => {
+          const hotkey = isRecord(raw) ? coerceString(raw.hotkey) : undefined;
+          if (!isRecord(raw) || !hotkey) return null;
+          return {
+            hotkey,
+            quantity_atomic: unsignedText(raw.quantity_atomic),
+            spot_value_rao: unsignedText(raw.spot_value_rao),
+            realizable_value_rao: unsignedText(raw.realizable_value_rao),
+            fund_spot_nav_rao: unsignedText(raw.fund_spot_nav_rao),
+          };
+        })
+        .filter((row): row is SubnetHeldBasket => row !== null);
+      const targeted = (Array.isArray(d.targeted) ? d.targeted : [])
+        .map((raw) => {
+          const hotkey = isRecord(raw) ? coerceString(raw.hotkey) : undefined;
+          const weight = isRecord(raw) ? nonNegativeInteger(raw.weight) : null;
+          if (!hotkey || weight === null || weight > 65_535) return null;
+          return { hotkey, weight };
+        })
+        .filter((row): row is SubnetBaskets["targeted"][number] => row !== null);
+      return {
+        data: {
+          holdings_block: unsignedText(d.holdings_block),
+          held_count: nonNegativeInteger(d.held_count),
+          held,
+          target_count: nonNegativeInteger(d.target_count),
+          targeted,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetBaskets>;
+    },
+    staleTime: STALE_MED,
+  });
+
 export const subnetServicesQuery = (netuid: number) =>
   queryOptions({
     queryKey: k("subnet-services", netuid),
@@ -10140,6 +10190,54 @@ export const subnetWeightDelegatesQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetWeightDelegates>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One subnet's validator weight-vector similarity (#9391). */
+export const subnetWeightSimilarityQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-weight-similarity", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/weights/similarity`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const summary = isRecord(d.summary) ? d.summary : null;
+      const ratio = (value: unknown) =>
+        typeof value === "number" && Number.isFinite(value) ? value : null;
+      const pairs = (Array.isArray(d.pairs) ? d.pairs : [])
+        .map((raw): WeightSimilarityPair | null => {
+          if (!isRecord(raw)) return null;
+          const uidA = nonNegativeInteger(raw.uid_a);
+          const uidB = nonNegativeInteger(raw.uid_b);
+          const cosine = ratio(raw.cosine);
+          if (uidA === null || uidB === null || cosine === null) return null;
+          return {
+            uid_a: uidA,
+            hotkey_a: coerceString(raw.hotkey_a) ?? null,
+            uid_b: uidB,
+            hotkey_b: coerceString(raw.hotkey_b) ?? null,
+            cosine,
+          };
+        })
+        .filter((row): row is WeightSimilarityPair => row !== null);
+      return {
+        data: {
+          validator_count: nonNegativeInteger(d.validator_count),
+          pair_count: nonNegativeInteger(d.pair_count),
+          near_identical_threshold: ratio(d.near_identical_threshold) ?? 0.99,
+          mean_cosine: ratio(summary?.mean_cosine),
+          median_cosine: ratio(summary?.median_cosine),
+          near_identical_pairs: nonNegativeInteger(summary?.near_identical_pairs),
+          near_identical_share: ratio(summary?.near_identical_share),
+          captured_at: coerceString(d.captured_at) ?? null,
+          pairs,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetWeightSimilarity>;
     },
     staleTime: STALE_MED,
   });
@@ -12419,6 +12517,48 @@ export const validatorBasketLiveQuery = (hotkey: string) =>
       } as ApiResult<ValidatorBasketLive>;
     },
     staleTime: STALE_SHORT,
+  });
+
+/** One validator's basket returns over its hourly samples (#12020). */
+export const validatorBasketReturnsQuery = (hotkey: string) =>
+  queryOptions({
+    queryKey: k("validator-basket-history", hotkey),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/validators/${ss58PathSegment(hotkey)}/basket/history`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const methodology = isRecord(d.methodology) ? d.methodology : null;
+      const decimal = (value: unknown) =>
+        typeof value === "string" && /^-?(0|[1-9][0-9]*)\.[0-9]+$/.test(value) ? value : null;
+      const windows = (Array.isArray(d.returns) ? d.returns : [])
+        .map((raw) => {
+          if (!isRecord(raw)) return null;
+          const window = coerceString(raw.window);
+          const status = coerceString(raw.status);
+          if (!window || !status) return null;
+          return {
+            window,
+            status,
+            start_block: unsignedText(raw.start_block),
+            end_block: unsignedText(raw.end_block),
+            staker_return: decimal(raw.staker_return),
+            display_price_return: decimal(raw.display_price_return),
+            provisional: booleanValue(raw.provisional) ?? null,
+          };
+        })
+        .filter((row): row is ValidatorBasketReturns["windows"][number] => row !== null);
+      return {
+        data: {
+          methodology_version: methodology ? nonNegativeInteger(methodology.version) : null,
+          windows,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<ValidatorBasketReturns>;
+    },
+    staleTime: STALE_MED,
   });
 
 /** The hourly capture's target allocations for one validator's basket. */

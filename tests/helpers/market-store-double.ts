@@ -15,6 +15,8 @@ export function marketStoreDouble(
     sampledRange: async () => ({ oldest_block: null, newest_block: null }),
     baskets: async () => null,
     basket: async () => null,
+    subnetBaskets: async () => null,
+    basketHistory: async () => null,
     buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
     buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
     coverage: async () => null,
