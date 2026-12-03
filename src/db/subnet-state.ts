@@ -15,7 +15,6 @@
 // block was produced.
 
 import type { NeuronSnapshotStore } from "../neuron-snapshot-store.ts";
-import { burnOwner } from "../burn-uids.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
 import { formatSubnetHyperparams } from "../subnet-hyperparams.ts";
@@ -237,23 +236,22 @@ export function createPgSubnetStateStore(
    * reads. One subnet's, or every one's. */
   async function burning(netuid: number | null) {
     if (!(await observed("subnets"))) return null;
+    // Both keys are NOT NULL, 32 bytes, by the table's own CHECK (0070).
     const rows = await state.query<{
       netuid: number;
-      hotkey: string | null;
-      coldkey: string | null;
+      hotkey: string;
+      coldkey: string;
     }>(
       "SELECT netuid, encode(owner_hotkey, 'hex') AS hotkey, encode(owner_coldkey, 'hex') AS coldkey " +
         "FROM subnets WHERE valid_to IS NULL" +
         (netuid === null ? " ORDER BY netuid" : " AND netuid = ?"),
       netuid === null ? [] : [netuid],
     );
-    return rows.flatMap((row) => {
-      const owner = burnOwner(
-        row.hotkey ? ss58(row.hotkey) : null,
-        row.coldkey ? ss58(row.coldkey) : null,
-      );
-      return owner ? [{ netuid: Number(row.netuid), ...owner }] : [];
-    });
+    return rows.map((row) => ({
+      netuid: Number(row.netuid),
+      hotkey: ss58(row.hotkey),
+      coldkey: ss58(row.coldkey),
+    }));
   }
 
   return Object.freeze({

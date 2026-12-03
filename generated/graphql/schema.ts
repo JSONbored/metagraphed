@@ -2454,7 +2454,7 @@ type NeuronState {
   take: Float
 
   """
-  True when this UID is a BURN UID (#11094, #13609): its hotkey is \`SubtensorModule.SubnetOwnerHotkey\` or is owned by the \`SubtensorModule.SubnetOwner\` coldkey -- the set subtensor's \`get_owner_hotkeys\` returns -- so the runtime recycles or burns its miner incentive instead of paying it (\`SubtensorModule.MinerBurned\` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner.
+  True when this UID is a BURN UID (#11094, #13609): its hotkey is \`SubtensorModule.SubnetOwnerHotkey\` or is owned by the \`SubtensorModule.SubnetOwner\` account -- the set subtensor's \`get_owner_hotkeys\` returns -- so the runtime recycles or burns its miner incentive instead of paying it (\`SubtensorModule.MinerBurned\` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner.
   """
   is_burn_uid: Boolean
 }
@@ -4485,12 +4485,12 @@ type SubnetMinerFairness {
   live: SubnetMinerFairnessLive
 
   """
-  The subnet's principal BURN UID (#11094, #13609): the \`SubtensorModule.SubnetOwnerHotkey\` UID, or the lowest of \`burn_uids\` when only the owner coldkey's other hotkeys hold one. Null when no owner key holds a UID in the window -- no row was excluded.
+  The subnet's principal BURN UID (#11094, #13609): the \`SubtensorModule.SubnetOwnerHotkey\` UID, or the lowest of \`burn_uids\` when only the owner account's other hotkeys hold one. Null when no owner key holds a UID in the window -- no row was excluded.
   """
   burn_uid: Int
 
   """
-  Every UID excluded from the figures above as a BURN UID (#13609), ascending: each UID whose hotkey is \`SubtensorModule.SubnetOwnerHotkey\` or is owned by the \`SubtensorModule.SubnetOwner\` coldkey. The runtime withholds their miner incentive (subtensor's \`get_owner_hotkeys\`), so they are not miners and counting them would inflate each distribution. Empty when none was excluded.
+  Every UID excluded from the figures above as a BURN UID (#13609), ascending: each UID whose hotkey is \`SubtensorModule.SubnetOwnerHotkey\` or is owned by the \`SubtensorModule.SubnetOwner\` account. The runtime withholds their miner incentive (subtensor's \`get_owner_hotkeys\`), so they are not miners and counting them would inflate each distribution. Empty when none was excluded.
   """
   burn_uids: [Int!]
 
@@ -5867,7 +5867,7 @@ type NeuronHistoryPoint {
   take: Float
 
   """
-  True when this UID is a BURN UID (#11094, #13609): its hotkey is \`SubtensorModule.SubnetOwnerHotkey\` or is owned by the \`SubtensorModule.SubnetOwner\` coldkey -- the set subtensor's \`get_owner_hotkeys\` returns -- so the runtime recycles or burns its miner incentive instead of paying it (\`SubtensorModule.MinerBurned\` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner.
+  True when this UID is a BURN UID (#11094, #13609): its hotkey is \`SubtensorModule.SubnetOwnerHotkey\` or is owned by the \`SubtensorModule.SubnetOwner\` account -- the set subtensor's \`get_owner_hotkeys\` returns -- so the runtime recycles or burns its miner incentive instead of paying it (\`SubtensorModule.MinerBurned\` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner.
   """
   is_burn_uid: Boolean
 }

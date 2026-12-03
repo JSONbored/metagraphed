@@ -263,12 +263,15 @@ export function buildSubnetMinerFairness(
   const burnUidValue =
     nonNegativeCellOrNull(ownerHotkeyUid) ?? burnUidList[0] ?? null;
 
+  // Days come from every row, burn UIDs included: a day the rollup holds is
+  // covered even when only burn UIDs sat on it (zero miners, not no day).
+  const burnSet = new Set(burnRows);
   const byDate = new Map<string, Row[]>();
-  for (const row of list) {
+  for (const row of raw) {
     const date = row?.snapshot_date;
     if (typeof date !== "string" || !date) continue;
     if (!byDate.has(date)) byDate.set(date, []);
-    byDate.get(date)?.push(row);
+    if (!burnSet.has(row)) byDate.get(date)?.push(row);
   }
   let days = [...byDate.entries()];
   // The cap truncated the oldest day mid-population, so its miner count is

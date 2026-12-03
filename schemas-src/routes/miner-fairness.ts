@@ -121,11 +121,11 @@ export const SubnetMinerFairnessArtifactSchema = subnetHistoryArtifactSchema(
       }),
     burn_uid: z.int().min(0).nullable().optional().meta({
       description:
-        "The subnet's principal BURN UID (#11094, #13609): the `SubtensorModule.SubnetOwnerHotkey` UID, or the lowest of `burn_uids` when only the owner coldkey's other hotkeys hold one. Null when no owner key holds a UID in the window -- no row was excluded.",
+        "The subnet's principal BURN UID (#11094, #13609): the `SubtensorModule.SubnetOwnerHotkey` UID, or the lowest of `burn_uids` when only the owner account's other hotkeys hold one. Null when no owner key holds a UID in the window -- no row was excluded.",
     }),
     burn_uids: z.array(z.int().min(0)).optional().meta({
       description:
-        "Every UID excluded from the figures above as a BURN UID (#13609), ascending: each UID whose hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` coldkey. The runtime withholds their miner incentive (subtensor's `get_owner_hotkeys`), so they are not miners and counting them would inflate each distribution. Empty when none was excluded.",
+        "Every UID excluded from the figures above as a BURN UID (#13609), ascending: each UID whose hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account. The runtime withholds their miner incentive (subtensor's `get_owner_hotkeys`), so they are not miners and counting them would inflate each distribution. Empty when none was excluded.",
     }),
     field_sources: FieldSourcesSchema.optional(),
   })

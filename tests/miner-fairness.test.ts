@@ -542,6 +542,26 @@ describe("the burn sink (#11094)", () => {
     assert.deepEqual(coldOnly.burn_uids, [7, 162, 200]);
   });
 
+  test("a day only burn UIDs sat on is still covered, with zero miners", () => {
+    const out = buildSubnetMinerFairness(
+      [
+        row({
+          uid: 3,
+          coldkey: "5OwnerCold",
+          hotkey: "5Owned3",
+          emission_tao: 2,
+        }),
+        row({ uid: 4, coldkey: "5X", hotkey: "5OwnerHot", emission_tao: 1 }),
+      ],
+      13,
+      { burnOwner: { hotkey: "5OwnerHot", coldkey: "5OwnerCold" } },
+    );
+    assert.equal(out.days_covered, 1);
+    assert.deepEqual(out.burn_uids, [3, 4]);
+    assert.equal(out.miner_uid_count, 0);
+    assert.equal((out.points as Row[])[0].miner_count, 0);
+  });
+
   test("the live lens excludes the sink too", () => {
     const live = [
       {
