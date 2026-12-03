@@ -23010,7 +23010,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "block_hash": "example",
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *         "block_number": 5000000,
                      *         "burn_tao": 0.5,
                      *         "field_sources": {
@@ -49835,7 +49835,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "block_hash": "example",
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *         "block_number": 5000000,
                      *         "burn_tao": 0.5,
                      *         "field_sources": {

@@ -11191,7 +11191,7 @@
       "SubnetBurnArtifactResponse": {
         "value": {
           "data": {
-            "block_hash": "example",
+            "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
             "block_number": 5000000,
             "burn_tao": 0.5,
             "field_sources": {
@@ -53621,7 +53621,7 @@
           "block_hash": {
             "anyOf": [
               {
-                "pattern": "^0x[0-9a-f]{64}$",
+                "pattern": "^0x[0-9a-fA-F]{64}$",
                 "type": "string"
               },
               {

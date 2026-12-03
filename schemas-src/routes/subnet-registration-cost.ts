@@ -20,7 +20,7 @@ export const SubnetBurnArtifactSchema = z
     }),
     block_hash: z
       .string()
-      .regex(/^0x[0-9a-f]{64}$/i)
+      .regex(/^0x[0-9a-fA-F]{64}$/)
       .nullable()
       .optional()
       .meta({
