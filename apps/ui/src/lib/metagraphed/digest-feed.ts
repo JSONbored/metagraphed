@@ -2,6 +2,8 @@
 // list, newest first, narrowed by subject and month and revealed a page at a
 // time, so the index is useful without walking a 120-subject archive tree.
 
+import { formatMonthYear } from "./format";
+
 /** One published digest week. */
 export interface DigestEntry {
   url: string;
@@ -80,24 +82,7 @@ export function digestSubjectLabel(subject: DigestEntry["subject"]): string {
   return subject === "network" ? "The network" : `Subnet ${subject}`;
 }
 
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
-
 /** "November 2026" for "2026-11"; the value itself if it is not a month. */
 export function digestMonthLabel(month: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(month);
-  const name = match ? MONTH_NAMES[Number(match[2]) - 1] : undefined;
-  return match && name ? `${name} ${match[1]}` : month;
+  return formatMonthYear(month) ?? month;
 }
