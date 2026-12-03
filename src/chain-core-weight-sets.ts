@@ -74,7 +74,7 @@ const PAIRS_SQL =
 const SUBNETS_SQL =
   PAIRS_SQL +
   "SELECT 'subnet' AS part, netuid, sum(n) AS weight_sets, count(*) AS distinct_setters, " +
-  "NULL::bigint AS newest_observed, NULL::bigint AS subnet_count FROM timed " +
+  "max(last_at) AS newest_observed, NULL::bigint AS subnet_count FROM timed " +
   "WHERE netuid IS NOT NULL GROUP BY netuid " +
   "UNION ALL SELECT 'network', NULL, NULL, count(*), max(last_at), count(DISTINCT netuid) FROM timed";
 
@@ -167,10 +167,14 @@ export async function loadChainCoreWeightRollup(
     return {
       kind: "answer",
       rollup: {
+        // Each subnet's own newest set rides with its counts, so the
+        // per-subnet card read from the stored rows can say when its subnet
+        // last set weights rather than when the network did.
         rows: subnets.map((row) => ({
           netuid: row.netuid,
           [spec.countField]: row.weight_sets,
           [spec.distinctField]: row.distinct_setters,
+          last_observed: row.newest_observed,
         })),
         networkDistinct: {
           [spec.distinctField]: whole.distinct_setters,

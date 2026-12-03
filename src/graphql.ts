@@ -3,7 +3,7 @@ import { loadSubnetWeightSettersColdTier } from "./subnet-weight-setters-loader.
 import { asJsonObject } from "../schemas-src/json-request.ts";
 
 import { observationsReadDb } from "./observations-read-runner.ts";
-import { loadSubnetWeightsColdTier } from "./subnet-weights-loader.ts";
+import { loadSubnetWeights } from "./subnet-weights-loader.ts";
 import { loadSubnetEventCardColdTier } from "./subnet-event-card-loader.ts";
 import { loadSubnetAlphaVolumeFromArtifact } from "./subnet-alpha-volume-artifact.ts";
 import {
@@ -350,7 +350,6 @@ import {
   DEFAULT_SUBNET_AXON_REMOVALS_WINDOW,
 } from "./subnet-axon-removals.ts";
 import {
-  buildSubnetWeights,
   SUBNET_WEIGHTS_WINDOWS,
   DEFAULT_SUBNET_WEIGHTS_WINDOW,
 } from "./subnet-weights.ts";
@@ -4033,20 +4032,19 @@ const rootValue = {
         { extensions: { code: "BAD_USER_INPUT" } },
       );
     }
-    // Same tryDataApiTier(METAGRAPH_ACCOUNT_EVENTS_SOURCE) -> buildSubnetWeights
-    // zeroed-card fallback contract handleSubnetWeights uses; a subnet with no
-    // WeightsSet events in the window is a schema-stable zeroed card, never a
-    // GraphQL error.
+    // The same loadSubnetWeights tiers handleSubnetWeights uses; a subnet with
+    // no WeightsSet events in the window, or a decline of every tier, is a
+    // schema-stable zeroed card, never a GraphQL error.
     const params = new URLSearchParams();
     params.set("window", windowParam);
     const data =
       // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
       // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
       // resolved to null before it could touch DATA_API.
-      (await loadSubnetWeightsColdTier(context.env, netuid, {
+      await loadSubnetWeights(context.env, netuid, {
         windowLabel: windowParam,
         windowDays: SUBNET_WEIGHTS_WINDOWS[windowParam] ?? 7,
-      })) ?? buildSubnetWeights(null, netuid, { window: windowParam });
+      });
     return stampMechanismScope(
       {
         schema_version: data.schema_version ?? 1,

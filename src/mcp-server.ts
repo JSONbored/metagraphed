@@ -1674,7 +1674,7 @@ import {
   SUBNET_WEIGHT_SETTERS_WINDOWS,
   buildSubnetWeightSetters,
 } from "./subnet-weight-setters.ts";
-import { loadSubnetWeightsColdTier } from "./subnet-weights-loader.ts";
+import { loadSubnetWeights } from "./subnet-weights-loader.ts";
 import { loadSubnetEventCardColdTier } from "./subnet-event-card-loader.ts";
 import { loadSubnetAlphaVolumeFromArtifact } from "./subnet-alpha-volume-artifact.ts";
 import {
@@ -1685,7 +1685,6 @@ import {
   CHAIN_REGISTRATIONS_ROLLUP,
 } from "./chain-event-rollup-cold-tier.ts";
 import {
-  buildSubnetWeights,
   SUBNET_WEIGHTS_WINDOWS,
   DEFAULT_SUBNET_WEIGHTS_WINDOW,
 } from "./subnet-weights.ts";
@@ -9050,10 +9049,10 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
         // NO TIER READ (#10190): METAGRAPH_ACCOUNT_EVENTS_SOURCE reads "retired" in
         // wrangler.jsonc and is absent from FORWARDABLE_TIER_FLAGS, so this arm
         // resolved to null before it could touch DATA_API.
-        (await loadSubnetWeightsColdTier(ctx.env, netuid, {
+        await loadSubnetWeights(ctx.env, netuid, {
           windowLabel: window,
           windowDays: SUBNET_WEIGHTS_WINDOWS[window] ?? 7,
-        })) ?? buildSubnetWeights(null, netuid, { window }),
+        }),
         mechid,
       );
     },

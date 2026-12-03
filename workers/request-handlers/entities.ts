@@ -25,7 +25,7 @@ export {
 
 import { resolveObservedThrough } from "../../src/lakehouse-observed-through.ts";
 import { loadSubnetWeightSettersColdTier } from "../../src/subnet-weight-setters-loader.ts";
-import { loadSubnetWeightsColdTier } from "../../src/subnet-weights-loader.ts";
+import { loadSubnetWeights } from "../../src/subnet-weights-loader.ts";
 import { loadSubnetEventCardColdTier } from "../../src/subnet-event-card-loader.ts";
 import { CHAIN_PROMETHEUS_ROLLUP } from "../../src/chain-event-rollup-cold-tier.ts";
 import {
@@ -495,7 +495,6 @@ import {
   turnoverChangeDetail,
 } from "../../src/turnover.ts";
 import {
-  buildSubnetWeights,
   SUBNET_WEIGHTS_WINDOWS,
   DEFAULT_SUBNET_WEIGHTS_WINDOW,
 } from "../../src/subnet-weights.ts";
@@ -3161,10 +3160,12 @@ export async function handleSubnetWeights(
     // it this card answered a confident 0 for every subnet once the Postgres box
     // went away, while the leaderboard it summarises read 14 setters / 2,750 sets
     // from the same stream.
-    (await loadSubnetWeightsColdTier(env, netuid, {
+    // 2026-12-03: the chain-weights projection first, so the card reads the
+    // rows /chain/weights already serves; a decline of every tier is marked.
+    await loadSubnetWeights(env, netuid, {
       windowLabel: windowParam,
       windowDays: SUBNET_WEIGHTS_WINDOWS[windowParam] ?? 7,
-    })) ?? buildSubnetWeights(null, netuid, { window: windowParam }),
+    }),
     // #13162: the mechanism scope, already bounded to 0 by the central
     // parseRouteQuery gate. The stream is attributed to mechanism 0 (the
     // ingestion dedupe), so a scoped card is today's card plus the echo.

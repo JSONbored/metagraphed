@@ -620,9 +620,27 @@ describe("the spans' readers, at their edges", () => {
 
   test("subnets with equal counts are ordered by subnet, and a count the driver hands back as a bigint is read", async () => {
     const bound = store(whole, [
-      { part: "subnet", netuid: 5, weight_sets: "3", distinct_setters: "1" },
-      { part: "subnet", netuid: 2, weight_sets: "3", distinct_setters: "2" },
-      { part: "subnet", netuid: 9, weight_sets: "4", distinct_setters: "1" },
+      {
+        part: "subnet",
+        netuid: 5,
+        weight_sets: "3",
+        distinct_setters: "1",
+        newest_observed: "5",
+      },
+      {
+        part: "subnet",
+        netuid: 2,
+        weight_sets: "3",
+        distinct_setters: "2",
+        newest_observed: "2",
+      },
+      {
+        part: "subnet",
+        netuid: 9,
+        weight_sets: "4",
+        distinct_setters: "1",
+        newest_observed: "9",
+      },
       {
         part: "network",
         distinct_setters: "4",
@@ -640,6 +658,12 @@ describe("the spans' readers, at their edges", () => {
     assert.deepEqual(
       answer.rollup.rows.map((row) => row.netuid),
       [9, 2, 5],
+    );
+    // Each subnet keeps its own newest set, which the per-subnet card serves
+    // from the stored rows; the network's newest is not any one subnet's.
+    assert.deepEqual(
+      answer.rollup.rows.map((row) => row.last_observed),
+      ["9", "2", "5"],
     );
     assert.equal(answer.rollup.subnetCount, 3);
   });
