@@ -36,6 +36,24 @@ export const ALPHA_PRICE_CHANGE_WINDOWS: Record<string, number | null> =
     "1m": 30,
   });
 
+/**
+ * The live refresh's price history: market.pool_days, read directly.
+ *
+ * app.subnet_snapshots (migration 0087) is a view FROM app.subnet_registry_days,
+ * so it holds a day only where the registry measured the subnet; on the fleet
+ * those days begin 2026-11-27, while pool_days reaches back as far as the
+ * market-history walk's hourly samples (migration 0080). Read through the
+ * view, the 7d and 1m windows found no prior point and every subnet served
+ * them null. The columns are the view's own derivations, plus the day's
+ * sample time as `captured_at` (#9449: windows are measured in elapsed time).
+ * One bound: the cutoff day, a YYYY-MM-DD literal.
+ */
+export const ALPHA_PRICE_DAYS_SQL =
+  "SELECT netuid::bigint AS netuid, to_char(day, 'YYYY-MM-DD') AS snapshot_date," +
+  " alpha_price AS alpha_price_tao," +
+  " round(extract(epoch FROM observed_at) * 1000)::bigint AS captured_at" +
+  " FROM market.pool_days WHERE day >= ?::date ORDER BY netuid ASC, day ASC";
+
 /** Signed percentage change start→end, rounded to 2dp. Null when undefined. */
 export function pctChange(start: number, end: number): number | null {
   if (!Number.isFinite(start) || !Number.isFinite(end) || start === 0) {
