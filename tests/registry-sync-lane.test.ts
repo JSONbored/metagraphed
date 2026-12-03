@@ -18,6 +18,7 @@ import {
   isEmptyPayload,
   isRegistryPath,
 } from "../src/registry-sync-payload.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 function kv(initial: string | null = null) {
   let value = initial;
@@ -352,10 +353,11 @@ describe("the lane records a durable verdict", () => {
     return {
       rows,
       db: {
-        query: async () => [],
-        run: async (_sql: string, v: unknown[] = []) => {
-          rows.push({ v });
-          return { changes: 1 };
+        insert: async (r: LaneHealthRecord) => {
+          rows.push({
+            v: [r.lane, r.verdict, r.age_ms, r.detail, r.checked_at],
+          });
+          return [];
         },
       } as never,
     };
@@ -372,8 +374,7 @@ describe("the lane records a durable verdict", () => {
       { kv: kv(), registrySyncApi: OK_API, laneHealthDb: sink.db },
     );
     assert.equal(r.ok, false);
-    // Asserted on CONTENT, not on a row count: recordLaneVerdict also prunes
-    // the retention window, so it binds more than once per verdict.
+    // Asserted on CONTENT: what matters is the lane and verdict written.
     const written = JSON.stringify(sink.rows);
     assert.ok(written.includes(REGISTRY_SYNC_LANE));
     assert.ok(

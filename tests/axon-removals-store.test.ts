@@ -1,5 +1,9 @@
-// The PRODUCTION read path: `loadAxonRemovals` going through `readStore` to
-// Postgres, rather than the injected `query` the other suites use.
+// `loadAxonRemovals` with no composed axon-transition store bound.
+//
+// The portable arm that read the relational `neuron_daily` through `readStore`
+// is retired: that table is no longer written, so a read store alone is no
+// store. The composed arm's derivation is pinned against real Postgres in
+// tests/axon-transition-pg-consumers.test.ts.
 //
 // Its own file because it needs `vi.mock("pg", …)` at module scope, and mixing
 // that into the pure-logic suites would make them depend on a database double
@@ -21,8 +25,8 @@ beforeEach(() => {
   pg.control.failNext = null;
 });
 
-describe("loadAxonRemovals — through readStore", () => {
-  test("reads Postgres and derives from what it returns", async () => {
+describe("loadAxonRemovals — without the native axon store", () => {
+  test("a read store serving every table is no store, and never reads `neuron_daily`", async () => {
     pg.control.rows = [
       {
         netuid: 7,
@@ -31,29 +35,15 @@ describe("loadAxonRemovals — through readStore", () => {
         hotkey: "hkA",
         axon: "1.2.3.4:8091",
       },
-      {
-        netuid: 7,
-        uid: 1,
-        snapshot_date: "2026-08-02",
-        hotkey: "hkA",
-        axon: null,
-      },
-      {
-        netuid: 7,
-        uid: 1,
-        snapshot_date: "2026-08-03",
-        hotkey: "hkA",
-        axon: null,
-      },
     ];
     const out = await loadAxonRemovals(pgMockEnv());
-    assert.deepEqual(out!.subnets, [
-      { netuid: 7, distinct_removers: 1, removals: 1 },
-    ]);
-    // The narrowing predicate reaches the database, not just the unit test.
-    assert.equal(pg.control.queries.length, 1);
-    assert.match(String(pg.control.queries[0]!.text), /FROM neuron_daily/);
-    assert.match(String(pg.control.queries[0]!.text), /JOIN dropped/);
+    assert.equal(out, null);
+    assert.deepEqual(
+      pg.control.queries
+        .map(({ text }) => String(text))
+        .filter((text) => /\bneuron_daily\b/.test(text)),
+      [],
+    );
   });
 
   test("an unbound Hyperdrive is null, and never reaches a query", async () => {

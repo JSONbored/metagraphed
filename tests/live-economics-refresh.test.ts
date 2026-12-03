@@ -34,7 +34,6 @@ import {
   ECONOMICS_STORAGE_VALUES,
   LIVE_ECONOMICS_DEFAULT_RPC_URL,
   LIVE_ECONOMICS_SUBNETS_ARTIFACT_PATH,
-  NEURON_AGGREGATE_QUERY,
   buildSubnetEconomics,
   decodeAccountId,
   decodeLeUintNumber,
@@ -242,21 +241,21 @@ interface HarnessOptions {
   historyRows?: Row[] | null;
   kv?: boolean;
   db?: boolean;
+  /** false: the read store alone, with no native neuron aggregate bound. */
+  aggregate?: boolean;
   env?: Row;
 }
 
 function harness(options: HarnessOptions = {}) {
   const puts: { key: string; value: string }[] = [];
   const queries: string[] = [];
-  // The two reads are told apart by their SQL text, exactly as the old fake
-  // did -- the store double matches per statement, so the pairing between a
-  // query and its rows survives the move off the binding.
+  // The neuron aggregate is the native state's (`NEURON_AGGREGATE_STORE`); the
+  // only SQL left is the alpha-price history, matched by its text.
+  const aggregateCalls: number[] = [];
+  const neuronRows =
+    ("neuronRows" in options ? options.neuronRows : NEURON_ROWS) ?? [];
   pg.control.queries.length = 0;
   pg.control.answers = [
-    {
-      match: NEURON_AGGREGATE_QUERY,
-      rows: ("neuronRows" in options ? options.neuronRows : NEURON_ROWS) ?? [],
-    },
     {
       match: "FROM subnet_snapshots",
       rows:
@@ -276,6 +275,16 @@ function harness(options: HarnessOptions = {}) {
         }),
     // No Hyperdrive is how "nowhere to read from" reaches the refresh now.
     ...(options.db === false ? {} : pgMockEnv()),
+    ...(options.aggregate === false
+      ? {}
+      : {
+          NEURON_AGGREGATE_STORE: {
+            aggregateRows: async () => {
+              aggregateCalls.push(1);
+              return neuronRows;
+            },
+          },
+        }),
     ...(options.env ?? {}),
   };
   const readArtifact = async (_env: Env, path: string) => {
@@ -285,7 +294,13 @@ function harness(options: HarnessOptions = {}) {
       data: "index" in options ? options.index : SUBNETS_INDEX,
     } as never;
   };
-  return { env: env as unknown as Env, readArtifact, puts, queries };
+  return {
+    env: env as unknown as Env,
+    readArtifact,
+    puts,
+    queries,
+    aggregateCalls,
+  };
 }
 
 const NOW = () => Date.parse("2026-08-03T07:35:48.000Z");
@@ -637,10 +652,9 @@ describe("refreshLiveEconomics", () => {
     // matched by shape and then checked against the shared builder driven by
     // that same clock -- which also says the refresh does not roll a window of
     // its own, and that the window is on the same clock as the rows it bounds.
-    assert.equal(queries.length, 2);
-    assert.equal(queries[0], NEURON_AGGREGATE_QUERY);
+    assert.equal(queries.length, 1);
     assert.match(
-      queries[1]!,
+      queries[0]!,
       // #9449: captured_at is selected because the %-change windows are
       // measured in elapsed time, not by subtracting snapshot dates.
       //
@@ -653,13 +667,13 @@ describe("refreshLiveEconomics", () => {
       /^SELECT netuid, snapshot_date, alpha_price_tao, captured_at FROM subnet_snapshots WHERE snapshot_date >= '\d{4}-\d{2}-\d{2}' ORDER BY netuid ASC, snapshot_date ASC$/,
     );
     assert.doesNotMatch(
-      queries[1]!,
+      queries[0]!,
       /\bdate\s*\(/i,
       "a SQL date function is the defect this query had; it must stay absent",
     );
     // The builder on the SAME clock, which also says the refresh does not roll
     // a window of its own and that the window and the rows it bounds agree.
-    assert.equal(queries[1], alphaPriceHistoryQuery(undefined, NOW));
+    assert.equal(queries[0], alphaPriceHistoryQuery(undefined, NOW));
   });
 
   test("a set emission-gate exponent decodes to the small integer h", async () => {
@@ -869,6 +883,24 @@ describe("refreshLiveEconomics", () => {
     assert.deepEqual(
       await refreshLiveEconomics(noDb.env, { readArtifact: noDb.readArtifact }),
       { ok: false, reason: "store_unavailable" },
+    );
+  });
+
+  test("a read store without the native neuron aggregate is no store, and never reads `neurons`", async () => {
+    // The relational `neurons` table is no longer written: falling back to it
+    // published a frozen aggregate under a fresh timestamp.
+    const { env, readArtifact, puts, queries, aggregateCalls } = harness({
+      aggregate: false,
+    });
+    assert.deepEqual(await refreshLiveEconomics(env, { readArtifact }), {
+      ok: false,
+      reason: "store_unavailable",
+    });
+    assert.equal(puts.length, 0);
+    assert.equal(aggregateCalls.length, 0);
+    assert.deepEqual(
+      queries.filter((text) => /\bneurons\b/.test(text)),
+      [],
     );
   });
 

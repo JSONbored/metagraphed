@@ -58,10 +58,7 @@ function env(_owned: string): Record<string, unknown> {
     },
     // Deliberately unreachable too.
     LANE_HEALTH_STORE: {
-      async query(): Promise<unknown[]> {
-        throw new Error("lane store unreachable");
-      },
-      async run(): Promise<{ changes: number }> {
+      async insert(): Promise<unknown[]> {
         throw new Error("lane store unreachable");
       },
     },

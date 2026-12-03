@@ -5576,9 +5576,15 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // Nothing asks the binding, and the answer carries none of its marker.
     assert.deepEqual(tier.paths, []);
     assert.equal(body.data.marker, undefined);
-    assert.equal(captures.sql.length, 1);
-    assert.match(captures.sql[0]!, /FROM neuron_daily/);
-    assert.doesNotMatch(captures.sql[0]!, /FROM account_events/);
+    // Removals come from the composed axon-transition store alone, which
+    // this env does not bind: nothing reads the Neon `neuron_daily` table (not
+    // in the native schema) or account_events in its place.
+    assert.deepEqual(
+      captures.sql.filter((q: unknown) =>
+        /neuron_daily|account_events/.test(String(q)),
+      ),
+      [],
+    );
   });
 
   test("handleAccountDeregistrations: serves the derived footprint from the per-hotkey index (#9307)", async () => {
@@ -5616,14 +5622,15 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // Nothing asks the binding, and the answer carries none of its marker.
     assert.deepEqual(tier.paths, []);
     assert.equal(body.data.marker, undefined);
-    // #10805: this used to assert NO query at all, which was true only while
-    // the route had no source. It now derives removals from `neuron_daily`,
-    // so the claim worth pinning is narrower and still the one the test is
-    // named for -- the retired TIER is not consulted, and what runs instead is
-    // the state diff rather than an account_events read.
-    assert.equal(captures.sql.length, 1);
-    assert.match(String(captures.sql[0]), /FROM neuron_daily/);
-    assert.doesNotMatch(String(captures.sql[0]), /account_events/);
+    // #10805 derives removals from the composed axon-transition store, which
+    // this env does not bind; the Neon `neuron_daily` fallback is retired, so
+    // nothing reads it or account_events in its place.
+    assert.deepEqual(
+      captures.sql.filter((q: unknown) =>
+        /neuron_daily|account_events/.test(String(q)),
+      ),
+      [],
+    );
   });
 
   test("handleAccountPrometheus: the retired tier flag is not consulted even when set (#10190)", async () => {
@@ -6428,7 +6435,7 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // everything else the handler asks without touching the router.
     pg.control.answers = [
       {
-        match: /FROM lane_health/i,
+        match: /FROM ops\.lanes l CROSS JOIN LATERAL \(\s+SELECT \*/i,
         rows: [
           {
             // `neon:neurons`, not the bare spelling: that one is RETIRED

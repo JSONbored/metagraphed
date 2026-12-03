@@ -31,6 +31,7 @@ import {
 } from "../src/neurons-neon-write.ts";
 import { resetNeonWriteVerdictMemo } from "../src/neon-write.ts";
 import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const NOW = 1_785_800_000_000;
 
@@ -53,18 +54,13 @@ function laneSpy() {
   return {
     rows,
     db: {
-      async query() {
+      async insert(r: LaneHealthRecord) {
+        rows.push({
+          lane: r.lane,
+          verdict: r.verdict,
+          detail: r.detail,
+        });
         return [];
-      },
-      async run(sql: string, values: unknown[] = []) {
-        if (sql.startsWith("INSERT")) {
-          rows.push({
-            lane: values[0],
-            verdict: values[1],
-            detail: values[3],
-          });
-        }
-        return { changes: 1 };
       },
     },
   };
@@ -196,18 +192,15 @@ describe("NEURON_MIRROR_PLANS", () => {
   });
 
   test("survives a lane sink that cannot be written to", async () => {
-    // migrations here are applied by hand, so "no such table: lane_health"
-    // is a state this must survive on the day the migration lands late.
+    // A migration can land after the code, so a missing relation is a state
+    // this must survive on that day.
     const out = await mirrorNeuronSnapshotToNeon({}, ctx, input, {
       sql: fakeSql(),
       laneHealthDb: {
-        run() {
-          throw new Error("no such table: lane_health");
+        insert() {
+          throw new Error('relation "ops.lane_verdicts" does not exist');
         },
-        query() {
-          throw new Error("no such table: lane_health");
-        },
-      } as never,
+      },
       now: () => NOW,
     });
     assert.equal(out.attempted, true);

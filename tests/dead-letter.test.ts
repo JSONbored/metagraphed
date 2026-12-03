@@ -15,6 +15,7 @@ import {
   isDeadLetterQueue,
   summarizeDeadLetterBatch,
 } from "../src/dead-letter.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 function quarantine() {
   return syncDeadLetterKv().kv;
@@ -34,24 +35,15 @@ function message(body: unknown) {
   };
 }
 
-/** A LaneHealthDb that records what was bound, so the verdict is inspectable.
- * `inserts` filters out recordLaneVerdict's own retention DELETE, which runs on
- * the same connection and is not what these tests are about. */
+/** A LaneHealthDb that records each verdict it is handed, in the order the
+ * write binds it (lane, verdict, age, detail, stamp), so it is inspectable. */
 function db() {
-  const statements: { sql: string; values: unknown[] }[] = [];
+  const inserts: unknown[][] = [];
   return {
-    statements,
-    get inserts() {
-      return statements
-        .filter((s) => s.sql.startsWith("INSERT INTO lane_health"))
-        .map((s) => s.values);
-    },
-    async query() {
+    inserts,
+    async insert(r: LaneHealthRecord) {
+      inserts.push([r.lane, r.verdict, r.age_ms, r.detail, r.checked_at]);
       return [];
-    },
-    async run(sql: string, values: unknown[] = []) {
-      statements.push({ sql, values });
-      return { changes: 1 };
     },
   };
 }

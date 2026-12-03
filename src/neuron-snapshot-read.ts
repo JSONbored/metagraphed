@@ -23,7 +23,7 @@ import {
 export const EconomicsValuesSchema = z.array(z.unknown()).length(5);
 
 // stake_tao contains per-UID ALPHA stake despite its historical name (#8945).
-export const NEURON_AGGREGATE_QUERY =
+const NEURON_AGGREGATE_QUERY =
   "SELECT netuid, COUNT(*) AS uid_count, " +
   "SUM(CASE WHEN validator_permit THEN 1 ELSE 0 END) AS validator_count, " +
   "SUM(stake_tao) AS total_stake_alpha, MAX(stake_tao) AS max_stake_alpha " +

@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { evaluateFreshness, shouldReport } from "../src/freshness-watchdog.ts";
 import { runFreshnessWatchdog } from "../workers/api.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const NOW = Date.parse("2026-08-02T00:00:00.000Z");
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -331,19 +332,14 @@ function laneHealthSpy() {
   return {
     rows,
     db: {
-      query: async () => [],
-      run: async (sql: string, values: unknown[] = []) => {
-        // Only the INSERT carries a verdict; recordLaneVerdict also issues
-        // a retention DELETE on the way through.
-        if (sql.startsWith("INSERT")) {
-          rows.push({
-            lane: values[0],
-            verdict: values[1],
-            age_ms: values[2],
-            detail: values[3],
-          });
-        }
-        return { changes: 1 };
+      insert: async (r: LaneHealthRecord) => {
+        rows.push({
+          lane: r.lane,
+          verdict: r.verdict,
+          age_ms: r.age_ms,
+          detail: r.detail,
+        });
+        return [];
       },
     },
   };
@@ -432,19 +428,16 @@ test("records `unknown` when the tick throws outright", async () => {
 });
 
 test("a lane_health write that fails never breaks the tick", async () => {
-  // migrations here are applied by hand, so an unapplied migration means
-  // "no such table" on a live deployment. A watchdog whose alarm-recording
+  // A migration can land after the code, so an unapplied one means a missing
+  // relation on a live deployment. A watchdog whose alarm-recording
   // broke its alarm would be worse than the bug being fixed.
   const res = (await runFreshnessWatchdog(envWith(undefined), undefined, {
     readArtifact: (async () => staleArtifact) as never,
     laneHealthDb: {
-      query: () => {
-        throw new Error("no such table: lane_health");
+      insert: () => {
+        throw new Error('relation "ops.lane_verdicts" does not exist');
       },
-      run: () => {
-        throw new Error("no such table: lane_health");
-      },
-    } as never,
+    },
   })) as Record<string, unknown>;
   assert.equal(res.ok, true);
   assert.equal(res.stale_count, 1);

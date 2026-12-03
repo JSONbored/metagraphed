@@ -17,6 +17,7 @@ import {
   SELF_HEALTH_TARGETS,
 } from "../src/self-health-prober.ts";
 import { SELF_HEALTH_COMPONENTS } from "../src/self-health.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 /** A Postgres runner that records every statement. */
 function recorder(failOn?: RegExp) {
@@ -38,10 +39,11 @@ function laneSpy() {
   return {
     written,
     db: {
-      query: async () => [],
-      run: async (_sql: string, values: unknown[] = []) => {
-        written.push({ values });
-        return { changes: 1 };
+      insert: async (r: LaneHealthRecord) => {
+        written.push({
+          values: [r.lane, r.verdict, r.age_ms, r.detail, r.checked_at],
+        });
+        return [];
       },
     } as never,
   };

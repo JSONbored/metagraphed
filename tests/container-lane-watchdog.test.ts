@@ -15,6 +15,7 @@ import {
   laneFailureDetail,
   runContainerLaneWatchdog,
 } from "../src/container-lane-watchdog.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const NOW = Date.parse("2026-08-16T14:36:00.000Z");
 const FRESH = "2026-08-16T14:26:18Z";
@@ -291,11 +292,8 @@ describe("runContainerLaneWatchdog", () => {
       now: () => NOW,
       recordException: async () => false,
       laneHealthDb: {
-        async query() {
+        async insert() {
           return [];
-        },
-        async run() {
-          return { changes: 1 };
         },
       },
     });
@@ -378,12 +376,9 @@ describe("runContainerLaneWatchdog", () => {
     return {
       rows,
       db: {
-        async query() {
+        async insert(r: LaneHealthRecord) {
+          rows.push([r.lane, r.verdict, r.age_ms, r.detail, r.checked_at]);
           return [];
-        },
-        async run(sql: string, values: unknown[] = []) {
-          if (sql.startsWith("INSERT")) rows.push(values);
-          return { changes: 1 };
         },
       },
     };

@@ -245,7 +245,7 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.deepEqual(asked.sort(), ["completeRows", "newestCapture"]);
     assert.deepEqual(neuronTableReads(queries), []);
     const verdict = queries.find((q) =>
-      q.text.includes("INSERT INTO lane_health"),
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
     );
     assert.equal(verdict?.values[0], "neurons-staleness");
   });
@@ -459,7 +459,7 @@ describe("the neurons lane, reached through the watchdog registry", () => {
     // The durable record is the whole point: a healthy tick must be recorded
     // too, or "the watchdog stopped running" stays invisible.
     const verdicts = queries
-      .filter((q) => q.text.includes("INSERT INTO lane_health"))
+      .filter((q) => q.text.includes("INSERT INTO ops.lane_verdicts"))
       .map((q) => q.values[0]);
     assert.ok(verdicts.includes("neurons-staleness"), String(verdicts));
   });

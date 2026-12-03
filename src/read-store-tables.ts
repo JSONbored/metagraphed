@@ -164,10 +164,7 @@ export const COMPARE_SUBNETS_TABLES = ["surface_status"] as const;
 
 /** entities.ts's buildSubnetValidatorEconomicsPayload, whose SQL is inline
  *  rather than in a loader module. */
-export const VALIDATOR_ECONOMICS_TABLES = [
-  "neurons",
-  "subnet_hyperparams",
-] as const;
+export const VALIDATOR_ECONOMICS_TABLES = ["subnet_hyperparams"] as const;
 
 /** entities.ts's buildSubnetValidatorEconomicsHistoryPayload, likewise inline.
  *
@@ -180,14 +177,12 @@ export const VALIDATOR_ECONOMICS_TABLES = [
  *  right question and drops the ctx requirement, matching its per-subnet
  *  sibling above. */
 export const VALIDATOR_ECONOMICS_HISTORY_TABLES = [
-  "neuron_daily",
   "subnet_snapshots",
   "subnet_hyperparams_history",
 ] as const;
 
 /** entities.ts's buildValidatorEconomicsRankingPayload, likewise inline. */
 export const VALIDATOR_ECONOMICS_RANKING_TABLES = [
-  "neurons",
   "subnet_burn_history",
   "subnet_hyperparams",
 ] as const;

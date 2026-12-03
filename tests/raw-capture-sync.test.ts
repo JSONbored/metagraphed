@@ -12,13 +12,15 @@ import { beforeEach, describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import type { WatermarkStore } from "../src/raw-chain-capture.ts";
 import type { ChainNetworkId } from "../src/chain-network.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
-// The lane's verdicts reach lane_health through their own `new Client(...)`,
-// so there is no handle a caller can inject. Mocking the module is the seam,
-// and the real SQLite fixture below is attached to the controller so the SQL
-// is EXECUTED rather than merely recorded: the one thing that can break here
-// is a column name, and a fake that records SQL never parses it. The capture
-// bytes and the watermark go to the native owner the env binds.
+// The lane's reads reach Postgres through their own `new Client(...)`, so
+// there is no handle a caller can inject. Mocking the module is the seam, and
+// the real SQLite fixture below is attached to the controller so the SQL is
+// EXECUTED rather than merely recorded: the one thing that can break here is a
+// column name, and a fake that records SQL never parses it. The capture bytes
+// and the watermark go to the native owner the env binds, and the lane's
+// verdicts to the typed verdict store the env binds (kept in `verdicts`).
 //
 // See tests/helpers/pg-mock.ts for why the controller has to be built inside
 // vi.hoisted: vi.mock is hoisted above every import, so a plain `const` is read
@@ -42,8 +44,8 @@ import {
 } from "../src/raw-capture-sync.ts";
 
 /**
- * The raw-capture migrations, IN ORDER — 0006 creates the table, 0013 rebuilds
- * it with a network dimension (#8700), and 0014 persists lane verdicts.
+ * The raw-capture migrations, IN ORDER — 0006 creates the table and 0013
+ * rebuilds it with a network dimension (#8700).
  *
  * Applied as a chain rather than as a single final schema on purpose. D1
  * migrations in this repo are applied BY HAND to production, so the thing worth
@@ -53,15 +55,12 @@ import {
  * floor, which would re-capture ~3,000 blocks and briefly report a gap that
  * does not exist.
  */
-const MIGRATIONS = [
-  "0006_raw_capture.sql",
-  "0013_raw_capture_network.sql",
-  "0014_lane_health.sql",
-].map((name) =>
-  fs.readFileSync(
-    path.join(process.cwd(), "tests/fixtures/sqlite-schema", name),
-    "utf8",
-  ),
+const MIGRATIONS = ["0006_raw_capture.sql", "0013_raw_capture_network.sql"].map(
+  (name) =>
+    fs.readFileSync(
+      path.join(process.cwd(), "tests/fixtures/sqlite-schema", name),
+      "utf8",
+    ),
 );
 
 function applyMigrations(target: InstanceType<typeof DatabaseSync>) {
@@ -69,7 +68,13 @@ function applyMigrations(target: InstanceType<typeof DatabaseSync>) {
 }
 
 let db: InstanceType<typeof DatabaseSync>;
+/** Every verdict the lane handed its verdict store this test. */
+let verdicts: LaneHealthRecord[] = [];
+/** The mainnet lane's verdict stamped `at`. */
+const health = (at: number) =>
+  verdicts.find((v) => v.lane === "raw-capture:mainnet" && v.checked_at === at);
 beforeEach(() => {
+  verdicts = [];
   db = new DatabaseSync(":memory:");
   applyMigrations(db);
   pg.control.db = db;
@@ -215,9 +220,14 @@ function envWith(over: Record<string, unknown> = {}) {
         throw new Error("retired R2 capture writer must never run");
       },
     },
-    // The lane's verdicts land in this file's lane_health table through the
-    // mocked Postgres client.
     ...pgMockEnv(),
+    // The lane's verdicts, kept for the assertions below.
+    LANE_HEALTH_STORE: {
+      insert: async (record: LaneHealthRecord) => {
+        verdicts.push(record);
+        return [{ ...record }];
+      },
+    },
     ...over,
   };
   return { env, puts };
@@ -382,13 +392,8 @@ describe("runRawCaptureSync — capture", () => {
     assert.equal(again.captured, 0);
     assert.equal(again.behind, 0);
     assert.equal(puts.size, 1);
-    const health = db
-      .prepare(
-        "SELECT verdict, detail FROM lane_health WHERE lane = 'raw-capture:mainnet' AND checked_at = 2",
-      )
-      .get();
-    assert.equal(health?.verdict, "ok");
-    assert.equal(health?.detail, "0 captured, 0 behind, 1 endpoint(s)");
+    assert.equal(health(2)?.verdict, "ok");
+    assert.equal(health(2)?.detail, "0 captured, 0 behind, 1 endpoint(s)");
   });
 
   test("reports lag so a backlog is observable rather than inferred", async () => {
@@ -467,13 +472,8 @@ describe("runRawCaptureSync — capture", () => {
         );
         assert.equal(result.behind, 6 - captured);
         assert.equal(puts.size, captured);
-        const health = db
-          .prepare(
-            "SELECT verdict, detail FROM lane_health WHERE lane = 'raw-capture:mainnet' AND checked_at = 9",
-          )
-          .get();
-        assert.equal(health?.verdict, captured > 0 ? "ok" : "stale");
-        assert.match(String(health?.detail), /state already discarded/);
+        assert.equal(health(9)?.verdict, captured > 0 ? "ok" : "stale");
+        assert.match(String(health(9)?.detail), /state already discarded/);
         assert.ok(
           warnings.some((w) => w.includes(`stopped at ${failAt}`)),
           "the stop is visible, so a stuck lane looks different from a slow one",
@@ -516,12 +516,6 @@ describe("runRawCaptureSync — capture", () => {
       2,
       (async () => new Response(null, { status: 525 })) as typeof fetch,
     );
-    const health = (at: number) =>
-      db
-        .prepare(
-          "SELECT verdict, detail FROM lane_health WHERE lane = 'raw-capture:mainnet' AND checked_at = ?",
-        )
-        .get(at);
     assert.equal(health(1)?.verdict, "ok");
     assert.equal(health(2)?.verdict, "stale");
     assert.equal(

@@ -132,10 +132,7 @@ test("writer diagnostics distinguish missing stores, returned counts and identit
   ] as const) {
     const failures: unknown[] = [];
     const db = {
-      async run() {
-        return { changes: 0 };
-      },
-      async query() {
+      async insert() {
         if (rows instanceof Error) throw rows;
         return rows;
       },

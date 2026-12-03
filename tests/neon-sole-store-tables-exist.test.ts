@@ -22,25 +22,6 @@ function tablesInAppMigrations(): Set<string> {
   return new Set(tablesInMigrations("migrations/postgres", "app").keys());
 }
 
-/**
- * Tables a reader still gates on that the native schema does not create, each
- * with the question it raises. The census read the Neon migrations until they
- * retired, and both were Neon tables; the native schema keeps neurons as
- * documents (app.neurons_documents and its members), so each reader below asks
- * a read store for a relation no native store owns. Checked both directions:
- * an entry no reader gates on any more, or one a migration now creates, fails.
- */
-const NOT_IN_THE_NATIVE_SCHEMA: Readonly<Record<string, string>> = {
-  neurons:
-    "the validator economics routes and the subnet lifecycle lane still gate " +
-    "a fallback read on it behind their native stores; the next change " +
-    "retires those fallbacks and this entry",
-  neuron_daily:
-    "the validator economics history route and the axon removals loader's " +
-    "portable arm still gate on it behind their native stores; the next " +
-    "change retires those fallbacks and this entry",
-};
-
 /** Every .ts file under the given roots. */
 function sourceFiles(roots: readonly string[]): string[] {
   const out: string[] = [];
@@ -55,12 +36,32 @@ function sourceFiles(roots: readonly string[]): string[] {
   return out;
 }
 
+/** The table names one source file's `readStore(...)` calls gate on.
+ *
+ * Both arms of a conditional count: `readStore(env, native ? [a] : [b])` asks
+ * for `b` whenever `native` is unbound, which is how the neuron readers kept a
+ * fallback over `neurons` that this scan could not see. */
+function gatedTablesIn(source: string): string[] {
+  const names: string[] = [];
+  const arrays = [
+    /readStore\([^,]*,\s*\[([^\]]*)\]/g,
+    /readStore\([^,]*,\s*[^?[\]();]+\?\s*\[([^\]]*)\]\s*:\s*\[([^\]]*)\]/g,
+  ];
+  for (const shape of arrays)
+    for (const call of source.matchAll(shape))
+      for (const list of call.slice(1))
+        for (const name of (list ?? "").matchAll(/"(\w+)"/g))
+          names.push(name[1]!);
+  return names;
+}
+
 /** Table names any caller gates a Neon read on.
  *
  * Two shapes, because both are in use: an inline literal array at the
- * `readStore(...)` call site (the common one), and the named constants in
- * `src/read-store-tables.ts` that the inline form was factored out into. A scan
- * covering only the first would miss every route whose tables were hoisted. */
+ * `readStore(...)` call site (the common one, either arm of a conditional
+ * included), and the named constants in `src/read-store-tables.ts` that the
+ * inline form was factored out into. A scan covering only the first would miss
+ * every route whose tables were hoisted. */
 function tablesReadStoreGatesOn(): Map<string, string[]> {
   const byTable = new Map<string, string[]>();
   const note = (table: string, where: string) => {
@@ -87,9 +88,7 @@ function tablesReadStoreGatesOn(): Map<string, string[]> {
       continue;
     }
 
-    for (const call of source.matchAll(/readStore\([^,]*,\s*\[([^\]]*)\]/g)) {
-      for (const name of call[1]!.matchAll(/"(\w+)"/g)) note(name[1]!, file);
-    }
+    for (const name of gatedTablesIn(source)) note(name, file);
   }
   return byTable;
 }
@@ -99,9 +98,7 @@ describe("every table a reader gates on exists in the native schema", () => {
   const created = tablesInAppMigrations();
 
   test("no reader names a table the migrations do not create", () => {
-    const missing = [...gated.keys()]
-      .filter((t) => !created.has(t) && !(t in NOT_IN_THE_NATIVE_SCHEMA))
-      .sort();
+    const missing = [...gated.keys()].filter((t) => !created.has(t)).sort();
     assert.deepEqual(
       missing,
       [],
@@ -110,19 +107,6 @@ describe("every table a reader gates on exists in the native schema", () => {
         "that caller reads a table that does not exist, which surfaces as " +
         "an empty answer, not an error (#10264's failure shape).",
     );
-  });
-
-  test("each table named as missing is still gated on, and still missing", () => {
-    for (const table of Object.keys(NOT_IN_THE_NATIVE_SCHEMA)) {
-      assert.ok(
-        gated.has(table),
-        `${table}: no reader gates on it now -- remove its entry`,
-      );
-      assert.ok(
-        !created.has(table),
-        `${table}: a migration creates it now -- remove its entry`,
-      );
-    }
   });
 
   test("the migration scan actually finds tables, and ignores prose", () => {
@@ -146,5 +130,19 @@ describe("every table a reader gates on exists in the native schema", () => {
         ?.some((w) => w.includes("read-store-tables")),
       "the hoisted-constant shape must be found (read-store-tables.ts)",
     );
+  });
+
+  test("both arms of a conditional table list are read", () => {
+    // No caller uses the conditional shape now, so it is proved on a source
+    // text: the fallback arm is the one that names the retired table.
+    assert.deepEqual(
+      gatedTablesIn(
+        'const db = readStore(\n  env,\n  native ? ["subnet_snapshots"] : ["neurons", "subnet_snapshots"],\n);',
+      ),
+      ["subnet_snapshots", "neurons", "subnet_snapshots"],
+    );
+    assert.deepEqual(gatedTablesIn('readStore(env, ["lane_health"])'), [
+      "lane_health",
+    ]);
   });
 });

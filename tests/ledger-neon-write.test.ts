@@ -13,6 +13,7 @@ import {
   LEDGER_MIRROR_PLANS,
   mirrorLedgerToNeon,
 } from "../src/ledger-neon-write.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 
 const NOW = 1_785_800_000_000;
 
@@ -33,18 +34,13 @@ function laneSpy() {
   return {
     rows,
     db: {
-      async query() {
+      async insert(r: LaneHealthRecord) {
+        rows.push({
+          lane: r.lane,
+          verdict: r.verdict,
+          detail: r.detail,
+        });
         return [];
-      },
-      async run(sql: string, values: unknown[] = []) {
-        if (sql.startsWith("INSERT")) {
-          rows.push({
-            lane: values[0],
-            verdict: values[1],
-            detail: values[3],
-          });
-        }
-        return { changes: 1 };
       },
     },
   };

@@ -41,6 +41,7 @@ import {
 } from "../src/decode-watermark.ts";
 
 import * as nativeCensus from "../src/indexed-block-census.ts";
+import type { LaneHealthRecord } from "../src/lane-health.ts";
 const censusReader = vi.spyOn(nativeCensus, "loadIndexedBlockCensus");
 /** Comparator fixtures enter at the native census boundary; physical census
  * manifests and source fences are exercised in indexed-block-census.test.ts. */
@@ -738,17 +739,14 @@ describe("the watchdog's own reporting", () => {
       captures,
       deps: {
         laneHealthDb: {
-          query: async () => [],
-          run: async (sql: string, values: unknown[] = []) => {
-            if (sql.startsWith("INSERT")) {
-              rows.push({
-                lane: values[0],
-                verdict: values[1],
-                age_ms: values[2],
-                detail: values[3],
-              });
-            }
-            return { changes: 1 };
+          insert: async (r: LaneHealthRecord) => {
+            rows.push({
+              lane: r.lane,
+              verdict: r.verdict,
+              age_ms: r.age_ms,
+              detail: r.detail,
+            });
+            return [];
           },
         } as never,
         recordExceptionEvent: (async (_env: unknown, event: unknown) => {
@@ -929,10 +927,10 @@ describe("the watchdog's own reporting", () => {
           now: () => NOW,
           ...s.deps,
           laneHealthDb: {
-            query: async () => [],
-            run: async (sql: string) => {
-              if (sql.startsWith("INSERT")) insertAttempts++;
+            insert: async () => {
+              insertAttempts++;
               throw new Error("private full-store error");
+              return [];
             },
           },
         },
@@ -966,8 +964,8 @@ describe("the watchdog's own reporting", () => {
   });
 
   test("a lane_health write that fails never breaks the tick", async () => {
-    // Migrations here are applied by hand, so "no such table" is a real
-    // production state until someone applies one.
+    // A migration can land after the code, so a missing relation is a real
+    // production state until it is applied.
     const result = await runLakehouseSeamWatchdog(
       env({
         body: { decoded_through: HI, updated_at: "2026-08-03T11:40:00Z" },
@@ -976,13 +974,10 @@ describe("the watchdog's own reporting", () => {
         query: measured(),
         now: () => NOW,
         laneHealthDb: {
-          query: () => {
-            throw new Error("no such table: lane_health");
+          insert: () => {
+            throw new Error('relation "ops.lane_verdicts" does not exist');
           },
-          run: () => {
-            throw new Error("no such table: lane_health");
-          },
-        } as never,
+        },
       },
     );
     assert.equal(result.ok, true);

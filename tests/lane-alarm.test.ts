@@ -47,11 +47,8 @@ import {
   LANE_ALARM_MIN_STALE_MS,
   LANE_SILENCE_EXEMPT,
   LANE_ALARM_TITLE_PREFIX,
-  LANE_MAX_GAP_SQL,
-  LANE_STALE_RUN_SQL,
   LANE_ALARM_RATE_MIN_SAMPLES,
   LANE_ALARM_RATE_THRESHOLD,
-  LANE_FAULT_RATE_SQL,
   isFlapping,
   loadLaneFaultRates,
   laneAlarmGitHub,
@@ -69,7 +66,8 @@ import {
   type LaneAlarmGitHub,
   type LaneAlarmOpenIssue,
 } from "../src/lane-alarm.ts";
-import type { LaneHealthRecord } from "../src/lane-health.ts";
+import type { LaneHealthDb, LaneHealthRecord } from "../src/lane-health.ts";
+import { createPgLaneHealth } from "../src/lane-health-pg.ts";
 
 const NOW = 1_785_800_000_000;
 const HOUR = 60 * 60 * 1000;
@@ -88,30 +86,29 @@ function record(over: Partial<LaneHealthRecord> = {}): LaneHealthRecord {
 /** A double for the `db` these two readers TAKE. They are the injectable half
  * of this module -- runLaneAlarm selects its own store, but loadLaneStaleRuns
  * and loadLaneMaxGap are handed one -- so a hand-rolled fake still says more
- * here than the module mock does. Returns rows, or throws however asked. */
+ * here than the module mock does. It is the typed store's shape: each read by
+ * name, recorded with its arguments. Returns rows, or throws however asked. */
 function fakeDb(rows: Record<string, unknown>[] | Error = []) {
-  const calls: { sql: string; values: unknown[] }[] = [];
-  const answer = () => {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const answer = async (op: string, args: unknown[]) => {
+    calls.push({ op, args });
     if (rows instanceof Error) throw rows;
     return rows;
   };
-  return {
+  const db: LaneHealthDb & { calls: typeof calls } = {
     calls,
-    async query(sql: string, values: unknown[] = []) {
-      calls.push({ sql, values });
-      return answer();
-    },
-    async run(sql: string, values: unknown[] = []) {
-      calls.push({ sql, values });
-      return { changes: 1 };
-    },
+    verdictRuns: (verdict) => answer("verdictRuns", [verdict]),
+    maxGaps: (sinceMs, minimumSamples) =>
+      answer("maxGaps", [sinceMs, minimumSamples]),
+    faultRates: (windowStartMs) => answer("faultRates", [windowStartMs]),
   };
+  return db;
 }
 
 // The `laneCadenceMs` describe was REMOVED (#10723) along with the function: it
 // documented a MEAN-gap computation nobody performs any more. Why the mean was the
 // wrong number is recorded in tests/lane-silence-cadence.test.ts and in
-// src/lane-alarm.ts's LANE_MAX_GAP_SQL comment.
+// src/lane-alarm.ts's loadLaneMaxGap comment.
 
 describe("laneSilenceThresholdMs", () => {
   test("three intervals for a slow lane", () => {
@@ -467,7 +464,7 @@ describe("laneAlarmPlan", () => {
   });
 
   test("ignores a RETIRED lane whose last verdict is a week old", () => {
-    // A retired lane's final row sits in lane_health until retention expires
+    // A retired lane's final row sits in the verdict history until retention expires
     // it. If that row said `stale`, staleLanes() keeps returning it -- and the
     // alarm would re-raise a lane that no longer exists for 90 days.
     const plan = laneAlarmPlan({
@@ -894,14 +891,14 @@ describe("loadLaneStaleRuns / loadLaneMaxGap", () => {
     assert.deepEqual(await loadLaneStaleRuns(db), {
       a: { since: 10, ticks: 5 },
     });
-    assert.equal(db.calls[0].sql, LANE_STALE_RUN_SQL);
+    assert.deepEqual(db.calls, [{ op: "verdictRuns", args: ["stale"] }]);
 
     const gapDb = fakeDb([{ lane: "a", n: 5, max_gap: 15 * 60_000 }]);
     assert.deepEqual(await loadLaneMaxGap(gapDb, NOW - 7 * 24 * HOUR), {
       a: 15 * 60_000,
     });
-    assert.equal(gapDb.calls[0].sql, LANE_MAX_GAP_SQL);
-    assert.deepEqual(gapDb.calls[0].values, [NOW - 7 * 24 * HOUR]);
+    assert.equal(gapDb.calls[0].op, "maxGaps");
+    assert.equal(gapDb.calls[0].args[0], NOW - 7 * 24 * HOUR);
   });
 
   test("skip a row with no lane name rather than keying on an empty string", async () => {
@@ -928,12 +925,33 @@ describe("loadLaneStaleRuns / loadLaneMaxGap", () => {
     // Drivers have answered both `{}` and `null` here; a reader that trusted
     // The D1 null-result premise retired with the envelope (#10909); the
     // remaining nothing-shape is zero rows, which must read as no lanes.
-    const shim = {
-      query: async () => [],
-      run: async () => ({ changes: 1 }),
+    const shim: LaneHealthDb = {
+      verdictRuns: async () => [],
+      maxGaps: async () => [],
     };
     assert.deepEqual(await loadLaneStaleRuns(shim), {});
     assert.deepEqual(await loadLaneMaxGap(shim, 0), {});
+  });
+
+  test("the retired SQL shape is no store: no reader hands it SQL", async () => {
+    // `query`/`run` is what the D1 and Neon stores answered, against
+    // `lane_health`. That shape retired in phase 8, so a store offering only it
+    // has no answer for any read, and none of them may fall back to SQL.
+    const asked: string[] = [];
+    const retired = {
+      query: async (sql: string) => {
+        asked.push(sql);
+        return [{ lane: "a", since: 1, ticks: 1, n: 5, max_gap: 1 }];
+      },
+      run: async (sql: string) => {
+        asked.push(sql);
+        return { changes: 1 };
+      },
+    } as unknown as LaneHealthDb;
+    assert.deepEqual(await loadLaneStaleRuns(retired), {});
+    assert.deepEqual(await loadLaneMaxGap(retired, 0), {});
+    assert.deepEqual(await loadLaneFaultRates(retired, 0), {});
+    assert.deepEqual(asked, []);
   });
 
   test("return empty on a missing binding or a failing query", async () => {
@@ -1553,27 +1571,23 @@ describe("runLaneAlarm", () => {
     };
   }
 
-  /** The store, answering each of the three reads with its own rows.
+  /** The store, answering each of its reads with its own rows.
    *
-   * Matched by SUBSTRING rather than by whole statement, because the text that
-   * reaches the double has been through toPositionalPlaceholders -- the cadence
-   * read's `checked_at > ?` arrives as `checked_at > $1`, so an equality test
-   * against LANE_CADENCE_SQL would silently fall through to the wrong rows. The
-   * three fragments below are each unique to one statement: the stale-run read
-   * is the only one selecting `MIN(checked_at) AS since`, the cadence read the
-   * only one selecting `COUNT(*) AS n`, and the latest read the only one whose
-   * projection is the five verdict columns.
+   * The store is the native one (src/lane-health-pg.ts) over the mocked `pg`
+   * client, so each read is matched by a SUBSTRING of its own statement. The
+   * four fragments below are each unique to one statement: the fault-rate read
+   * is the only one selecting `AS sampled`, the run read the only one
+   * selecting `AS ticks`, the cadence read the only one selecting
+   * `AS max_gap`, and the latest read the only one projecting `v.lane`.
    *
-   * `written` collects the INSERTs only. The prune that recordLaneVerdict
-   * issues on the way through binds the same lane name, so counting every
-   * statement would make "one verdict" read as two. */
+   * `written` collects the verdict INSERTs only. */
   function healthDb(rows: {
     latest?: Record<string, unknown>[];
     runs?: Record<string, unknown>[];
-    /** LANE_MAX_GAP_SQL rows: `{ lane, n, max_gap }` (#10723). The alarm reads the
+    /** maxGaps rows: `{ lane, n, max_gap }` (#10723). The alarm reads the
      * MAX gap now, not the mean, so this bucket answers that query's shape. */
     maxGap?: Record<string, unknown>[];
-    /** LANE_FAULT_RATE_SQL rows: `{ lane, sampled, faulty, since }` (#11488). */
+    /** faultRates rows: `{ lane, sampled, faulty, since }` (#11488). */
     rates?: Record<string, unknown>[];
   }) {
     const written: Record<string, unknown>[] = [];
@@ -1581,20 +1595,16 @@ describe("runLaneAlarm", () => {
     pg.control.rows = null;
     pg.control.failNext = null;
     pg.control.answers = [
-      // BEFORE the runs match, which is a substring of this query too: the rate
-      // SQL also selects `MIN(checked_at) AS since`, so a fixture that matched
-      // on that alone would hand run rows to the rate reader and quietly make
-      // every flapping test a no-op.
+      // The rate read also selects `AS since`, so no fragment here matches on
+      // that: a fixture that did would hand run rows to the rate reader and
+      // quietly make every flapping test a no-op.
       { match: "AS sampled", rows: rows.rates ?? [] },
-      { match: "MIN(checked_at) AS since", rows: rows.runs ?? [] },
-      { match: "COUNT(*) AS n", rows: rows.maxGap ?? [] },
-      {
-        match: "SELECT lane, verdict, age_ms, detail, checked_at",
-        rows: rows.latest ?? [],
-      },
+      { match: "AS ticks", rows: rows.runs ?? [] },
+      { match: "AS max_gap", rows: rows.maxGap ?? [] },
+      { match: "SELECT v.lane, v.verdict", rows: rows.latest ?? [] },
     ];
     pg.control.onQuery = (q) => {
-      if (q.text.startsWith("INSERT")) {
+      if (q.text.includes("INSERT INTO ops.lane_verdicts")) {
         written.push({ sql: q.text, values: q.values });
       }
     };
@@ -3127,21 +3137,24 @@ describe("the fault-rate reader", () => {
     // A lane alternating stale and unknown is no more trustworthy than one
     // doing either consistently -- and the run rule, keyed on a single verdict,
     // sees two short runs and alarms on neither.
-    assert.ok(LANE_FAULT_RATE_SQL.includes("'stale'"));
-    assert.ok(LANE_FAULT_RATE_SQL.includes("'unknown'"));
-    assert.ok(LANE_FAULT_RATE_SQL.includes("checked_at >= ?"));
-
+    // The statement is the native store's own (src/lane-health-pg.ts), read
+    // here through that store so the reader and its SQL are checked together.
     const seen: { sql?: string; values?: unknown[] } = {};
-    const rates = await loadLaneFaultRates(
-      {
-        query: async (sql: string, values?: unknown[]) => {
-          seen.sql = sql;
-          seen.values = values;
-          return [{ lane: "a", sampled: 96, faulty: 32, since: NOW - HOUR }];
-        },
-        run: async () => ({ changes: 0 }),
+    const read = {
+      query: async (sql: string, values?: unknown[]) => {
+        seen.sql = sql;
+        seen.values = values;
+        return [{ lane: "a", sampled: 96, faulty: 32, since: NOW - HOUR }];
       },
+    };
+    const rates = await loadLaneFaultRates(
+      createPgLaneHealth({ read, producer: read } as never),
       NOW - 24 * HOUR,
+    );
+    assert.match(seen.sql ?? "", /verdict IN \('stale', 'unknown'\)/);
+    assert.match(
+      seen.sql ?? "",
+      /checked_at >= ops\.ms_instant\(\$1::bigint\)/,
     );
     assert.deepEqual(seen.values, [NOW - 24 * HOUR]);
     assert.deepEqual(rates.a, { sampled: 96, faulty: 32, since: NOW - HOUR });
@@ -3150,10 +3163,9 @@ describe("the fault-rate reader", () => {
   test("a reader that throws returns {} rather than stopping the tick", async () => {
     const rates = await loadLaneFaultRates(
       {
-        query: async () => {
+        faultRates: async () => {
           throw new Error("db down");
         },
-        run: async () => ({ changes: 0 }),
       },
       NOW - 24 * HOUR,
     );
@@ -3179,11 +3191,10 @@ describe("flapping edge cases", () => {
   test('a rate row with no lane name is skipped, not stored under ""', async () => {
     const rates = await loadLaneFaultRates(
       {
-        query: async () => [
+        faultRates: async () => [
           { lane: null, sampled: 96, faulty: 96, since: NOW },
           { lane: "a", sampled: 96, faulty: 32, since: NOW },
         ],
-        run: async () => ({ changes: 0 }),
       },
       NOW - 24 * HOUR,
     );
