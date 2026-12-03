@@ -12,9 +12,13 @@
 // eight times the history under an unchanged window. Then:
 //
 // - both statements return exactly the same rows, at both sizes;
-// - the probe's pages do not grow with the history; the range's do, by
-//   whichever plan the engine picks for it (an index range per subnet-day,
-//   or a hash of the whole table).
+// - the probe's pages do not grow with the history; the range's do under
+//   an index range per subnet-day, measured with hash and merge joins off.
+//   The engine's own pick is no instrument: at the smaller size it took the
+//   index ranges (329,918 pages) and at the larger a hash of the whole table
+//   (184,920), so its pages fell as the history grew eightfold and a revert
+//   to the range would have passed. A hash plan reads the whole table, which
+//   grows with the history by construction.
 //
 // The run prints one `axon-removals-probe:` line with what it measured.
 import assert from "node:assert/strict";
@@ -82,10 +86,22 @@ interface Plan {
   "Shared Read Blocks": number;
 }
 
-async function explain(text: string, values: unknown[]) {
-  const { rows } = await client.query<{
-    "QUERY PLAN": [{ Plan: Plan; "Execution Time": number }];
-  }>(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${text}`, values);
+/** A statement's plan, with each named planner setting off for it alone. */
+async function explain(
+  text: string,
+  values: unknown[],
+  off: readonly string[] = [],
+) {
+  await client.query("BEGIN");
+  let rows: { "QUERY PLAN": [{ Plan: Plan; "Execution Time": number }] }[];
+  try {
+    for (const setting of off) await client.query(`SET LOCAL ${setting} = off`);
+    ({ rows } = await client.query<{
+      "QUERY PLAN": [{ Plan: Plan; "Execution Time": number }];
+    }>(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${text}`, values));
+  } finally {
+    await client.query("ROLLBACK");
+  }
   const [{ Plan: plan, "Execution Time": ms }] = rows[0]!["QUERY PLAN"];
   return {
     pages: plan["Shared Hit Blocks"] + plan["Shared Read Blocks"],
@@ -202,6 +218,10 @@ describe("the removals loader's state readings on TimescaleDB", () => {
       return {
         rows: probeRows.length,
         range: await explain(range.text, range.values),
+        indexed: await explain(range.text, range.values, [
+          "enable_hashjoin",
+          "enable_mergejoin",
+        ]),
         probe: await explain(probe.text, probe.values),
       };
     };
@@ -217,8 +237,8 @@ describe("the removals loader's state readings on TimescaleDB", () => {
       })}`,
     );
     assert.ok(
-      history.range.pages >= recent.range.pages * 2,
-      `the range's pages grew with history: ${recent.range.pages} -> ${history.range.pages}`,
+      history.indexed.pages >= recent.indexed.pages * 2,
+      `the range's index pages did not grow with history: ${recent.indexed.pages} -> ${history.indexed.pages}`,
     );
     // A deeper index adds a page to a probe; the history itself adds none.
     assert.ok(
