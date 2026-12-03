@@ -79,20 +79,13 @@ source metadata; it does not independently verify chain finality or valuation.
 
 ## Local verification
 
-The portable PGlite tests execute both migrations and the same producer-store
-transaction statements used by the receiver. They cover exact quantities,
-batching, complete empty parts, stored-count/cursor corruption, rollback and
-immutable replay through the protected Worker and edge proxy.
-
-`tests/root-basket-capture-concurrency.test.ts` additionally uses PostgreSQL
-server tools discovered through `pg_config --bindir`. As a non-root user with
-those tools installed, it starts a disposable cluster on a temporary Unix
-socket with TCP disabled, then verifies actual advisory-lock contention between
-independent connections. Identical retries, conflicting data and source hashes,
-late/newer captures, a failed first writer, and concurrent child mutations are
-covered. The cluster is
-removed after the tests. Hosts without server tools explicitly skip these eleven
-cases; they still run the portable transaction and receiver suites.
+The native store (`src/root-basket-pg.ts`) is exercised on PostgreSQL 18 by
+`tests/root-basket-runtime.pg18.ts` and `tests/root-basket-v490.pg18.ts`:
+exact counters, unordered and completed replay, source conflicts, rollback,
+concurrent identical attempts and empty captures. The Neon
+producer-store writer and its PGlite and local-cluster suites retired with
+Neon; `tests/root-basket-capture-digest.test.ts` keeps the row bounds and the
+content digest the native store shares.
 
 ## Storage
 
