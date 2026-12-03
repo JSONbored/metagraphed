@@ -1,4 +1,4 @@
-// Migration 0109: each stake event's (hotkey, span, coldkey, kind) beside the
+// Migration 0110: each stake event's (hotkey, span, coldkey, kind) beside the
 // columnstore, kept by a statement trigger on chain.account_events and filled
 // for the rows held before it by the writer, a slice per insert; and a
 // validator's nominators answered from them
@@ -33,7 +33,7 @@ const BEFORE = [
   "0067_chain_core_block_headers.sql",
   "0068_chain_core_account_keys.sql",
 ];
-const SPANS = "0109_chain_core_stake_nominator_spans.sql";
+const SPANS = "0110_chain_core_stake_nominator_spans.sql";
 
 const BASE = 9_700_000;
 const BLOCKS = 3000;

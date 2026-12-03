@@ -1,5 +1,5 @@
 // A validator's nominators from the chain core's stake spans (migration
-// 0109).
+// 0110).
 //
 // /validators/{hotkey}/nominators folds a window's StakeAdded and
 // StakeRemoved events of one hotkey by their coldkey
@@ -35,7 +35,7 @@ import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import type { ChainNetworkId } from "./chain-network.ts";
 
-/** Blocks per row of chain.stake_nominator_spans (migration 0109). */
+/** Blocks per row of chain.stake_nominator_spans (migration 0110). */
 export const CHAIN_CORE_STAKE_SPAN = 1000;
 
 /** A nominator's cells, as foldValidatorNominators returns them. */

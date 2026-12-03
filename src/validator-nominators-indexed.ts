@@ -24,7 +24,7 @@ interface Group extends Record<string, unknown> {
 
 /** Read only this validator's two stake-event ranges. Both the ranked page and
  * its true total come from the same complete, source-fenced selection: the
- * chain core's stake spans where they hold the window whole (migration 0109,
+ * chain core's stake spans where they hold the window whole (migration 0110,
  * src/chain-core-validator-nominators.ts), whatever the validator's rows;
  * otherwise the fold of its rows, bounded as every aggregate is. */
 export async function loadIndexedValidatorNominators(

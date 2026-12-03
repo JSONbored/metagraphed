@@ -347,6 +347,9 @@ describe("the relation state stores", () => {
     );
     assert.equal(artifact.order_count, 3);
     assert.equal(artifact.captured_at, iso(blockMs(BASE + 13)));
+    // The derivation's stamp is the newest relation event within the
+    // coverage, here the same OrderSkipped, so the book's stamp holds.
+    assert.equal(await stores().limitOrders.derivedAt?.(), blockMs(BASE + 13));
     assert.deepEqual(
       artifact.orders.map((o) => [o.kind, o.status, o.price]),
       [

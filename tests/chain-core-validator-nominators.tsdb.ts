@@ -1,4 +1,4 @@
-// Migration 0109 on TimescaleDB itself: a validator's nominators from the
+// Migration 0110 on TimescaleDB itself: a validator's nominators from the
 // stake spans, against the same window folded from the rows (the read that
 // answered 503 history_unavailable for busy validators after 3.6 to 5.2 s on
 // 2026-12-03), in the engine the fleet runs.
@@ -8,11 +8,11 @@
 // nominators each, a stake and an unstake on one of 300 other validators, and
 // a transfer), over 8 chunks of 5,040 blocks (a tenth of the fleet's chunk),
 // all but the newest compressed as chain.compress_covered_chunks would, with
-// 0068's keys kept, BEFORE 0109 exists. The busy validator holds about 70,000
+// 0068's keys kept, BEFORE 0110 exists. The busy validator holds about 70,000
 // stake events in the window read, past the 50,000 any fold of rows may read.
 // Then:
 //
-// - 0109's own cost on that table, and the writer's fill of it, a slice at a
+// - 0110's own cost on that table, and the writer's fill of it, a slice at a
 //   time; the spans must equal what the rows fold to;
 // - a quiet validator's nominators through the spans and through the rows'
 //   fold (a pending fill forces the rows): the same page and count, from a
@@ -218,7 +218,7 @@ describe("the chain core's stake spans on TimescaleDB", () => {
       INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
       SELECT 'finney', f, ${BASE}, ${BASE + BLOCKS - 1}
       FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
-    // The window as it stood before 0109: written, then compressed but the
+    // The window as it stood before 0110: written, then compressed but the
     // newest chunk, then the chain core's 16-block writes with no trigger
     // yet, timed. The newest blocks arrive after it, through its trigger.
     for (let at = 0; at < BLOCKS - 504; at += 504)
@@ -231,7 +231,7 @@ describe("the chain core's stake spans on TimescaleDB", () => {
       ms_per_16_block_write_without_trigger: await writes(BLOCKS - 504, 10),
     };
     measured.migration = {
-      ms: await time(migration("0109_chain_core_stake_nominator_spans.sql")),
+      ms: await time(migration("0110_chain_core_stake_nominator_spans.sql")),
     };
   });
 
@@ -424,8 +424,8 @@ describe("the chain core's stake spans on TimescaleDB", () => {
   }
 
   it("concurrent writes over the same keys in opposite block orders queue rather than deadlock, and the spans stay the rows' fold", async () => {
-    // The writes meet 0109's keys alone: 0068's day keys, which every one of
-    // these writes shares, would queue them before they reached 0109's.
+    // The writes meet 0110's keys alone: 0068's day keys, which every one of
+    // these writes shares, would queue them before they reached 0110's.
     await client.query(
       "DROP TRIGGER index_account_events ON chain.account_events",
     );
@@ -449,7 +449,7 @@ describe("the chain core's stake spans on TimescaleDB", () => {
       // own row order, as an unordered upsert may take them. Opposite block
       // orders then cycle, and the server breaks the cycle by refusing a
       // write.
-      const ordered = migration("0109_chain_core_stake_nominator_spans.sql");
+      const ordered = migration("0110_chain_core_stake_nominator_spans.sql");
       const trigger = ordered.slice(
         ordered.indexOf("CREATE FUNCTION chain.index_stake_nominators()"),
         ordered.indexOf(

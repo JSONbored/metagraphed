@@ -1021,10 +1021,39 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/account-users-pg.ts", symbol: "app.rpc_accounts_id_seq" },
     ],
   },
+  // Each subnet's (span, kind) totals and each (kind, participant)'s newest
+  // block beside the columnstore, kept by 0109's trigger, and the record of
+  // the writer's fill of the rows held before it: a subnet's event summary
+  // reads its window from them.
+  "0109_chain_core_subnet_event_spans.sql": {
+    tables: [
+      "chain.subnet_event_spans",
+      "chain.subnet_event_actors",
+      "chain.subnet_event_fill",
+    ],
+    anchors: [
+      {
+        file: "src/chain-core-subnet-event-summary.ts",
+        symbol: "FROM chain.subnet_event_spans",
+      },
+      {
+        file: "src/chain-core-subnet-event-summary.ts",
+        symbol: "FROM chain.subnet_event_actors",
+      },
+      {
+        file: "src/chain-core-subnet-event-summary.ts",
+        symbol: "FROM chain.subnet_event_fill",
+      },
+      {
+        file: "src/subnet-indexed-aggregates.ts",
+        symbol: "loadChainCoreSubnetEventSummary(",
+      },
+    ],
+  },
   // Each stake event's (hotkey, span, coldkey, kind) beside the columnstore,
-  // kept by 0109's trigger, and the record of the writer's fill of the rows
+  // kept by 0110's trigger, and the record of the writer's fill of the rows
   // held before it: a validator's nominators read their window from them.
-  "0109_chain_core_stake_nominator_spans.sql": {
+  "0110_chain_core_stake_nominator_spans.sql": {
     tables: ["chain.stake_nominator_spans", "chain.stake_nominator_fill"],
     anchors: [
       {

@@ -84,6 +84,18 @@ const LIMIT_ORDERS_SQL =
   ") n " +
   "ORDER BY n.block_number DESC, e.item_hash";
 
+/** The block time the relations are derived whole through: the newest
+ * relation event at or below the coverage's end, once the derivation is
+ * whole (relation_coverage.derived). A lower bound by construction, since a
+ * block that carries no relation event names no time here. */
+const DERIVED_AT_SQL =
+  "SELECT (extract(epoch FROM r.produced_at) * 1000)::bigint::text AS derived_at " +
+  "FROM relation_coverage c CROSS JOIN LATERAL (" +
+  "SELECT x.produced_at FROM relation_event_rows x " +
+  "WHERE x.network_id = c.network_id AND x.block_number <= c.complete_through " +
+  "ORDER BY x.block_number DESC, x.event_index DESC LIMIT 1" +
+  ") r WHERE c.network_id = ? AND c.derived";
+
 export function createPgSubnetLimitOrdersStore(database: {
   read: Query;
 }): SubnetLimitOrdersStore {
@@ -106,6 +118,13 @@ export function createPgSubnetLimitOrdersStore(database: {
         status: row.status,
         captured_at: row.captured_at,
       }));
+    },
+    async derivedAt() {
+      const [row] = await database.read.query<{ derived_at: string | null }>(
+        DERIVED_AT_SQL,
+        [NETWORK],
+      );
+      return row?.derived_at ?? null;
     },
   };
 }

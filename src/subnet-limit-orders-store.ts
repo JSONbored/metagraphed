@@ -8,6 +8,10 @@
 export interface SubnetLimitOrdersStore {
   /** One subnet's order rows, newest capture first, store-capped. */
   rows(netuid: number): Promise<Record<string, unknown>[]>;
+  /** The time the order events are derived whole through, epoch-ms as text,
+   * or null when the derivation is not complete. Optional: a store without
+   * it stamps a book by its newest order event alone. */
+  derivedAt?(): Promise<string | null>;
 }
 
 export function selectedSubnetLimitOrdersStore(

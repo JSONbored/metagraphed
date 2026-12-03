@@ -534,6 +534,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // An account's (kind, subnet) totals from its day totals (migration 0093),
   // filtered by network_id.
   "src/chain-core-account-rollups.ts",
+  // An account's claim events through its day rollup's claim days and its
+  // spans (migrations 0093 and 0068), each filtered by network_id.
+  "src/chain-core-basket-claims.ts",
   // The projection lanes' derived tables over the same schema, each filtered
   // by network_id, standing in for the lakehouse tables chainTable() names.
   "src/chain-core-projection.ts",
@@ -543,9 +546,12 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The transfer lanes' transfer spans (migration 0105) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
-  // A validator's nominators from the stake spans (migration 0109) and their
+  // A validator's nominators from the stake spans (migration 0110) and their
   // window's edges, each filtered by network_id.
   "src/chain-core-validator-nominators.ts",
+  // A subnet's event summary from the subnet spans and participants
+  // (migration 0109) and their window's edges, each filtered by network_id.
+  "src/chain-core-subnet-event-summary.ts",
   // The ownership lane's SubnetOwnerChanged stream, read by its event kind
   // over the same schema and filtered by network_id.
   "src/chain-core-ownership.ts",
