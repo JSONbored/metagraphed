@@ -126,10 +126,16 @@ import {
 } from "../../src/account-relations.ts";
 import {
   basketAccountHex,
+  basketBenchmarkRequest,
+  basketReturnRange,
+  buildBasketBenchmark,
+  buildBasketCoverage,
   buildValidatorBasket,
   buildValidatorBasketHistory,
   buildValidatorBaskets,
   buildSubnetBaskets,
+  loadBasketBenchmark,
+  loadBasketCoverage,
   loadValidatorBasket,
   loadValidatorBasketHistory,
   loadValidatorBaskets,
@@ -3623,8 +3629,17 @@ export async function handleValidatorBasketHistory(
       400,
     );
   }
-  const loaded = await loadValidatorBasketHistory(env, accountHex);
-  const data = buildValidatorBasketHistory(loaded, hotkey);
+  // A custom window (block_start, optional block_end) is judged by the same
+  // rules as the fixed ones; the router has already checked each value's
+  // type, so what is left is the pair.
+  const checked = basketReturnRange(routeQuery(new URL(request.url)));
+  if ("error" in checked) return analyticsQueryError(checked.error);
+  const loaded = await loadValidatorBasketHistory(
+    env,
+    accountHex,
+    checked.range,
+  );
+  const data = buildValidatorBasketHistory(loaded, hotkey, checked.range);
   const capture = data.capture as Record<string, unknown> | null;
   const response = await envelopeResponse(
     request,
@@ -3633,6 +3648,53 @@ export async function handleValidatorBasketHistory(
       meta: await metagraphMeta(
         env,
         `/metagraph/validators/${hotkey}/basket/history.json`,
+        capture?.accepted_at ?? null,
+      ),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/chain/baskets/returns (#12020): every fund's return over one
+// shared period -- the same start and end sample blocks for all -- ranked on
+// one series. No store bound, a misbound one, no capture or a failed read is
+// the decline (capture null, benchmark null), marked as a tier fallback.
+export async function handleBasketReturns(request: Request, env: Env) {
+  const checked = basketBenchmarkRequest(routeQuery(new URL(request.url)));
+  if ("error" in checked) return analyticsQueryError(checked.error);
+  const loaded = await loadBasketBenchmark(env, checked.request);
+  const data = buildBasketBenchmark(loaded, checked.request);
+  const capture = data.capture as Record<string, unknown> | null;
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/chain/baskets/returns.json",
+        capture?.accepted_at ?? null,
+      ),
+    },
+    "short",
+  );
+  return loaded === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/chain/baskets/coverage (#12020): the basket store's backfill
+// report -- how far its samples reach, its holes, and each current fund's
+// oldest sample. Same decline and marking as the sibling basket routes.
+export async function handleBasketCoverage(request: Request, env: Env) {
+  const loaded = await loadBasketCoverage(env);
+  const data = buildBasketCoverage(loaded);
+  const capture = data.capture as Record<string, unknown> | null;
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        "/metagraph/chain/baskets/coverage.json",
         capture?.accepted_at ?? null,
       ),
     },

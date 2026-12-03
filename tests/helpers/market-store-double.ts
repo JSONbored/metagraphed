@@ -17,6 +17,8 @@ export function marketStoreDouble(
     basket: async () => null,
     subnetBaskets: async () => null,
     basketHistory: async () => null,
+    basketBenchmark: async () => null,
+    basketCoverage: async () => null,
     buildCandles: async () => ({ built: 0, rows: 0, coverage: null }),
     buildTaoUsdFeeds: async () => ({ built: 0, rows: 0, coverage: null }),
     coverage: async () => null,

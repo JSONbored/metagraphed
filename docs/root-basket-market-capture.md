@@ -1,7 +1,8 @@
 # Root basket capture and contract (market store)
 
 The Root basket routes (`/api/v1/chain/baskets`, `/api/v1/validators/{hotkey}/basket`,
-`/api/v1/validators/{hotkey}/basket/history`, `/api/v1/subnets/{netuid}/baskets`) are served from the market
+`/api/v1/validators/{hotkey}/basket/history`, `/api/v1/chain/baskets/returns`, `/api/v1/chain/baskets/coverage`,
+`/api/v1/subnets/{netuid}/baskets`) are served from the market
 store (migration 0078, indexes 0103, capture receipts 0104). This page is the contract for that store: what it holds, how a capture is
 taken, and what it does not claim. The `app.root_basket_*` receiver (migrations 0020, 0021, 0046,
 [root-basket-capture-receiver.md](root-basket-capture-receiver.md)) stays a storage contract with no scheduled
@@ -59,6 +60,52 @@ Every pricing page and position read marks against that one snapshot, so:
 - the capture's own 600-block `stale` bound is a separate rule: it measures how far the served capture is behind the
   chain sampler, not the age of the runtime's index snapshot.
 
+## Returns: fixed, custom and shared periods
+
+A return is the ratio of one series sampled at two blocks, as the runtime defines it (subtensor
+`beta_pricing.rs`): the root staker's is `BasketTwr(t1) / BasketTwr(t0) - 1`, the basket holder's
+`display_price(t1) / display_price(t0) - 1`. Deposits and redemptions mint and burn at NAV, so they move NAV, shares
+and the `deposited`/`redeemed` watermarks but neither series; a dividend compounds `BasketTwr` only; an alpha
+repricing moves the display price only, because the TWR is locked at deposit-time pricing. A revived fund starts a
+new life at par with a new `first_block`, and no return spans two lives. `tests/validator-basket-history.test.ts`
+holds a golden fixture for each of these.
+
+- The history route's 1d/7d/30d windows end at the fund's newest sample. `?block_start` (and an optional
+  `?block_end`) adds a `custom` window: each end is the newest sample at or before its target, within the
+  600-block baseline tolerance, read through two primary-key lookups, so a custom window is not bounded by the
+  points' 30-day span. Every window names `target_start_block` and `target_end_block` beside the samples it used.
+- `/api/v1/chain/baskets/returns` is the shared benchmark: one start and one end sample block for every fund (the
+  newest sampled blocks at or before each target), a 1d/7d/30d window before the end or a custom `block_start`.
+  Every fund is sampled at every capture block, so a shared block is a real sample of each fund alive then. A fund
+  without a sample at both is named (`not_sampled_at_start`, `not_sampled_at_end`) and never given a shorter
+  period. Ranking on `rank_by` puts served returns on non-provisional ends first and provisional ones after them,
+  flagged; a fund without a return is not ranked.
+
+## The backfill report
+
+`/api/v1/chain/baskets/coverage` is the store's own account of its history: the oldest sampled block (one index
+probe), and over the history span before the newest capture (`span_from_block`, the 30-day window plus the baseline
+tolerance) how many blocks it sampled and every hole wider than the baseline tolerance between consecutive sampled
+blocks (newest first, 64 listed, the whole count and the widest beside them); with each fund at the newest capture
+and its oldest sample (one primary-key probe each). One fund's lives and holes over the same span, beside its oldest
+sample, are its history route's `coverage`. These are measured from the stored rows on every request, never written
+down here, so the report cannot go stale. Every read is bounded by the span, the fund cap or one probe, so a request
+costs the same however old the store or the fund is; both routes spend the caller's data budget before the store is
+read.
+
+Where history comes from, and what it costs:
+
+- The head is the chain-gamma capture's, hourly. Older history is the private poller's archive walk: it reads the
+  store's sampled range (`GET /api/v1/internal/market-sync/basket-samples`) and walks an archive node backward from
+  the oldest sample, posting one basket sample per hourly block (`POST .../basket-samples`).
+- One walked block costs the reads one capture makes at that block's hash: `get_all_validator_baskets` once, the
+  pricing pages (255 funds a page, at most 64), `BasketTradingFrozen` listed whole, and the runtime spec read twice.
+  No new product or paid service is involved: the archive node and the poller are the fleet's own.
+- Nothing older than the runtime that first exposed `BetaBasketRuntimeApi` can be recovered, and no fund has a
+  sample before its own first share mint (its `first_block`). Where the walk has not reached, or an archive read
+  failed, the report shows the hole; the routes serve the sparse history that exists and say so in each window's
+  status. Nothing is interpolated or fabricated.
+
 ## Staleness
 
 Every route's `capture` names `newest_chain_block` (the newest chain sample) and `stale`: true when the served
@@ -87,5 +134,9 @@ complete one serving, and `stale` says so instead of the routes going dark.
   and `basket_holdings_latest_block` (0103).
 - Retention: fund samples are kept (one row per fund per hour); the history route reads a 30-day span capped at
   1,500 points, and the funds list is capped at 2,048.
+- Plans: every basket read walks an index, never a sequential scan of `basket_samples`: one fund's span, lives,
+  holes and custom-window samples on the primary key; a shared period's blocks and rows and the store's sampled
+  blocks (a loose index scan, one probe per block) on `basket_samples_block`. `tests/basket-reads.tsdb.ts` holds
+  each plan to that on a synthetic store of a few hundred thousand rows in TimescaleDB.
 - Rollback: the migrations are additive and forward-only. Rolling a reader back is a code revert; no capture data is
   rewritten, so a revert needs no data rollback.

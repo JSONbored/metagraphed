@@ -434,6 +434,8 @@ import {
   handleAccountMultisigs,
   handleAccountRelations,
   handleAdminActions,
+  handleBasketCoverage,
+  handleBasketReturns,
   handleChainBaskets,
   handleSubnetBaskets,
   handleValidatorBasket,
@@ -911,6 +913,8 @@ import {
   ACCOUNT_RELATIONS_PATH_PATTERN,
   ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
+  CHAIN_BASKET_COVERAGE_PATH,
+  CHAIN_BASKET_RETURNS_PATH,
   SUBNET_BASKETS_PATH_PATTERN,
   VALIDATOR_BASKET_PATH_PATTERN,
   VALIDATOR_BASKET_HISTORY_PATH_PATTERN,
@@ -7533,6 +7537,31 @@ async function dispatchRequest(
       if (limited) return limited;
       return handleSubnetBaskets(request, env, Number(subnetBasketsMatch[1]));
     }
+    if (resolved.url.pathname === CHAIN_BASKET_RETURNS_PATH) {
+      // #12020: every fund's return over one shared period. Both shared
+      // blocks' rows come from Postgres, so the request spends the caller's
+      // data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "chain-basket-returns",
+      );
+      if (limited) return limited;
+      return handleBasketReturns(request, env);
+    }
+    if (resolved.url.pathname === CHAIN_BASKET_COVERAGE_PATH) {
+      // #12020: the basket store's backfill report, walked off Postgres's
+      // indexes -- also a data-budget read.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "chain-basket-coverage",
+      );
+      if (limited) return limited;
+      return handleBasketCoverage(request, env);
+    }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {
       // #13163: every validator's Root basket fund at the newest completed
       // capture -- one bounded read through the capture store seam,
@@ -7543,7 +7572,15 @@ async function dispatchRequest(
       VALIDATOR_BASKET_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
     if (validatorBasketHistoryMatch) {
       // #12020: one validator's basket samples and comparable returns,
-      // through the market store seam.
+      // through the market store seam. Every request reads Postgres, so it
+      // spends the caller's data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "validator-basket-history",
+      );
+      if (limited) return limited;
       return handleValidatorBasketHistory(
         request,
         env,
@@ -8787,6 +8824,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13163: the basket loaders pin network='finney' by construction.
     SUBNET_BASKETS_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_BASKETS_PATH ||
+    pathname === CHAIN_BASKET_RETURNS_PATH ||
+    pathname === CHAIN_BASKET_COVERAGE_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /

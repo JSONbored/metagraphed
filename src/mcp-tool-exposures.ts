@@ -276,6 +276,12 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
   get_validator_baskets: {
     operation: "chain-baskets",
   },
+  get_basket_returns: {
+    operation: "chain-basket-returns",
+  },
+  get_basket_coverage: {
+    operation: "chain-basket-coverage",
+  },
   get_validator_basket_history: {
     operation: "validator-basket-history",
   },

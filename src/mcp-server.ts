@@ -1493,6 +1493,14 @@ import {
   GetValidatorBasketHistoryOutputSchema,
 } from "../schemas-src/mcp-tools/get-validator-basket-history.ts";
 import {
+  GetBasketReturnsInputSchema,
+  GetBasketReturnsOutputSchema,
+} from "../schemas-src/mcp-tools/get-basket-returns.ts";
+import {
+  GetBasketCoverageInputSchema,
+  GetBasketCoverageOutputSchema,
+} from "../schemas-src/mcp-tools/get-basket-coverage.ts";
+import {
   GetSubnetGammaInputSchema,
   GetSubnetGammaOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-gamma.ts";
@@ -1583,8 +1591,14 @@ import {
 import {
   buildSubnetBaskets,
   basketAccountHex,
+  basketBenchmarkRequest,
+  basketReturnRange,
+  buildBasketBenchmark,
+  buildBasketCoverage,
   buildValidatorBasketHistory,
   buildValidatorBaskets,
+  loadBasketBenchmark,
+  loadBasketCoverage,
   loadSubnetBaskets,
   loadValidatorBasketHistory,
   loadValidatorBaskets,
@@ -10025,7 +10039,9 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "stamped fund life. Otherwise status says why (insufficient_history, " +
       "unstamped_fund_life, fund_life_changed, no_samples) and the returns " +
       "are null: fund lives are never stitched, and a short history is " +
-      "never a full window. With no market store bound or no capture yet " +
+      "never a full window. block_start (and an optional block_end) adds a " +
+      "custom window under the same rules; coverage is the fund's whole " +
+      "stored history: its reach, lives and holes. With no market store bound or no capture yet " +
       "the response is the decline: capture NULL, point_count NULL. Mirrors " +
       "GET /api/v1/validators/{hotkey}/basket/history.",
     inputSchema: inputJsonSchema(GetValidatorBasketHistoryInputSchema),
@@ -10033,13 +10049,79 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof GetValidatorBasketHistoryInputSchema>,
       ctx: McpCtx,
     ) {
-      // requireHotkey checksum-checks the address; the same loader and
-      // builder serve the REST route.
+      // requireHotkey checksum-checks the address; the same range check,
+      // loader and builder serve the REST route.
       const hotkey = requireHotkey(args);
+      const checked = basketReturnRange(args);
+      if ("error" in checked)
+        throw toolError("invalid_params", checked.error.message);
       return buildValidatorBasketHistory(
-        await loadValidatorBasketHistory(ctx.env, basketAccountHex(hotkey)),
+        await loadValidatorBasketHistory(
+          ctx.env,
+          basketAccountHex(hotkey),
+          checked.range,
+        ),
         hotkey,
+        checked.range,
       );
+    },
+  },
+  {
+    name: "get_basket_returns",
+    title: "Compare every basket fund's return over one period",
+    description:
+      "Fetch every Root basket fund's return over ONE shared period " +
+      "(#12020), so funds compare over identical start and end sample " +
+      "blocks: window 1d/7d/30d (default 30d) before the end, or a custom " +
+      "block_start, and an optional block_end (the newest capture's block " +
+      "otherwise). benchmark names the shared blocks (the newest sample " +
+      "blocks at or before each target, within the history route's " +
+      "baseline tolerance) and its status. Each fund serves the root " +
+      "staker's return (the TWR ratio minus one) and the holder's " +
+      "display-price return as exact decimal strings, or a status saying " +
+      "why not (not_sampled_at_start, not_sampled_at_end, " +
+      "unstamped_fund_life, fund_life_changed) -- never a shorter period. " +
+      "Ranked on rank_by (staker_return or display_price_return): " +
+      "non-provisional served returns first, provisional ones after them, " +
+      "the rest unranked. With no market store bound or no capture yet the " +
+      "response is the decline: capture NULL, benchmark NULL. Mirrors GET " +
+      "/api/v1/chain/baskets/returns.",
+    inputSchema: inputJsonSchema(GetBasketReturnsInputSchema),
+    async handler(
+      args: z.infer<typeof GetBasketReturnsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      // MCP dispatch validates no schema, so the route's own request check
+      // runs here too; the same loader and builder serve the route.
+      const checked = basketBenchmarkRequest(args);
+      if ("error" in checked)
+        throw toolError("invalid_params", checked.error.message);
+      return buildBasketBenchmark(
+        await loadBasketBenchmark(ctx.env, checked.request),
+        checked.request,
+      );
+    },
+  },
+  {
+    name: "get_basket_coverage",
+    title: "Get the basket history's backfill report",
+    description:
+      "Fetch the Root basket history's backfill report (#12020): how far " +
+      "the basket store's samples reach (oldest and newest sampled blocks, " +
+      "how many blocks it sampled), the holes between consecutive sampled " +
+      "blocks wider than the return baseline tolerance (newest first, at " +
+      "most 64, with the whole count and the widest), and every fund at the " +
+      "newest capture with its oldest sample and current life. One fund's " +
+      "own lives and holes are on get_validator_basket_history's coverage. " +
+      "With no market store bound or no capture yet the response is the " +
+      "decline: capture NULL, store NULL. Mirrors GET " +
+      "/api/v1/chain/baskets/coverage.",
+    inputSchema: inputJsonSchema(GetBasketCoverageInputSchema),
+    async handler(
+      _args: z.infer<typeof GetBasketCoverageInputSchema>,
+      ctx: McpCtx,
+    ) {
+      return buildBasketCoverage(await loadBasketCoverage(ctx.env));
     },
   },
   {
@@ -16849,6 +16931,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetValidatorBasketsOutputSchema),
   get_validator_basket_history: () =>
     outputJsonSchema(GetValidatorBasketHistoryOutputSchema),
+  get_basket_returns: () => outputJsonSchema(GetBasketReturnsOutputSchema),
+  get_basket_coverage: () => outputJsonSchema(GetBasketCoverageOutputSchema),
   get_subnet_gamma: () => outputJsonSchema(GetSubnetGammaOutputSchema),
   get_gamma_deposits: () => outputJsonSchema(GetGammaDepositsOutputSchema),
   get_gamma_spends: () => outputJsonSchema(GetGammaSpendsOutputSchema),
