@@ -24,6 +24,7 @@ import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
+import { mockNativeWriters } from "./helpers/pg-mock.ts";
 import type { DataApiWorkerEnv } from "../workers/types.ts";
 
 const { pg } = await vi.hoisted(async () => ({
@@ -51,6 +52,7 @@ let db: PGlite;
 function env(overrides: Record<string, unknown> = {}) {
   return dataApiEnv({
     HYPERDRIVE: { connectionString: "postgres://stub" },
+    ...mockNativeWriters(),
     SUBNET_IDENTITY_SYNC_SECRET: SECRET,
     ...overrides,
   });

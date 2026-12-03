@@ -37,13 +37,9 @@ import {
   writeRowsToNeon,
   type NeonWriteResult,
 } from "./neon-write.ts";
-import { type HyperdriveLike, type WaitUntilLike } from "./pg-sql.ts";
-import {
-  neonWriteBufferEnabled,
-  neonWriteRunner,
-} from "./neon-write-buffer.ts";
+import type { WaitUntilLike } from "./pg-sql.ts";
 import type { LaneHealthDb } from "./lane-health.ts";
-import type { NeonWriteEnv } from "./neon-write-buffer.ts";
+import type { NeonWriteEnv } from "./neon-write.ts";
 
 // ---------------------------------------------------------------------------
 // Moved here when D1 was deleted (#10179). These describe the TABLE -- its
@@ -106,7 +102,8 @@ export interface LedgerMirrorDeps {
  */
 export async function mirrorLedgerToNeon(
   env: NeonWriteEnv | null | undefined,
-  ctx: WaitUntilLike | null | undefined,
+  // Kept for the callers' shape; the Hyperdrive runner that used it retired.
+  _ctx: WaitUntilLike | null | undefined,
   lane: string,
   rows: Record<string, unknown>[],
   deps: LedgerMirrorDeps = {},
@@ -130,16 +127,10 @@ export async function mirrorLedgerToNeon(
   // no-arm means "do not persist" is not a cutover control any more, it is an
   // off switch nothing should be holding.
 
-  const hyperdrive = env?.HYPERDRIVE as HyperdriveLike | undefined;
-  // #10659: buffered when the lane is flagged, direct otherwise. Defaults OFF
-  // (empty lane list), so this changes nothing until a lane is named.
-  const sql = deps.sql ?? native ?? neonWriteRunner(env, ctx, lane, hyperdrive);
+  // The native write runner is the only writer: the Hyperdrive runner and
+  // the write buffer in front of it retired with phase 8.
+  const sql = deps.sql ?? native ?? null;
   const laneDb = laneHealthStore(env, deps.laneHealthDb);
-  // #10690: a buffered SUCCESS records no verdict here -- the flush owns the
-  // honest per-lane one. A buffered FAILURE still does: that is the enqueue
-  // being refused, which nothing else reports. Only a runner we BUILT counts,
-  // since an injected deps.sql went wherever the caller pointed it.
-  const buffered = !deps.sql && neonWriteBufferEnabled(env, lane);
   const now = deps.now ?? Date.now;
 
   if (!sql) {
@@ -147,9 +138,9 @@ export async function mirrorLedgerToNeon(
     await recordNeonWriteVerdict(
       laneDb,
       lane,
-      { ok: false, rows: 0, statements: 0, reason: "hyperdrive unbound" },
+      { ok: false, rows: 0, statements: 0, reason: "unbound" },
       now(),
-      buffered,
+      false,
     );
     return { attempted: true };
   }
@@ -162,7 +153,7 @@ export async function mirrorLedgerToNeon(
     plan.conflict,
     `${plan.table}.captured_at < EXCLUDED.captured_at`,
   );
-  await recordNeonWriteVerdict(laneDb, lane, result, now(), buffered);
+  await recordNeonWriteVerdict(laneDb, lane, result, now(), false);
 
   // THE TALLY GOES LAST, AND ONLY IF THE ROWS LANDED (#10056).
   //
@@ -184,7 +175,7 @@ export async function mirrorLedgerToNeon(
         ...(tally.reason ? { reason: tally.reason } : {}),
       },
       now(),
-      buffered,
+      false,
       // ONCE PER PASS (#10826): this sub-lane shares the base lane's buffered
       // runner, so the flush's per-lane tally never names it -- a suppressed
       // success here can never be recorded by anything else, and a `stale`

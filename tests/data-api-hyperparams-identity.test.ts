@@ -16,7 +16,11 @@ import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, beforeEach, test, vi } from "vitest";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import {
+  NO_NATIVE_WRITERS,
+  mockNativeWriters,
+  pgMockEnv,
+} from "./helpers/pg-mock.ts";
 import { subnetStateStub } from "./helpers/subnet-state-stub.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import type { Row } from "./row-type.ts";
@@ -76,6 +80,7 @@ const IDENTITY_SECRET = "test-account-identity-sync-secret";
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    ...mockNativeWriters(),
     // Both writes run through mirrorFamilyToNeon, which is a no-op unless the
     // lane is named here -- so a suite that left this out would assert an empty
     // table and call it a passing write.
@@ -358,7 +363,7 @@ test("a stale replay cannot regress the latest-only table", async () => {
 test("hyperparams sync answers 503 with no store, 502 when the write fails", async () => {
   const noStore = await postHyperparams(
     [hyperparamsSyncRow()],
-    env({ HYPERDRIVE: undefined }),
+    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
   );
   assert.equal(noStore.status, 503);
   assert.equal(
@@ -424,7 +429,7 @@ test("a replayed identical identity batch appends nothing to history", async () 
 test("identity sync answers 503 with no store, 502 when the write fails", async () => {
   const noStore = await postIdentity(
     [identitySyncRow()],
-    env({ HYPERDRIVE: undefined }),
+    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
   );
   assert.equal(noStore.status, 503);
   assert.equal(
@@ -574,7 +579,7 @@ test("GET /accounts/:ss58/identity-history pages newest-first with a keyset curs
 test("a matched read with no store answers 503, and a query failure an opaque 502", async () => {
   const noBinding = await call(
     req("/api/v1/subnets/8/hyperparameters"),
-    env({ HYPERDRIVE: undefined }),
+    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
   );
   assert.equal(noBinding.status, 503);
   assert.equal(

@@ -95,8 +95,9 @@ lane-health, KV, OAuth, auth-rate, semantic/AI, realtime and RPC-usage capabilit
 as complete reader/writer families. Their constructors receive the same scoped
 source map; no constructor should create another pool.
 
-The main `producerStore` and generic `neonWriteRunner` selectors still contain
-D1/Hyperdrive paths. Every enabled native producer must first select an explicit
+The main `producerStore` selector still contains D1/Hyperdrive paths; the
+generic write runner retired with the write buffer, so a write lane writes only
+through its explicit native runner. Every enabled native producer must first select an explicit
 shared-pool writer, including the registry and remaining native capture lanes.
 Rejecting legacy bindings cannot by itself make an unconverted writer work.
 

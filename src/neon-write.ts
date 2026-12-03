@@ -41,6 +41,14 @@ import {
 } from "./lane-health.ts";
 import { classifyLaneHealthWriteReason } from "./lane-health-write-diagnostics.ts";
 import { registerModuleStateReset } from "./module-state-registry.ts";
+import type { StoreEnv } from "./read-store.ts";
+import type { NativeProducerEnv } from "./native-producer-store.ts";
+import type { TelemetryEnv } from "./usage-telemetry.ts";
+
+/** What a write lane reads from its bindings: the native write runners, the
+ * lane store and telemetry. The Hyperdrive runner and the Durable Object write
+ * buffer in front of it retired with phase 8. */
+export type NeonWriteEnv = StoreEnv & NativeProducerEnv & TelemetryEnv;
 
 /**
  * Postgres' hard ceiling on bound parameters in one statement.

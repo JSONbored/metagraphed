@@ -7,8 +7,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 
 import {
-  BLOCKS_HEAD_NEON_LANE,
-  RAW_CAPTURE_STATE_NEON_LANE,
   mirrorBlocksHeadToNeon,
   mirrorRawCaptureStateToNeon,
 } from "../src/capture-state-neon-write.ts";
@@ -41,7 +39,7 @@ const block = {
 };
 
 describe("blocks_head", () => {
-  const env = { HYPERDRIVE: HD };
+  const env = {};
 
   test("a re-poll that read no event_count or author cannot erase them", async () => {
     // The whole reason the statement is reused rather than rebuilt as a
@@ -83,9 +81,7 @@ describe("blocks_head", () => {
 });
 
 describe("raw_capture_state", () => {
-  const env = {
-    HYPERDRIVE: HD,
-  };
+  const env = {};
 
   test("upserts the watermark on the network key", async () => {
     const { sql, calls } = recordingSql();
@@ -143,108 +139,16 @@ describe("raw_capture_state", () => {
   });
 });
 
-describe("the write-behind buffer seam (#10659)", () => {
-  /** A DO namespace double that records what the lane enqueued. */
-  function bufferNamespace(status = 200) {
-    const sent: unknown[] = [];
-    return {
-      sent,
-      NEON_WRITE_BUFFER: {
-        idFromName: (name: string) => name,
-        get: () => ({
-          async fetch(request: Request) {
-            sent.push(await request.json());
-            return new Response("{}", { status });
-          },
-        }),
-      },
-    };
-  }
-
-  test("an UNFLAGGED lane still opens its own connection", async () => {
-    // The flag defaults empty, so the deploy that introduces buffering must
-    // change nothing until a lane is named.
-    const ns = bufferNamespace();
-    const rec = recordingSql();
-    await mirrorBlocksHeadToNeon(
-      {
-        HYPERDRIVE: HD,
-        ...ns,
-      },
-      ctx,
-      block,
-      { sql: rec.sql },
-    );
-    assert.equal(rec.calls.length, 1);
-    assert.deepEqual(ns.sent, []);
-  });
-
-  test("blocks-head NEVER buffers, even when the flag names it", async () => {
-    // It is the block explorer's live read path above the decode seam
-    // (src/blocks-cold-tier.ts routes `block_number > seam` at it), so
-    // deferring this write defers the visible chain tip by the whole flush
-    // interval. NEVER_BUFFER_LANES makes naming it in the flag a no-op rather
-    // than a regression a user finds first.
-    const ns = bufferNamespace();
-    const rec = recordingSql();
-    await mirrorBlocksHeadToNeon(
-      {
-        NEON_WRITE_BUFFER_LANES: BLOCKS_HEAD_NEON_LANE,
-        HYPERDRIVE: HD,
-        ...ns,
-      },
-      ctx,
-      block,
-      { sql: rec.sql },
-    );
-    assert.deepEqual(ns.sent, [], "nothing may be enqueued");
-    assert.equal(rec.calls.length, 1, "it must still write directly");
-  });
-
-  test("raw-capture-state NEVER buffers, even when the flag names it", async () => {
-    // THE WATERMARK IS READ BACK BY ITS OWN PRODUCER, one minute later.
-    // src/raw-capture-sync.ts reads last_contiguous_block directly from Neon to
-    // decide where to resume, so deferring this write by the flush interval
-    // made every tick resume from a stale value and re-capture the range it had
-    // just captured.
-    //
-    // Measured in production 2026-08-16: ticks ran every 60s each reporting
-    // "10 captured" while the watermark advanced ~5 blocks per ~10 minutes --
-    // one FLUSH_INTERVAL_MS exactly -- so the lane ran at ~1 block/minute
-    // against a chain producing 5 and fell 8,621 blocks behind while every
-    // signal said ok.
-    const ns = bufferNamespace();
-    const rec = recordingSql();
-    await mirrorRawCaptureStateToNeon(
-      {
-        NEON_WRITE_BUFFER_LANES: RAW_CAPTURE_STATE_NEON_LANE,
-        HYPERDRIVE: HD,
-        ...ns,
-      },
-      ctx,
-      "mainnet",
-      4321,
-      999,
-      { sql: rec.sql },
-    );
-    assert.deepEqual(ns.sent, [], "nothing may be enqueued");
-    assert.equal(rec.calls.length, 1, "it must still write directly");
-    assert.match(rec.calls[0]!.text, /INSERT INTO raw_capture_state/);
-    assert.equal(rec.calls[0]!.values[0], "mainnet");
-    assert.equal(rec.calls[0]!.values[1], 4321);
-  });
-
+describe("a refused write", () => {
   test("a refused write costs the lane a stale verdict, not silence", async () => {
     // Backpressure has to be visible. The lane's own record() turns the throw
     // into the verdict; swallowing it would let writes fail while every lane
     // reported ok.
     //
-    // Driven through an injected sql rather than a refusing buffer, because
-    // BOTH mirrors in this module are now never-buffer -- the refusal path is
-    // record()'s, and this proves record() classifies it rather than proving
-    // which transport raised it.
+    // Driven through an injected sql: the refusal path is record()'s, and this
+    // proves record() classifies it rather than which transport raised it.
     const out = await mirrorRawCaptureStateToNeon(
-      { HYPERDRIVE: HD },
+      {},
       ctx,
       "mainnet",
       4321,
@@ -262,33 +166,13 @@ describe("the write-behind buffer seam (#10659)", () => {
   });
 });
 
-describe("the buffer seam degrades safely", () => {
-  test("a flagged lane with NO buffer binding still writes directly", async () => {
-    // Flag on, binding absent -- a config half-applied. Falling through to the
-    // direct connection keeps the rows landing; refusing here would drop
-    // capture data over a missing binding, which is the wrong direction.
-    const rec = recordingSql();
-    await mirrorBlocksHeadToNeon(
-      {
-        NEON_WRITE_BUFFER_LANES: BLOCKS_HEAD_NEON_LANE,
-        HYPERDRIVE: HD,
-      },
-      ctx,
-      block,
-      { sql: rec.sql },
-    );
-    assert.equal(rec.calls.length, 1);
-    assert.match(rec.calls[0].text, /INSERT INTO blocks_head/);
-  });
-});
-
 describe("the runner's unbound cases", () => {
-  test("a bound Hyperdrive with no ctx is unbound, not a crash", async () => {
-    // createPgSql needs somewhere to park its teardown. Without a ctx there is
-    // no runner to build, and the lane must say so rather than throw.
+  test("a bound Hyperdrive alone is unbound, not a crash", async () => {
+    // The Hyperdrive runner retired with phase 8: only the native lane runner
+    // (or an injected one) writes, and without one the lane says so.
     const out = await mirrorBlocksHeadToNeon(
       { HYPERDRIVE: HD },
-      null,
+      ctx,
       block,
       {},
     );
@@ -298,100 +182,9 @@ describe("the runner's unbound cases", () => {
 });
 
 describe("no store bound at all", () => {
-  test("an enabled lane with no Hyperdrive is a MISCONFIGURATION, and says so", async () => {
+  test("an enabled lane with no native runner is a MISCONFIGURATION, and says so", async () => {
     const out = await mirrorBlocksHeadToNeon({}, ctx, block, {});
     assert.equal(out.attempted, true);
     assert.equal(out.result, undefined);
-  });
-});
-
-describe("naming a never-buffer lane in the flag changes nothing (#10690)", () => {
-  function laneSpy() {
-    const rows: unknown[][] = [];
-    return {
-      rows,
-      db: {
-        async query() {
-          return [];
-        },
-        async run(sql: string, values: unknown[] = []) {
-          if (sql.startsWith("INSERT")) rows.push(values);
-          return { changes: 1 };
-        },
-      },
-    };
-  }
-  function bufferNs(status = 200) {
-    return {
-      NEON_WRITE_BUFFER: {
-        idFromName: (n: string) => n,
-        get: () => ({
-          async fetch() {
-            return new Response("{}", { status });
-          },
-        }),
-      },
-    };
-  }
-  const enabled = {
-    NEON_WRITE_BUFFER_LANES: RAW_CAPTURE_STATE_NEON_LANE,
-    HYPERDRIVE: HD,
-  };
-
-  // The enqueue-time verdict rules themselves (a buffered success records
-  // nothing, a buffered failure still does) are proven against a genuinely
-  // bufferable lane in tests/neon-write.test.ts. What is left to prove HERE is
-  // that this module's lanes never reach that path at all, however the flag is
-  // set -- so these assert the direct behaviour the flag can no longer change.
-  test("a flagged write still goes direct, and records its verdict", async () => {
-    const spy = laneSpy();
-    const rec = recordingSql();
-    const ns = bufferNs();
-    await mirrorRawCaptureStateToNeon(
-      { ...enabled, ...ns },
-      ctx,
-      "mainnet",
-      4321,
-      999,
-      { laneHealthDb: spy.db, sql: rec.sql },
-    );
-    assert.equal(rec.calls.length, 1, "written, not enqueued");
-    assert.equal(spy.rows.length, 1, "and the verdict is written now");
-    assert.equal(spy.rows[0][0], `neon:${RAW_CAPTURE_STATE_NEON_LANE}`);
-    assert.equal(spy.rows[0][1], "ok");
-  });
-
-  test("a FAILED direct write records stale -- failure must stay visible", async () => {
-    const spy = laneSpy();
-    const rec = recordingSql("connection refused");
-    await mirrorRawCaptureStateToNeon(
-      { ...enabled, ...bufferNs() },
-      ctx,
-      "mainnet",
-      4321,
-      999,
-      { laneHealthDb: spy.db, sql: rec.sql },
-    );
-    assert.equal(spy.rows.length, 1);
-    assert.equal(spy.rows[0][0], `neon:${RAW_CAPTURE_STATE_NEON_LANE}`);
-    assert.equal(spy.rows[0][1], "stale");
-  });
-
-  test("an INJECTED sql is never treated as buffered", async () => {
-    // deps.sql went wherever the caller pointed it -- a test double or a real
-    // connection. Calling that buffered would suppress a verdict for a write
-    // the buffer never saw.
-    const spy = laneSpy();
-    const rec = recordingSql();
-    await mirrorRawCaptureStateToNeon(
-      { ...enabled, ...bufferNs() },
-      ctx,
-      "mainnet",
-      4321,
-      999,
-      { laneHealthDb: spy.db, sql: rec.sql },
-    );
-    assert.equal(rec.calls.length, 1);
-    assert.equal(spy.rows.length, 1, "an injected write still reports");
   });
 });
