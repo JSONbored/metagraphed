@@ -1,5 +1,6 @@
 import type { AccountEventsRow } from "../generated/lakehouse/types.ts";
 import { loadIndexedAccountFeedAggregate } from "./indexed-account-feeds.ts";
+import { loadChainCoreValidatorNominators } from "./chain-core-validator-nominators.ts";
 import {
   STAKE_ADDED_KIND,
   STAKE_REMOVED_KIND,
@@ -22,13 +23,23 @@ interface Group extends Record<string, unknown> {
 }
 
 /** Read only this validator's two stake-event ranges. Both the ranked page and
- * its true total come from the same complete, source-fenced selection. */
-export function loadIndexedValidatorNominators(
+ * its true total come from the same complete, source-fenced selection: the
+ * chain core's stake spans where they hold the window whole (migration 0110,
+ * src/chain-core-validator-nominators.ts), whatever the validator's rows;
+ * otherwise the fold of its rows, bounded as every aggregate is. */
+export async function loadIndexedValidatorNominators(
   env: unknown,
   hotkey: string,
   cutoff: number,
   query: Query,
 ): Promise<{ rows: Group[]; totalCount: number } | null | undefined> {
+  const spans = await loadChainCoreValidatorNominators(
+    env,
+    hotkey,
+    cutoff,
+    query,
+  );
+  if (spans) return spans;
   return loadIndexedAccountFeedAggregate(
     env,
     [STAKE_ADDED_KIND, STAKE_REMOVED_KIND].map((kind) => ({

@@ -1050,6 +1050,26 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Each stake event's (hotkey, span, coldkey, kind) beside the columnstore,
+  // kept by 0110's trigger, and the record of the writer's fill of the rows
+  // held before it: a validator's nominators read their window from them.
+  "0110_chain_core_stake_nominator_spans.sql": {
+    tables: ["chain.stake_nominator_spans", "chain.stake_nominator_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-validator-nominators.ts",
+        symbol: "FROM chain.stake_nominator_spans",
+      },
+      {
+        file: "src/chain-core-validator-nominators.ts",
+        symbol: "FROM chain.stake_nominator_fill",
+      },
+      {
+        file: "src/validator-nominators-indexed.ts",
+        symbol: "loadChainCoreValidatorNominators(",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
