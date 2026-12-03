@@ -154,15 +154,15 @@ describe(
       ]);
       assert.equal(
         await value("SELECT last_value FROM app.rpc_accounts_id_seq"),
-        "2",
+        2,
       );
       assert.equal(
         await value("SELECT last_value FROM app.github_accounts_id_seq"),
-        "1",
+        1,
       );
       assert.equal(
         await value("SELECT last_value FROM app.api_key_blocks_id_seq"),
-        "1",
+        1,
       );
     });
 
@@ -191,7 +191,7 @@ describe(
           "INSERT INTO app.user_blocks(user_kind, user_id, reason_code, blocked_at) " +
             "VALUES ('rpc', 3, 'abuse_manual', now()) RETURNING id",
         ),
-        "2",
+        2,
       );
     });
   },
