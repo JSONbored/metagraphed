@@ -485,13 +485,14 @@ export function buildValidatorBasketHistory(
 }
 
 /** One validator's basket history from the market store, the only store that
- * keeps one. Unbound, misbound or a failed read is the decline (null). */
+ * keeps one. No account id, no store, a misbound one or a failed read is the
+ * decline (null). */
 export async function loadValidatorBasketHistory(
   env: unknown,
-  accountHex: string,
+  accountHex: string | null,
 ): Promise<{ capture: Row; points: Row[] } | null> {
   const market = marketStore(env);
-  if (!market) return null;
+  if (!market || accountHex === null) return null;
   return readMarket(() => market.basketHistory(accountHex));
 }
 

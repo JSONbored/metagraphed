@@ -9969,15 +9969,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       // requireHotkey checksum-checks the address; the same loader and
       // builder serve the REST route.
       const hotkey = requireHotkey(args);
-      const accountHex = basketAccountHex(hotkey);
-      if (accountHex === null) {
-        throw toolError(
-          "invalid_params",
-          "Argument `hotkey` must be a valid finney SS58 account address.",
-        );
-      }
       return buildValidatorBasketHistory(
-        await loadValidatorBasketHistory(ctx.env, accountHex),
+        await loadValidatorBasketHistory(ctx.env, basketAccountHex(hotkey)),
         hotkey,
       );
     },

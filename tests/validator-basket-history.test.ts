@@ -352,6 +352,40 @@ describe("buildValidatorBasketHistory", () => {
     assert.equal(windows(body)[0].provisional, null);
   });
 
+  test("a fund younger than a window's blocks has no history for it", () => {
+    const young = (block: number) => sample(block, { first_block: "1" });
+    const body = buildValidatorBasketHistory(
+      { capture: CAPTURE, points: [young(0), young(3600), young(7200)] },
+      HOTKEY,
+    );
+    assert.deepEqual(
+      windows(body).map((w) => [w.window, w.status, w.start_block]),
+      [
+        ["1d", "served", "0"],
+        ["7d", "insufficient_history", null],
+        ["30d", "insufficient_history", null],
+      ],
+    );
+  });
+
+  test("a capture with no points list is a measured zero; a repeated block keeps both", () => {
+    assert.equal(
+      buildValidatorBasketHistory({ capture: CAPTURE }, HOTKEY).point_count,
+      0,
+    );
+    const body = buildValidatorBasketHistory(
+      {
+        capture: CAPTURE,
+        points: [sample(END), sample(END), sample(END - 300)],
+      },
+      HOTKEY,
+    );
+    assert.deepEqual(
+      (body.points as Row[]).map((p) => p.block_number),
+      [String(END - 300), String(END), String(END)],
+    );
+  });
+
   test("points are ordered oldest first and a point with no block is dropped", () => {
     const body = buildValidatorBasketHistory(
       {
@@ -416,8 +450,19 @@ describe("buildValidatorBasketHistory", () => {
 describe("loadValidatorBasketHistory", () => {
   const hex = basketAccountHex(HOTKEY)!;
 
-  test("no market store, a misbound one, or a failed read declines", async () => {
+  test("no account id, no market store, a misbound one, or a failed read declines", async () => {
     assert.equal(await loadValidatorBasketHistory({}, hex), null);
+    assert.equal(
+      await loadValidatorBasketHistory(
+        {
+          MARKET_STORE: marketStoreDouble({
+            basketHistory: async () => ({ capture: CAPTURE, points: [] }),
+          }),
+        },
+        null,
+      ),
+      null,
+    );
     assert.equal(
       await loadValidatorBasketHistory(
         { MARKET_STORE: { basketHistory: () => null } },
