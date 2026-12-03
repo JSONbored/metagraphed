@@ -51,6 +51,15 @@ const ctx = { waitUntil() {} } as unknown as ExecutionContext;
 function env(_owned: string): Record<string, unknown> {
   return {
     HYPERDRIVE,
+    // Deliberately unreachable, as the Hyperdrive lane store it replaces was.
+    LANE_HEALTH_STORE: {
+      async query(): Promise<unknown[]> {
+        throw new Error("lane store unreachable");
+      },
+      async run(): Promise<{ changes: number }> {
+        throw new Error("lane store unreachable");
+      },
+    },
     NEURONS_SYNC_SECRET,
     NEURON_DAILY_BACKFILL_SECRET,
     POLLER_LANE_HEALTH_SYNC_SECRET,

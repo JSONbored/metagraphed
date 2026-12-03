@@ -29,6 +29,8 @@
 // caller in src/ reads `.rows` from this object, so that is what it returns --
 // the `.results` shaping happens above, in pgReadStore.
 import { DatabaseSync } from "node:sqlite";
+import { toPositionalPlaceholders } from "../../src/pg-sql.ts";
+import type { LaneHealthDb } from "../../src/lane-health.ts";
 
 export interface RecordedQuery {
   text: string;
@@ -225,6 +227,38 @@ export function pgMockEnv(
   return {
     HYPERDRIVE: { connectionString: "postgresql://mock/db" },
     NEON_DUAL_WRITE_LANES: lanes.join(","),
+    LANE_HEALTH_STORE: mockLaneHealthStore(),
+  };
+}
+
+/**
+ * A SQL-shaped lane_health store over the mocked `pg` client, one connection
+ * per operation, as the retired Hyperdrive lane store was: so a suite still
+ * sees every verdict statement in `control.queries`, `$n` and all.
+ *
+ * `pg` is imported at call time, not at the top: this module is loaded inside
+ * `vi.hoisted`, before the suite's `vi.mock("pg")` is registered, and a static
+ * import would bind the real driver.
+ */
+export function mockLaneHealthStore(): LaneHealthDb {
+  const exec = async (text: string, values: unknown[] = []) => {
+    const { Client } = await import("pg");
+    const client = new Client({ connectionString: "postgresql://mock/db" });
+    try {
+      await client.connect();
+      const result = await client.query(toPositionalPlaceholders(text), values);
+      return (result?.rows ?? []) as Record<string, unknown>[];
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  };
+  return {
+    historyRowId: "ctid",
+    query: exec,
+    async run(text: string, values: unknown[] = []) {
+      await exec(text, values);
+      return { changes: 0 };
+    },
   };
 }
 
