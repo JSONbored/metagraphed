@@ -298,8 +298,7 @@ const NUMERIC = new Set([
 ]);
 const rowSchema = AccountEventsRowSchema.required();
 
-/** Whether a row is one the selector's SQL predicate admits
- * (src/history-feed-hot-bridge.ts's hotHistoryPredicate). */
+/** Whether a row is one the selector admits. */
 function admits(selector: AccountFeedSelector, row: AccountEventsRow) {
   const block = row.block_number!,
     observed = row.observed_at!,
