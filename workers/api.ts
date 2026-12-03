@@ -10535,10 +10535,16 @@ async function handleApiRequest(
   // stale R2 objects left behind by earlier publishes cannot affect responses.
   let artifact: StorageReadResult;
   let live: Row | null = null;
+  // A route with no live overlay only projects its artifact (filters, pages,
+  // `?fields=`, `?sections=` and the endpoint overlay all copy), so it reads
+  // the parsed object the process shares by sha256 instead of moving and
+  // parsing the whole body per request (#13565). The overlay routes keep
+  // their own copy.
+  const sharedRead = { shared: isStaticEdgeCacheEligible(matched, network) };
   if (!network.isDefault) {
     // Non-default networks serve only the static partitioned artifact; the live
     // KV/D1 health overlay is mainnet-only.
-    artifact = await readArtifact(env, artifactPath);
+    artifact = await readArtifact(env, artifactPath, sharedRead);
   } else if (matched.id === "health") {
     // Live-only global operational health: KV health:current → Postgres tier
     // (D1 fully eliminated, 2026-07-17), and an explicit `unknown` global when
@@ -10576,7 +10582,7 @@ async function handleApiRequest(
       ? NO_STORED_ARTIFACT
       : await readArtifact(env, artifactPath);
   } else {
-    artifact = await readArtifact(env, artifactPath);
+    artifact = await readArtifact(env, artifactPath, sharedRead);
     live = await liveHealthOverlay(
       env,
       matched,

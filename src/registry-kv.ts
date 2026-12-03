@@ -17,11 +17,30 @@ export interface RegistryKvPointer {
   registry_previous_manifest_sha256?: string;
 }
 
+// Parsed JSON objects, shared by sha256 (#13565). An object is immutable and
+// content-addressed, so one parse serves every request until its publication
+// is superseded: before this, every GET /api/v1/surfaces moved the whole
+// ~4.26 MB body out of registry.publication_objects and parsed it again. The
+// budget counts stored bytes in least-recently-used order, so the memo holds
+// a few large current objects, never a history of publications; an object
+// larger than SHARED_OBJECT_MAX_BYTES is parsed per read and never retained.
+export const SHARED_OBJECT_BUDGET_BYTES = 24 * 1024 * 1024;
+export const SHARED_OBJECT_MAX_BYTES = 8 * 1024 * 1024;
+const ABSENT = Symbol("absent");
+interface SharedObject {
+  value: Promise<unknown>;
+  bytes: number;
+}
+let sharedObjects = new Map<string, SharedObject>();
+let sharedBytes = 0;
+
 type Index = Map<string, RegistryArtifact>;
 // Four small immutable indexes per binding, never an unbounded history of runs.
 let indexes = new WeakMap<Pick<AppKv, "get">, Map<string, Promise<Index>>>();
 registerModuleStateReset("src/registry-kv.ts", () => {
   indexes = new WeakMap();
+  sharedObjects = new Map();
+  sharedBytes = 0;
 });
 
 async function manifestIndex(
@@ -52,6 +71,13 @@ async function manifestIndex(
   }
 }
 
+type RegistryKvMiss = {
+  ok: false;
+  status: number;
+  code: string;
+  message: string;
+};
+
 export type RegistryKvRead =
   | {
       ok: true;
@@ -60,16 +86,31 @@ export type RegistryKvRead =
       storage_tier: "kv";
       resolution: "manifest" | "fallback";
     }
-  | { ok: false; status: number; code: string; message: string };
+  | RegistryKvMiss;
 
-/** Read one immutable generation, with the prior complete generation retained
- * for propagation gaps. Explicit removal in a readable manifest is a 404:
- * it must never resurrect an old artifact from the previous publication. */
-export async function readRegistryKv(
+export type RegistryKvSharedRead =
+  | {
+      ok: true;
+      /** Deep-frozen and shared by every reader of this object: never mutate. */
+      data: unknown;
+      source: "kv";
+      storage_tier: "kv";
+      resolution: "manifest" | "fallback";
+    }
+  | RegistryKvMiss;
+
+/** Walk the current generation, then the prior complete one, loading the
+ * artifact's object with `load`; a null load is a propagation gap. Explicit
+ * removal in a readable manifest is a 404: it must never resurrect an old
+ * artifact from the previous publication. */
+async function readGeneration<T>(
   kv: Pick<AppKv, "get">,
   pointer: RegistryKvPointer,
   artifactPath: string,
-): Promise<RegistryKvRead> {
+  load: (entry: RegistryArtifact) => Promise<T | null>,
+): Promise<
+  { ok: true; value: T; resolution: "manifest" | "fallback" } | RegistryKvMiss
+> {
   const generations = [
     pointer.registry_manifest_sha256,
     pointer.registry_previous_manifest_sha256,
@@ -87,15 +128,11 @@ export async function readRegistryKv(
           message: `Artifact not found in registry: ${artifactPath}`,
         };
       }
-      const bytes = await kv.get(registryObjectKey(entry.sha256), {
-        type: "arrayBuffer",
-      });
-      if (!bytes || bytes.byteLength !== entry.size_bytes) continue;
+      const value = await load(entry);
+      if (value === null) continue;
       return {
         ok: true,
-        object: new Response(bytes),
-        source: "kv",
-        storage_tier: "kv",
+        value,
         resolution: index === 0 ? "manifest" : "fallback",
       };
     } catch {
@@ -108,5 +145,120 @@ export async function readRegistryKv(
     status: 503,
     code: "registry_unavailable",
     message: "Published registry is temporarily unavailable.",
+  };
+}
+
+async function objectBytes(
+  kv: Pick<AppKv, "get">,
+  entry: RegistryArtifact,
+): Promise<ArrayBuffer | null> {
+  const bytes = await kv.get(registryObjectKey(entry.sha256), {
+    type: "arrayBuffer",
+  });
+  return bytes && bytes.byteLength === entry.size_bytes ? bytes : null;
+}
+
+/** Read one immutable generation, with the prior complete generation retained
+ * for propagation gaps. */
+export async function readRegistryKv(
+  kv: Pick<AppKv, "get">,
+  pointer: RegistryKvPointer,
+  artifactPath: string,
+): Promise<RegistryKvRead> {
+  const read = await readGeneration(kv, pointer, artifactPath, (entry) =>
+    objectBytes(kv, entry),
+  );
+  if (!read.ok) return read;
+  return {
+    ok: true,
+    object: new Response(read.value),
+    source: "kv",
+    storage_tier: "kv",
+    resolution: read.resolution,
+  };
+}
+
+function forgetShared(sha256: string, record: SharedObject): void {
+  if (sharedObjects.get(sha256) !== record) return;
+  sharedObjects.delete(sha256);
+  sharedBytes -= record.bytes;
+}
+
+/** Freeze a parsed JSON value whole, so a reader that would mutate the shared
+ * object throws instead of changing it under every later request. */
+function deepFreeze(value: unknown): unknown {
+  const pending = [value];
+  while (pending.length) {
+    const next = pending.pop();
+    if (next === null || typeof next !== "object") continue;
+    Object.freeze(next);
+    // A loop, not a spread: a long array would exceed the argument limit.
+    for (const child of Object.values(next)) pending.push(child);
+  }
+  return value;
+}
+
+async function parsedObject(
+  kv: Pick<AppKv, "get">,
+  entry: RegistryArtifact,
+): Promise<unknown> {
+  const bytes = await objectBytes(kv, entry);
+  if (!bytes) return ABSENT;
+  return deepFreeze(JSON.parse(new TextDecoder().decode(bytes)));
+}
+
+async function sharedObject(
+  kv: Pick<AppKv, "get">,
+  entry: RegistryArtifact,
+): Promise<{ data: unknown } | null> {
+  if (entry.size_bytes > SHARED_OBJECT_MAX_BYTES) {
+    const data = await parsedObject(kv, entry);
+    return data === ABSENT ? null : { data };
+  }
+  let record = sharedObjects.get(entry.sha256);
+  if (record && record.bytes === entry.size_bytes) {
+    // Most recently used moves last, so eviction takes the coldest first.
+    sharedObjects.delete(entry.sha256);
+    sharedObjects.set(entry.sha256, record);
+  } else {
+    if (record) forgetShared(entry.sha256, record);
+    record = { value: parsedObject(kv, entry), bytes: entry.size_bytes };
+    sharedObjects.set(entry.sha256, record);
+    sharedBytes += record.bytes;
+    while (sharedBytes > SHARED_OBJECT_BUDGET_BYTES && sharedObjects.size > 1) {
+      const [oldest, evicted] = sharedObjects.entries().next().value!;
+      forgetShared(oldest, evicted);
+    }
+  }
+  const current = record;
+  try {
+    const data = await current.value;
+    if (data !== ABSENT) return { data };
+    // A gap during propagation must be read again, not pinned.
+    forgetShared(entry.sha256, current);
+    return null;
+  } catch (error) {
+    forgetShared(entry.sha256, current);
+    throw error;
+  }
+}
+
+/** The same read as readRegistryKv, answered with the parsed object one
+ * process shares by sha256 (deep-frozen). For readers that only project. */
+export async function readRegistryKvShared(
+  kv: Pick<AppKv, "get">,
+  pointer: RegistryKvPointer,
+  artifactPath: string,
+): Promise<RegistryKvSharedRead> {
+  const read = await readGeneration(kv, pointer, artifactPath, (entry) =>
+    sharedObject(kv, entry),
+  );
+  if (!read.ok) return read;
+  return {
+    ok: true,
+    data: read.value.data,
+    source: "kv",
+    storage_tier: "kv",
+    resolution: read.resolution,
   };
 }

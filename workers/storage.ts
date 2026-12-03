@@ -16,7 +16,11 @@ import {
 } from "../src/artifact-storage.ts";
 import { METAGRAPH_LATEST_KEY } from "./config.ts";
 import { registerModuleStateReset } from "../src/module-state-registry.ts";
-import { readRegistryKv, type RegistryKvPointer } from "../src/registry-kv.ts";
+import {
+  readRegistryKv,
+  readRegistryKvShared,
+  type RegistryKvPointer,
+} from "../src/registry-kv.ts";
 import { appKv, type AppKv, type AppKvEnv } from "../src/app-kv.ts";
 
 const DEFAULT_R2_TIMEOUT_MS = 5000;
@@ -187,6 +191,16 @@ export interface ArtifactEnv extends AppKvEnv {
   METAGRAPH_DISABLE_REQUEST_LOGS?: string;
 }
 
+/**
+ * `shared`: answer a registry-selected artifact with the parsed object the
+ * process shares by sha256 (src/registry-kv.ts), deep-frozen. Only a reader
+ * that projects without mutating may ask: a write to it throws. Every other
+ * tier still parses per read.
+ */
+export interface ArtifactReadOptions {
+  shared?: boolean;
+}
+
 export async function readArtifact(
   // NULLABLE, because callers legitimately hold one: this function is
   // documented to THROW when the binding is absent, and every caller wraps it
@@ -194,6 +208,7 @@ export async function readArtifact(
   // instead of stating the contract (#11339).
   env: ArtifactEnv | null | undefined,
   artifactPath: string,
+  options: ArtifactReadOptions = {},
 ): Promise<StorageReadResult> {
   // The throw the doc comment promises, said out loud. Previously this was an
   // implicit TypeError one frame down; callers catch both identically, and an
@@ -202,7 +217,7 @@ export async function readArtifact(
   const storageTier = artifactStorageTierForPath(artifactPath);
 
   if (storageTier === ARTIFACT_STORAGE_TIERS.r2) {
-    const r2 = await readR2(env, artifactPath, storageTier);
+    const r2 = await readR2(env, artifactPath, storageTier, options);
     if (r2.ok || env.METAGRAPH_ALLOW_R2_STATIC_FALLBACK !== "true") {
       return r2;
     }
@@ -218,7 +233,7 @@ export async function readArtifact(
   // are current, falling back to the committed baseline when R2 is cold. They
   // stay dual so the changelog/ci-verify still read the committed copy.
   if (isR2PreferredDualArtifactPath(artifactPath)) {
-    const r2Preferred = await readR2(env, artifactPath, storageTier);
+    const r2Preferred = await readR2(env, artifactPath, storageTier, options);
     if (r2Preferred.ok) {
       return r2Preferred;
     }
@@ -234,7 +249,7 @@ export async function readArtifact(
     return asset;
   }
 
-  const r2 = await readR2(env, artifactPath, storageTier);
+  const r2 = await readR2(env, artifactPath, storageTier, options);
   if (r2.ok) {
     return r2;
   }
@@ -281,7 +296,17 @@ export async function readR2(
   env: ArtifactEnv,
   artifactPath: string,
   storageTier: string,
+  options: ArtifactReadOptions = {},
 ): Promise<StorageReadResult> {
+  if (options.shared) {
+    const registry = await registrySelection(env);
+    if (registry) {
+      return registryRead(
+        env,
+        readRegistryKvShared(registry.control, registry.pointer, artifactPath),
+      );
+    }
+  }
   const result = await readR2Object(env, artifactPath, storageTier);
   if (!result.ok) {
     return result;
@@ -295,6 +320,34 @@ export async function readR2(
   };
 }
 
+/** The control namespace and pointer when the pointer selects the registry. */
+async function registrySelection(
+  env: ArtifactEnv,
+): Promise<{ control: Pick<AppKv, "get">; pointer: LatestPointer } | null> {
+  const pointer = await latestPointer(env);
+  const control = appKv(env);
+  return pointer?.registry_manifest_sha256 && control?.get
+    ? { control: control as Pick<AppKv, "get">, pointer }
+    : null;
+}
+
+/** A registry read, bounded like an R2 read; no R2 read follows a timeout. */
+async function registryRead<T>(
+  env: ArtifactEnv,
+  read: Promise<T>,
+): Promise<T | StorageReadError> {
+  try {
+    return await withTimeout(read, r2TimeoutMs(env));
+  } catch {
+    return {
+      ok: false,
+      status: 504,
+      code: "registry_timeout",
+      message: "Published registry read timed out.",
+    };
+  }
+}
+
 // Same published-artifact fetch as readR2, but returns a body instead of JSON
 // (the historical function name is retained for existing callers). For binary
 // artifacts (the og-image.png card, see src/og-image.ts) that readR2's
@@ -304,22 +357,12 @@ export async function readR2Object(
   artifactPath: string,
   storageTier: string,
 ): Promise<R2ObjectReadResult> {
-  const pointer = await latestPointer(env);
-  const control = appKv(env);
-  if (pointer?.registry_manifest_sha256 && control?.get) {
-    try {
-      return await withTimeout(
-        readRegistryKv(control as Pick<AppKv, "get">, pointer, artifactPath),
-        r2TimeoutMs(env),
-      );
-    } catch {
-      return {
-        ok: false,
-        status: 504,
-        code: "registry_timeout",
-        message: "Published registry read timed out.",
-      };
-    }
+  const registry = await registrySelection(env);
+  if (registry) {
+    return registryRead(
+      env,
+      readRegistryKv(registry.control, registry.pointer, artifactPath),
+    );
   }
   if (!env.METAGRAPH_ARCHIVE?.get) {
     return {
