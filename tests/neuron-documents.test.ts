@@ -7,10 +7,7 @@ import {
   neuronDocumentStatements,
   writeNeuronDocuments,
 } from "../src/neuron-documents.ts";
-import {
-  mirrorNeuronSnapshotToNeon,
-  neuronSnapshotWrite,
-} from "../src/neurons-neon-write.ts";
+import { neuronSnapshotWrite } from "../src/neurons-neon-write.ts";
 import { NEURON_INSERT_COLUMNS } from "../src/metagraph-neurons.ts";
 import {
   NEURONS_COVERAGE_SQL,
@@ -25,7 +22,6 @@ const runtime = new Miniflare({
 });
 let db: D1Database;
 const stamp = 1790090000000;
-const owners = "neurons,neuron_daily,account_position_daily,neurons_passes";
 const rows = (at = stamp): Record<string, unknown>[] => [
   {
     netuid: 1,
@@ -537,60 +533,6 @@ test("pass receipts and every table roll back when the final statement fails", a
       .first("completed_at"),
     stamp + 2000,
   );
-});
-test("selected ownership writes directly without Hyperdrive or the Neon buffer, and reports transaction failures", async () => {
-  const env = { D1_STATE: db, D1_STATE_TABLES: owners };
-  const lanes: unknown[] = [];
-  const laneHealthDb = {
-    async query<Row>(): Promise<Row[]> {
-      return [];
-    },
-    async run(_sql: string, values: unknown[] = []) {
-      lanes.push(values[0]);
-      return { changes: 1 };
-    },
-  };
-  const first = await mirrorNeuronSnapshotToNeon(env, null, capture(), {
-    now: () => stamp,
-    laneHealthDb,
-  });
-  assert.equal(first.writePath, "d1");
-  assert.equal(first.prune?.ok, true);
-  assert.ok(lanes.includes("neon:neurons-prune"));
-  assert.ok(Object.values(first.results).every((r) => r.ok));
-  const pass = {
-    capturedAt: stamp,
-    expectedRows: 2,
-    receivedRows: 2,
-    nowMs: stamp,
-  };
-  assert.equal(
-    (await mirrorNeuronSnapshotToNeon(env, null, { ...empty(), pass })).results
-      .neurons_passes.ok,
-    true,
-  );
-  await db
-    .prepare(
-      "CREATE TRIGGER fail_neurons BEFORE UPDATE ON neurons_documents BEGIN SELECT RAISE(ABORT,'injected write failure'); END",
-    )
-    .run();
-  try {
-    const failed = await mirrorNeuronSnapshotToNeon(env, null, {
-      ...capture(rows(stamp + 1)),
-      pass,
-    });
-    assert.ok(Object.values(failed.results).every((r) => !r.ok));
-    assert.equal(failed.results.neurons_passes.rows, 0);
-    assert.equal(failed.writePath, "d1");
-    assert.ok(
-      Object.values(failed.results).every(
-        (r) => r.reason === "insert_constraint" && r.confirmation === "unknown",
-      ),
-    );
-    assert.doesNotMatch(JSON.stringify(failed), /injected write failure/);
-  } finally {
-    await db.prepare("DROP TRIGGER fail_neurons").run();
-  }
 });
 test("invalid and oversized data fail before any transaction executes; empty captures are harmless", async () => {
   assert.deepEqual(neuronDocumentStatements(empty()), []);

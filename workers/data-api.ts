@@ -2935,20 +2935,10 @@ function numberOrNull(v: unknown) {
 // src/alert-state-pg.ts, which returns rows already in the API's shapes;
 // everything here is auth gates and plumbing.
 
-/** One snapshot derives all three tables; ownership must move them together. */
-export const NEURONS_SNAPSHOT_TABLES = [
-  "neurons",
-  "neuron_daily",
-  "account_position_daily",
-] as const;
-
-/** The selected store owns both snapshot rows and the completeness ledger.
- * The historical function name also covers D1 ownership. */
+/** The selected store owns both snapshot rows and the completeness ledger. */
 export function neonOwnsNeuronsSnapshot(env: DataApiEnv): boolean {
   if (selectedNeuronCaptureStore(env)) return true;
-  if (selectedD1Store(env, [...NEURONS_SNAPSHOT_TABLES, "neurons_passes"]))
-    return true;
-  // Without a D1 selection, the Postgres binding determines availability.
+  // Without the native store, the Postgres binding determines availability.
   return Boolean(env.HYPERDRIVE?.connectionString);
 }
 
@@ -6582,9 +6572,7 @@ export async function loadSubnetSnapshotCards(
   netuid: number,
 ) {
   const rows = await readSubnetNeuronRows(sql, env, netuid);
-  const native = Boolean(
-    selectedNeuronSnapshotStore(env) || selectedD1Store(env, ["neurons"]),
-  );
+  const native = Boolean(selectedNeuronSnapshotStore(env));
   const validators = rows
     .filter((r) => r.validator_permit === true || r.validator_permit === 1)
     .sort((a, b) => {

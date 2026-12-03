@@ -15,7 +15,7 @@ test("the failure sample keeps fixed paths/classes and input counts, never commi
   );
   const outcome: NeuronMirrorOutcome = {
     attempted: true,
-    writePath: "d1",
+    writePath: "postgres-native",
     results: {
       neurons: {
         ok: false,
@@ -43,7 +43,7 @@ test("the failure sample keeps fixed paths/classes and input counts, never commi
   for (let index = 0; index < 1000; index++) report(outcome, input);
   assert.deepEqual(events, [
     {
-      write_path: "d1",
+      write_path: "postgres-native",
       attempted: true,
       input_rows: input,
       confirmed_rows: null,
