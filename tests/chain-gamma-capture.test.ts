@@ -345,7 +345,18 @@ test("one finalized block's state, read whole and decoded", async () => {
   // same block.
   assert.equal(snapshot.chain?.root_basket_nav, "43400070171912");
   assert.equal(snapshot.chain?.spec_version, 497);
-  assert.deepEqual(snapshot.baskets, { funds: [], holdings: [] });
+  // An empty fund list read whole, with its receipt: nothing listed, one
+  // pricing page followed to its end (#12019).
+  assert.deepEqual(snapshot.baskets, {
+    funds: [],
+    holdings: [],
+    receipt: {
+      funds_expected: 0,
+      funds_priced: 0,
+      holdings_expected: 0,
+      pricing_pages: 1,
+    },
+  });
   assert.deepEqual(snapshot.delegates, []);
   // Every listed subnet has mechanism 0; subnet 3 has a second, on its split.
   assert.deepEqual(
@@ -1113,8 +1124,12 @@ describe("migration 0078's writes beside the capture", () => {
           method === "state_call" &&
           params[0] === "BetaBasketRuntimeApi_get_all_beta_pricing"
         ) {
+          // The timeout is injected as the rejection the RPC client raises,
+          // with no timer behind it.
           if (fault === "timeout")
-            throw new Error("chain RPC state_call timed out after 8000ms");
+            return Promise.reject(
+              new Error("chain RPC state_call timed out after 8000ms"),
+            );
           return "0x0000";
         }
         if (method === "state_getRuntimeVersion" && fault === "upgrade")
@@ -1145,8 +1160,13 @@ describe("migration 0078's writes beside the capture", () => {
         load: async () => snapshot,
         market: writers(2, calls),
       });
-      assert.deepEqual(calls, snapshot.chain ? ["chain"] : [], fault);
-      assert.equal(result.ok, true, fault);
+      assert.ok(snapshot.chain, fault);
+      assert.deepEqual(calls, ["chain"], fault);
+      // The miss is reported, never swallowed: the pass is not ok, and says
+      // why, while the gamma state and the chain sample still landed.
+      assert.equal(result.ok, false, fault);
+      assert.match(String(result.reason), /undecoded: [1-9]/, fault);
+      assert.ok(result.captured > 0, fault);
     }
   });
 
