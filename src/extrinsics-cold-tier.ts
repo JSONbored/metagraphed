@@ -33,7 +33,6 @@ import {
   type ParquetReadBudget,
 } from "./indexed-parquet.ts";
 import { offsetBeyondEmulationCap } from "./cold-tier-offset.ts";
-import type { ExtrinsicsRow } from "../generated/lakehouse/types.ts";
 // The RUNTIME half of the same generated pair. types.ts is the compile-time
 // claim; these check it at the boundary.
 import {
@@ -105,60 +104,65 @@ async function feedRows(
   // Cursor pages never carry an offset -- the cursor already narrows past
   // prior pages -- mirroring data-api's `OFFSET only when no cursor`.
   const paged = decodeCursor(query.cursor, CURSOR_ARITY) ? 0 : offset;
-  // A short page the hot store answered: the chain core window's newest rows.
+  // The rows the chain core holds whole for this page, newest first: every
+  // one at or above its floor. Null when the core did not answer.
   let windowRows: Record<string, unknown>[] | null = null;
+  // The core's floor: the archive is asked only for blocks below it, so a
+  // block both hold is always the core's, and the newest rows -- which the
+  // archive's source ceiling may not reach yet -- are never dropped.
+  let floor: number | null = null;
 
   // A full hot-store page answers the complete filtered question. A short
-  // page may cross the retained-history seam, so the indexed tier gets it.
-  // Offset walks go directly to the historical reader. The hot store is
-  // mainnet-only and must seek the same complete cursor tuple as that reader.
+  // page may cross the retained-history seam, so the indexed tier gets what
+  // lies below it. Offset walks go directly to the historical reader. The hot
+  // store is mainnet-only and must seek the same complete cursor tuple as
+  // that reader.
   if (
     paged === 0 &&
     (network === undefined || network === DEFAULT_CHAIN_NETWORK)
   ) {
     const cursorToken = decodeCursor(query.cursor, CURSOR_ARITY);
-    const hot = await loadExtrinsicsHeadHotTier(env, {
-      limit,
-      ceilingObservedAt: query.to == null ? null : safeBlockNumber(query.to),
-      floorObservedAt: query.from == null ? null : safeBlockNumber(query.from),
-      block: query.block == null ? null : safeBlockNumber(query.block),
-      cursor: cursorToken as [number, number, number] | null,
-      signer: typeof query.signer === "string" ? query.signer : null,
-      module: typeof query.module === "string" ? query.module : null,
-      callFunction:
-        typeof query.callFunction === "string" ? query.callFunction : null,
-      success: typeof query.success === "boolean" ? query.success : null,
-      blockStart:
-        query.blockStart == null ? null : safeBlockNumber(query.blockStart),
-      blockEnd: query.blockEnd == null ? null : safeBlockNumber(query.blockEnd),
-    });
-    if (hot !== null) windowRows = hot;
+    const [hot, coverage] = await Promise.all([
+      loadExtrinsicsHeadHotTier(env, {
+        limit,
+        ceilingObservedAt: query.to == null ? null : safeBlockNumber(query.to),
+        floorObservedAt:
+          query.from == null ? null : safeBlockNumber(query.from),
+        block: query.block == null ? null : safeBlockNumber(query.block),
+        cursor: cursorToken as [number, number, number] | null,
+        signer: typeof query.signer === "string" ? query.signer : null,
+        module: typeof query.module === "string" ? query.module : null,
+        callFunction:
+          typeof query.callFunction === "string" ? query.callFunction : null,
+        success: typeof query.success === "boolean" ? query.success : null,
+        blockStart:
+          query.blockStart == null ? null : safeBlockNumber(query.blockStart),
+        blockEnd:
+          query.blockEnd == null ? null : safeBlockNumber(query.blockEnd),
+      }),
+      chainViewsStore(env) === null
+        ? Promise.resolve(null)
+        : chainDetailCoverage(env),
+    ]);
+    floor = coverage?.floor ?? null;
+    // A row below the floor sits in a range the core does not hold whole,
+    // so it is the archive's to answer, not the window's.
+    if (hot !== null)
+      windowRows =
+        floor === null
+          ? hot
+          : hot.filter((row) => safeBlockNumber(row.block_number)! >= floor!);
     // A short page is the whole answer when the request starts inside the
-    // chain core's window, which holds every extrinsic there: the history
-    // below its floor has nothing for it.
+    // chain core's window, which holds every extrinsic there, or the window
+    // reaches the chain's first block: no history lies below it.
     const start = query.block ?? query.blockStart;
     const inside =
-      hot !== null &&
-      hot.length < limit &&
-      start != null &&
-      chainViewsStore(env) !== null &&
-      safeBlockNumber(start)! >=
-        ((await chainDetailCoverage(env))?.floor ?? Infinity);
-    if (inside) return { rows: hot, limit, offset, nextCursor: null };
-    if (hot !== null && hot.length === limit) {
-      const page = hot as ExtrinsicsRow[];
-      const tail = page[page.length - 1]!;
-      return {
-        rows: page,
-        limit,
-        offset,
-        nextCursor: encodeCursor([
-          safeBlockNumber(tail.observed_at),
-          safeBlockNumber(tail.block_number),
-          safeBlockNumber(tail.extrinsic_index),
-        ]),
-      };
-    }
+      windowRows !== null &&
+      floor !== null &&
+      (floor === 0 || (start != null && safeBlockNumber(start)! >= floor));
+    if (inside) return pageOf(windowRows!, limit, offset);
+    if (windowRows !== null && windowRows.length === limit)
+      return pageOf(windowRows, limit, offset);
   }
 
   {
@@ -168,6 +172,13 @@ async function feedRows(
       query.blockStart == null ? undefined : safeBlockNumber(query.blockStart)!;
     const upper =
       query.blockEnd == null ? undefined : safeBlockNumber(query.blockEnd)!;
+    let blockEnd =
+      block === undefined ? upper : Math.min(block, upper ?? block);
+    // Beneath a window the core answered, the archive continues below its
+    // floor and must reach it, or the rows between are in neither answer.
+    const seam = windowRows !== null && floor !== null;
+    if (seam) blockEnd = Math.min(blockEnd ?? floor! - 1, floor! - 1);
+    const need = limit - (windowRows?.length ?? 0);
     const indexed = await loadIndexedExtrinsicFeedPage(
       env,
       {
@@ -178,16 +189,17 @@ async function feedRows(
         success: query.success == null ? undefined : (query.success as boolean),
         blockStart:
           block === undefined ? lower : Math.max(block, lower ?? block),
-        blockEnd: block === undefined ? upper : Math.min(block, upper ?? block),
+        blockEnd,
         observedStart:
           query.from == null ? undefined : safeBlockNumber(query.from)!,
         observedEnd: query.to == null ? undefined : safeBlockNumber(query.to)!,
         cursor: decodeCursor(query.cursor, CURSOR_ARITY) as
           [number, number, number] | null,
       },
-      limit,
+      seam ? need : limit,
       paged,
       network,
+      seam ? { reach: floor! - 1 } : {},
     ).catch((error: unknown) => {
       if (
         windowRows !== null &&
@@ -197,34 +209,54 @@ async function feedRows(
       throw error;
     });
     // No extrinsic feed answers this query (none is published for the
-    // selected generations, or none is selected): the hot store's short page
-    // is the chain core window's newest rows, labelled as a window answer and
-    // never presented as the whole history, as an account page is
-    // (src/chain-core-account-feed.ts). Refusing it turned /api/v1/sudo, whose
-    // calls are rare enough that a page is always short, into a 503.
-    if (indexed === undefined && windowRows !== null) {
+    // selected generations, none is selected, or it ran out of time): the
+    // hot store's short page is the chain core window's newest
+    // rows, labelled as a window answer and never presented as the whole
+    // history, as an account page is (src/chain-core-account-feed.ts).
+    // Refusing it turned /api/v1/sudo, whose calls are rare enough that a
+    // page is always short, into a 503.
+    if (windowRows !== null && indexed === undefined) {
       recordChainCoreWindowAnswer();
       return { rows: windowRows, limit, offset, nextCursor: null };
     }
     if (indexed !== undefined) {
       if (indexed === null) return null;
-      const tail = indexed.length === limit ? indexed.at(-1)! : null;
-      return {
-        rows: indexed,
+      // The window's rows, then the archive's below its floor: one feed.
+      return pageOf(
+        seam ? [...windowRows!, ...indexed].slice(0, limit) : indexed,
         limit,
         offset,
-        nextCursor: tail
-          ? encodeCursor([
-              safeBlockNumber(tail.observed_at),
-              safeBlockNumber(tail.block_number),
-              safeBlockNumber(tail.extrinsic_index),
-            ])
-          : null,
-      };
+      );
     }
   }
 
   return null;
+}
+
+/** A page of rows, with the cursor past its last row when it is full. */
+function pageOf(
+  rows: Record<string, unknown>[],
+  limit: number,
+  offset: number,
+): {
+  rows: Record<string, unknown>[];
+  limit: number;
+  offset: number;
+  nextCursor: string | null;
+} {
+  const tail = rows.length === limit ? rows.at(-1)! : null;
+  return {
+    rows,
+    limit,
+    offset,
+    nextCursor: tail
+      ? encodeCursor([
+          safeBlockNumber(tail.observed_at),
+          safeBlockNumber(tail.block_number),
+          safeBlockNumber(tail.extrinsic_index),
+        ])
+      : null,
+  };
 }
 
 /** The recent-extrinsic feed, and the filtered variants built on it. */
