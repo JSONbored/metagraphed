@@ -1579,30 +1579,8 @@ export const QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_CHILDREN__NETWORK = ["finney
 export const QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_PARENTS__NETWORK = ["finney","mainnet","test","testnet"] as const;
 /** /api/v1/{network}/accounts/{ss58}/root-claim `network`. */
 export const QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_ROOT_CLAIM__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/blocks `format`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS__FORMAT = ["json","csv"] as const;
-/** /api/v1/{network}/blocks `network`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS__NETWORK = ["finney","mainnet","test","testnet"] as const;
 /** /api/v1/{network}/blocks/summary `network`. */
 export const QUERY_ENUM_BY_NETWORK_BLOCKS_SUMMARY__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/blocks/{ref} `network`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/blocks/{ref}/chain-events `network`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_CHAIN_EVENTS__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/blocks/{ref}/events `format`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__FORMAT = ["json","csv"] as const;
-/** /api/v1/{network}/blocks/{ref}/events `network`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/blocks/{ref}/extrinsics `format`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__FORMAT = ["json","csv"] as const;
-/** /api/v1/{network}/blocks/{ref}/extrinsics `network`. */
-export const QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/chain-events `format`. */
-export const QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__FORMAT = ["json","csv"] as const;
-/** /api/v1/{network}/chain-events `network`. */
-export const QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/chain-events/stats `network`. */
-export const QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS_STATS__NETWORK = ["finney","mainnet","test","testnet"] as const;
 /** /api/v1/{network}/chain/activity `format`. */
 export const QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__FORMAT = ["json","csv"] as const;
 /** /api/v1/{network}/chain/activity `network`. */
@@ -1723,16 +1701,6 @@ export const QUERY_ENUM_BY_NETWORK_ECONOMICS__REGISTRATION_ALLOWED = ["true","fa
 export const QUERY_ENUM_BY_NETWORK_ECONOMICS__SORT = ["alpha_fdv_tao","alpha_market_cap_tao","alpha_price_change_1d","alpha_price_change_1h","alpha_price_change_1m","alpha_price_change_7d","alpha_price_tao","block","emission_share","max_stake_alpha","max_uids","max_validators","miner_count","miner_readiness","name","netuid","open_slots","registration_cost_tao","subnet_volume_tao","total_stake_alpha","validator_count"] as const;
 /** /api/v1/{network}/evm/address/{h160} `network`. */
 export const QUERY_ENUM_BY_NETWORK_EVM_ADDRESS_BY_H160__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/export/chain-events `network`. */
-export const QUERY_ENUM_BY_NETWORK_EXPORT_CHAIN_EVENTS__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/extrinsics `format`. */
-export const QUERY_ENUM_BY_NETWORK_EXTRINSICS__FORMAT = ["json","csv"] as const;
-/** /api/v1/{network}/extrinsics `network`. */
-export const QUERY_ENUM_BY_NETWORK_EXTRINSICS__NETWORK = ["finney","mainnet","test","testnet"] as const;
-/** /api/v1/{network}/extrinsics `success`. */
-export const QUERY_ENUM_BY_NETWORK_EXTRINSICS__SUCCESS = ["true","false"] as const;
-/** /api/v1/{network}/extrinsics/{hash} `network`. */
-export const QUERY_ENUM_BY_NETWORK_EXTRINSICS_BY_HASH__NETWORK = ["finney","mainnet","test","testnet"] as const;
 /** /api/v1/{network}/network/parameters `network`. */
 export const QUERY_ENUM_BY_NETWORK_NETWORK_PARAMETERS__NETWORK = ["finney","mainnet","test","testnet"] as const;
 /** /api/v1/{network}/network/randomness `network`. */
@@ -2421,33 +2389,8 @@ export const QUERY_PARAMETER_ENUMS = {
   "/api/v1/{network}/accounts/{ss58}/root-claim": {
     "network": QUERY_ENUM_BY_NETWORK_ACCOUNTS_BY_SS58_ROOT_CLAIM__NETWORK,
   },
-  "/api/v1/{network}/blocks": {
-    "format": QUERY_ENUM_BY_NETWORK_BLOCKS__FORMAT,
-    "network": QUERY_ENUM_BY_NETWORK_BLOCKS__NETWORK,
-  },
   "/api/v1/{network}/blocks/summary": {
     "network": QUERY_ENUM_BY_NETWORK_BLOCKS_SUMMARY__NETWORK,
-  },
-  "/api/v1/{network}/blocks/{ref}": {
-    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF__NETWORK,
-  },
-  "/api/v1/{network}/blocks/{ref}/chain-events": {
-    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_CHAIN_EVENTS__NETWORK,
-  },
-  "/api/v1/{network}/blocks/{ref}/events": {
-    "format": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__FORMAT,
-    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EVENTS__NETWORK,
-  },
-  "/api/v1/{network}/blocks/{ref}/extrinsics": {
-    "format": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__FORMAT,
-    "network": QUERY_ENUM_BY_NETWORK_BLOCKS_BY_REF_EXTRINSICS__NETWORK,
-  },
-  "/api/v1/{network}/chain-events": {
-    "format": QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__FORMAT,
-    "network": QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS__NETWORK,
-  },
-  "/api/v1/{network}/chain-events/stats": {
-    "network": QUERY_ENUM_BY_NETWORK_CHAIN_EVENTS_STATS__NETWORK,
   },
   "/api/v1/{network}/chain/activity": {
     "format": QUERY_ENUM_BY_NETWORK_CHAIN_ACTIVITY__FORMAT,
@@ -2552,17 +2495,6 @@ export const QUERY_PARAMETER_ENUMS = {
   },
   "/api/v1/{network}/evm/address/{h160}": {
     "network": QUERY_ENUM_BY_NETWORK_EVM_ADDRESS_BY_H160__NETWORK,
-  },
-  "/api/v1/{network}/export/chain-events": {
-    "network": QUERY_ENUM_BY_NETWORK_EXPORT_CHAIN_EVENTS__NETWORK,
-  },
-  "/api/v1/{network}/extrinsics": {
-    "format": QUERY_ENUM_BY_NETWORK_EXTRINSICS__FORMAT,
-    "network": QUERY_ENUM_BY_NETWORK_EXTRINSICS__NETWORK,
-    "success": QUERY_ENUM_BY_NETWORK_EXTRINSICS__SUCCESS,
-  },
-  "/api/v1/{network}/extrinsics/{hash}": {
-    "network": QUERY_ENUM_BY_NETWORK_EXTRINSICS_BY_HASH__NETWORK,
   },
   "/api/v1/{network}/network/parameters": {
     "network": QUERY_ENUM_BY_NETWORK_NETWORK_PARAMETERS__NETWORK,
