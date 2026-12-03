@@ -2,6 +2,8 @@ import {
   CHAIN_HISTORY_ROUTE_PATHS,
   CHAIN_HISTORY_SERVED_OFF_MAINNET,
 } from "../../../../../src/chain-history-routes.ts";
+import { ApiError, buildUrl } from "./client";
+import { getNetwork, getNetworkPrefix } from "./config";
 
 /** The router's own parameter shapes (workers/config.ts): a block ref is a
  * number or a 0x block hash, an extrinsic a 0x hash. Narrower than "any
@@ -29,11 +31,26 @@ const CHAIN_HISTORY_PATTERNS: readonly RegExp[] = CHAIN_HISTORY_ROUTE_PATHS.map(
  *
  * Chain history is mainnet-only while no other network is ingested
  * (CHAIN_HISTORY_SERVED_OFF_MAINNET), and the API answers it there with the
- * network-partition 404. The UI does not issue that request at all: apiFetch
- * raises the same `not_found` error with the network set, which ErrorState
- * renders as the "not on this network" notice.
+ * network-partition 404. The UI does not issue that request at all: the
+ * query layer raises the same `not_found` error with the network set
+ * (refuseUnservedChainHistory), which ErrorState renders as the "not on this
+ * network" notice. Kept out of apiFetch so the global entry does not carry the
+ * route table.
  */
 export function chainHistoryUnservedOffMainnet(path: string): boolean {
   if (CHAIN_HISTORY_SERVED_OFF_MAINNET) return false;
   return CHAIN_HISTORY_PATTERNS.some((pattern) => pattern.test(path));
+}
+
+/** Throw the API's network-partition `not_found` for chain history the
+ * selected network is not served, before any request; otherwise return. */
+export function refuseUnservedChainHistory(path: string): void {
+  if (getNetworkPrefix() === "" || !chainHistoryUnservedOffMainnet(path)) return;
+  const network = getNetwork().id;
+  throw new ApiError(`${path} is only available on mainnet, not the ${network} network.`, {
+    status: 404,
+    code: "not_found",
+    url: buildUrl(path),
+    network,
+  });
 }
