@@ -650,6 +650,9 @@ describe("GET /api/v1/internal/chain-detail-sync/head", () => {
   });
 });
 
+/** No secret, and a wrong one: neither may let a lane header pick a bucket. */
+const NO_SECRET: Record<string, string>[] = [{}, { [HEADER]: "wrong" }];
+
 describe("the workers/api.ts proxy", () => {
   function proxyEnv(seen: { path?: string; method?: string }) {
     return {
@@ -823,7 +826,7 @@ describe("the workers/api.ts proxy", () => {
         JSON.stringify(lane),
       );
     // Nor does naming a real lane without the secret, or with a wrong one.
-    for (const secret of [{}, { [HEADER]: "wrong" }])
+    for (const secret of NO_SECRET)
       assert.equal(
         (await post({ ...secret, "x-chain-detail-lane": "follow" })).status,
         429,
@@ -848,7 +851,7 @@ describe("the workers/api.ts proxy", () => {
         return { success: true };
       },
     });
-    for (const secret of [{}, { [HEADER]: "wrong" }]) {
+    for (const secret of NO_SECRET) {
       const res = await dataApi.fetch(
         new Request("https://d/api/v1/internal/chain-detail-sync", {
           method: "POST",
