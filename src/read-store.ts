@@ -1,21 +1,8 @@
-// Which store a READ should go to, for callers that have no ExecutionContext.
+// Which store a READ should go to: the native read stores the process binds.
 //
-// ## Why this exists when createPgSql already does
-//
-// createPgSql hands its connection back through `ctx.waitUntil(client.end())`,
-// so every caller needs an ExecutionContext. That is fine on a route handler
-// and impossible on the tier readers: chain-detail-hot-tier, blocks-cold-tier,
-// nominator-positions-hot-tier and the rest are `(env, ...)` functions called
-// from resolvers, MCP handlers and other loaders, several layers below anything
-// holding a ctx. Threading one through all of them, and through every caller of
-// every one of them, is a far larger and riskier change than the reads deserve.
-//
-// So this takes lane-health-store's approach instead, for the same reason and
-// with the same trade: each operation opens, runs and closes its own
-// connection, awaiting the teardown rather than deferring it. Hyperdrive pools,
-// so `connect()` is against the pool rather than a fresh TCP handshake -- which
-// is what makes per-operation connections affordable here and would not be
-// against a bare Postgres.
+// The Hyperdrive fallback, one pg connection per operation, retired with
+// phase 8 of the D1/Neon removal: the native runtime forbids HYPERDRIVE, so
+// a read answers from a native store or not at all.
 //
 // ## Why the shape is `prepare().bind().all()`
 //
@@ -34,19 +21,6 @@
 // failure is an empty result set rather than an error -- a schema-stable wrong
 // answer, which is the failure mode this whole migration keeps having to
 // design against.
-import { Client } from "pg";
-import { timed, TIMING_NEON } from "./request-timing.ts";
-import { toPositionalPlaceholders } from "./pg-sql.ts";
-
-/** The minimal pg client this needs, so a test can hand it a fake. */
-export interface ReadStoreClient {
-  connect(): Promise<void>;
-  end(): Promise<void>;
-  query(
-    text: string,
-    values?: unknown[],
-  ): Promise<{ rows?: unknown[]; rowCount?: number } | undefined>;
-}
 
 /** A row with no claimed shape.
  *
@@ -171,7 +145,7 @@ export type OptionalRowReader = Partial<RowReader>;
 // `ReadStoreDb`, which HAS both, so those sites now take it directly and the
 // name has nothing left to describe (#11339).
 
-/** Both capabilities, required -- what `pgReadStore` actually returns.
+/** Both capabilities, required -- what a native read store returns.
  *
  * COMPOSED for the `query` half, which is identical, and stating the stronger
  * `first` once: the store really does return `T | null`, and ~45 call sites
@@ -302,54 +276,11 @@ export function recordsOrEmpty(value: unknown): Record<string, unknown>[] {
   return rows;
 }
 
-export interface ReadStoreDeps {
-  clientFactory?: (connectionString: string) => ReadStoreClient;
-}
-
-/** The read handle over Postgres, one connection per operation. */
-export function pgReadStore(
-  connectionString: string,
-  deps: ReadStoreDeps = {},
-): ReadStoreDb {
-  const run = async (text: string, values: unknown[]) =>
-    timed(TIMING_NEON, () => runOnce(text, values));
-  const runOnce = async (text: string, values: unknown[]) => {
-    const client =
-      deps.clientFactory?.(connectionString) ??
-      new Client({ connectionString });
-    try {
-      await client.connect();
-      const result = await client.query(toPositionalPlaceholders(text), values);
-      // ALWAYS an array. `rows` is the driver's, and a driver that answers
-      // something else (a mock, a future client) would otherwise put a
-      // `.length` TypeError inside every caller's decline path -- the guard
-      // each of them used to carry, now stated once (#10909).
-      const rows = result?.rows;
-      return (Array.isArray(rows) ? rows : []) as unknown[];
-    } finally {
-      // Awaited, unlike createPgSql's waitUntil -- see this module's header.
-      await client.end().catch(() => undefined);
-    }
-  };
-  // The generic parameter is the CALLER's claim about the row shape: Postgres
-  // hands back whatever the query selected and nothing validates it. Cast
-  // here rather than at 45 call sites.
-  return {
-    async query<T = Row>(text: string, values: unknown[] = []) {
-      return (await run(text, values)) as T[];
-    },
-    async first<T = Row>(text: string, values: unknown[] = []) {
-      return ((await run(text, values))[0] ?? null) as T | null;
-    },
-  };
-}
-
 /** Inputs shared by Worker and native-process composers. readStore accepts
  * unknown so callers can supply their existing Env without an index signature.
  * An injected test reader wins. Native ownership is explicit and complete;
- * absent native selection retains the Hyperdrive behavior. */
+ * absent native selection there is no read store. */
 export interface StoreEnv {
-  HYPERDRIVE?: { connectionString?: string };
   NATIVE_READ_STORE?: {
     tables: readonly string[];
     store: ReadStoreDb;
@@ -358,31 +289,6 @@ export interface StoreEnv {
     tables: readonly string[];
     store: ReadStoreDb;
   };
-}
-
-/**
- * The Hyperdrive connection string an env carries, or null.
- *
- * ONE NARROWING, SHARED. `readStore`, `laneHealthStore` and
- * `neonOwnsObservations` each did this by hand with two casts apiece
- * (`env as Record<string, unknown>`, then `?.HYPERDRIVE as HyperdriveLike`),
- * which is the whole binding-detection rule copy-pasted three times -- and it
- * is the rule that decides whether a lane writes to Neon or silently declines.
- *
- * Takes `unknown` for the reason `readStore` documents: callers hand in an
- * `Env`, a bag, or nothing. `Record<string, unknown>` READS as loose but is
- * not -- `Env` is an interface, and TypeScript never gives interfaces implicit
- * index signatures, so every caller holding a real `Env` had to write
- * `env` to get past it. That is 65 casts
- * across this repo whose only cause was a parameter type trying to be lenient
- * and landing one step too strict (#11339).
- */
-export function hyperdriveConnectionString(env: unknown): string | null {
-  const hyperdrive = recordOrNull(recordOrNull(env)?.HYPERDRIVE);
-  const connectionString = hyperdrive?.connectionString;
-  return typeof connectionString === "string" && connectionString
-    ? connectionString
-    : null;
 }
 
 /** The tables a selected native read store owns, or null when none is
@@ -437,7 +343,6 @@ export function readStore(
   env: unknown,
   tables: readonly string[],
   injected?: ReadStoreDb | null,
-  deps: ReadStoreDeps = {},
 ): ReadStoreDb | undefined {
   if (injected) return injected;
   // A native schema store other than the app's answers for the tables it owns
@@ -510,11 +415,5 @@ export function readStore(
     }
     return selection!.store as ReadStoreDb;
   }
-  const connectionString = hyperdriveConnectionString(env);
-  if (!connectionString) return undefined;
-  // Empty `tables` must never read as "Neon owns them all" -- that would send a
-  // caller who forgot to declare its tables to Postgres unconditionally.
-  if (tables.length === 0) return undefined;
-  // the ownership check collapsed with the flag (#10051): Neon is the only store, so the question answered itself.
-  return pgReadStore(connectionString, deps);
+  return undefined;
 }

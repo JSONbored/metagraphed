@@ -22,6 +22,7 @@ import {
   gammaFlag,
   gammaTouches,
   feePoints,
+  inProgressFeeDay,
   summarizeFeeWindow,
   pipelineRails,
   pipelineTally,
@@ -85,6 +86,18 @@ describe("feePoints", () => {
 
   it("sorts into time order and drops a day with no reading", () => {
     expect(feePoints(days).map((p) => p.v)).toEqual([5, 7]);
+  });
+
+  it("leaves out the day still accumulating, so a partial day is never charted as a drop", () => {
+    const withToday = [
+      { day: "2026-09-04", total_fee_tao: 9 },
+      { day: "2026-09-05", total_fee_tao: 2 },
+      { day: "2026-09-03", total_fee_tao: 8 },
+    ] as unknown as ChainFeeDay[];
+    expect(feePoints(withToday, "2026-09-05").map((p) => p.v)).toEqual([8, 9]);
+    expect(inProgressFeeDay(withToday, "2026-09-05")?.total_fee_tao).toBe(2);
+    expect(inProgressFeeDay(withToday, "2026-09-06")).toBeNull();
+    expect(inProgressFeeDay(withToday, undefined)).toBeNull();
   });
 });
 

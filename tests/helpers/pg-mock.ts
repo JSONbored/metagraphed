@@ -27,9 +27,10 @@
 //
 // RETURN SHAPE. `pg` answers `{ rows }`; D1 answered `{ results }`. Every
 // caller in src/ reads `.rows` from this object, so that is what it returns --
-// the `.results` shaping happens above, in pgReadStore.
+// the `.results` shaping happens above, in the read store.
 import { DatabaseSync } from "node:sqlite";
 import type { LaneHealthDb } from "../../src/lane-health.ts";
+import type { ObservationsSql } from "../../src/observations-neon.ts";
 import type {
   ProducerStatement,
   ProducerStore,
@@ -240,7 +241,44 @@ export function pgMockEnv(
     HYPERDRIVE: { connectionString: "postgresql://mock/db" },
     NEON_DUAL_WRITE_LANES: lanes.join(","),
     LANE_HEALTH_STORE: mockLaneHealthStore(),
+    NATIVE_READ_STORE: { tables: EVERY_TABLE, store: mockReadStore() },
+    OBSERVATIONS_STORE: mockObservationsStore(),
   };
+}
+
+/**
+ * A native read store over the mocked `pg` client, one connection per
+ * operation, as the retired Hyperdrive read handle was: so a suite still sees
+ * every read in `control.queries`, `$n` and all.
+ */
+function mockReadStore() {
+  return {
+    async query<Row = Record<string, unknown>>(
+      text: string,
+      values: unknown[] = [],
+    ) {
+      return (await mockQuery(text, values)) as Row[];
+    },
+    async first<Row = Record<string, unknown>>(
+      text: string,
+      values: unknown[] = [],
+    ) {
+      return ((await mockQuery(text, values))[0] ?? null) as Row | null;
+    },
+  };
+}
+
+/** The native observation store over the mocked `pg` client. Its writes are
+ * the native ones: the ops schema's typed probe tables (migration 0098). */
+function mockObservationsStore(): ObservationsSql {
+  const store: ObservationsSql = {
+    nativePostgres: true,
+    unsafe: mockQuery,
+    async transaction(run) {
+      return run(store);
+    },
+  };
+  return store;
 }
 
 /**
@@ -280,20 +318,26 @@ function dollarPlaceholders(sql: string): string {
  * registered, so an import of `pg` from here binds the real driver. A suite
  * with no pg mock gets the real driver, as the Hyperdrive store gave it.
  */
+async function mockQuery(
+  text: string,
+  values: unknown[] = [],
+): Promise<Record<string, unknown>[]> {
+  const Client =
+    activeMockClient ??
+    ((await import("pg")).Client as unknown as MockClientClass);
+  const client = new Client({ connectionString: "postgresql://mock/db" });
+  try {
+    await client.connect();
+    const result = await client.query(dollarPlaceholders(text), values);
+    const rows = result?.rows;
+    return (Array.isArray(rows) ? rows : []) as Record<string, unknown>[];
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
 export function mockLaneHealthStore(): LaneHealthDb {
-  const exec = async (text: string, values: unknown[] = []) => {
-    const Client =
-      activeMockClient ??
-      ((await import("pg")).Client as unknown as MockClientClass);
-    const client = new Client({ connectionString: "postgresql://mock/db" });
-    try {
-      await client.connect();
-      const result = await client.query(dollarPlaceholders(text), values);
-      return (result?.rows ?? []) as Record<string, unknown>[];
-    } finally {
-      await client.end().catch(() => undefined);
-    }
-  };
+  const exec = mockQuery;
   return {
     historyRowId: "ctid",
     query: exec,
@@ -519,3 +563,36 @@ export const NO_NATIVE_WRITERS = {
   NATIVE_WRITE_RUNNERS: undefined,
   NEURON_CAPTURE_STORE: undefined,
 };
+
+/**
+ * The native self-health store over the mocked `pg` client: its SQL reads go
+ * through the mock, as the retired Hyperdrive runner's did; `record` lands
+ * nothing, so a suite asserting the producer's writes injects its own.
+ */
+export function mockSelfHealthStore() {
+  const sql = Object.assign(
+    (strings: TemplateStringsArray, ...values: unknown[]) =>
+      mockQuery(
+        strings.reduce(
+          (text, chunk, i) => text + (i > 0 ? "$" + String(i) : "") + chunk,
+          "",
+        ),
+        values,
+      ),
+    { unsafe: mockQuery },
+  );
+  return { sql, record: async () => undefined };
+}
+
+/**
+ * Spread after `pgMockEnv()` in a suite whose data-api routes still reach
+ * routeRunner's Hyperdrive fallback: no app read store, which would divert
+ * those routes to the native relational SQL first, and a market read store
+ * answering every other read, as the retired Hyperdrive reads did.
+ */
+export function routeFallbackReads(): object {
+  return {
+    NATIVE_READ_STORE: undefined,
+    NATIVE_MARKET_READ_STORE: { tables: EVERY_TABLE, store: mockReadStore() },
+  };
+}

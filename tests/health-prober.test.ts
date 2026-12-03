@@ -752,19 +752,16 @@ describe("handleScheduled dispatch", () => {
       {
         // rollupDailyUptime must succeed for the prune to run at all -- see
         // "hourly cron skips prune when the Postgres rollup sync fails" above.
-        // Its runner is `observationsRunner`, which needs Hyperdrive AND every
-        // observation table declared Neon's; short of that it returns null and
-        // the rollup reports "no store bound", which SKIPS the prune. So the
+        // Its runner is `observationsRunner`, which is the native observation
+        // store; without one it returns null and the rollup reports "no store
+        // bound", which SKIPS the prune. So the
         // store bindings are the precondition this test has to satisfy, not
         // incidental setup.
         ...pgMockEnv(),
         DATA_API: { fetch: async () => new Response("{}", { status: 200 }) },
         HEALTH_CHECKS_SYNC_SECRET: "test-secret",
       } as unknown as Env,
-      // A REAL waitUntil, unlike the inert FAKE_CTX the prober tests pass:
-      // observationsRunner refuses to build a runner without a ctx (the
-      // connection goes back to Hyperdrive's pool through it), and createPgSql
-      // calls waitUntil on every statement.
+      // A real waitUntil, as the runtime always passes one.
       { waitUntil: () => {} } as unknown as ExecutionContext,
     )) as Row;
     assert.equal(pruneResult.pruned, true);
@@ -2191,6 +2188,52 @@ describe("pruneHealthHistory edge paths", () => {
     });
     const result = await pruneHealthHistory(env, { now: () => 0 });
     assert.equal(result.pruned, true);
+  });
+});
+
+describe("pruneHealthHistory on the native observation store", () => {
+  test("prunes the raw checks through the store once their rollup landed", async () => {
+    const calls: { text: string; values?: unknown[] }[] = [];
+    const store: ObservationsSql = {
+      nativePostgres: true,
+      async unsafe(text: string, values?: unknown[]) {
+        calls.push({ text, values });
+        return [];
+      },
+      async transaction(run) {
+        return run(store);
+      },
+    };
+    const result = await pruneHealthHistory(
+      mockEnv({ OBSERVATIONS_STORE: store }),
+      { now: () => 10_000, retentionMs: 1_000, pruneRawChecks: true },
+    );
+    assert.deepEqual(result, { pruned: true, cutoff: 9_000 });
+    assert.deepEqual(
+      calls.map((call) => call.values),
+      [[9_000]],
+      "the prune did not bind the retention cutoff",
+    );
+    assert.ok(
+      calls.every((call) => /^\s*DELETE\b/i.test(call.text)),
+      "the prune issued something other than a DELETE",
+    );
+  });
+
+  test("leaves the raw checks alone when their rollup did not land", async () => {
+    const calls: string[] = [];
+    const store: ObservationsSql = {
+      nativePostgres: true,
+      async unsafe(text: string) {
+        calls.push(text);
+        return [];
+      },
+    };
+    await pruneHealthHistory(mockEnv({ OBSERVATIONS_STORE: store }), {
+      now: () => 10_000,
+      pruneRawChecks: false,
+    });
+    assert.deepEqual(calls, []);
   });
 });
 

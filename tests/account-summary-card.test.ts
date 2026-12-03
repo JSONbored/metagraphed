@@ -179,7 +179,7 @@ describe("loadAccountRegistrationsFromStore", () => {
   });
 
   test("a non-array result set is an empty list, not a crash", async () => {
-    // pgReadStore's own shaping (`result?.rows ?? []`) always hands back an
+    // the read store's own shaping (`result?.rows ?? []`) always hands back an
     // array, so the guard is exercised one level lower -- at a driver answering
     // with something that is not a row set at all, which is the only way a
     // non-array now reaches this loader.

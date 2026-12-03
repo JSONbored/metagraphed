@@ -300,6 +300,57 @@ export function neighbourHrefs(
   };
 }
 
+const isIndex = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/**
+ * The neighbouring events of one event in its block (#12027).
+ *
+ * The block's event record is complete (the route takes no limit), so the
+ * neighbours are the nearest indices present in it, and an index the record
+ * lacks never gets a link.
+ */
+export function eventNeighbourHrefs(
+  block: number | null | undefined,
+  index: number,
+  eventIndices: readonly (number | null | undefined)[],
+): { prev: string | null; next: string | null } {
+  if (!isIndex(block)) return { prev: null, next: null };
+  let prev: number | null = null;
+  let next: number | null = null;
+  for (const value of eventIndices) {
+    if (!isIndex(value)) continue;
+    if (value < index && (prev == null || value > prev)) prev = value;
+    if (value > index && (next == null || value < next)) next = value;
+  }
+  return {
+    prev: prev == null ? null : `/events/${block}/${prev}`,
+    next: next == null ? null : `/events/${block}/${next}`,
+  };
+}
+
+/**
+ * The neighbouring extrinsics of one extrinsic in its block (#12027).
+ *
+ * Extrinsic indices run 0..count-1 with no gaps, so the previous one exists
+ * whenever the index is above zero; the next one is offered only while the
+ * block's extrinsic count is known and says it exists.
+ */
+export function extrinsicNeighbourHrefs(
+  block: number | null | undefined,
+  index: number | null | undefined,
+  extrinsicCount: number | null | undefined,
+): { prev: string | null; next: string | null } {
+  if (!isIndex(block) || !isIndex(index)) return { prev: null, next: null };
+  return {
+    prev: index > 0 ? `/extrinsics/${block}-${index - 1}` : null,
+    next:
+      isIndex(extrinsicCount) && index + 1 < extrinsicCount
+        ? `/extrinsics/${block}-${index + 1}`
+        : null,
+  };
+}
+
 /**
  * What the extrinsic page's raw-event table says when it holds no rows
  * (#12027).

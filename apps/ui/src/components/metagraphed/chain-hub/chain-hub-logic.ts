@@ -80,8 +80,21 @@ export function callSegments(calls: readonly ChainCallEntry[], top = 8): CallSeg
 }
 
 /** Daily fee totals → chronological line points. */
-export function feePoints(days: readonly ChainFeeDay[]): { t: number; v: number }[] {
+/**
+ * The daily fee series as whole UTC days (#12027).
+ *
+ * The source's newest row is the day containing its observation time, still
+ * accumulating: read in the morning it is a fraction of a full day, and the
+ * chart's start-to-end change read it as a collapse (-78% on 5 September).
+ * With `asOfDay` (the response's own UTC date) that day and anything later is
+ * left out; `inProgressFeeDay` returns it so the page can disclose it.
+ */
+export function feePoints(
+  days: readonly ChainFeeDay[],
+  asOfDay?: string,
+): { t: number; v: number }[] {
   return days
+    .filter((day) => !asOfDay || day.day < asOfDay)
     .map((day) => {
       const t = Date.parse(`${day.day}T00:00:00Z`);
       const v = day.total_fee_tao;
@@ -89,6 +102,15 @@ export function feePoints(days: readonly ChainFeeDay[]): { t: number; v: number 
     })
     .filter((point): point is { t: number; v: number } => point !== null)
     .sort((a, b) => a.t - b.t);
+}
+
+/** The day still accumulating at `asOfDay`, if the source returned it. */
+export function inProgressFeeDay(
+  days: readonly ChainFeeDay[],
+  asOfDay?: string,
+): ChainFeeDay | null {
+  if (!asOfDay) return null;
+  return days.find((day) => day.day === asOfDay) ?? null;
 }
 
 export interface FeeWindowSummary {
