@@ -58,13 +58,16 @@ import {
   LAKEHOUSE_NAMESPACES,
 } from "../src/chain-network.ts";
 import {
+  CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS,
   CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
   CHAIN_HISTORY_ROUTE_PATHS,
   CHAIN_HISTORY_SERVED_OFF_MAINNET,
+  chainHistoryRoutesByReach,
   isChainHistoryRouteTemplate,
+  servesChainHistoryOffMainnet,
 } from "../src/chain-history-routes.ts";
 import { isMainnetOnlyApiPath } from "../workers/api.ts";
-import { API_ROUTES } from "../src/contracts.ts";
+import { API_ROUTES, MAINNET_ONLY_ROUTE_PATHS } from "../src/contracts.ts";
 import { concretePath } from "./concrete-path.ts";
 import {
   loadBlockFeedFromR2Sql,
@@ -432,6 +435,32 @@ describe("the chain-history route list is derived from the router", () => {
         isChainHistoryRouteTemplate(template),
         `${template} is listed but the predicate does not recognise it`,
       );
+    }
+  });
+
+  test("the routes open off mainnet with the first other ingested network", () => {
+    // Both arms, so the day testnet is ingested needs no new logic: the
+    // templates move from the mainnet-only declaration to the served set.
+    assert.equal(servesChainHistoryOffMainnet([DEFAULT_CHAIN_NETWORK]), false);
+    assert.equal(servesChainHistoryOffMainnet([]), false);
+    assert.equal(
+      servesChainHistoryOffMainnet([DEFAULT_CHAIN_NETWORK, "testnet"]),
+      true,
+    );
+    assert.deepEqual(chainHistoryRoutesByReach(true), {
+      offMainnet: CHAIN_HISTORY_ROUTE_PATHS,
+      mainnetOnly: [],
+    });
+    assert.deepEqual(chainHistoryRoutesByReach(false), {
+      offMainnet: [],
+      mainnetOnly: CHAIN_HISTORY_ROUTE_PATHS,
+    });
+    assert.deepEqual(
+      CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS,
+      CHAIN_HISTORY_ROUTE_PATHS,
+    );
+    for (const template of CHAIN_HISTORY_ROUTE_PATHS) {
+      assert.ok(MAINNET_ONLY_ROUTE_PATHS.includes(template), template);
     }
   });
 

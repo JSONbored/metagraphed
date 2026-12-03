@@ -1,4 +1,5 @@
 import {
+  type ChainNetworkId,
   DEFAULT_CHAIN_NETWORK,
   INGESTED_CHAIN_NETWORKS,
 } from "./chain-network.ts";
@@ -64,14 +65,37 @@ export function isChainHistoryRouteTemplate(path: string): boolean {
   return CHAIN_HISTORY_ROUTE_SET.has(path);
 }
 
-/** Whether a network other than mainnet is ingested, so has chain history to
- * serve. A network joins INGESTED_CHAIN_NETWORKS in the change that gives the
- * chain core a way to write it, and these routes open there with it. */
-export const CHAIN_HISTORY_SERVED_OFF_MAINNET: boolean =
-  INGESTED_CHAIN_NETWORKS.some((network) => network !== DEFAULT_CHAIN_NETWORK);
+/** Whether any network in `ingested` is not mainnet, so has chain history to
+ * serve off mainnet. A network joins INGESTED_CHAIN_NETWORKS in the change
+ * that gives the chain core a way to write it, and these routes open there
+ * with it. */
+export function servesChainHistoryOffMainnet(
+  ingested: readonly ChainNetworkId[],
+): boolean {
+  return ingested.some((network) => network !== DEFAULT_CHAIN_NETWORK);
+}
 
-/** The chain-history templates a network other than mainnet is served: all of
- * them once one is ingested, none before. The capability matrix and the
- * route-declaration tests read this, not the full list. */
+export const CHAIN_HISTORY_SERVED_OFF_MAINNET: boolean =
+  servesChainHistoryOffMainnet(INGESTED_CHAIN_NETWORKS);
+
+/** The chain-history templates a network other than mainnet is served (all
+ * of them once one is ingested, none before), and the ones that are
+ * mainnet-only (the complement). */
+export function chainHistoryRoutesByReach(servedOffMainnet: boolean): {
+  offMainnet: readonly string[];
+  mainnetOnly: readonly string[];
+} {
+  return servedOffMainnet
+    ? { offMainnet: CHAIN_HISTORY_ROUTE_PATHS, mainnetOnly: [] }
+    : { offMainnet: [], mainnetOnly: CHAIN_HISTORY_ROUTE_PATHS };
+}
+
+const REACH = chainHistoryRoutesByReach(CHAIN_HISTORY_SERVED_OFF_MAINNET);
+
+/** Read by the capability matrix and the route-declaration tests. */
 export const CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS: readonly string[] =
-  CHAIN_HISTORY_SERVED_OFF_MAINNET ? CHAIN_HISTORY_ROUTE_PATHS : [];
+  REACH.offMainnet;
+
+/** Read by MAINNET_ONLY_ROUTE_PATHS (src/contracts.ts). */
+export const CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS: readonly string[] =
+  REACH.mainnetOnly;
