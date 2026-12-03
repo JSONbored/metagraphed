@@ -1046,7 +1046,13 @@ describe("migration 0078's writes beside the capture", () => {
     // The store replaces the holdings inside the sample's own transaction,
     // so the capture hands both over in one call (#12019).
     writeBasketSamples: async (...args: unknown[]) => {
-      calls.push(args[3] ? "baskets+holdings" : "baskets");
+      calls.push(
+        args[4]
+          ? "baskets+holdings+receipt"
+          : args[3]
+            ? "baskets+holdings"
+            : "baskets",
+      );
       return sampled;
     },
     replaceBasketHoldings: async () => {
@@ -1061,8 +1067,8 @@ describe("migration 0078's writes beside the capture", () => {
       chain(storageFixture()).rpc,
     );
     for (const [sampled, expected] of [
-      [0, ["chain", "baskets+holdings"]],
-      [2, ["chain", "baskets+holdings"]],
+      [0, ["chain", "baskets+holdings+receipt"]],
+      [2, ["chain", "baskets+holdings+receipt"]],
     ] as const) {
       const calls: string[] = [];
       const result = await captureChainGamma(null, {
@@ -1089,6 +1095,59 @@ describe("migration 0078's writes beside the capture", () => {
       market: { ...writers(0, calls), writeChainSample: async () => false },
     });
     assert.equal(again.ok, true);
+  });
+
+  test("a basket read that times out or sees the runtime change writes no basket sample, and the chain sample still moves (#12019)", async () => {
+    const storage = storageFixture();
+    const { rpc } = chain(storage);
+    // A runtime answering an empty fund list and one empty pricing page.
+    const answering =
+      (fault: "none" | "timeout" | "upgrade") =>
+      async (method: string, params: unknown[]) => {
+        if (
+          method === "state_call" &&
+          params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+        )
+          return "0x00";
+        if (
+          method === "state_call" &&
+          params[0] === "BetaBasketRuntimeApi_get_all_beta_pricing"
+        ) {
+          if (fault === "timeout")
+            throw new Error("chain RPC state_call timed out after 8000ms");
+          return "0x0000";
+        }
+        if (method === "state_getRuntimeVersion" && fault === "upgrade")
+          return { specVersion: (spec += 1) };
+        return rpc(method, params);
+      };
+    let spec = 496;
+    const whole = await loadChainGammaSnapshot("mainnet", answering("none"));
+    assert.deepEqual(whole.baskets?.receipt, {
+      funds_expected: 0,
+      funds_priced: 0,
+      holdings_expected: 0,
+      pricing_pages: 1,
+    });
+    for (const fault of ["timeout", "upgrade"] as const) {
+      const snapshot = await loadChainGammaSnapshot(
+        "mainnet",
+        answering(fault),
+      );
+      assert.equal(snapshot.baskets, null, fault);
+      assert.ok(snapshot.undecoded >= 1, fault);
+      // The capture writes its chain sample and no basket sample: the
+      // previous whole capture keeps serving and the newer chain sample is
+      // what marks it stale (tests/market-store.test.ts).
+      const calls: string[] = [];
+      const result = await captureChainGamma(null, {
+        db: ok,
+        load: async () => snapshot,
+        market: writers(2, calls),
+      });
+      assert.deepEqual(calls, snapshot.chain ? ["chain"] : [], fault);
+      assert.equal(result.ok, true, fault);
+    }
   });
 
   test("a basket, chain or delegate read that throws is left null and counted", async () => {

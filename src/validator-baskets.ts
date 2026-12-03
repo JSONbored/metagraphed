@@ -142,6 +142,28 @@ export function formatBasketCapture(row: Row | null): Row | null {
     accepted_at: toIso(row?.accepted_at_ms),
     newest_chain_block: newestChainBlock,
     stale: captureStale(finalizedBlock, newestChainBlock),
+    receipt: captureReceipt(row),
+  };
+}
+
+/** The capture's receipt (migration 0104): what it read beside what it
+ * wrote, or null when the capture recorded none (one taken before the
+ * receipt existed, or the app.root_basket_* path). Every count or none. */
+function captureReceipt(row: Row | null): Row | null {
+  const counts = {
+    funds_expected: nonNegativeInt(row?.funds_expected),
+    funds_received: nonNegativeInt(row?.funds_received),
+    funds_priced: nonNegativeInt(row?.funds_priced),
+    holdings_expected: nonNegativeInt(row?.holdings_expected),
+    holdings_received: nonNegativeInt(row?.holdings_received),
+    pricing_pages: nonNegativeInt(row?.pricing_pages),
+  };
+  if (Object.values(counts).some((count) => count === null)) return null;
+  return {
+    ...counts,
+    complete:
+      counts.funds_received === counts.funds_expected &&
+      counts.holdings_received === counts.holdings_expected,
   };
 }
 
