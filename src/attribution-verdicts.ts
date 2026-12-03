@@ -4,7 +4,8 @@
 //
 // The verdict list had THREE mirrors and they drifted. `listings-only` was
 // added by #11227 to `src/attribution-sweep.ts`'s `SweepVerdict` union and to
-// `migrations/neon/0031`'s CHECK constraint — and not to the published Zod
+// the store's CHECK constraint (now `app.attribution_sweeps` in
+// `migrations/postgres/0012_economic_history.sql`) — and not to the published Zod
 // enum in `schemas-src/routes/subnet-wallets.ts`.
 //
 // Nothing failed at build time, because a route's published enum and a lane's

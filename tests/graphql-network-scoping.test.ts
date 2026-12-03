@@ -204,14 +204,9 @@ describe("the resolvers ask the twin path", () => {
     // -- off mainnet the seam is 0 and every block comes from the lakehouse,
     // which is why a testnet query can never run the hot callback.
     //
-    // Reaching it needs the store the deployment actually uses: Hyperdrive in
-    // front of Neon, plus the four chain_detail tables declared Neon's.
-    // `readStore` refuses a table it was not told the store owns, so binding
-    // Hyperdrive alone still answers undefined.
-    const env = {
-      ICEBERG_BLOCKS_MAX: "1",
-      HYPERDRIVE: { connectionString: "postgresql://mock/db" },
-    };
+    // Reaching it needs a store that owns the chain_detail tables; with none
+    // bound, `readStore` answers undefined.
+    const env = { ICEBERG_BLOCKS_MAX: "1" };
     const extrinsics = await query(
       '{ block_extrinsics(ref: "9") { block_number extrinsic_count } }',
       env,

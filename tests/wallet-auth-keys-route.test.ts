@@ -24,7 +24,7 @@ import {
   type IdentityPlane,
   type PlaneSessionOutcome,
 } from "../src/identity-plane.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 import { wireQueuedPg } from "./user-state-store-queue.ts";
 import type { Row } from "./row-type.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
@@ -1368,7 +1368,7 @@ test("internal quota: 503 when no user-state store is bound", async () => {
   // decline rather than answer `allowed` from nothing.
   const env = baseEnv({
     API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
-    HYPERDRIVE: undefined,
+    ...NO_NATIVE_WRITERS,
   });
   const res = await fetchRoute(
     quotaReq({ account_id: 7, cost: 1, limit: 10 }),
@@ -2099,7 +2099,7 @@ test("usage rollup: infinite keyed counts do not discard other valid buckets", a
 test("usage rollup READ: 503 when no user-state store is bound", async () => {
   const env = baseEnv({
     API_KEY_LOOKUP_INTERNAL_TOKEN: LOOKUP_TOKEN,
-    HYPERDRIVE: undefined,
+    ...NO_NATIVE_WRITERS,
   });
   const res = await fetchRoute(rollupReq(null, LOOKUP_TOKEN, "GET"), env);
   assert.equal(res.status, 503);
@@ -2372,7 +2372,7 @@ test("tier promote: reports keys_failed when an Unkey update call fails", async 
 });
 
 test("keys: 503 when no user-state store is bound", async () => {
-  const env = baseEnv({ HYPERDRIVE: undefined });
+  const env = baseEnv({ ...NO_NATIVE_WRITERS });
   const token = await sessionToken();
   const res = await fetchRoute(
     req("/api/v1/keys", {

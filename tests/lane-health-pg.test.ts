@@ -65,22 +65,12 @@ const record: LaneHealthRecord = {
 test("explicit native lane capability keeps one owner and preserves explicit test injection", () => {
   const native = fixture().store;
   const injected = fixture().store;
-  const env = {
-    LANE_HEALTH_STORE: native,
-    HYPERDRIVE: { connectionString: "postgresql://example/db" },
-  };
+  const env = { LANE_HEALTH_STORE: native };
   assert.equal(laneHealthStore(env), native);
   assert.equal(laneHealthStore(env, injected), injected);
   assert.equal(laneHealthStore({ LANE_HEALTH_STORE: undefined }), undefined);
   assert.equal(laneHealthStore(42), undefined);
   assert.equal(laneHealthStore(null), undefined);
-  // The Hyperdrive fallback retired: a bound HYPERDRIVE alone selects nothing.
-  assert.equal(
-    laneHealthStore({
-      HYPERDRIVE: { connectionString: "postgresql://example/db" },
-    }),
-    undefined,
-  );
 });
 
 test("the ops store takes no SQL: every operation is its own typed statement", () => {
@@ -197,7 +187,6 @@ test("native failures retain the original error and never select another destina
   f.fail(failure);
   const selected = laneHealthStore({
     LANE_HEALTH_STORE: f.store,
-    HYPERDRIVE: { connectionString: "unused" },
   });
   await assert.rejects(selected!.latest!(), (error) => error === failure);
   assert.equal(await recordLaneVerdict(selected, record), false);

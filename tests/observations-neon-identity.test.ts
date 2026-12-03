@@ -30,7 +30,10 @@ const probe = (id: string, key: string | null, at: number, ok = true) => ({
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(
-    fs.readFileSync("migrations/neon/0002_probe_observations.sql", "utf8"),
+    fs.readFileSync(
+      "tests/fixtures/neon-schema/0002_probe_observations.sql",
+      "utf8",
+    ),
   );
 });
 afterAll(async () => db.close());

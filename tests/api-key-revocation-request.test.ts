@@ -26,7 +26,7 @@ test("a successful wallet key revoke prevents the next fullnode request with a c
   const pending: Promise<unknown>[] = [];
   try {
     const migration = readFileSync(
-      "migrations/neon/0005_remaining_d1_tables.sql",
+      "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
       "utf8",
     );
     await db.exec(
@@ -37,7 +37,7 @@ test("a successful wallet key revoke prevents the next fullnode request with a c
     );
     await db.exec(
       readFileSync(
-        "migrations/neon/0038_api_key_revocation_intent.sql",
+        "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
         "utf8",
       ),
     );

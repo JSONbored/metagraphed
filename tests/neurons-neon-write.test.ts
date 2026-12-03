@@ -30,7 +30,7 @@ import {
   pruneNeuronsToCapture,
 } from "../src/neurons-neon-write.ts";
 import { resetNeonWriteVerdictMemo } from "../src/neon-write.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 
 const NOW = 1_785_800_000_000;
 
@@ -173,17 +173,12 @@ describe("NEURON_MIRROR_PLANS", () => {
     assert.match(String(spy.rows[0].detail), /missing_store/);
   });
 
-  test("a bound Hyperdrive alone is unbound, not a crash", async () => {
-    // The Hyperdrive runner retired with phase 8.
+  test("nothing bound is unbound, not a crash", async () => {
     const spy = laneSpy();
-    const out = await mirrorNeuronSnapshotToNeon(
-      {
-        HYPERDRIVE: { connectionString: "postgres://x" },
-      } as never,
-      null,
-      input,
-      { laneHealthDb: spy.db, now: () => NOW },
-    );
+    const out = await mirrorNeuronSnapshotToNeon({} as never, null, input, {
+      laneHealthDb: spy.db,
+      now: () => NOW,
+    });
     assert.equal(out.attempted, true);
     assert.match(String(spy.rows[0].detail), /missing_store/);
   });
@@ -313,7 +308,7 @@ describe("the mirror's prune ordering", () => {
     const sql = fakeSql();
     const spy = laneSpy();
     await mirrorNeuronSnapshotToNeon(
-      { ...pgMockEnv() },
+      { ...pgMockEnv(), ...NO_NATIVE_WRITERS },
       { waitUntil: () => undefined },
       {
         rows: [{ netuid: 1, uid: 0, captured_at: 1_000 }],
@@ -337,7 +332,7 @@ describe("the mirror's prune ordering", () => {
     const sql = fakeSql("neurons");
     const spy = laneSpy();
     await mirrorNeuronSnapshotToNeon(
-      { ...pgMockEnv() },
+      { ...pgMockEnv(), ...NO_NATIVE_WRITERS },
       { waitUntil: () => undefined },
       {
         rows: [{ netuid: 1, uid: 0, captured_at: 1_000 }],
@@ -373,7 +368,7 @@ describe("the mirror's prune ordering", () => {
     };
     const spy = laneSpy();
     const outcome = await mirrorNeuronSnapshotToNeon(
-      { ...pgMockEnv() },
+      { ...pgMockEnv(), ...NO_NATIVE_WRITERS },
       { waitUntil: () => undefined },
       {
         rows: [{ netuid: 1, uid: 0, captured_at: 1_000 }],
@@ -407,7 +402,7 @@ describe("the mirror's prune ordering", () => {
     const sql = fakeSql();
     const spy = laneSpy();
     await mirrorNeuronSnapshotToNeon(
-      { ...pgMockEnv() },
+      { ...pgMockEnv(), ...NO_NATIVE_WRITERS },
       { waitUntil: () => undefined },
       {
         rows: [],

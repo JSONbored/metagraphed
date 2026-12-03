@@ -60,8 +60,8 @@ const { default: worker } = await import("../workers/data-api.ts");
  * outright, which is why the old path needed a translation layer at all.
  */
 const MIGRATIONS = [
-  "migrations/neon/0001_side_tables.sql",
-  "migrations/neon/0003_append_only_histories.sql",
+  "tests/fixtures/neon-schema/0001_side_tables.sql",
+  "tests/fixtures/neon-schema/0003_append_only_histories.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 /** Tables a test may write, emptied between tests. */
@@ -236,7 +236,7 @@ async function postIdentity(
  * Wait until the wall clock has moved on.
  *
  * A history row's identity is (netuid, observed_at) / (account, observed_at),
- * and Neon declares that pair UNIQUE (migrations/neon/0003) -- so two
+ * and Neon declares that pair UNIQUE (tests/fixtures/neon-schema/0003) -- so two
  * revisions stamped in the same millisecond are ONE row there, where D1's
  * append-only writer made them two rows ordered by id. Every row of one sync
  * shares a single `now`, and back-to-back posts in a test finish inside a
@@ -271,7 +271,7 @@ test("hyperparams sync writes the family and reports what it did", async () => {
   assert.equal(row.tempo, 360);
   // A REAL BOOLEAN, and this assertion used to read `1, "booleans land as
   // 0/1"`. That was never true of the store -- `registration_allowed` is
-  // BOOLEAN in migrations/neon/0001, and 0/1 was node:sqlite's coercion showing
+  // BOOLEAN in tests/fixtures/neon-schema/0001, and 0/1 was node:sqlite's coercion showing
   // through the double. The suite was pinning the harness's behaviour and
   // calling it the store's, which is the quietest way a test can be wrong.
   assert.equal(row.registration_allowed, true);
@@ -309,7 +309,7 @@ test("two revisions inside ONE millisecond are one row, not two", async () => {
   // identity in Neon, pinned rather than left to be discovered. D1 appended
   // without an upsert, so this same pair of posts produced TWO rows there,
   // ordered by an id the two stores numbered differently -- which is what
-  // migrations/neon/0004 was written about.
+  // tests/fixtures/neon-schema/0004 was written about.
   //
   // The clock is frozen rather than raced, because the whole subject is what
   // happens when two syncs share a stamp; a real-time version of this test
@@ -360,10 +360,35 @@ test("a stale replay cannot regress the latest-only table", async () => {
 // report accompanying this change; a deregistered subnet now keeps its
 // hyperparameter card forever, with an ageing captured_at as the only signal.
 
+test("hyperparams backfill writes through the native producer store, and 503s without one", async () => {
+  const post = (envOverride: DataApiWorkerEnv) =>
+    call(
+      req("/api/v1/internal/subnet-hyperparams-backfill", {
+        method: "POST",
+        headers: { "x-subnet-hyperparams-sync-token": HYPERPARAMS_SECRET },
+        body: { rows: [] },
+      }),
+      envOverride,
+    );
+  const written = await post(env());
+  assert.equal(written.status, 200);
+  assert.deepEqual(await written.json(), {
+    ok: true,
+    attempted: 0,
+    rejected: [],
+  });
+  const noStore = await post(env({ ...NO_NATIVE_WRITERS }));
+  assert.equal(noStore.status, 503);
+  assert.equal(
+    ((await noStore.json()) as Row).error,
+    "no store bound for this route",
+  );
+});
+
 test("hyperparams sync answers 503 with no store, 502 when the write fails", async () => {
   const noStore = await postHyperparams(
     [hyperparamsSyncRow()],
-    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
+    env({ ...NO_NATIVE_WRITERS }),
   );
   assert.equal(noStore.status, 503);
   assert.equal(
@@ -429,7 +454,7 @@ test("a replayed identical identity batch appends nothing to history", async () 
 test("identity sync answers 503 with no store, 502 when the write fails", async () => {
   const noStore = await postIdentity(
     [identitySyncRow()],
-    env({ HYPERDRIVE: undefined, ...NO_NATIVE_WRITERS }),
+    env({ ...NO_NATIVE_WRITERS }),
   );
   assert.equal(noStore.status, 503);
   assert.equal(
@@ -580,7 +605,6 @@ test("a matched read with no store answers 503, and a query failure an opaque 50
   const noBinding = await call(
     req("/api/v1/subnets/8/hyperparameters"),
     env({
-      HYPERDRIVE: undefined,
       NATIVE_READ_STORE: undefined,
       ...NO_NATIVE_WRITERS,
     }),

@@ -731,6 +731,11 @@ describe("the archive's account postings", () => {
         store: {
           query: async (text: string, values: unknown[] = []) => {
             if (text.includes("chain.coverage")) return [{ floor, head }];
+            // The selector's ids, then its time window as blocks: every
+            // block this core holds is inside the windows asked of it.
+            if (text.includes("AS counterparty"))
+              return [{ account: "1", counterparty: null, kinds: "1" }];
+            if (text.includes("AS high")) return [{ low: floor, high: head }];
             const [, low, through] = values as number[];
             const above = text.includes("block_number > ?") ? low : low - 1;
             const limit = values[values.length - 1] as number;

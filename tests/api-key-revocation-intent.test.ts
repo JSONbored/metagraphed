@@ -12,7 +12,7 @@ import {
 } from "vitest";
 import { validateApiKey } from "../src/api-key-validation.ts";
 import { createSessionToken } from "../src/wallet-auth.ts";
-import { pgMockEnv } from "./helpers/pg-mock.ts";
+import { NO_NATIVE_WRITERS, pgMockEnv } from "./helpers/pg-mock.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import { mockEnv } from "./row-type.ts";
 
@@ -36,7 +36,7 @@ const now = 1_800_000_000_000;
 beforeAll(async () => {
   db = new PGlite();
   const schema = readFileSync(
-    "migrations/neon/0005_remaining_d1_tables.sql",
+    "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
     "utf8",
   );
   await db.exec(
@@ -46,7 +46,10 @@ beforeAll(async () => {
     ),
   );
   await db.exec(
-    readFileSync("migrations/neon/0038_api_key_revocation_intent.sql", "utf8"),
+    readFileSync(
+      "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
+      "utf8",
+    ),
   );
   pg.control.postgres = async (text, values) => {
     if (
@@ -203,7 +206,7 @@ test("intent persistence fails before the provider is called", async () => {
 });
 
 test("unbound storage fails without provider mutation or a pending claim", async () => {
-  const response = await revoke(7, { HYPERDRIVE: undefined });
+  const response = await revoke(7, { ...NO_NATIVE_WRITERS });
   assert.equal(response.status, 503);
   assert.equal(disable.mock.calls.length, 0);
   assert.deepEqual(await row(), {
