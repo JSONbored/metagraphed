@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /**
  * An exact value with a bar beside it (#12013): the BlockMachine table
  * grammar of a number a reader can quote plus a mark they can compare down
@@ -25,7 +27,10 @@ export function ShareBar({
     <span className="inline-grid w-full min-w-20 justify-items-end gap-1 tabular-nums">
       <span>{label}</span>
       <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded bg-border">
-        <span className="block h-full rounded bg-accent" style={{ width: `${width * 100}%` }} />
+        <span
+          className="block h-full w-[var(--mg-share-fill)] rounded bg-accent"
+          style={{ "--mg-share-fill": `${width * 100}%` } as CSSProperties}
+        />
       </span>
     </span>
   );
