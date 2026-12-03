@@ -1,5 +1,5 @@
 // A subnet's event summary from the chain core's subnet spans (migration
-// 0108).
+// 0109).
 //
 // /subnets/{netuid}/event-summary folds a window's account events of one
 // subnet by kind (src/subnet-indexed-aggregates.ts). Read from the account
@@ -48,7 +48,7 @@ import {
 import { chainCoreNetwork, chainViewsStore } from "./chain-core-read.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 
-/** Blocks per row of chain.subnet_event_spans (migration 0108). */
+/** Blocks per row of chain.subnet_event_spans (migration 0109). */
 export const CHAIN_CORE_SUBNET_SPAN = 1000;
 
 type Row = Record<string, unknown>;
@@ -151,10 +151,11 @@ async function readSummary(
   }>(WINDOW_SQL, [core]);
   const floor = wholeNumber(window?.floor);
   const head = wholeNumber(window?.head);
-  const floorMs = Number(window?.floor_ms);
+  // Number(null) is 0, which would read a missing floor time as the epoch.
+  const floorMs = cell(window?.floor_ms);
   if (floor === null || head === null || floor > head) return undefined;
   // A window starting before the core's floor is the archive's to answer.
-  if (!Number.isFinite(floorMs) || cutoff < floorMs) return undefined;
+  if (floorMs === null || cutoff < floorMs) return undefined;
   const { low, high } = await chainCoreSelectorBlocks(
     store,
     core,

@@ -1,4 +1,4 @@
-// Migration 0108 on TimescaleDB itself: a subnet's event summary from the
+// Migration 0109 on TimescaleDB itself: a subnet's event summary from the
 // subnet spans and participants, against the same window folded from the
 // rows (the read that took 4 to 14 s a subnet, and answered subnet 0 with 503
 // history_unavailable after 6.6 to 9.9 s, on 2026-12-03), in the engine the
@@ -10,10 +10,10 @@
 // and an unstake on one of subnets 1 to 16, and a transfer; and subnet 99's
 // three events), over 8 chunks of 5,040 blocks (a tenth of the fleet's
 // chunk), all but the newest compressed as chain.compress_covered_chunks
-// would, with 0068's keys kept, BEFORE 0108 exists. Subnet 0 holds 70,000
+// would, with 0068's keys kept, BEFORE 0109 exists. Subnet 0 holds 70,000
 // events in the window read, past the 50,000 any fold of rows may read. Then:
 //
-// - 0108's own cost on that table, and the writer's fill of it, a slice at a
+// - 0109's own cost on that table, and the writer's fill of it, a slice at a
 //   time; the spans and participants must equal what the rows fold to;
 // - subnet 1's and subnet 99's summaries through the spans and through the
 //   rows' fold (a pending fill forces the rows): the same kinds and recent
@@ -256,7 +256,7 @@ describe("the chain core's subnet spans on TimescaleDB", () => {
       INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
       SELECT 'finney', f, ${BASE}, ${HEAD}
       FROM unnest(ARRAY['blocks', 'extrinsics', 'events', 'account_events']) f;`);
-    // The window as it stood before 0108: written, then compressed but the
+    // The window as it stood before 0109: written, then compressed but the
     // newest chunk, then the chain core's 16-block writes with no trigger
     // yet, timed. The newest blocks arrive after it, through its trigger.
     for (let at = 0; at < BLOCKS - 504; at += 504)
@@ -269,7 +269,7 @@ describe("the chain core's subnet spans on TimescaleDB", () => {
       ms_per_16_block_write_without_trigger: await writes(BLOCKS - 504, 10),
     };
     measured.migration = {
-      ms: await time(migration("0108_chain_core_subnet_event_spans.sql")),
+      ms: await time(migration("0109_chain_core_subnet_event_spans.sql")),
     };
   });
 
@@ -464,8 +464,8 @@ describe("the chain core's subnet spans on TimescaleDB", () => {
   }
 
   it("concurrent writes over the same keys in opposite block orders queue rather than deadlock, and the spans stay the rows' fold", async () => {
-    // The writes meet 0108's keys alone: 0068's day keys, which every one of
-    // these writes shares, would queue them before they reached 0108's.
+    // The writes meet 0109's keys alone: 0068's day keys, which every one of
+    // these writes shares, would queue them before they reached 0109's.
     await client.query(
       "DROP TRIGGER index_account_events ON chain.account_events",
     );
@@ -489,7 +489,7 @@ describe("the chain core's subnet spans on TimescaleDB", () => {
       // write's own row order, as an unordered upsert may take them.
       // Opposite block orders then cycle, and the server breaks the cycle by
       // refusing a write.
-      const ordered = migration("0108_chain_core_subnet_event_spans.sql");
+      const ordered = migration("0109_chain_core_subnet_event_spans.sql");
       const trigger = ordered.slice(
         ordered.indexOf("CREATE FUNCTION chain.index_subnet_events()"),
         ordered.indexOf("REVOKE ALL ON FUNCTION chain.index_subnet_events()"),

@@ -78,7 +78,7 @@ export async function foldSubnetOhlcRows(
 /** Match SQL's nullable SUM and hotkey-or-UID participant identities. Only
  * aggregate cells, distinct identities, and the requested recent page persist:
  * from the chain core's subnet spans where they hold the window whole
- * (migration 0108, src/chain-core-subnet-event-summary.ts), whatever the
+ * (migration 0109, src/chain-core-subnet-event-summary.ts), whatever the
  * subnet's rows; otherwise the fold of its rows, bounded as every aggregate
  * is. */
 export async function loadIndexedSubnetEventSummaryRows(

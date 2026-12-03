@@ -63,7 +63,6 @@ import {
 import type { UsageRollupBucket } from "../src/usage-rollup.ts";
 import {
   readNeuronDirectoryRows,
-  readSubnetNeuronRows,
   readNewestNeuronCapture,
 } from "../src/neuron-snapshot-read.ts";
 import { TAO_USD_TABLES } from "../src/read-store-tables.ts";
@@ -6506,36 +6505,6 @@ async function loadNominatorCountsFromStore(
     await captureDataApiError(err, context, env);
     return new Map();
   }
-}
-
-/** The compound MCP card shares one accepted population and preserves each
- * standalone builder's full-population/validator-only scope. */
-export async function loadSubnetSnapshotCards(
-  sql: PgSql,
-  env: DataApiEnv,
-  netuid: number,
-) {
-  const rows = await readSubnetNeuronRows(sql, env, netuid);
-  const native = Boolean(selectedNeuronSnapshotStore(env));
-  const validators = rows
-    .filter((r) => r.validator_permit === true || r.validator_permit === 1)
-    .sort((a, b) => {
-      if (a.stake_tao == null || b.stake_tao == null) {
-        if (a.stake_tao !== b.stake_tao)
-          return a.stake_tao == null ? (native ? 1 : -1) : native ? -1 : 1;
-      } else {
-        const delta = Number(b.stake_tao) - Number(a.stake_tao);
-        if (delta) return delta;
-      }
-      return Number(a.uid) - Number(b.uid);
-    });
-  return {
-    concentration: buildConcentration(rows, netuid),
-    performance: buildSubnetPerformance(rows, netuid),
-    validators: buildSubnetValidators(validators, netuid, {
-      featuredHotkeys: FEATURED_HOTKEY_SET,
-    }),
-  };
 }
 
 /** Five reads regardless of compared-key count: one bounded neuron query and

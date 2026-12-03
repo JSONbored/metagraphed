@@ -2254,3 +2254,336 @@ describe("the funds holding one subnet (#12021)", () => {
     assert.match(newest, /basket_holdings_latest_block/);
   });
 });
+
+describe("custom windows, shared periods and the backfill report (#12020)", () => {
+  const end = 9_626_000;
+  const hex = (byte: number) => "0x" + byte.toString(16).repeat(32);
+  /** 0x22 sampled hourly from end - 9,000 with a hole (end - 6,000 to
+   * end - 5,400 missing) and revived at end - 2,700; 0x33 from end - 3,000. */
+  async function seed() {
+    await db.query(
+      `INSERT INTO market.chain_samples (block_number, block_hash, spec_version, observed_at)
+       VALUES (${end}, decode('${"ab".repeat(32)}', 'hex'), 497, to_timestamp(${end}))`,
+    );
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT decode(h, 'hex'), b, to_timestamp(b), 1, 1, 1, 0, 0, 1,
+         0.5, 1 + (b - ${end - 9_000})::numeric / 1048576,
+         CASE WHEN h = '${"22".repeat(32)}' AND b >= ${end - 2_700}
+           THEN ${end - 2_750} ELSE 8767561 END, false, false
+       FROM (VALUES ('${"22".repeat(32)}', ${end - 9_000}::bigint),
+                    ('${"33".repeat(32)}', ${end - 3_000}::bigint)) AS f(h, oldest),
+         LATERAL generate_series(oldest, ${end}, 300) AS b
+       WHERE NOT (h = '${"22".repeat(32)}' AND b BETWEEN ${end - 6_000} AND ${end - 5_400})`,
+    );
+  }
+
+  test("one fund's coverage and a custom window's two samples", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal(
+      await market.basketHistory(hex(0x22), { start: 1, end: null }),
+      null,
+    );
+    await seed();
+    // A fund the store never sampled: no span, no first sample, nothing
+    // walked.
+    const never = await market.basketHistory(hex(0x44));
+    assert.deepEqual(never?.points, []);
+    assert.deepEqual(never?.coverage, {
+      from_block: null,
+      first: null,
+      lives: [],
+      gaps: [],
+    });
+    const plain = await market.basketHistory(hex(0x22));
+    assert.equal(plain?.range, undefined);
+    assert.deepEqual(plain?.coverage, {
+      from_block: String(end - 216_600),
+      first: {
+        block_number: String(end - 9_000),
+        observed_at_ms: String((end - 9_000) * 1000),
+      },
+      lives: [
+        {
+          first_block: "8767561",
+          first_sample_block: String(end - 9_000),
+          last_sample_block: String(end - 3_000),
+          sample_count: 18,
+          first_observed_at_ms: String((end - 9_000) * 1000),
+          life_count: 2,
+        },
+        {
+          first_block: String(end - 2_750),
+          first_sample_block: String(end - 2_700),
+          last_sample_block: String(end),
+          sample_count: 10,
+          first_observed_at_ms: String((end - 2_700) * 1000),
+          life_count: 2,
+        },
+      ],
+      gaps: [
+        {
+          after_block: String(end - 6_300),
+          before_block: String(end - 5_100),
+          gap_count: 1,
+          largest_gap_blocks: "1200",
+        },
+      ],
+    });
+    const ranged = await market.basketHistory(hex(0x22), {
+      start: end - 2_000,
+      end: end - 100,
+    });
+    assert.equal(ranged?.range?.start?.block_number, String(end - 2_100));
+    assert.equal(ranged?.range?.end?.block_number, String(end - 300));
+    assert.equal(ranged?.range?.end?.first_block, String(end - 2_750));
+    // A null end is the fund's newest sample; a start before its first is none.
+    const open = await market.basketHistory(hex(0x33), {
+      start: end - 9_000,
+      end: null,
+    });
+    assert.equal(open?.range?.start, null);
+    assert.equal(open?.range?.end?.block_number, String(end));
+    assert.deepEqual(open?.coverage?.gaps, []);
+    // A hotkey with no sample: no span to bound, no first sample, no lives,
+    // no holes.
+    const none = await market.basketHistory(hex(0x44), { start: 0, end: null });
+    assert.deepEqual(none?.coverage, {
+      from_block: null,
+      first: null,
+      lives: [],
+      gaps: [],
+    });
+    assert.deepEqual(none?.range, { start: null, end: null });
+    for (const range of [
+      { start: -1, end: null },
+      { start: 5, end: 5 },
+      { start: 5, end: 4 },
+      { start: 1.5, end: null },
+    ])
+      await assert.rejects(
+        market.basketHistory(hex(0x22), range),
+        /basket range/,
+      );
+  });
+
+  test("a shared period: one start block and one end block for every fund", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal(
+      await market.basketBenchmark({
+        blockEnd: null,
+        blockStart: null,
+        windowBlocks: 7_200,
+      }),
+      null,
+    );
+    await seed();
+    const window = await market.basketBenchmark({
+      blockEnd: null,
+      blockStart: null,
+      windowBlocks: 2_000,
+    });
+    assert.equal(window?.capture.finalized_block, String(end));
+    assert.equal(window?.end_block, String(end));
+    assert.equal(window?.start_target, String(end - 2_000));
+    assert.equal(window?.start_block, String(end - 2_100));
+    assert.deepEqual(
+      window?.rows.map((row) => [row.hotkey, row.block_number]),
+      [
+        [hex(0x22), String(end - 2_100)],
+        [hex(0x22), String(end)],
+        [hex(0x33), String(end - 2_100)],
+        [hex(0x33), String(end)],
+      ],
+    );
+    // A named start inside 0x22's hole resolves to the store's sampled
+    // block before it, where only 0x22 has a sample.
+    const custom = await market.basketBenchmark({
+      blockEnd: end - 100,
+      blockStart: end - 5_500,
+      windowBlocks: null,
+    });
+    assert.equal(custom?.end_block, String(end - 300));
+    assert.equal(custom?.start_block, String(end - 6_300));
+    assert.deepEqual(
+      custom?.rows.map((row) => [row.hotkey, row.block_number]),
+      [
+        [hex(0x22), String(end - 6_300)],
+        [hex(0x22), String(end - 300)],
+        [hex(0x33), String(end - 300)],
+      ],
+    );
+    // A start before block zero, or an end before any sample, reads no rows.
+    const early = await market.basketBenchmark({
+      blockEnd: null,
+      blockStart: null,
+      windowBlocks: end + 1,
+    });
+    assert.deepEqual(
+      [early?.start_target, early?.start_block, early?.rows],
+      ["-1", null, []],
+    );
+    const before = await market.basketBenchmark({
+      blockEnd: 5,
+      blockStart: 1,
+      windowBlocks: null,
+    });
+    assert.deepEqual([before?.end_block, before?.rows], [null, []]);
+    // A start target older than every sample: the end is found, the start is
+    // none, and no fund's rows are read.
+    const unsampled = await market.basketBenchmark({
+      blockEnd: null,
+      blockStart: end - 20_000,
+      windowBlocks: null,
+    });
+    assert.deepEqual(
+      [
+        unsampled?.end_block,
+        unsampled?.start_target,
+        unsampled?.start_block,
+        unsampled?.rows,
+      ],
+      [String(end), String(end - 20_000), null, []],
+    );
+    for (const request of [
+      { blockEnd: null, blockStart: null, windowBlocks: null },
+      { blockEnd: null, blockStart: 5, windowBlocks: 300 },
+      { blockEnd: 5, blockStart: 5, windowBlocks: null },
+      { blockEnd: null, blockStart: -1, windowBlocks: null },
+      { blockEnd: null, blockStart: null, windowBlocks: 0 },
+      { blockEnd: -1, blockStart: null, windowBlocks: 300 },
+    ])
+      await assert.rejects(market.basketBenchmark(request), /basket benchmark/);
+  });
+
+  test("the store's reach, its holes and each fund's first sample", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    assert.equal(await market.basketCoverage(), null);
+    await seed();
+    const report = await market.basketCoverage();
+    assert.equal(report?.capture.finalized_block, String(end));
+    assert.deepEqual(report?.store, {
+      first_sample_block: String(end - 9_000),
+      span_from_block: String(end - 216_600),
+      newest_sample_block: String(end),
+      sample_block_count: 28,
+      gap_count: 1,
+      largest_gap_blocks: "1200",
+      first_sample_observed_at_ms: String((end - 9_000) * 1000),
+    });
+    assert.deepEqual(report?.gaps, [
+      { after_block: String(end - 6_300), before_block: String(end - 5_100) },
+    ]);
+    assert.deepEqual(report?.funds, [
+      {
+        hotkey: hex(0x22),
+        fund_first_block: String(end - 2_750),
+        first_sample_block: String(end - 9_000),
+        first_observed_at_ms: String((end - 9_000) * 1000),
+      },
+      {
+        hotkey: hex(0x33),
+        fund_first_block: "8767561",
+        first_sample_block: String(end - 3_000),
+        first_observed_at_ms: String((end - 3_000) * 1000),
+      },
+    ]);
+  });
+
+  test("a sample older than the span is reached by one probe, not walked", async () => {
+    const market = createPgMarketStore(source(db, "market"));
+    await seed();
+    // One sample of 0x22 far behind the history span: its first sample
+    // ever moves, while the lives, holes and sampled-block count stay the
+    // span's, so the read is the same size however old the fund is.
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT hotkey, ${end - 300_000}, to_timestamp(${end - 300_000}),
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen
+       FROM market.basket_samples
+       WHERE hotkey = decode('${"22".repeat(32)}', 'hex') AND block_number = ${end - 9_000}`,
+    );
+    const history = await market.basketHistory(hex(0x22));
+    assert.equal(history?.coverage?.first?.block_number, String(end - 300_000));
+    assert.equal(
+      history?.coverage?.lives[0]?.first_sample_block,
+      String(end - 9_000),
+    );
+    assert.equal(history?.coverage?.lives[0]?.life_count, 2);
+    assert.equal(history?.coverage?.gaps.length, 1);
+    const report = await market.basketCoverage();
+    assert.equal(report?.store?.first_sample_block, String(end - 300_000));
+    assert.equal(report?.store?.sample_block_count, 28);
+    assert.equal(report?.store?.gap_count, 1);
+  });
+
+  test("a store younger than the span reads from block 0, never a negative block", async () => {
+    // A chain whose newest sample is below the span itself (a fresh testnet,
+    // or the first month after a reset): both span reads start at block 0,
+    // so every sample the store holds is walked and none is lost to a
+    // negative bound.
+    const market = createPgMarketStore(source(db, "market"));
+    const young = 3_000;
+    await db.query(
+      `INSERT INTO market.chain_samples (block_number, block_hash, spec_version, observed_at)
+       VALUES (${young}, decode('${"cd".repeat(32)}', 'hex'), 497, to_timestamp(${young}))`,
+    );
+    await db.query(
+      `INSERT INTO market.basket_samples (hotkey, block_number, observed_at,
+         nav_tao, spot_nav_tao, shares, deposited_tao, redeemed_tao,
+         holdings_count, display_price, staker_twr, first_block, provisional,
+         trading_frozen)
+       SELECT decode('${"55".repeat(32)}', 'hex'), b, to_timestamp(b), 1, 1, 1,
+         0, 0, 1, 0.5, 1, 150, false, false
+       FROM generate_series(300, ${young}, 300) AS b`,
+    );
+    const history = await market.basketHistory(hex(0x55), {
+      start: 2_000,
+      end: null,
+    });
+    // Blocks of three and four digits, in block order: every read orders by
+    // the column, never by its text ("1200" sorts before "300").
+    assert.deepEqual(
+      history?.points.map((point) => point.block_number),
+      Array.from({ length: 10 }, (_, i) => String(300 * (i + 1))),
+    );
+    assert.equal(history?.range?.start?.block_number, "1800");
+    assert.equal(history?.range?.end?.block_number, String(young));
+    assert.equal(history?.coverage?.from_block, "0");
+    assert.equal(history?.coverage?.first?.block_number, "300");
+    assert.deepEqual(
+      history?.coverage?.lives.map((life) => [
+        life.first_block,
+        life.first_sample_block,
+        life.last_sample_block,
+        life.sample_count,
+      ]),
+      [["150", "300", String(young), 10]],
+    );
+    assert.deepEqual(history?.coverage?.gaps, []);
+    const report = await market.basketCoverage();
+    assert.equal(report?.capture.finalized_block, String(young));
+    assert.equal(report?.store?.span_from_block, "0");
+    assert.equal(report?.store?.first_sample_block, "300");
+    assert.equal(report?.store?.sample_block_count, 10);
+    assert.equal(report?.store?.gap_count, 0);
+    // A shared period across the same digit boundary: start before end.
+    const period = await market.basketBenchmark({
+      blockEnd: null,
+      blockStart: null,
+      windowBlocks: 2_100,
+    });
+    assert.deepEqual(
+      period?.rows.map((row) => row.block_number),
+      ["900", String(young)],
+    );
+  });
+});

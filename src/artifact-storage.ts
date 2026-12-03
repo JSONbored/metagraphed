@@ -62,6 +62,10 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // #13163: every validator's Root basket fund at the newest completed
   // capture, computed live from the same store.
   /^chain\/baskets\.json$/,
+  // #12020: every fund's return over one shared period and the basket
+  // history's backfill report, computed live from the market store.
+  /^chain\/baskets\/returns\.json$/,
+  /^chain\/baskets\/coverage\.json$/,
   // #12021: the funds holding and targeting one subnet, computed live from
   // the market store.
   /^subnets\/(?:\d+|\{netuid\})\/baskets\.json$/,

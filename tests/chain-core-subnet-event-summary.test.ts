@@ -1,4 +1,4 @@
-// Migration 0108: each subnet's (span, kind) totals and each (kind,
+// Migration 0109: each subnet's (span, kind) totals and each (kind,
 // participant)'s newest block beside the columnstore, kept by a statement
 // trigger on chain.account_events and filled for the rows held before it by
 // the writer, a slice per insert; and a subnet's event summary answered from
@@ -32,7 +32,7 @@ const BEFORE = [
   "0067_chain_core_block_headers.sql",
   "0068_chain_core_account_keys.sql",
 ];
-const SPANS = "0108_chain_core_subnet_event_spans.sql";
+const SPANS = "0109_chain_core_subnet_event_spans.sql";
 
 const BASE = 9_700_000;
 /** Blocks BASE to BASE + 2850: the head is part-way through its span. */
@@ -423,6 +423,8 @@ describe("a subnet's event summary over the spans", () => {
     }
   }
 
+  // 36 windows each read twice through PGlite: about 34 s on a CI shard,
+  // over the suite default of 30 s.
   test("every subnet, window and page is the rows' fold: kinds, sums, participants and recent events", async () => {
     const made = await loaded();
     // A window from part-way through a span (a whole span and both edges),
@@ -468,7 +470,7 @@ describe("a subnet's event summary over the spans", () => {
     const served = spans!.kinds.find((row) => row.event_kind === "AxonServed");
     assert.equal(served!.hotkey_count, 5);
     await made.db.close();
-  });
+  }, 120_000);
 
   test("a window past the head has no events, as the fold has none", async () => {
     const made = await loaded();
