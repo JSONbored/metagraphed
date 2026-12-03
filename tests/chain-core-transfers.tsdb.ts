@@ -350,7 +350,7 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
         }
       }),
     );
-    return outcomes.reduce((sum, n) => sum + n, 0);
+    return outcomes.filter((deadlocked) => deadlocked === 1).length;
   }
 
   it("concurrent writes over the same keys in opposite block orders queue rather than deadlock, and the spans stay the rows' fold", async () => {

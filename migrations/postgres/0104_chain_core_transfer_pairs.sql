@@ -128,7 +128,7 @@ SET search_path = pg_catalog, chain, pg_temp
 AS $$
 DECLARE
   tk smallint[];
-  f chain.transfer_pair_fill;
+  claimed chain.transfer_pair_fill;
   low bigint;
 BEGIN
   -- A row at or below a network's pending_through (and at or above its
@@ -147,12 +147,12 @@ BEGIN
   tk := chain.transfer_kinds();
   -- The writer's share of the fill: the next slice, if no other transaction
   -- holds the record (never waited for).
-  SELECT * INTO f FROM chain.transfer_pair_fill
+  SELECT * INTO claimed FROM chain.transfer_pair_fill
   WHERE pending_through >= first_block
   ORDER BY network_id LIMIT 1
   FOR UPDATE SKIP LOCKED;
   IF FOUND THEN
-    low := greatest(f.first_block, f.pending_through - 249);
+    low := greatest(claimed.first_block, claimed.pending_through - 249);
   END IF;
 
   -- This statement's own rows and the slice's, in ONE upsert ordered by the
@@ -177,8 +177,8 @@ BEGIN
       UNION ALL
       SELECT e.network_id, e.block_number, e.hotkey, e.coldkey, e.amount_rao
       FROM chain.account_events e
-      WHERE low IS NOT NULL AND e.network_id = f.network_id
-        AND e.block_number BETWEEN low AND f.pending_through AND e.kind = ANY(tk)
+      WHERE low IS NOT NULL AND e.network_id = claimed.network_id
+        AND e.block_number BETWEEN low AND claimed.pending_through AND e.kind = ANY(tk)
     ) r
     GROUP BY 1, 2, 3, 4, 5
     ORDER BY 1, 2, 3, 4, 5
@@ -189,7 +189,7 @@ BEGIN
       first_block = least(s.first_block, excluded.first_block),
       last_block = greatest(s.last_block, excluded.last_block);
     IF low IS NOT NULL THEN
-      UPDATE chain.transfer_pair_fill SET pending_through = low - 1 WHERE network_id = f.network_id;
+      UPDATE chain.transfer_pair_fill SET pending_through = low - 1 WHERE network_id = claimed.network_id;
     END IF;
   EXCEPTION WHEN OTHERS THEN
     IF low IS NULL THEN
