@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { GENERATED_ARTIFACTS_SQLITE_DDL } from "./helpers/generated-artifact-db.ts";
 import { afterEach, test, vi } from "vitest";
 import { generatedArtifactStore } from "../src/generated-artifact-store.ts";
 import { readGeneratedStoreJson } from "../scripts/r2-rest.ts";
@@ -13,15 +13,7 @@ afterEach(() => {
 test("registry snapshots persist exact JSON through insert, overwrite and reopen", async () => {
   const sql = new DatabaseSync(":memory:");
   try {
-    sql.exec(
-      readFileSync(
-        new URL(
-          "../migrations/d1/0027_generated_artifacts.sql",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    );
+    sql.exec(GENERATED_ARTIFACTS_SQLITE_DDL);
     const db = {
       prepare(text: string) {
         return {

@@ -1,21 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { GENERATED_ARTIFACTS_SQLITE_DDL } from "./helpers/generated-artifact-db.ts";
 import { test } from "vitest";
 import { iconCacheStore, MAX_ICON_BYTES } from "../src/icon-cache-store.ts";
 
 test("icons retain exact bytes, metadata and shared negatives in the existing D1 store", async () => {
   const sql = new DatabaseSync(":memory:");
   try {
-    sql.exec(
-      readFileSync(
-        new URL(
-          "../migrations/d1/0027_generated_artifacts.sql",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    );
+    sql.exec(GENERATED_ARTIFACTS_SQLITE_DDL);
     const db = {
       prepare(query: string) {
         return {
