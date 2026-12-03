@@ -41,9 +41,11 @@ import {
 import { analyticsMeta, type EdgeCacheCtx } from "./analytics.ts";
 import { analyticsWindow } from "../../src/route-query.ts";
 import {
+  findRegistrySurface,
   findSurface,
   verifySurfaceWithCache,
 } from "../../src/surface-verify.ts";
+import { OPERATIONAL_SURFACE_KINDS } from "../../src/health-probe-core.ts";
 import { SURFACE_ALIASES_PATH } from "../../src/surface-aliases.ts";
 import {
   KV_HEALTH_RPC_POOL,
@@ -237,6 +239,55 @@ async function verifyMeta(env: Env, surfaceId: string) {
   };
 }
 
+/** The public registry's row for an id the operational catalog lacks, or
+ * null when the registry is unreadable or does not hold it either. */
+async function registrySurface(
+  env: Env,
+  surfaceId: string,
+  aliasMap: Record<string, unknown> | null,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const registry = await readArtifact(env, "/metagraph/surfaces.json");
+    if (!registry.ok) return null;
+    return findRegistrySurface(
+      recordOrNull(registry.data)?.surfaces,
+      surfaceId,
+      aliasMap,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 422 for a surface the registry lists but the verifier does not probe: what
+ * it is, and why, instead of a 404 saying the id the caller just read from
+ * GET /api/v1/surfaces does not exist. Two reasons, as the MCP tool keeps
+ * them: a docs, website or repo surface is not callable by kind, while a
+ * callable kind missing from the operational catalog is a registry-side gap.
+ */
+function uncatalogedSurfaceResponse(
+  surfaceId: string,
+  known: Record<string, unknown>,
+): Response {
+  const kind = typeof known.kind === "string" ? known.kind : null;
+  const url = typeof known.url === "string" ? known.url : null;
+  const link = url ? ` It is a link: ${url}.` : "";
+  const message =
+    kind && OPERATIONAL_SURFACE_KINDS.includes(kind)
+      ? `Surface "${surfaceId}" is a ${kind} surface, a callable kind, but it ` +
+        `is not in the operational catalog, so it is not probed.${link}`
+      : `Surface "${surfaceId}" is catalogued as ` +
+        `${kind ? `a ${kind} surface` : "a surface of no callable kind"}, ` +
+        `which is not probed: only ${OPERATIONAL_SURFACE_KINDS.join(", ")} ` +
+        `surfaces are verified.${link}`;
+  return errorResponse("surface_not_verifiable", message, 422, {
+    surface_id: surfaceId,
+    kind,
+    url,
+  });
+}
+
 // #358: live-probe one catalogued surface on demand. Safe by construction — the
 // URL always comes from operational-surfaces.json (already public_safe, the exact
 // URLs the 15-minute cron probes), never the caller. Gated by the RPC rate limiter
@@ -298,19 +349,19 @@ export async function handleSurfaceVerify(
     catalog.data as { surfaces?: Record<string, unknown>[] }
   )?.surfaces;
   let surface = findSurface(catalogSurfaces, surfaceId);
+  let aliasMap: Record<string, unknown> | null = null;
   if (!surface) {
     const aliases = await readArtifact(env, SURFACE_ALIASES_PATH);
     if (aliases.ok) {
-      surface = findSurface(
-        catalogSurfaces,
-        surfaceId,
-        // `.data` is `unknown` -- an R2 object is whatever was last written to
-        // it -- so the alias map is narrowed rather than asserted (#11339).
-        recordOrNull(aliases.data),
-      );
+      // `.data` is `unknown` -- an R2 object is whatever was last written to
+      // it -- so the alias map is narrowed rather than asserted (#11339).
+      aliasMap = recordOrNull(aliases.data);
+      surface = findSurface(catalogSurfaces, surfaceId, aliasMap);
     }
   }
   if (!surface) {
+    const known = await registrySurface(env, surfaceId, aliasMap);
+    if (known) return uncatalogedSurfaceResponse(surfaceId, known);
     return errorResponse(
       "surface_not_found",
       `No catalogued surface with id, key, or deprecated id "${surfaceId}".`,

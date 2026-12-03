@@ -1396,6 +1396,7 @@ import {
   workerWebSocketConnector,
 } from "./health-prober.ts";
 import {
+  findRegistrySurface,
   findSurface,
   primarySurfaceForNetuid,
   verifySurfaceWithCache,
@@ -3277,7 +3278,10 @@ async function uncallableSurfaceError(
   try {
     const registry = await loadOptionalArtifact(ctx, SURFACES_ARTIFACT);
     const all = Array.isArray(registry?.surfaces) ? registry.surfaces : [];
-    known = findSurface(all as Row[], surfaceId);
+    // The registry names a surface `id`/`key`, not the catalog's
+    // `surface_id`/`surface_key`: findSurface matched no registry row, so
+    // every uncallable id was answered not_found (2026-12-03).
+    known = findRegistrySurface(all, surfaceId);
   } catch {
     // Registry unreadable -- fall through to not_found rather than turning a
     // bad id into an internal error.
