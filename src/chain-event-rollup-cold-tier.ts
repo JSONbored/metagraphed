@@ -185,7 +185,8 @@ function toRowCount(value: unknown): number | null {
 }
 
 export interface ChainEventRollup {
-  /** One row per netuid, already grouped -- the shape the builders expect. */
+  /** One row per netuid, already grouped -- the shape the builders expect --
+   * each with its subnet's own newest reading, `last_observed`. */
   rows: Row[];
   /** The network block: distinct hotkeys across the whole window, and the
    * newest reading in it. */
@@ -404,8 +405,9 @@ export async function loadChainEventRollup(
     // executes (1d and 7d).
     query(
       env,
-      `SELECT netuid, sum(n) AS ${countField}, count(*) AS ${distinctField}` +
-        ` FROM (SELECT netuid, ${distinctColumn}, count(*) AS n` +
+      `SELECT netuid, sum(n) AS ${countField}, count(*) AS ${distinctField},` +
+        ` max(newest) AS last_observed` +
+        ` FROM (SELECT netuid, ${distinctColumn}, count(*) AS n, max(observed_at) AS newest` +
         ` FROM ${chainTable("account_events", network)} ${perSubnetWhere}` +
         ` GROUP BY netuid, ${distinctColumn})` +
         ` GROUP BY netuid ORDER BY ${countField} DESC LIMIT ${ROLLUP_POPULATION_CAP}`,

@@ -23,6 +23,7 @@
 // [netuid, uid]. Counting distinct hotkeys here would reproduce the same zero from a
 // different direction.
 import { buildSubnetWeights } from "./subnet-weights.ts";
+import { loadSubnetWeightsFromArtifact } from "./subnet-weights-artifact.ts";
 import {
   CHAIN_WEIGHTS_ROLLUP,
   loadChainEventIdentityRollup,
@@ -73,4 +74,41 @@ export async function loadSubnetWeightsColdTier(
   return buildSubnetWeights(rollup.rollup.totals, netuid, {
     window: windowLabel,
   });
+}
+
+/**
+ * The per-subnet weights card every surface serves (REST, MCP, GraphQL), so
+ * they cannot drift apart: the chain-weights projection first, then the
+ * lakehouse rollup, and when neither can answer the zeroed card MARKED as a
+ * decline. An unmarked zero here is a confident wrong answer for every subnet
+ * that set weights, which is what this card answered while the lakehouse read
+ * timed out (2026-12-03: 0 / 0 on SN1 beside /chain/weights' 9 setters).
+ */
+export async function loadSubnetWeights(
+  env: Env | null | undefined,
+  netuid: number,
+  {
+    windowLabel,
+    windowDays,
+    query,
+  }: {
+    windowLabel: string;
+    windowDays: number;
+    /** Injectable for tests; forwarded to the cold tier. */
+    query?: HistoricalQueryReader;
+  },
+): Promise<ReturnType<typeof buildSubnetWeights>> {
+  return (
+    (await loadSubnetWeightsFromArtifact(env, netuid, {
+      window: windowLabel,
+    })) ??
+    (await loadSubnetWeightsColdTier(env, netuid, {
+      windowLabel,
+      windowDays,
+      query,
+    })) ?? {
+      ...buildSubnetWeights(null, netuid, { window: windowLabel }),
+      degraded: { reason: DEGRADED_UNAVAILABLE },
+    }
+  );
 }
