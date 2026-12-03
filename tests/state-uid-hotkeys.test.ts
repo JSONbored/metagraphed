@@ -127,6 +127,21 @@ describe("the UID holder at a block", () => {
     assert.equal(statements.length, 0);
   });
 
+  test("a holder that is not a 32-byte account is dropped, not published", async () => {
+    const stub = createStateUidHotkeysStore({
+      query: async <T>() =>
+        [
+          { netuid: 1, uid: 1, hotkey: "abcd" },
+          { netuid: 1, uid: 2, hotkey: key(12) },
+        ] as T[],
+    });
+    const found = await stub.hotkeysAt([
+      { netuid: 1, uid: 1, block: 10 },
+      { netuid: 1, uid: 2, block: 10 },
+    ]);
+    assert.deepEqual(Object.fromEntries(found), { "1:2": ss58(12) });
+  });
+
   test("a read past the setter population's bound is refused, not truncated", async () => {
     const pairs = Array.from({ length: UID_HOTKEYS_READ_CAP + 1 }, (_, i) => ({
       netuid: 1,
@@ -210,6 +225,22 @@ describe("the setter rows carry each pair's hotkey", () => {
       { netuid: 1, uid: 1, weight_sets: 1 },
     ]);
     assert.equal(asked, 0);
+  });
+
+  test("an unusable row beside a usable one keeps no hotkey", async () => {
+    const store: UidHotkeysStore = {
+      hotkeysAt: async () => new Map([["1:2", "5Holder"]]),
+    };
+    assert.deepEqual(
+      await withSetterHotkeys(store, [
+        { netuid: 1, uid: 2, weight_sets: 9, last_block: 1400 },
+        { netuid: null, uid: 2, weight_sets: 1, last_block: 1400 },
+      ]),
+      [
+        { netuid: 1, uid: 2, weight_sets: 9, hotkey: "5Holder" },
+        { netuid: null, uid: 2, weight_sets: 1 },
+      ],
+    );
   });
 
   test("numeric strings and bigints from the driver resolve like numbers", async () => {
