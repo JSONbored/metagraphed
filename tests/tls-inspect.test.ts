@@ -1,6 +1,6 @@
 // TLS certificate state for probed surfaces (#11069).
 import assert from "node:assert/strict";
-import { createServer } from "node:net";
+import { createServer, type Socket } from "node:net";
 import type { PeerCertificate } from "node:tls";
 import { describe, test } from "vitest";
 import {
@@ -261,17 +261,26 @@ describe("nodeTlsInspector", () => {
   });
 
   test("a peer that never completes a handshake times out to null", async () => {
-    const server = createServer(() => {});
+    // The server accepts and never answers. Its side of each connection is
+    // held here and destroyed before close: a socket nobody reads never sees
+    // the client's FIN, and server.close() waits for every open connection.
+    const accepted = new Set<Socket>();
+    const server = createServer((socket) => {
+      accepted.add(socket);
+    });
     await new Promise<void>((resolve) =>
       server.listen(0, "127.0.0.1", resolve),
     );
     const { port } = server.address() as { port: number };
     try {
+      const started = Date.now();
       const read = await nodeTlsInspector({ timeoutMs: 50 })(
         `127.0.0.1:${port}`,
       );
       assert.equal(read, null);
+      assert.ok(Date.now() - started < 5_000, "the deadline, not a hang");
     } finally {
+      for (const socket of accepted) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
