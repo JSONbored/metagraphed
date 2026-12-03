@@ -157,33 +157,42 @@ async function expectedBody(path: string, recorded: string): Promise<string> {
 }
 /**
  * The stake capital provenance (MET-7467) the native tier adds to a capital
- * body, removed where it says the capital is unsourced: the recording
- * predates it, and with no stake state here every one of these bodies is
- * unsourced. A body that claims a source keeps the field, and fails.
+ * body, removed only where the recorded body has no such key at the same
+ * place: the recording predates the fields. Everything else is compared as
+ * recorded, so a capital value that moved still fails.
  */
-const UNSOURCED: Record<string, unknown> = {
-  capital_source: null,
-  stake_captured_at: null,
-  stake_priced_at: null,
-  yield_window_days: 7,
-};
-function withoutUnsourced(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutUnsourced);
-  if (value === null || typeof value !== "object") return value;
+const PROVENANCE = new Set([
+  "capital_source",
+  "stake_captured_at",
+  "stake_priced_at",
+  "yield_window_days",
+]);
+function alignedTo(actual: unknown, recorded: unknown): unknown {
+  if (Array.isArray(actual) && Array.isArray(recorded))
+    return actual.map((cell, index) => alignedTo(cell, recorded[index]));
+  if (
+    actual === null ||
+    typeof actual !== "object" ||
+    Array.isArray(actual) ||
+    recorded === null ||
+    typeof recorded !== "object" ||
+    Array.isArray(recorded)
+  )
+    return actual;
+  const held = recorded as Record<string, unknown>;
   return Object.fromEntries(
-    Object.entries(value)
-      .filter(
-        ([key, cell]) =>
-          !(Object.hasOwn(UNSOURCED, key) && UNSOURCED[key] === cell),
-      )
-      .map(([key, cell]) => [key, withoutUnsourced(cell)]),
+    Object.entries(actual)
+      .filter(([key]) => !PROVENANCE.has(key) || Object.hasOwn(held, key))
+      .map(([key, cell]) => [key, alignedTo(cell, held[key])]),
   );
 }
-function unsourcedText(text: string): string {
+/** `actual`'s text with the provenance the recording lacks removed. */
+function alignedText(actual: string, recorded: unknown): string {
+  if (typeof recorded !== "string") return actual;
   try {
-    return JSON.stringify(withoutUnsourced(JSON.parse(text)));
+    return JSON.stringify(alignedTo(JSON.parse(actual), JSON.parse(recorded)));
   } catch {
-    return text;
+    return actual;
   }
 }
 async function compare() {
@@ -197,11 +206,8 @@ async function compare() {
     const request = new Request(`https://example.com/api/v1/${path}`);
     const actual = await worker.fetch(request.clone(), nativeEnv(), ctx);
     assert.equal(actual.status, reference.next(path), path);
-    assert.equal(
-      unsourcedText(await actual.text()),
-      await expectedBody(path, reference.next(path) as string),
-      path,
-    );
+    const expected = await expectedBody(path, reference.next(path) as string);
+    assert.equal(alignedText(await actual.text(), expected), expected, path);
     await Promise.all(pending);
   }
 }
@@ -362,9 +368,13 @@ describe(
         ),
         true,
       );
+      const recordedKv = reference.next("directory-kv") as [string, string][];
       assert.deepEqual(
-        [...nativeKv.values].map(([key, value]) => [key, unsourcedText(value)]),
-        reference.next("directory-kv"),
+        [...nativeKv.values].map(([key, value], index) => [
+          key,
+          alignedText(value, recordedKv[index]?.[1]),
+        ]),
+        recordedKv,
       );
       for (const path of [
         "validators/operators",
@@ -384,7 +394,8 @@ describe(
           context,
         );
         assert.equal(actual.status, reference.next(path));
-        assert.equal(unsourcedText(await actual.text()), reference.next(path));
+        const expected = reference.next(path) as string;
+        assert.equal(alignedText(await actual.text(), expected), expected);
         await Promise.all(pending);
       }
       await control.query(
