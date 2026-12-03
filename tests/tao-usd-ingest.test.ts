@@ -218,6 +218,13 @@ describe("the TWAP oracle read", () => {
     }
   });
 
+  it("reads a reply without its 0x prefix the same way", () => {
+    const real = observeOf(DEEP_POOL);
+    expect(decodeObserveTickCumulatives(real.slice(2))).toEqual(
+      decodeObserveTickCumulatives(real),
+    );
+  });
+
   it("rounds the mean tick toward negative infinity, as OracleLibrary does", () => {
     expect(meanTick([0n, 1n], 1800)).toBe(0);
     expect(meanTick([0n, -1n], 1800)).toBe(-1);
@@ -240,6 +247,12 @@ describe("the TWAP oracle read", () => {
     ]) {
       expect(priceAtTick(tick, d0, d1)).toBeNull();
     }
+  });
+
+  it("refuses a price that overflows to Infinity or underflows to zero", () => {
+    // Far outside Uniswap's tick range, where 1.0001^tick leaves a double.
+    expect(priceAtTick(10_000_000, 0, 0)).toBeNull();
+    expect(priceAtTick(-10_000_000, 0, 0)).toBeNull();
   });
 });
 
@@ -355,6 +368,16 @@ describe("decoding a real observation", () => {
     expect(observation.pools.map((p) => p.address)).toEqual([
       DEEP_POOL,
       USDC_POOL,
+    ]);
+  });
+
+  it("excludes a pool whose observe decodes to a tick no pool can hold", () => {
+    // Well-formed bytes whose mean over the window is past tick 887,272: not
+    // a pool's answer, so the pool is excluded rather than priced from it.
+    const results = liveResults();
+    results.set(`${SECOND_POOL}:observe`, observeResult(0n, 887_273n * 1800n));
+    expect(decodeObservation(results).rejected).toEqual([
+      { address: SECOND_POOL, reason: "twap_unavailable" },
     ]);
   });
 
