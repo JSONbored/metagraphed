@@ -75,7 +75,9 @@ const summary = {
     hotkeys.map((hotkey) => ({
       hotkey,
       nominator_count: nominatorCounts.get(hotkey) ?? null,
-      scan_at: nominatorCounts.has(hotkey) ? stamp : null,
+      // An observed ledger stamps every hotkey it was asked about, so an
+      // absent one reads as a measured zero, as the recorded routes saw.
+      scan_at: nominatorCounts.size ? stamp : null,
     })),
 };
 // The coldkey identities come from the state schema (ADR 0029 phase 5): the

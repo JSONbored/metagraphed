@@ -6551,7 +6551,7 @@ async function loadStoreAlphaPricesByNetuid(
 // any failure, or with no native store, every nominator_count stays null -- a
 // broken read is a lost enrichment, never a wrong number.
 //
-// ABSENCE MEANS ZERO, BUT ONLY FROM A FRESH SCAN (#9314). A hotkey no coldkey
+// ABSENCE MEANS ZERO, BUT ONLY FROM A FRESH SCAN (#9314). A hotkey no account
 // stakes to holds no stake-share row, and the stake pass is exhaustive, so a
 // permitted validator absent from a fresh pass genuinely has zero distinct
 // coldkeys staked to it. Against a stale pass the same absence means "we have
