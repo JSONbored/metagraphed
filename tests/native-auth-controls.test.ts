@@ -57,3 +57,27 @@ test("native assembly verifies every declared control before request admission",
     /collides/,
   );
 });
+
+test("with the registry source, the control namespace reads the published generations from it", async () => {
+  const reads: string[] = [];
+  const controls = createNativeAuthControls(
+    runtime,
+    [{ binding: "AI_RATE_LIMITER", limit: 20, period: 60 }],
+    () => {},
+    {
+      async first<Row>(text: string) {
+        reads.push(text);
+        return { pointer: '{"registry_manifest_sha256":null}' } as Row;
+      },
+    },
+  );
+  controls.assertEnvironment(controls.bindings);
+  assert.deepEqual(
+    await controls.bindings.CONTROL_KV_STORE.get("metagraph:latest", "json"),
+    { registry_manifest_sha256: null },
+  );
+  // Every other key is still the control namespace's own.
+  assert.equal(await controls.bindings.CONTROL_KV_STORE.get("other"), null);
+  assert.equal(reads.length, 1);
+  assert.match(reads[0]!, /registry\.publication_pointer/);
+});

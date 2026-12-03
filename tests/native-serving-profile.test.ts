@@ -26,6 +26,7 @@ const owners = {
   state: "owner",
   market: "owner",
   ops: "owner",
+  registry: "owner",
 };
 
 test("every declared serving write is a declared relation of its schema", () => {
@@ -64,6 +65,7 @@ test("the serving profile reads everywhere and writes only the pinned user state
     "market_views",
     "app_views",
     "ops_views",
+    "registry",
     "retained",
     "retained_views",
     "search",

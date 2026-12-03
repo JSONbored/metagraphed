@@ -932,6 +932,35 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // The registry's published generations on typed tables in the registry
+  // schema (ADR 0029 phase 7): the intake's artifacts, manifests and pointer,
+  // kept by 0101's trigger on auth.kv_entries and read by the control
+  // namespace.
+  "0101_registry_publications.sql": {
+    tables: [
+      "registry.publication_objects",
+      "registry.publication_manifests",
+      "registry.publication_pointer",
+    ],
+    anchors: [
+      {
+        file: "src/pg-registry-publications.ts",
+        symbol: "FROM registry.publication_objects",
+      },
+      {
+        file: "src/pg-registry-publications.ts",
+        symbol: "FROM registry.publication_manifests",
+      },
+      {
+        file: "src/pg-registry-publications.ts",
+        symbol: "FROM registry.publication_pointer",
+      },
+      {
+        file: "src/native-auth-controls.ts",
+        symbol: "withRegistryPublications(",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:
