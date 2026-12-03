@@ -120,7 +120,7 @@ describe("Uniswap v3 word decoding", () => {
       decodeFirstWord(results.get(`${DEEP_POOL}:quote`)),
       18,
     );
-    expect(weth).toBeCloseTo(590.931306834827259923, 10);
+    expect(weth).toBeCloseTo(590.9313068348273, 10);
     const wtao = scaleBalance(
       decodeFirstWord(results.get(`${DEEP_POOL}:wtao`)),
       9,

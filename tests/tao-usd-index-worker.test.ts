@@ -411,15 +411,15 @@ describe("the ingestion tick", () => {
       written: true,
       block_number: 26_550_702,
       price_basis: "wrapped_onchain_median",
-      pool_count: 2,
+      pool_count: 3,
     });
     expect(result.usd_per_tao).toBeCloseTo(179.35, 2);
 
     // Two requests per tick, and every call in the second one carries the
-    // height from the first — seven `latest` calls would straddle blocks.
+    // height from the first — ten `latest` calls would straddle blocks.
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const batchBody = requests[1] as { params: [unknown, string] }[];
-    expect(batchBody).toHaveLength(7);
+    expect(batchBody).toHaveLength(10);
     for (const entry of batchBody) {
       expect(entry.params[1]).toBe("0x19521ae");
     }
