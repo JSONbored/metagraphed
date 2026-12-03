@@ -26,6 +26,7 @@
 import {
   ALPHA_USD_FIELD_SOURCE,
   alphaUsd,
+  taoUsdDeclineAge,
   taoUsdUsable,
   type AlphaUsdUnavailable,
   type TaoUsdReading,
@@ -68,6 +69,7 @@ export interface AlphaUsdOverlay {
     price_basis: string | null;
   };
   tao_usd_unavailable?: AlphaUsdUnavailable;
+  tao_usd_age_seconds?: number;
 }
 
 /**
@@ -127,8 +129,12 @@ export function withAlphaUsdEconomics(
       }
     : // NAMED, not merely absent. "No USD fields" and "no USD fields BECAUSE the
       // index has too few pools" are different answers, and only the second one
-      // tells a caller whether to retry or to stop asking.
-      { tao_usd_unavailable: usable.reason };
+      // tells a caller whether to retry or to stop asking. The age says how old
+      // the refused price is (MET-7458).
+      {
+        tao_usd_unavailable: usable.reason,
+        ...taoUsdDeclineAge(reading, nowMs),
+      };
 
   return {
     ...blob,
@@ -232,7 +238,13 @@ function volumeUsdOverlay(
 ): { usable: boolean; overlay: Row } {
   const usable = taoUsdUsable(reading, nowMs);
   if (!usable.ok)
-    return { usable: false, overlay: { tao_usd_unavailable: usable.reason } };
+    return {
+      usable: false,
+      overlay: {
+        tao_usd_unavailable: usable.reason,
+        ...taoUsdDeclineAge(reading, nowMs),
+      },
+    };
   const r = reading as TaoUsdReading;
   return {
     usable: true,

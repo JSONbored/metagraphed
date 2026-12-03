@@ -26,10 +26,14 @@ export function explorerDirectoriesSnapshotKey(capturedAt: number): string {
   return `${KV_EXPLORER_DIRECTORIES_SNAPSHOT_PREFIX}:${capturedAt}`;
 }
 /**
- * The newest TAO/USD reading, so a consumer can price alpha without a DB read.
+ * The newest PRICED TAO/USD reading, so a consumer can price alpha without a
+ * DB read. A tick that misses quorum writes nothing here (MET-7458): the key
+ * keeps the last price with its own `observed_at`, and readers refuse it past
+ * TAO_USD_MAX_AGE_MS, stating its age.
  *
  * WHY KV AND NOT A NEON READ (#10381). `tao_usd_index` is the durable series
- * and stays so — this is a hot-path copy of its newest row, nothing more.
+ * and stays so — this is a hot-path copy of its newest priced row, nothing
+ * more.
  * /api/v1/economics serves from KV (economics:current) with an R2 fallback and
  * touches NO database; adding a Postgres read there to multiply by one number
  * would give a hot, currently DB-free route a new dependency and a new way to

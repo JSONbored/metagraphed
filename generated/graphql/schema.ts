@@ -1808,6 +1808,11 @@ type SubnetVolume {
   tao_usd_unavailable: String
 
   """
+  Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under \`index_stale\` this is how long it has gone without a price, against the 7200 s bound a price is served within.
+  """
+  tao_usd_age_seconds: Int
+
+  """
   HOW the totals were converted: at the rate observed at the window's close, not summed per trade. A string rather than a boolean so a future per-trade implementation publishes a different value instead of silently changing what this shape means.
   """
   usd_pricing_basis: String
@@ -7510,6 +7515,11 @@ type Block {
   tao_usd_observed_at: String
   tao_usd_basis: String
   tao_usd_unavailable: String
+
+  """
+  Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under \`index_stale\` this is how long it has gone without a price, against the 7200 s bound a price is served within.
+  """
+  tao_usd_age_seconds: Int
 }
 
 type BlockDetail {
@@ -10315,6 +10325,11 @@ type ChainAlphaVolume {
   tao_usd_unavailable: String
 
   """
+  Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under \`index_stale\` this is how long it has gone without a price, against the 7200 s bound a price is served within.
+  """
+  tao_usd_age_seconds: Int
+
+  """
   HOW the totals were converted: at the rate observed at the window's close, not summed per trade. volume_distribution is NOT converted -- its percentiles stay TAO, and a caller wanting them in dollars multiplies by usd_per_tao above.
   """
   usd_pricing_basis: String
@@ -10397,6 +10412,11 @@ type ChainAlphaVolumeSubnet {
   Why there are no _usd fields. \`index_unpriced\` is ADR 0025's insufficient_pools -- a stated decline, never a price of zero.
   """
   tao_usd_unavailable: String
+
+  """
+  Present only with tao_usd_unavailable: the age in seconds of the reading that was refused. The index keeps its last priced reading through ticks that miss quorum, so under \`index_stale\` this is how long it has gone without a price, against the 7200 s bound a price is served within.
+  """
+  tao_usd_age_seconds: Int
 
   """
   HOW the totals were converted: at the rate observed at the window's close, not summed per trade. A string rather than a boolean so a future per-trade implementation publishes a different value instead of silently changing what this shape means.

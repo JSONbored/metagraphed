@@ -40,6 +40,11 @@ const {
 } = await import("../workers/data-api.ts");
 const { TAO_USD_INDEX_CRON } = await import("../workers/config.ts");
 const { rowFromBatch } = await import("../src/tao-usd-ingest.ts");
+const { readTaoUsdCurrentKv } = await import("../workers/tao-usd-current.ts");
+const { blockEconomicsUsd } = await import("../src/block-economics.ts");
+const { withAlphaUsdEconomics, withAlphaVolumeUsd, withChainAlphaVolumeUsd } =
+  await import("../src/alpha-usd-overlay.ts");
+const { TAO_USD_MAX_AGE_MS } = await import("../src/alpha-usd.ts");
 
 const ETH_RPC_URL = "https://eth-rpc.example/test";
 const env = {
@@ -267,6 +272,87 @@ describe("the ingestion tick", () => {
     expect(blob.usd_per_tao).toBe(result.usd_per_tao);
     expect(blob.block_number).toBe(result.block_number);
     expect(blob.price_basis).toBe(result.price_basis);
+  });
+
+  // MET-7458: about half of all ticks miss quorum, and writing each decline
+  // over the mirror threw a price one minute old away, so every KV reader
+  // (blocks, /economics, both volume routes) dropped USD on those minutes.
+  it("a declined tick never overwrites the priced reading, and every KV reader serves it within the bound", async () => {
+    const store = new Map<string, string>();
+    const kvEnv = {
+      ...(env as unknown as Record<string, unknown>),
+      METAGRAPH_CONTROL: {
+        put: async (key: string, value: string) => {
+          store.set(key, value);
+        },
+        get: async (key: string) => {
+          const value = store.get(key);
+          return value === undefined ? null : JSON.parse(value);
+        },
+      },
+    } as unknown as typeof env;
+
+    stubRpc([{ result: LIVE_HEADER }, LIVE_BATCH]);
+    const priced = await ingestTaoUsdIndex(kvEnv, ctx);
+    expect(priced.usd_per_tao).toBeGreaterThan(0);
+    const pricedBlob = store.get("tao-usd:current");
+
+    const LATER = { number: "0x1876695", timestamp: "0x6a6c36eb" };
+    stubRpc([{ result: LATER }, LIVE_BATCH.filter((e) => e.id === 0)]);
+    const declined = await ingestTaoUsdIndex(kvEnv, ctx);
+    expect(declined).toMatchObject({
+      ok: true,
+      usd_per_tao: null,
+      price_basis: "insufficient_pools",
+    });
+    // The decline is durable in the series, and the mirror is untouched.
+    expect(store.get("tao-usd:current")).toBe(pricedBlob);
+
+    const observedMs = 0x6a6c36af * 1000;
+    const inside = observedMs + 30 * 60 * 1000;
+    const past = observedMs + TAO_USD_MAX_AGE_MS + 60_000;
+    const rate = priced.usd_per_tao as number;
+    const economics = { subnets: [{ netuid: 64, alpha_price_tao: 0.1 }] };
+    const volume = { netuid: 64, total_volume_tao: 112 };
+    const chain = { network: { total_volume_tao: 750 }, subnets: [volume] };
+
+    const fresh = await readTaoUsdCurrentKv(kvEnv, inside);
+    expect(fresh?.usd_per_tao).toBe(rate);
+    expect(blockEconomicsUsd(2.5, fresh, inside)).toMatchObject({
+      economic_activity_usd: Number((2.5 * rate).toFixed(6)),
+      usd_per_tao: rate,
+      tao_usd_block: priced.block_number,
+    });
+    const econ = withAlphaUsdEconomics(economics, fresh, inside) as Row;
+    expect((econ.subnets as Row[])[0].alpha_price_usd).toBe(0.1 * rate);
+    expect(econ.tao_usd_unavailable).toBeUndefined();
+    expect(
+      (withAlphaVolumeUsd(volume, fresh, inside) as Row).total_volume_usd,
+    ).toBe(112 * rate);
+    expect(
+      ((withChainAlphaVolumeUsd(chain, fresh, inside) as Row).network as Row)
+        .total_volume_usd,
+    ).toBe(750 * rate);
+
+    // Past the bound every reader declines, saying why and how old.
+    const stale = await readTaoUsdCurrentKv(kvEnv, past);
+    const age = Math.floor((past - observedMs) / 1000);
+    expect(blockEconomicsUsd(2.5, stale, past)).toMatchObject({
+      economic_activity_usd: null,
+      tao_usd_unavailable: "index_stale",
+      tao_usd_age_seconds: age,
+    });
+    for (const out of [
+      withAlphaUsdEconomics(economics, stale, past),
+      withAlphaVolumeUsd(volume, stale, past),
+      withChainAlphaVolumeUsd(chain, stale, past),
+    ] as Row[]) {
+      expect(out).toMatchObject({
+        tao_usd_unavailable: "index_stale",
+        tao_usd_age_seconds: age,
+      });
+      expect(out.tao_usd).toBeUndefined();
+    }
   });
 
   it("a KV that refuses leaves the tick reporting its durable write", async () => {

@@ -447,7 +447,10 @@ describe("paginated views", () => {
     // serve time and this field's own loader does not run it, so the GraphQL
     // economics view is TAO-only -- declared as two drops rather than left as
     // two fields the component publishes and the view silently omits.
-    assert.equal(report.droppedFields, 195);
+    //
+    // 195 -> 196 (MET-7458): EconomicsList.tao_usd_age_seconds, the same
+    // overlay's age of a refused reading, dropped for the same reason.
+    assert.equal(report.droppedFields, 196);
   });
 
   test("it FAILS when a component field is neither published nor declared dropped", () => {

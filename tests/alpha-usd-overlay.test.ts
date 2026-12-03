@@ -48,6 +48,8 @@ describe("a usable index decorates every row", () => {
     assert.equal(rows[0]!.alpha_price_usd, 0.1 * 200);
     assert.equal(rows[0]!.alpha_market_cap_usd, 350_000 * 200);
     assert.equal(rows[0]!.alpha_fdv_usd, 1_800_000 * 200);
+    // A served price states no decline age: the age describes a refusal.
+    assert.equal("tao_usd_age_seconds" in out, false);
   });
 
   test("provenance rides at the BLOB level, once", () => {
@@ -92,27 +94,45 @@ describe("a usable index decorates every row", () => {
 });
 
 describe("a declining index leaves the blob explained, not half-decorated", () => {
-  const decliners: Array<[string, TaoUsdReading | null, string]> = [
-    ["no reading", null, "no_index_reading"],
+  // The last element is the age the decline states (MET-7458): absent when
+  // there is no reading to be old, the refused reading's own age otherwise.
+  const decliners: Array<
+    [string, TaoUsdReading | null, string, number | undefined]
+  > = [
+    ["no reading", null, "no_index_reading", undefined],
     [
       "insufficient_pools",
       { ...reading, usd_per_tao: null, price_basis: "insufficient_pools" },
       "index_unpriced",
+      60,
     ],
     [
       "stale",
       { ...reading, observed_at: iso(TAO_USD_MAX_AGE_MS + 1) },
       "index_stale",
+      TAO_USD_MAX_AGE_MS / 1000,
+    ],
+    [
+      "stale with an unparseable stamp",
+      { ...reading, observed_at: "not a time" },
+      "index_stale",
+      undefined,
     ],
   ];
 
-  for (const [name, r, reason] of decliners) {
+  for (const [name, r, reason, age] of decliners) {
     test(`${name}: rows carry NO usd fields and the blob says why`, () => {
       const out = withAlphaUsdEconomics(blob(), r, NOW) as Record<
         string,
         unknown
       >;
       assert.equal(out.tao_usd_unavailable, reason);
+      assert.equal(out.tao_usd_age_seconds, age);
+      assert.equal(
+        "tao_usd_age_seconds" in out,
+        age !== undefined,
+        "an age we cannot state is omitted, never invented",
+      );
       assert.equal(out.tao_usd, undefined);
       for (const row of out.subnets as Record<string, unknown>[]) {
         assert.equal("alpha_price_usd" in row, false, name);
@@ -272,6 +292,7 @@ describe("volume in USD", () => {
     >;
     assert.ok(!("total_volume_usd" in out));
     assert.equal(out.tao_usd_unavailable, "index_stale");
+    assert.equal(out.tao_usd_age_seconds, TAO_USD_MAX_AGE_MS / 1000);
     assert.ok(
       !("usd_pricing_basis" in out),
       "a basis with no priced fields to describe would be noise",
