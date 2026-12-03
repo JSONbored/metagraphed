@@ -257,10 +257,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     file: "src/neuron-snapshot-read.ts",
     why: "The native branch has an explicit neurons owner check; the portable branch is exercised by the PostgreSQL route suite.",
   },
-  {
-    file: "src/chain-concentration-rollup.ts",
-    why: "The document branch requires explicit neuron_daily D1 ownership; native parity tests also execute the portable rollup branch.",
-  },
   { file: "src/observations-d1.ts", why: "D1-dialect observations SQL." },
   { file: "src/root-basket-capture-d1.ts", why: "D1-dialect root-basket SQL." },
   { file: "src/d1-state-export.ts", why: "D1-dialect export reads." },
