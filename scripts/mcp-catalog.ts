@@ -67,6 +67,25 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let rpcId = 0;
 
+/**
+ * Whether an answer says "asked too fast" rather than anything about the tool.
+ *
+ * Two layers say it. The endpoint refuses the request itself (`Too many MCP
+ * requests`), and a tool behind it can refuse on its own budget with a coded
+ * tool error -- `data_rate_limited` (the data tier), `rate_limited` (the
+ * runtime-API reads), `graphql_rate_limited`. The 2026-12-03 sweep reported
+ * get_subnet_lease_history as declined on `data_rate_limited`: the second
+ * layer, read as a verdict on the tool because only the first was retried.
+ */
+export function rateLimitedAnswer(body: Row | null | undefined): boolean {
+  if (/Too many MCP requests/i.test(String(body?.error?.message ?? "")))
+    return true;
+  const code = body?.result?.isError
+    ? body.result.structuredContent?.error?.code
+    : undefined;
+  return typeof code === "string" && /(^|_)rate_limited$/.test(code);
+}
+
 /** One JSON-RPC request under the probe's headers, timeout and rate-limit backoff. */
 export async function mcpRpc(
   url: string,
@@ -103,10 +122,7 @@ export async function mcpRpc(
     // A rate-limited call is not a result. Retrying rather than reporting it is
     // what keeps "this tool is broken" out of the same bucket as "we asked too
     // fast" -- the one distinction a probe's report must not lose.
-    const rateLimited = /Too many MCP requests/i.test(
-      String(body?.error?.message ?? ""),
-    );
-    if (rateLimited && attempt < rateLimitRetries) {
+    if (rateLimitedAnswer(body) && attempt < rateLimitRetries) {
       await sleep(backoffMs * (attempt + 1));
       continue;
     }

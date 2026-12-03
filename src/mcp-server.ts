@@ -5871,11 +5871,23 @@ function requireEitherString(args: Row, canonical: string, alias: string) {
   return value;
 }
 
+/**
+ * Publish a choice of identifiers as presence-only `anyOf` branches. A branch
+ * is one key, or a set of keys that must come together: `get_stake_fee` takes
+ * a destination position (hotkey AND netuid), an origin one, or both, and
+ * neither pair can sit in `required`. A caller -- and the conformance sweep,
+ * which follows the first branch -- reads which arguments make a call.
+ */
 function requireAnyOf(
   schema: Record<string, unknown>,
-  keys: string[],
+  keys: readonly (string | readonly string[])[],
 ): Record<string, unknown> {
-  return { ...schema, anyOf: keys.map((key) => ({ required: [key] })) };
+  return {
+    ...schema,
+    anyOf: keys.map((key) => ({
+      required: typeof key === "string" ? [key] : [...key],
+    })),
+  };
 }
 
 /**
@@ -10388,7 +10400,12 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "destination_netuid for where it goes (omit for an unstake). " +
       "destination_coldkey defaults to origin_coldkey. block_number null is " +
       "a failed read. Mirrors GET /api/v1/chain/stake-fee.",
-    inputSchema: inputJsonSchema(GetStakeFeeInputSchema),
+    // The destination pair first: an add of stake from free TAO is the move
+    // the publish smoke proves answers live, and a sweep follows branch one.
+    inputSchema: requireAnyOf(inputJsonSchema(GetStakeFeeInputSchema), [
+      ["destination_hotkey", "destination_netuid"],
+      ["origin_hotkey", "origin_netuid"],
+    ]),
     async handler(args: z.infer<typeof GetStakeFeeInputSchema>, ctx: McpCtx) {
       const request = runtimeApiToolArguments(() => stakeFeeRequest(args));
       await runtimeApiToolRateLimit(ctx);
@@ -15232,7 +15249,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       args: z.infer<typeof ListSubnetHealthInputSchema>,
       ctx: McpCtx,
     ) {
-      return loadSubnetHealthList(asMcpLoaderCtx(ctx), args);
+      return loadSubnetHealthList(await mcpLiveHealth(ctx), args);
     },
   },
   {

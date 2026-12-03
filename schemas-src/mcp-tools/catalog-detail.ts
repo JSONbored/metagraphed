@@ -49,7 +49,13 @@ export type ListSubnetApisOutput = z.infer<typeof ListSubnetApisOutputSchema>;
 
 export const GetApiSchemaInputSchema = z
   .object({
-    surface_id: surfaceIdSchema(),
+    // Its own example (the conformance check builds calls from examples):
+    // the shared one names a surface with no captured schema, so a call
+    // built from it was `not_found`. Apex's is captured, needs no auth, and
+    // is small enough to read whole.
+    surface_id: surfaceIdSchema().meta({
+      examples: ["sn-1-apex-orchestrator-openapi"],
+    }),
   })
   .strict();
 export type GetApiSchemaInput = z.infer<typeof GetApiSchemaInputSchema>;

@@ -17,6 +17,7 @@ import {
 import { BRIDGE_TOOLS, catalogEndpoint } from "../scripts/mcp-catalog.ts";
 import {
   SKIPPED_READ_TOOLS,
+  declineMessage,
   formatReport,
   reportFails,
   run,
@@ -487,6 +488,65 @@ describe("the whole catalog, with coverage as a floor", () => {
     assert.equal(
       catalogEndpoint("https://api.metagraph.sh/mcp"),
       "https://api.metagraph.sh/mcp?catalog=full",
+    );
+  });
+});
+
+describe("a decline keeps its own words", () => {
+  test("a code-less decline is named by its message, so the run can be classified after it", async () => {
+    const tools = [tool("mute"), tool("coded")];
+    const evidence: Row[] = [];
+    const report = await run({
+      discover: discovered(tools.length),
+      listTools: async () => tools,
+      skip: new Map(),
+      call: async (name) =>
+        name === "mute"
+          ? {
+              result: {
+                isError: true,
+                content: [
+                  { type: "text", text: "Upstream   tier\n timed out." },
+                ],
+              },
+            }
+          : {
+              result: {
+                isError: true,
+                structuredContent: {
+                  error: { code: "not_found", message: "No such thing." },
+                },
+              },
+            },
+      onResult: (e) => evidence.push(e as Row),
+    });
+    assert.equal(evidence[0].errorCode, undefined);
+    assert.equal(evidence[0].message, "Upstream tier timed out.");
+    assert.equal(evidence[1].errorCode, "not_found");
+    assert.equal(evidence[1].message, "No such thing.");
+    assert.deepEqual(report.uncovered, [
+      "mute (declined: Upstream tier timed out.)",
+      "coded (declined: not_found)",
+    ]);
+  });
+
+  test("declineMessage reads either layer, bounds the text, and keeps none when there is none", () => {
+    assert.equal(
+      declineMessage({ error: { code: -32600, message: "Too many" } }),
+      "Too many",
+    );
+    assert.equal(
+      declineMessage({ result: { content: [{ text: "x".repeat(300) }] } }),
+      `${"x".repeat(240)}…`,
+    );
+    assert.equal(
+      declineMessage({ result: { content: [{ text: "  " }] } }),
+      undefined,
+    );
+    assert.equal(declineMessage({ result: { isError: true } }), undefined);
+    assert.equal(
+      declineMessage({ result: { content: "not a list" } }),
+      undefined,
     );
   });
 });

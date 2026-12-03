@@ -1,11 +1,17 @@
 // Per-subnet health-surface list loader for MCP parity on
 // GET /api/v1/subnets/{netuid}/health. Applies the same list-query
-// transforms as the REST route over the baked
-// /metagraph/health/subnets/{netuid}.json artifact.
+// transforms as the REST route over the same live overlay: the freshest
+// operational snapshot's rows for the subnet, or an empty list when there is
+// none. It read the baked /metagraph/health/subnets/{netuid}.json artifact
+// until that artifact stopped being published, and answered `not_found` for
+// every subnet while the route and get_subnet_health served live rows.
 
 import { clampToolLimit } from "../workers/request-params.ts";
 import { applyMcpQueryFilters, type Row } from "./mcp-list-query.ts";
-import type { StorageReadResult } from "../workers/storage.ts";
+import {
+  emptySubnetHealthSummary,
+  overlaySubnetHealth,
+} from "./health-serving.ts";
 import { API_QUERY_COLLECTIONS, QUERY_ENUMS } from "./contracts.ts";
 import {
   ListSubnetHealthInputSchema,
@@ -23,10 +29,6 @@ const SUBNET_HEALTH_QUERY_FILTER_NAMES = [
   "status",
   "classification",
 ];
-
-export function subnetHealthArtifactPath(netuid: unknown): string {
-  return `/metagraph/health/subnets/${netuid}.json`;
-}
 
 export interface SubnetHealthMcpError extends Error {
   toolError: true;
@@ -141,45 +143,23 @@ export interface SubnetHealthListResult {
 }
 
 export async function loadSubnetHealthList(
-  ctx: {
-    env: Env;
-    readArtifact: (env: Env, path: string) => Promise<StorageReadResult>;
-  },
+  live: Row | null | undefined,
   args: Record<string, unknown> | null | undefined,
-  {
-    readArtifact,
-  }: {
-    readArtifact?: (env: Env, path: string) => Promise<StorageReadResult>;
-  } = {},
 ): Promise<SubnetHealthListResult> {
   const netuid = requireNetuid(args);
+  // Arguments are checked before the data is consulted, so an out-of-enum
+  // filter is an error on a cold snapshot too, never a silent empty answer.
   const queryUrl = subnetHealthQueryUrl(args);
-  const artifactPath = subnetHealthArtifactPath(netuid);
-  const read = readArtifact ?? ctx.readArtifact;
-  const result = await read(ctx.env, artifactPath);
-  if (!result?.ok) {
-    const code =
-      (result as { code?: string } | undefined)?.code || "artifact_unavailable";
-    if (code === "artifact_not_found") {
-      throw subnetHealthMcpError(
-        "not_found",
-        `No health snapshot exists for netuid ${netuid}.`,
-      );
-    }
-    throw subnetHealthMcpError(
-      code,
-      `Could not load ${artifactPath} (${code}).`,
-    );
-  }
-  const blob = result.data;
-  if (!blob || typeof blob !== "object") {
-    throw subnetHealthMcpError(
-      "not_found",
-      `No health snapshot exists for netuid ${netuid}.`,
-    );
-  }
+  const blob: Row = overlaySubnetHealth(null, live, netuid) ?? {
+    schema_version: 1,
+    netuid,
+    summary: emptySubnetHealthSummary(),
+    operational_observed_at: null,
+    health_source: "unavailable",
+    surfaces: [],
+  };
   const transformed = applyMcpQueryFilters(
-    blob as Record<string, unknown>,
+    blob,
     queryUrl,
     "health-surfaces",
     SUBNET_HEALTH_QUERY_FILTER_NAMES,
@@ -219,7 +199,8 @@ export const LIST_SUBNET_HEALTH_MCP_TOOL = {
     "surface with its kind, provider, probe-derived status and classification, " +
     "latency, and last-checked/last-ok times. Filter by kind, provider, status, " +
     "or classification; sort with sort + order; and page with limit (1-100) / " +
-    "cursor. The filtered sibling of get_subnet_health (raw artifact dump). " +
+    "cursor. The filtered sibling of get_subnet_health; both serve the live " +
+    "probe snapshot, and a subnet with no live rows is an empty list. " +
     "Mirrors GET /api/v1/subnets/{netuid}/health.",
   inputSchema: inputJsonSchema(ListSubnetHealthInputSchema),
 };
