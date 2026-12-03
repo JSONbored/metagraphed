@@ -3600,6 +3600,28 @@ export interface SubnetWeightDelegates {
   delegates: WeightDelegate[];
 }
 
+/** Two validators and the cosine of their weight vectors. */
+export interface WeightSimilarityPair {
+  uid_a: number;
+  hotkey_a: string | null;
+  uid_b: number;
+  hotkey_b: string | null;
+  cosine: number;
+}
+
+export interface SubnetWeightSimilarity {
+  /** Null is the decline: the weights family has not been observed. */
+  validator_count: number | null;
+  pair_count: number | null;
+  near_identical_threshold: number;
+  mean_cosine: number | null;
+  median_cosine: number | null;
+  near_identical_pairs: number | null;
+  near_identical_share: number | null;
+  captured_at: string | null;
+  pairs: WeightSimilarityPair[];
+}
+
 /** A subnet's balancer pool. Reservoirs are rao and raw alpha. */
 export interface SubnetSwapState {
   tao_reservoir: string | null;

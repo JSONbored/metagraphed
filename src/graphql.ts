@@ -50,6 +50,10 @@ import {
   buildSubnetAlphaDividends,
   loadSubnetAlphaDividends,
 } from "./subnet-alpha-dividends.ts";
+import {
+  buildSubnetWeightSimilarity,
+  loadSubnetWeightVectors,
+} from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildPendingColdkeySwaps,
@@ -3819,6 +3823,19 @@ const rootValue = {
     // null, never a GraphQL error.
     return buildSubnetAlphaDividends(
       await loadSubnetAlphaDividends(context.env, netuid),
+      netuid,
+    );
+  },
+
+  async subnet_weight_similarity(
+    { netuid }: { netuid: number },
+    context: GqlContext,
+  ) {
+    assertNetuidArgument(netuid);
+    // #9391: same loadSubnetWeightVectors -> buildSubnetWeightSimilarity
+    // decline contract the REST handler and the MCP tool share.
+    return buildSubnetWeightSimilarity(
+      await loadSubnetWeightVectors(context.env, netuid),
       netuid,
     );
   },

@@ -365,7 +365,9 @@ import type {
   SubnetPool,
   SubnetPoolSample,
   SubnetWeightDelegates,
+  SubnetWeightSimilarity,
   WeightDelegate,
+  WeightSimilarityPair,
   GammaSpend,
   GammaSpends,
   SwapQuote,
@@ -10140,6 +10142,54 @@ export const subnetWeightDelegatesQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetWeightDelegates>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One subnet's validator weight-vector similarity (#9391). */
+export const subnetWeightSimilarityQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-weight-similarity", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/weights/similarity`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const summary = isRecord(d.summary) ? d.summary : null;
+      const ratio = (value: unknown) =>
+        typeof value === "number" && Number.isFinite(value) ? value : null;
+      const pairs = (Array.isArray(d.pairs) ? d.pairs : [])
+        .map((raw): WeightSimilarityPair | null => {
+          if (!isRecord(raw)) return null;
+          const uidA = nonNegativeInteger(raw.uid_a);
+          const uidB = nonNegativeInteger(raw.uid_b);
+          const cosine = ratio(raw.cosine);
+          if (uidA === null || uidB === null || cosine === null) return null;
+          return {
+            uid_a: uidA,
+            hotkey_a: coerceString(raw.hotkey_a) ?? null,
+            uid_b: uidB,
+            hotkey_b: coerceString(raw.hotkey_b) ?? null,
+            cosine,
+          };
+        })
+        .filter((row): row is WeightSimilarityPair => row !== null);
+      return {
+        data: {
+          validator_count: nonNegativeInteger(d.validator_count),
+          pair_count: nonNegativeInteger(d.pair_count),
+          near_identical_threshold: ratio(d.near_identical_threshold) ?? 0.99,
+          mean_cosine: ratio(summary?.mean_cosine),
+          median_cosine: ratio(summary?.median_cosine),
+          near_identical_pairs: nonNegativeInteger(summary?.near_identical_pairs),
+          near_identical_share: ratio(summary?.near_identical_share),
+          captured_at: coerceString(d.captured_at) ?? null,
+          pairs,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetWeightSimilarity>;
     },
     staleTime: STALE_MED,
   });

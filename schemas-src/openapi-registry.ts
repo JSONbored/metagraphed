@@ -331,6 +331,12 @@ import {
   SubnetAlphaDividendsArtifactSchema,
 } from "./routes/subnet-alpha-dividends.ts";
 import {
+  SubnetWeightSimilarityArtifactSchema,
+  WeightSimilarityPairSchema,
+  WeightSimilaritySummarySchema,
+  WeightSimilarityValidatorSchema,
+} from "./routes/subnet-weight-similarity.ts";
+import {
   SubnetGammaStateSchema,
   SubnetGammaArtifactSchema,
   SubnetGammaHistoryArtifactSchema,
@@ -1009,6 +1015,13 @@ register(SubnetMechanismSchema, "SubnetMechanism");
 register(SubnetMechanismsArtifactSchema, "SubnetMechanismsArtifact");
 register(SubnetAlphaDividendSchema, "SubnetAlphaDividend");
 register(SubnetAlphaDividendsArtifactSchema, "SubnetAlphaDividendsArtifact");
+register(WeightSimilaritySummarySchema, "WeightSimilaritySummary");
+register(WeightSimilarityValidatorSchema, "WeightSimilarityValidator");
+register(WeightSimilarityPairSchema, "WeightSimilarityPair");
+register(
+  SubnetWeightSimilarityArtifactSchema,
+  "SubnetWeightSimilarityArtifact",
+);
 register(SubnetGammaStateSchema, "SubnetGammaState");
 register(SubnetGammaArtifactSchema, "SubnetGammaArtifact");
 register(SubnetGammaHistoryArtifactSchema, "SubnetGammaHistoryArtifact");

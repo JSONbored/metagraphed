@@ -98,6 +98,7 @@ describe("compareQueryBindings", () => {
 });
 
 describe("the real registry", () => {
+  // 234 after #9391 added subnet_weight_similarity.
   // 233 after ADR 0029 phase 5 added account_relations and admin_actions.
   // 227 after subnet_pool, chain_economics and subnet_weight_delegates.
   // 231 after swap_quote, stake_fee, account_baskets and
@@ -118,8 +119,8 @@ describe("the real registry", () => {
   // subnet_treasury. The count is exact on purpose
   // -- it is a prompt to check that a new field carries a return type and a
   // description, not a number to widen past.
-  it("declares a return type and a description for all 233 fields", () => {
-    expect(QUERY_BINDINGS).toHaveLength(233);
+  it("declares a return type and a description for all 234 fields", () => {
+    expect(QUERY_BINDINGS).toHaveLength(234);
     for (const binding of QUERY_BINDINGS) {
       expect(binding.returns, binding.field).toMatch(/^\[?\w+!?\]?!?$/);
       expect(binding.description.length, binding.field).toBeGreaterThan(0);

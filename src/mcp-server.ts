@@ -1455,6 +1455,10 @@ import {
   GetSubnetAlphaDividendsOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-alpha-dividends.ts";
 import {
+  GetSubnetWeightSimilarityInputSchema,
+  GetSubnetWeightSimilarityOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-weight-similarity.ts";
+import {
   GetAccountLocksInputSchema,
   GetAccountLocksOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-locks.ts";
@@ -1613,6 +1617,10 @@ import {
   buildSubnetAlphaDividends,
   loadSubnetAlphaDividends,
 } from "./subnet-alpha-dividends.ts";
+import {
+  buildSubnetWeightSimilarity,
+  loadSubnetWeightVectors,
+} from "./subnet-weight-similarity.ts";
 import { buildAccountLocks, loadAccountLocks } from "./account-locks.ts";
 import {
   buildPendingColdkeySwaps,
@@ -9716,6 +9724,32 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_weight_similarity",
+    title: "Get a subnet's validator weight similarity",
+    description:
+      "Fetch how alike one subnet's validators weight the miners (#9391): " +
+      "the cosine of every pair of validators' current mechanism-0 weight " +
+      "vectors, self-weight excluded, with the mean, median and " +
+      "near-identical (cosine >= 0.99) share, each validator's nearest " +
+      "neighbour and the 100 most similar pairs. Until the producer has " +
+      "observed the weights family the response is the schema-stable " +
+      "decline: validator_count NULL, never 0. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/weights/similarity.",
+    inputSchema: inputJsonSchema(GetSubnetWeightSimilarityInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetWeightSimilarityInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      // Same loadSubnetWeightVectors -> buildSubnetWeightSimilarity decline
+      // contract the REST handler and the GraphQL resolver share.
+      return buildSubnetWeightSimilarity(
+        await loadSubnetWeightVectors(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_account_locks",
     title: "Get an account's conviction-lock state",
     description:
@@ -16726,6 +16760,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetSubnetMechanismsOutputSchema),
   get_subnet_alpha_dividends: () =>
     outputJsonSchema(GetSubnetAlphaDividendsOutputSchema),
+  get_subnet_weight_similarity: () =>
+    outputJsonSchema(GetSubnetWeightSimilarityOutputSchema),
   get_account_locks: () => outputJsonSchema(GetAccountLocksOutputSchema),
   get_pending_coldkey_swaps: () =>
     outputJsonSchema(GetPendingColdkeySwapsOutputSchema),
