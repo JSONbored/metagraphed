@@ -2,8 +2,6 @@ import type { AppExecutionContext } from "../workers/runtime-context.ts";
 import { selectedGeneratedArtifactStore } from "./generated-artifact-store.ts";
 import { latestPointer } from "../workers/storage.ts";
 import { readRegistryKv } from "./registry-kv.ts";
-import { createD1Sql, selectedD1Store } from "./d1-store.ts";
-import { OBSERVATION_TABLES } from "./observations-neon.ts";
 // Live operational-health cron prober.
 //
 // Runs in the Worker on a 15-minute Cron Trigger (workers/api.ts `scheduled()`):
@@ -522,8 +520,6 @@ function observationsRunner(
 ): ObservationsSql | null {
   const native = selectedObservationsStore(env);
   if (native) return native;
-  const d1 = selectedD1Store(env, OBSERVATION_TABLES);
-  if (d1) return { nativeD1: d1, ...createD1Sql(d1) };
   if (!ctx) return null;
   // ONE check, not two. `neonOwnsObservations` is now literally
   // `hyperdriveConnectionString(env) !== null`, so asking both left the

@@ -20,19 +20,10 @@ import {
   rollupTypedUptime,
   writeTypedProbes,
 } from "./surface-health-pg.ts";
-import type { ProducerStore } from "./producer-store.ts";
-import {
-  persistProbesD1,
-  rollupUptimeD1,
-  rollupFailuresD1,
-  pruneChecksD1,
-  upsertSnapshotsD1,
-} from "./observations-d1.ts";
 
 /** The runner shape createPgSql hands out. Declared here rather than imported
  * so this module depends on the SHAPE and not on another lane's file. */
 export interface ObservationsSql {
-  nativeD1?: ProducerStore;
   /** Writes the ops schema's typed probe tables (migration 0098), whose
    * latest-status table carries the alias trigger. */
   nativePostgres?: true;
@@ -175,7 +166,6 @@ export async function persistProbesToNeon(
   runAt: number,
 ): Promise<ObservationWrite> {
   if (!probed.length) return { ok: false, reason: "no_rows" };
-  if (sql.nativeD1) return persistProbesD1(sql.nativeD1, probed, runAt);
   return attempt(
     sql,
     async (active) => {
@@ -294,7 +284,6 @@ export async function rollupFailureReasonsToNeon(
   days: { date: string; start: number; end: number }[],
   runAt: number,
 ): Promise<ObservationWrite> {
-  if (sql.nativeD1) return rollupFailuresD1(sql.nativeD1, days, runAt);
   return attempt(
     sql,
     async (active) => {
@@ -336,7 +325,6 @@ export async function rollupUptimeDailyToNeon(
   days: { date: string; start: number; end: number }[],
   runAt: number,
 ): Promise<ObservationWrite> {
-  if (sql.nativeD1) return rollupUptimeD1(sql.nativeD1, days, runAt);
   return attempt(
     sql,
     async (active) => {
@@ -397,7 +385,6 @@ export async function pruneChecksNeon(
   sql: ObservationsSql,
   cutoff: number,
 ): Promise<ObservationWrite> {
-  if (sql.nativeD1) return pruneChecksD1(sql.nativeD1, cutoff);
   return attempt(
     sql,
     (active) =>
@@ -541,7 +528,6 @@ export async function upsertSubnetSnapshotsToNeon(
   rows: Row[],
 ): Promise<ObservationWrite> {
   if (!rows.length) return { ok: false, reason: "no_rows" };
-  if (sql.nativeD1) return upsertSnapshotsD1(sql.nativeD1, rows);
   const toBool = (v: unknown) => (v == null ? null : Boolean(v));
   // The typed tables (migrations 0080 and 0085) are the whole write:
   // app.subnet_snapshots is the view of them its readers query (0087), and
@@ -558,7 +544,7 @@ export async function upsertSubnetSnapshotsToNeon(
 /** The five tables this family writes, as one list, so the sole-store gate is
  * all-or-nothing over the unit that actually moves. Two of the writes
  * aggregate INSIDE the store, so a half-listed group would leave a rollup
- * reading a D1 that nothing fills. */
+ * reading a table nothing fills. */
 export const OBSERVATION_TABLES = [
   "surface_checks",
   "surface_status",

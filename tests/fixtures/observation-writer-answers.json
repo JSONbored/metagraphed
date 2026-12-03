@@ -1,0 +1,417 @@
+{
+  "alias": [
+    {
+      "ok": true,
+      "surface_checks": [
+        {
+          "surface_id": "alias",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1100
+        }
+      ],
+      "surface_status": [
+        {
+          "surface_id": "alias",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1100,
+          "last_ok": 1100,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "surface_checks": [
+        {
+          "surface_id": "alias",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1100
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1200
+        }
+      ],
+      "surface_status": [
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1200,
+          "last_ok": 1200,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        },
+        {
+          "surface_id": "history:old",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1100,
+          "last_ok": 1100,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "surface_checks": [
+        {
+          "surface_id": "alias",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1100
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "older",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1150
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1200
+        }
+      ],
+      "surface_status": [
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1200,
+          "last_ok": 1200,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        },
+        {
+          "surface_id": "history:old",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1100,
+          "last_ok": 1100,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "surface_checks": [
+        {
+          "surface_id": "alias",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1100
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "older",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1150
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1200
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "failed",
+          "classification": "unreachable",
+          "latency_ms": null,
+          "status_code": null,
+          "ok": 0,
+          "checked_at": 1300
+        }
+      ],
+      "surface_status": [
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "failed",
+          "classification": "unreachable",
+          "latency_ms": null,
+          "status_code": null,
+          "last_checked": 1300,
+          "last_ok": 1200,
+          "consecutive_failures": 1,
+          "updated_at": 1400
+        },
+        {
+          "surface_id": "history:old",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1100,
+          "last_ok": 1100,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "surface_checks": [
+        {
+          "surface_id": "alias",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1100
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "older",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1150
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "ok": 1,
+          "checked_at": 1200
+        },
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "status": "failed",
+          "classification": "unreachable",
+          "latency_ms": null,
+          "status_code": null,
+          "ok": 0,
+          "checked_at": 1300
+        }
+      ],
+      "surface_status": [
+        {
+          "surface_id": "alias",
+          "surface_key": "new",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "failed",
+          "classification": "unreachable",
+          "latency_ms": null,
+          "status_code": null,
+          "last_checked": 1300,
+          "last_ok": 1200,
+          "consecutive_failures": 1,
+          "updated_at": 1400
+        },
+        {
+          "surface_id": "history:old",
+          "surface_key": "old",
+          "netuid": 1,
+          "kind": "subnet-api",
+          "url": null,
+          "provider": null,
+          "status": "ok",
+          "classification": "live",
+          "latency_ms": 10,
+          "status_code": null,
+          "last_checked": 1100,
+          "last_ok": 1100,
+          "consecutive_failures": 0,
+          "updated_at": 1400
+        }
+      ]
+    }
+  ],
+  "rollback": {
+    "ok": false,
+    "surface_checks": [],
+    "surface_status": []
+  },
+  "failures": {
+    "ok": true,
+    "surface_failure_daily": [
+      {
+        "day": "2026-11-01",
+        "netuid": null,
+        "kind": "subnet-api",
+        "classification": "unreachable",
+        "checks": 2,
+        "updated_at": 1500
+      },
+      {
+        "day": "2026-11-01",
+        "netuid": 2,
+        "kind": "subnet-api",
+        "classification": "unreachable",
+        "checks": 1,
+        "updated_at": 1500
+      }
+    ]
+  },
+  "uptime": {
+    "ok1": true,
+    "first": [
+      {
+        "surface_id": "a",
+        "surface_key": "a",
+        "netuid": 1,
+        "day": "2026-11-01",
+        "samples": 3,
+        "ok_count": 2,
+        "uptime_ratio": 0.6667,
+        "avg_latency_ms": 16,
+        "status": "degraded",
+        "latency_samples": 2,
+        "p50_latency_ms": 10,
+        "p95_latency_ms": 21,
+        "p99_latency_ms": 21,
+        "updated_at": 1500
+      }
+    ],
+    "ok2": true,
+    "second": [
+      {
+        "surface_id": "a",
+        "surface_key": "a",
+        "netuid": 1,
+        "day": "2026-11-01",
+        "samples": 3,
+        "ok_count": 2,
+        "uptime_ratio": 0.6667,
+        "avg_latency_ms": 16,
+        "status": "degraded",
+        "latency_samples": 2,
+        "p50_latency_ms": 10,
+        "p95_latency_ms": 21,
+        "p99_latency_ms": 21,
+        "updated_at": 1500
+      }
+    ]
+  }
+}

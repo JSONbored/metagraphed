@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { Client } from "pg";
 import {
@@ -15,12 +14,6 @@ import {
   rollupUptimeDailyToNeon,
   type ObservationsSql,
 } from "../src/observations-neon.ts";
-import {
-  persistProbesD1,
-  rollupFailuresD1,
-  rollupUptimeD1,
-} from "../src/observations-d1.ts";
-import type { ProducerStore } from "../src/producer-store.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { applyOpsSchema, migrationSql } from "./helpers/ops-schema.ts";
 
@@ -39,37 +32,20 @@ const control = new Client({
   connectionTimeoutMillis: 2000,
   statement_timeout: 5000,
 });
-const sqlite = new DatabaseSync(":memory:");
-const bind = (values: unknown[] = []) =>
-  values.map((value) =>
-    typeof value === "boolean" ? Number(value) : value,
-  ) as (string | number | null | Uint8Array)[];
-const source: ProducerStore = {
-  async query<Row>(text: string, values: unknown[] = []) {
-    return sqlite.prepare(text).all(...bind(values)) as Row[];
-  },
-  async first<Row>(text: string, values: unknown[] = []) {
-    return (sqlite.prepare(text).get(...bind(values)) ?? null) as Row | null;
-  },
-  async run(text, values) {
-    return {
-      changes: Number(sqlite.prepare(text).run(...bind(values)).changes),
-    };
-  },
-  async transaction(statements) {
-    sqlite.exec("BEGIN");
-    try {
-      const results = statements.map(({ text, values }) => ({
-        changes: Number(sqlite.prepare(text).run(...bind(values)).changes),
-      }));
-      sqlite.exec("COMMIT");
-      return results;
-    } catch (error) {
-      sqlite.exec("ROLLBACK");
-      throw error;
-    }
-  },
-  async close() {},
+// The rows the retired D1 writers produced for these exact inputs, recorded
+// once from them (observations-d1.ts at 8c4edb0b) so the native writers stay
+// held to the same answers after the D1 path is gone.
+type Row = Record<string, unknown>;
+const answers = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/observation-writer-answers.json", import.meta.url),
+    "utf8",
+  ),
+) as {
+  alias: { ok: boolean; surface_checks: Row[]; surface_status: Row[] }[];
+  rollback: { ok: boolean; surface_checks: Row[]; surface_status: Row[] };
+  failures: { ok: boolean; surface_failure_daily: Row[] };
+  uptime: { ok1: boolean; first: Row[]; ok2: boolean; second: Row[] };
 };
 let runtime: PgStoreRuntime;
 let native: ObservationsSql;
@@ -100,13 +76,9 @@ const probe = (
   consecutive_failures: status === "ok" ? 0 : 1,
 });
 
-/** The D1 rows against the app table the mirrors keep and, for the probe
- * history, against the ops view the native readers now read. */
-async function compare(table: string, order: string) {
-  const expected = sqlite
-    .prepare(`SELECT * FROM ${table} ORDER BY ${order}`)
-    .all()
-    .map((row) => ({ ...row }));
+/** The recorded rows against the app table the mirrors keep and, for the
+ * probe history, against the ops view the native readers now read. */
+async function compare(table: string, order: string, expected: Row[]) {
   const schemas = viewed.includes(table) ? ["app", "ops"] : ["app"];
   for (const schema of schemas) {
     const actual = (
@@ -153,20 +125,6 @@ describe(
         await control.query("ROLLBACK");
         throw error;
       }
-      const objects = JSON.parse(
-        readFileSync(
-          new URL("../generated/db/d1-schema.json", import.meta.url),
-          "utf8",
-        ),
-      ) as { type: string; tbl_name: string; sql: string }[];
-      for (const object of objects.filter(
-        (value) => value.type === "table" && tables.includes(value.tbl_name),
-      ))
-        sqlite.exec(object.sql);
-      for (const object of objects.filter(
-        (value) => value.type !== "table" && tables.includes(value.tbl_name),
-      ))
-        sqlite.exec(object.sql);
       runtime = createPgStoreRuntime({
         connectionString: pg18FixtureUrl().toString(),
         maxConnections: 2,
@@ -186,7 +144,6 @@ describe(
           ...typed.map((name) => `ops.${name}`),
         ].join(",")}`,
       );
-      for (const table of tables) sqlite.exec(`DELETE FROM ${table}`);
     });
     after(async () => {
       try {
@@ -197,23 +154,31 @@ describe(
             "DROP SCHEMA app CASCADE; DROP SCHEMA source_meta CASCADE",
           );
       } finally {
-        sqlite.close();
         await control.end();
       }
     });
 
     it("matches probe history and aliases across replay, renames and older observations", async () => {
-      for (const rows of [
+      const steps = [
         [probe("alias", "old", 1100)],
         [probe("alias", "new", 1200)],
         [probe("alias", "older", 1150)],
         [probe("alias", "new", 1300, "failed")],
         [probe("alias", "new", 1300, "failed")],
-      ]) {
-        assert.equal((await persistProbesD1(source, rows, 1400)).ok, true);
-        assert.equal((await persistProbesToNeon(native, rows, 1400)).ok, true);
-        await compare("surface_checks", "surface_id,checked_at");
-        await compare("surface_status", "surface_id");
+      ];
+      assert.equal(answers.alias.length, steps.length);
+      for (const [index, rows] of steps.entries()) {
+        const expected = answers.alias[index]!;
+        assert.equal(
+          (await persistProbesToNeon(native, rows, 1400)).ok,
+          expected.ok,
+        );
+        await compare(
+          "surface_checks",
+          "surface_id,checked_at",
+          expected.surface_checks,
+        );
+        await compare("surface_status", "surface_id", expected.surface_status);
       }
     });
 
@@ -222,10 +187,18 @@ describe(
         probe("valid", "key", 1100),
         { ...probe("bad", "other", 1200), surface_id: null },
       ];
-      assert.equal((await persistProbesD1(source, rows, 1400)).ok, false);
+      assert.equal(answers.rollback.ok, false);
       assert.equal((await persistProbesToNeon(native, rows, 1400)).ok, false);
-      await compare("surface_checks", "surface_id,checked_at");
-      await compare("surface_status", "surface_id");
+      await compare(
+        "surface_checks",
+        "surface_id,checked_at",
+        answers.rollback.surface_checks,
+      );
+      await compare(
+        "surface_status",
+        "surface_id",
+        answers.rollback.surface_status,
+      );
     });
 
     it("matches failure rollups including the source NULL and minus-one collision", async () => {
@@ -235,16 +208,15 @@ describe(
         probe("b", "b", 1200, "failed", -1),
         probe("c", "c", 1100, "failed", 2),
       ];
-      await persistProbesD1(source, rows, 1400);
       await persistProbesToNeon(native, rows, 1400);
-      assert.equal((await rollupFailuresD1(source, days, 1500)).ok, true);
       assert.equal(
         (await rollupFailureReasonsToNeon(native, days, 1500)).ok,
-        true,
+        answers.failures.ok,
       );
       await compare(
         "surface_failure_daily",
         "kind,classification,netuid NULLS FIRST",
+        answers.failures.surface_failure_daily,
       );
     });
 
@@ -254,22 +226,26 @@ describe(
         probe("a", "a", 1200, "failed"),
         { ...probe("a", "a", 1300), latency_ms: 21 },
       ];
-      await persistProbesD1(source, rows, 1400);
       await persistProbesToNeon(native, rows, 1400);
-      assert.equal((await rollupUptimeD1(source, days, 1500)).ok, true);
       assert.equal(
         (await rollupUptimeDailyToNeon(native, days, 1500)).ok,
-        true,
+        answers.uptime.ok1,
       );
-      await compare("surface_uptime_daily", "surface_id,day");
+      await compare(
+        "surface_uptime_daily",
+        "surface_id,day",
+        answers.uptime.first,
+      );
       assert.equal((await pruneChecksNeon(native, 2000)).ok, true);
-      sqlite.exec("DELETE FROM surface_checks");
-      assert.equal((await rollupUptimeD1(source, days, 1600)).ok, true);
       assert.equal(
         (await rollupUptimeDailyToNeon(native, days, 1600)).ok,
-        true,
+        answers.uptime.ok2,
       );
-      await compare("surface_uptime_daily", "surface_id,day");
+      await compare(
+        "surface_uptime_daily",
+        "surface_id,day",
+        answers.uptime.second,
+      );
     });
   },
 );
