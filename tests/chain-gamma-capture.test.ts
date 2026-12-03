@@ -1043,8 +1043,10 @@ describe("migration 0078's writes beside the capture", () => {
       calls.push("chain");
       return true;
     },
-    writeBasketSamples: async () => {
-      calls.push("baskets");
+    // The store replaces the holdings inside the sample's own transaction,
+    // so the capture hands both over in one call (#12019).
+    writeBasketSamples: async (...args: unknown[]) => {
+      calls.push(args[3] ? "baskets+holdings" : "baskets");
       return sampled;
     },
     replaceBasketHoldings: async () => {
@@ -1059,8 +1061,8 @@ describe("migration 0078's writes beside the capture", () => {
       chain(storageFixture()).rpc,
     );
     for (const [sampled, expected] of [
-      [0, ["chain", "baskets"]],
-      [2, ["chain", "baskets", "holdings"]],
+      [0, ["chain", "baskets+holdings"]],
+      [2, ["chain", "baskets+holdings"]],
     ] as const) {
       const calls: string[] = [];
       const result = await captureChainGamma(null, {

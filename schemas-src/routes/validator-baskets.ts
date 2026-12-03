@@ -30,6 +30,18 @@ export const BasketCaptureSchema = z
       .describe(
         "When the receiver accepted the completed capture. Null when the acceptance stamp did not cross as a readable time.",
       ),
+    newest_chain_block: z
+      .string()
+      .nullable()
+      .describe(
+        "The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples.",
+      ),
+    stale: z
+      .boolean()
+      .nullable()
+      .describe(
+        "True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null.",
+      ),
   })
   .strict()
   .describe(

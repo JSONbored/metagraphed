@@ -261,24 +261,79 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
     assert.equal(decodeBetaPricingPage(PRICING_LAST).next, null);
   });
 
-  test("no summaries is no basket read; a failed pricing page keeps the funds unpriced", async () => {
+  test("no summaries, a failed pricing page, an open cursor at the cap or an unlisted frozen map is no basket read", async () => {
     const { loadBaskets } = await import("../src/market-capture.ts");
     const miss = { undecoded: 0 };
     assert.equal(await loadBaskets(async () => null, "0xh", miss), null);
     assert.equal(miss.undecoded, 1);
-    const partial = await loadBaskets(
+    const isSummaries = (method: string, params: unknown[]) =>
+      method === "state_call" &&
+      params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets";
+    const frozenNone = async () => [];
+    // A pricing page that does not decode would leave funds unpriced.
+    assert.equal(
+      await loadBaskets(
+        async (method, params) =>
+          isSummaries(method, params)
+            ? SUMMARIES
+            : method === "state_call"
+              ? "0xzz"
+              : frozenNone(),
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    // Every page naming a further cursor runs into the page cap: truncated.
+    const openPage = PRICING_LAST.slice(0, -2) + "01" + FIRST_FUND;
+    let pricingCalls = 0;
+    const before = miss.undecoded;
+    assert.equal(
+      await loadBaskets(
+        async (method, params) => {
+          if (isSummaries(method, params)) return SUMMARIES;
+          if (method === "state_call") {
+            pricingCalls += 1;
+            return openPage;
+          }
+          return frozenNone();
+        },
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    assert.equal(pricingCalls, 64);
+    assert.equal(miss.undecoded, before + 1);
+    // A frozen map that does not list whole would store every fund tradeable.
+    assert.equal(
+      await loadBaskets(
+        async (method, params) =>
+          isSummaries(method, params)
+            ? SUMMARIES
+            : method === "state_call"
+              ? "0x0000"
+              : Array.from({ length: 1000 }, (_, i) => `0x${i}`),
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    assert.equal(miss.undecoded, before + 2);
+    // The same capture whole is read.
+    const whole = await loadBaskets(
       async (method, params) =>
-        method === "state_call" &&
-        params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+        isSummaries(method, params)
           ? SUMMARIES
           : method === "state_call"
-            ? "0xzz"
-            : Array.from({ length: 1000 }, () => "0x00"),
+            ? "0x0000"
+            : frozenNone(),
       "0xh",
       miss,
     );
-    assert.equal(partial?.funds[0].display_price, null);
-    assert.equal(partial?.funds[0].trading_frozen, false);
+    assert.equal(whole?.funds.length, 2);
+    assert.equal(whole?.funds[0].display_price, null);
+    assert.equal(whole?.funds[0].trading_frozen, false);
   });
 
   test("the chain sample: values, ValueQuery's false, and a runtime that answers nothing", async () => {

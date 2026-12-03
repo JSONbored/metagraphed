@@ -613,8 +613,12 @@ const u32Hex = (n: number) =>
     .map((shift) => ((n >>> shift) & 0xff).toString(16).padStart(2, "0"))
     .join("");
 
-/** Every validator's basket at `at`, or null when the funds did not read
- * whole (an RPC failure throws; a value that does not decode is counted). */
+/** Every validator's basket at `at`, or null when any part of the capture
+ * did not read whole: the fund list, any pricing page (and a cursor still
+ * open at the page cap), or the frozen-fund listing. A partial read is never
+ * a complete-looking generation, so the previous capture keeps serving with
+ * its own block (#12019). An RPC failure throws; a value that does not
+ * decode is counted. */
 export async function loadBaskets(
   rpc: Rpc,
   at: string,
@@ -644,14 +648,25 @@ export async function loadBaskets(
       decodeBetaPricingPage,
       miss,
     );
-    if (answer === null) break;
+    // A page that did not read leaves every later fund unpriced: refuse.
+    if (answer === null) return null;
     for (const [hotkey, mark] of answer.pricing) pricing.set(hotkey, mark);
     cursor = answer.next;
     if (cursor === null) break;
   }
+  // The page cap reached with a cursor still open is a truncated list.
+  if (cursor !== null) {
+    miss.undecoded += 1;
+    return null;
+  }
   const frozenKeys = await enumerate(rpc, FROZEN, at);
+  // An unlisted frozen map would store every fund as tradeable: refuse.
+  if (frozenKeys === null) {
+    miss.undecoded += 1;
+    return null;
+  }
   const frozen = new Set(
-    (frozenKeys ?? []).flatMap((key) => {
+    frozenKeys.flatMap((key) => {
       const rest = key.slice(FROZEN.length);
       if (!/^[0-9a-f]{96}$/.test(rest)) {
         miss.undecoded += 1;
@@ -660,7 +675,6 @@ export async function loadBaskets(
       return [encodeAccountId32(hexBytes("0x" + rest.slice(32)))!];
     }),
   );
-  if (frozenKeys === null) miss.undecoded += 1;
   return {
     funds: summaries.map((summary) => {
       const mark = pricing.get(summary.hotkey);

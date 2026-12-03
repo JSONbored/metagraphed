@@ -676,11 +676,15 @@ export interface MarketStore {
     sample: ChainSample,
   ): Promise<boolean>;
   /** Every fund's basket at one capture block, unless a sample was taken in
-   * the last BASKET_SAMPLE_SPACING blocks; the rows written. */
+   * the last BASKET_SAMPLE_SPACING blocks; the rows written. With
+   * `holdings`, a capture that sampled also replaces the holdings in the
+   * same transaction, so the funds and their holdings commit as one
+   * generation or not at all (#12019); the count is then both tables'. */
   writeBasketSamples(
     block: number,
     observedAtMs: number,
     funds: readonly BasketFund[],
+    holdings?: readonly BasketHolding[],
   ): Promise<number>;
   /** The pool samples' (or the basket samples') oldest and newest blocks,
    * null while none is held: where the producer's archive walk continues
@@ -756,11 +760,41 @@ async function basketCapture(
       "'0x' || encode(c.block_hash, 'hex') AS finalized_block_hash, " +
       "c.spec_version AS runtime_spec_version, " +
       "'metagraphed/chain-gamma-capture' AS decoder_version, " +
-      "(extract(epoch FROM c.observed_at) * 1000)::bigint::text AS accepted_at_ms " +
+      "(extract(epoch FROM c.observed_at) * 1000)::bigint::text AS accepted_at_ms, " +
+      "(SELECT max(block_number) FROM chain_samples)::text AS newest_chain_block " +
       "FROM chain_samples c WHERE c.block_number = " +
       "(SELECT max(block_number) FROM basket_samples)",
   );
   return capture ?? null;
+}
+
+/** Replace the held holdings capture with `block`'s, unless a newer one is
+ * held; the rows written. Runs inside the caller's transaction. */
+async function replaceHoldings(
+  tx: Transaction,
+  block: number,
+  holdings: readonly BasketHolding[],
+): Promise<number> {
+  const rows = holdings.map((holding) => ({
+    ...holding,
+    hotkey: accountKeyHex(holding.hotkey),
+  }));
+  // An older capture than the one held changes nothing.
+  const [{ newer }] = await tx.query<{ newer: boolean }>(
+    "SELECT EXISTS (SELECT 1 FROM basket_holdings_latest WHERE block_number > ?) AS newer",
+    [block],
+  );
+  if (newer) return 0;
+  await tx.query("DELETE FROM basket_holdings_latest");
+  const [{ n }] = await tx.query<{ n: number }>(
+    "WITH written AS (INSERT INTO basket_holdings_latest (hotkey, netuid, block_number, " +
+      "alpha, spot_tao, realizable_tao) SELECT decode(r.hotkey, 'hex'), r.netuid, ?, " +
+      "r.alpha::bigint, r.spot_tao::bigint, r.realizable_tao::bigint " +
+      "FROM jsonb_to_recordset(?::jsonb) AS r(hotkey text, netuid integer, alpha text, " +
+      "spot_tao text, realizable_tao text) RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [block, JSON.stringify(rows)],
+  );
+  return n;
 }
 
 export function createPgMarketStore(database: MarketDatabase): MarketStore {
@@ -817,6 +851,7 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
       block: number,
       observedAtMs: number,
       funds: readonly BasketFund[],
+      holdings?: readonly BasketHolding[],
     ) {
       if (funds.length === 0) return 0;
       const names = BASKET_COLUMNS.map(([name]) => name);
@@ -824,8 +859,8 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
         ...fund,
         hotkey: accountKeyHex(fund.hotkey),
       }));
-      const [row] = await database.transaction((tx) =>
-        tx.query<{ n: number }>(
+      return database.transaction(async (tx) => {
+        const [row] = await tx.query<{ n: number }>(
           "WITH written AS (INSERT INTO basket_samples (hotkey, block_number, observed_at, " +
             `${names.join(", ")}) SELECT decode(r.hotkey, 'hex'), ?, ` +
             "to_timestamp(?::double precision / 1000), " +
@@ -844,36 +879,18 @@ export function createPgMarketStore(database: MarketDatabase): MarketStore {
             BASKET_SAMPLE_SPACING,
             block,
           ],
-        ),
-      );
-      return row.n;
+        );
+        // The holdings' values move with the fund sample: replaced only when
+        // this capture sampled, inside its transaction.
+        if (!holdings || row.n === 0) return row.n;
+        return row.n + (await replaceHoldings(tx, block, holdings));
+      });
     },
     async replaceBasketHoldings(
       block: number,
       holdings: readonly BasketHolding[],
     ) {
-      const rows = holdings.map((holding) => ({
-        ...holding,
-        hotkey: accountKeyHex(holding.hotkey),
-      }));
-      return database.transaction(async (tx) => {
-        // An older capture than the one held changes nothing.
-        const [{ newer }] = await tx.query<{ newer: boolean }>(
-          "SELECT EXISTS (SELECT 1 FROM basket_holdings_latest WHERE block_number > ?) AS newer",
-          [block],
-        );
-        if (newer) return 0;
-        await tx.query("DELETE FROM basket_holdings_latest");
-        const [{ n }] = await tx.query<{ n: number }>(
-          "WITH written AS (INSERT INTO basket_holdings_latest (hotkey, netuid, block_number, " +
-            "alpha, spot_tao, realizable_tao) SELECT decode(r.hotkey, 'hex'), r.netuid, ?, " +
-            "r.alpha::bigint, r.spot_tao::bigint, r.realizable_tao::bigint " +
-            "FROM jsonb_to_recordset(?::jsonb) AS r(hotkey text, netuid integer, alpha text, " +
-            "spot_tao text, realizable_tao text) RETURNING 1) SELECT count(*)::integer AS n FROM written",
-          [block, JSON.stringify(rows)],
-        );
-        return n;
-      });
+      return database.transaction((tx) => replaceHoldings(tx, block, holdings));
     },
     async sampledRange(of: "pool_samples" | "basket_samples" = "pool_samples") {
       const [range] = await database.read.query<{
