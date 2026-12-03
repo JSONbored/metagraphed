@@ -6,7 +6,6 @@ import { z } from "zod";
 import { JsonObjectBodySchema } from "../schemas-src/json-request.ts";
 import type { ReadStoreDb, UntypedRowQuerier } from "./read-store.ts";
 import { CHAIN_PERFORMANCE_READ_COLUMNS } from "./chain-performance.ts";
-import { selectedNeuronSnapshotStore } from "./neuron-snapshot-store.ts";
 import { selectedNeuronMetricStore } from "./neuron-metric-store.ts";
 import { selectedNeuronAggregateStore } from "./neuron-aggregate-store.ts";
 import {
