@@ -543,6 +543,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The transfer lanes' transfer spans (migration 0105) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
+  // A subnet's event summary from the subnet spans and participants
+  // (migration 0109) and their window's edges, each filtered by network_id.
+  "src/chain-core-subnet-event-summary.ts",
   // The ownership lane's SubnetOwnerChanged stream, read by its event kind
   // over the same schema and filtered by network_id.
   "src/chain-core-ownership.ts",
