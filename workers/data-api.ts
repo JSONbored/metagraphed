@@ -7435,7 +7435,21 @@ async function readNativeEnrichedRoutes(
         }),
         loadStoreAlphaPricesByNetuid(undefined, env),
       ]);
-      return json(buildAccountPortfolio(rows, hotkey, { priceByNetuid }));
+      const card = buildAccountPortfolio(rows, hotkey, { priceByNetuid });
+      // An empty card is stamped with the pass that found no membership.
+      // Without it, "not registered as of this capture" read exactly like the
+      // tier's unavailable card -- zeros and `captured_at: null` both -- so a
+      // caller could not tell an absent hotkey from an unread one. A card with
+      // rows already carries its rows' own stamp.
+      if (card.positions.length === 0 && card.captured_at === null) {
+        const capturedAt = await enrichment.latestCompletedCapture();
+        if (capturedAt !== null)
+          return json({
+            ...card,
+            captured_at: new Date(capturedAt).toISOString(),
+          });
+      }
+      return json(card);
     }
     if (stamp) {
       const capturedAt = await enrichment.latestCompletedCapture();

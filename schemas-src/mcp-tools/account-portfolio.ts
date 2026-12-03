@@ -21,7 +21,13 @@ import { ss58Schema } from "./shared.ts";
 
 export const GetAccountPortfolioInputSchema = z
   .object({
-    ss58: ss58Schema(),
+    // Its own example: a HOTKEY with memberships (SN64's top validator,
+    // registered on 126 subnets on 2026-12-03). The shared ss58 example has
+    // none, so a call built from it validated an empty card and the
+    // positions' row shape was never checked against a live answer.
+    ss58: ss58Schema().meta({
+      examples: ["5E2LP6EnZ54m3wS8s1yPvD5c3xo71kQroBw7aUVK32TKeZ5u"],
+    }),
   })
   .strict();
 export type GetAccountPortfolioInput = z.infer<
