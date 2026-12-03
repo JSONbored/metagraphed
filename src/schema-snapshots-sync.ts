@@ -365,7 +365,7 @@ export interface SchemaSnapshotsSyncResult {
  * durable baseline store, retaining last-good captures for surfaces this
  * publish could not reach, and write ONLY when the content actually moved.
  *
- * WITHOUT the D1_STATE D1 binding this no-ops LOUDLY — console.error
+ * WITHOUT a generated-artifact store this no-ops LOUDLY — console.error
  * plus one recordExceptionEvent. A lane that exists to end silent staleness
  * must not itself go quiet when it cannot write.
  */
@@ -377,13 +377,13 @@ export async function runSchemaSnapshotsSync(
   const store = selectedGeneratedArtifactStore(env);
   if (!store) {
     console.error(
-      "[schema-snapshots-sync] D1_STATE is not bound; the OpenAPI " +
+      "[schema-snapshots-sync] no generated-artifact store is bound; the OpenAPI " +
         "drift baseline cannot be refreshed, so every later capture will " +
         'report drift_status "new" against a frozen seed.',
     );
     const pending = Promise.resolve(
       (deps.recordException ?? recordExceptionEvent)(env, {
-        error: new Error("D1_STATE not bound"),
+        error: new Error("generated-artifact store not bound"),
         route: "cron:schema-snapshots-sync",
         errorCode: "schema_snapshots_artifact_store_missing",
       }),

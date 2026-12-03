@@ -1,4 +1,4 @@
-import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
+import { generatedArtifactStoreFrom } from "./helpers/generated-artifact-db.ts";
 // Worker-side tests for the surface-verification cron (#9096): the daily
 // scheduled branch that sweeps every registry subnet's 90-day uptime history
 // out of the observation store into the probe-evidence snapshot, replacing the
@@ -106,7 +106,7 @@ function syncEnv(overrides: Record<string, unknown> = {}) {
     store,
     env: mockEnv({
       ...pgMockEnv(),
-      D1_STATE: generatedArtifactDb(bucket),
+      GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       METAGRAPH_CONTROL: fakeKv({ last_run_at: LAST_RUN_AT }),
       ...overrides,
     }),
@@ -585,7 +585,7 @@ describe("runSurfaceVerificationSync", () => {
       mockEnv({
         ...pgMockEnv(),
         METAGRAPH_CONTROL: fakeKv({ last_run_at: LAST_RUN_AT }),
-        D1_STATE: generatedArtifactDb({
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
           get: async () => {
             throw new Error("R2 read failed");
           },
@@ -682,7 +682,7 @@ describe("runSurfaceVerificationSync", () => {
       mockEnv({
         ...pgMockEnv(),
         METAGRAPH_ARCHIVE: { get: bucket.get },
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
         METAGRAPH_CONTROL: fakeKv({ last_run_at: LAST_RUN_AT }),
       }) as never,
       { waitUntil: () => {} } as never,

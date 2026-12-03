@@ -1,4 +1,4 @@
-import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
+import { generatedArtifactStoreFrom } from "./helpers/generated-artifact-db.ts";
 // Worker-side tests for the github-signals cron (#233 pattern): the daily
 // scheduled branch that captures GitHub dev-signals and writes the D1 store,
 // replacing the retired sync-github-signals.yml commit-a-file workflow.
@@ -200,7 +200,7 @@ describe("runGithubSignalsSync", () => {
     const waited: Promise<unknown>[] = [];
     const result = await runGithubSignalsSync(
       mockEnv({
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
         POSTHOG_PROJECT_TOKEN: "phc_t",
       }),
       { waitUntil: (p) => waited.push(p) },
@@ -280,7 +280,7 @@ describe("runGithubSignalsSync", () => {
       const { bucket } = fakeBucket();
       const env = mockEnv({
         GITHUB_SIGNALS_TOKEN_FILE: file,
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       });
       const sent: string[] = [];
       for (const token of ["tok-first", "tok-second"]) {
@@ -362,7 +362,7 @@ describe("runGithubSignalsSync", () => {
       const result = await runGithubSignalsSync(
         mockEnv({
           GITHUB_SIGNALS_TOKEN: "tok",
-          D1_STATE: generatedArtifactDb(archive),
+          GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(archive),
         }),
         undefined,
         syncDeps(),
@@ -376,7 +376,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({ readArtifact: readArtifactStub(null) }),
@@ -393,7 +393,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({
@@ -410,7 +410,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({
@@ -461,7 +461,7 @@ describe("runGithubSignalsSync", () => {
     const deps = syncDeps();
     const env = mockEnv({
       GITHUB_SIGNALS_TOKEN: "tok",
-      D1_STATE: generatedArtifactDb(coldBucket),
+      GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(coldBucket),
     });
     const first = await runGithubSignalsSync(env, undefined, deps);
     assert.equal(first.changed, true);
@@ -475,7 +475,7 @@ describe("runGithubSignalsSync", () => {
     const second = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({ now: () => TICK_MS + 24 * 60 * 60 * 1000 }),
@@ -513,7 +513,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({
@@ -565,7 +565,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({
@@ -594,7 +594,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(throwingBucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(throwingBucket),
       }),
       undefined,
       syncDeps(),
@@ -610,7 +610,7 @@ describe("runGithubSignalsSync", () => {
     const result = await runGithubSignalsSync(
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }),
       undefined,
       syncDeps({
@@ -642,7 +642,7 @@ describe("runGithubSignalsSync", () => {
       mockEnv({
         GITHUB_SIGNALS_TOKEN: "tok",
         METAGRAPH_ARCHIVE: { get: bucket.get },
-        D1_STATE: generatedArtifactDb(bucket),
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom(bucket),
       }) as never,
       { waitUntil: (p: Promise<unknown>) => waited.push(p) } as never,
     )) as { ok: boolean; changed: boolean };

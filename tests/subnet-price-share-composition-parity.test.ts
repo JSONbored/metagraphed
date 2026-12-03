@@ -104,12 +104,21 @@ describe("price-share route and mirror parity", () => {
         SubnetPriceShareCompositionArtifactSchema,
       );
       const reads = pg.control.queries.filter((query) =>
-        query.text.includes("FROM subnet_snapshots"),
+        query.text.includes("FROM app.subnet_registry_days"),
       );
       expect(reads.length).toBe(state === "unavailable" ? 0 : 3);
       for (const query of reads) {
-        expect(query.values).toEqual(["2026-08-23", "2026-10-18", 16385]);
-        expect(query.text).not.toMatch(/SELECT \*|JOIN|OFFSET|total_stake/i);
+        expect(query.values).toEqual([
+          "2026-08-23",
+          "2026-10-18",
+          "2026-08-23",
+          "2026-10-18",
+          16385,
+        ]);
+        expect(query.text).not.toMatch(/SELECT \*|OFFSET|total_stake/i);
+        // One join: the pool half of the day, by its key.
+        expect(query.text.match(/JOIN/gi)).toEqual(["JOIN"]);
+        expect(query.text).toMatch(/LEFT JOIN market\.pool_days p/);
       }
     },
   );
@@ -125,7 +134,7 @@ describe("price-share route and mirror parity", () => {
     expect(body.data).toEqual({ a: { point_count: 1 }, b: { point_count: 1 } });
     expect(
       pg.control.queries.filter((query) =>
-        query.text.includes("FROM subnet_snapshots"),
+        query.text.includes("FROM app.subnet_registry_days"),
       ),
     ).toHaveLength(1);
     expect(FIELD_COMPLEXITY.subnet_price_share_composition).toBeGreaterThan(1);
@@ -169,7 +178,7 @@ describe("price-share route and mirror parity", () => {
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(
       pg.control.queries.filter((query) =>
-        query.text.includes("FROM subnet_snapshots"),
+        query.text.includes("FROM app.subnet_registry_days"),
       ),
     ).toHaveLength(0);
   });

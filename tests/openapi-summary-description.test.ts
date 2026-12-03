@@ -124,7 +124,9 @@ describe("OPERATION_SUMMARIES", () => {
     // documented route and publishes nothing. That is the failure mode a
     // declared list has, and the reason this test exists rather than a
     // comment asking people to be careful.
-    const ids = new Set(API_ROUTES.map((entry) => entry.id));
+    const ids = new Set(
+      [...API_ROUTES, ...FEED_ROUTES].map((entry) => entry.id),
+    );
     const unknown = Object.keys(OPERATION_SUMMARIES).filter(
       (id) => !ids.has(id),
     );
@@ -150,6 +152,26 @@ describe("OPERATION_SUMMARIES", () => {
       .filter(([, summary]) => !VERBS.test(summary))
       .map(([id, summary]) => `${id}: "${summary}"`);
     assert.deepEqual(nounPhrases, []);
+  });
+
+  test("labels EVERY published operation (#11593)", () => {
+    // The ratchet the issue asked for, at its ceiling: a route added without
+    // a line in OPERATION_SUMMARIES fails here, naming the operation.
+    const unlabelled = operations()
+      .filter(({ op }) => typeof op.summary !== "string" || !op.summary)
+      .map(({ path, method }) => `${method} ${path}`);
+    assert.deepEqual(unlabelled, []);
+  });
+
+  test("labels feed formats with their serialization", () => {
+    const paths = doc().paths;
+    const feed = FEED_ROUTES[0]!;
+    const base = String((paths[feed.path] as Row).get.summary);
+    assert.equal(base, OPERATION_SUMMARIES[feed.id]);
+    assert.equal(
+      String((paths[`${feed.path}.rss`] as Row).get.summary),
+      `${base} (RSS)`,
+    );
   });
 
   test("actually reaches the document", () => {

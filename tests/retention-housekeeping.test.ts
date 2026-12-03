@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, test } from "vitest";
-import { pgLaneHealthDb } from "../src/lane-health-store.ts";
 import {
   recordLaneVerdict,
   LANE_HEALTH_RETENTION_MS,
+  type LaneHealthDb,
 } from "../src/lane-health.ts";
 import {
   captureSubnetBurnHistory,
@@ -49,14 +49,17 @@ afterAll(async () => {
   await pg.close();
 });
 
-const pgHealth = () =>
-  pgLaneHealthDb("postgresql://example/db", {
-    clientFactory: () => ({
-      connect: async () => {},
-      end: async () => {},
-      query: async (text, values) => pg.query(text, values),
-    }),
-  });
+// A SQL-shaped lane store over the test database: the statements
+// recordLaneVerdict hands a store that takes SQL, run as written.
+const pgHealth = (): LaneHealthDb => ({
+  historyRowId: "ctid",
+  query: async (text, values = []) =>
+    (await pg.query(toPositionalPlaceholders(text), values)).rows,
+  run: async (text, values = []) => {
+    await pg.query(toPositionalPlaceholders(text), values);
+    return { changes: 0 };
+  },
+});
 
 test("lost verdict acknowledgement does not replay and cleanup retains the strict cutoff", async () => {
   await pg.query(

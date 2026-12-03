@@ -13,14 +13,22 @@ type Row = Record<string, unknown>;
 
 const UNIT = 1_000_000;
 const DAY_MS = 86_400_000;
-export const PRICE_SHARE_COMPOSITION_TABLE = "subnet_snapshots";
-// Same-direction ordering uses the existing (snapshot_date, netuid) index in
-// reverse. No expression, JOIN, aggregation, OFFSET or per-netuid fanout.
+// The daily snapshot's typed tables, read directly rather than through the
+// app.subnet_snapshots view (migration 0087), whose ISO text date no index
+// can range over: the date bounds reach subnet_registry_days' (day, netuid)
+// index, which also serves the order, and pool_days' own day index. The
+// columns are derived exactly as the view derives them, so each row is the
+// view's row. No aggregation, OFFSET or per-netuid fanout.
 export const PRICE_SHARE_COMPOSITION_SQL =
-  `SELECT netuid, snapshot_date, captured_at, emission_share` +
-  ` FROM ${PRICE_SHARE_COMPOSITION_TABLE}` +
-  ` WHERE snapshot_date >= ? AND snapshot_date < ?` +
-  ` ORDER BY snapshot_date DESC, netuid DESC LIMIT ?`;
+  `SELECT r.netuid::bigint AS netuid,` +
+  ` to_char(r.day, 'YYYY-MM-DD') AS snapshot_date,` +
+  ` round(extract(epoch FROM r.captured_at) * 1000)::bigint AS captured_at,` +
+  ` p.emission_share` +
+  ` FROM app.subnet_registry_days r` +
+  ` LEFT JOIN market.pool_days p ON p.netuid = r.netuid AND p.day = r.day` +
+  ` AND p.day >= ?::date AND p.day < ?::date` +
+  ` WHERE r.day >= ?::date AND r.day < ?::date` +
+  ` ORDER BY r.day DESC, r.netuid DESC LIMIT ?`;
 
 /** One bounded read, including one sentinel to detect a truncated raw date. */
 export async function loadSubnetPriceShareComposition(
@@ -30,11 +38,15 @@ export async function loadSubnetPriceShareComposition(
   if (!db?.query) return null;
   const today = Date.parse(new Date(nowMs).toISOString().slice(0, 10));
   try {
+    const from = new Date(today - PRICE_SHARE_COMPOSITION_DAYS * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    const to = new Date(today).toISOString().slice(0, 10);
     return await db.query<Row>(PRICE_SHARE_COMPOSITION_SQL, [
-      new Date(today - PRICE_SHARE_COMPOSITION_DAYS * DAY_MS)
-        .toISOString()
-        .slice(0, 10),
-      new Date(today).toISOString().slice(0, 10),
+      from,
+      to,
+      from,
+      to,
       PRICE_SHARE_COMPOSITION_ROWS + 1,
     ]);
   } catch {

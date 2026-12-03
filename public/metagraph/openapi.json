@@ -70392,6 +70392,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the API's routes and response envelope",
         "tags": [
           "contracts"
         ],
@@ -70515,6 +70516,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's live TAO balance",
         "tags": [
           "accounts"
         ],
@@ -70640,6 +70642,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's child-hotkey delegations",
         "tags": [
           "accounts"
         ],
@@ -70765,6 +70768,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's parent-hotkey delegations",
         "tags": [
           "accounts"
         ],
@@ -70890,6 +70894,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Read one account's Root-claim currency",
         "tags": [
           "accounts"
         ],
@@ -71207,6 +71212,7 @@
             }
           }
         },
+        "summary": "List recent blocks, newest first",
         "tags": [
           "blocks",
           "analytics"
@@ -71396,6 +71402,7 @@
             }
           }
         },
+        "summary": "Fetch one block by number or hash",
         "tags": [
           "blocks",
           "analytics"
@@ -71585,6 +71592,7 @@
             }
           }
         },
+        "summary": "List every raw pallet event in one block",
         "tags": [
           "blocks",
           "chain",
@@ -71825,6 +71833,7 @@
             }
           }
         },
+        "summary": "List the account-attributed events in one block",
         "tags": [
           "blocks",
           "analytics"
@@ -72064,6 +72073,7 @@
             }
           }
         },
+        "summary": "List the extrinsics in one block",
         "tags": [
           "blocks",
           "analytics"
@@ -72244,6 +72254,7 @@
             }
           }
         },
+        "summary": "Fetch block-production analytics over recent blocks",
         "tags": [
           "blocks",
           "analytics"
@@ -72521,6 +72532,7 @@
             }
           }
         },
+        "summary": "List recent chain events, newest first",
         "tags": [
           "chain",
           "analytics"
@@ -72713,6 +72725,7 @@
             }
           }
         },
+        "summary": "Fetch the event distribution over recent blocks",
         "tags": [
           "chain",
           "analytics"
@@ -72867,6 +72880,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch daily network-activity aggregates",
         "tags": [
           "chain",
           "analytics"
@@ -73020,6 +73034,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets by rolling 24h alpha buy/sell volume",
         "tags": [
           "chain",
           "analytics"
@@ -73136,6 +73151,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every subnet's live registration cost",
         "tags": [
           "chain"
         ],
@@ -73324,6 +73340,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the extrinsic call mix",
         "tags": [
           "chain",
           "analytics"
@@ -73491,6 +73508,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide neuron-deregistration activity",
         "tags": [
           "chain",
           "analytics"
@@ -73668,6 +73686,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch fee and tip market analytics",
         "tags": [
           "chain",
           "analytics"
@@ -73835,6 +73854,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide Prometheus-endpoint activity",
         "tags": [
           "chain",
           "analytics"
@@ -74002,6 +74022,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide neuron-registration activity",
         "tags": [
           "chain",
           "analytics"
@@ -74169,6 +74190,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide axon-serving activity",
         "tags": [
           "chain",
           "analytics"
@@ -74360,6 +74382,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the most active signing accounts",
         "tags": [
           "chain",
           "analytics"
@@ -74527,6 +74550,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide cross-subnet stake flow",
         "tags": [
           "chain",
           "analytics"
@@ -74694,6 +74718,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide stake-movement activity",
         "tags": [
           "chain",
           "analytics"
@@ -74861,6 +74886,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide stake-transfer activity",
         "tags": [
           "chain",
           "analytics"
@@ -75042,6 +75068,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide TAO transfer-pair analytics",
         "tags": [
           "chain",
           "analytics"
@@ -75209,6 +75236,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide native TAO transfer analytics",
         "tags": [
           "chain",
           "analytics"
@@ -75376,6 +75404,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide weight-setting activity",
         "tags": [
           "chain",
           "analytics"
@@ -75543,6 +75572,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the network-wide weight setters, ranked",
         "tags": [
           "chain",
           "analytics"
@@ -75775,6 +75805,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every crowdloan with its terms and total raised",
         "tags": [
           "chain"
         ],
@@ -75901,6 +75932,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one crowdloan's live state",
         "tags": [
           "chain"
         ],
@@ -76285,6 +76317,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the SS58 address mapped to one EVM address",
         "tags": [
           "accounts"
         ],
@@ -76847,6 +76880,7 @@
             }
           }
         },
+        "summary": "List recent extrinsics, newest first",
         "tags": [
           "extrinsics",
           "analytics"
@@ -77036,6 +77070,7 @@
             }
           }
         },
+        "summary": "Fetch one extrinsic by hash or block-index id",
         "tags": [
           "extrinsics",
           "analytics"
@@ -77152,6 +77187,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch live global Subtensor parameters",
         "tags": [
           "accounts"
         ],
@@ -77267,6 +77303,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the drand randomness-beacon status",
         "tags": [
           "accounts"
         ],
@@ -77382,6 +77419,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every addressable network and what it serves",
         "tags": [
           "operations"
         ],
@@ -77506,6 +77544,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Search for the chain entities a pasted query names",
         "tags": [
           "search"
         ],
@@ -78243,6 +78282,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's live registration cost",
         "tags": [
           "subnets"
         ],
@@ -78434,6 +78474,7 @@
             }
           }
         },
+        "summary": "Fetch one subnet's lease state",
         "tags": [
           "subnets"
         ],
@@ -78561,6 +78602,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's cumulative recycled TAO",
         "tags": [
           "subnets"
         ],
@@ -78676,6 +78718,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the current Sudo key holder",
         "tags": [
           "accounts"
         ],
@@ -78832,6 +78875,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List registered hotkeys with membership counts",
         "tags": [
           "accounts",
           "analytics"
@@ -79066,6 +79110,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's axon removals per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -79175,6 +79220,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's live TAO balance",
         "tags": [
           "accounts"
         ],
@@ -79394,6 +79440,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's child-hotkey delegations",
         "tags": [
           "accounts"
         ],
@@ -79661,6 +79708,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's fund flows by counterparty",
         "tags": [
           "accounts",
           "analytics"
@@ -79785,6 +79833,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's deregistrations per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -79894,6 +79943,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one address's entity labels and subnet ties",
         "tags": [
           "accounts",
           "analytics"
@@ -80166,6 +80216,7 @@
             }
           }
         },
+        "summary": "List one account's chain events",
         "tags": [
           "accounts",
           "analytics"
@@ -80354,6 +80405,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the extrinsics one account signed",
         "tags": [
           "accounts",
           "analytics"
@@ -80728,6 +80780,7 @@
             }
           }
         },
+        "summary": "Fetch one account's daily activity series",
         "tags": [
           "accounts",
           "analytics"
@@ -80837,6 +80890,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's chain identity",
         "tags": [
           "accounts"
         ],
@@ -81004,6 +81058,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's chain-identity change timeline",
         "tags": [
           "accounts",
           "analytics"
@@ -81331,6 +81386,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's parent-hotkey delegations",
         "tags": [
           "accounts"
         ],
@@ -81441,6 +81497,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one hotkey's registered memberships",
         "tags": [
           "accounts",
           "analytics"
@@ -81614,6 +81671,7 @@
             }
           }
         },
+        "summary": "Fetch one account's periodic nominator records",
         "tags": [
           "accounts",
           "analytics"
@@ -81738,6 +81796,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's Prometheus serving per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -81971,6 +82030,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's registrations per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -82236,6 +82296,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Read one account's Root-claim currency",
         "tags": [
           "accounts"
         ],
@@ -82361,6 +82422,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's axon serving per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -82499,6 +82561,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's stake flow per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -82623,6 +82686,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's stake movements per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -82732,6 +82796,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the subnets one account's hotkey is registered on",
         "tags": [
           "accounts",
           "subnets"
@@ -82869,6 +82934,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one wallet's position on one subnet over time",
         "tags": [
           "accounts",
           "subnets",
@@ -83136,6 +83202,7 @@
             }
           }
         },
+        "summary": "List one account's native TAO transfers",
         "tags": [
           "accounts",
           "analytics"
@@ -83259,6 +83326,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one account's weight setting per subnet",
         "tags": [
           "accounts",
           "analytics"
@@ -83357,6 +83425,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List accounts ranked by emission and subnet reach",
         "tags": [
           "accounts",
           "analytics"
@@ -83609,6 +83678,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the top holders by TAO balance",
         "tags": [
           "accounts",
           "analytics"
@@ -83718,6 +83788,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one adapter's public metrics",
         "tags": [
           "adapters"
         ],
@@ -84020,6 +84091,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets exposing callable services for agents",
         "tags": [
           "agents",
           "subnets"
@@ -84130,6 +84202,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's callable-services catalog",
         "tags": [
           "agents",
           "subnets"
@@ -84228,6 +84301,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the AI resources: agent file, MCP, skill, specs",
         "tags": [
           "api-dx"
         ],
@@ -84335,6 +84409,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Read one alert trigger and what it watches",
         "tags": [
           "alerts"
         ],
@@ -84808,6 +84883,7 @@
             }
           }
         },
+        "summary": "List recent blocks, newest first",
         "tags": [
           "blocks",
           "analytics"
@@ -84982,6 +85058,7 @@
             }
           }
         },
+        "summary": "Fetch one block by number or hash",
         "tags": [
           "blocks",
           "analytics"
@@ -85156,6 +85233,7 @@
             }
           }
         },
+        "summary": "List every raw pallet event in one block",
         "tags": [
           "blocks",
           "chain",
@@ -85381,6 +85459,7 @@
             }
           }
         },
+        "summary": "List the account-attributed events in one block",
         "tags": [
           "blocks",
           "analytics"
@@ -85605,6 +85684,7 @@
             }
           }
         },
+        "summary": "List the extrinsics in one block",
         "tags": [
           "blocks",
           "analytics"
@@ -85770,6 +85850,7 @@
             }
           }
         },
+        "summary": "Fetch block-production analytics over recent blocks",
         "tags": [
           "blocks",
           "analytics"
@@ -85870,6 +85951,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the generated build summary",
         "tags": [
           "operations"
         ],
@@ -86149,6 +86231,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List unpromoted candidate surfaces",
         "tags": [
           "candidates"
         ],
@@ -86408,6 +86491,7 @@
             }
           }
         },
+        "summary": "List recent chain events, newest first",
         "tags": [
           "chain",
           "analytics"
@@ -86585,6 +86669,7 @@
             }
           }
         },
+        "summary": "Fetch the event distribution over recent blocks",
         "tags": [
           "chain",
           "analytics"
@@ -86724,6 +86809,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch daily network-activity aggregates",
         "tags": [
           "chain",
           "analytics"
@@ -86862,6 +86948,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets by rolling 24h alpha buy/sell volume",
         "tags": [
           "chain",
           "analytics"
@@ -87014,6 +87101,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide axon-removal activity",
         "tags": [
           "chain",
           "analytics"
@@ -87211,6 +87299,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every subnet's live registration cost",
         "tags": [
           "chain"
         ],
@@ -87384,6 +87473,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the extrinsic call mix",
         "tags": [
           "chain",
           "analytics"
@@ -87484,6 +87574,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide stake and emission concentration",
         "tags": [
           "chain",
           "analytics"
@@ -87598,6 +87689,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the network-wide concentration series",
         "tags": [
           "chain"
         ],
@@ -87756,6 +87848,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets ranked by distribution spread",
         "tags": [
           "chain",
           "analytics",
@@ -87855,6 +87948,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the order subnets would be deregistered in",
         "tags": [
           "subnets",
           "analytics"
@@ -88005,6 +88099,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide neuron-deregistration activity",
         "tags": [
           "chain",
           "analytics"
@@ -88274,6 +88369,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the emission pipeline decomposed per subnet",
         "tags": [
           "subnets",
           "analytics"
@@ -88533,6 +88629,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch fee and tip market analytics",
         "tags": [
           "chain",
           "analytics"
@@ -88760,6 +88857,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the emission-gate change log",
         "tags": [
           "chain"
         ],
@@ -88889,6 +88987,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets ranked by alpha-ownership concentration",
         "tags": [
           "chain"
         ],
@@ -89000,6 +89099,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List recent subnet identity changes, newest first",
         "tags": [
           "chain",
           "analytics"
@@ -89098,6 +89198,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch every subnet's idle-stake scorecard",
         "tags": [
           "chain",
           "analytics"
@@ -89196,6 +89297,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the block-indexing latency",
         "tags": [
           "chain"
         ],
@@ -89293,6 +89395,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide reward distribution and score spread",
         "tags": [
           "chain",
           "analytics"
@@ -89443,6 +89546,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide Prometheus-endpoint activity",
         "tags": [
           "chain",
           "analytics"
@@ -89595,6 +89699,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide neuron-registration activity",
         "tags": [
           "chain",
           "analytics"
@@ -89711,6 +89816,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch every subnet's revenue coverage",
         "tags": [
           "chain"
         ],
@@ -89860,6 +89966,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide axon-serving activity",
         "tags": [
           "chain",
           "analytics"
@@ -90036,6 +90143,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the most active signing accounts",
         "tags": [
           "chain",
           "analytics"
@@ -90360,6 +90468,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide cross-subnet stake flow",
         "tags": [
           "chain",
           "analytics"
@@ -90512,6 +90621,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide stake-movement activity",
         "tags": [
           "chain",
           "analytics"
@@ -90664,6 +90774,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide stake-transfer activity",
         "tags": [
           "chain",
           "analytics"
@@ -90728,7 +90839,7 @@
             "description": "A connection cap refused the subscription (every cap answers identically), the firehose is not bound to this deployment, or a WebSocket upgrade raced a deploy (with `Retry-After`)."
           }
         },
-        "summary": "Realtime chain firehose (SSE; WebSocket on Upgrade)",
+        "summary": "Read the realtime chain firehose over SSE or WebSocket",
         "tags": [
           "chain"
         ]
@@ -90877,6 +90988,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every subnet registration and deregistration",
         "tags": [
           "chain",
           "analytics"
@@ -91139,6 +91251,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide TAO transfer-pair analytics",
         "tags": [
           "chain",
           "analytics"
@@ -91291,6 +91404,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide native TAO transfer analytics",
         "tags": [
           "chain",
           "analytics"
@@ -91444,6 +91558,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide validator-set turnover",
         "tags": [
           "chain",
           "analytics"
@@ -91594,6 +91709,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide weight-setting activity",
         "tags": [
           "chain",
           "analytics"
@@ -91746,6 +91862,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List the network-wide weight setters, ranked",
         "tags": [
           "chain",
           "analytics"
@@ -91846,6 +91963,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch network-wide emission yield",
         "tags": [
           "chain",
           "analytics"
@@ -91944,6 +92062,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the latest generated change summary",
         "tags": [
           "operations"
         ],
@@ -92062,6 +92181,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch several subnets side by side",
         "tags": [
           "registry",
           "subnets",
@@ -92183,6 +92303,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch several validators side by side",
         "tags": [
           "validators",
           "analytics"
@@ -92351,6 +92472,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch artifact contract metadata",
         "tags": [
           "contracts"
         ],
@@ -92712,6 +92834,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the coverage-depth scorecard and enrichment queue",
         "tags": [
           "registry",
           "review",
@@ -92811,6 +92934,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every crowdloan with its terms and total raised",
         "tags": [
           "chain"
         ],
@@ -92922,6 +93046,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one crowdloan's live state",
         "tags": [
           "chain"
         ],
@@ -93132,6 +93257,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch curation states by subnet",
         "tags": [
           "registry"
         ],
@@ -93229,6 +93355,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List domain tags with their subnet rollups",
         "tags": [
           "subnets",
           "analytics"
@@ -93353,6 +93480,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one domain tag's rollup",
         "tags": [
           "subnets",
           "analytics"
@@ -93738,6 +93866,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the network-wide daily economics series",
         "tags": [
           "subnets",
           "analytics"
@@ -93996,6 +94125,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch probe-derived endpoint incidents",
         "tags": [
           "endpoints",
           "health"
@@ -94224,6 +94354,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch endpoint pool scores",
         "tags": [
           "endpoints"
         ],
@@ -94582,6 +94713,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List endpoint resources and monitored surfaces",
         "tags": [
           "endpoints"
         ],
@@ -94760,6 +94892,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the public evidence ledger",
         "tags": [
           "evidence"
         ],
@@ -94867,6 +95000,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the SS58 address mapped to one EVM address",
         "tags": [
           "accounts"
         ],
@@ -95399,6 +95533,7 @@
             }
           }
         },
+        "summary": "List recent extrinsics, newest first",
         "tags": [
           "extrinsics",
           "analytics"
@@ -95573,6 +95708,7 @@
             }
           }
         },
+        "summary": "Fetch one extrinsic by hash or block-index id",
         "tags": [
           "extrinsics",
           "analytics"
@@ -95678,6 +95814,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the ranked enrichment-target feed",
         "tags": [
           "feeds"
         ]
@@ -95766,6 +95903,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the ranked enrichment-target feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -95854,6 +95992,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the ranked enrichment-target feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -95942,6 +96081,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the ranked enrichment-target feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -96040,6 +96180,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the surface incident feed",
         "tags": [
           "feeds"
         ]
@@ -96128,6 +96269,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the surface incident feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -96216,6 +96358,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the surface incident feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -96304,6 +96447,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the surface incident feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -96402,6 +96546,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the registry change feed",
         "tags": [
           "feeds"
         ]
@@ -96490,6 +96635,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the registry change feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -96578,6 +96724,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the registry change feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -96666,6 +96813,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the registry change feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -96764,6 +96912,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the subnet revenue-coverage feed",
         "tags": [
           "feeds"
         ]
@@ -96852,6 +97001,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the subnet revenue-coverage feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -96940,6 +97090,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the subnet revenue-coverage feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -97028,6 +97179,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the subnet revenue-coverage feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -97136,6 +97288,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read one subnet's combined change feed",
         "tags": [
           "feeds"
         ]
@@ -97234,6 +97387,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read one subnet's combined change feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -97332,6 +97486,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read one subnet's combined change feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -97430,6 +97585,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read one subnet's combined change feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -97528,6 +97684,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the runtime upgrade feed",
         "tags": [
           "feeds"
         ]
@@ -97616,6 +97773,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the runtime upgrade feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -97704,6 +97862,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the runtime upgrade feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -97792,6 +97951,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the runtime upgrade feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -97890,6 +98050,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the declared-wallet movement feed",
         "tags": [
           "feeds"
         ]
@@ -97978,6 +98139,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the declared-wallet movement feed (Atom)",
         "tags": [
           "feeds"
         ]
@@ -98066,6 +98228,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the declared-wallet movement feed (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -98154,6 +98317,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read the declared-wallet movement feed (RSS)",
         "tags": [
           "feeds"
         ]
@@ -98262,6 +98426,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read a watchlist feed for chosen subnets",
         "tags": [
           "feeds"
         ]
@@ -98360,6 +98525,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read a watchlist feed for chosen subnets (Atom)",
         "tags": [
           "feeds"
         ]
@@ -98458,6 +98624,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read a watchlist feed for chosen subnets (JSON Feed)",
         "tags": [
           "feeds"
         ]
@@ -98556,6 +98723,7 @@
             "description": "A `since`/`until`/`limit`/`ids` parameter was malformed. Feeds reject these rather than ignoring them."
           }
         },
+        "summary": "Read a watchlist feed for chosen subnets (RSS)",
         "tags": [
           "feeds"
         ]
@@ -98719,6 +98887,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List captured live request/response fixtures",
         "tags": [
           "registry",
           "api-dx"
@@ -98828,6 +98997,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one captured request/response fixture",
         "tags": [
           "registry",
           "api-dx"
@@ -98926,6 +99096,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch freshness and staleness state",
         "tags": [
           "operations"
         ],
@@ -99333,6 +99504,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the interface gap report",
         "tags": [
           "registry"
         ],
@@ -99561,6 +99733,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List root-origin network-config changes",
         "tags": [
           "extrinsics",
           "analytics"
@@ -99897,6 +100070,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the probe failure-reason mix",
         "tags": [
           "health"
         ],
@@ -100162,6 +100336,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one day's compact health history",
         "tags": [
           "health"
         ],
@@ -100297,6 +100472,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch 7d/30d uptime and latency trends for every subnet",
         "tags": [
           "health",
           "analytics"
@@ -100491,6 +100667,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch recent cross-subnet downtime incidents",
         "tags": [
           "health",
           "analytics"
@@ -100589,6 +100766,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch cross-network subnet lineage",
         "tags": [
           "registry",
           "multi-network"
@@ -100687,6 +100865,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch live global Subtensor parameters",
         "tags": [
           "accounts"
         ],
@@ -100786,6 +100965,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the drand randomness-beacon status",
         "tags": [
           "accounts"
         ],
@@ -100911,6 +101091,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the TAO/USD index",
         "tags": [
           "accounts"
         ],
@@ -101008,6 +101189,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List every addressable network and what it serves",
         "tags": [
           "operations"
         ],
@@ -101107,6 +101289,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the OpenAPI 3.1 contract",
         "tags": [
           "contracts"
         ],
@@ -101392,6 +101575,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnet profiles with completeness scores",
         "tags": [
           "profiles",
           "subnets"
@@ -101624,6 +101808,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List providers and sources",
         "tags": [
           "providers"
         ],
@@ -101732,6 +101917,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one provider's detail",
         "tags": [
           "providers"
         ],
@@ -102090,6 +102276,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one provider's endpoint resources",
         "tags": [
           "providers",
           "endpoints"
@@ -102224,6 +102411,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the registry leaderboards",
         "tags": [
           "registry",
           "analytics",
@@ -102323,6 +102511,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the registry-wide summary",
         "tags": [
           "registry"
         ],
@@ -102619,6 +102808,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets worth deeper adapter work",
         "tags": [
           "adapters",
           "review"
@@ -102755,6 +102945,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the attribution sweep's review queue",
         "tags": [
           "registry",
           "review"
@@ -103025,6 +103216,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the evidence behind the enrichment queue",
         "tags": [
           "registry",
           "review",
@@ -103410,6 +103602,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the prioritized enrichment queue",
         "tags": [
           "registry",
           "review",
@@ -103797,6 +103990,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List contributor-ready enrichment targets",
         "tags": [
           "registry",
           "review",
@@ -104056,6 +104250,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch contributor-targeted subnet gap priorities",
         "tags": [
           "registry",
           "review"
@@ -104349,6 +104544,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch profile-completeness gaps for contributors",
         "tags": [
           "registry",
           "review",
@@ -104685,6 +104881,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch Bittensor RPC endpoint status",
         "tags": [
           "rpc"
         ],
@@ -104912,6 +105109,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch RPC endpoint pool scores",
         "tags": [
           "rpc"
         ],
@@ -105024,6 +105222,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch RPC proxy usage analytics",
         "tags": [
           "rpc",
           "analytics",
@@ -105148,6 +105347,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the runtime spec-version timeline",
         "tags": [
           "blocks",
           "analytics"
@@ -105246,6 +105446,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the captured schema index",
         "tags": [
           "schemas"
         ],
@@ -105651,6 +105852,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the slim search index",
         "tags": [
           "search"
         ],
@@ -105758,6 +105960,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Search for the chain entities a pasted query names",
         "tags": [
           "search"
         ],
@@ -106056,6 +106259,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch metagraphed's own uptime verdict",
         "tags": [
           "health"
         ],
@@ -106153,6 +106357,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch upstream source health",
         "tags": [
           "operations"
         ],
@@ -106331,6 +106536,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch source input hashes and counts",
         "tags": [
           "operations"
         ],
@@ -107254,6 +107460,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's axon-removal activity",
         "tags": [
           "subnets",
           "analytics"
@@ -107365,6 +107572,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's live registration cost",
         "tags": [
           "subnets"
         ],
@@ -107493,6 +107701,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's registration-cost series",
         "tags": [
           "subnets"
         ],
@@ -107772,6 +107981,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one subnet's unpromoted candidate surfaces",
         "tags": [
           "candidates",
           "subnets"
@@ -108140,6 +108350,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's stake and emission concentration",
         "tags": [
           "subnets",
           "analytics"
@@ -108289,6 +108500,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's daily concentration trend",
         "tags": [
           "subnets",
           "analytics"
@@ -108464,6 +108676,7 @@
             }
           }
         },
+        "summary": "Fetch one subnet's conviction leaderboard",
         "tags": [
           "subnets"
         ],
@@ -108573,6 +108786,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch what one subnet takes to participate in",
         "tags": [
           "subnets",
           "registry"
@@ -108700,6 +108914,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's deregistration-rank trajectory",
         "tags": [
           "subnets"
         ],
@@ -108823,6 +109038,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's neuron-deregistration activity",
         "tags": [
           "subnets",
           "analytics"
@@ -108950,6 +109166,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's emission-pipeline series",
         "tags": [
           "subnets"
         ],
@@ -109209,6 +109426,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's daily emission split by recipient",
         "tags": [
           "subnets",
           "analytics"
@@ -109707,6 +109925,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's windowed event summary",
         "tags": [
           "subnets",
           "analytics"
@@ -109905,6 +110124,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one subnet's chain events",
         "tags": [
           "subnets",
           "analytics"
@@ -110095,6 +110315,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's evidence-ledger claims",
         "tags": [
           "evidence",
           "subnets"
@@ -110573,6 +110794,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's gap priorities and enrichment queue",
         "tags": [
           "registry",
           "review",
@@ -110955,6 +111177,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's uptime SLA and downtime incidents",
         "tags": [
           "health",
           "subnets",
@@ -111080,6 +111303,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's latency percentiles per surface",
         "tags": [
           "health",
           "subnets",
@@ -111191,6 +111415,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's uptime and latency trends",
         "tags": [
           "health",
           "subnets"
@@ -111318,6 +111543,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's daily aggregate history",
         "tags": [
           "subnets",
           "analytics"
@@ -111442,6 +111668,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one subnet's top alpha holders",
         "tags": [
           "subnets"
         ],
@@ -111551,6 +111778,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's hyperparameters",
         "tags": [
           "subnets",
           "analytics"
@@ -111720,6 +111948,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's hyperparameter-change timeline",
         "tags": [
           "subnets",
           "analytics"
@@ -111889,6 +112118,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's on-chain identity timeline",
         "tags": [
           "subnets",
           "analytics"
@@ -111999,6 +112229,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's stake earning no dividends",
         "tags": [
           "subnets",
           "analytics"
@@ -112174,6 +112405,7 @@
             }
           }
         },
+        "summary": "Fetch one subnet's lease state",
         "tags": [
           "subnets"
         ],
@@ -112350,6 +112582,7 @@
             }
           }
         },
+        "summary": "List one subnet's lease events",
         "tags": [
           "subnets"
         ],
@@ -112509,6 +112742,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's registration and deregistration events",
         "tags": [
           "subnets",
           "analytics"
@@ -112895,6 +113129,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's per-UID metagraph",
         "tags": [
           "subnets",
           "analytics"
@@ -113020,6 +113255,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch whether one subnet's registered miners earn",
         "tags": [
           "subnets",
           "analytics"
@@ -113162,6 +113398,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one neuron's metagraph state by UID",
         "tags": [
           "subnets",
           "analytics"
@@ -113300,6 +113537,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one UID's daily metagraph history",
         "tags": [
           "subnets",
           "analytics"
@@ -113448,6 +113686,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's alpha price candles",
         "tags": [
           "subnets",
           "analytics"
@@ -113568,6 +113807,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's composed overview",
         "tags": [
           "subnets",
           "profiles",
@@ -113694,6 +113934,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch how much of one subnet's emission reaches its owner",
         "tags": [
           "subnets",
           "analytics"
@@ -113805,6 +114046,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's owner-cut accrual and disposition",
         "tags": [
           "subnets"
         ],
@@ -113979,6 +114221,7 @@
             }
           }
         },
+        "summary": "List one subnet's ownership transfers",
         "tags": [
           "subnets"
         ],
@@ -114088,6 +114331,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's reward distribution and score spread",
         "tags": [
           "subnets",
           "analytics"
@@ -114237,6 +114481,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's daily reward-flow and trust trend",
         "tags": [
           "subnets",
           "analytics"
@@ -114468,6 +114713,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's public profile",
         "tags": [
           "profiles",
           "subnets"
@@ -114592,6 +114838,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's Prometheus-endpoint activity",
         "tags": [
           "subnets",
           "analytics"
@@ -114703,6 +114950,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's cumulative recycled TAO",
         "tags": [
           "subnets"
         ],
@@ -114828,6 +115076,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's neuron-registration activity",
         "tags": [
           "subnets",
           "analytics"
@@ -114954,6 +115203,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's external revenue against its emission",
         "tags": [
           "subnets"
         ],
@@ -115187,6 +115437,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's axon-serving activity",
         "tags": [
           "subnets",
           "analytics"
@@ -115326,6 +115577,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's net stake flow",
         "tags": [
           "subnets",
           "analytics"
@@ -115450,6 +115702,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's stake-movement activity",
         "tags": [
           "subnets",
           "analytics"
@@ -115584,6 +115837,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch a stake or unstake slippage quote for one subnet",
         "tags": [
           "subnets",
           "analytics"
@@ -115708,6 +115962,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's stake-transfer activity",
         "tags": [
           "subnets",
           "analytics"
@@ -115832,6 +116087,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's surface audit trail",
         "tags": [
           "subnets"
         ],
@@ -116565,6 +116821,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's week-over-week structural trajectory",
         "tags": [
           "subnets",
           "analytics"
@@ -116675,6 +116932,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's declared treasury against the chain",
         "tags": [
           "subnets",
           "registry"
@@ -116814,6 +117072,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's validator and registration churn",
         "tags": [
           "subnets",
           "analytics"
@@ -116972,6 +117231,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's long-term daily uptime",
         "tags": [
           "health",
           "subnets",
@@ -117083,6 +117343,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the cost and earnings of validating on one subnet",
         "tags": [
           "subnets",
           "analytics",
@@ -117209,6 +117470,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's daily validator-permit cost series",
         "tags": [
           "subnets",
           "analytics",
@@ -117354,6 +117616,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one subnet's validators ranked by stake",
         "tags": [
           "subnets",
           "analytics"
@@ -117464,6 +117727,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's rolling 24h alpha buy/sell volume",
         "tags": [
           "subnets",
           "analytics"
@@ -117575,6 +117839,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's declared wallets",
         "tags": [
           "subnets"
         ],
@@ -117819,6 +118084,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's weight-setting activity",
         "tags": [
           "subnets",
           "analytics"
@@ -117943,6 +118209,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one subnet's weight setters, ranked",
         "tags": [
           "subnets",
           "analytics"
@@ -118077,6 +118344,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's per-UID emission yield",
         "tags": [
           "subnets",
           "analytics"
@@ -118226,6 +118494,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one subnet's daily emission-yield trend",
         "tags": [
           "subnets",
           "analytics"
@@ -118393,6 +118662,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets ranked by stake and emission momentum",
         "tags": [
           "subnets",
           "analytics"
@@ -118622,6 +118892,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List root-origin Sudo calls, newest first",
         "tags": [
           "extrinsics",
           "analytics"
@@ -118720,6 +118991,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch the current Sudo key holder",
         "tags": [
           "accounts"
         ],
@@ -119114,6 +119386,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Run a live probe of one registered surface",
         "tags": [
           "surfaces"
         ],
@@ -119378,6 +119651,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one validator's cross-subnet membership",
         "tags": [
           "validators",
           "analytics"
@@ -119735,6 +120009,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one validator's daily membership and emission",
         "tags": [
           "validators",
           "analytics"
@@ -119947,6 +120222,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List one validator's nominators",
         "tags": [
           "validators",
           "analytics"
@@ -120106,6 +120382,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List subnets ranked by the cost to validate profitably",
         "tags": [
           "validators",
           "subnets",
@@ -120205,6 +120482,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "List validator operators grouped by owner account",
         "tags": [
           "validators",
           "analytics"
@@ -120314,6 +120592,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Read one webhook subscription and its deliveries",
         "tags": [
           "webhooks"
         ],

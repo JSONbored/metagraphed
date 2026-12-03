@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { handleIconProxy } from "../src/icon-proxy.ts";
 import type { Row, AnyFn } from "./row-type.ts";
-import { iconCacheDb } from "./helpers/icon-cache-db.ts";
-import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
+import { iconCacheArtifactStore } from "./helpers/icon-cache-db.ts";
+import { generatedArtifactStoreFrom } from "./helpers/generated-artifact-db.ts";
 
 const PNG = new Uint8Array(200).fill(1).buffer; // >100 bytes -> not a placeholder
 
@@ -28,7 +28,7 @@ async function call(
   const orig = globalThis.fetch;
   if (fetchImpl) globalThis.fetch = fetchImpl as unknown as typeof fetch;
   try {
-    env.D1_STATE ??= iconCacheDb(env.iconCache);
+    env.GENERATED_ARTIFACT_STORE ??= iconCacheArtifactStore(env.iconCache);
     return await handleIconProxy(request, env as unknown as Env, url, options);
   } finally {
     globalThis.fetch = orig;
@@ -1113,7 +1113,7 @@ test("the durable icon cache never reads or writes R2, including corrupt-cache r
     let writes = 0;
     const env = {
       METAGRAPH_ICON_ALLOWED_HOSTS: "example.com",
-      D1_STATE: generatedArtifactDb({
+      GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
         get: async () => ({
           json: async () => ({
             data: corrupt ? "%" : Buffer.from(PNG).toString("base64"),

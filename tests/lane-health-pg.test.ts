@@ -73,6 +73,14 @@ test("explicit native lane capability keeps one owner and preserves explicit tes
   assert.equal(laneHealthStore(env, injected), injected);
   assert.equal(laneHealthStore({ LANE_HEALTH_STORE: undefined }), undefined);
   assert.equal(laneHealthStore(42), undefined);
+  assert.equal(laneHealthStore(null), undefined);
+  // The Hyperdrive fallback retired: a bound HYPERDRIVE alone selects nothing.
+  assert.equal(
+    laneHealthStore({
+      HYPERDRIVE: { connectionString: "postgresql://example/db" },
+    }),
+    undefined,
+  );
 });
 
 test("the ops store takes no SQL: every operation is its own typed statement", () => {

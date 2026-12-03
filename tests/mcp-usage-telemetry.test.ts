@@ -116,17 +116,16 @@ describe("MCP tool-dispatch usage telemetry", () => {
         .spyOn(tool, "handler")
         .mockImplementation(async (args) => {
           const value = Number(args.netuid);
-          mark("d1", value * 10);
+          mark("core", value * 10);
           if (value === 7) await overlap;
           else release();
-          mark("d1_sql", value / 10);
           return { netuid: value };
         });
       const events: Row[] = [];
       const executionCtx = fakeExecutionCtx();
       try {
         await withRequestTiming(async () => {
-          mark("d1", 1000);
+          mark("core", 1000);
           await callMcp(
             [7, 8].map((netuid) => ({
               ...toolCall("get_subnet_economics", { netuid }),
@@ -161,12 +160,11 @@ describe("MCP tool-dispatch usage telemetry", () => {
               props.$mcp_profile,
               path === "/mcp" ? "discovery" : "core",
             );
-            assert.equal(props.mcp_d1_call_count, 1);
-            assert.equal(props.mcp_d1_duration_ms, netuid * 10);
-            assert.equal(props.mcp_d1_sql_call_count, 1);
-            assert.equal(props.mcp_d1_sql_duration_ms, netuid / 10);
+            assert.equal(props.mcp_core_call_count, 1);
+            assert.equal(props.mcp_core_duration_ms, netuid * 10);
+            assert.equal(props.mcp_d1_call_count, undefined);
           }
-          assert.deepEqual(requestTimings()?.get("d1"), {
+          assert.deepEqual(requestTimings()?.get("core"), {
             count: 3,
             durationMs: 1150,
           });

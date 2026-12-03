@@ -29,6 +29,7 @@
 // caller in src/ reads `.rows` from this object, so that is what it returns --
 // the `.results` shaping happens above, in pgReadStore.
 import { DatabaseSync } from "node:sqlite";
+import type { LaneHealthDb } from "../../src/lane-health.ts";
 import type {
   ProducerStatement,
   ProducerStore,
@@ -118,6 +119,14 @@ function toSqliteValue(value: unknown): unknown {
   return value === undefined ? null : value;
 }
 
+/** The Client of the suite's own `createPgMock()`, for helpers built outside it. */
+type MockClientClass = new (config?: { connectionString?: string }) => {
+  connect(): Promise<void>;
+  end(): Promise<void>;
+  query(text: string, values?: unknown[]): Promise<{ rows?: unknown[] }>;
+};
+let activeMockClient: MockClientClass | null = null;
+
 /**
  * A `pg` double, answering from `control.db` (a node:sqlite database) or, when
  * there is none, from `control.answers` / `control.rows`.
@@ -191,6 +200,7 @@ export function createPgMock() {
     }
   }
 
+  activeMockClient = MockClient;
   return {
     control,
     /** The shape `vi.mock("pg", () => ...)` must return. `types.setTypeParser`
@@ -229,6 +239,68 @@ export function pgMockEnv(
   return {
     HYPERDRIVE: { connectionString: "postgresql://mock/db" },
     NEON_DUAL_WRITE_LANES: lanes.join(","),
+    LANE_HEALTH_STORE: mockLaneHealthStore(),
+  };
+}
+
+/**
+ * `?` -> `$n`, outside quoted literals: src/pg-sql.ts's
+ * `toPositionalPlaceholders`, restated. This module must import nothing that
+ * imports `pg`: it is loaded inside `vi.hoisted`, before the suite's
+ * `vi.mock("pg")` is registered, so a value import of src/pg-sql.ts would
+ * evaluate that module against the real driver and every `src/` runner built
+ * on it would dial the host `mock`.
+ */
+function dollarPlaceholders(sql: string): string {
+  let n = 0;
+  let out = "";
+  let quote: string | null = null;
+  for (const ch of sql) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      out += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+    } else if (ch === "?") {
+      n += 1;
+      out += "$" + String(n);
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
+ * A SQL-shaped lane_health store over the mocked `pg` client, one connection
+ * per operation, as the retired Hyperdrive lane store was: so a suite still
+ * sees every verdict statement in `control.queries`, `$n` and all.
+ *
+ * It uses the Client of the suite's own `createPgMock()`: this module is
+ * loaded inside `vi.hoisted`, before the suite's `vi.mock("pg")` is
+ * registered, so an import of `pg` from here binds the real driver. A suite
+ * with no pg mock gets the real driver, as the Hyperdrive store gave it.
+ */
+export function mockLaneHealthStore(): LaneHealthDb {
+  const exec = async (text: string, values: unknown[] = []) => {
+    const Client =
+      activeMockClient ??
+      ((await import("pg")).Client as unknown as MockClientClass);
+    const client = new Client({ connectionString: "postgresql://mock/db" });
+    try {
+      await client.connect();
+      const result = await client.query(dollarPlaceholders(text), values);
+      return (result?.rows ?? []) as Record<string, unknown>[];
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  };
+  return {
+    historyRowId: "ctid",
+    query: exec,
+    async run(text: string, values: unknown[] = []) {
+      await exec(text, values);
+      return { changes: 0 };
+    },
   };
 }
 
@@ -318,14 +390,14 @@ export function mockNativeProducer(
   lanes: readonly string[] = [],
 ) {
   const exec = async (text: string, values: unknown[] = []) => {
-    const { Client } = await import("pg");
+    const Client =
+      activeMockClient ??
+      ((await import("pg")).Client as unknown as MockClientClass);
     const client = new Client({ connectionString: "postgresql://mock/db" });
     try {
       await client.connect();
-      return ((await client.query(text, values))?.rows ?? []) as Record<
-        string,
-        unknown
-      >[];
+      return ((await client.query(dollarPlaceholders(text), values))?.rows ??
+        []) as Record<string, unknown>[];
     } finally {
       await client.end().catch(() => undefined);
     }
