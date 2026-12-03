@@ -10,8 +10,9 @@ import { historyAssetSource } from "./history-asset-source.ts";
 import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import { requireRetainedHistoryAnswer } from "./retained-history-store.ts";
 import {
-  loadChainCoreAccountFeed,
+  answerChainCoreAccountFeed,
   loadChainCoreAccountGroups,
+  readChainCoreAccountFeed,
 } from "./chain-core-account-feed.ts";
 import {
   loadArchiveAccountFeed,
@@ -125,16 +126,20 @@ async function loadSelectedAccountFeed<T>(
       throw new Error("Account feed selector count exceeds budget");
     // The chain core first, wherever it answers whole: a page it fills, or a
     // request inside its window (src/chain-core-account-feed.ts). The archive
-    // is opened only for what lies below the core's floor.
-    const covered = await loadChainCoreAccountFeed(
+    // is opened only for what lies below the core's floor. The core is read
+    // ONCE: every fallback below answers from this read, never a second one.
+    // An aggregate it declines (past its row bound, or reaching below its
+    // floor) is declined in every mode, and a short page reaching below the
+    // floor holds exactly the rows the labelled answer serves; reading them
+    // again doubled the time every such request took to answer or fail.
+    const core = await readChainCoreAccountFeed(
       env,
       selectors,
       network,
       aggregate,
-      consume,
       pageSize,
-      true,
     );
+    const covered = await answerChainCoreAccountFeed(core, consume, true);
     if (covered !== undefined) return covered;
     // The archive's account index below the chain core's floor, with the core
     // above it (ADR 0031), when the two answer this request; otherwise the
@@ -160,15 +165,8 @@ async function loadSelectedAccountFeed<T>(
     // account_events by block before it publishes their account feeds or a
     // source ceiling, and before it reaches the request's start; answering
     // "unavailable" there turned every account timeline into a 503.
-    const chainCore = () =>
-      loadChainCoreAccountFeed(
-        env,
-        selectors,
-        network,
-        aggregate,
-        consume,
-        pageSize,
-      );
+    const chainCore = async () =>
+      answerChainCoreAccountFeed(core, consume, false);
     if (!segments) return await chainCore();
     const floor = network === "mainnet" ? 0 : TESTNET_RAW_CAPTURE_GENESIS_FLOOR;
     const requestedStart = Math.max(
