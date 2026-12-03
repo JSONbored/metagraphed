@@ -710,6 +710,7 @@ import { isFinneySs58Address } from "../src/finney-ss58.ts";
 import { safeBlockNumber } from "../src/history-readers.ts";
 import { isU16Netuid } from "../src/subnet-recycled.ts";
 import { runSubnetBurnCoverageWatchdog } from "../src/subnet-burn-coverage-watchdog.ts";
+import { chainViewsStore } from "../src/chain-core-read.ts";
 import {
   readChainDetailHead,
   runChainDetailStalenessWatchdog,
@@ -11074,7 +11075,9 @@ async function handleHealthRequest(request: Request, env: Env) {
       Boolean(env.METAGRAPH_ARCHIVE?.get),
     kv: Boolean(env.METAGRAPH_CONTROL?.get),
     data_api: Boolean(env.DATA_API?.fetch),
-    health_db: Boolean(env.HYPERDRIVE?.connectionString),
+    // The native chain read store, whose newest block is the chain-event
+    // heartbeat below. The key keeps its name for the response's readers.
+    health_db: Boolean(chainViewsStore(env)),
   };
 
   // Data freshness — the event-driven data publish (ADR 0007) advances the KV
