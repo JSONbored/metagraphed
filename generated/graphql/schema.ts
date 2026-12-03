@@ -713,17 +713,17 @@ type Query {
   """
   Recent-extrinsic feed (newest first), optionally filtered. Optionally narrow by call_hash, block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same filters GET /api/v1/extrinsics and the list_extrinsics MCP tool accept. Mirrors GET /api/v1/extrinsics.
   """
-  extrinsics(limit: Int, offset: Int, cursor: String, block: Int, signer: String, call_module: String, call_function: String, call_hash: String, success: Boolean, block_start: Int, block_end: Int, from: String, to: String, network: Network): ExtrinsicList!
+  extrinsics(limit: Int, offset: Int, cursor: String, block: Int, signer: String, call_module: String, call_function: String, call_hash: String, success: Boolean, block_start: Int, block_end: Int, from: String, to: String): ExtrinsicList!
 
   """
   Paginated all-events feed (newest first) from the chain_events lakehouse table: each event's block, event index, pallet, method, decoded args, phase, and emitting extrinsic index. Filter by pallet/method/block/extrinsic; page with limit (1-200, default 50) and the opaque keyset cursor (or legacy before=block_number). An invalid filter combo is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty feed, never a GraphQL error. Reads the raw all-events tier -- distinct from account_events/subnet_events (the curated account-attributed streams, a different data source) and from Subscription.chainEvents (live WebSocket firehose). Pass network to read testnet's decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events.
   """
-  chain_events(pallet: String, method: String, block: Int, extrinsic: Int, cursor: String, before: Int, limit: Int, network: Network): ChainEventsFeed!
+  chain_events(pallet: String, method: String, block: Int, extrinsic: Int, cursor: String, before: Int, limit: Int): ChainEventsFeed!
 
   """
   Chain-activity aggregate over the most recent N blocks the decode lane has published (the blocks arg, 1-5000, default 1000, a stray large value silently capped) from the chain_events lakehouse table: the pallet.method event distribution, each with its count, busiest first. A non-positive/non-integer blocks is a GraphQL BAD_USER_INPUT error; a cold/unbound tier resolves to a schema-stable empty aggregate, never a GraphQL error. The aggregate sibling of chain_events (the raw feed). Pass network to aggregate testnet's decoded history instead of mainnet's. Mirrors GET /api/v1/chain-events/stats (and MCP get_chain_activity).
   """
-  chain_events_stats(blocks: Int, network: Network): ChainEventsStats!
+  chain_events_stats(blocks: Int): ChainEventsStats!
 
   """
   One extrinsic by hash or composite block_number-extrinsic_index ref; extrinsic is null when the ref doesn't resolve (schema-stable, never a GraphQL error). Mirrors GET /api/v1/extrinsics/{hash}.
@@ -738,27 +738,27 @@ type Query {
   """
   Recent-block feed (newest first). Optionally filter by author (SS58), spec_version, block_start/block_end (inclusive block-height range), from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history), min_extrinsics, and min_events — the same filter set MCP list_blocks and GET /api/v1/blocks accept. Mirrors GET /api/v1/blocks.
   """
-  blocks(limit: Int, offset: Int, cursor: String, author: String, spec_version: Int, from: String, to: String, block_start: Int, block_end: Int, min_extrinsics: Int, min_events: Int, network: Network): BlockList!
+  blocks(limit: Int, offset: Int, cursor: String, author: String, spec_version: Int, from: String, to: String, block_start: Int, block_end: Int, min_extrinsics: Int, min_events: Int): BlockList!
 
   """
   One block by numeric height or 0x block hash; block is null when the ref doesn't resolve (schema-stable, never a GraphQL error). Mirrors GET /api/v1/blocks/{ref}.
   """
-  block(ref: String!, network: Network): BlockDetail
+  block(ref: String!): BlockDetail
 
   """
   The extrinsics in one block by ref (numeric block_number or 0x hash), in natural read order (extrinsic_index ASC), paginated with limit (1-100, default 50)/offset. Returns block_number:null + extrinsics:[] for an unknown ref or cold store, never a GraphQL error. Mirrors GET /api/v1/blocks/{ref}/extrinsics.
   """
-  block_extrinsics(ref: String!, limit: Int, offset: Int, network: Network): BlockExtrinsics!
+  block_extrinsics(ref: String!, limit: Int, offset: Int): BlockExtrinsics!
 
   """
   The decoded, account-attributed chain events in one block by ref, in read order (event_index ASC), paginated with limit (1-1000, default 100)/offset. Returns block_number:null + events:[] for an unknown ref or cold store, never a GraphQL error. Mirrors GET /api/v1/blocks/{ref}/events.
   """
-  block_events(ref: String!, limit: Int, offset: Int, network: Network): BlockEvents!
+  block_events(ref: String!, limit: Int, offset: Int): BlockEvents!
 
   """
   Every raw pallet.method event in one block from the Postgres all-events tier (ADR 0013), by numeric block_number, in read order. Distinct from block_events (the curated account-attributed stream); requires the all-events data Worker, so it is a GraphQL error where that tier is unavailable (e.g. preview deploys). Mirrors GET /api/v1/blocks/{ref}/chain-events.
   """
-  block_chain_events(network: Network, block_number: Int!): BlockChainEvents!
+  block_chain_events(block_number: Int!): BlockChainEvents!
 
   """
   Block-production summary over the recent-block window -- counts, inter-block timing, throughput, and author-concentration. Every aggregate is null (never a GraphQL error) when the retired-D1 store is cold. Mirrors GET /api/v1/blocks/summary.

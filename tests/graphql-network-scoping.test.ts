@@ -1,7 +1,7 @@
 import { nativeDetailReaders } from "./helpers/native-detail-readers.ts";
 // Does `network: test` actually reach testnet? (#10394)
 //
-// Twenty Query fields published the argument and the resolvers forward it to
+// The Query fields that publish the argument forward it to
 // BOTH legs of their read -- the Postgres tier's path and the cold-tier
 // fallback under it. A test that only checked the argument was accepted would
 // pass on a resolver that ignored it, which is strictly worse than not
@@ -99,15 +99,28 @@ describe("networkScopedRoute", () => {
 });
 
 describe("the resolvers ask the twin path", () => {
-  test("blocks(network: test) reads the testnet lakehouse table", async () => {
-    const queries = recordingLakehouse();
-    const { status } = await query(
+  test("chain-history fields take no network while testnet is not ingested", async () => {
+    // The argument is derived from the route's /{network}/ twin, and the
+    // chain-history routes have none while no network but mainnet is ingested
+    // (src/chain-history-routes.ts): a testnet read could only answer for data
+    // no lane writes. Asking for it is refused, not answered with mainnet.
+    for (const text of [
       "{ blocks(limit: 1, network: test) { total } }",
-      LAKEHOUSE_ENV,
-    );
-    assert.equal(status, 200);
-    assert.equal(queries.length, 1);
-    assert.equal(queries.blockFeed.mock.calls[0]![3], "testnet");
+      '{ block(ref: "9", network: test) { ref } }',
+      '{ block_extrinsics(ref: "9", network: test) { block_number } }',
+      '{ block_events(ref: "9", network: test) { block_number } }',
+    ]) {
+      const queries = recordingLakehouse();
+      const { body } = await query(text, LAKEHOUSE_ENV);
+      assert.match(
+        ((body.errors ?? []) as { message?: string }[])
+          .map((error) => error.message)
+          .join("\n"),
+        /Unknown argument "network"/,
+        `${text}: the network argument must be refused`,
+      );
+      assert.equal(queries.length, 0, `${text}: nothing may be read`);
+    }
   });
 
   test("blocks() with no network still reads the mainnet table", async () => {
@@ -137,43 +150,6 @@ describe("the resolvers ask the twin path", () => {
     });
     assert.equal(mainnet.keys.length, 1);
     assert.doesNotMatch(mainnet.keys[0], /testnet/);
-  });
-
-  test("a per-block read forwards it", async () => {
-    const queries = recordingLakehouse();
-    await query('{ block(ref: "9", network: test) { ref } }', LAKEHOUSE_ENV);
-    assert.equal(queries.length, 5);
-    for (const table of ["blocks", "extrinsics", "account_events"] as const) {
-      assert.ok(
-        queries.block.mock.calls.some(
-          (c) => c[1] === table && c[3] === "testnet",
-        ),
-        `${table}: the point read must stay inside the testnet namespace`,
-      );
-    }
-  });
-
-  test("a block-detail cascade forwards it to the hot/cold decision", async () => {
-    // `answerBlockDetail` is where the network decides whether the hot tier is
-    // consulted at all -- off mainnet it is not, because blocks_head is written
-    // by the mainnet firehose poller and carries no network column.
-    //
-    // #10190: the tier leg is deleted, so the decision is now visible in the
-    // lakehouse TABLE the cold leg resolves rather than in a request path.
-    for (const field of ["block_extrinsics", "block_events"]) {
-      const queries = recordingLakehouse();
-      await query(
-        `{ ${field}(ref: "9", network: test) { block_number } }`,
-        LAKEHOUSE_ENV,
-      );
-      assert.ok(queries.length > 0, `${field}: the cold leg must be asked`);
-      const testnetNs = chainTable("x", "testnet").split(".")[0];
-      assert.notEqual(testnetNs, chainTable("x").split(".")[0]);
-      assert.ok(
-        queries.block.mock.calls.every((c) => c[3] === "testnet"),
-        `${field}: every native read must select testnet`,
-      );
-    }
   });
 
   test("economics(network: test) skips the mainnet-only live KV", async () => {

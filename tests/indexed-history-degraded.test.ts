@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
-import { handleRequest, withChainDetailEdgeCache } from "../workers/api.ts";
+import { withChainDetailEdgeCache } from "../workers/api.ts";
+import { handleBlock } from "../workers/request-handlers/entities.ts";
 import { readSelectedHistoryBlock } from "../src/indexed-history-store.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 
@@ -18,15 +19,30 @@ function failingArchive() {
   } as unknown as Env;
 }
 
-test("real numeric and hash detail routes label selected failures without querying SQL", async () => {
+test("numeric and hash detail reads label selected failures without querying SQL", async () => {
+  // Through the chain-detail wrapper and the block handler the router
+  // composes, with testnet's selected history. The testnet ROUTE is gated
+  // while nothing ingests testnet (src/chain-history-routes.ts); the read
+  // path it would serve is what this holds.
   const fetch = vi.fn(async () => {
     throw new Error("SQL must not execute");
   });
   vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("caches", {
+    default: { match: async () => undefined, put: vi.fn(async () => {}) },
+  });
   for (const ref of ["7700100", "0x" + "a".repeat(64)]) {
-    const response = await handleRequest(
-      new Request(`https://api.metagraph.sh/api/v1/testnet/blocks/${ref}`),
-      failingArchive(),
+    const url = new URL(
+      `https://api.metagraph.sh/api/v1/testnet/blocks/${ref}`,
+    );
+    const env = failingArchive();
+    const response = await withChainDetailEdgeCache(
+      new Request(url),
+      env,
+      url,
+      "testnet",
+      {},
+      () => handleBlock(new Request(url), env, ref, "testnet"),
     );
     assert.equal(response.status, 200);
     assert.equal(

@@ -1,6 +1,7 @@
 import { queryOptions, infiniteQueryOptions } from "@tanstack/react-query";
 import { apiFetch, ApiError, type ApiResult, type QueryParams } from "./client";
 import { getNetwork } from "./config";
+import { refuseUnservedChainHistory } from "./chain-history-network";
 import { blockRefPathSegment } from "./blocks";
 import { extrinsicHashPathSegment } from "./extrinsics";
 import { isValidSs58, ss58PathSegment } from "./accounts";
@@ -518,12 +519,20 @@ function normalizeEconomicsSubnets(value: unknown): SubnetEconomics[] {
  *   { ok, data: { <collection>: T[] }, meta }.
  * We tolerate both the wrapped form and a raw array.
  */
+/** apiFetch for a chain-history route: refused before the request where the
+ * selected network is not served chain history (chain-history-network.ts). */
+function chainHistoryFetch<T>(path: string, opts?: Parameters<typeof apiFetch>[1]) {
+  refuseUnservedChainHistory(path);
+  return apiFetch<T>(path, opts);
+}
+
 async function fetchList<T>(
   path: string,
   key: string,
   params?: QueryParams,
   signal?: AbortSignal,
 ): Promise<ApiResult<T[]>> {
+  refuseUnservedChainHistory(path);
   const res = await apiFetch<unknown>(path, { params, signal });
   const raw = res.data as unknown;
   let arr: T[] = [];
@@ -2245,7 +2254,7 @@ export const blockQuery = (ref: string) =>
   queryOptions({
     queryKey: k("block", ref),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/blocks/${blockRefPathSegment(ref)}`, {
+      const res = await chainHistoryFetch<unknown>(`/api/v1/blocks/${blockRefPathSegment(ref)}`, {
         signal,
       });
       return { ...res, data: normalizeBlock(res.data) } as ApiResult<Block | null>;
@@ -2258,10 +2267,13 @@ export const blockExtrinsicsQuery = (ref: string, params?: QueryParams) =>
   queryOptions({
     queryKey: k("block-extrinsics", ref, params ?? {}),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/blocks/${blockRefPathSegment(ref)}/extrinsics`, {
-        params,
-        signal,
-      });
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/blocks/${blockRefPathSegment(ref)}/extrinsics`,
+        {
+          params,
+          signal,
+        },
+      );
       return { ...res, data: normalizeBlockExtrinsics(res.data) } as ApiResult<BlockExtrinsics>;
     },
     staleTime: STALE_SHORT,
@@ -2293,10 +2305,13 @@ export const blockExtrinsicsInfiniteQuery = (
         limit: pageSize,
         ...(offset > 0 ? { offset } : {}),
       };
-      const res = await apiFetch<unknown>(`/api/v1/blocks/${blockRefPathSegment(ref)}/extrinsics`, {
-        params,
-        signal,
-      });
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/blocks/${blockRefPathSegment(ref)}/extrinsics`,
+        {
+          params,
+          signal,
+        },
+      );
       return {
         ...res,
         data: normalizeBlockExtrinsics(res.data),
@@ -2321,10 +2336,13 @@ export const blockEventsQuery = (ref: string, params?: QueryParams) =>
   queryOptions({
     queryKey: k("block-events", ref, params ?? {}),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/blocks/${blockRefPathSegment(ref)}/events`, {
-        params,
-        signal,
-      });
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/blocks/${blockRefPathSegment(ref)}/events`,
+        {
+          params,
+          signal,
+        },
+      );
       return { ...res, data: normalizeBlockEvents(res.data) } as ApiResult<BlockEvents>;
     },
     staleTime: STALE_SHORT,
@@ -2337,10 +2355,13 @@ export const blockEventsInfiniteQuery = (ref: string, pageSize = 100) =>
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }) => {
       const offset = pageParam as number;
-      const res = await apiFetch<unknown>(`/api/v1/blocks/${blockRefPathSegment(ref)}/events`, {
-        params: { limit: pageSize, ...(offset > 0 ? { offset } : {}) },
-        signal,
-      });
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/blocks/${blockRefPathSegment(ref)}/events`,
+        {
+          params: { limit: pageSize, ...(offset > 0 ? { offset } : {}) },
+          signal,
+        },
+      );
       return { ...res, data: normalizeBlockEvents(res.data) } as ApiResult<BlockEvents>;
     },
     getNextPageParam: (last, pages) => {
@@ -2360,7 +2381,7 @@ export const blockChainEventsQuery = (ref: string) =>
   queryOptions({
     queryKey: k("block-chain-events", ref),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(
+      const res = await chainHistoryFetch<unknown>(
         `/api/v1/blocks/${blockRefPathSegment(ref)}/chain-events`,
         { signal },
       );
@@ -2598,9 +2619,12 @@ export const extrinsicQuery = (hash: string) =>
   queryOptions({
     queryKey: k("extrinsic", hash),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>(`/api/v1/extrinsics/${extrinsicHashPathSegment(hash)}`, {
-        signal,
-      });
+      const res = await chainHistoryFetch<unknown>(
+        `/api/v1/extrinsics/${extrinsicHashPathSegment(hash)}`,
+        {
+          signal,
+        },
+      );
       const payload = res.data as unknown;
       const payloadRecord = isRecord(payload) ? payload : {};
       const rawExtrinsic =
@@ -4340,7 +4364,7 @@ export const chainEventsStatsQuery = (blocks: number = DEFAULT_CHAIN_EVENT_BLOCK
   queryOptions({
     queryKey: k("chain-events-stats", blocks),
     queryFn: async ({ signal }) => {
-      const res = await apiFetch<unknown>("/api/v1/chain-events/stats", {
+      const res = await chainHistoryFetch<unknown>("/api/v1/chain-events/stats", {
         params: { blocks },
         signal,
       });
@@ -10952,7 +10976,7 @@ async function fetchChainEventsInfinitePage(
 ): Promise<InfinitePage<ChainEvent>> {
   const params: QueryParams = { ...baseParams, limit: baseParams.limit ?? 50 };
   if (pageParam) params.cursor = pageParam;
-  const res = await apiFetch<unknown>("/api/v1/chain-events", { params, signal });
+  const res = await chainHistoryFetch<unknown>("/api/v1/chain-events", { params, signal });
   const feed = normalizeChainEventsFeed(res.data);
   const v = validateFeedNextCursor(feed.next_cursor, pageParam || undefined);
   const meta = { ...(res.meta ?? {}), _next_cursor: v.cursor };

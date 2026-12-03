@@ -51,13 +51,23 @@ beforeEach(() => {
   native.extrinsics.mockReset().mockResolvedValue([]);
 });
 
-import { chainTable, LAKEHOUSE_NAMESPACES } from "../src/chain-network.ts";
 import {
+  chainTable,
+  DEFAULT_CHAIN_NETWORK,
+  INGESTED_CHAIN_NETWORKS,
+  LAKEHOUSE_NAMESPACES,
+} from "../src/chain-network.ts";
+import {
+  CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS,
+  CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
   CHAIN_HISTORY_ROUTE_PATHS,
+  CHAIN_HISTORY_SERVED_OFF_MAINNET,
+  chainHistoryRoutesByReach,
   isChainHistoryRouteTemplate,
+  servesChainHistoryOffMainnet,
 } from "../src/chain-history-routes.ts";
 import { isMainnetOnlyApiPath } from "../workers/api.ts";
-import { API_ROUTES } from "../src/contracts.ts";
+import { API_ROUTES, MAINNET_ONLY_ROUTE_PATHS } from "../src/contracts.ts";
 import { concretePath } from "./concrete-path.ts";
 import {
   loadBlockFeedFromR2Sql,
@@ -404,18 +414,61 @@ describe("the hot tier is mainnet's alone", () => {
 // promise a 404; a route the router serves that the list omits would make the
 // matrix hide a working route. Neither shows up as an error anywhere.
 describe("the chain-history route list is derived from the router", () => {
-  test("every listed route is served off mainnet, and none is still gated", () => {
+  test("every listed route is gated exactly while no other network is ingested", () => {
+    // Nothing ingests testnet since its lakehouse decode lane retired, so a
+    // testnet chain-history route could only answer 503 for data no lane
+    // writes. The gate follows INGESTED_CHAIN_NETWORKS in both directions:
+    // the change that ingests a second network opens these routes with it.
+    assert.equal(
+      CHAIN_HISTORY_SERVED_OFF_MAINNET,
+      INGESTED_CHAIN_NETWORKS.some((n) => n !== DEFAULT_CHAIN_NETWORK),
+    );
+    assert.deepEqual(INGESTED_CHAIN_NETWORKS, [DEFAULT_CHAIN_NETWORK]);
+    assert.deepEqual(CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS, []);
     for (const template of CHAIN_HISTORY_ROUTE_PATHS) {
       assert.equal(
         isMainnetOnlyApiPath(concretePath(template)),
-        false,
-        `${template} is in CHAIN_HISTORY_ROUTE_PATHS but the router still gates it`,
+        !CHAIN_HISTORY_SERVED_OFF_MAINNET,
+        `${template}: the router's gate disagrees with what is ingested`,
       );
       assert.ok(
         isChainHistoryRouteTemplate(template),
         `${template} is listed but the predicate does not recognise it`,
       );
     }
+  });
+
+  test("the routes open off mainnet with the first other ingested network", () => {
+    // Both arms, so the day testnet is ingested needs no new logic: the
+    // templates move from the mainnet-only declaration to the served set.
+    assert.equal(servesChainHistoryOffMainnet([DEFAULT_CHAIN_NETWORK]), false);
+    assert.equal(servesChainHistoryOffMainnet([]), false);
+    assert.equal(
+      servesChainHistoryOffMainnet([DEFAULT_CHAIN_NETWORK, "testnet"]),
+      true,
+    );
+    assert.deepEqual(chainHistoryRoutesByReach(true), {
+      offMainnet: CHAIN_HISTORY_ROUTE_PATHS,
+      mainnetOnly: [],
+    });
+    assert.deepEqual(chainHistoryRoutesByReach(false), {
+      offMainnet: [],
+      mainnetOnly: CHAIN_HISTORY_ROUTE_PATHS,
+    });
+    assert.deepEqual(
+      CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS,
+      CHAIN_HISTORY_ROUTE_PATHS,
+    );
+    for (const template of CHAIN_HISTORY_ROUTE_PATHS) {
+      assert.ok(MAINNET_ONLY_ROUTE_PATHS.includes(template), template);
+    }
+  });
+
+  test("the gate takes no route outside the list", () => {
+    // /blocks/summary is a projection route in the same family; the gate's
+    // patterns are anchored, so it must stay served off mainnet.
+    assert.equal(isMainnetOnlyApiPath("/api/v1/blocks/summary"), false);
+    assert.ok(!isChainHistoryRouteTemplate("/api/v1/blocks/summary"));
   });
 
   test("it does not claim routes that are still mainnet-only", () => {

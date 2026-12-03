@@ -968,7 +968,10 @@ import { buildNetworksPayload } from "../src/network-capabilities.ts";
 import { NETWORK_PUBLISHED_ARTIFACT_PATHS } from "../src/network-artifacts.ts";
 import { type ChainNetworkId, chainNetworkId } from "../src/chain-network.ts";
 import { LIVE_CHAIN_ROUTE_PATHS } from "../src/live-chain-routes.ts";
-import { CHAIN_HISTORY_ROUTE_PATHS } from "../src/chain-history-routes.ts";
+import {
+  CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
+  CHAIN_HISTORY_SERVED_OFF_MAINNET,
+} from "../src/chain-history-routes.ts";
 import { PROJECTION_ROUTE_PATHS } from "../src/projection-routes.ts";
 import {
   subnetNewsItems,
@@ -6055,7 +6058,7 @@ async function dispatchRequest(
           publishedArtifacts: NETWORK_PUBLISHED_ARTIFACT_PATHS,
           nonArtifactRoutes: [
             ...LIVE_CHAIN_ROUTE_PATHS,
-            ...CHAIN_HISTORY_ROUTE_PATHS,
+            ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
             ...PROJECTION_ROUTE_PATHS,
           ],
         }),
@@ -8861,6 +8864,10 @@ export function isMainnetOnlyApiPath(pathname: string) {
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||
     SUBNET_ALPHA_ASSETS_PATH_PATTERN.test(pathname) ||
     SUBNET_LIMIT_ORDERS_PATH_PATTERN.test(pathname) ||
+    // Chain history is served off mainnet only while another network is
+    // ingested (src/chain-history-routes.ts); none is, so a testnet block or
+    // extrinsic read could only answer 503 for data no lane writes.
+    (!CHAIN_HISTORY_SERVED_OFF_MAINNET && isChainHistoryApiPath(pathname)) ||
     pathname === "/api/v1/registry/leaderboards" ||
     pathname === "/api/v1/compare" ||
     pathname === "/api/v1/compare/validators" ||
@@ -9701,6 +9708,24 @@ async function dataRouteRateLimit(
     rejection.status,
     {},
     rejection.headers,
+  );
+}
+
+/** Whether a concrete path is one of the chain-history routes
+ * `dispatchChainHistoryRoute` answers (CHAIN_HISTORY_ROUTE_PATHS), matched by
+ * the same anchored patterns it dispatches on. */
+function isChainHistoryApiPath(pathname: string): boolean {
+  return (
+    BLOCKS_FEED_PATH_PATTERN.test(pathname) ||
+    BLOCK_DETAIL_PATH_PATTERN.test(pathname) ||
+    BLOCK_EXTRINSICS_PATH_PATTERN.test(pathname) ||
+    BLOCK_EVENTS_PATH_PATTERN.test(pathname) ||
+    BLOCK_CHAIN_EVENTS_PATH_PATTERN.test(pathname) ||
+    EXTRINSICS_FEED_PATH_PATTERN.test(pathname) ||
+    EXTRINSIC_DETAIL_PATH_PATTERN.test(pathname) ||
+    pathname === "/api/v1/chain-events" ||
+    pathname === "/api/v1/chain-events/stats" ||
+    pathname === "/api/v1/export/chain-events"
   );
 }
 

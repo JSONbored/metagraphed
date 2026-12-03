@@ -269,9 +269,11 @@ describe("the network-prefixed path reaches the projection table", () => {
     assert.equal((((await res.json()) as Row).data as Row).block_count, 0);
   });
 
-  test("a route the table does not cover still falls through", async () => {
-    // /blocks/{ref} is chain HISTORY, matched by the next table down. A
-    // projection dispatch that swallowed it would 404 a working route.
+  test("a route the table does not cover is not swallowed by it", async () => {
+    // /blocks/{ref} is chain HISTORY, not a projection. Off mainnet it is
+    // gated while no other network is ingested (src/chain-history-routes.ts),
+    // so it must reach that gate's 404 naming mainnet rather than be answered
+    // by a projection card.
     const res = await handleRequest(
       new Request("https://api.metagraph.sh/api/v1/testnet/blocks/7700500"),
       {
@@ -280,6 +282,8 @@ describe("the network-prefixed path reaches the projection table", () => {
       } as unknown as Env,
       {},
     );
-    assert.notEqual(res.status, 404);
+    assert.equal(res.status, 404);
+    const body = (await res.json()) as { error?: { code?: string } };
+    assert.equal(body.error?.code, "not_found");
   });
 });

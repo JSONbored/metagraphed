@@ -513,6 +513,9 @@ describe("Worker runtime", () => {
 
   // The cache key carries the network, so the two chains cannot share an entry.
   // Their block numbers overlap, so a leak would be well-formed and invisible.
+  // Testnet chain history is gated while nothing ingests it
+  // (src/chain-history-routes.ts), so its request must meet that gate rather
+  // than the mainnet entry.
   test("a testnet request never receives the mainnet cache entry", async () => {
     const store = new Map();
     globalWithCaches.caches = {
@@ -548,14 +551,9 @@ describe("Worker runtime", () => {
         testEnv,
         ctx,
       );
-      assert.equal(testnet.status, 200);
-      // Testnet publishes no watermark in this env, so its reader declines and
-      // the floor answers -- which is only observable because the mainnet entry
-      // was NOT handed to it.
-      assert.equal(
-        testnet.headers.get("x-metagraph-degraded"),
-        "tier_unavailable",
-      );
+      assert.equal(testnet.status, 404);
+      assert.equal(testnet.headers.get("x-metagraph-error-code"), "not_found");
+      assert.equal(store.size, 1, "the gate's answer is never cached");
       assert.equal(queries.length, 1, "testnet must not reuse mainnet's read");
     } finally {
       globalWithCaches.caches = undefined;

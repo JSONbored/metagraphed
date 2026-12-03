@@ -17,6 +17,7 @@ import {
   SUBNETS_WITHOUT_A_DECLARATION,
 } from "./compute-declaration-figures.ts";
 import { z } from "zod";
+import { CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS } from "./chain-history-routes.ts";
 import {
   collectionSnapshotParamSchema,
   fieldsSchema,
@@ -6142,7 +6143,10 @@ const DATA_NETWORK_ALIASES = ["finney", "mainnet", "test", "testnet"];
  *
  * Then the 6 chain-HISTORY routes (blocks, extrinsics and their
  * sub-resources), once the decode lane began filling `chain_testnet` beside
- * `chain` and the cold-tier readers learned which namespace to read.
+ * `chain` and the cold-tier readers learned which namespace to read. They and
+ * the chain-events family are mainnet-only again since that lane retired with
+ * the lakehouse: nothing ingests testnet, so served there they could only
+ * answer 503 for data no lane writes (CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS).
  *
  * What remains is mainnet-only because of the DATA behind it — the curated
  * registry, the AI indexes, the hot tier, and the analytics and chain-events
@@ -6455,6 +6459,10 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   "/api/v1/contracts",
   "/api/v1/openapi.json",
   "/api/v1/build",
+  // Chain history is mainnet-only while no other network is ingested
+  // (src/chain-history-routes.ts), and served off mainnet again, from this
+  // same derivation, in the change that ingests one.
+  ...CHAIN_HISTORY_MAINNET_ONLY_ROUTE_PATHS,
 ];
 
 // Parameters whose value space is finite and enumerable at build time. Anything

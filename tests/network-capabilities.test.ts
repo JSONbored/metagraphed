@@ -30,7 +30,7 @@ import {
   NETWORK_PUBLISHED_ARTIFACT_PATHS,
 } from "../src/network-artifacts.ts";
 import { LIVE_CHAIN_ROUTE_PATHS } from "../src/live-chain-routes.ts";
-import { CHAIN_HISTORY_ROUTE_PATHS } from "../src/chain-history-routes.ts";
+import { CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS } from "../src/chain-history-routes.ts";
 import { PROJECTION_ROUTE_PATHS } from "../src/projection-routes.ts";
 
 const NETWORKS = {
@@ -54,7 +54,7 @@ function matrix() {
     publishedArtifacts: NETWORK_PUBLISHED_ARTIFACT_PATHS,
     nonArtifactRoutes: [
       ...LIVE_CHAIN_ROUTE_PATHS,
-      ...CHAIN_HISTORY_ROUTE_PATHS,
+      ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
       ...PROJECTION_ROUTE_PATHS,
     ],
   });
@@ -243,7 +243,7 @@ describe("the matrix is derived, not copied", () => {
       publishedArtifacts: [],
       nonArtifactRoutes: [
         ...LIVE_CHAIN_ROUTE_PATHS,
-        ...CHAIN_HISTORY_ROUTE_PATHS,
+        ...CHAIN_HISTORY_OFF_MAINNET_ROUTE_PATHS,
       ],
     }).find((network) => network.id === "testnet");
     const liveFamilies = [
