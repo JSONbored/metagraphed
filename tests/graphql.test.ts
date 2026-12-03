@@ -7957,8 +7957,7 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
   test("account: resolves Postgres-tier detail data", async () => {
     // #10190: the tier is retired; answerAccountSummary composes the card from TWO
     // legs -- the lakehouse event scan (three reads: the grouped fold, the recent
-    // page, and the balance) and a `neurons` read through the store for the
-    // registrations. Every total below is folded out of those rows, so the numbers
+    // page, and the balance) and the native neuron view for the registrations. Every total below is folded out of those rows, so the numbers
     // are the composition's rather than a payload's.
     const lake = lakehouse((sql) =>
       sql.includes("GROUP BY event_kind, netuid")
@@ -8000,10 +7999,11 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
     pg.control.queries.length = 0;
     pg.control.failNext = null;
     pg.control.onQuery = null;
-    pg.control.answers = [
-      {
-        match: "FROM neurons",
-        rows: [
+    const env = {
+      ...LAKEHOUSE_ENV,
+      ...pgMockEnv(),
+      NEURON_VIEW_STORE: {
+        rows: async () => [
           {
             netuid: 1,
             uid: 5,
@@ -8013,8 +8013,7 @@ describe("graphql — accounts / account (#5574, Postgres-tier accounts leaderbo
           },
         ],
       },
-    ];
-    const env = { ...LAKEHOUSE_ENV, ...pgMockEnv() };
+    };
     const { status, body } = await gql(
       `{ account(ss58: "${SS58}") { ss58 event_count subnet_count first_block last_block event_kinds { kind count } registrations { netuid stake_tao validator_permit active } recent_events { block_number event_kind } activity { tx_count last_tx_block total_fee_tao modules_called { call_module count } } } }`,
       env as unknown as Env,

@@ -135,9 +135,11 @@ export interface FreshnessExpectation {
  * not from what the producer claims. A threshold under one producer interval
  * alarms forever; one at ten times it never alarms at all.
  *
- * THE CENSUS IS db/schema.sql UNION migrations/neon -- the snapshot of the live
- * Neon schema, plus every table a committed migration declares. It has been
- * wrong in both directions:
+ * THE CENSUS IS db/schema.sql UNION the app tables migrations/postgres
+ * declares -- the snapshot of the retired Neon schema, plus every native-store
+ * table a committed migration declares (the migration half read migrations/neon
+ * until it retired, and every app table it gained is classified below). It has
+ * been wrong in both directions:
  *
  *   Until #10817 it was tests/fixtures/sqlite-schema, the FROZEN D1-era
  *   migration set. That names 49 tables, which were exactly the 49 this map
@@ -788,6 +790,538 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
     kind: "ms",
     maxAgeMs: null,
     reason: "retained migration ledger; no active serving store or cadence",
+  },
+
+  // --- the native store's own tables (phase 8 of the D1/Neon retirement) --
+  //
+  // The census read the Neon migrations until they retired; these are the app
+  // tables migrations/postgres declares that no entry had classified. A bound
+  // is a producer's cadence with headroom; `null` says why staleness means
+  // nothing here, and `column: ""` reads nothing at all.
+  //
+  // The metagraph capture's native documents (0024). The `neurons`,
+  // `neuron_daily` and `account_position_daily` entries above read them on a
+  // native store (NATIVE_DOCUMENT_FAMILIES: the sweep through neurons_passes,
+  // the cross-check from the documents' own stamps), so a bound here would be
+  // the same question asked twice.
+  neurons_documents: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read through the `neurons` entry's native document family",
+  },
+  neurons_members: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read through the `neurons` entry's native document family",
+  },
+  neuron_daily_documents: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read through the `neuron_daily` entry's native document family",
+  },
+  neuron_daily_members: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "read through the `neuron_daily` entry's native document family",
+  },
+  account_position_daily_documents: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "read through the `account_position_daily` entry's native document family",
+  },
+  account_position_daily_members: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "read through the `account_position_daily` entry's native document family",
+  },
+  neuron_document_projections: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "decode projections rebuilt with each document write; no stamp of their own",
+  },
+  neurons_capture_batches: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: missedTicksMs("metagraph", 8),
+    reason:
+      "a receipt per posted metagraph batch, 8 ticks of METAGRAPH_POLL_SECS",
+    producer: "metagraph",
+  },
+
+  // The chain-gamma lane (MET-7365) writes these on the burn capture's tick,
+  // the same cadence as subnet_burn_history. gamma_deposits is the exception:
+  // a closed deposit keeps its last stamp, so a chain with none open reads old
+  // with nothing wrong, and chain_gamma carries the tick.
+  chain_gamma: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
+  },
+  subnet_gamma: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
+  },
+  subnet_services: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
+  },
+  subnet_mechanisms: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
+  },
+  tao_usd_oracle: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "the chain-gamma lane on SUBNET_BURN_CAPTURE_CRON, 4x hourly",
+  },
+  gamma_deposits: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "closed deposits keep their last stamp; chain_gamma carries the chain-gamma tick",
+  },
+
+  // The poller's state-snapshots lane posts each family whole every
+  // STATE_SNAPSHOT_POLL_SECS (1800s) and the route replaces or appends its
+  // tables (src/pg-state-snapshot.ts). Eight passes is the bound; a family the
+  // chain holds nothing of is an empty table, which the sweep never calls
+  // stale.
+  proxies: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+  subnet_alpha_dividends: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+  coldkey_swap_policy: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+  coldkey_swap_announcements: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+  key_successors: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+  swap_balancer: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+  alpha_assets: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 4 * HOUR,
+    reason: "8 passes of the poller's state-snapshots lane (1800s)",
+  },
+
+  // Superseded by the chain-derived state relations (0095): their readers
+  // answer from `state`, and nothing writes these app tables any more.
+  evm_associations: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "superseded by the state relations (0095); nothing writes it",
+  },
+  limit_orders: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "superseded by the state relations (0095); nothing writes it",
+  },
+  limit_order_events: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "superseded by the state relations (0095); nothing writes it",
+  },
+  multisigs: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "superseded by the state relations (0095); nothing writes it",
+  },
+
+  // Raw capture (0018). The batch and selection ledgers move with every
+  // capture tick, like raw_capture_state above; the chunks, the budget counter
+  // and the imported archive ledger carry no stamp a tick advances.
+  raw_capture_batches: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 2 * HOUR,
+    reason: `RAW_CAPTURE_CRON every ${cronStepMinutes(RAW_CAPTURE_CRON)} min`,
+  },
+  raw_capture_selected: {
+    column: "captured_at",
+    kind: "ms",
+    maxAgeMs: 2 * HOUR,
+    reason: `selected as each batch completes, RAW_CAPTURE_CRON every ${cronStepMinutes(RAW_CAPTURE_CRON)} min`,
+  },
+  raw_capture_chunks: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "a batch's parts; no timestamp column",
+  },
+  raw_capture_budget: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "a singleton byte and object counter; no timestamp column",
+  },
+  raw_capture_archives: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "imported archive ledger; the capture lane only consults it",
+  },
+
+  // Lane health's derived tables, maintained from app.lane_health by its own
+  // triggers (0004, 0005), which ops.lane_verdicts mirrors into (0086): every
+  // watchdog verdict advances them, as it does lane_health itself.
+  lane_health_current: {
+    column: "checked_at",
+    kind: "ms",
+    maxAgeMs: 2 * HOUR,
+    reason:
+      "maintained from lane_health's verdicts; silence means every watchdog stopped",
+  },
+  lane_health_verdict_latest: {
+    column: "checked_at",
+    kind: "ms",
+    maxAgeMs: 2 * HOUR,
+    reason:
+      "maintained from lane_health's verdicts; silence means every watchdog stopped",
+  },
+  lane_health_clocks: {
+    column: "checked_at",
+    kind: "ms",
+    maxAgeMs: 2 * HOUR,
+    reason:
+      "maintained from lane_health's verdicts; silence means every watchdog stopped",
+  },
+
+  // Usage and traffic: rows arrive only when requests do, so quiet is a quiet
+  // API, never a dead producer.
+  rpc_requests: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "traffic-driven; quiet means no RPC proxy requests",
+  },
+  usage_daily: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "only rows when a keyed request is served",
+  },
+  quota_daily: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "only rows when a keyed request spends quota",
+  },
+  route_usage_daily: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "only rows when a request is served",
+  },
+  route_usage_receipts: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "a receipt per posted usage batch; traffic-driven",
+  },
+  api_usage_rollup_batches: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "a receipt per usage rollup batch; traffic-driven",
+  },
+
+  // Accounts, agents and subscriptions: they change only when a person or an
+  // agent acts.
+  users: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "signup-driven",
+  },
+  account_api_keys: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "key creation is signup-driven; the `api_keys` entry reads it natively",
+  },
+  user_blocks: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when an operator blocks an account",
+  },
+  agent_auth_registrations: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when an agent registers (0097)",
+  },
+  agent_auth_ceremonies: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only during an agent's claim (0097)",
+  },
+  agent_auth_tokens: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when a claimed agent is issued a token (0097)",
+  },
+  oauth_provider_clients: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when an OAuth client registers",
+  },
+  oauth_provider_grants: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when a user grants an OAuth client",
+  },
+  oauth_provider_tokens: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when an OAuth grant is exchanged",
+  },
+  alert_triggers: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "user-created alert triggers",
+  },
+  alert_deliveries: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when a trigger matches",
+  },
+  push_subscriptions: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "user-created push subscriptions",
+  },
+  webhook_subscriptions: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "user-created webhook subscriptions",
+  },
+  webhook_deliveries: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when an event matches a subscription",
+  },
+  x402_payment_attempts: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "written only when a payment is attempted",
+  },
+
+  // Ledgers without a cadence: revision counters triggers advance, the
+  // artifact store each publishing lane answers for, and one-time copies.
+  native_export_revisions: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "revision counters advanced by write triggers; no timestamp column",
+  },
+  generated_artifacts: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "keyed by artifact path; each publishing lane carries its own verdict",
+  },
+  archive_export_revisions: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason:
+      "retained ledger; 0086 gave it no native successor and nothing writes it",
+  },
+  rpc_usage_events: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "superseded by rpc_requests (0082); nothing writes it",
+  },
+  rpc_usage_archive_days: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "rpc_usage_events' archive ledger; nothing writes it",
+  },
+  rpc_usage_prune_state: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "rpc_usage_events' prune cursor; nothing writes it",
+  },
+  _audit_neuron_docs_20260922: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "a one-time 2026-09-22 audit copy (0024); never written again",
+  },
+  _audit_neuron_members_20260922: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "a one-time 2026-09-22 audit copy (0024); never written again",
+  },
+
+  // The daily registry measurement behind the subnet_snapshots view (0085,
+  // 0087): one row per subnet per day, written with each snapshot.
+  subnet_registry_days: {
+    column: "day",
+    kind: "date",
+    maxAgeMs: 48 * HOUR,
+    reason:
+      "one row per subnet per day, written with the daily subnet snapshot",
+  },
+
+  // Dropped by a later migration; classified so the census, which reads every
+  // table a migration ever created, still accounts for them.
+  _migration_capture_governance: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0102); 0014's one-time D1 copy staging",
+  },
+  _migration_capture_governance_phase: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0102); 0014's one-time D1 copy staging",
+  },
+  _migration_user_state: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0102); 0014's one-time D1 copy staging",
+  },
+  _migration_user_state_phase: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0102); 0014's one-time D1 copy staging",
+  },
+  chain_detail_payload_chunks: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0071); the chain-detail lane writes the chain core",
+    coveredBy: CHAIN_DETAIL_STALENESS_LANE,
+  },
+  child_keys_history: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0091); read from the chain state",
+  },
+  childkey_takes: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0091); read from the chain state",
+  },
+  childkey_thresholds: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0091); read from the chain state",
+  },
+  pending_child_keys: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0091); read from the chain state",
+  },
+  stake_locks: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0091); read from the chain state",
+  },
+  gamma_events: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0094); read from the chain core's events",
+  },
+  iceberg_catalog_namespaces: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0075); the Iceberg catalog retired",
+  },
+  iceberg_catalog_tables: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0075); the Iceberg catalog retired",
+  },
+  raw_capture_publications: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0072); never written on the native store",
+  },
+  sync_dead_letters: {
+    column: "",
+    kind: "ms",
+    maxAgeMs: null,
+    reason: "dropped (0072); never written on the native store",
   },
 };
 

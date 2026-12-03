@@ -57,7 +57,7 @@ const SECTIONS = [
   { id: "activity", name: "Activity" },
   { id: "keys", name: "Keys" },
   { id: "gamma", name: "Gamma" },
-  { id: "baskets", name: "Baskets" },
+  { id: "baskets", name: "Root claim" },
 ] as const;
 
 // Account detail only needs the display name for position and flow labels.
@@ -77,6 +77,7 @@ const apiPaths = (ss58: string) => [
   `/api/v1/accounts/${ss58}/identity`,
   `/api/v1/accounts/${ss58}/gamma`,
   `/api/v1/accounts/${ss58}/baskets`,
+  `/api/v1/accounts/${ss58}/root-claim`,
 ];
 
 /** Registers this page's reads with the ⌘J drawer, from inside AppShell's provider. */

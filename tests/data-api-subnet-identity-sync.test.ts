@@ -43,8 +43,8 @@ const PATH = "/api/v1/internal/subnet-identity-sync";
 // unique index behind them is a runtime error, not a slower query, so a
 // hand-written fixture that omitted it would pass tests production could not.
 const MIGRATIONS = [
-  "migrations/neon/0021_subnet_identity_history.sql",
-  "migrations/neon/0023_subnet_identity_latest.sql",
+  "tests/fixtures/neon-schema/0021_subnet_identity_history.sql",
+  "tests/fixtures/neon-schema/0023_subnet_identity_latest.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 let db: PGlite;

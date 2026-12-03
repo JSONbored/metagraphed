@@ -62,8 +62,8 @@ import type { Row } from "./row-type.ts";
  * retired double had to map values at all.
  */
 const MIGRATIONS = [
-  "migrations/neon/0003_append_only_histories.sql",
-  "migrations/neon/0005_remaining_d1_tables.sql",
+  "tests/fixtures/neon-schema/0003_append_only_histories.sql",
+  "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 const T = 1_785_900_000_000;

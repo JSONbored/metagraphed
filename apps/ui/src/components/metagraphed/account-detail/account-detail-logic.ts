@@ -6,6 +6,8 @@
  * testable without a DOM.
  */
 import type {
+  AccountBasketClaims,
+  AccountBasketPosition,
   AccountBaskets,
   AccountCounterparty,
   AccountGamma,
@@ -321,12 +323,52 @@ export function accountGammaNote(data: AccountGamma | null | undefined): string 
 export const gammaRowAmount = (row: GammaRow): string => formatGammaUsd(row.amount);
 
 /** What one account's baskets come to, in a line: the block the runtime
- * answered at and what the baskets owe it. */
+ * answered at, what the baskets owe it, and whether the list is whole. */
 export function accountBasketsNote(data: AccountBaskets | null | undefined): string {
   if (!data || data.block_number === null) return "No answer from the runtime yet · chain-direct";
   const parts = [`Read from the runtime at block ${formatNumber(data.block_number)}`];
   if (data.owed_tao !== null && data.owed_tao !== "0")
     parts.push(`${formatAtomicAmount(data.owed_tao, "τ")} owed by the baskets`);
+  // The runtime visits at most 256 staking relationships with no
+  // continuation, so past that the list is a prefix, never the portfolio.
+  if (data.positions_complete === false)
+    parts.push("more than 256 staking relationships, so positions may be missing");
   parts.push("chain-direct");
   return parts.join(" · ");
+}
+
+/**
+ * What claiming every basket now would come to (#12024), summed exactly in
+ * rao: what it would redeem and what it would forfeit. Null where no basket
+ * previews a claim, never 0, because "nothing to claim" and "the runtime did
+ * not say" are different answers.
+ */
+export function rootClaimTotals(positions: readonly AccountBasketPosition[]): {
+  redeemable: string | null;
+  forfeited: string | null;
+} {
+  const sum = (values: (string | null)[]): string | null => {
+    let total: bigint | null = null;
+    for (const value of values) {
+      const units = parseUnsignedDecimal(value, 128);
+      if (units !== null) total = (total ?? 0n) + units;
+    }
+    return total === null ? null : total.toString();
+  };
+  return {
+    redeemable: sum(positions.map((row) => row.redeemable_tao)),
+    forfeited: sum(positions.map((row) => row.forfeited_tao_est)),
+  };
+}
+
+/** The claims card's line: the event store's floor, so an empty list reads
+ * as "none since", never "none ever". */
+export function basketClaimsNote(data: AccountBasketClaims | null | undefined): string {
+  if (!data) return "Claim events unavailable · indexed";
+  const since = data.covered_since
+    ? `since ${data.covered_since.slice(0, 10)}`
+    : "since an unknown coverage floor";
+  const count = data.claims.length;
+  if (count === 0) return `No claim events ${since} · indexed`;
+  return `Newest ${formatNumber(count)} claim event${count === 1 ? "" : "s"} ${since} · indexed`;
 }

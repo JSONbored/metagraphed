@@ -5137,8 +5137,17 @@ export interface TopHolder {
   net_flow_90d: number | null;
 }
 
-/** Legacy Root-claim compatibility and accounting, never native basket holdings. */
-export type RootClaim = ApiSchema<"AccountRootClaimArtifact">;
+/**
+ * One account's Root basket claims (#12024): its newest BasketClaimed and
+ * BasketClaimDustSkipped events, read from `/accounts/{ss58}/root-claim`'s
+ * `basket_claims`. The endpoint's legacy per-subnet fields describe storage
+ * Root Reborn retired, so the UI does not read them. `covered_since` is the
+ * event store's floor: no claim before it is visible here.
+ */
+export interface AccountBasketClaims {
+  claims: AccountEvent[];
+  covered_since: string | null;
+}
 
 /** Validator entry economics ranked across subnets (#10300). */
 export interface ValidatorEconomics {
@@ -5473,6 +5482,11 @@ export interface AccountBasketPosition {
   spot_value_tao: string;
   /** Null where the runtime previews no claim for this basket. */
   redeemable_tao: string | null;
+  /** What the basket has accrued to this account; claiming now redeems
+   * `redeemable_tao` of it. Null where the runtime previews no claim. */
+  accrued_tao: string | null;
+  /** The runtime's estimate of what claiming now would forfeit. */
+  forfeited_tao_est: string | null;
 }
 
 /** One account's baskets, live (`/accounts/{ss58}/baskets`); a null block is
@@ -5481,6 +5495,10 @@ export interface AccountBaskets {
   block_number: number | null;
   owed_tao: string | null;
   positions: AccountBasketPosition[];
+  /** False when the account has more staking relationships than the
+   * runtime's beta portfolio visits (256), so positions may be missing; null
+   * when the read does not say (older deployments omit it). */
+  positions_complete: boolean | null;
 }
 
 /** One validator's basket, live (`/validators/{hotkey}/basket/live`). */

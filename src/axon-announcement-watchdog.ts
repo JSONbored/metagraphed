@@ -54,8 +54,7 @@
 // That is correct for a CHANGE detector and it is the whole contract: this
 // answers "something moved", never "this subnet is currently healthy".
 
-import { readStore, type StoreEnv } from "./read-store.ts";
-import { ROUTABLE_AXON_SQL } from "./axon-routable.ts";
+import type { StoreEnv } from "./read-store.ts";
 import {
   axonSequencePgSql,
   axonDayCountsPgSql,
@@ -121,7 +120,7 @@ export const AXON_FLEET_WIDE_FLAGS = 4;
 /** Most subnets named in one detail string, so a fleet event stays readable. */
 export const AXON_MAX_LISTED = 8;
 
-/** One subnet-day, as read from `neuron_daily`. */
+/** One subnet-day, as read from the native axon readings. */
 export interface AxonDay {
   date: string;
   /** Neurons publishing a non-empty axon. */
@@ -396,8 +395,8 @@ export function classifyAxonMechanism(
  * cost proportional to what was found rather than to the network.
  *
  * `sequence` builds the day sequence for the netuids it is handed, in the
- * dialect of whatever store the CALLER selected. It is a parameter rather than
- * a flag because there are now three stores and resolving the dialect here
+ * readings the CALLER resolved. It is a parameter rather than a flag because
+ * resolving the readings here
  * meant resolving readiness here too -- a second `axonProjectionReady` round
  * trip per tick, against a store the caller had already asked. The predicate
  * carries placeholders only; each builder's caller composes it from integers
@@ -479,14 +478,14 @@ export async function loadAxonLossMechanisms(
 }
 
 /**
- * One row of the per-subnet-day counts read, as every store spells it.
+ * One row of the per-subnet-day counts read.
  *
  * A `type` and not an `interface` so it stays assignable to the
  * `Record<string, unknown>[]` that `groupAxonDays` takes -- an interface has no
  * implicit index signature, and naming this as one would oblige the call site
  * to assert (same reason as AxonRemovalSubnetRow in
- * src/axon-removals-loader.ts). The counts arrive as strings from Postgres and
- * numbers from the other two, which `groupAxonDays` already coerces.
+ * src/axon-removals-loader.ts). Postgres hands the counts back as strings,
+ * which `groupAxonDays` already coerces.
  */
 export type AxonDayCountRow = {
   netuid: number | string;
@@ -494,29 +493,6 @@ export type AxonDayCountRow = {
   with_axon: number | string;
   neurons: number | string;
 };
-
-/**
- * The portable (Neon) arm's per-subnet-day counts.
- *
- * Its own function so the three arms narrow honestly: the caller has already
- * established that one store was selected, but that fact does not survive a
- * ternary chain, and asserting it away would hide a real "no store" from the
- * stale verdict that exists to report it.
- */
-async function readPortableAxonDayCounts(
-  store: ReturnType<typeof readStore> | null,
-  since: string,
-): Promise<Record<string, unknown>[]> {
-  if (!store?.query) throw new Error("no store bound for axon day counts");
-  return store.query(
-    "SELECT netuid, snapshot_date AS date, " +
-      `COUNT(*) FILTER (WHERE ${ROUTABLE_AXON_SQL}) AS with_axon, ` +
-      "COUNT(*) AS neurons FROM neuron_daily " +
-      "WHERE snapshot_date >= ? GROUP BY netuid, snapshot_date " +
-      "ORDER BY netuid, snapshot_date",
-    [since],
-  );
-}
 
 export interface AxonWatchdogDeps {
   laneHealthDb?: LaneHealthDb | null;
@@ -533,14 +509,11 @@ export async function runAxonAnnouncementWatchdog(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const record = deps.recordException ?? recordExceptionEvent;
-  // Composed tree first, then the portable reader -- the same precedence
-  // every converted consumer uses (src/neuron-snapshot-read.ts).
+  // The native axon readings are the one source: the Neon `neuron_daily`
+  // table this once fell back to is not in the native schema, so a portable
+  // read store asked for it answered nothing the watchdog could judge.
   const composed = selectedAxonTransitionStore(env);
-  const portable = composed ? null : readStore(env, ["neuron_daily"]);
-  // The mechanism read takes whichever one was selected; its own SQL comes
-  // from `sequence` below, so it needs only a runner.
-  const db = composed ?? portable;
-  if (!db?.query) return { ok: false, reason: "no store bound" };
+  if (!composed) return { ok: false, reason: "no store bound" };
 
   // Readiness is resolved ONCE per tick and used by both reads below. Asking
   // each of them separately was two round trips for one fact. It is resolved
@@ -548,31 +521,22 @@ export async function runAxonAnnouncementWatchdog(
   // readiness read that fails is a store failure like any other -- it has to
   // reach the stale verdict below, not escape the tick.
   let indexed: AxonReadings = false;
-  const sequence = composed
-    ? (ids: readonly number[]) =>
-        axonSequencePgSql(
-          `netuid IN (${ids.map(() => "?").join(",")})`,
-          indexed,
-        )
-    : (ids: readonly number[]) =>
-        axonSequenceSql(`netuid IN (${ids.map(() => "?").join(",")})`);
+  const sequence = (ids: readonly number[]) =>
+    axonSequencePgSql(`netuid IN (${ids.map(() => "?").join(",")})`, indexed);
 
   let bySubnet: Map<number, AxonDay[]>;
   try {
-    if (composed) {
-      indexed = await composed.readings();
-      // Refuse rather than coerce: a reading the text unwrap cannot represent
-      // would otherwise be silently rendered into a count.
-      await composed.assertReadable(indexed);
-    }
+    indexed = await composed.readings();
+    // Refuse rather than coerce: a reading the text unwrap cannot represent
+    // would otherwise be silently rendered into a count.
+    await composed.assertReadable(indexed);
     // Aggregated in the store: the raw window is ~129 subnets x 256 neurons x 8
     // days, and the answer is two integers per subnet-day.
     const since = isoDaysAgo(now(), AXON_BASELINE_DAYS + 1);
-    const rows = composed
-      ? await composed.query<AxonDayCountRow>(axonDayCountsPgSql(indexed), [
-          since,
-        ])
-      : await readPortableAxonDayCounts(portable, since);
+    const rows = await composed.query<AxonDayCountRow>(
+      axonDayCountsPgSql(indexed),
+      [since],
+    );
     bySubnet = groupAxonDays(rows);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -594,7 +558,7 @@ export async function runAxonAnnouncementWatchdog(
   // the opposite of the truth. Scoped to the flagged subnets, so an ordinary
   // day costs one extra grouped read over one to three netuids.
   const mechanisms = await loadAxonLossMechanisms(
-    db,
+    composed,
     findings.map((f) => f.netuid),
     isoDaysAgo(now(), AXON_BASELINE_DAYS + 1),
     sequence,

@@ -43,10 +43,10 @@ describe("the committed coverage reads", () => {
     // failure mode this class of gate has. The stake ledgers' three lanes
     // (hotkey-alpha, nominator-positions, validator-nominator-counts) retired
     // with their sync routes; their reads answer from the chain-derived state
-    // tables.
+    // tables, and the neurons lane's read answers from the native neuron
+    // state's newest complete pass, which has no older vintages to scope.
     assert.deepEqual(Object.keys(COVERAGE_QUERIES).sort(), [
       "account-balances",
-      "neurons",
       "subnet-burn-coverage",
     ]);
   });

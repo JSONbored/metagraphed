@@ -3,6 +3,7 @@ import type {
   AccountCounterparty,
   AccountDelegationEdge,
   AccountPosition,
+  AccountBasketPosition,
   AccountBaskets,
   AccountStakeFlowSubnet,
 } from "@/lib/metagraphed/types";
@@ -19,7 +20,9 @@ import {
   accountGammaNote,
   accountGammaRows,
   accountBasketsNote,
+  basketClaimsNote,
   gammaRowAmount,
+  rootClaimTotals,
 } from "./account-detail-logic";
 
 const nameOf = (netuid: number) => `SN${netuid}`;
@@ -337,7 +340,12 @@ describe("account gamma", () => {
 });
 
 describe("accountBasketsNote", () => {
-  const read: AccountBaskets = { block_number: 7_000_000, owed_tao: "0", positions: [] };
+  const read: AccountBaskets = {
+    block_number: 7_000_000,
+    owed_tao: "0",
+    positions: [],
+    positions_complete: true,
+  };
 
   it("says the runtime has not answered for a decline or no read", () => {
     expect(accountBasketsNote(undefined)).toMatch(/^No answer from the runtime yet/);
@@ -351,5 +359,68 @@ describe("accountBasketsNote", () => {
     expect(accountBasketsNote({ ...read, owed_tao: "2000000000" })).toMatch(
       / owed by the baskets · chain-direct$/,
     );
+  });
+
+  it("says the list may be missing positions past the runtime's 256 relationships", () => {
+    expect(accountBasketsNote({ ...read, positions_complete: false })).toBe(
+      "Read from the runtime at block 7,000,000 · more than 256 staking relationships, " +
+        "so positions may be missing · chain-direct",
+    );
+    expect(accountBasketsNote({ ...read, positions_complete: null })).not.toMatch(/missing/);
+  });
+});
+
+describe("rootClaimTotals", () => {
+  const basket = (over: Partial<AccountBasketPosition>): AccountBasketPosition => ({
+    hotkey: "5A",
+    shares: "1",
+    total_shares: "1",
+    value_tao: "0",
+    spot_value_tao: "0",
+    redeemable_tao: null,
+    accrued_tao: null,
+    forfeited_tao_est: null,
+    ...over,
+  });
+
+  it("sums what claiming now would redeem and forfeit, exactly in rao", () => {
+    expect(
+      rootClaimTotals([
+        basket({ redeemable_tao: "18446744073709551615", forfeited_tao_est: "0" }),
+        basket({ redeemable_tao: "1", forfeited_tao_est: "2572687" }),
+      ]),
+    ).toEqual({ redeemable: "18446744073709551616", forfeited: "2572687" });
+  });
+
+  it("is unknown, never zero, where no basket previews a claim", () => {
+    expect(rootClaimTotals([])).toEqual({ redeemable: null, forfeited: null });
+    expect(rootClaimTotals([basket({}), basket({ redeemable_tao: "5" })])).toEqual({
+      redeemable: "5",
+      forfeited: null,
+    });
+  });
+});
+
+describe("basketClaimsNote", () => {
+  const since = "2026-03-18T19:13:24.000Z";
+
+  it("dates an empty list by the event store's floor, so it never reads as none ever", () => {
+    expect(basketClaimsNote({ claims: [], covered_since: since })).toBe(
+      "No claim events since 2026-03-18 · indexed",
+    );
+    expect(basketClaimsNote({ claims: [], covered_since: null })).toBe(
+      "No claim events since an unknown coverage floor · indexed",
+    );
+  });
+
+  it("counts the newest claims and says when the server declined", () => {
+    const claim = { block_number: 1, event_index: 0, event_kind: "BasketClaimed" };
+    expect(basketClaimsNote({ claims: [claim], covered_since: since })).toBe(
+      "Newest 1 claim event since 2026-03-18 · indexed",
+    );
+    expect(basketClaimsNote({ claims: [claim, claim], covered_since: since })).toMatch(
+      /^Newest 2 claim events/,
+    );
+    expect(basketClaimsNote(null)).toBe("Claim events unavailable · indexed");
   });
 });

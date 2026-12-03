@@ -1,4 +1,6 @@
-// Every table a reader gates on must be created by a Neon migration.
+// Every table a reader gates on must be created by a migration -- since phase
+// 8 of the D1/Neon removal, an app-schema table or view in migrations/postgres,
+// which is what the native read store serves.
 //
 // This guard grew up twice. #10135 caught NEON_SOLE_STORE_TABLES naming
 // `lane_health` while no migration created it -- rows going nowhere, with the
@@ -8,32 +10,36 @@
 // is gone (#10051 -- it answered "is D1 behind this?" about a deleted
 // database), so the two halves collapse into the direct question the flag was
 // standing between: does every table the READERS name exist in the migrations
-// that create Neon's schema? Writers need no twin here -- every write module's
-// tables are exercised against the pglite double, which runs the real Neon
-// schema, so a written-but-uncreated table fails its own suite.
+// that create the store's schema?
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "vitest";
+import { tablesInMigrations } from "../scripts/lib/migration-tables.ts";
 
-/** Tables created by every migration under migrations/neon/. */
-function tablesInNeonMigrations(): Set<string> {
-  const created = new Set<string>();
-  for (const file of readdirSync("migrations/neon").filter((f) =>
-    f.endsWith(".sql"),
-  )) {
-    const sql = readFileSync(`migrations/neon/${file}`, "utf8");
-    // Comments are stripped first: 0005 NAMES lane_health in its header while
-    // deliberately not creating it, and a scan that read prose would have
-    // called this migration sufficient -- which is precisely the mistake.
-    const code = sql.replace(/--[^\n]*/g, "");
-    for (const m of code.matchAll(
-      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi,
-    )) {
-      created.add(m[1]);
-    }
-  }
-  return created;
+/** App tables and views migrations/postgres creates, comments stripped first
+ * by the shared scanner. */
+function tablesInAppMigrations(): Set<string> {
+  return new Set(tablesInMigrations("migrations/postgres", "app").keys());
 }
+
+/**
+ * Tables a reader still gates on that the native schema does not create, each
+ * with the question it raises. The census read the Neon migrations until they
+ * retired, and both were Neon tables; the native schema keeps neurons as
+ * documents (app.neurons_documents and its members), so each reader below asks
+ * a read store for a relation no native store owns. Checked both directions:
+ * an entry no reader gates on any more, or one a migration now creates, fails.
+ */
+const NOT_IN_THE_NATIVE_SCHEMA: Readonly<Record<string, string>> = {
+  neurons:
+    "the validator economics routes and the subnet lifecycle lane still gate " +
+    "a fallback read on it behind their native stores; the next change " +
+    "retires those fallbacks and this entry",
+  neuron_daily:
+    "the validator economics history route and the axon removals loader's " +
+    "portable arm still gate on it behind their native stores; the next " +
+    "change retires those fallbacks and this entry",
+};
 
 /** Every .ts file under the given roots. */
 function sourceFiles(roots: readonly string[]): string[] {
@@ -88,20 +94,35 @@ function tablesReadStoreGatesOn(): Map<string, string[]> {
   return byTable;
 }
 
-describe("every table a reader gates on exists in Neon", () => {
+describe("every table a reader gates on exists in the native schema", () => {
   const gated = tablesReadStoreGatesOn();
-  const created = tablesInNeonMigrations();
+  const created = tablesInAppMigrations();
 
   test("no reader names a table the migrations do not create", () => {
-    const missing = [...gated.keys()].filter((t) => !created.has(t)).sort();
+    const missing = [...gated.keys()]
+      .filter((t) => !created.has(t) && !(t in NOT_IN_THE_NATIVE_SCHEMA))
+      .sort();
     assert.deepEqual(
       missing,
       [],
       missing.map((t) => `${t} (read by ${gated.get(t)![0]})`).join(", ") +
-        " is read through readStore but created by no Neon migration -- " +
+        " is read through readStore but created by no app migration -- " +
         "that caller reads a table that does not exist, which surfaces as " +
         "an empty answer, not an error (#10264's failure shape).",
     );
+  });
+
+  test("each table named as missing is still gated on, and still missing", () => {
+    for (const table of Object.keys(NOT_IN_THE_NATIVE_SCHEMA)) {
+      assert.ok(
+        gated.has(table),
+        `${table}: no reader gates on it now -- remove its entry`,
+      );
+      assert.ok(
+        !created.has(table),
+        `${table}: a migration creates it now -- remove its entry`,
+      );
+    }
   });
 
   test("the migration scan actually finds tables, and ignores prose", () => {

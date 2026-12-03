@@ -16,24 +16,20 @@ import assert from "node:assert/strict";
 import { visibleInWindow } from "./helpers/scan-window.ts";
 import { beforeEach, describe, test, vi } from "vitest";
 
-// The registration leg reads through readStore -> `new Client(...)` (#10179),
-// and `answerAccountSummary` takes only `(env, ss58)` -- there is nothing to
-// inject a store into. Mocking the `pg` module is the seam; see
-// tests/helpers/pg-mock.ts for why it is a module mock and why the controller
-// has to be built inside vi.hoisted.
+// The registration leg reads the native neuron view (NEURON_VIEW_STORE); the
+// read store's `pg` Client is mocked only so nothing here can dial a host.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
 vi.mock("pg", () => pg.module);
 
 import {
-  ACCOUNT_REGISTRATIONS_SQL,
   ACCOUNT_SUMMARY_GAP_CODE,
   accountSummaryGapMessage,
   answerAccountSummary,
   loadAccountRegistrationsFromStore,
 } from "../src/account-summary-card.ts";
-import { toPositionalPlaceholders } from "../src/pg-sql.ts";
+import { ACCOUNT_REGISTRATION_COLUMNS } from "../src/neuron-view-store.ts";
 import { NATIVE_FIXTURE_ENV } from "./helpers/native-fixture-token.ts";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { resetAccountSummaryPointerCache } from "../src/account-summary-projection.ts";
@@ -119,17 +115,27 @@ function lakehouse({ fail = false }: { fail?: boolean } = {}) {
   return queries;
 }
 
-/** The store that answers the neurons read (or throws, when `fail`).
- *
- * `seen` is a LIVE view over the mock's log rather than a copy, because every
- * caller destructures this object and holds `seen` across the loader call --
- * a getter would be evaluated once, at destructure time, and freeze empty. */
-function runner({ rows = [NEURON_ROW] as unknown[], fail = false } = {}) {
+/** The native neuron view answering the registrations read (or throwing,
+ * when `fail`), over the full read-store env -- so a fallback to the read
+ * store's Neon `neurons` table would be reachable here, and is caught by the
+ * `seen` log below rather than by its absence. `views` records every request
+ * the view was asked. */
+function runner({ rows = [NEURON_ROW] as unknown, fail = false } = {}) {
   const seen: { sql: string; params: unknown[] }[] = [];
-  pg.control.rows = rows;
-  pg.control.failNext = fail ? new Error("store down") : null;
+  const views: Record<string, unknown>[] = [];
   pg.control.onQuery = (q) => seen.push({ sql: q.text, params: q.values });
-  return { ...pgMockEnv(["neurons"]), seen };
+  return {
+    ...pgMockEnv(),
+    NEURON_VIEW_STORE: {
+      async rows(request: Record<string, unknown>) {
+        views.push(request);
+        if (fail) throw new Error("store down");
+        return rows;
+      },
+    },
+    seen,
+    views,
+  };
 }
 
 beforeEach(() => {
@@ -140,30 +146,41 @@ beforeEach(() => {
 });
 
 describe("loadAccountRegistrationsFromStore", () => {
-  test("runs the SAME bound query DATA_API's /subnets leg runs", async () => {
+  test("asks the native view the SAME request DATA_API's /subnets leg asks", async () => {
     // Same columns, same predicate, same order -- so the summary's
     // `registrations` and /subnets' `subnets` cannot come to disagree about
     // where one hotkey is registered.
     const db = runner();
     const rows = await loadAccountRegistrationsFromStore(db as never, SS58);
     assert.deepEqual(rows, [NEURON_ROW]);
-    // Compared through toPositionalPlaceholders because the store applies it on
-    // the way out: both legs hand the SAME `?` text to the SAME rewriter, so
-    // the equality still says "one statement, two callers" -- and it says it
-    // about the text Postgres actually receives, which is where #9821's six
-    // zero-row routes came from.
-    assert.equal(
-      db.seen[0]!.sql,
-      toPositionalPlaceholders(ACCOUNT_REGISTRATIONS_SQL),
+    assert.deepEqual(db.views, [
+      {
+        columns: ACCOUNT_REGISTRATION_COLUMNS,
+        hotkey: SS58,
+        order: [{ column: "netuid" }],
+      },
+    ]);
+    assert.deepEqual(db.seen, [], "no read-store statement ran");
+  });
+
+  test("never reads the Neon `neurons` table, which the native schema lacks", async () => {
+    // A read store that serves every table is bound and the view is not: the
+    // old fallback read `FROM neurons` here, a relation no migration creates.
+    const { NEURON_VIEW_STORE: _view, ...readStoreOnly } = runner();
+    assert.deepEqual(
+      await loadAccountRegistrationsFromStore(readStoreOnly as never, SS58),
+      [],
     );
-    assert.match(db.seen[0]!.sql, /hotkey = \$\d/, "rewritten, not raw `?`");
-    assert.deepEqual(db.seen[0]!.params, [SS58], "bound, never interpolated");
+    assert.deepEqual(
+      readStoreOnly.seen.filter((q) => /\bneurons\b/.test(q.sql)),
+      [],
+    );
   });
 
   test("no binding is an empty list; a bound failure is a decline", async () => {
-    // The difference is the whole point: a deployment without D1 had no neuron
-    // snapshot to be missing, while a database that IS there and erroring is a
-    // fault the card must not paper over.
+    // The difference is the whole point: a deployment without the view has no
+    // neuron snapshot to be missing, while a view that IS there and erroring is
+    // a fault the card must not paper over.
     assert.deepEqual(
       await loadAccountRegistrationsFromStore({} as never, SS58),
       [],
@@ -175,19 +192,6 @@ describe("loadAccountRegistrationsFromStore", () => {
         SS58,
       ),
       null,
-    );
-  });
-
-  test("a non-array result set is an empty list, not a crash", async () => {
-    // the read store's own shaping (`result?.rows ?? []`) always hands back an
-    // array, so the guard is exercised one level lower -- at a driver answering
-    // with something that is not a row set at all, which is the only way a
-    // non-array now reaches this loader.
-    const db = runner();
-    pg.control.rows = { not: "rows" } as unknown as unknown[];
-    assert.deepEqual(
-      await loadAccountRegistrationsFromStore(db as never, SS58),
-      [],
     );
   });
 });

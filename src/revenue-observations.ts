@@ -16,7 +16,8 @@ import { sha256Hex } from "./sha256-hex.ts";
 //
 // Two writes, deliberately to two tables. A failure has no amount, and giving
 // it a nullable amount column would invite a reader to coalesce it to 0 -- the
-// exact confusion the lane exists to prevent (see migrations/neon/0016).
+// exact confusion the lane exists to prevent (`app.revenue_probe_failures`
+// in migrations/postgres/0012_economic_history.sql).
 import {
   READABLE_PROVENANCES,
   RevenueProbeHttpError,

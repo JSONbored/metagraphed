@@ -4,8 +4,16 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
-/** `CREATE TABLE/VIEW [IF NOT EXISTS] <name>` across a directory of SQL migrations. */
-export function tablesInMigrations(dir: string): Map<string, string> {
+/** `CREATE TABLE/VIEW [IF NOT EXISTS] <schema>.<name>` across a directory of
+ * SQL migrations: migrations/postgres names every table it creates. */
+export function tablesInMigrations(
+  dir: string,
+  schema: string,
+): Map<string, string> {
+  const name = new RegExp(
+    `CREATE\\s+(?:TABLE|VIEW)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${schema}\\.["\`]?([a-z_][a-z0-9_]*)["\`]?`,
+    "gi",
+  );
   const byTable = new Map<string, string>();
   for (const file of readdirSync(dir)
     .filter((f) => f.endsWith(".sql"))
@@ -16,9 +24,7 @@ export function tablesInMigrations(dir: string): Map<string, string> {
     const code = sql
       .replace(/\/\*[\s\S]*?\*\//g, " ")
       .replace(/^\s*--.*$/gm, " ");
-    for (const m of code.matchAll(
-      /CREATE\s+(?:TABLE|VIEW)\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?([a-z_][a-z0-9_]*)["`]?/gi,
-    )) {
+    for (const m of code.matchAll(name)) {
       const table = m[1]!.toLowerCase();
       if (!byTable.has(table)) byTable.set(table, file);
     }

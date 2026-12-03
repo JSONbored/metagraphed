@@ -387,7 +387,10 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
 
   test("the migration declares both tables and their verdict vocabulary", async () => {
     const sql = await fs.readFile(
-      path.join(repoRoot, "migrations/neon/0018_attribution_sweeps.sql"),
+      path.join(
+        repoRoot,
+        "tests/fixtures/neon-schema/0018_attribution_sweeps.sql",
+      ),
       "utf8",
     );
     assert.match(sql, /CREATE TABLE IF NOT EXISTS attribution_sweeps/);
@@ -1298,7 +1301,7 @@ describe("the listing cap", () => {
 });
 
 // #11227: the verdict list had THREE mirrors and they drifted. `listings-only`
-// was added to the lane's union and to migrations/neon/0031's CHECK constraint,
+// was added to the lane's union and to tests/fixtures/neon-schema/0031's CHECK constraint,
 // and NOT to the published Zod enum -- so six subnets in production served a
 // value their own contract rejects, and the only thing that noticed was the MCP
 // mirror validating its own response:
@@ -1339,11 +1342,13 @@ describe("every mirror of the verdict list agrees", () => {
       path.dirname(fileURLToPath(import.meta.url)),
       "..",
       "migrations",
-      "neon",
+      "postgres",
     );
     const files = await fs.readdir(dir);
-    // The NEWEST migration touching the constraint is the live one; an older
-    // widening is history, and comparing against it would pin the wrong set.
+    // The NEWEST native migration whose statement on app.attribution_sweeps
+    // carries a verdict CHECK is the live one; an older one is history, and
+    // comparing against it would pin the wrong set. Read per statement, since
+    // one migration declares several tables with their own verdict checks.
     const constraintFiles = (
       await Promise.all(
         files
@@ -1351,13 +1356,20 @@ describe("every mirror of the verdict list agrees", () => {
           .sort()
           .map(async (f) => ({
             file: f,
-            sql: await fs.readFile(path.join(dir, f), "utf8"),
+            sql: (await fs.readFile(path.join(dir, f), "utf8"))
+              .split(";")
+              .filter(
+                (statement) =>
+                  /\bapp\.attribution_sweeps\b/.test(statement) &&
+                  /CHECK\s*\(\s*verdict\s+IN\s*\(/i.test(statement),
+              )
+              .join(";"),
           })),
       )
-    ).filter(({ sql }) => sql.includes("attribution_sweeps_verdict_is_known"));
+    ).filter(({ sql }) => sql !== "");
     assert.ok(
       constraintFiles.length > 0,
-      "no migration declares attribution_sweeps_verdict_is_known",
+      "no native migration declares app.attribution_sweeps' verdict check",
     );
     const newest = constraintFiles[constraintFiles.length - 1]!;
     const clause = /CHECK\s*\(\s*verdict\s+IN\s*\(([^)]*)\)/i.exec(newest.sql);
