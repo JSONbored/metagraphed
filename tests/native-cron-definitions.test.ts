@@ -12,7 +12,7 @@ test("native inventory holds each owner's dispatched schedules once, without rew
   const { API_HANDLED_CRONS } = await import("../workers/api.ts");
   const { DATA_API_CRON_LANES } = await import("../workers/data-api.ts");
   const { SELF_HEALTH_PROBE_CRON } = await import("../workers/config.ts");
-  assert.equal(NATIVE_CRON_DEFINITIONS.length, 35);
+  assert.equal(NATIVE_CRON_DEFINITIONS.length, 34);
   const owned = (owner: string) =>
     NATIVE_CRON_DEFINITIONS.filter((definition) => definition.owner === owner)
       .map((definition) => definition.cron)
