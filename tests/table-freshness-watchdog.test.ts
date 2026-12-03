@@ -122,10 +122,9 @@ function fakeDb(
  * strips comments first, because several migrations discuss tables they do not
  * create, and a second scanner is a second chance to get that wrong.
  *
- * The union is safe in the other direction too -- no migration in this repo
- * drops or renames a table, so nothing in it names something that stopped
- * existing. If one ever does, the "names no table that does not exist" test
- * below is what has to learn about it.
+ * The union reads every app table a migration ever declared, including the
+ * few a later migration dropped (0071, 0072, 0102): the map classifies those as
+ * dropped, so an entry for one is never a table nothing created.
  */
 export function tableCensus(
   liveSql: string,
@@ -137,29 +136,124 @@ export function tableCensus(
   return new Set([...live, ...declared]);
 }
 
-function neonTables(): Set<string> {
-  return tableCensus(
-    readFileSync(path.join(process.cwd(), "db/schema.sql"), "utf8"),
-    tablesInMigrations(path.join(process.cwd(), "migrations/neon")).keys(),
+/** The app tables migrations/postgres declares, the native store's half of the
+ * census since the Neon migrations retired. */
+function appTables(): Set<string> {
+  return new Set(
+    tablesInMigrations(
+      path.join(process.cwd(), "migrations/postgres"),
+      "app",
+    ).keys(),
   );
 }
+
+function censusTables(): Set<string> {
+  return tableCensus(
+    readFileSync(path.join(process.cwd(), "db/schema.sql"), "utf8"),
+    appTables(),
+  );
+}
+
+/**
+ * App tables migrations/postgres declares that the map has not classified yet.
+ * The census read the Neon migrations until they retired, and none of these
+ * was one of theirs: each is a native-store table whose freshness meaning
+ * nobody has decided. Named here so the census can widen to the native schema
+ * without pretending they are watched; each entry must still be an app table
+ * and still unclassified, so a classification or a drop retires its entry.
+ */
+const UNCLASSIFIED_APP_TABLES: readonly string[] = [
+  "_audit_neuron_docs_20260922",
+  "_audit_neuron_members_20260922",
+  "_migration_capture_governance",
+  "_migration_capture_governance_phase",
+  "_migration_user_state",
+  "_migration_user_state_phase",
+  "account_api_keys",
+  "account_position_daily_documents",
+  "account_position_daily_members",
+  "agent_auth_ceremonies",
+  "agent_auth_registrations",
+  "agent_auth_tokens",
+  "alert_deliveries",
+  "alert_triggers",
+  "alpha_assets",
+  "api_usage_rollup_batches",
+  "archive_export_revisions",
+  "chain_detail_payload_chunks",
+  "chain_gamma",
+  "child_keys_history",
+  "childkey_takes",
+  "childkey_thresholds",
+  "coldkey_swap_announcements",
+  "coldkey_swap_policy",
+  "evm_associations",
+  "gamma_deposits",
+  "gamma_events",
+  "generated_artifacts",
+  "iceberg_catalog_namespaces",
+  "iceberg_catalog_tables",
+  "key_successors",
+  "lane_health_clocks",
+  "lane_health_current",
+  "lane_health_verdict_latest",
+  "limit_order_events",
+  "limit_orders",
+  "multisigs",
+  "native_export_revisions",
+  "neuron_daily_documents",
+  "neuron_daily_members",
+  "neuron_document_projections",
+  "neurons_capture_batches",
+  "neurons_documents",
+  "neurons_members",
+  "oauth_provider_clients",
+  "oauth_provider_grants",
+  "oauth_provider_tokens",
+  "pending_child_keys",
+  "proxies",
+  "push_subscriptions",
+  "quota_daily",
+  "raw_capture_archives",
+  "raw_capture_batches",
+  "raw_capture_budget",
+  "raw_capture_chunks",
+  "raw_capture_publications",
+  "raw_capture_selected",
+  "route_usage_daily",
+  "route_usage_receipts",
+  "rpc_requests",
+  "rpc_usage_archive_days",
+  "rpc_usage_events",
+  "rpc_usage_prune_state",
+  "stake_locks",
+  "subnet_alpha_dividends",
+  "subnet_gamma",
+  "subnet_mechanisms",
+  "subnet_registry_days",
+  "subnet_services",
+  "swap_balancer",
+  "sync_dead_letters",
+  "tao_usd_oracle",
+  "usage_daily",
+  "user_blocks",
+  "users",
+  "webhook_deliveries",
+  "webhook_subscriptions",
+  "x402_payment_attempts",
+];
 
 describe("TABLE_FRESHNESS coverage", () => {
   test("unserved basket storage generates only reads supported by its actual migration", async () => {
     const db = new PGlite();
     try {
-      await db.exec(
-        readFileSync(
-          "migrations/neon/0036_root_basket_observations.sql",
-          "utf8",
-        ),
-      );
-      await db.exec(
-        readFileSync(
-          "migrations/neon/0037_root_basket_capture_completion.sql",
-          "utf8",
-        ),
-      );
+      // The native schema the sweep runs against: the app tables 0020
+      // creates and 0046 amends, read unqualified as the store reads them.
+      for (const file of ["0020_root_basket.sql", "0046_root_basket_v490.sql"])
+        await db.exec(
+          readFileSync(path.join("migrations/postgres", file), "utf8"),
+        );
+      await db.exec("SET search_path TO app");
       const spec = Object.fromEntries(
         Object.entries(TABLE_FRESHNESS).filter(([table]) =>
           table.startsWith("root_basket_"),
@@ -185,25 +279,46 @@ describe("TABLE_FRESHNESS coverage", () => {
     // decided the freshness meaning of, and it would be swept by nothing --
     // exactly how the registry cluster went five days unnoticed (#9779).
     //
-    // THE CENSUS IS db/schema.sql UNION the migrations -- see neonTables. It
+    // THE CENSUS IS db/schema.sql UNION the migrations -- see censusTables. It
     // was tests/fixtures/sqlite-schema until #10817 (the frozen D1-era set: 49
     // tables, exactly the 49 the map classified, so it could never fail on a
     // Neon-era table however long it went unwatched -- fourteen had), and the
     // live snapshot alone until #11042, which could not see a table until its
     // migration had already applied.
-    const declared = neonTables();
+    const declared = censusTables();
     assert.ok(
       declared.size >= 60,
       `only ${declared.size} tables parsed out of db/schema.sql plus ` +
-        `migrations/neon -- the parse broke, so this test is passing on nothing`,
+        `migrations/postgres -- the parse broke, so this test is passing on nothing`,
     );
-    const missing = [...declared].filter((t) => !TABLE_FRESHNESS[t]).sort();
+    const missing = [...declared]
+      .filter(
+        (t) => !TABLE_FRESHNESS[t] && !UNCLASSIFIED_APP_TABLES.includes(t),
+      )
+      .sort();
     assert.deepEqual(
       missing,
       [],
       "these tables have no freshness classification. Add them to " +
         "TABLE_FRESHNESS -- `maxAgeMs: null` with a reason is a valid answer, " +
         `being absent is not:\n${missing.join("\n")}`,
+    );
+  });
+
+  test("every unclassified app table is still one, and still unclassified", () => {
+    // Both directions, so the list cannot outlive what it excuses: an entry
+    // the map has classified, or one migrations/postgres no longer declares,
+    // fails here until it is removed.
+    const app = appTables();
+    assert.deepEqual(
+      UNCLASSIFIED_APP_TABLES.filter((t) => !app.has(t)),
+      [],
+      "no longer an app table -- remove it from UNCLASSIFIED_APP_TABLES",
+    );
+    assert.deepEqual(
+      UNCLASSIFIED_APP_TABLES.filter((t) => TABLE_FRESHNESS[t]),
+      [],
+      "classified now -- remove it from UNCLASSIFIED_APP_TABLES",
     );
   });
 
@@ -232,7 +347,7 @@ describe("TABLE_FRESHNESS coverage", () => {
     // Reads the same union, so classifying a table in the commit that declares
     // it is allowed -- which is the whole point of #11042 -- while classifying
     // one nothing has ever declared still fails.
-    const declared = neonTables();
+    const declared = censusTables();
     for (const table of Object.keys(TABLE_FRESHNESS)) {
       assert.ok(
         declared.has(table),

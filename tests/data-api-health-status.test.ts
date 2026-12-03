@@ -1,6 +1,6 @@
 // GET /api/v1/internal/health-status-live (#9522), exercised END TO END
-// against a REAL SQLite database through the real Worker fetch handler --
-// same harness and rationale as tests/data-api-hotkey-alpha.test.ts.
+// against a REAL Postgres (pglite) through the real Worker fetch handler and
+// the native relational read store, the only store the route has.
 //
 // This route is the prober's own continuity read, and it did not exist. Two
 // callers in the main Worker have always requested it -- src/health-prober.ts
@@ -17,18 +17,16 @@
 // degraded/failed rows carried a last_ok while 85 had ok=1 rows in
 // surface_checks, and consecutive_failures was 0 or 1 across all 635 rows.
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, test, vi } from "vitest";
 import type { Row } from "./row-type.ts";
-import { pgMockEnv, routeFallbackReads } from "./helpers/pg-mock.ts";
+import { pgMockEnv } from "./helpers/pg-mock.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 import type { DataApiWorkerEnv } from "../workers/types.ts";
 
-// The store is Postgres now (#10179). This suite reaches the route through
-// `worker.fetch(request, env, ctx)`, so there is nothing to inject a runner
-// into -- the `pg` module IS the seam. See tests/helpers/pg-mock.ts for why it
+// This suite reaches the route through `worker.fetch(request, env, ctx)`, so
+// there is nothing to inject a runner into -- the `pg` module under the mocked
+// native read store IS the seam. See tests/helpers/pg-mock.ts for why it
 // is a module mock rather than a production export, and why the controller has
 // to be built inside vi.hoisted.
 const { pg } = await vi.hoisted(async () => ({
@@ -38,30 +36,36 @@ vi.mock("pg", () => pg.module);
 
 const { default: worker } = await import("../workers/data-api.ts");
 
-// surface_status lives in the observations migration, alongside surface_checks.
-const OBSERVATIONS_SCHEMA = fs.readFileSync(
-  path.join(
-    process.cwd(),
-    "tests/fixtures/sqlite-schema/0002_observations.sql",
-  ),
-  "utf8",
-);
+// The columns the route reads, at the integer widths the native store holds.
+const SURFACE_STATUS = `CREATE TABLE surface_status (
+  surface_id TEXT PRIMARY KEY,
+  surface_key TEXT NOT NULL,
+  netuid INTEGER,
+  kind TEXT NOT NULL,
+  url TEXT NOT NULL,
+  provider TEXT,
+  status TEXT NOT NULL,
+  classification TEXT,
+  latency_ms INTEGER,
+  status_code INTEGER,
+  last_checked BIGINT NOT NULL,
+  last_ok BIGINT,
+  consecutive_failures INTEGER NOT NULL,
+  updated_at BIGINT NOT NULL
+)`;
 
 const PATH = "/api/v1/internal/health-status-live";
 
-let db: InstanceType<typeof DatabaseSync>;
+let db: PGlite;
 
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
-    ...routeFallbackReads(),
     ...overrides,
   });
 }
 
-/** A ctx with a real `waitUntil`. createPgSql hands the client back through it
- * from a `finally`, so an object without one turns every successful read into
- * a TypeError -- silently, because the rejection replaces the result. */
+/** A ctx with a real `waitUntil`, as the runtime always passes one. */
 const ctx = { waitUntil: () => {} } as unknown as ExecutionContext;
 
 function get(query = "", envOverride?: DataApiWorkerEnv) {
@@ -72,7 +76,7 @@ function get(query = "", envOverride?: DataApiWorkerEnv) {
   );
 }
 
-function insertStatus(overrides: Row = {}) {
+async function insertStatus(overrides: Row = {}) {
   const row: Row = {
     surface_id: "sn7-api",
     surface_key: "srf-sn7apikey000000",
@@ -90,13 +94,12 @@ function insertStatus(overrides: Row = {}) {
     updated_at: 50_000,
     ...overrides,
   };
-  db.prepare(
+  await db.query(
     `INSERT INTO surface_status (surface_id, surface_key, netuid, kind, url,
        provider, status, classification, latency_ms, status_code, last_checked,
        last_ok, consecutive_failures, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    ...([
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+    [
       row.surface_id,
       row.surface_key,
       row.netuid,
@@ -111,20 +114,21 @@ function insertStatus(overrides: Row = {}) {
       row.last_ok,
       row.consecutive_failures,
       row.updated_at,
-    ] as never[]),
+    ] as never[],
   );
 }
 
-beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  db.exec(OBSERVATIONS_SCHEMA);
+beforeEach(async () => {
+  db = new PGlite();
+  await db.exec(SURFACE_STATUS);
   pg.control.queries.length = 0;
   pg.control.failNext = null;
-  pg.control.db = db;
+  pg.control.postgres = async (text, values) =>
+    (await db.query(text, values as never[])).rows;
 });
 
 test("serves the columns both callers read, including last_ok and the failure streak", async () => {
-  insertStatus();
+  await insertStatus();
   const res = await get("?since=0");
   assert.equal(res.status, 200);
   const body = (await res.json()) as { rows: Row[] };
@@ -149,12 +153,12 @@ test("serves the columns both callers read, including last_ok and the failure st
 // since=0 is the prober's call: it wants the last known row per surface even
 // when that row is stale, because staleness is exactly what continuity spans.
 test("since=0 returns every tracked surface regardless of age", async () => {
-  insertStatus({
+  await insertStatus({
     surface_id: "fresh",
     surface_key: "k-fresh",
     last_checked: 9_000_000,
   });
-  insertStatus({
+  await insertStatus({
     surface_id: "ancient",
     surface_key: "k-ancient",
     last_checked: 1,
@@ -170,12 +174,12 @@ test("since=0 returns every tracked surface regardless of age", async () => {
 // A freshness cutoff is health-serving.ts's call: it deliberately wants only
 // rows recent enough to serve, unlike the prober.
 test("since filters on last_checked", async () => {
-  insertStatus({
+  await insertStatus({
     surface_id: "fresh",
     surface_key: "k-fresh",
     last_checked: 9_000_000,
   });
-  insertStatus({
+  await insertStatus({
     surface_id: "stale",
     surface_key: "k-stale",
     last_checked: 1,
@@ -191,7 +195,7 @@ test("since filters on last_checked", async () => {
 // that would filter everything out and silently reproduce the empty prior map
 // this route exists to fix.
 test("a missing or unparseable since is treated as 0, not NaN", async () => {
-  insertStatus({ last_checked: 5 });
+  await insertStatus({ last_checked: 5 });
   assert.equal(
     ((await (await get()).json()) as { rows: Row[] }).rows.length,
     1,
@@ -206,15 +210,15 @@ test("a missing or unparseable since is treated as 0, not NaN", async () => {
 });
 
 // The bound cutoff reaches the store as `$1`, not `?`. The handler writes
-// SQLite's `?` and sql.unsafe rewrites it on the way to Postgres; #9821 is what
-// happens when it does not -- six routes served zero rows because `?` matched
-// nothing.
+// SQLite's `?` and the native store rewrites it, binding the integer cutoff as
+// an exact bigint; #9821 is what happens when it does not -- six routes served
+// zero rows because `?` matched nothing.
 test("the cutoff is bound as a Postgres placeholder, never left as `?`", async () => {
-  insertStatus({ last_checked: 5 });
+  await insertStatus({ last_checked: 5 });
   await get("?since=3");
   const [statement] = pg.control.queries;
-  assert.match(statement!.text, /last_checked >= \$\d/);
-  assert.deepEqual(statement!.values, [3]);
+  assert.match(statement!.text, /last_checked >= \$1::bigint/);
+  assert.deepEqual(statement!.values, ["3"]);
 });
 
 test("an empty table is an empty row set, not an error", async () => {
@@ -223,16 +227,15 @@ test("an empty table is an empty row set, not an error", async () => {
   assert.deepEqual((await res.json()) as unknown, { rows: [] });
 });
 
-// The 503 used to be about D1's binding; it is now about Hyperdrive's, which
-// is the same property one store later -- a route with no store declines rather
-// than answering an empty set that a caller would read as "no surfaces".
+// A route with no store declines rather than answering an empty set that a
+// caller would read as "no surfaces".
 test("declines with 503 when no store is bound for the route", async () => {
   const res = await get(
     "?since=0",
     dataApiEnv({
       ...pgMockEnv(),
-      ...routeFallbackReads(),
-      HYPERDRIVE: undefined,
+      // Not a DataApiEnv key: the native binding the runtime adds.
+      ...({ NATIVE_READ_STORE: undefined } as object),
     }),
   );
   assert.equal(res.status, 503);

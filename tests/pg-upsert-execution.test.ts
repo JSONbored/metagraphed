@@ -31,8 +31,9 @@
 // integer column fails. That is a fact about Postgres, and it can only be
 // demonstrated on Postgres.
 //
-// pglite is real Postgres compiled to wasm, and `migrations/neon/*.sql` applies
-// to it verbatim -- so the schema here is production's, not a transliteration.
+// pglite is real Postgres compiled to wasm, and the retired Neon migrations
+// (`tests/fixtures/neon-schema/*.sql`) apply to it verbatim -- not a
+// transliteration, though production's schema is migrations/postgres now.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -42,8 +43,8 @@ import { buildPgUpsert, pgFlatValues } from "../src/neon-write.ts";
 
 /** The real DDL for the two tables the hotkey-alpha mirror touches. */
 const MIGRATIONS = [
-  "migrations/neon/0007_hand_created_tables.sql",
-  "migrations/neon/0008_hotkey_alpha.sql",
+  "tests/fixtures/neon-schema/0007_hand_created_tables.sql",
+  "tests/fixtures/neon-schema/0008_hotkey_alpha.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 const COLUMNS = ["hotkey", "netuid", "total_alpha", "captured_at"] as const;

@@ -1,4 +1,5 @@
-// An account's events through its own spans (migration 0068).
+// An account's events from the chain core's base table (migrations 0063 and
+// 0068).
 //
 // A read of chain.account_events by coldkey or hotkey over the compressed
 // window checks a Bloom filter on every compressed batch it may touch, each
@@ -15,6 +16,30 @@
 // before its LIMIT; the rendering (kind name, SS58, TAO text, block time) is
 // one lookup a row, so the planner never joins a compressed chunk's rows to
 // whole dimension tables.
+//
+// Everything else -- a selector naming no account (a subnet's events of one
+// kind), an account whose keys are still filling, an aggregate over an
+// account busy across the window -- is one ordered walk of the same base
+// table over one block range, with the same predicates. It once read the
+// rendered view, so its kind was a name only the join to chain.event_kinds
+// knew and its time window the block's time only the join to chain.blocks
+// knew: neither bounded the scan, and a subnet's 7-day registrations walked
+// every chunk from the head down to the core's floor into the 30 s statement
+// timeout (measured 2026-12-03, subnets 0 and 59, holding the API's pool).
+//
+// TIME IS A BLOCK RANGE, READ ONCE. A selector's time window becomes the
+// block range it covers before any row is read: block times only rise, so the
+// window is the blocks from the first produced at or after its start through
+// the last produced at or before its end, found through blocks_produced_at.
+// No row predicate names a time, so no row looks its block up to filter
+// itself: that correlated lookup ran once per candidate row inside every
+// range, and a validator's nominators read was 15 to 64 ranges of it into the
+// same timeout. A cursor is (block, event) for the same reason: a row's time
+// is its block's, so ordering by time is ordering by block.
+//
+// Selectors that differ only in their event kind are one read of their kinds
+// (a validator's stakes and unstakes), so a busy account's batches are opened
+// once rather than once a kind.
 import { ACCOUNT_EVENTS_COLUMNS } from "../generated/lakehouse/types.ts";
 import type { ChainViewsStore } from "./chain-core-read.ts";
 import type { AccountFeedSelector } from "./history-account-feed.ts";
@@ -29,10 +54,6 @@ const RANGES_PER_STATEMENT = 64;
  * it the account is busy across the window, its Bloom filters hit nearly
  * every batch, and one ordered walk of the window reads no more. */
 export const CHAIN_CORE_ACCOUNT_AGGREGATE_SPANS = 2048;
-/** Blocks either side of a time bound's block: a block whose own time was not
- * decoded is read at its observed time, which is near its height's, never
- * this far from it. The exact time predicate still applies to every row. */
-const TIME_MARGIN_BLOCKS = 100;
 
 /** The selectors a span walk answers: one named account's side each. */
 export type SpanSelector = AccountFeedSelector & {
@@ -51,18 +72,51 @@ export function spanSelectors(
     : null;
 }
 
-/** A selector's ids: its account's, its counterparty's and its kinds', or
- * null when the core holds no row it could match. */
+/** One read of the core: a selector and the event kinds it reads, null for
+ * every kind. */
+export interface ChainCoreAccountRead {
+  selector: AccountFeedSelector;
+  kinds: string[] | null;
+}
+
+/** The selectors as reads: those that differ only in their kind become one
+ * read of every kind they name (any of them naming none reads every kind). The
+ * rows are the same: each selector's rows are its kind's, and the merge keeps
+ * each row once. */
+export function chainCoreAccountReads(
+  selectors: readonly AccountFeedSelector[],
+): ChainCoreAccountRead[] {
+  const reads = new Map<string, ChainCoreAccountRead>();
+  for (const selector of selectors) {
+    const { kind, ...rest } = selector;
+    const key = JSON.stringify(
+      Object.entries(rest)
+        .filter(([, value]) => value != null)
+        .sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+    const read = reads.get(key);
+    if (!read)
+      reads.set(key, { selector, kinds: kind == null ? null : [kind] });
+    else if (read.kinds !== null)
+      read.kinds = kind == null ? null : [...new Set([...read.kinds, kind])];
+  }
+  return [...reads.values()];
+}
+
+/** A read's ids: its account's, its counterparty's and its kinds', or null
+ * when the core holds no row it could match. `account` is null for a read
+ * naming no account. */
 interface SelectorIds {
-  account: string;
+  account: string | null;
   counterparty: string | null;
   kinds: readonly number[] | null;
 }
 
 async function selectorIds(
   store: ChainViewsStore,
-  selector: SpanSelector,
+  { selector, kinds }: ChainCoreAccountRead,
 ): Promise<SelectorIds | null> {
+  const named = selector.side !== "all";
   const [row] = await store.query<{
     account?: unknown;
     counterparty?: unknown;
@@ -70,53 +124,87 @@ async function selectorIds(
   }>(
     "SELECT (SELECT account FROM chain.accounts WHERE ss58 = ?)::text AS account, " +
       "(SELECT account FROM chain.accounts WHERE ss58 = ?)::text AS counterparty, " +
-      "(SELECT string_agg(kind::text, ',' ORDER BY kind) FROM chain.event_kinds WHERE name = ?) AS kinds",
-    [selector.account, selector.counterparty ?? null, selector.kind ?? null],
+      (kinds === null
+        ? "NULL::text"
+        : "(SELECT string_agg(kind::text, ',' ORDER BY kind) FROM chain.event_kinds WHERE name IN (" +
+          kinds.map(() => "?").join(", ") +
+          "))") +
+      " AS kinds",
+    [
+      named ? selector.account : null,
+      selector.counterparty ?? null,
+      ...(kinds ?? []),
+    ],
   );
-  if (row?.account == null) return null;
-  if (selector.counterparty != null && row.counterparty == null) return null;
-  if (selector.kind != null && row.kinds == null) return null;
+  if (named && row?.account == null) return null;
+  if (selector.counterparty != null && row?.counterparty == null) return null;
+  if (kinds !== null && row?.kinds == null) return null;
   return {
-    account: String(row.account),
-    counterparty: row.counterparty == null ? null : String(row.counterparty),
-    kinds: row.kinds == null ? null : String(row.kinds).split(",").map(Number),
+    account: named ? String(row!.account) : null,
+    counterparty: row?.counterparty == null ? null : String(row.counterparty),
+    kinds: kinds === null ? null : String(row!.kinds).split(",").map(Number),
   };
 }
 
-/** The block bounds a selector's own block, cursor and time filters allow,
- * inside `[from, through]`. */
-async function blockBounds(
+/** (network, start ms, network, low, high, start ms, high): the first block
+ * of a window that starts at a time. Through blocks_produced_at, the block
+ * after the last one produced before the start; where no block's time is
+ * decoded below it, the first block in the range whose time (the feed's, its
+ * observation where its own is absent) is at or after the start; where none
+ * is, one past the range, which reads nothing. */
+const WINDOW_LOW =
+  "COALESCE((SELECT block_number + 1 FROM chain.blocks WHERE network_id = ? " +
+  "AND produced_at < to_timestamp(?::float8 / 1000) ORDER BY produced_at DESC LIMIT 1), " +
+  "(SELECT block_number FROM chain.blocks WHERE network_id = ? AND block_number BETWEEN ? AND ? " +
+  "AND chain.epoch_ms(COALESCE(produced_at, observed_at)) >= ? ORDER BY block_number LIMIT 1), " +
+  "?::bigint + 1)";
+
+/** (network, end ms, network, low, high, end ms, low): the last block of a
+ * window that ends at a time, the mirror of WINDOW_LOW. */
+const WINDOW_HIGH =
+  "COALESCE((SELECT block_number - 1 FROM chain.blocks WHERE network_id = ? " +
+  "AND produced_at > to_timestamp(?::float8 / 1000) ORDER BY produced_at LIMIT 1), " +
+  "(SELECT block_number FROM chain.blocks WHERE network_id = ? AND block_number BETWEEN ? AND ? " +
+  "AND chain.epoch_ms(COALESCE(produced_at, observed_at)) <= ? ORDER BY block_number DESC LIMIT 1), " +
+  "?::bigint - 1)";
+
+/** The block range a selector's own block, cursor and time filters allow,
+ * inside `[from, through]`: its time window read once, as blocks. */
+export async function chainCoreSelectorBlocks(
   store: ChainViewsStore,
   core: string,
-  selector: SpanSelector,
+  selector: AccountFeedSelector,
   from: number,
   through: number,
 ): Promise<{ low: number; high: number }> {
-  let low = Math.max(from, selector.blockStart ?? 0);
+  const low = Math.max(from, selector.blockStart ?? 0);
   let high = Math.min(through, selector.blockEnd ?? through);
   if (selector.cursor) high = Math.min(high, selector.cursor[1]);
-  if (selector.observedStart != null && selector.observedStart > 0) {
-    const [row] = await store.query<{ block_number?: unknown }>(
-      "SELECT block_number FROM chain.blocks WHERE network_id = ? " +
-        "AND produced_at < to_timestamp(?::double precision / 1000) ORDER BY produced_at DESC LIMIT 1",
-      [core, selector.observedStart],
-    );
-    if (row?.block_number != null)
-      low = Math.max(low, Number(row.block_number) - TIME_MARGIN_BLOCKS);
-  }
-  if (
+  const start =
+    selector.observedStart != null && selector.observedStart > 0
+      ? selector.observedStart
+      : null;
+  const end =
     selector.observedEnd != null &&
     selector.observedEnd < Number.MAX_SAFE_INTEGER
-  ) {
-    const [row] = await store.query<{ block_number?: unknown }>(
-      "SELECT block_number FROM chain.blocks WHERE network_id = ? " +
-        "AND produced_at > to_timestamp(?::double precision / 1000) ORDER BY produced_at LIMIT 1",
-      [core, selector.observedEnd],
-    );
-    if (row?.block_number != null)
-      high = Math.min(high, Number(row.block_number) + TIME_MARGIN_BLOCKS);
-  }
-  return { low, high };
+      ? selector.observedEnd
+      : null;
+  if (low > high || (start === null && end === null)) return { low, high };
+  const [row] = await store.query<{ low?: unknown; high?: unknown }>(
+    `SELECT ${start === null ? "?::bigint" : WINDOW_LOW} AS low, ` +
+      `${end === null ? "?::bigint" : WINDOW_HIGH} AS high`,
+    [
+      ...(start === null ? [low] : [core, start, core, low, high, start, high]),
+      ...(end === null ? [high] : [core, end, core, low, high, end, low]),
+    ],
+  );
+  const first = Number(row?.low);
+  const last = Number(row?.high);
+  // An unreadable bound fails the read: reading past it would answer rows
+  // outside the window as if they were in it.
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last))
+    throw new Error("Chain core window bounds unreadable");
+  return { low: Math.max(low, first), high: Math.min(high, last) };
 }
 
 const SIDE = { coldkey: 1, hotkey: 2 } as const;
@@ -165,11 +253,6 @@ async function readSpans(
   return rows.map((row) => Number(row.span));
 }
 
-/** A block's own time, the feed's `observed_at`, for the row `e`. */
-const BLOCK_TIME =
-  "(SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) FROM chain.blocks b " +
-  "WHERE b.network_id = e.network_id AND b.block_number = e.block_number)";
-
 /** The rendered row: chain.account_event_rows' columns, each lookup on its row. */
 const RENDER =
   "SELECT r.block_number, r.event_index, r.extrinsic_index, k.name AS event_kind, " +
@@ -177,13 +260,19 @@ const RENDER =
   "chain.tao_text(r.amount_rao) AS amount_tao, chain.tao_text(r.alpha_rao) AS alpha_amount, " +
   "t.observed_at";
 
-/** The selector's own predicates on a row `e`, applied in every range. */
+/** The selector's own predicates on a row `e`, applied in every range: ids
+ * and columns of the base table only, never a lookup. Its block, time and
+ * cursor bounds are the range's. */
 function rowPredicates(
-  selector: SpanSelector,
+  selector: AccountFeedSelector,
   ids: SelectorIds,
 ): { text: string; values: unknown[] } {
-  const clauses = [`e.${selector.side} = ?::bigint`];
-  const values: unknown[] = [ids.account];
+  const clauses: string[] = [];
+  const values: unknown[] = [];
+  if (ids.account !== null) {
+    clauses.push(`e.${selector.side} = ?::bigint`);
+    values.push(ids.account);
+  }
   const other = selector.side === "hotkey" ? "coldkey" : "hotkey";
   if (ids.counterparty !== null) {
     clauses.push(`e.${other} = ?::bigint`);
@@ -197,22 +286,11 @@ function rowPredicates(
     clauses.push("e.netuid = ?");
     values.push(selector.netuid);
   }
-  if (selector.observedStart != null && selector.observedStart > 0) {
-    clauses.push(`${BLOCK_TIME} >= ?`);
-    values.push(selector.observedStart);
-  }
-  if (
-    selector.observedEnd != null &&
-    selector.observedEnd < Number.MAX_SAFE_INTEGER
-  ) {
-    clauses.push(`${BLOCK_TIME} <= ?`);
-    values.push(selector.observedEnd);
-  }
   if (selector.cursor) {
-    clauses.push(`(${BLOCK_TIME}, e.block_number, e.event_index) < (?, ?, ?)`);
-    values.push(...selector.cursor);
+    clauses.push("(e.block_number, e.event_index) < (?, ?)");
+    values.push(selector.cursor[1], selector.cursor[2]);
   }
-  return { text: clauses.join(" AND "), values };
+  return { text: clauses.length ? clauses.join(" AND ") : "true", values };
 }
 
 /** The rows of some ranges, newest first, at most `limit`, rendered. */
@@ -253,37 +331,33 @@ export type SpanRow = {
 };
 
 /**
- * One selector's rows in `[from, through]`, newest first, at most `limit`,
- * through its account's spans; or undefined when an aggregate's account holds
- * more spans than a walk of them is worth (the caller walks the window).
+ * One account side's rows in `[low, high]`, newest first, at most `limit`,
+ * through its spans; or undefined when an aggregate's account holds more
+ * spans than a walk of them is worth (the caller walks the range).
  */
-export async function readSelectorThroughSpans(
+async function readThroughSpans(
   store: ChainViewsStore,
   core: string,
-  selector: SpanSelector,
-  from: number,
-  through: number,
+  side: 1 | 2,
+  account: string,
+  low: number,
+  high: number,
+  predicates: { text: string; values: unknown[] },
   limit: number,
   aggregate: boolean,
 ): Promise<SpanRow[] | undefined> {
-  const ids = await selectorIds(store, selector);
-  if (ids === null) return [];
-  const { low, high } = await blockBounds(store, core, selector, from, through);
-  if (low > high) return [];
-  const side = SIDE[selector.side];
   if (aggregate) {
     const spans = await readSpans(
       store,
       core,
       side,
-      ids.account,
+      account,
       low,
       high,
       CHAIN_CORE_ACCOUNT_AGGREGATE_SPANS + 1,
     );
     if (spans.length > CHAIN_CORE_ACCOUNT_AGGREGATE_SPANS) return undefined;
     const ranges = spanRanges(spans, low, high);
-    const predicates = rowPredicates(selector, ids);
     const rows: SpanRow[] = [];
     for (let at = 0; at < ranges.length && rows.length < limit;) {
       const group = ranges.slice(at, at + RANGES_PER_STATEMENT);
@@ -293,7 +367,6 @@ export async function readSelectorThroughSpans(
     }
     return rows;
   }
-  const predicates = rowPredicates(selector, ids);
   const rows: SpanRow[] = [];
   let top = high;
   while (rows.length < limit && top >= low) {
@@ -301,7 +374,7 @@ export async function readSelectorThroughSpans(
       store,
       core,
       side,
-      ids.account,
+      account,
       low,
       top,
       SPANS_PER_READ,
@@ -326,30 +399,75 @@ export async function readSelectorThroughSpans(
   return rows;
 }
 
-/** Each selector's rows through its spans, merged newest first as the feed
- * orders them (block time, block, event), each row once, at most `limit`; or
- * undefined when any selector declines. */
-export async function readAccountRowsThroughSpans(
+/**
+ * One read's rows in `[from, through]`, newest first, at most `limit`:
+ * through its account's spans where its keys hold the window (`keyed`) and it
+ * names one account's side, else one ordered walk of its block range.
+ */
+async function readOne(
   store: ChainViewsStore,
   core: string,
-  selectors: readonly SpanSelector[],
+  read: ChainCoreAccountRead,
   from: number,
   through: number,
   limit: number,
   aggregate: boolean,
-): Promise<SpanRow[] | undefined> {
-  const seen = new Map<string, SpanRow>();
-  for (const selector of selectors) {
-    const rows = await readSelectorThroughSpans(
+  keyed: boolean,
+): Promise<SpanRow[]> {
+  const ids = await selectorIds(store, read);
+  if (ids === null) return [];
+  const { low, high } = await chainCoreSelectorBlocks(
+    store,
+    core,
+    read.selector,
+    from,
+    through,
+  );
+  if (low > high) return [];
+  const predicates = rowPredicates(read.selector, ids);
+  const [spanned] = (keyed && spanSelectors([read.selector])) || [];
+  if (spanned && ids.account !== null) {
+    const rows = await readThroughSpans(
       store,
       core,
-      selector,
+      SIDE[spanned.side],
+      ids.account,
+      low,
+      high,
+      predicates,
+      limit,
+      aggregate,
+    );
+    if (rows !== undefined) return rows;
+  }
+  const walk = spanRowsQuery(core, [[low, high]], predicates, limit);
+  return store.query<SpanRow>(walk.text, walk.values);
+}
+
+/** Each selector's rows in `[from, through]`, merged newest first as the feed
+ * orders them (block time, block, event), each row once, at most `limit`. */
+export async function readChainCoreAccountRows(
+  store: ChainViewsStore,
+  core: string,
+  selectors: readonly AccountFeedSelector[],
+  from: number,
+  through: number,
+  limit: number,
+  aggregate: boolean,
+  keyed: boolean,
+): Promise<SpanRow[]> {
+  const seen = new Map<string, SpanRow>();
+  for (const read of chainCoreAccountReads(selectors)) {
+    const rows = await readOne(
+      store,
+      core,
+      read,
       from,
       through,
       limit,
       aggregate,
+      keyed,
     );
-    if (rows === undefined) return undefined;
     for (const row of rows)
       seen.set(`${String(row.block_number)}:${String(row.event_index)}`, row);
   }

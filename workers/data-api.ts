@@ -62,11 +62,6 @@ import {
 } from "../src/neuron-view-store.ts";
 import type { UsageRollupBucket } from "../src/usage-rollup.ts";
 import {
-  readNeuronDailyValidators,
-  readNeuronDailyTotals,
-  readNeuronDailyMetricRows,
-  readNeuronPerformanceRows,
-  readSubnetDailyHistory,
   readNeuronDirectoryRows,
   readSubnetNeuronRows,
   readNewestNeuronCapture,
@@ -164,14 +159,8 @@ import {
   buildSubnetOwnerCapture,
   OWNER_CAPTURE_HISTORY_ROW_CAP,
 } from "../src/owner-capture.ts";
-import {
-  buildSubnetTreasury,
-  type TreasuryReadingRow,
-} from "../src/treasury-readings.ts";
-import {
-  buildSubnetCostToParticipate,
-  type ComputeDeclarationRow,
-} from "../src/cost-to-participate.ts";
+import { buildSubnetTreasury } from "../src/treasury-readings.ts";
+import { buildSubnetCostToParticipate } from "../src/cost-to-participate.ts";
 import {
   buildSubnetMinerFairness,
   MINER_FAIRNESS_ROW_CAP,
@@ -187,7 +176,6 @@ import {
   HISTORY_WINDOW_DAYS,
   DEFAULT_HISTORY_WINDOW,
   MAX_HISTORY_POINTS,
-  NEURON_DAILY_READ_COLUMNS,
 } from "../src/neuron-history.ts";
 import { buildValidatorHistory } from "../src/validator-history.ts";
 import {
@@ -541,15 +529,11 @@ import {
   mirrorFamilyToNeon,
   FAMILY_MIRROR_PLANS,
 } from "../src/hyperparams-identity-neon-write.ts";
-import {
-  LEDGER_MIRROR_PLANS,
-  mirrorLedgerToNeon,
-} from "../src/ledger-neon-write.ts";
+import { mirrorLedgerToNeon } from "../src/ledger-neon-write.ts";
 import {
   neuronSnapshotDate,
   neuronSnapshotWrite,
 } from "../src/neurons-neon-write.ts";
-import { PASS_TABLES } from "../src/pass-completeness.ts";
 import {
   explorerDirectoriesSnapshotKey,
   KV_EXPLORER_ACCOUNT_DIRECTORY_CURRENT,
@@ -607,38 +591,9 @@ import { MCP_TIERED_RATE_LIMIT } from "../src/api-tiers.ts";
 // this file used to declare a structurally identical local pair (`D1Sql`)
 // so routes could move between stores unchanged; with one store left, the
 // duplicate is gone and the import is the contract.
-import {
-  createPgSql,
-  toPositionalPlaceholders,
-  type PgSql,
-} from "../src/pg-sql.ts";
+import { toPositionalPlaceholders, type PgSql } from "../src/pg-sql.ts";
 import { FEATURED_HOTKEY_SET } from "../generated/featured-validators.ts";
 import type { NeuronColumnsRow } from "../src/metagraph-neurons.ts";
-import type { NeuronDailyReadRow } from "../src/neuron-history.ts";
-
-/**
- * One neuron-day joined to its subnet's pool, as the history endpoints select
- * it. `stake_alpha`/`emission_alpha` are the raw per-subnet alpha figures
- * under their on-chain column names; the `total_*_tao` pair is the same value
- * PRICED through the pool ratio, which is why those two are the ones that mean
- * TAO (#9051) -- and why they are computed, not column types.
- */
-type NeuronDailyPoint = {
-  snapshot_date: NeuronDaily["snapshot_date"];
-  subnet_count: number;
-  netuid: NeuronDaily["netuid"];
-  uid: NeuronDaily["uid"];
-  stake_alpha: NeuronDaily["stake_tao"];
-  emission_alpha: NeuronDaily["emission_tao"];
-  validator_trust: NeuronDaily["validator_trust"];
-  consensus: NeuronDaily["consensus"];
-  dividends: NeuronDaily["dividends"];
-  take: NeuronDaily["take"];
-  validator_permit: NeuronDaily["validator_permit"];
-  subnet_total_stake: SubnetSnapshots["total_stake_tao"];
-  total_stake_tao: number | null;
-  total_emission_tao: number | null;
-};
 
 import { recordLaneVerdict } from "../src/lane-health.ts";
 import {
@@ -698,7 +653,6 @@ import { ACCOUNT_BALANCE_INSERT_COLUMNS } from "../src/ledger-neon-write.ts";
 import type {
   AccountIdentity,
   AccountIdentityHistory,
-  AccountPositionDaily,
   ApiKeyBlocks,
   ApiKeyUsageDaily,
   ApiKeys,
@@ -706,11 +660,9 @@ import type {
   ApiUsageRollup,
   GithubAccounts,
   NeuronDaily,
-  Neurons,
   RpcAccounts,
   SubnetHyperparams,
   SubnetHyperparamsHistory,
-  SubnetOwnership,
   SubnetSnapshots,
   SurfaceStatus,
 } from "../generated/db/types.ts";
@@ -1765,11 +1717,7 @@ async function handleSubnetHyperparamsSync(
   // one derivation, so the table and its history cannot disagree about which
   // revisions exist.
   let neonHistoryRows: Row[];
-  const historySql = captureFamilyRunner(
-    env,
-    ctx,
-    SUBNET_HYPERPARAMS_NEON_LANE,
-  )!;
+  const historySql = captureFamilyRunner(env, SUBNET_HYPERPARAMS_NEON_LANE);
   try {
     // Latest hash per netuid.
     const latest = await historySql<{
@@ -1850,7 +1798,7 @@ const SUBNET_HYPERPARAMS_BACKFILL_MAX_ROWS = 500;
 async function handleSubnetHyperparamsBackfill(
   request: Request,
   env: DataApiEnv,
-  ctx: AppExecutionContext,
+  _ctx: AppExecutionContext,
 ): Promise<Response> {
   const provided =
     request.headers.get(SUBNET_HYPERPARAMS_SYNC_TOKEN_HEADER) || "";
@@ -1901,7 +1849,7 @@ async function handleSubnetHyperparamsBackfill(
     return writeJson({ error: "no store bound for this route" }, 503);
   }
 
-  const sql = captureFamilyRunner(env, ctx, SUBNET_HYPERPARAMS_NEON_LANE)!;
+  const sql = captureFamilyRunner(env, SUBNET_HYPERPARAMS_NEON_LANE);
   try {
     const result = await writeHistoricalHyperparams(
       sql,
@@ -2104,7 +2052,7 @@ async function handleAccountIdentitySync(
   let historyAppended: number;
   // Hoisted so the write below sees the SAME diff the history read produced.
   let neonHistoryRows: Row[];
-  const historySql = captureFamilyRunner(env, ctx, ACCOUNT_IDENTITY_NEON_LANE)!;
+  const historySql = captureFamilyRunner(env, ACCOUNT_IDENTITY_NEON_LANE);
   try {
     // Latest hash per account.
     const latest = await historySql<{
@@ -2320,7 +2268,7 @@ async function handleSubnetIdentitySync(
 // this route exists at all. The poller cannot use Hyperdrive: it is a plain
 // Linux process, not a Worker isolate, and the pooled connection string is
 // only reachable from a Worker. Eight of the eleven lanes already POST here
-// and let this Worker -- which holds the HYPERDRIVE binding -- do the write;
+// and let this Worker -- which holds the store binding -- do the write;
 // `subnet-ownership` kept a raw DATABASE_URL from the self-hosted box, which
 // meant a Neon credential in a container image AND every write bypassing the
 // pool that exists to protect Neon's compute.
@@ -2933,49 +2881,34 @@ function numberOrNull(v: unknown) {
 // src/alert-state-pg.ts, which returns rows already in the API's shapes;
 // everything here is auth gates and plumbing.
 
-/** The selected store owns both snapshot rows and the completeness ledger. */
+/** The native capture store owns both snapshot rows and the completeness
+ * ledger; without it the lane has no store. */
 export function neonOwnsNeuronsSnapshot(env: DataApiEnv): boolean {
-  if (selectedNeuronCaptureStore(env)) return true;
-  // Without the native store, the Postgres binding determines availability.
-  return Boolean(env.HYPERDRIVE?.connectionString);
+  return Boolean(selectedNeuronCaptureStore(env));
 }
 
 /** Resolve the lane and its pass ledger together. Shared writers must use the
  * same store (#9728, #10056). Lanes without a pass table select only their
  * data table. */
 export function neonOwnsLedger(env: DataApiEnv, lane: string): boolean {
-  if (selectedNativeWriteRunner(env, lane)) return true;
-  const tables = [LEDGER_MIRROR_PLANS[lane]?.table, PASS_TABLES[lane]].filter(
-    (t): t is string => Boolean(t),
-  );
-  if (!tables.length) return false;
-  // the ownership term collapsed with the flag (#10051): Neon is the only
-  // store, so durability is the binding question alone.
-  return Boolean(env.HYPERDRIVE?.connectionString);
+  return Boolean(selectedNativeWriteRunner(env, lane));
 }
 
 export function neonOwnsFamily(env: DataApiEnv, lane: string): boolean {
-  if (selectedNativeWriteRunner(env, lane)) return true;
-  const plan = FAMILY_MIRROR_PLANS[lane];
-  if (!plan) return false;
-  // the ownership term collapsed with the flag (#10051): Neon is the only
-  // store, so durability is the binding question alone.
-  return Boolean(env.HYPERDRIVE?.connectionString);
+  return Boolean(selectedNativeWriteRunner(env, lane));
 }
 
-/** The diff read and its capture writer must select the same complete family. */
-function captureFamilyRunner(
-  env: DataApiEnv,
-  ctx: AppExecutionContext,
-  lane: string,
-): PgSql {
+/** The diff read and its capture writer must select the same complete family.
+ * Every caller asks `neonOwnsFamily` (the lane's native write runner) first,
+ * and with a write runner bound the selector refuses a missing or partial
+ * producer store by throwing rather than answering undefined -- so this never
+ * falls back, and has no undefined to handle. */
+function captureFamilyRunner(env: DataApiEnv, lane: string): PgSql {
   const plan = FAMILY_MIRROR_PLANS[lane];
-  const native = selectedNativeProducerSql(env, [
+  return selectedNativeProducerSql(env, [
     plan.latest.table,
     plan.history.table,
-  ]);
-  if (native) return native;
-  return createPgSql(env.HYPERDRIVE!, ctx);
+  ])!;
 }
 
 export const ALERT_TRIGGER_TABLES = [
@@ -2999,22 +2932,14 @@ export const ACCOUNT_STATE_TABLES = [
   "api_usage_rollup",
 ] as const;
 
-/** Select the configured owner of the whole user-state group. The native
- * owner is consulted first and, once selected, never falls through to a
- * different database (#13145) — the same seam every other family already has.
- * Every runner retains the tagged-SQL contract; null keeps the caller's
- * unavailable response. */
+/** The native owner of the whole user-state group (#13145). The runner keeps
+ * the tagged-SQL contract; null keeps the caller's unavailable response. */
 export function userStateRunner(
   env: DataApiEnv,
-  ctx: AppExecutionContext,
+  _ctx: AppExecutionContext,
   tables: readonly string[],
 ): PgSql | null {
-  const native = selectedNativeProducerSql(env, tables);
-  if (native) return native;
-  if (env.HYPERDRIVE?.connectionString) {
-    return createPgSql(env.HYPERDRIVE, ctx);
-  }
-  return null;
+  return selectedNativeProducerSql(env, tables) ?? null;
 }
 
 async function withAlertTriggersSql(
@@ -6679,12 +6604,9 @@ const IDENTITY_ROUTE_TABLES = [
 ] as const;
 function routeRunner(
   env: DataApiEnv,
-  ctx: AppExecutionContext,
   tables: readonly string[],
 ): PgSql | undefined {
-  const native = selectedNativeRelationalSql(env, tables);
-  if (native !== null) return native;
-  return env.HYPERDRIVE ? createPgSql(env.HYPERDRIVE, ctx) : undefined;
+  return selectedNativeRelationalSql(env, tables) ?? undefined;
 }
 
 /**
@@ -6744,38 +6666,6 @@ export async function neuronDailyWindowBounds(
     days,
     netuid ?? undefined,
   );
-}
-
-/**
- * The subnet's burn hotkey, or null when it burns nothing (#11094).
- *
- * A subnet with SubtensorModule.MinerBurned > 0 routes that fraction of miner
- * incentive to the SubtensorModule.SubnetOwnerHotkey UID -- verified against
- * SN13 (owner uid 162, incentive 0.715557 vs MinerBurned 0.7155707) and the
- * zero cases (SN53/SN75, owner UIDs at incentive 0). Both halves are chain
- * captures already in this database: the newest ownership row and the newest
- * snapshot's burned fraction. Null -- no exclusion anywhere -- when either
- * half is missing or the fraction is zero, so a subnet with no burn is
- * untouched and a gap in the capture never invents one.
- */
-async function resolveBurnHotkey(
-  sql: PgSql,
-  netuid: number,
-): Promise<string | null> {
-  const owner = await sql<{ owner_hotkey: string | null }>`
-    SELECT owner_hotkey FROM subnet_ownership
-    WHERE netuid = ${netuid}
-    ORDER BY captured_at DESC
-    LIMIT 1`;
-  const hotkey = owner[0]?.owner_hotkey;
-  if (!hotkey) return null;
-  const snapshot = await sql<{ miner_burned_fraction: number | null }>`
-    SELECT miner_burned_fraction FROM subnet_snapshots
-    WHERE netuid = ${netuid}
-    ORDER BY snapshot_date DESC
-    LIMIT 1`;
-  const fraction = Number(snapshot[0]?.miner_burned_fraction ?? 0);
-  return Number.isFinite(fraction) && fraction > 0 ? hotkey : null;
 }
 
 // The validator memberships `/api/v1/validators` ranks, read once per freshness
@@ -6931,7 +6821,7 @@ export async function refreshExplorerDirectoryMaterialization(
         return true;
       }
     }
-    const sql = routeRunner(env, ctx, NEURON_ROUTE_TABLES);
+    const sql = routeRunner(env, NEURON_ROUTE_TABLES);
     if (!sql && !selectedValidatorEnrichmentStore(env)) return false;
     const latest = await latestCompletedNeuronSnapshot(sql, env);
     // Every producer chunk requests a refresh. Decline incomplete or obsolete
@@ -7033,1305 +6923,6 @@ function scheduleExplorerDirectoryRefresh(
         console.error("explorer directory publication failed:", error);
       }),
   );
-}
-
-function matchNeuronsStoreRoute(url: URL): NeuronsStoreRouteHandler | null {
-  // Internal freshness stamp, bounded by the latest complete pass.
-  if (url.pathname === "/api/v1/internal/neurons-snapshot-stamp") {
-    return async (sql, env, ctx) => {
-      const capturedAt = await latestCompletedNeuronSnapshot(sql, env);
-      if (capturedAt === null) return json({ captured_at: null });
-
-      // Keep the ready hot path to one tiny pointer read.
-      const pointer = await readExplorerDirectoryPointer(env.METAGRAPH_CONTROL);
-      if (pointer?.captured_at === capturedAt && pointer.route_values_ready) {
-        return json({ captured_at: capturedAt });
-      }
-
-      // Keep serving the last complete stamp while this background fold runs.
-      // Legacy pointers reach this once to backfill the route-specific values.
-      ctx.waitUntil(
-        refreshExplorerDirectoryMaterialization(env, ctx, capturedAt).catch(
-          (error) => {
-            console.error("explorer directory materialization failed:", error);
-            return false;
-          },
-        ),
-      );
-      const servedStamp = pointer?.captured_at;
-      return json({
-        captured_at:
-          typeof servedStamp === "number" && servedStamp < capturedAt
-            ? servedStamp
-            : capturedAt,
-      });
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/metagraph -- twin of the Postgres route of
-  // the same name below. immunity_period comes from subnet_hyperparams,
-  // which has no D1 home: null is loadSubnetImmunityPeriod's own degraded
-  // value (formatNeuron then omits the immunity-window fields).
-  const subnetMetagraph = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/metagraph$/,
-  );
-  if (subnetMetagraph) {
-    return async (sql, env) => {
-      const netuid = Number(subnetMetagraph[1]);
-      const validatorsOnly =
-        url.searchParams.get("validator_permit") === "true";
-      const rows = await readSubnetNeuronRows(sql, env, netuid, validatorsOnly);
-      return json(
-        buildSubnetMetagraph(rows, netuid, {
-          immunityPeriod: null,
-          burnHotkey: await resolveBurnHotkey(sql, netuid),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/neurons/:uid/history -- checked before the
-  // non-history detail match below would swallow... (distinct regexes, but
-  // kept adjacent for the same reading order as the Postgres dispatcher).
-  const neuronHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/neurons\/(\d+)\/history$/,
-  );
-  if (neuronHistoryMatch) {
-    return async (sql) => {
-      const netuid = Number(neuronHistoryMatch[1]);
-      const uid = Number(neuronHistoryMatch[2]);
-      const cutoff = windowCutoffDate(
-        url,
-        HISTORY_WINDOW_DAYS,
-        DEFAULT_HISTORY_WINDOW,
-      );
-      // sql.unsafe, not the tagged form: the tag binds every interpolation as a
-      // parameter, so a column-list constant can only be threaded this way --
-      // the same reason the neurons reads above use it for NEURON_COLUMNS.
-      // Hand-transcribing the list here is what dropped `take` (#9523).
-      const rows = cutoff
-        ? await sql.unsafe<NeuronDailyReadRow>(
-            `SELECT ${NEURON_DAILY_READ_COLUMNS}
-          FROM neuron_daily
-          WHERE netuid = ? AND uid = ? AND snapshot_date >= ?
-          ORDER BY snapshot_date DESC LIMIT ?`,
-            [netuid, uid, cutoff, MAX_HISTORY_POINTS],
-          )
-        : await sql.unsafe<NeuronDailyReadRow>(
-            `SELECT ${NEURON_DAILY_READ_COLUMNS}
-          FROM neuron_daily
-          WHERE netuid = ? AND uid = ?
-          ORDER BY snapshot_date DESC LIMIT ?`,
-            [netuid, uid, MAX_HISTORY_POINTS],
-          );
-      return json(
-        buildNeuronHistory(rows, netuid, uid, {
-          window: windowLabelFor(
-            url,
-            HISTORY_WINDOW_DAYS,
-            DEFAULT_HISTORY_WINDOW,
-          ),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/neurons/:uid
-  const neuronDetail = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/neurons\/(\d+)$/,
-  );
-  if (neuronDetail) {
-    return async (sql) => {
-      const netuid = Number(neuronDetail[1]);
-      const uid = Number(neuronDetail[2]);
-      const rows = await sql.unsafe<NeuronColumnsRow>(
-        `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid = ? AND uid = ? LIMIT 1`,
-        [netuid, uid],
-      );
-      return json(
-        buildNeuronDetail(rows[0] ?? null, netuid, { immunityPeriod: null }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/validators.
-  //
-  // `featured` was served on every row and was permanently FALSE (#11080). The
-  // comment here used to say featured_validators "stays a maintainer-toggled
-  // Postgres side table until its own port" and that the empty set was
-  // loadFeaturedHotkeys's degraded value -- but loadFeaturedHotkeys did not
-  // exist, no producer wrote the table and no reader read it, so a badge for
-  // paying partners could not be true. A degraded value nothing can ever
-  // upgrade is just a constant.
-  //
-  // The curation now lives in registry/featured-validators.json, generated to a
-  // frozen constant. Registry rather than a live table because it is a
-  // commercial arrangement and belongs in a reviewed pull request; a constant
-  // rather than a runtime read because this worker sits at the startup CPU
-  // limit and a badge must not depend on a fetch succeeding.
-  const subnetValidators = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/validators$/,
-  );
-  if (subnetValidators) {
-    return async (sql) => {
-      const netuid = Number(subnetValidators[1]);
-      const rows = await sql.unsafe<NeuronColumnsRow>(
-        `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid = ? AND validator_permit = TRUE ORDER BY stake_tao DESC, uid ASC`,
-        [netuid],
-      );
-      return json(
-        buildSubnetValidators(rows, netuid, {
-          featuredHotkeys: FEATURED_HOTKEY_SET,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/validators/:hotkey/history
-  const validatorHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/validators\/([^/]+)\/history$/,
-  );
-  if (validatorHistoryMatch) {
-    return async (sql) => {
-      const hotkey = decodeURIComponent(validatorHistoryMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        HISTORY_WINDOW_DAYS,
-        DEFAULT_HISTORY_WINDOW,
-      );
-      // #9383: scoped to one subnet, the per-(hotkey, netuid) columns become
-      // well-defined and are returned alongside the totals. Two things change
-      // besides the projection: alpha is reported natively (the TAO conversion is
-      // kept too, so the point is comparable with the unscoped series), and the
-      // `validator_permit = TRUE` filter is dropped -- a day the permit was lost is
-      // the event an operator most needs to see, and filtering it away makes it
-      // look identical to a day the poller missed.
-      // Same normalisation the account-family routes use for their own netuid
-      // filter: absent/blank is "unscoped", and anything that is not a
-      // non-negative safe integer is treated as absent rather than guessed at.
-      // The public handler rejects a malformed value with a 400 before it ever
-      // reaches here; this is the tier's own floor.
-      const rawNetuid = url.searchParams.get("netuid");
-      const parsedNetuid =
-        rawNetuid == null || rawNetuid.trim() === "" ? null : Number(rawNetuid);
-      const netuid =
-        parsedNetuid != null &&
-        Number.isSafeInteger(parsedNetuid) &&
-        parsedNetuid >= 0
-          ? parsedNetuid
-          : null;
-      if (netuid != null) {
-        const scopedRows = cutoff
-          ? await sql<NeuronDailyPoint>`
-            SELECT nd.snapshot_date AS snapshot_date, 1 AS subnet_count,
-              nd.netuid AS netuid, nd.uid AS uid,
-              nd.stake_tao AS stake_alpha, nd.emission_tao AS emission_alpha,
-              nd.validator_trust AS validator_trust, nd.consensus AS consensus,
-              nd.dividends AS dividends, nd.take AS take,
-              nd.validator_permit AS validator_permit,
-              s.total_stake_tao AS subnet_total_stake,
-              nd.stake_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END AS total_stake_tao,
-              nd.emission_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END AS total_emission_tao
-            FROM neuron_daily nd
-            LEFT JOIN subnet_snapshots s
-              ON s.netuid = nd.netuid AND s.snapshot_date = nd.snapshot_date
-            WHERE nd.hotkey = ${hotkey} AND nd.netuid = ${netuid} AND nd.snapshot_date >= ${cutoff}
-            ORDER BY nd.snapshot_date DESC LIMIT ${MAX_HISTORY_POINTS}`
-          : await sql<NeuronDailyPoint>`
-            SELECT nd.snapshot_date AS snapshot_date, 1 AS subnet_count,
-              nd.netuid AS netuid, nd.uid AS uid,
-              nd.stake_tao AS stake_alpha, nd.emission_tao AS emission_alpha,
-              nd.validator_trust AS validator_trust, nd.consensus AS consensus,
-              nd.dividends AS dividends, nd.take AS take,
-              nd.validator_permit AS validator_permit,
-              s.total_stake_tao AS subnet_total_stake,
-              nd.stake_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END AS total_stake_tao,
-              nd.emission_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END AS total_emission_tao
-            FROM neuron_daily nd
-            LEFT JOIN subnet_snapshots s
-              ON s.netuid = nd.netuid AND s.snapshot_date = nd.snapshot_date
-            WHERE nd.hotkey = ${hotkey} AND nd.netuid = ${netuid}
-            ORDER BY nd.snapshot_date DESC LIMIT ${MAX_HISTORY_POINTS}`;
-        return json(
-          buildValidatorHistory(scopedRows, hotkey, {
-            window: windowLabelFor(
-              url,
-              HISTORY_WINDOW_DAYS,
-              DEFAULT_HISTORY_WINDOW,
-            ),
-            netuid,
-          }),
-        );
-      }
-      const rows = cutoff
-        ? await sql<{
-            snapshot_date: NeuronDaily["snapshot_date"];
-            subnet_count: string | number;
-            total_stake_tao: string | number | null;
-            total_emission_tao: string | number | null;
-          }>`
-          SELECT nd.snapshot_date AS snapshot_date, COUNT(DISTINCT nd.netuid) AS subnet_count,
-            SUM(nd.stake_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END) AS total_stake_tao,
-            SUM(nd.emission_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END) AS total_emission_tao
-          FROM neuron_daily nd
-          LEFT JOIN subnet_snapshots s
-            ON s.netuid = nd.netuid AND s.snapshot_date = nd.snapshot_date
-          WHERE nd.hotkey = ${hotkey} AND nd.validator_permit = TRUE AND nd.snapshot_date >= ${cutoff}
-          GROUP BY nd.snapshot_date ORDER BY nd.snapshot_date DESC LIMIT ${MAX_HISTORY_POINTS}`
-        : await sql<{
-            snapshot_date: NeuronDaily["snapshot_date"];
-            subnet_count: string | number;
-            total_stake_tao: string | number | null;
-            total_emission_tao: string | number | null;
-          }>`
-          SELECT nd.snapshot_date AS snapshot_date, COUNT(DISTINCT nd.netuid) AS subnet_count,
-            SUM(nd.stake_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END) AS total_stake_tao,
-            SUM(nd.emission_tao * CASE WHEN nd.netuid = 0 THEN 1 ELSE s.tao_in_pool_tao / s.alpha_in_pool END) AS total_emission_tao
-          FROM neuron_daily nd
-          LEFT JOIN subnet_snapshots s
-            ON s.netuid = nd.netuid AND s.snapshot_date = nd.snapshot_date
-          WHERE nd.hotkey = ${hotkey} AND nd.validator_permit = TRUE
-          GROUP BY nd.snapshot_date ORDER BY nd.snapshot_date DESC LIMIT ${MAX_HISTORY_POINTS}`;
-      return json(
-        buildValidatorHistory(rows, hotkey, {
-          window: windowLabelFor(
-            url,
-            HISTORY_WINDOW_DAYS,
-            DEFAULT_HISTORY_WINDOW,
-          ),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/validators?sort=&limit=. Prices, nominator counts, tempos
-  // and public account identities come from the current store. Historical stake scans
-  // are unnecessary: realized-return fields remain null (#12015).
-  if (url.pathname === "/api/v1/validators") {
-    return async (sql, env) => {
-      const sortParam = url.searchParams.get("sort");
-      const sort =
-        sortParam !== null && GLOBAL_VALIDATOR_SORTS.includes(sortParam)
-          ? sortParam
-          : DEFAULT_GLOBAL_VALIDATOR_SORT;
-      const limitParam = Number(url.searchParams.get("limit"));
-      const limit =
-        Number.isInteger(limitParam) &&
-        limitParam >= 1 &&
-        limitParam <= GLOBAL_VALIDATOR_LIMIT_MAX
-          ? limitParam
-          : GLOBAL_VALIDATOR_LIMIT_DEFAULT;
-      return json(await loadGlobalValidatorsFromStore(sql, env, sort, limit));
-    };
-  }
-
-  // Website-sized grouped validator directory.
-  if (url.pathname === "/api/v1/validators/operators") {
-    return async (sql, env, ctx) => {
-      const materialized = await readExplorerDirectoryMaterialization(
-        env.METAGRAPH_CONTROL,
-      );
-      if (materialized) {
-        // Keep the verified response available if the freshness read fails.
-        scheduleExplorerDirectoryRefresh(
-          env,
-          ctx,
-          latestCompletedNeuronSnapshot(sql, env).then(
-            (latest) => latest ?? materialized.captured_at,
-          ),
-        );
-        return json(materialized.validators);
-      }
-      return json(
-        buildValidatorOperatorDirectory(
-          await loadGlobalValidatorsFromStore(
-            sql,
-            env,
-            "total_stake",
-            GLOBAL_VALIDATOR_LIMIT_MAX,
-            true,
-          ),
-        ),
-      );
-    };
-  }
-
-  if (url.pathname === "/api/v1/internal/validator-details") {
-    const hotkeys = parseCompareHotkeys(url.searchParams.get("hotkeys"));
-    if (!hotkeys)
-      return async () =>
-        json({ error: "Invalid bounded validator address list" }, 400);
-    return async (sql, env) =>
-      json({ details: await loadValidatorDetailsFromStore(sql, env, hotkeys) });
-  }
-
-  // Single and comparison reads share their producer/store formatting owner.
-  const validatorDetail = url.pathname.match(
-    /^\/api\/v1\/validators\/([^/]+)$/,
-  );
-  if (validatorDetail)
-    return async (sql, env) =>
-      json(
-        (
-          await loadValidatorDetailsFromStore(sql, env, [
-            decodeURIComponent(validatorDetail[1]),
-          ])
-        )[0],
-      );
-
-  const snapshotCards = url.pathname.match(
-    /^\/api\/v1\/internal\/subnets\/(\d+)\/snapshot-cards$/,
-  );
-  if (snapshotCards) {
-    const netuid = Number(snapshotCards[1]);
-    if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
-      return async () => json({ error: "invalid subnet" }, 400);
-    return async (sql, env) =>
-      json(await loadSubnetSnapshotCards(sql, env, netuid));
-  }
-
-  // GET /api/v1/subnets/:netuid/concentration/history -- before the plain
-  // /concentration match, same as the Postgres dispatcher's ordering.
-  const concentrationHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/concentration\/history$/,
-  );
-  if (concentrationHistoryMatch) {
-    return async (sql) => {
-      const netuid = Number(concentrationHistoryMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        CONCENTRATION_HISTORY_WINDOWS,
-        DEFAULT_CONCENTRATION_HISTORY_WINDOW,
-      );
-      const rows = await sql<{
-        snapshot_date: NeuronDaily["snapshot_date"];
-        stake_tao: NeuronDaily["stake_tao"];
-        emission_tao: NeuronDaily["emission_tao"];
-      }>`
-        SELECT snapshot_date, stake_tao, emission_tao
-        FROM neuron_daily
-        WHERE netuid = ${netuid} AND snapshot_date >= ${cutoff}
-        ORDER BY snapshot_date DESC LIMIT ${CONCENTRATION_HISTORY_ROW_CAP}`;
-      return json(
-        buildConcentrationHistory(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            CONCENTRATION_HISTORY_WINDOWS,
-            DEFAULT_CONCENTRATION_HISTORY_WINDOW,
-          ),
-          capped: rows.length >= CONCENTRATION_HISTORY_ROW_CAP,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/concentration
-  const subnetConcentration = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/concentration$/,
-  );
-  if (subnetConcentration) {
-    return async (sql) => {
-      const netuid = Number(subnetConcentration[1]);
-      const rows = await sql<{
-        stake_tao: Neurons["stake_tao"];
-        emission_tao: Neurons["emission_tao"];
-        coldkey: Neurons["coldkey"];
-        validator_permit: Neurons["validator_permit"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT stake_tao, emission_tao, coldkey, validator_permit, captured_at
-        FROM neurons WHERE netuid = ${netuid}`;
-      return json(buildConcentration(rows, netuid));
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/performance/history
-  const performanceHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/performance\/history$/,
-  );
-  if (performanceHistoryMatch) {
-    return async (sql, env) => {
-      const netuid = Number(performanceHistoryMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        PERFORMANCE_HISTORY_WINDOWS,
-        DEFAULT_PERFORMANCE_HISTORY_WINDOW,
-      );
-      const rows = await readNeuronDailyMetricRows<PerformanceHistoryRow>(
-        { query: sql.unsafe },
-        env,
-        netuid,
-        cutoff,
-        PERFORMANCE_HISTORY_READ_COLUMNS,
-        PERFORMANCE_HISTORY_ROW_CAP,
-      );
-      return json(
-        buildSubnetPerformanceHistory(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            PERFORMANCE_HISTORY_WINDOWS,
-            DEFAULT_PERFORMANCE_HISTORY_WINDOW,
-          ),
-          capped: rows.length >= PERFORMANCE_HISTORY_ROW_CAP,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/performance
-  const subnetPerformance = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/performance$/,
-  );
-  if (subnetPerformance) {
-    return async (sql) => {
-      const netuid = Number(subnetPerformance[1]);
-      const rows = await sql<{
-        incentive: Neurons["incentive"];
-        dividends: Neurons["dividends"];
-        trust: Neurons["trust"];
-        consensus: Neurons["consensus"];
-        validator_trust: Neurons["validator_trust"];
-        active: Neurons["active"];
-        validator_permit: Neurons["validator_permit"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT incentive, dividends, trust, consensus, validator_trust, active, validator_permit, captured_at
-        FROM neurons WHERE netuid = ${netuid}`;
-      return json(buildSubnetPerformance(rows, netuid));
-    };
-  }
-
-  // GET /api/v1/chain/concentration
-  if (url.pathname === "/api/v1/chain/concentration") {
-    return async (sql) => {
-      const rows = await sql<{
-        stake_tao: Neurons["stake_tao"];
-        emission_tao: Neurons["emission_tao"];
-        coldkey: Neurons["coldkey"];
-        validator_permit: Neurons["validator_permit"];
-        netuid: Neurons["netuid"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT stake_tao, emission_tao, coldkey, validator_permit, netuid, captured_at
-        FROM neurons`;
-      return json(buildChainConcentration(rows));
-    };
-  }
-
-  // GET /api/v1/chain/concentration/subnets (#9717): the SAME read as
-  // /chain/concentration above -- every subnet's neurons, no filter -- kept
-  // grouped by netuid instead of collapsed into one network aggregate. Adding
-  // no new read class is the point: the rows were always there.
-  if (url.pathname === "/api/v1/chain/concentration/subnets") {
-    return async (sql, env) => {
-      // Parsed BEFORE the read, with the SAME function api.ts validates with,
-      // so the two cannot disagree about what `limit=0` means and a rejected
-      // request never costs a ~30,000-row scan. api.ts rejects ahead of the
-      // proxy, so this is defence in depth -- but a real 400 rather than an
-      // unreachable annotation, so it is testable and a direct data-api call
-      // is not a way around validation.
-      const query = parseConcentrationRankingQuery(url.searchParams, {
-        limitDefault: CHAIN_CONCENTRATION_SUBNETS_LIMIT_DEFAULT,
-        limitMax: CHAIN_CONCENTRATION_SUBNETS_LIMIT_MAX,
-      });
-      if ("error" in query) return json({ error: query.error }, 400);
-      const rows = await sql<{
-        stake_tao: Neurons["stake_tao"];
-        emission_tao: Neurons["emission_tao"];
-        coldkey: Neurons["coldkey"];
-        hotkey: Neurons["hotkey"];
-        validator_permit: Neurons["validator_permit"];
-        netuid: Neurons["netuid"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT stake_tao, emission_tao, coldkey, hotkey, validator_permit, netuid, captured_at
-        FROM neurons`;
-      // #11098/#11094 in bulk: every subnet's burn hotkey in two grouped
-      // reads, so the emission lenses and the miner counts apply the same
-      // discipline the per-subnet routes do. A netuid missing from either
-      // half simply has no map entry -- no exclusion invented. The state
-      // schema answers once the producer has observed subnets and their
-      // values (ADR 0029 phase 2).
-      const burning = await selectedSubnetStateStore(env)?.burnHotkeys();
-      if (burning)
-        return json(
-          buildSubnetConcentrationRanking(rows, {
-            ...query,
-            burnHotkeyByNetuid: new Map(
-              burning.map((row) => [row.netuid, row.hotkey]),
-            ),
-          }),
-        );
-      const owners = await sql<{ netuid: number; owner_hotkey: string | null }>`
-        SELECT netuid, owner_hotkey
-        FROM subnet_ownership
-        ORDER BY netuid, captured_at DESC`;
-      const fractions = await sql<{
-        netuid: number;
-        miner_burned_fraction: number | null;
-      }>`
-        SELECT netuid, miner_burned_fraction FROM (
-          SELECT netuid, miner_burned_fraction,
-            ROW_NUMBER() OVER (PARTITION BY netuid ORDER BY snapshot_date DESC) AS rank
-          FROM subnet_snapshots
-        ) latest WHERE rank=1 ORDER BY netuid`;
-      const burnHotkeyByNetuid = new Map<number, string>();
-      const fractionByNetuid = new Map(
-        fractions.map((row) => [row.netuid, Number(row.miner_burned_fraction)]),
-      );
-      for (const row of owners) {
-        const fraction = fractionByNetuid.get(row.netuid);
-        if (
-          row.owner_hotkey &&
-          Number.isFinite(fraction) &&
-          (fraction as number) > 0
-        ) {
-          burnHotkeyByNetuid.set(row.netuid, row.owner_hotkey);
-        }
-      }
-      return json(
-        buildSubnetConcentrationRanking(rows, {
-          ...query,
-          burnHotkeyByNetuid,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/chain/performance
-  if (url.pathname === "/api/v1/chain/performance") {
-    return async (sql, env) => {
-      const rows = await readNeuronPerformanceRows({ query: sql.unsafe }, env);
-      return json(buildChainPerformance(rows));
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/idle-stake
-  const subnetIdleStake = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/idle-stake$/,
-  );
-  if (subnetIdleStake) {
-    return async (sql) => {
-      const netuid = Number(subnetIdleStake[1]);
-      const rows = await sql<{
-        stake_tao: Neurons["stake_tao"];
-        dividends: Neurons["dividends"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT stake_tao, dividends, captured_at FROM neurons WHERE netuid = ${netuid}`;
-      return json(buildSubnetIdleStake(rows, netuid));
-    };
-  }
-
-  // GET /api/v1/chain/idle-stake
-  if (url.pathname === "/api/v1/chain/idle-stake") {
-    return async (sql) => {
-      const rows = await sql<{
-        stake_tao: Neurons["stake_tao"];
-        dividends: Neurons["dividends"];
-        netuid: Neurons["netuid"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT stake_tao, dividends, netuid, captured_at FROM neurons`;
-      return json(buildChainIdleStake(rows));
-    };
-  }
-
-  // GET /api/v1/chain/yield
-  if (url.pathname === "/api/v1/chain/yield") {
-    return async (sql) => {
-      const rows = await sql<{
-        validator_permit: Neurons["validator_permit"];
-        stake_tao: Neurons["stake_tao"];
-        emission_tao: Neurons["emission_tao"];
-        netuid: Neurons["netuid"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT validator_permit, stake_tao, emission_tao, netuid, captured_at
-        FROM neurons WHERE netuid != 0`;
-      return json(buildChainYield(rows));
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/emission-split/history -- who received the
-  // subnet's emission, per day. Joins the day's subnet_snapshots row for
-  // `alpha_out_emission`, which is what turns the per-UID ratio into an
-  // absolute daily figure; the join is LEFT so a day the snapshot lane missed
-  // still publishes its MEASURED validator/miner split with the reconstructed
-  // fields null, rather than dropping the day entirely.
-  const emissionSplitHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/emission-split\/history$/,
-  );
-  if (emissionSplitHistoryMatch) {
-    return async (sql, env) => {
-      const netuid = Number(emissionSplitHistoryMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
-        DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-      );
-      const rows = await sql<{
-        snapshot_date: NeuronDaily["snapshot_date"];
-        uid: NeuronDaily["uid"];
-        hotkey: NeuronDaily["hotkey"];
-        validator_permit: NeuronDaily["validator_permit"];
-        emission_tao: NeuronDaily["emission_tao"];
-        alpha_out_emission: SubnetSnapshots["alpha_out_emission"];
-        alpha_price_tao: SubnetSnapshots["alpha_price_tao"];
-      }>`
-        SELECT nd.snapshot_date, nd.uid, nd.hotkey, nd.validator_permit,
-               nd.emission_tao, ss.alpha_out_emission, ss.alpha_price_tao
-        FROM neuron_daily nd
-        LEFT JOIN subnet_snapshots ss
-          ON ss.netuid = nd.netuid AND ss.snapshot_date = nd.snapshot_date
-        WHERE nd.netuid = ${netuid} AND nd.snapshot_date >= ${cutoff}
-        ORDER BY nd.snapshot_date DESC LIMIT ${EMISSION_SPLIT_HISTORY_ROW_CAP}`;
-      // #11095: the day's last PRICED tao-usd observation, one row per day.
-      // Aggregated in SQL -- the raw series is ~1 row/minute and a 90d window
-      // would be ~130k rows read for 90 scalars. Days before the series began
-      // (2026-08-02) simply have no row, and the USD legs stay null there.
-      // One indexed last-priced lookup per UTC day avoids scanning every
-      // minute observation for every subnet. The bounded day spine works in
-      // both stores; days before ingestion remain unpriced.
-      const cutoffMs = Date.parse(`${cutoff}T00:00:00Z`);
-      const lastDayMs = Math.floor(Date.now() / 86400000) * 86400000;
-      //
-      // Read through the index's own handle, not this route's: its readers
-      // read the typed series in the market schema (migration 0079), which a
-      // handle on the neuron tables does not reach. An unreadable index
-      // leaves the USD legs null, as a day before the series does.
-      const usdRows = await readTaoUsdDays(env, cutoffMs, lastDayMs);
-      const usdPerTaoByDay = new Map<string, number>(
-        usdRows
-          .filter((row) => row.usd_per_tao !== null)
-          .map((row) => [
-            new Date(Number(row.observed_at)).toISOString().slice(0, 10),
-            Number(row.usd_per_tao),
-          ]),
-      );
-      const splits = await subnetSplitHistory(env, netuid);
-      return json(
-        buildSubnetEmissionSplitHistory(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
-            DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-          ),
-          capped: rows.length >= EMISSION_SPLIT_HISTORY_ROW_CAP,
-          splits,
-          burnHotkey: await resolveBurnHotkey(sql, netuid),
-          usdPerTaoByDay,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/miner-fairness -- whether the registered
-  // miners actually earn (#10931).
-  //
-  // Selects `uid` and `coldkey` on top of what the emission-split read takes:
-  // `uid` because persistence is per-UID across days, the owning address
-  // because the HEADLINE lens is per controlling entity and a per-UID Gini
-  // alone hides a subnet where three operators hold 256 UIDs. No snapshot
-  // join -- every figure here is a ratio within the day's own population, so
-  // the day's absolute emission is not needed and reading it would tie this
-  // route to a lane it does not depend on.
-  const minerFairnessMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/miner-fairness$/,
-  );
-  if (minerFairnessMatch) {
-    return async (sql) => {
-      const netuid = Number(minerFairnessMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
-        DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-      );
-      const rows = await sql<{
-        snapshot_date: NeuronDaily["snapshot_date"];
-        uid: NeuronDaily["uid"];
-        coldkey: NeuronDaily["coldkey"];
-        validator_permit: NeuronDaily["validator_permit"];
-        emission_tao: NeuronDaily["emission_tao"];
-      }>`
-        SELECT nd.snapshot_date, nd.uid, nd.coldkey, nd.hotkey,
-               nd.validator_permit, nd.emission_tao
-        FROM neuron_daily nd
-        WHERE nd.netuid = ${netuid} AND nd.snapshot_date >= ${cutoff}
-        ORDER BY nd.snapshot_date DESC, nd.uid ASC
-        LIMIT ${MINER_FAIRNESS_ROW_CAP}`;
-      const burnHotkey = await resolveBurnHotkey(sql, netuid);
-      // #11091: the CURRENT metagraph beside the window. A window aggregate
-      // smooths away a mid-window capture event (SN75: 30d uid gini 0.77
-      // while one UID held incentive 0.9908 live), so the builder publishes
-      // the same lenses over the live incentive distribution. One bounded
-      // read -- a subnet is at most 256 UIDs.
-      const liveRows = await sql<{
-        uid: Neurons["uid"];
-        coldkey: Neurons["coldkey"];
-        validator_permit: Neurons["validator_permit"];
-        incentive: Neurons["incentive"];
-        captured_at: Neurons["captured_at"];
-        block_number: Neurons["block_number"];
-      }>`
-        SELECT n.uid, n.coldkey, n.hotkey, n.validator_permit, n.incentive,
-               n.captured_at, n.block_number
-        FROM neurons n
-        WHERE n.netuid = ${netuid}
-        ORDER BY n.uid ASC`;
-      return json(
-        buildSubnetMinerFairness(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
-            DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-          ),
-          capped: rows.length >= MINER_FAIRNESS_ROW_CAP,
-          liveRows,
-          burnHotkey,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/cost-to-participate -- what this subnet says
-  // it takes to run, beside what miners there actually earn (#10932).
-  //
-  // TWO READS, and the second is shared. The neuron_daily window feeds
-  // buildSubnetMinerFairness, whose card the builder projects three fields out
-  // of -- never recomputing a distribution src/miner-fairness.ts already owns.
-  //
-  // The ENTRY COSTS are deliberately absent from this tier. They come from
-  // buildSubnetValidatorEconomicsPayload in the API worker, which is the exact
-  // composer /validator-economics serves, so the burn and the two floors are
-  // the same numbers rather than a second derivation of them.
-  const costToParticipateMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/cost-to-participate$/,
-  );
-  if (costToParticipateMatch) {
-    return async (sql, env) => {
-      const netuid = Number(costToParticipateMatch[1]);
-      const query = `
-        SELECT netuid, source_url, read_at_sha, observed_at, first_seen,
-               found, spec_version, miner, validator, unscoped
-        FROM compute_declarations
-        WHERE netuid = ?
-        ORDER BY source_url ASC`;
-      const rows = await sql.unsafe<ComputeDeclarationRow>(query, [netuid]);
-      const cutoff = new Date(
-        Date.now() -
-          SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS[
-            DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW
-          ] *
-            86_400_000,
-      )
-        .toISOString()
-        .slice(0, 10);
-      const fairnessRows = await readNeuronDailyMetricRows<{
-        snapshot_date: NeuronDaily["snapshot_date"];
-        uid: NeuronDaily["uid"];
-        coldkey: NeuronDaily["coldkey"];
-        emission_tao: NeuronDaily["emission_tao"];
-        validator_permit: NeuronDaily["validator_permit"];
-      }>(
-        { query: sql.unsafe },
-        env,
-        netuid,
-        cutoff,
-        "snapshot_date, uid, coldkey, emission_tao, validator_permit",
-        MINER_FAIRNESS_ROW_CAP,
-      );
-      return json(
-        buildSubnetCostToParticipate(rows, netuid, {
-          minerFairness: buildSubnetMinerFairness(fairnessRows, netuid, {
-            window: DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-            capped: fairnessRows.length >= MINER_FAIRNESS_ROW_CAP,
-          }),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/treasury -- what this subnet's own published
-  // source declares it allocates (#10933).
-  //
-  // Selects CANDIDATE rows as well as reviewed ones on purpose: the builder
-  // publishes a candidate's read status and withholds its finding, and that
-  // read status is the only thing that keeps an empty card from reading as
-  // "this subnet takes no treasury cut". Filtering to reviewed here would
-  // delete the distinction before the builder could make it.
-  const treasuryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/treasury$/,
-  );
-  if (treasuryMatch) {
-    return async (sql) => {
-      const netuid = Number(treasuryMatch[1]);
-      const rows = await sql<TreasuryReadingRow>`
-        SELECT netuid, source_url, read_at_sha, observed_at, first_seen,
-               found, declared_share, treasury_address, applies_to,
-               evidence_path, review_state, reviewed_at
-        FROM treasury_readings
-        WHERE netuid = ${netuid}
-        ORDER BY source_url ASC`;
-      return json(buildSubnetTreasury(rows, netuid));
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/owner-capture -- how much of the subnet's
-  // emission reaches its owner (#10929).
-  //
-  // TWO READS, and each one is load-bearing:
-  //
-  //   1. `subnet_ownership` for the declared `owner_coldkey`. Read HERE rather
-  //      than passed in from the calling handler, because smuggling it through
-  //      a query parameter would let a caller name any coldkey as the owner and
-  //      have this surface report on it as though the chain said so.
-  //   2. `neuron_daily` WITH `coldkey` -- the column exists on that table and
-  //      the emission-split read simply never selected it. That is the whole
-  //      join: which UIDs are the owner's.
-  //
-  // The stake behind the owner's validator hotkeys is the state schema's
-  // stake shares, which only the native subnet enrichment store reads
-  // (readNativeSubnetEnrichmentRoutes); without it this answers no positions,
-  // as the state read does before the producer has observed stake.
-  //
-  // A missing ownership row yields owner_coldkey null and every owner field
-  // null -- not zero. "We do not know who owns this" and "the owner runs
-  // nothing" are different facts and only one of them is an answer.
-  const ownerCaptureMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/owner-capture$/,
-  );
-  if (ownerCaptureMatch) {
-    return async (sql, env) => {
-      const netuid = Number(ownerCaptureMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
-        DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-      );
-      const ownerRows = await sql<{
-        owner_coldkey: SubnetOwnership["owner_coldkey"];
-      }>`
-        SELECT owner_coldkey FROM subnet_ownership
-        WHERE netuid = ${netuid}
-        ORDER BY captured_at DESC LIMIT 1`;
-      const ownerColdkey = ownerRows[0]?.owner_coldkey ?? null;
-
-      const rows = await sql<{
-        snapshot_date: NeuronDaily["snapshot_date"];
-        uid: NeuronDaily["uid"];
-        hotkey: NeuronDaily["hotkey"];
-        coldkey: NeuronDaily["coldkey"];
-        validator_permit: NeuronDaily["validator_permit"];
-        emission_tao: NeuronDaily["emission_tao"];
-        take: NeuronDaily["take"];
-        alpha_out_emission: SubnetSnapshots["alpha_out_emission"];
-      }>`
-        SELECT nd.snapshot_date, nd.uid, nd.hotkey, nd.coldkey,
-               nd.validator_permit, nd.emission_tao, nd.take,
-               ss.alpha_out_emission
-        FROM neuron_daily nd
-        LEFT JOIN subnet_snapshots ss
-          ON ss.netuid = nd.netuid AND ss.snapshot_date = nd.snapshot_date
-        WHERE nd.netuid = ${netuid} AND nd.snapshot_date >= ${cutoff}
-        ORDER BY nd.snapshot_date DESC, nd.uid ASC
-        LIMIT ${OWNER_CAPTURE_HISTORY_ROW_CAP}`;
-
-      const positions: {
-        coldkey: string;
-        hotkey: string;
-        share_fraction: number;
-      }[] = [];
-
-      return json(
-        buildSubnetOwnerCapture(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            SUBNET_EMISSION_SPLIT_HISTORY_WINDOW_DAYS,
-            DEFAULT_SUBNET_EMISSION_SPLIT_HISTORY_WINDOW,
-          ),
-          capped: rows.length >= OWNER_CAPTURE_HISTORY_ROW_CAP,
-          ownerColdkey,
-          positions,
-          splits: await subnetSplitHistory(env, netuid),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/yield/history -- before the plain /yield
-  // match, same ordering rationale as concentration above.
-  const yieldHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/yield\/history$/,
-  );
-  if (yieldHistoryMatch) {
-    return async (sql, env) => {
-      const netuid = Number(yieldHistoryMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        YIELD_HISTORY_WINDOWS,
-        DEFAULT_YIELD_HISTORY_WINDOW,
-      );
-      const rows = await readNeuronDailyMetricRows<{
-        snapshot_date: NeuronDaily["snapshot_date"];
-        validator_permit: NeuronDaily["validator_permit"];
-        stake_tao: NeuronDaily["stake_tao"];
-        emission_tao: NeuronDaily["emission_tao"];
-      }>(
-        { query: sql.unsafe },
-        env,
-        netuid,
-        cutoff,
-        "snapshot_date, validator_permit, stake_tao, emission_tao",
-        YIELD_HISTORY_ROW_CAP,
-      );
-      return json(
-        buildSubnetYieldHistory(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            YIELD_HISTORY_WINDOWS,
-            DEFAULT_YIELD_HISTORY_WINDOW,
-          ),
-          capped: rows.length >= YIELD_HISTORY_ROW_CAP,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/yield
-  const subnetYield = url.pathname.match(/^\/api\/v1\/subnets\/(\d+)\/yield$/);
-  if (subnetYield) {
-    return async (sql) => {
-      const netuid = Number(subnetYield[1]);
-      const rows = await sql<{
-        uid: Neurons["uid"];
-        hotkey: Neurons["hotkey"];
-        validator_permit: Neurons["validator_permit"];
-        stake_tao: Neurons["stake_tao"];
-        emission_tao: Neurons["emission_tao"];
-        captured_at: Neurons["captured_at"];
-        block_number: Neurons["block_number"];
-      }>`
-        SELECT uid, hotkey, validator_permit, stake_tao, emission_tao, captured_at, block_number
-        FROM neurons WHERE netuid = ${netuid} ORDER BY uid`;
-      return json(buildSubnetYield(rows, netuid));
-    };
-  }
-
-  // GET /api/v1/accounts/:ss58/portfolio
-  const acctPortfolio = url.pathname.match(
-    /^\/api\/v1\/accounts\/([^/]+)\/portfolio$/,
-  );
-  if (acctPortfolio) {
-    return async (sql, env) => {
-      const ss58 = decodeURIComponent(acctPortfolio[1]);
-      const rows = await sql<{
-        netuid: Neurons["netuid"];
-        uid: Neurons["uid"];
-        stake_tao: Neurons["stake_tao"];
-        emission_tao: Neurons["emission_tao"];
-        rank: Neurons["rank"];
-        trust: Neurons["trust"];
-        incentive: Neurons["incentive"];
-        dividends: Neurons["dividends"];
-        validator_permit: Neurons["validator_permit"];
-        active: Neurons["active"];
-        captured_at: Neurons["captured_at"];
-      }>`
-        SELECT netuid, uid, stake_tao, emission_tao, rank, trust, incentive, dividends, validator_permit, active, captured_at
-        FROM neurons WHERE hotkey = ${ss58} ORDER BY netuid`;
-      const priceByNetuid = await loadStoreAlphaPricesByNetuid(sql, env);
-      return json(buildAccountPortfolio(rows, ss58, { priceByNetuid }));
-    };
-  }
-
-  // GET /api/v1/accounts/:ss58/subnets -- neurons-derived (the live
-  // registration snapshot), so it moves with the family.
-  const acctSubnets = url.pathname.match(
-    /^\/api\/v1\/accounts\/([^/]+)\/subnets$/,
-  );
-  if (acctSubnets) {
-    return async (sql) => {
-      const ss58 = decodeURIComponent(acctSubnets[1]);
-      const rows = await sql<{
-        netuid: Neurons["netuid"];
-        uid: Neurons["uid"];
-        stake_tao: Neurons["stake_tao"];
-        validator_permit: Neurons["validator_permit"];
-        active: Neurons["active"];
-      }>`
-        SELECT netuid, uid, stake_tao, validator_permit, active FROM neurons
-        WHERE hotkey = ${ss58} ORDER BY netuid`;
-      return json(buildAccountSubnets(rows, ss58));
-    };
-  }
-
-  // GET /api/v1/accounts/:ss58/subnets/:netuid/history -- the
-  // account_position_daily reader (#4832 gap-closure), ported with its
-  // sibling tables since the same neurons-sync write maintains it.
-  const positionHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/accounts\/([^/]+)\/subnets\/(\d+)\/history$/,
-  );
-  if (positionHistoryMatch) {
-    return async (sql) => {
-      const ss58 = decodeURIComponent(positionHistoryMatch[1]);
-      const netuid = Number(positionHistoryMatch[2]);
-      const cutoff = windowCutoffDate(
-        url,
-        HISTORY_WINDOW_DAYS,
-        DEFAULT_HISTORY_WINDOW,
-      );
-      const rows = cutoff
-        ? await sql<{
-            snapshot_date: AccountPositionDaily["snapshot_date"];
-            captured_at: AccountPositionDaily["captured_at"];
-            uid: AccountPositionDaily["uid"];
-            coldkey: AccountPositionDaily["coldkey"];
-            active: AccountPositionDaily["active"];
-            validator_permit: AccountPositionDaily["validator_permit"];
-            rank: AccountPositionDaily["rank"];
-            trust: AccountPositionDaily["trust"];
-            incentive: AccountPositionDaily["incentive"];
-            dividends: AccountPositionDaily["dividends"];
-            stake_tao: AccountPositionDaily["stake_tao"];
-            emission_tao: AccountPositionDaily["emission_tao"];
-          }>`
-          SELECT snapshot_date, captured_at, uid, coldkey, active, validator_permit, rank, trust, incentive, dividends, stake_tao, emission_tao
-          FROM account_position_daily
-          WHERE account = ${ss58} AND netuid = ${netuid} AND snapshot_date >= ${cutoff}
-          ORDER BY snapshot_date DESC LIMIT ${MAX_HISTORY_POINTS}`
-        : await sql<{
-            snapshot_date: AccountPositionDaily["snapshot_date"];
-            captured_at: AccountPositionDaily["captured_at"];
-            uid: AccountPositionDaily["uid"];
-            coldkey: AccountPositionDaily["coldkey"];
-            active: AccountPositionDaily["active"];
-            validator_permit: AccountPositionDaily["validator_permit"];
-            rank: AccountPositionDaily["rank"];
-            trust: AccountPositionDaily["trust"];
-            incentive: AccountPositionDaily["incentive"];
-            dividends: AccountPositionDaily["dividends"];
-            stake_tao: AccountPositionDaily["stake_tao"];
-            emission_tao: AccountPositionDaily["emission_tao"];
-          }>`
-          SELECT snapshot_date, captured_at, uid, coldkey, active, validator_permit, rank, trust, incentive, dividends, stake_tao, emission_tao
-          FROM account_position_daily
-          WHERE account = ${ss58} AND netuid = ${netuid}
-          ORDER BY snapshot_date DESC LIMIT ${MAX_HISTORY_POINTS}`;
-      return json(
-        buildAccountPositionHistory(rows, ss58, netuid, {
-          window: windowLabelFor(
-            url,
-            HISTORY_WINDOW_DAYS,
-            DEFAULT_HISTORY_WINDOW,
-          ),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/accounts?sort=&limit=
-  if (url.pathname === "/api/v1/accounts") {
-    return async (sql, env) => {
-      const sortParam = url.searchParams.get("sort") || undefined;
-      const limitRaw = url.searchParams.get("limit");
-      const limit =
-        limitRaw == null || limitRaw === ""
-          ? ACCOUNTS_LIST_LIMIT_DEFAULT
-          : Number(limitRaw);
-      const [rows, priceByNetuid] = await Promise.all([
-        readNeuronDirectoryRows(sql, env),
-        loadStoreAlphaPricesByNetuid(sql, env),
-      ]);
-      return json(
-        buildAccountsList(rows, {
-          sort: sortParam ?? DEFAULT_ACCOUNTS_LIST_SORT,
-          limit,
-          priceByNetuid,
-        }),
-      );
-    };
-  }
-
-  // Website-sized stake, emission and reach rankings.
-  if (url.pathname === "/api/v1/accounts/directory") {
-    return async (sql, env, ctx) => {
-      const materialized = await readExplorerDirectoryMaterialization(
-        env.METAGRAPH_CONTROL,
-      );
-      if (materialized) {
-        // Keep the verified response available if the freshness read fails.
-        scheduleExplorerDirectoryRefresh(
-          env,
-          ctx,
-          latestCompletedNeuronSnapshot(sql, env).then(
-            (latest) => latest ?? materialized.captured_at,
-          ),
-        );
-        return json(materialized.accounts);
-      }
-      const [rows, priceByNetuid] = await Promise.all([
-        readNeuronDirectoryRows(sql, env),
-        loadStoreAlphaPricesByNetuid(sql, env),
-      ]);
-      return json(buildAccountHolderDirectory(rows, { priceByNetuid }));
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/history
-  const subnetHistoryMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/history$/,
-  );
-  if (subnetHistoryMatch) {
-    return async (sql, env) => {
-      const netuid = Number(subnetHistoryMatch[1]);
-      const cutoff = windowCutoffDate(
-        url,
-        HISTORY_WINDOW_DAYS,
-        DEFAULT_HISTORY_WINDOW,
-      );
-      const rows = await readSubnetDailyHistory(
-        sql,
-        env,
-        netuid,
-        cutoff,
-        MAX_HISTORY_POINTS,
-      );
-      return json(
-        buildSubnetHistory(rows, netuid, {
-          window: windowLabelFor(
-            url,
-            HISTORY_WINDOW_DAYS,
-            DEFAULT_HISTORY_WINDOW,
-          ),
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/chain/turnover?window=&limit=. The window is anchored on the
-  // newest row the table HAS, not on the clock -- see neuronDailyWindowBounds,
-  // which also explains why the shift no longer happens in SQL.
-  if (url.pathname === "/api/v1/chain/turnover") {
-    return async (sql, env) => {
-      const windowParam =
-        url.searchParams.get("window") || DEFAULT_CHAIN_TURNOVER_WINDOW;
-      const windowLabel = Object.hasOwn(CHAIN_TURNOVER_WINDOWS, windowParam)
-        ? windowParam
-        : DEFAULT_CHAIN_TURNOVER_WINDOW;
-      const days = CHAIN_TURNOVER_WINDOWS[windowLabel];
-      const limitRaw = url.searchParams.get("limit");
-      const limit =
-        limitRaw == null || limitRaw === ""
-          ? CHAIN_TURNOVER_LIMIT_DEFAULT
-          : Number(limitRaw);
-      const { startDate, endDate } = await neuronDailyWindowBounds(sql, days);
-      let rows: Row[] = [];
-      if (startDate != null && endDate != null && startDate !== endDate) {
-        rows = await readNeuronDailyValidators(sql, env, startDate, endDate);
-      }
-      return json(
-        buildChainTurnover(rows, {
-          window: windowLabel,
-          startDate,
-          endDate,
-          limit,
-        }),
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/:netuid/turnover?window=&changes=
-  const turnoverMatch = url.pathname.match(
-    /^\/api\/v1\/subnets\/(\d+)\/turnover$/,
-  );
-  if (turnoverMatch) {
-    return async (sql) => {
-      const netuid = Number(turnoverMatch[1]);
-      const windowParam =
-        url.searchParams.get("window") || DEFAULT_HISTORY_WINDOW;
-      const windowLabel = Object.hasOwn(HISTORY_WINDOW_DAYS, windowParam)
-        ? windowParam
-        : DEFAULT_HISTORY_WINDOW;
-      const windowDays = HISTORY_WINDOW_DAYS[windowLabel];
-      const includeChanges = url.searchParams.get("changes") === "true";
-      const { startDate, endDate } = await neuronDailyWindowBounds(
-        sql,
-        windowDays,
-        netuid,
-      );
-      const rows =
-        startDate == null || endDate == null
-          ? []
-          : await sql<{
-              snapshot_date: NeuronDaily["snapshot_date"];
-              uid: NeuronDaily["uid"];
-              hotkey: NeuronDaily["hotkey"];
-              validator_permit: NeuronDaily["validator_permit"];
-            }>`
-            SELECT snapshot_date, uid, hotkey, validator_permit
-            FROM neuron_daily
-            WHERE netuid = ${netuid} AND snapshot_date IN (${startDate}, ${endDate})
-            ORDER BY snapshot_date ASC, uid ASC`;
-      const turnoverOptions = {
-        window: windowLabel,
-        startDate,
-        endDate,
-        // What the caller ASKED for, so the payload can say when the store's
-        // floor cut it short -- see windowCoverage. `all` is null by
-        // construction: it asks for whatever exists.
-        requestedDays: windowDays ?? null,
-      };
-      const data = buildTurnover(rows, netuid, turnoverOptions);
-      return json(
-        includeChanges
-          ? {
-              ...data,
-              changes: turnoverChangeDetail(
-                buildTurnoverChanges(rows, netuid, turnoverOptions),
-              ),
-            }
-          : data,
-      );
-    };
-  }
-
-  // GET /api/v1/subnets/movers?window=&sort=&limit=
-  if (url.pathname === "/api/v1/subnets/movers") {
-    return async (sql, env) => {
-      const windowParam =
-        url.searchParams.get("window") || DEFAULT_MOVERS_WINDOW;
-      const windowLabel = Object.hasOwn(MOVERS_WINDOWS, windowParam)
-        ? windowParam
-        : DEFAULT_MOVERS_WINDOW;
-      const days = MOVERS_WINDOWS[windowLabel];
-      const sortParam = url.searchParams.get("sort") || DEFAULT_MOVERS_SORT;
-      const limitRaw = url.searchParams.get("limit");
-      const limit =
-        limitRaw == null || limitRaw === ""
-          ? MOVERS_LIMIT_DEFAULT
-          : Number(limitRaw);
-      const { startDate, endDate } = await neuronDailyWindowBounds(sql, days);
-      let startRows: Row[] = [];
-      let endRows: Row[] = [];
-      if (startDate != null && endDate != null && startDate !== endDate) {
-        const rows = await readNeuronDailyTotals(sql, env, startDate, endDate);
-        startRows = rows.filter((row) => row.snapshot_date === startDate);
-        endRows = rows.filter((row) => row.snapshot_date === endDate);
-      }
-      return json(
-        buildMovers(startRows, endRows, {
-          window: windowLabel,
-          startDate,
-          endDate,
-          sort: sortParam,
-          limit,
-        }),
-      );
-    };
-  }
-
-  return null;
 }
 
 // --- Hyperparams + account-identity store read routes (box decommission;
@@ -9572,8 +8163,7 @@ async function readNativeNeuronMetrics(
 async function dispatchDataApiRequest(
   request: Request,
   env: DataApiEnv,
-  // Threaded through for createPgSql, which returns its Hyperdrive connection
-  // via waitUntil rather than making the response wait on the teardown.
+  // Threaded through for the handlers' background work (waitUntil).
   ctx: AppExecutionContext,
 ): Promise<Response> {
   {
@@ -9914,20 +8504,6 @@ async function dispatchDataApiRequest(
     if (nativeView) return nativeView;
     const nativeIdentity = await readNativeAccountIdentity(url, env);
     if (nativeIdentity) return nativeIdentity;
-    const neuronsStoreHandler = matchNeuronsStoreRoute(url);
-    if (neuronsStoreHandler) {
-      const store = routeRunner(env, ctx, NEURON_ROUTE_TABLES);
-      if (!store) {
-        return json({ error: "no store bound for this route" }, 503);
-      }
-      try {
-        return await neuronsStoreHandler(store, env, ctx);
-      } catch (err) {
-        console.error("data-api neurons query failed:", err);
-        await captureDataApiError(err, maskRouteParams(url.pathname), env);
-        return json({ error: "data query failed" }, 502);
-      }
-    }
 
     // Probe status on the store (#9522) -- the internal continuity read the prober
     // and the health-serving fallback have both always called. Same envelope
@@ -9935,7 +8511,7 @@ async function dispatchDataApiRequest(
     {
       const healthStatusStoreHandler = matchHealthStatusStoreRoute(url);
       if (healthStatusStoreHandler) {
-        const store = routeRunner(env, ctx, ["surface_status"]);
+        const store = routeRunner(env, ["surface_status"]);
         if (!store) {
           return json({ error: "no store bound for this route" }, 503);
         }
@@ -9958,7 +8534,7 @@ async function dispatchDataApiRequest(
       const hyperparamsIdentityStoreHandler =
         matchHyperparamsIdentityStoreRoute(url);
       if (hyperparamsIdentityStoreHandler) {
-        const store = routeRunner(env, ctx, IDENTITY_ROUTE_TABLES);
+        const store = routeRunner(env, IDENTITY_ROUTE_TABLES);
         if (!store) {
           return json({ error: "no store bound for this route" }, 503);
         }
@@ -9978,16 +8554,9 @@ async function dispatchDataApiRequest(
     // NO BRANCH ABOVE MATCHED. That is all this gate means, and the message
     // now says so.
     //
-    // It used to read `hyperdrive binding unavailable`, which was true when
-    // #9193 wrote it: #9186 had unbound HYPERDRIVE with the box, so every read
-    // route below this point was unreachable and this gate answered all of
-    // them. #10060 bound Hyperdrive again -- wrangler.data.jsonc declares it,
-    // and the branches above serve /accounts/:ss58/portfolio, /subnets,
-    // /identity, the accounts list and the rest straight off Neon through it.
-    // The sentence outlived its condition, so a 503 from here read as "the
-    // database link is down" when it actually meant "this Worker has no
-    // handler for that path" -- a wrong diagnosis waiting for whoever met it
-    // next, and it was collected at least once.
+    // It once read `hyperdrive binding unavailable`, so a 503 from here read as
+    // "the database link is down" when it meant "this Worker has no handler
+    // for that path".
     //
     // The STATUS is deliberately unchanged, because the forward gate depends
     // on it: tryDataApiTier's callers in the main Worker read a non-2xx here
@@ -10502,9 +9071,9 @@ export default {
         // into a retry.
         //
         // UNCONDITIONAL, and the `neonOwns` that used to guard it was a silent
-        // data-loss path (#10179): neonOwnsNeuronsSnapshot requires HYPERDRIVE,
-        // so on the one deployment where the write cannot happen the guard read
-        // false and the throw was skipped.
+        // data-loss path (#10179): neonOwnsNeuronsSnapshot required a store
+        // binding, so on the one deployment where the write cannot happen the
+        // guard read false and the throw was skipped.
         //
         // Named tables rather than a fold over neon.results, because the mirror
         // answers `{ attempted: true, results: {} }` when Hyperdrive is unbound

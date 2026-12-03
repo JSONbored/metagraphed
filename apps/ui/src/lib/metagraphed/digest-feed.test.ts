@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   digestEntryFromPage,
-  digestMonthLabel,
   digestMonths,
   digestSubjectLabel,
   digestSubjects,
@@ -67,11 +66,8 @@ describe("digest filters", () => {
     expect(filterDigests(entries, "all", "all")).toHaveLength(entries.length);
   });
 
-  it("labels subjects and months plainly", () => {
+  it("labels subjects plainly", () => {
     expect(digestSubjectLabel("network")).toBe("The network");
     expect(digestSubjectLabel(19)).toBe("Subnet 19");
-    expect(digestMonthLabel("2026-11")).toBe("November 2026");
-    expect(digestMonthLabel("2026-01")).toBe("January 2026");
-    expect(digestMonthLabel("2026-13")).toBe("2026-13");
   });
 });

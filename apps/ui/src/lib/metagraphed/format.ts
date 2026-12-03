@@ -455,20 +455,6 @@ export function formatAbsoluteTime(iso?: string | null): string | null {
 }
 
 /**
- * "November 2026" for a "YYYY-MM" month, in the site's locale and UTC, or
- * null when the value is not a month.
- */
-export function formatMonthYear(month: string): string | null {
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
-  if (!match) return null;
-  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)).toLocaleString("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-/**
  * A signed percentage for a `FactCell` delta, with the tone the sign implies.
  *
  * Here rather than beside one route's derivations (#11693): the subnet hero's

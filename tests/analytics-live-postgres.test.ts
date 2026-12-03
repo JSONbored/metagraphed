@@ -19,10 +19,11 @@
 //
 // ## Three seams, all of them the production ones
 //
-//   1. THE SCHEMA IS migrations/neon/*.sql, EXEC'D VERBATIM -- not a fixture
-//      transliterated from it. A hand-kept copy is a second schema to maintain,
-//      and the failure it hides is silent: a column production dropped still
-//      exists here, so the query that reads it passes. `surface_checks.ok` is
+//   1. THE SCHEMA IS the retired Neon migrations, EXEC'D VERBATIM from
+//      tests/fixtures/neon-schema -- not transliterated. Production's schema is
+//      migrations/postgres now, so this is the copy the next step replaces: a
+//      hand-kept schema hides a silent failure, since a column production
+//      dropped still exists here and the query that reads it passes. `surface_checks.ok` is
 //      the standing example -- INTEGER in the retired SQLite fixture, BOOLEAN
 //      here, and six spellings compared it to a number before #10086.
 //   2. THE ADAPTER IS `pgObservationsReadDb`, the one src/graphql.ts gets.
@@ -78,8 +79,8 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
  * primary key -- are exactly what a seed can violate.
  */
 const MIGRATIONS = [
-  "migrations/neon/0001_side_tables.sql",
-  "migrations/neon/0002_probe_observations.sql",
+  "tests/fixtures/neon-schema/0001_side_tables.sql",
+  "tests/fixtures/neon-schema/0002_probe_observations.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 /** The tables a test may write, emptied between tests. Named rather than

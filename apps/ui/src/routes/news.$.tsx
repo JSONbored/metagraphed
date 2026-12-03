@@ -6,7 +6,7 @@ import { stringifyJsonLd, techArticleJsonLd } from "@/lib/metagraphed/json-ld";
 import { SITE_ORIGIN } from "@/lib/metagraphed/identity";
 import { rawMarkdownLink } from "@/lib/metagraphed/raw-markdown";
 import { clampText } from "@/lib/metagraphed/truncate";
-import { digestEntryFromPage, type DigestEntry } from "@/lib/metagraphed/digest-feed";
+import type { DigestEntry } from "@/lib/metagraphed/digest-feed";
 import { NewsSplatPage } from "./-news-splat-page";
 
 // #8705: the weekly digests, at /news/sn8/2026-w31 and /news/network/2026-w31,
@@ -97,6 +97,10 @@ const serverLoader = createServerFn({ method: "GET" })
     // The route tree registers this module for every request. Load the 290+
     // compiled digests only when a /news/* page actually needs them.
     const { newsSource } = await import("@/lib/news-source");
+    // Imported here, inside the server handler, so the parser never ships in
+    // the global client entry, which carries this route file (its ratchet is
+    // 740 KiB).
+    const { digestEntryFromPage } = await import("@/lib/metagraphed/digest-feed");
     const page = newsSource.getPage(slugs);
     if (!page) throw notFound();
     const data = page.data as { description?: string; temporalCoverage?: string };

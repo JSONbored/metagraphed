@@ -232,11 +232,20 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
           frozenPrefix + "ab".repeat(16) + FIRST_FUND,
           frozenPrefix + "00",
         ];
+      if (method === "state_getRuntimeVersion") return { specVersion: 497 };
       throw new Error(method);
     };
     const miss = { undecoded: 0 };
     const baskets = await loadBaskets(rpc, "0xh", miss);
     assert.equal(baskets?.funds.length, 2);
+    // The receipt: two funds listed, one priced over two pages, two
+    // holdings listed (#12019).
+    assert.deepEqual(baskets?.receipt, {
+      funds_expected: 2,
+      funds_priced: 1,
+      holdings_expected: 2,
+      pricing_pages: 2,
+    });
     const [first, second] = baskets!.funds;
     assert.equal(first.nav_tao, "368");
     assert.equal(first.shares, "386");
@@ -261,24 +270,147 @@ describe("beta baskets, chain-wide economics and weight delegates", () => {
     assert.equal(decodeBetaPricingPage(PRICING_LAST).next, null);
   });
 
-  test("no summaries is no basket read; a failed pricing page keeps the funds unpriced", async () => {
-    const { loadBaskets } = await import("../src/market-capture.ts");
+  test("no summaries, a failed pricing page, an open cursor at the cap or an unlisted frozen map is no basket read", async () => {
+    const { loadBaskets: load } = await import("../src/market-capture.ts");
     const miss = { undecoded: 0 };
-    assert.equal(await loadBaskets(async () => null, "0xh", miss), null);
+    // A runtime that answers no spec is no basket read either.
+    assert.equal(await load(async () => null, "0xh", miss), null);
     assert.equal(miss.undecoded, 1);
-    const partial = await loadBaskets(
+    const isSummaries = (method: string, params: unknown[]) =>
+      method === "state_call" &&
+      params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets";
+    // Every read below is answered under one runtime spec.
+    const loadBaskets = (
+      rpc: (method: string, params: unknown[]) => Promise<unknown>,
+      at: string,
+      counted: { undecoded: number },
+    ) =>
+      load(
+        async (method, params) =>
+          method === "state_getRuntimeVersion"
+            ? { specVersion: 497 }
+            : rpc(method, params),
+        at,
+        counted,
+      );
+    const frozenNone = async () => [];
+    // A pricing page that does not decode would leave funds unpriced.
+    assert.equal(
+      await loadBaskets(
+        async (method, params) =>
+          isSummaries(method, params)
+            ? SUMMARIES
+            : method === "state_call"
+              ? "0xzz"
+              : frozenNone(),
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    // Every page naming a further cursor runs into the page cap: truncated.
+    const openPage = PRICING_LAST.slice(0, -2) + "01" + FIRST_FUND;
+    let pricingCalls = 0;
+    const before = miss.undecoded;
+    assert.equal(
+      await loadBaskets(
+        async (method, params) => {
+          if (isSummaries(method, params)) return SUMMARIES;
+          if (method === "state_call") {
+            pricingCalls += 1;
+            return openPage;
+          }
+          return frozenNone();
+        },
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    assert.equal(pricingCalls, 64);
+    assert.equal(miss.undecoded, before + 1);
+    // A frozen map that does not list whole would store every fund tradeable.
+    assert.equal(
+      await loadBaskets(
+        async (method, params) =>
+          isSummaries(method, params)
+            ? SUMMARIES
+            : method === "state_call"
+              ? "0x0000"
+              : Array.from({ length: 1000 }, (_, i) => `0x${i}`),
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    assert.equal(miss.undecoded, before + 2);
+    // The same capture whole is read.
+    const whole = await loadBaskets(
       async (method, params) =>
-        method === "state_call" &&
-        params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+        isSummaries(method, params)
           ? SUMMARIES
           : method === "state_call"
-            ? "0xzz"
-            : Array.from({ length: 1000 }, () => "0x00"),
+            ? "0x0000"
+            : frozenNone(),
       "0xh",
       miss,
     );
-    assert.equal(partial?.funds[0].display_price, null);
-    assert.equal(partial?.funds[0].trading_frozen, false);
+    assert.equal(whole?.funds.length, 2);
+    assert.equal(whole?.funds[0].display_price, null);
+    assert.equal(whole?.funds[0].trading_frozen, false);
+    assert.equal(whole?.receipt.funds_priced, 0);
+    assert.equal(whole?.receipt.pricing_pages, 1);
+  });
+
+  test("a runtime spec change or an RPC timeout mid-capture is no basket read (#12019)", async () => {
+    const { loadBaskets } = await import("../src/market-capture.ts");
+    const answer = (method: string, params: unknown[]): unknown =>
+      method === "state_call" &&
+      params[0] === "BetaBasketRuntimeApi_get_all_validator_baskets"
+        ? SUMMARIES
+        : method === "state_call"
+          ? "0x0000"
+          : [];
+    // The runtime upgrades between the first read and the last: the pages
+    // would decode under two shapes, so nothing is returned to write.
+    const specs = [497, 498];
+    const miss = { undecoded: 0 };
+    const reads: string[] = [];
+    assert.equal(
+      await loadBaskets(
+        async (method, params) => {
+          reads.push(method);
+          if (method === "state_getRuntimeVersion")
+            return { specVersion: specs.shift() };
+          return answer(method, params);
+        },
+        "0xh",
+        miss,
+      ),
+      null,
+    );
+    assert.equal(miss.undecoded, 1);
+    // Both spec reads were made, around every other read.
+    assert.equal(reads[0], "state_getRuntimeVersion");
+    assert.equal(reads.at(-1), "state_getRuntimeVersion");
+    // A pricing page that times out throws: the capture's caller counts it
+    // and writes nothing (tests/chain-gamma-capture.test.ts).
+    await assert.rejects(
+      loadBaskets(
+        async (method, params) => {
+          if (method === "state_getRuntimeVersion") return { specVersion: 497 };
+          if (
+            method === "state_call" &&
+            params[0] === "BetaBasketRuntimeApi_get_all_beta_pricing"
+          )
+            throw new Error("chain RPC state_call timed out after 8000ms");
+          return answer(method, params);
+        },
+        "0xh",
+        miss,
+      ),
+      /timed out/,
+    );
   });
 
   test("the chain sample: values, ValueQuery's false, and a runtime that answers nothing", async () => {

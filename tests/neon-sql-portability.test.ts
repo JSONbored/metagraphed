@@ -264,7 +264,13 @@ function stripComments(source: string): string {
     .replace(/(^|[^:])\/\/[^\n]*/g, "$1 ");
 }
 
-/** The matcher body, which is where the inline route SQL lives. */
+/** The store route matchers data-api.ts declares and dispatches, by name: a
+ * set, so one retired and another added cannot leave the scan green. */
+const STORE_ROUTE_MATCHERS = [
+  "matchHealthStatusStoreRoute",
+  "matchHyperparamsIdentityStoreRoute",
+] as const;
+
 /**
  * Every store route matcher in workers/data-api.ts, concatenated.
  *
@@ -276,35 +282,47 @@ function stripComments(source: string): string {
  * them means the next one cannot silently fall outside the scan -- which is
  * the failure this whole family of checks exists to prevent.
  */
-function matcherSource(): string {
+function matcherBodies(): { name: string; body: string }[] {
   const src = readFileSync("workers/data-api.ts", "utf8");
   const names = [...src.matchAll(/^function (match\w*StoreRoute)\b/gm)].map(
     (m) => m[1]!,
   );
-  assert.ok(
-    names.length >= 3,
-    `only ${names.length} store route matchers found -- the discovery regex stopped working`,
+  assert.deepEqual(
+    names.sort(),
+    [...STORE_ROUTE_MATCHERS],
+    "the store route matchers changed -- or the discovery regex stopped working",
   );
-  return names
-    .map((name) => {
-      const start = src.indexOf(`function ${name}`);
-      const end = src.indexOf("\nfunction ", start + 10);
-      return src.slice(start, end > 0 ? end : undefined);
-    })
+  // Each to its own closing brace. The next `function` keyword is not its
+  // end: everything between is other code, whose route literals and SQL this
+  // scan would otherwise credit to a matcher.
+  return names.map((name) => {
+    const start = src.indexOf(`function ${name}(`);
+    return { name, body: src.slice(start, src.indexOf("\n}\n", start) + 2) };
+  });
+}
+
+function matcherSource(): string {
+  return matcherBodies()
+    .map(({ body }) => body)
     .join("\n");
 }
 
-/** Per-route blocks, keyed by the literal path each guard matches. */
-function routeBlocks(): { path: string; block: string }[] {
-  const out: { path: string; block: string }[] = [];
-  for (const block of matcherSource()
-    .split(/\n {2}(?=if \()/)
-    .slice(1)) {
-    const literal = /pathname === "([^"]+)"/.exec(block)?.[1];
-    if (literal) out.push({ path: literal, block: stripComments(block) });
-  }
-  return out;
+/** Each statement a matcher runs, as written: the text it hands `sql.unsafe`. */
+function matcherStatements(): string[] {
+  return [
+    ...matcherSource().matchAll(/sql\.unsafe(?:<[^(]*?>)?\(\s*`([^`]*)`/g),
+  ].map((m) => m[1]!);
 }
+
+/** The tables those statements read: the native relational families, which
+ * are all a matcher still serves since the neurons store routes retired. */
+const MATCHER_TABLES = [
+  "account_identity",
+  "account_identity_history",
+  "subnet_hyperparams",
+  "subnet_hyperparams_history",
+  "surface_status",
+];
 
 function violations(source: string, rules: readonly Rule[]): string[] {
   return rules
@@ -313,14 +331,18 @@ function violations(source: string, rules: readonly Rule[]): string[] {
 }
 
 describe("Neon-movable SQL is portable", () => {
-  test("the block split still finds routes", () => {
-    // Without this, the per-route assertion below passes on an empty list --
-    // which is exactly how a scanning check stops checking.
-    const blocks = routeBlocks();
-    assert.ok(
-      blocks.length >= 6,
-      `only ${blocks.length} literal routes found in matchNeuronsStoreRoute; the ` +
-        `split broke and this suite is testing nothing`,
+  test("the scan reads every statement the matchers run", () => {
+    // Without this, the statement assertion below passes on an empty list --
+    // which is exactly how a scanning check stops checking. Held as the SET of
+    // tables read, not a count: a statement retired and another added in one
+    // change, or an extraction that stopped matching, both move the set.
+    assert.deepEqual(
+      [
+        ...new Set(
+          matcherStatements().map((text) => /\bFROM (\w+)/.exec(text)?.[1]),
+        ),
+      ].sort(),
+      MATCHER_TABLES,
     );
   });
 
@@ -335,9 +357,9 @@ describe("Neon-movable SQL is portable", () => {
     // Removing a gate's input is the usual way a scanning check quietly stops
     // checking; widening it to everything is the one direction that cannot.
     const problems: string[] = [];
-    for (const { path, block } of routeBlocks()) {
-      for (const v of violations(block, ALL_RULES))
-        problems.push(`${path}: ${v}`);
+    for (const { name, body } of matcherBodies()) {
+      for (const v of violations(stripComments(body), ALL_RULES))
+        problems.push(`${name}: ${v}`);
     }
     assert.deepEqual(
       problems,
@@ -348,27 +370,14 @@ describe("Neon-movable SQL is portable", () => {
     );
   });
 
-  test("every tagged statement in the matcher is portable", () => {
-    // The same scan at STATEMENT granularity rather than block granularity.
-    // Block-level scanning reports the route; this reports the query, which is
-    // the difference between "something in /subnets/movers is wrong" and a
-    // line you can go fix. Both are kept because they fail on different
-    // things: a statement built by concatenation is invisible here and caught
-    // above, and a construct in a comment-adjacent block is caught here.
-    // The row type is OPTIONAL in this pattern because the tag carries one
-    // now: #10311 inverted the default, so every statement in the matcher is
-    // spelled `sql<Row>` rather than bare `sql`. Matching only the bare form
-    // found 0 of 70 and the guard below is the only reason that surfaced --
-    // a source-scanning gate goes blind on a spelling change, not on a logic
-    // change, so it must admit every spelling the tag actually has.
-    const statements = [
-      ...matcherSource().matchAll(/sql(?:<[^`]*>)?`([^`]*)`/g),
-    ].map((m) => m[1]!);
-    assert.ok(
-      statements.length >= 10,
-      `only ${statements.length} tagged statements found -- the extraction ` +
-        `stopped working, so this assertion is passing on nothing`,
-    );
+  test("every statement a matcher runs is portable", () => {
+    // The same scan at STATEMENT granularity rather than matcher granularity.
+    // The matcher scan reports the function; this reports the query, which is
+    // the difference between "something in the identity matcher is wrong" and
+    // a line you can go fix. The tagged statements this read retired with the
+    // neurons store routes; what the matchers run now is `sql.unsafe` text,
+    // and the set test above is what keeps this from reading nothing.
+    const statements = matcherStatements();
     const problems: string[] = [];
     for (const statement of statements) {
       for (const v of violations(statement, ALL_RULES)) {
@@ -443,10 +452,11 @@ describe("Neon-movable SQL is portable", () => {
     const dispatched = [...src.matchAll(/=\s*(match\w+)\(url\)/g)].map(
       (m) => m[1]!,
     );
-    assert.ok(
-      dispatched.length >= 3,
-      `only ${dispatched.length} dispatched matchers found -- the extraction ` +
-        `stopped working, so this test is passing on nothing`,
+    assert.deepEqual(
+      [...dispatched].sort(),
+      [...STORE_ROUTE_MATCHERS],
+      "the dispatched matchers changed -- or the extraction stopped working, " +
+        "so this test is passing on nothing",
     );
     const scanned = new Set(
       [...src.matchAll(/^function (match\w*StoreRoute)\b/gm)].map((m) => m[1]!),
@@ -458,33 +468,27 @@ describe("Neon-movable SQL is portable", () => {
         "not read them, so their SQL is scanned by nothing in this file",
     );
 
+    // The route guards those matchers hold, held as a set: each spelling of
+    // dispatch a matcher uses -- `pathname === "..."`, `pathname.match(/^...$/)`
+    // and the early-return `pathname !== "..."` a single-route matcher uses
+    // (matchHealthStatusStoreRoute; reading only the first two once reported
+    // it as unscanned when it was). A guard retired and another added, or an
+    // extraction that stopped matching, moves the set.
     const body = matcherSource();
     const guards = [
-      // `if (url.pathname === "...")`
-      ...[...body.matchAll(/pathname === "([^"]+)"/g)].map(
-        (m) => (path: string) => path === m[1],
-      ),
-      // `url.pathname.match(/^\/api\/v1\/.../)`
+      ...[...body.matchAll(/pathname === "([^"]+)"/g)].map((m) => m[1]!),
       ...[...body.matchAll(/pathname\.match\(\s*(\/\^[^\n]*?\$\/)/g)].map(
-        (m) => {
-          const re = new RegExp(m[1]!.slice(1, -1));
-          return (path: string) => re.test(path);
-        },
+        (m) => m[1]!,
       ),
-      // `if (url.pathname !== "...") return null;` -- the early-return form a
-      // matcher serving exactly ONE route uses. matchHealthStatusStoreRoute
-      // spells its dispatch this way, and reading only the two forms above
-      // reported it as unscanned when it is scanned: the extraction, not the
-      // coverage, was what had the hole (#10179 put that route on the map).
-      ...[...body.matchAll(/pathname !== "([^"]+)"/g)].map(
-        (m) => (path: string) => path === m[1],
-      ),
+      ...[...body.matchAll(/pathname !== "([^"]+)"/g)].map((m) => m[1]!),
     ];
-    assert.ok(
-      guards.length >= 12,
-      `only ${guards.length} route guards extracted -- the extraction stopped ` +
-        `working, so this test is passing on nothing`,
-    );
+    assert.deepEqual(guards.sort(), [
+      "/^\\/api\\/v1\\/accounts\\/([^/]+)\\/identity$/",
+      "/^\\/api\\/v1\\/accounts\\/([^/]+)\\/identity-history$/",
+      "/^\\/api\\/v1\\/subnets\\/(\\d+)\\/hyperparameters$/",
+      "/^\\/api\\/v1\\/subnets\\/(\\d+)\\/hyperparameters\\/history$/",
+      "/api/v1/internal/health-status-live",
+    ]);
   });
 });
 

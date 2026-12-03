@@ -6829,6 +6829,8 @@ export interface components {
         AccountBasketsArtifact: {
             /** @description get_beta_portfolio: every beta position the account holds. */
             beta_positions: components["schemas"]["BetaPosition"][] | null;
+            /** @description False when the account stakes to more than 256 validators: get_beta_portfolio visits at most 256 staking relationships and has no continuation, so beta_positions may omit some. Holder positions are read live and never stored as a complete list. */
+            beta_positions_complete: boolean | null;
             /** @description That block's hash; null with block_number. */
             block_hash: string | null;
             /** @description The finalized block every call of this answer was made at; null when the read failed or did not decode, and then every value is null. */
@@ -6844,6 +6846,8 @@ export interface components {
             schema_version: 1;
             /** @description The account asked about. */
             ss58: string;
+            /** @description How many validators the account stakes to (SubtensorModule.StakingHotkeys) at the same block. */
+            staking_hotkey_count: number | null;
         };
         /** @description Live child-hotkey delegation graph (#6723) for one Finney ss58 account, read directly from chain via RPC (KV-cached). subnets is null on RPC failure, distinct from a confirmed-empty [] (schema-stable, never a GraphQL error). Mirrors GET /api/v1/accounts/{ss58}/children. */
         AccountChildrenArtifact: {
@@ -8243,8 +8247,31 @@ export interface components {
             /** @description The finalized block height the capture observed, as a u64 decimal string. */
             finalized_block: string;
             finalized_block_hash: string;
+            /** @description The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples. */
+            newest_chain_block: string | null;
+            /** @description The capture's receipt: expected and received fund and holding counts and the pricing pages followed. Null for a capture that recorded none (taken before receipts existed, or served from the capture receiver's tables). */
+            receipt: components["schemas"]["BasketCaptureReceipt"] | null;
             /** @description The node-subtensor specVersion the capture was decoded under (454 for the audited legacy decoder; 490-era captures land with the engine's decoder). */
             runtime_spec_version: number;
+            /** @description True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null. */
+            stale: boolean | null;
+        };
+        /** @description What one basket capture read beside what it wrote, recorded in the capture's own transaction (#12019). */
+        BasketCaptureReceipt: {
+            /** @description True when every listed fund and holding was written: received equals expected for both. */
+            complete: boolean;
+            /** @description Funds BetaBasketRuntimeApi.get_all_validator_baskets listed at the capture block. */
+            funds_expected: number;
+            /** @description Funds get_all_beta_pricing's pages carried a pricing mark for. */
+            funds_priced: number;
+            /** @description Fund samples the capture wrote, in the same transaction as its holdings. */
+            funds_received: number;
+            /** @description Holdings the funds' summaries listed. */
+            holdings_expected: number;
+            /** @description Holding rows the capture wrote. */
+            holdings_received: number;
+            /** @description get_all_beta_pricing pages followed to the end of the cursor chain. */
+            pricing_pages: number;
         };
         /** @description What claiming one basket would do now (BetaBasketRuntimeApi BasketClaimPreview), simulated, never submitted. */
         BasketClaimPreview: {
@@ -25788,6 +25815,7 @@ export interface operations {
                      *             "value_tao": "example"
                      *           }
                      *         ],
+                     *         "beta_positions_complete": false,
                      *         "block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
                      *         "block_number": 5000000,
                      *         "claim_previews": [
@@ -25817,7 +25845,8 @@ export interface operations {
                      *         ],
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1,
-                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *         "staking_hotkey_count": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -33521,7 +33550,18 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "receipt": {
+                     *             "complete": false,
+                     *             "funds_expected": 1,
+                     *             "funds_priced": 1,
+                     *             "funds_received": 1,
+                     *             "holdings_expected": 1,
+                     *             "holdings_received": 1,
+                     *             "pricing_pages": 1
+                     *           },
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "fund_count": 1,
                      *         "schema_version": 1
@@ -51037,7 +51077,18 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "receipt": {
+                     *             "complete": false,
+                     *             "funds_expected": 1,
+                     *             "funds_priced": 1,
+                     *             "funds_received": 1,
+                     *             "holdings_expected": 1,
+                     *             "holdings_received": 1,
+                     *             "pricing_pages": 1
+                     *           },
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "held": [
                      *           {
@@ -63989,7 +64040,18 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "receipt": {
+                     *             "complete": false,
+                     *             "funds_expected": 1,
+                     *             "funds_priced": 1,
+                     *             "funds_received": 1,
+                     *             "holdings_expected": 1,
+                     *             "holdings_received": 1,
+                     *             "pricing_pages": 1
+                     *           },
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "holdings": [
                      *           {
@@ -64122,7 +64184,18 @@ export interface operations {
                      *           "decoder_version": "2026-06-29.1",
                      *           "finalized_block": "example",
                      *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
-                     *           "runtime_spec_version": 1
+                     *           "newest_chain_block": "example",
+                     *           "receipt": {
+                     *             "complete": false,
+                     *             "funds_expected": 1,
+                     *             "funds_priced": 1,
+                     *             "funds_received": 1,
+                     *             "holdings_expected": 1,
+                     *             "holdings_received": 1,
+                     *             "pricing_pages": 1
+                     *           },
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
                      *         },
                      *         "field_sources": {
                      *           "example": {

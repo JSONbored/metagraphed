@@ -256,11 +256,7 @@ describe("runNeonPrune", () => {
   });
 
   test("no native store and no injected runner means it does not run at all", async () => {
-    const out = await runNeonPrune(
-      { HYPERDRIVE: { connectionString: "postgres://unused" } } as never,
-      ctx,
-      { now: () => NOW },
-    );
+    const out = await runNeonPrune({} as never, ctx, { now: () => NOW });
     assert.deepEqual(out, { attempted: false });
   });
 });

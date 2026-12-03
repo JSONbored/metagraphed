@@ -3660,6 +3660,16 @@ type AccountBaskets {
 
   """get_root_basket_claim_previews: what claiming each would do now."""
   claim_previews: [BasketClaimPreview!]
+
+  """
+  How many validators the account stakes to (SubtensorModule.StakingHotkeys) at the same block.
+  """
+  staking_hotkey_count: Int
+
+  """
+  False when the account stakes to more than 256 validators: get_beta_portfolio visits at most 256 staking relationships and has no continuation, so beta_positions may omit some. Holder positions are read live and never stored as a complete list.
+  """
+  beta_positions_complete: Boolean
 }
 
 """One Root basket position (BetaBasketRuntimeApi BasketPosition)."""
@@ -8010,6 +8020,53 @@ type BasketCapture {
   When the receiver accepted the completed capture. Null when the acceptance stamp did not cross as a readable time.
   """
   accepted_at: String
+
+  """
+  The newest finalized block the chain sampler has recorded, as a u64 decimal string. Null when the serving store keeps no chain samples.
+  """
+  newest_chain_block: String
+
+  """
+  True when the served capture is more than 600 blocks (two hourly basket samples) behind newest_chain_block: a newer capture did not read whole, so the previous complete one is still served. Null when newest_chain_block is null.
+  """
+  stale: Boolean
+
+  """
+  The capture's receipt: expected and received fund and holding counts and the pricing pages followed. Null for a capture that recorded none (taken before receipts existed, or served from the capture receiver's tables).
+  """
+  receipt: BasketCaptureReceipt
+}
+
+"""
+What one basket capture read beside what it wrote, recorded in the capture's own transaction (#12019).
+"""
+type BasketCaptureReceipt {
+  """
+  Funds BetaBasketRuntimeApi.get_all_validator_baskets listed at the capture block.
+  """
+  funds_expected: Int!
+
+  """
+  Fund samples the capture wrote, in the same transaction as its holdings.
+  """
+  funds_received: Int!
+
+  """Funds get_all_beta_pricing's pages carried a pricing mark for."""
+  funds_priced: Int!
+
+  """Holdings the funds' summaries listed."""
+  holdings_expected: Int!
+
+  """Holding rows the capture wrote."""
+  holdings_received: Int!
+
+  """get_all_beta_pricing pages followed to the end of the cursor chain."""
+  pricing_pages: Int!
+
+  """
+  True when every listed fund and holding was written: received equals expected for both.
+  """
+  complete: Boolean!
 }
 
 """

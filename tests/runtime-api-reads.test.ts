@@ -67,6 +67,14 @@ function chain(answers: Record<string, string | { error: string }>) {
     if (Array.isArray(body)) {
       return Response.json(
         body.map((call) => {
+          // A storage read answers its key's value, or null (absent: the
+          // type's default) when the fixture names none.
+          if (call.method === "state_getStorage")
+            return {
+              jsonrpc: "2.0",
+              id: call.id,
+              result: answers[call.params[0] as string] ?? null,
+            };
           const answer = answers[call.params[0] as string];
           return typeof answer === "string"
             ? { jsonrpc: "2.0", id: call.id, result: answer }
@@ -396,6 +404,49 @@ describe("a runtime-API answer is one block, all or nothing", () => {
     assert.equal(baskets.owed_tao, "0");
     assert.deepEqual(baskets.positions, []);
     assert.deepEqual(baskets.claim_previews, []);
+    // No staking relationships: the beta list is the whole portfolio.
+    assert.equal(baskets.staking_hotkey_count, 0);
+    assert.equal(baskets.beta_positions_complete, true);
+  });
+
+  test("past 256 staking relationships the beta list is labelled incomplete", async () => {
+    const empty = {
+      BetaBasketRuntimeApi_get_root_basket_owed: "0x0000000000000000",
+      BetaBasketRuntimeApi_get_root_basket_portfolio: "0x00",
+      BetaBasketRuntimeApi_get_beta_portfolio: "0x00",
+      BetaBasketRuntimeApi_get_root_basket_claim_previews: "0x00",
+    };
+    const staking = (n: number) => {
+      // Compact length (two-byte mode past 63), then n account ids.
+      const compact =
+        n < 64
+          ? (n << 2).toString(16).padStart(2, "0")
+          : [((n << 2) | 1) & 0xff, (n << 2) >> 8]
+              .map((b) => b.toString(16).padStart(2, "0"))
+              .join("");
+      return `0x${compact}${"11".repeat(32 * n)}`;
+    };
+    const key = (
+      await import("../src/runtime-api-reads.ts")
+    ).stakingHotkeysKeyFor(COLDKEY);
+    for (const [n, complete] of [
+      [256, true],
+      [257, false],
+    ] as const) {
+      const { fetchImpl, requests } = chain({ ...empty, [key]: staking(n) });
+      const baskets = await loadAccountBaskets(undefined, COLDKEY, fetchImpl);
+      assert.equal(baskets.staking_hotkey_count, n);
+      assert.equal(baskets.beta_positions_complete, complete);
+      // The count is read at the same finalized hash as the portfolio.
+      const batch = requests.find(Array.isArray) as Rpc[];
+      const read = batch.find((call) => call.method === "state_getStorage");
+      assert.deepEqual(read?.params, [key, HASH]);
+    }
+    // A count that does not decode declines the whole answer.
+    const { fetchImpl } = chain({ ...empty, [key]: "0x08ff" });
+    const declined = await loadAccountBaskets(undefined, COLDKEY, fetchImpl);
+    assert.equal(declined.block_number, null);
+    assert.equal(declined.beta_positions_complete, null);
   });
 
   test("a validator with no pricing answers the runtime's None", async () => {
@@ -419,6 +470,8 @@ describe("a runtime-API answer is one block, all or nothing", () => {
     assert.equal(baskets.positions, null);
     assert.equal(baskets.beta_positions, null);
     assert.equal(baskets.claim_previews, null);
+    assert.equal(baskets.staking_hotkey_count, null);
+    assert.equal(baskets.beta_positions_complete, null);
     const basket = await loadValidatorBasketLive(undefined, HOTKEY, fetchImpl);
     assert.equal(basket.block_number, null);
     assert.equal(basket.summary, null);

@@ -1,4 +1,4 @@
-import { createContext, Suspense, useContext } from "react";
+import { createContext, lazy, Suspense, useContext } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { browser } from "fumadocs-mdx/runtime/browser";
@@ -8,7 +8,6 @@ import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import type * as SourceConfig from "../../source.config";
 import { AppShell } from "@/components/metagraphed/app-shell";
 import { getMDXComponents } from "@/components/metagraphed/mdx";
-import { DigestFeed } from "@/components/metagraphed/news/digest-feed";
 import type { DigestEntry } from "@/lib/metagraphed/digest-feed";
 import { baseOptions } from "@/lib/docs-layout-shared";
 
@@ -28,9 +27,21 @@ const newsCollection = browser<
 // The index's digest entries (#12031); null on every other news page.
 const DigestsContext = createContext<readonly DigestEntry[] | null>(null);
 
+// Loaded only on the index, so the feed's code stays out of every other news
+// page and out of the global client entry (#12031).
+const DigestFeed = lazy(() =>
+  import("@/components/metagraphed/news/digest-feed").then((module) => ({
+    default: module.DigestFeed,
+  })),
+);
+
 function IndexDigestFeed() {
   const digests = useContext(DigestsContext);
-  return digests && digests.length > 0 ? <DigestFeed digests={digests} /> : null;
+  return digests && digests.length > 0 ? (
+    <Suspense fallback={null}>
+      <DigestFeed digests={digests} />
+    </Suspense>
+  ) : null;
 }
 
 // #8705. Deliberately thinner than the docs splat page: no ViewOptionsPopover

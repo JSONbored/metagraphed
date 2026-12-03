@@ -506,10 +506,32 @@ export interface BasketHolding {
   realizable_tao: string;
 }
 
+/** What one basket capture read, recorded with it (market.chain_samples'
+ * basket receipt, migration 0104): the funds the runtime listed and how many
+ * carried a pricing mark, the holdings their summaries listed, the pricing
+ * pages followed (every read made under one runtime spec, the chain
+ * sample's). The received counts are the store's own, written in the
+ * capture's transaction. */
+export interface BasketReceipt {
+  funds_expected: number;
+  funds_priced: number;
+  holdings_expected: number;
+  pricing_pages: number;
+}
+
 export interface BasketSnapshot {
   funds: BasketFund[];
   /** Every fund's holding on every subnet it holds (netuid 0 is its TAO). */
   holdings: BasketHolding[];
+  receipt: BasketReceipt;
+}
+
+/** The runtime's specVersion at `at`, or null when it does not answer one. */
+async function specVersionAt(rpc: Rpc, at: string): Promise<number | null> {
+  const version = (await rpc("state_getRuntimeVersion", [at])) as {
+    specVersion?: unknown;
+  } | null;
+  return typeof version?.specVersion === "number" ? version.specVersion : null;
 }
 
 interface Summary {
@@ -613,13 +635,26 @@ const u32Hex = (n: number) =>
     .map((shift) => ((n >>> shift) & 0xff).toString(16).padStart(2, "0"))
     .join("");
 
-/** Every validator's basket at `at`, or null when the funds did not read
- * whole (an RPC failure throws; a value that does not decode is counted). */
+/** Every validator's basket at `at`, or null when any part of the capture
+ * did not read whole: the fund list, any pricing page (and a cursor still
+ * open at the page cap), or the frozen-fund listing. A partial read is never
+ * a complete-looking generation, so the previous capture keeps serving with
+ * its own block (#12019). An RPC failure throws; a value that does not
+ * decode is counted. */
 export async function loadBaskets(
   rpc: Rpc,
   at: string,
   miss: { undecoded: number },
 ): Promise<BasketSnapshot | null> {
+  // Every read names `at`, so one runtime answers them all; the spec is read
+  // before and after, and a capture whose runtime is unknown or answered
+  // under two specs (a node behind a balancer that moved, or an upgrade the
+  // hash did not pin) is refused rather than decoded under the wrong shape.
+  const specBefore = await specVersionAt(rpc, at);
+  if (specBefore === null) {
+    miss.undecoded += 1;
+    return null;
+  }
   const summaries = await runtimeCall(
     rpc,
     "BetaBasketRuntimeApi_get_all_validator_baskets",
@@ -631,7 +666,9 @@ export async function loadBaskets(
   if (summaries === null) return null;
   const pricing = new Map<string, Pricing>();
   let cursor: string | null = null;
+  let pages = 0;
   for (let page = 0; page < PRICING_PAGES_MAX; page += 1) {
+    pages = page + 1;
     const args: string =
       cursor === null
         ? "0x00" + u32Hex(PRICING_PAGE)
@@ -644,14 +681,30 @@ export async function loadBaskets(
       decodeBetaPricingPage,
       miss,
     );
-    if (answer === null) break;
+    // A page that did not read leaves every later fund unpriced: refuse.
+    if (answer === null) return null;
     for (const [hotkey, mark] of answer.pricing) pricing.set(hotkey, mark);
     cursor = answer.next;
     if (cursor === null) break;
   }
+  // The page cap reached with a cursor still open is a truncated list.
+  if (cursor !== null) {
+    miss.undecoded += 1;
+    return null;
+  }
   const frozenKeys = await enumerate(rpc, FROZEN, at);
+  // An unlisted frozen map would store every fund as tradeable: refuse.
+  if (frozenKeys === null) {
+    miss.undecoded += 1;
+    return null;
+  }
+  const specAfter = await specVersionAt(rpc, at);
+  if (specAfter !== specBefore) {
+    miss.undecoded += 1;
+    return null;
+  }
   const frozen = new Set(
-    (frozenKeys ?? []).flatMap((key) => {
+    frozenKeys.flatMap((key) => {
       const rest = key.slice(FROZEN.length);
       if (!/^[0-9a-f]{96}$/.test(rest)) {
         miss.undecoded += 1;
@@ -660,7 +713,6 @@ export async function loadBaskets(
       return [encodeAccountId32(hexBytes("0x" + rest.slice(32)))!];
     }),
   );
-  if (frozenKeys === null) miss.undecoded += 1;
   return {
     funds: summaries.map((summary) => {
       const mark = pricing.get(summary.hotkey);
@@ -689,6 +741,16 @@ export async function loadBaskets(
         ...holding,
       })),
     ),
+    receipt: {
+      funds_expected: summaries.length,
+      funds_priced: summaries.filter((summary) => pricing.has(summary.hotkey))
+        .length,
+      holdings_expected: summaries.reduce(
+        (sum, summary) => sum + summary.holdings.length,
+        0,
+      ),
+      pricing_pages: pages,
+    },
   };
 }
 

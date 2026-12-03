@@ -107,7 +107,67 @@ describe("formatBasketCapture", () => {
       runtime_spec_version: 454,
       decoder_version: "subtensor-v454-14cde641-v1",
       accepted_at: ACCEPTED_ISO,
+      newest_chain_block: null,
+      stale: null,
+      receipt: null,
     });
+  });
+
+  test("the capture's receipt: every count or none, complete only when received equals expected (#12019)", () => {
+    const counts = {
+      funds_expected: 3,
+      funds_received: 3,
+      funds_priced: 2,
+      holdings_expected: 5,
+      holdings_received: 5,
+      pricing_pages: 1,
+    };
+    assert.deepEqual(formatBasketCapture(captureRow(counts))!.receipt, {
+      ...counts,
+      complete: true,
+    });
+    assert.equal(
+      (
+        formatBasketCapture(captureRow({ ...counts, holdings_received: 4 }))!
+          .receipt as Row
+      ).complete,
+      false,
+    );
+    assert.equal(
+      (
+        formatBasketCapture(captureRow({ ...counts, funds_received: "2" }))!
+          .receipt as Row
+      ).complete,
+      false,
+    );
+    // One count missing or unreadable is no receipt, never a partial one.
+    for (const broken of [null, "", -1, "x"])
+      assert.equal(
+        formatBasketCapture(captureRow({ ...counts, pricing_pages: broken }))!
+          .receipt,
+        null,
+      );
+  });
+
+  test("staleness against the newest chain sample (#12019)", () => {
+    const stale = (newest_chain_block: unknown) =>
+      formatBasketCapture(captureRow({ newest_chain_block }));
+    // Within two hourly samples of the newest chain block: current.
+    assert.equal(stale("6500600")!.stale, false);
+    assert.equal(stale("6500600")!.newest_chain_block, "6500600");
+    // Past them: the previous whole capture still serves, marked stale.
+    assert.equal(stale("6500601")!.stale, true);
+    // An unknown or unreadable newest block is no claim either way.
+    for (const value of [null, "", "-1", "x"]) {
+      assert.equal(stale(value)!.stale, null);
+      assert.equal(stale(value)!.newest_chain_block, null);
+    }
+  });
+
+  test("the stale bound is two basket sample spacings", async () => {
+    const { BASKET_SAMPLE_SPACING } = await import("../src/pg-market.ts");
+    const { BASKET_STALE_BLOCKS } = await import("../src/validator-baskets.ts");
+    assert.equal(BASKET_STALE_BLOCKS, 2 * BASKET_SAMPLE_SPACING);
   });
 
   test("an unreadable acceptance stamp degrades to null alone", () => {

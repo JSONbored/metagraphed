@@ -137,9 +137,7 @@ describe("writePassTallyToNeon", () => {
 });
 
 describe("the tally travels with the rows (the #10056 invariant)", () => {
-  const env = {
-    HYPERDRIVE: { connectionString: "postgresql://example/db" },
-  } as never;
+  const env = {} as never;
   const ctx = { waitUntil: () => undefined } as never;
   const input = {
     rows: [{ netuid: 1, uid: 0, captured_at: 1 }],

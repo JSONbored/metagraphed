@@ -12,7 +12,6 @@ import {
 } from "../src/capture-state-neon-write.ts";
 
 const ctx = { waitUntil: () => undefined } as never;
-const HD = { connectionString: "postgresql://x" };
 
 function recordingSql(fail?: string) {
   const calls: { text: string; values: unknown[] }[] = [];
@@ -163,21 +162,6 @@ describe("a refused write", () => {
     );
     assert.equal(out.result?.ok, false);
     assert.match(String(out.result?.reason), /buffer refused/);
-  });
-});
-
-describe("the runner's unbound cases", () => {
-  test("a bound Hyperdrive alone is unbound, not a crash", async () => {
-    // The Hyperdrive runner retired with phase 8: only the native lane runner
-    // (or an injected one) writes, and without one the lane says so.
-    const out = await mirrorBlocksHeadToNeon(
-      { HYPERDRIVE: HD } as never,
-      ctx,
-      block,
-      {},
-    );
-    assert.equal(out.attempted, true);
-    assert.equal(out.result, undefined);
   });
 });
 

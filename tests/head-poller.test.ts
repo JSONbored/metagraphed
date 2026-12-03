@@ -874,9 +874,7 @@ function headPersistenceFixture(initialHead: number, withStore = true) {
       {
         CHAIN_HEAD_POLL_ENABLED: "true",
         CHAIN_HEAD_RPC_URL: "https://rpc.example",
-        ...(withStore
-          ? { ...pgMockEnv(), ...mockNativeWriters() }
-          : { HYPERDRIVE: undefined }),
+        ...(withStore ? { ...pgMockEnv(), ...mockNativeWriters() } : {}),
       },
       storage,
     );
