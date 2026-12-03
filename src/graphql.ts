@@ -5694,7 +5694,6 @@ const rootValue = {
 
   async extrinsics(
     {
-      network,
       limit,
       offset,
       cursor,
@@ -5763,7 +5762,7 @@ const rootValue = {
               from,
               to,
             },
-            chainNetworkFromChainName(network),
+            DEFAULT_CHAIN_NETWORK,
           )
         : null) as Row | null) ??
       buildExtrinsicFeed([], {
@@ -5792,7 +5791,6 @@ const rootValue = {
       cursor,
       before,
       limit,
-      network,
     }: QueryChain_EventsArgs,
     context: GqlContext,
   ) {
@@ -5808,9 +5806,9 @@ const rootValue = {
           before,
           limit,
         },
-        // Already validated against the published Network enum by the GraphQL
-        // layer itself, so this is the translation and never the gate.
-        chainNetworkFromChainName(network),
+        // Chain history is mainnet-only while no other network is ingested
+        // (src/chain-history-routes.ts), so the field takes no `network`.
+        DEFAULT_CHAIN_NETWORK,
       );
       // loadChainEventsFeed always returns count/next_*/events (array); map
       // sparse event rows so every GraphQL field is present.
@@ -5857,7 +5855,7 @@ const rootValue = {
   // get_chain_activity applies) then loadChainActivity — both relocated to
   // data-api-mcp.ts beside loadChainEventsFeed.
   async chain_events_stats(
-    { blocks, network }: QueryChain_Events_StatsArgs,
+    { blocks }: QueryChain_Events_StatsArgs,
     context: GqlContext,
   ) {
     let window;
@@ -5872,11 +5870,7 @@ const rootValue = {
       });
     }
     try {
-      return await loadChainActivity(
-        context,
-        window,
-        chainNetworkFromChainName(network),
-      );
+      return await loadChainActivity(context, window, DEFAULT_CHAIN_NETWORK);
     } catch {
       // A cold/unbound/rate-limited tier degrades to a schema-stable empty
       // aggregate (echoing the validated window), never a GraphQL error —
@@ -6071,7 +6065,6 @@ const rootValue = {
 
   async blocks(
     {
-      network,
       limit,
       offset,
       cursor,
@@ -6105,7 +6098,7 @@ const rootValue = {
         minExtrinsics,
         minEvents,
       },
-      chainNetworkFromChainName(network),
+      DEFAULT_CHAIN_NETWORK,
     );
     return {
       items: data.blocks || [],
@@ -6195,8 +6188,8 @@ const rootValue = {
     };
   },
 
-  async block({ ref, network }: QueryBlockArgs, context: GqlContext) {
-    const chain = chainNetworkFromChainName(network);
+  async block({ ref }: QueryBlockArgs, context: GqlContext) {
+    const chain = DEFAULT_CHAIN_NETWORK;
     const data = await answerBlock(context.env, ref, chain);
     return {
       // THE PRODUCER (#10786). `loadBlockColdTier` and `buildBlock` both stamp
@@ -6215,7 +6208,7 @@ const rootValue = {
   // /blocks/:ref/{extrinsics,events} routes wrap their body in `{ data }` (unlike
   // the flat /blocks/:ref route), so the tier result is destructured accordingly.
   async block_extrinsics(
-    { ref, limit, offset, network }: QueryBlock_ExtrinsicsArgs,
+    { ref, limit, offset }: QueryBlock_ExtrinsicsArgs,
     context: GqlContext,
   ) {
     const safeLimit =
@@ -6262,17 +6255,16 @@ const rootValue = {
                   context.env,
                   ref,
                   { limit: safeLimit, offset: safeOffset },
-                  chainNetworkFromChainName(network),
+                  DEFAULT_CHAIN_NETWORK,
                 ),
               isEmpty: isEmptyExtrinsicPayload,
               coldCoverageTable: "extrinsics",
             },
             // Off mainnet `answerBlockDetail` skips the hot tier entirely --
             // blocks_head and the whole hot path are written by the mainnet
-            // firehose poller and carry no network column -- so a testnet ref
-            // resolves from that chain's lakehouse instead of being looked up in
-            // mainnet's store (#10394).
-            chainNetworkFromChainName(network),
+            // firehose poller and carry no network column (#10394); chain
+            // history is mainnet-only while no other network is ingested.
+            DEFAULT_CHAIN_NETWORK,
           ),
           () =>
             buildBlockExtrinsics([], ref, null, {
@@ -6285,7 +6277,7 @@ const rootValue = {
   },
 
   async block_events(
-    { ref, limit, offset, network }: QueryBlock_EventsArgs,
+    { ref, limit, offset }: QueryBlock_EventsArgs,
     context: GqlContext,
   ) {
     const safeLimit =
@@ -6327,17 +6319,16 @@ const rootValue = {
                   context.env,
                   ref,
                   { limit: safeLimit, offset: safeOffset },
-                  chainNetworkFromChainName(network),
+                  DEFAULT_CHAIN_NETWORK,
                 ),
               isEmpty: isEmptyEventPayload,
               coldCoverageTable: "account_events",
             },
             // Off mainnet `answerBlockDetail` skips the hot tier entirely --
             // blocks_head and the whole hot path are written by the mainnet
-            // firehose poller and carry no network column -- so a testnet ref
-            // resolves from that chain's lakehouse instead of being looked up in
-            // mainnet's store (#10394).
-            chainNetworkFromChainName(network),
+            // firehose poller and carry no network column (#10394); chain
+            // history is mainnet-only while no other network is ingested.
+            DEFAULT_CHAIN_NETWORK,
           ),
           () =>
             buildBlockEvents([], ref, null, {
@@ -6353,14 +6344,10 @@ const rootValue = {
   // it throws invalid_params on a bad block_number and tier_unavailable where
   // the tiers do not cover the height -- both surface as normal GraphQL errors.
   block_chain_events(
-    { block_number: blockNumber, network }: QueryBlock_Chain_EventsArgs,
+    { block_number: blockNumber }: QueryBlock_Chain_EventsArgs,
     context: GqlContext,
   ) {
-    return loadBlockChainEvents(
-      context,
-      blockNumber,
-      chainNetworkFromChainName(network),
-    );
+    return loadBlockChainEvents(context, blockNumber, DEFAULT_CHAIN_NETWORK);
   },
 
   async validators(

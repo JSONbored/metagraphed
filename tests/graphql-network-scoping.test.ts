@@ -113,7 +113,9 @@ describe("the resolvers ask the twin path", () => {
       const queries = recordingLakehouse();
       const { body } = await query(text, LAKEHOUSE_ENV);
       assert.match(
-        JSON.stringify(body.errors ?? null),
+        ((body.errors ?? []) as { message?: string }[])
+          .map((error) => error.message)
+          .join("\n"),
         /Unknown argument "network"/,
         `${text}: the network argument must be refused`,
       );

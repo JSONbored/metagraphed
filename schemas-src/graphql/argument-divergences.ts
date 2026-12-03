@@ -147,11 +147,9 @@ const COMMA_JOINED_LIST =
  * argument anyway, which is the drift these declarations exist to stop.
  */
 export const DECLARED_MISSING_NETWORK: readonly string[] = [
-  // `/api/v1/extrinsics/{hash}` has a twin, so `network` derives -- but the
-  // resolver destructures `{ ref }` and nothing else (src/graphql.ts
-  // `extrinsic`), so publishing it would let a caller ask for testnet and
-  // silently receive mainnet.
-  "extrinsic",
+  // Empty: `extrinsic` left with its route's twin, since chain history is
+  // mainnet-only while no other network is ingested
+  // (src/chain-history-routes.ts).
 ];
 
 /**
