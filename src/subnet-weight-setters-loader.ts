@@ -20,6 +20,7 @@ import {
   loadChainEventIdentityRollup,
 } from "./chain-event-rollup-cold-tier.ts";
 import { DEGRADED_UNAVAILABLE } from "./uncurated-event-streams.ts";
+import { loadSubnetWeightSettersFromArtifact } from "./subnet-weight-setters-artifact.ts";
 import type { HistoricalQueryReader } from "./history-readers.ts";
 
 /**
@@ -75,6 +76,54 @@ export async function loadSubnetWeightSettersColdTier(
       window: windowLabel,
       tempo: await loadSubnetTempo(env, netuid),
     },
+  );
+}
+
+/**
+ * The per-subnet weight-setter leaderboard every surface serves (REST, MCP,
+ * GraphQL), so they cannot drift: the chain-weight-setters projection first,
+ * then the lakehouse, and when neither can answer the empty leaderboard MARKED
+ * as a decline. An unmarked empty here read as "nobody set weights" on every
+ * subnet while the lakehouse read timed out (2026-12-03).
+ */
+export async function loadSubnetWeightSetters(
+  env: Env | null | undefined,
+  netuid: number,
+  {
+    windowLabel,
+    windowDays,
+    limit,
+    query,
+  }: {
+    windowLabel: string;
+    windowDays: number;
+    limit: number;
+    /** Injectable for tests; forwarded to the cold tier. */
+    query?: HistoricalQueryReader;
+  },
+): Promise<ReturnType<typeof buildSubnetWeightSetters>> {
+  const slice = await loadSubnetWeightSettersFromArtifact(env, netuid, {
+    window: windowLabel,
+    limit,
+  });
+  if (slice) {
+    return buildSubnetWeightSetters(slice.rows, slice.totals, netuid, {
+      window: slice.window,
+      tempo: await loadSubnetTempo(env, netuid),
+    });
+  }
+  return (
+    (await loadSubnetWeightSettersColdTier(env, netuid, {
+      windowLabel,
+      windowDays,
+      limit,
+      query,
+    })) ?? {
+      // No leaderboard to judge overdue against, so no tempo read either:
+      // the handler's answer when no tier can speak touches no store.
+      ...buildSubnetWeightSetters(null, null, netuid, { window: windowLabel }),
+      degraded: { reason: DEGRADED_UNAVAILABLE },
+    }
   );
 }
 

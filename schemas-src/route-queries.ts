@@ -235,6 +235,7 @@ import {
   netuidListSchema,
   netuidSchema,
   offsetSchema,
+  orderingNote,
   orderSchema,
   feedInstantSchema,
   querySchema,
@@ -246,6 +247,32 @@ import {
   ss58Schema,
   windowSchema,
 } from "./query-params.ts";
+
+/** The fixed windows a basket benchmark takes (src/validator-baskets.ts's
+ * BASKET_RETURN_WINDOWS, which tests/validator-basket-benchmark.test.ts pins
+ * to these). */
+export const BASKET_BENCHMARK_WINDOWS = ["1d", "7d", "30d"] as const;
+/** The series a basket benchmark ranks on. */
+export const BASKET_BENCHMARK_RANKINGS = [
+  "staker_return",
+  "display_price_return",
+] as const;
+
+/** A basket return's target block: the block a custom window's start or end
+ * answers for, read through the newest sample at or before it within the
+ * methodology's tolerance. */
+const basketTargetBlockSchema = (edge: "first" | "last") =>
+  z
+    .int()
+    .min(0)
+    .describe(
+      edge === "first"
+        ? "A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too." +
+            orderingNote("first")
+        : "A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample." +
+            orderingNote("last"),
+    )
+    .meta({ examples: [edge === "first" ? 9_400_000 : 9_600_000] });
 
 /** An amount in the runtime's u64, as a decimal integer string: rao of TAO
  * or raw alpha, which can exceed a JSON number's exact range. */
@@ -382,9 +409,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // basket fund ceiling, not a query parameter a caller could widen.
   "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/validators/{hotkey}/basket",
-  // #12020: the history's span is the longest return window, fixed so every
-  // answer's windows share one rule (methodology.version).
-  "/api/v1/validators/{hotkey}/basket/history",
+  // #12020: the basket store's backfill report -- its sampled blocks are
+  // walked one index probe each and its funds are bounded by the fund
+  // ceiling, so nothing here is a caller's to widen.
+  "/api/v1/chain/baskets/coverage",
   // One account's basket positions and one validator's basket, live from
   // BetaBasketRuntimeApi at the finalized head: the runtime bounds both.
   "/api/v1/accounts/{ss58}/baskets",
@@ -520,6 +548,30 @@ export const FEED_QUERY_SCHEMAS = {
 } as const;
 
 export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
+  // #12020: the history's points span the longest fixed window, so every
+  // answer's 1d/7d/30d share one rule (methodology.version); a custom window
+  // names its own target blocks and is judged by the same rule, through two
+  // primary-key lookups rather than a wider span.
+  "/api/v1/validators/{hotkey}/basket/history": () =>
+    z.object({
+      block_start: basketTargetBlockSchema("first").optional(),
+      block_end: basketTargetBlockSchema("last").optional(),
+    }),
+  // #12020: every fund's return over one shared period -- a fixed window
+  // before the end, or a custom start -- ranked on one series.
+  "/api/v1/chain/baskets/returns": () =>
+    z.object({
+      window: windowSchema(BASKET_BENCHMARK_WINDOWS, "30d").optional(),
+      block_start: basketTargetBlockSchema("first").optional(),
+      block_end: basketTargetBlockSchema("last").optional(),
+      rank_by: z
+        .enum(BASKET_BENCHMARK_RANKINGS)
+        .describe(
+          "The return series funds rank on: staker_return (the root staker's TWR) or display_price_return (the basket holder's). Defaults to staker_return.",
+        )
+        .meta({ default: "staker_return", examples: ["staker_return"] })
+        .optional(),
+    }),
   // The runtime's own swap simulation at the finalized head. Both are
   // required: a quote is meaningless without its side and size.
   "/api/v1/subnets/{netuid}/swap-quote": () =>

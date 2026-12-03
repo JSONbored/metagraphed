@@ -9,3 +9,10 @@ export class PgRuntimeAtCapacityError extends Error {
     super("PostgreSQL runtime is at capacity");
   }
 }
+
+/**
+ * Marks an internal response refused for capacity (#13571): the data
+ * API answers a pool refusal with a 503 carrying this header, and the API tier
+ * neither retries it nor serves a degraded body for it.
+ */
+export const CAPACITY_REFUSAL_HEADER = "x-metagraph-capacity-refusal";

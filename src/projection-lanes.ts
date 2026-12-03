@@ -119,7 +119,7 @@ import {
   CHAIN_WEIGHTS_ROLLUP,
   loadChainEventRollup,
   loadChainEventIdentityRollup,
-  ROLLUP_POPULATION_CAP,
+  IDENTITY_POPULATION_BOUND,
   type ChainEventRollupSpec,
 } from "./chain-event-rollup-cold-tier.ts";
 import { CHAIN_WEIGHT_SETTERS_PROJECTION_KEY } from "./chain-weight-setters-artifact.ts";
@@ -1173,15 +1173,16 @@ async function computeChainWeightSetters(
         network,
         CHAIN_WEIGHTS_ROLLUP,
         generatedAt - days * DAY_MS,
-        ROLLUP_POPULATION_CAP,
+        IDENTITY_POPULATION_BOUND,
       )) ??
       (await loadChainEventIdentityRollup(env, CHAIN_WEIGHTS_ROLLUP, {
         windowDays: days,
         now: generatedAt,
         // The POPULATION, not a page: the route's ceiling is 100, and a lane
         // that stored only the default 20 would make `?limit=100` short for a
-        // reason no caller could see.
-        limit: ROLLUP_POPULATION_CAP,
+        // reason no caller could see. Whole, too, since the per-subnet
+        // leaderboard is served from these rows (see the check below).
+        limit: IDENTITY_POPULATION_BOUND,
         network,
         query: (_env, sql) => laneQuery(env, sql),
       }));
@@ -1193,6 +1194,17 @@ async function computeChainWeightSetters(
       continue;
     }
     if (outcome.kind !== "answer") return null;
+    // A WHOLE population or nothing (2026-12-03). The per-subnet leaderboard
+    // filters these rows to one subnet, which is exact only when every setter
+    // is here; the lane stored the top 1,000 of 1,052 pairs, so the least
+    // active setters existed in `totals` and in no row. A window whose rows
+    // fall short of its own distinct count fails the lane, which keeps the
+    // previous tick and reports why, rather than publishing a page as whole.
+    if (
+      outcome.rollup.rows.length !==
+      Number(outcome.rollup.totals.distinct_setters)
+    )
+      return null;
     windows[label] = {
       days,
       totals: outcome.rollup.totals,

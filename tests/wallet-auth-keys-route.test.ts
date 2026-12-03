@@ -131,9 +131,9 @@ function req(
   });
 }
 
-// A REAL waitUntil: createPgSql parks `client.end()` on it in a `finally`, so
-// an ExecutionContext without one turns every query into a TypeError after the
-// rows have already been read. Shared, because the handful of tests below that
+// A REAL waitUntil: the worker parks deferred work on it (error capture,
+// analytics), so an ExecutionContext without one turns that call into a
+// TypeError. Shared, because the handful of tests below that
 // build their own Request still go through the same runner.
 const testCtx = () =>
   ({

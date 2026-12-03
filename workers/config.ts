@@ -717,6 +717,11 @@ export const ADMIN_ACTIONS_PATH = "/api/v1/admin-actions";
 // Every validator's Root basket fund at the newest completed capture
 // (#13163), live from the Root basket capture store, no static file.
 export const CHAIN_BASKETS_PATH = "/api/v1/chain/baskets";
+// Every fund's return over one shared period (#12020), live from the market
+// store, no static file.
+export const CHAIN_BASKET_RETURNS_PATH = "/api/v1/chain/baskets/returns";
+// The basket store's backfill report (#12020), live from the market store.
+export const CHAIN_BASKET_COVERAGE_PATH = "/api/v1/chain/baskets/coverage";
 // The Root basket funds holding and targeting one subnet (#12021), live from
 // the market store, no static file.
 export const SUBNET_BASKETS_PATH_PATTERN =

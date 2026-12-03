@@ -28,7 +28,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
  * a window its route rejects. Derived from openapi.json at generation time:
  * the published contract is the source, not a hand-kept mirror of it.
  */
-function emitQueryParameterEnums(): string {
+function emitQueryParameterEnums(): { declarations: string; entries: string } {
   const spec = JSON.parse(
     readFileSync(path.join(repoRoot, "public/metagraph/openapi.json"), "utf8"),
   ) as {
@@ -63,21 +63,53 @@ function emitQueryParameterEnums(): string {
       }
     }
   }
+  // Each vocabulary is its own named export, and the keyed object only
+  // refers to them: a bundle that imports one vocabulary carries that list
+  // alone, where the object, whole or not at all, carries every route's.
+  const declarations: string[] = [];
   const lines: string[] = [];
+  const seen = new Map<string, string>();
   for (const route of Object.keys(byRoute).sort()) {
     const parameters = byRoute[route];
     lines.push(`  ${JSON.stringify(route)}: {`);
     for (const name of Object.keys(parameters).sort()) {
-      lines.push(
-        `    ${JSON.stringify(name)}: ${JSON.stringify(parameters[name])},`,
+      const identifier = queryEnumIdentifier(route, name);
+      const owner = `${route} ${name}`;
+      const prior = seen.get(identifier);
+      if (prior !== undefined)
+        throw new Error(
+          `${owner} and ${prior} both name the export ${identifier}`,
+        );
+      seen.set(identifier, owner);
+      declarations.push(
+        `/** ${route} \`${name}\`. */\nexport const ${identifier} = ${JSON.stringify(parameters[name])} as const;`,
       );
+      lines.push(`    ${JSON.stringify(name)}: ${identifier},`);
     }
     lines.push("  },");
   }
-  return lines.join("\n");
+  return { declarations: declarations.join("\n"), entries: lines.join("\n") };
+}
+
+/** A vocabulary's export name: the route's segments after /api/v1 (a path
+ * parameter as BY_<NAME>), then the parameter, upper snake case. */
+export function queryEnumIdentifier(route: string, parameter: string): string {
+  const word = (text: string) =>
+    text
+      .replace(/^\{(.+)\}$/, "by_$1")
+      .replace(/[^A-Za-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .toUpperCase();
+  const segments = route
+    .replace(/^\/api\/v1(?=\/|$)/, "")
+    .split("/")
+    .filter((segment) => segment !== "")
+    .map(word);
+  return `QUERY_ENUM_${segments.length ? segments.join("_") : "ROOT"}__${word(parameter)}`;
 }
 
 export function generateClientSource(): string {
+  const enums = emitQueryParameterEnums();
   return `/**
  * This file was auto-generated from public/metagraph/openapi.json.
  * Do not make direct changes to the file.
@@ -943,8 +975,10 @@ export function createMetagraphedClient(
  * route path then parameter name. "as const", so a consumer derives literal
  * unions instead of restating them (#10994).
  */
+${enums.declarations}
+
 export const QUERY_PARAMETER_ENUMS = {
-${emitQueryParameterEnums()}
+${enums.entries}
 } as const;
 `;
 }

@@ -5947,7 +5947,7 @@ describe("MCP get_subnet_snapshot", () => {
     assert.deepEqual(out.recent_events.events, []);
   });
 
-  test("shared snapshot cards preserve MCP slicing and the independent hyperparameter/event owners", async () => {
+  test("snapshot cards preserve MCP slicing and the independent hyperparameter/event owners", async () => {
     const paths: string[] = [];
     const res = await callTool(
       "get_subnet_snapshot",
@@ -5960,15 +5960,15 @@ describe("MCP get_subnet_snapshot", () => {
             fetch: async (request: Request) => {
               const path = new URL(request.url).pathname;
               paths.push(path);
-              if (path.endsWith("snapshot-cards"))
+              if (path.endsWith("/concentration"))
+                return Response.json({ netuid: 7, neuron_count: 4 });
+              if (path.endsWith("/performance"))
+                return Response.json({ netuid: 7, neuron_count: 4 });
+              if (path.endsWith("/validators"))
                 return Response.json({
-                  concentration: { netuid: 7, neuron_count: 4 },
-                  performance: { netuid: 7, neuron_count: 4 },
-                  validators: {
-                    netuid: 7,
-                    validator_count: 2,
-                    validators: [{ hotkey: "first" }, { hotkey: "second" }],
-                  },
+                  netuid: 7,
+                  validator_count: 2,
+                  validators: [{ hotkey: "first" }, { hotkey: "second" }],
                 });
               return Response.json({
                 netuid: 7,
@@ -5990,7 +5990,9 @@ describe("MCP get_subnet_snapshot", () => {
     assert.deepEqual(
       paths.sort(),
       [
-        "/api/v1/internal/subnets/7/snapshot-cards",
+        "/api/v1/subnets/7/concentration",
+        "/api/v1/subnets/7/performance",
+        "/api/v1/subnets/7/validators",
         "/api/v1/subnets/7/hyperparameters",
       ].sort(),
     );

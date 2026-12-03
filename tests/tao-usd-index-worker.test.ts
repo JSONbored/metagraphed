@@ -15,12 +15,12 @@ import { mockNativeWriters, pgMockEnv } from "./helpers/pg-mock.ts";
 import type { Row } from "./row-type.ts";
 import { marketStoreDouble } from "./helpers/market-store-double.ts";
 
-// The store is Postgres now, reached through `new Client(...)` inside
-// createPgSql -- which writeTaoUsdIndexRow builds itself from the Hyperdrive
-// binding, so there is nothing for a caller to inject. Mocking the module is
-// the seam; see tests/helpers/pg-mock.ts for why the controller has to be
-// built inside vi.hoisted (vi.mock is hoisted above every import, so a plain
-// `const` would be read before initialisation).
+// The store is Postgres now, reached through `new Client(...)` inside the
+// Hyperdrive runner -- which writeTaoUsdIndexRow builds itself from the
+// Hyperdrive binding, so there is nothing for a caller to inject. Mocking the
+// module is the seam; see tests/helpers/pg-mock.ts for why the controller has
+// to be built inside vi.hoisted (vi.mock is hoisted above every import, so a
+// plain `const` would be read before initialisation).
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));

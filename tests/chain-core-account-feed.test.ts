@@ -9,6 +9,7 @@ import {
   loadChainCoreAccountFeed,
   loadChainCoreAccountTail,
   loadChainCoreAccountTotals,
+  readChainCoreAccountFeed,
 } from "../src/chain-core-account-feed.ts";
 import { loadArchiveAccountGroups } from "../src/archive-account-feeds.ts";
 import {
@@ -531,6 +532,86 @@ describe("the chain core asked first", () => {
       before,
       "nothing it answers is a labelled window",
     );
+  });
+
+  test("a fallback answers from the core's first read, never a second", async () => {
+    // Every statement that reads rows of the account index, counted.
+    const inner = (
+      env.NATIVE_CHAIN_READ_STORE as {
+        store: { query: (text: string, values?: unknown[]) => unknown };
+      }
+    ).store;
+    let reads = 0;
+    const counted = {
+      ...env,
+      NATIVE_CHAIN_READ_STORE: {
+        tables: ["account_event_rows"],
+        store: {
+          query: (text: string, values: unknown[] = []) => {
+            if (text.includes("FROM chain.account_events e")) reads += 1;
+            return inner.query(text, values);
+          },
+        },
+      },
+    };
+    const once = async (read: () => Promise<unknown>) => {
+      reads = 0;
+      const answer = await read();
+      return { answer, reads };
+    };
+    // A short page reaching below the floor: the core declines the complete
+    // answer, then serves the labelled one from the same rows.
+    const single = await once(() =>
+      readChainCoreAccountFeed(counted, both(ALICE), "mainnet", false, 50),
+    );
+    assert.equal(
+      (single.answer as { partial: boolean } | undefined)?.partial,
+      true,
+    );
+    const labelled = currentChainCoreWindowAnswerGeneration();
+    const page = await once(() =>
+      loadIndexedAccountFeedPage(counted, both(ALICE), 50),
+    );
+    assert.equal((page.answer as unknown[]).length, 8);
+    assert.equal(currentChainCoreWindowAnswerGeneration(), labelled + 1);
+    assert.ok(single.reads > 0);
+    assert.equal(page.reads, single.reads);
+    // An aggregate reaching below the floor declines in every mode: no
+    // second read on the way to history_unavailable.
+    reads = 0;
+    await assert.rejects(
+      loadIndexedAccountFeedAggregate(counted, both(ALICE), async () => 0),
+      RetainedHistoryUnavailableError,
+    );
+    assert.equal(reads, 0);
+    // Past its bound: read once, then declined.
+    const bound = Array.from(
+      { length: CHAIN_CORE_ACCOUNT_AGGREGATE_ROWS + 1 },
+      (_, index) => ({ block_number: index, event_index: 0 }),
+    );
+    let walks = 0;
+    const busy = {
+      NATIVE_CHAIN_READ_STORE: {
+        store: {
+          query: async (text: string) => {
+            if (text.includes("chain.coverage")) return [{ floor: 1, head: 9 }];
+            if (text.includes("AS counterparty"))
+              return [{ account: "1", counterparty: null, kinds: null }];
+            walks += 1;
+            return bound;
+          },
+        },
+      },
+    };
+    assert.equal(
+      await loadIndexedAccountFeedAggregate(
+        busy,
+        [{ side: "all", account: "*", netuid: 0, blockStart: 1 }],
+        async () => 0,
+      ),
+      undefined,
+    );
+    assert.equal(walks, 1);
   });
 
   test("a page continues from its cursor through the core's index", async () => {

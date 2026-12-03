@@ -240,6 +240,24 @@ export interface ChainEventRollup {
 export const ROLLUP_POPULATION_CAP = 1000;
 
 /**
+ * The safety bound on an IDENTITY rollup's row page, which the weight-setters
+ * lane asks for whole (2026-12-03).
+ *
+ * The per-identity population is not bounded by the subnet count the way the
+ * per-netuid one is: it is every (subnet, uid) pair that set weights in the
+ * window, and it had already outgrown ROLLUP_POPULATION_CAP -- 1,052 pairs
+ * over 7d while the lane stored the top 1,000, so the 52 least active setters
+ * existed in the totals and in no row, and no per-subnet read of the artifact
+ * could be whole. The lane now stores the population and refuses a window
+ * whose rows fall short of its own distinct count, so this bound never trims
+ * silently: outgrowing it fails the lane, which keeps the previous tick and
+ * reports the failure. 16,384 is about sixteen times the 2026-12-03
+ * population. Request-time callers pass their route page (at most 100) and are
+ * unaffected.
+ */
+export const IDENTITY_POPULATION_BOUND = 16_384;
+
+/**
  * What a rollup read has to say, which is FOUR different things that used to be
  * one bare `null` (#11417).
  *
@@ -575,7 +593,9 @@ export async function loadChainEventIdentityRollup(
   const cutoff = now - windowDays * 24 * 60 * 60 * 1000;
   if (!Number.isSafeInteger(cutoff) || cutoff < 0) return { kind: "miss" };
   const cap =
-    Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 1000) : 200;
+    Number.isSafeInteger(limit) && limit > 0
+      ? Math.min(limit, IDENTITY_POPULATION_BOUND)
+      : 200;
 
   // An unusable netuid is a decline, not a silent chain-wide scan answering a
   // per-subnet question.
