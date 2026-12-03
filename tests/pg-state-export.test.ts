@@ -1,7 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { EXPORT_PROJECTION } from "../generated/db/export-projection.ts";
-import { exportProjectionSource } from "../scripts/generate-export-projection.ts";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 import { logicalType } from "../src/state-export.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
@@ -257,15 +255,6 @@ describe("native export protocol boundaries", () => {
     } finally {
       D1_EXPORT_TABLES.account_balances = plan;
     }
-  });
-
-  it("keeps the approved projection synchronized with the pinned source schema", () => {
-    expect(exportProjectionSource()).toBe(
-      readFileSync(
-        new URL("../generated/db/export-projection.ts", import.meta.url),
-        "utf8",
-      ),
-    );
   });
 
   it("refuses a newer physical field before its original projection metadata exists", async () => {

@@ -246,10 +246,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     why: "Owns its read-only :memory: DatabaseSync. These fixed statements never accept or execute through a store runner.",
   },
   {
-    file: "scripts/generate-export-projection.ts",
-    why: "Offline schema generation owns its in-memory SQLite connection; the native runtime imports only its generated static metadata.",
-  },
-  {
     file: "src/neuron-documents.ts",
     why: "Document-plane SQL for the D1 owner.",
   },
