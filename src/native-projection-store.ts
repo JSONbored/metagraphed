@@ -8,7 +8,7 @@ import { registerModuleStateReset } from "./module-state-registry.ts";
 import { chainViewsStore } from "./chain-core-read.ts";
 import { CHAIN_FIREHOSE_TOPICS } from "./chain-firehose-topics.ts";
 import { HistoryObjectSchema } from "../schemas-src/artifacts/history-generation.ts";
-import { RetainedBlockStateSchema } from "./retained-blocks-d1.ts";
+import { RetainedBlockStateSchema } from "./retained-blocks-read.ts";
 
 export const NATIVE_PROJECTION_FILES = [
   "blocks-summary.json",

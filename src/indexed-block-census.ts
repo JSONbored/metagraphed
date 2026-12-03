@@ -7,7 +7,7 @@ import { recordIndexedHistoryFailure } from "./indexed-history-status.ts";
 import {
   readRetainedBlockCensus,
   type RetainedBlocksEnv,
-} from "./retained-blocks-d1.ts";
+} from "./retained-blocks-read.ts";
 
 /** Fence the whole census against decoder movement, including empty segments. */
 export async function loadIndexedBlockCensus(env: unknown) {

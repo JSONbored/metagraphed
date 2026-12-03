@@ -131,45 +131,22 @@ function archive(body: unknown, reads?: string[]) {
   };
 }
 
-function retained(through: number | null, now = Date.now()) {
+/** A selected native store whose receipt was generated at `generatedAt`; like
+ * the store, it answers no census once that receipt is stale or from the future. */
+function retained(through: number | null, generatedAt = Date.now()) {
+  const census = async (_network: string, at: number) =>
+    generatedAt > at || at - generatedAt > 7_200_000
+      ? null
+      : through === null
+        ? { lo: null, hi: null, n: 0 }
+        : { lo: 0, hi: through, n: through + 1 };
   return {
     RETAINED_BLOCKS_NETWORKS: "mainnet,testnet",
-    D1_RETAINED_BLOCKS: {
-      prepare: () => ({ bind: () => ({}) }),
-      batch: async () => [
-        {
-          success: true,
-          results: [
-            {
-              network: 0,
-              generation: "a".repeat(64),
-              table_uuid: "019fc234-642e-7f82-b656-ddb8529315ab",
-              snapshot: "123",
-              sequence: 1,
-              generated_at: now,
-              source_rows: through === null ? 0 : through + 1,
-              source_files: through === null ? 0 : 1,
-              coverage: null,
-            },
-          ],
-        },
-        {
-          success: true,
-          results: [
-            {
-              files: through === null ? 0 : 1,
-              rows: through === null ? 0 : through + 1,
-              pending: 0,
-            },
-          ],
-        },
-        {
-          success: true,
-          results: [
-            { first_block: through === null ? null : 0, last_block: through },
-          ],
-        },
-      ],
+    RETAINED_BLOCKS_STORE: {
+      census,
+      sync: async () => new Response(null, { status: 503 }),
+      rows: async () => null,
+      observedAt: async () => null,
     },
   };
 }
@@ -180,9 +157,9 @@ describe("retained publication bounds block routing", () => {
     let now = start;
     const selected = {
       ...archive({ decoded_through: SEAM + 451 }),
-      ...retained(SEAM, start),
+      ...retained(SEAM),
     };
-    const read = vi.spyOn(selected.D1_RETAINED_BLOCKS, "batch");
+    const read = vi.spyOn(selected.RETAINED_BLOCKS_STORE, "census");
     const deps = { now: () => now };
     assert.deepEqual(
       await Promise.all([
@@ -206,10 +183,7 @@ describe("retained publication bounds block routing", () => {
     );
     assert.equal(read.mock.calls.length, 3);
     assert.equal(
-      await resolveBlocksSeam(
-        { ...selected, ...retained(SEAM + 451, start) },
-        deps,
-      ),
+      await resolveBlocksSeam({ ...selected, ...retained(SEAM + 451) }, deps),
       SEAM + 451,
     );
   });
@@ -218,18 +192,16 @@ describe("retained publication bounds block routing", () => {
     const start = Date.now();
     const selected = {
       ...archive({ decoded_through: SEAM + 451 }),
-      ...retained(null, start),
+      ...retained(null),
     };
-    const read = vi.spyOn(selected.D1_RETAINED_BLOCKS, "batch");
+    const read = vi.spyOn(selected.RETAINED_BLOCKS_STORE, "census");
     for (let i = 0; i < 2; i++)
       await assert.rejects(
         resolveBlocksSeam(selected, { now: () => start }),
         RetainedHistoryUnavailableError,
       );
     assert.equal(read.mock.calls.length, 1);
-    read.mockImplementation(
-      retained(SEAM + 451, start).D1_RETAINED_BLOCKS.batch,
-    );
+    read.mockImplementation(retained(SEAM + 451).RETAINED_BLOCKS_STORE.census);
     assert.equal(
       await resolveBlocksSeam(selected, {
         now: () => start + RETAINED_SEAM_TTL_MS,

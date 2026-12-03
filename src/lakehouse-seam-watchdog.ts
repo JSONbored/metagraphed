@@ -41,7 +41,7 @@ import {
 } from "./lane-health.ts";
 import { blocksSeamFloor } from "./blocks-cold-tier.ts";
 import { publishedBlocksSeam } from "./blocks-seam.ts";
-import type { RetainedBlocksEnv } from "./retained-blocks-d1.ts";
+import type { RetainedBlocksEnv } from "./retained-blocks-read.ts";
 import {
   DECODE_WATERMARK_KEY,
   resolveDecodeWatermark,

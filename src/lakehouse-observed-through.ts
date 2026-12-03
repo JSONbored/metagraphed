@@ -42,7 +42,7 @@ import { type ChainNetworkId, DEFAULT_CHAIN_NETWORK } from "./chain-network.ts";
 import {
   readRetainedBlockObservedAt,
   type RetainedBlocksEnv,
-} from "./retained-blocks-d1.ts";
+} from "./retained-blocks-read.ts";
 
 /**
  * How long a resolved horizon is reused.

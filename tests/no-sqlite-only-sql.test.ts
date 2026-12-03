@@ -254,10 +254,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     why: "Document-plane SQL for the D1 owner.",
   },
   { file: "src/d1-store.ts", why: "The D1 store itself." },
-  {
-    file: "src/retained-blocks-sync.ts",
-    why: "Dedicated D1 binding and credential; never accepts a generic store runner. Native receiver tests cover atomic source selection.",
-  },
 ];
 
 /**

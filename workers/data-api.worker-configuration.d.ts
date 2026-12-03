@@ -3,7 +3,6 @@
 interface __BaseEnv_DataApiEnv {
 	METAGRAPH_CONTROL: KVNamespace;
 	D1_STATE: D1Database;
-	D1_RETAINED_BLOCKS: D1Database;
 	SYNC_BATCHES: Queue;
 	ALERT_TRIGGER_CREATE_RATE_LIMITER: RateLimit;
 	WALLET_AUTH_RATE_LIMITER: RateLimit;

@@ -5,7 +5,6 @@ interface __BaseEnv_Env {
 	METAGRAPH_CONTROL: KVNamespace;
 	OAUTH_KV: KVNamespace;
 	D1_STATE: D1Database;
-	D1_RETAINED_BLOCKS: D1Database;
 	RPC_USAGE_ANALYTICS: AnalyticsEngineDataset;
 	WEBHOOK_DELIVERIES: Queue;
 	PROBE_JOBS: Queue;

@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { loadIndexedBlockCensus } from "../src/indexed-block-census.ts";
 import * as generations from "../src/history-generation.ts";
-import * as retained from "../src/retained-blocks-d1.ts";
+import * as retained from "../src/retained-blocks-read.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { runLakehouseSeamWatchdog } from "../src/lakehouse-seam-watchdog.ts";
 
