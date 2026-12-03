@@ -69,8 +69,12 @@ const TIME_OF = (block: string) =>
   "(SELECT chain.epoch_ms(COALESCE(b.produced_at, b.observed_at)) FROM chain.blocks b " +
   `WHERE b.network_id = ? AND b.block_number = ${block})`;
 
-/** (... PAIRS_SQL's, network, limit, limit): /chain/transfers' window --
- * transferWindowSql's five statements as parts of one. */
+/** (... PAIRS_SQL's, limit, network, limit): /chain/transfers' window --
+ * transferWindowSql's five statements as parts of one. Each leaderboard is
+ * the rows' order (volume DESC, a NULL volume first, then the address in
+ * byte order) and at most `limit` rows: rank() narrows the accounts to name
+ * before the join, and row_number() over the whole order bounds what a run
+ * of tied volumes returns. */
 const TRANSFERS_SQL =
   PAIRS_SQL +
   ", senders AS (SELECT sender AS account, sum(n)::bigint AS n, sum(rao) AS rao FROM pairs " +
@@ -80,39 +84,47 @@ const TRANSFERS_SQL =
   "ranked AS (SELECT 'sender' AS part, account, n, rao, " +
   "rank() OVER (ORDER BY rao DESC NULLS FIRST) AS place FROM senders " +
   "UNION ALL SELECT 'receiver', account, n, rao, " +
-  "rank() OVER (ORDER BY rao DESC NULLS FIRST) FROM receivers) " +
+  "rank() OVER (ORDER BY rao DESC NULLS FIRST) FROM receivers), " +
+  "placed AS (SELECT r.part, a.ss58, r.n, r.rao, row_number() OVER (PARTITION BY r.part " +
+  'ORDER BY r.rao DESC NULLS FIRST, a.ss58 COLLATE "C") AS place ' +
+  "FROM ranked r JOIN chain.accounts a ON a.account = r.account WHERE r.place <= ?) " +
   "SELECT 'total' AS part, NULL::text AS address, COALESCE(sum(n), 0)::bigint AS transfer_count, " +
   "COALESCE(sum(rao)::float8 / 1e9, 0) AS volume_tao, " +
   `${TIME_OF("(SELECT max(last_block) FROM pairs)")} AS newest_observed, ` +
   "(SELECT count(*) FROM senders) AS unique_senders, (SELECT count(*) FROM receivers) AS unique_receivers, " +
   "NULL::text AS rao FROM pairs " +
-  "UNION ALL SELECT r.part, a.ss58, r.n, r.rao::float8 / 1e9, NULL, NULL, NULL, r.rao::text " +
-  "FROM ranked r JOIN chain.accounts a ON a.account = r.account " +
-  "WHERE r.place <= ? AND r.part = 'sender' " +
-  "UNION ALL SELECT r.part, a.ss58, r.n, r.rao::float8 / 1e9, NULL, NULL, NULL, r.rao::text " +
-  "FROM ranked r JOIN chain.accounts a ON a.account = r.account " +
-  "WHERE r.place <= ? AND r.part = 'receiver'";
+  "UNION ALL SELECT part, ss58, n, rao::float8 / 1e9, NULL, NULL, NULL, rao::text " +
+  "FROM placed WHERE place <= ?";
 
-/** (... PAIRS_SQL's, network, limit, limit, network): /chain/transfer-pairs'
- * window -- chainTransferPairsWindowSql's three statements as parts of one.
- * A pair is a valued transfer between two accounts that are not one. */
+/** (... PAIRS_SQL's, limit, limit, limit, limit, network, network, limit):
+ * /chain/transfer-pairs' window -- chainTransferPairsWindowSql's three
+ * statements as parts of one. A pair is a valued transfer between two
+ * accounts that are not one. Each leaderboard is the rows' order (volume
+ * then count, or count then volume, then sender and recipient in byte
+ * order) and at most `limit` rows, as TRANSFERS_SQL bounds its own. */
 const TRANSFER_PAIRS_SQL =
   PAIRS_SQL +
   ", priced AS (SELECT sender, recipient, n, rao, last_block FROM pairs " +
   "WHERE valued AND sender IS NOT NULL AND recipient IS NOT NULL AND sender <> recipient), " +
   "ranked AS (SELECT *, rank() OVER (ORDER BY rao DESC, n DESC) AS by_volume, " +
-  "rank() OVER (ORDER BY n DESC, rao DESC) AS by_count FROM priced) " +
+  "rank() OVER (ORDER BY n DESC, rao DESC) AS by_count FROM priced), " +
+  "named AS (SELECT r.*, h.ss58 AS from_ss58, c.ss58 AS to_ss58 FROM ranked r " +
+  "JOIN chain.accounts h ON h.account = r.sender JOIN chain.accounts c ON c.account = r.recipient " +
+  "WHERE r.by_volume <= ? OR r.by_count <= ?), " +
+  "placed AS (SELECT 'volume' AS part, n, rao, last_block, from_ss58, to_ss58, " +
+  'row_number() OVER (ORDER BY rao DESC, n DESC, from_ss58 COLLATE "C", to_ss58 COLLATE "C") AS place ' +
+  "FROM named WHERE by_volume <= ? " +
+  "UNION ALL SELECT 'count', n, rao, last_block, from_ss58, to_ss58, " +
+  'row_number() OVER (ORDER BY n DESC, rao DESC, from_ss58 COLLATE "C", to_ss58 COLLATE "C") ' +
+  "FROM named WHERE by_count <= ?) " +
   "SELECT 'total' AS part, NULL::text AS from_address, NULL::text AS to_address, " +
   "COALESCE(sum(n), 0)::numeric AS total_count, NULL::bigint AS transfer_count, " +
   "COALESCE(sum(rao::float8 / 1e9), 0) AS volume_tao, " +
   "count(*) AS unique_pairs, COALESCE(max(rao)::float8 / 1e9, 0) AS top_pair_volume_tao, " +
   `${TIME_OF("(SELECT max(last_block) FROM priced)")} AS newest_observed, ` +
   "NULL::bigint AS last_block, NULL::text AS rao FROM priced " +
-  "UNION ALL SELECT p.part, h.ss58, c.ss58, NULL, p.n, p.rao::float8 / 1e9, NULL, NULL, " +
-  `${TIME_OF("p.last_block")}, p.last_block, p.rao::text FROM (` +
-  "SELECT 'volume' AS part, * FROM ranked WHERE by_volume <= ? " +
-  "UNION ALL SELECT 'count', * FROM ranked WHERE by_count <= ?) p " +
-  "JOIN chain.accounts h ON h.account = p.sender JOIN chain.accounts c ON c.account = p.recipient";
+  "UNION ALL SELECT part, from_ss58, to_ss58, NULL, n, rao::float8 / 1e9, NULL, NULL, " +
+  `${TIME_OF("placed.last_block")}, last_block, rao::text FROM placed WHERE place <= ?`;
 
 /** A non-negative integer the driver returned (a number, a bigint, or a
  * bigint's digits), or null: an absent value is never read as zero. */
@@ -202,8 +214,8 @@ export async function loadChainCoreTransfers(
     if (!params) return null;
     const parts = await store.query<Row>(TRANSFERS_SQL, [
       ...params,
-      core,
       limit,
+      core,
       limit,
     ]);
     const total = parts.find((row) => row.part === "total");
@@ -262,9 +274,12 @@ export async function loadChainCoreTransferPairs(
     if (!params) return null;
     const parts = await store.query<Row>(TRANSFER_PAIRS_SQL, [
       ...params,
-      core,
-      core,
       limit,
+      limit,
+      limit,
+      limit,
+      core,
+      core,
       limit,
     ]);
     const total = parts.find((row) => row.part === "total");

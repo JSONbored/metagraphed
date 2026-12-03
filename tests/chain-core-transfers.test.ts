@@ -151,6 +151,43 @@ function range(from: number, to: number): ChainCoreRows {
   return merged;
 }
 
+/** Blocks BASE + from..to, each of `ties` one-TAO transfers from its own
+ * sender to its own recipient: every account and every pair ties on volume
+ * and count. */
+function tiedRange(from: number, to: number, ties: number): ChainCoreRows {
+  const merged = range(from, to);
+  merged.chainEventRows = [];
+  merged.accountEventRows = [];
+  for (let i = from; i <= to; i += 1)
+    for (let e = 0; e < ties; e += 1) {
+      const at = T0 + i * STEP;
+      merged.chainEventRows.push({
+        block_number: BASE + i,
+        event_index: e,
+        pallet: "Balances",
+        method: "Transfer",
+        args: "[]",
+        phase: "ApplyExtrinsic",
+        extrinsic_index: 0,
+        observed_at: at,
+      });
+      merged.accountEventRows.push({
+        block_number: BASE + i,
+        event_index: e,
+        extrinsic_index: 0,
+        event_kind: "Transfer",
+        hotkey: key(100 + e),
+        coldkey: key(180 + e),
+        netuid: null,
+        uid: null,
+        amount_tao: "1",
+        alpha_amount: null,
+        observed_at: at,
+      });
+    }
+  return merged;
+}
+
 async function fresh() {
   const db = new PGlite();
   for (const file of BEFORE) await db.exec(sql(file));
@@ -433,9 +470,11 @@ describe("the transfer lanes over the spans", () => {
       await loadChainCoreTransferPairs(made.env, "mainnet", cutoff, 100),
     ];
     for (const answer of await both()) assert.ok(answer);
-    // The fill still folding blocks below the window's first: answered.
+    // The fill still folding blocks below the window's first: answered. Its
+    // range is stretched past the window's first block, where the fixture's
+    // migration (run at block 999) left it short.
     await made.db.exec(
-      `UPDATE chain.transfer_pair_fill SET pending_through = ${first - 1}`,
+      `UPDATE chain.transfer_pair_fill SET last_block = greatest(last_block, ${first}), pending_through = ${first - 1}`,
     );
     for (const answer of await both()) assert.ok(answer);
     // ... but not the window's own first block.
@@ -450,6 +489,56 @@ describe("the transfer lanes over the spans", () => {
       `UPDATE chain.coverage SET complete_from = ${BASE + 2500} WHERE family = 'account_events'`,
     );
     assert.deepEqual(await both(), [null, null]);
+    await made.db.close();
+  });
+
+  test("a run of tied volumes is bounded by the statement itself: at most the limit per leaderboard, the first addresses in byte order", async () => {
+    const made = await fresh();
+    await made.db.exec(sql(PAIRS));
+    const ties = 40;
+    await made.core.write("finney", tiedRange(BLOCKS - 10, BLOCKS - 1, ties));
+    await covered(made.db);
+    const answers: Row[][] = [];
+    const inner = made.env.NATIVE_CHAIN_READ_STORE.store;
+    const env = {
+      ...made.env,
+      NATIVE_CHAIN_READ_STORE: {
+        tables: [],
+        store: {
+          query: async (text: string, values: unknown[] = []) => {
+            const rows = (await inner.query(text, values)) as Row[];
+            answers.push(rows);
+            return rows;
+          },
+        },
+      },
+    };
+    const first = (fills: number[]) =>
+      fills
+        .map(key)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        .slice(0, 5);
+    const senders = Array.from({ length: ties }, (_, e) => 100 + e);
+    const cutoff = NOW - 7 * DAY;
+    const transfers = await loadChainCoreTransfers(env, "mainnet", cutoff, 5);
+    const parts = (part: string) =>
+      answers.at(-1)!.filter((row) => row.part === part).length;
+    assert.equal(parts("sender"), 5);
+    assert.equal(parts("receiver"), 5);
+    assert.deepEqual(
+      transfers!.senders.map((entry) => entry.address),
+      first(senders),
+    );
+    assert.equal(transfers!.senders[0]!.volume_tao, 10);
+    const pairs = await loadChainCoreTransferPairs(env, "mainnet", cutoff, 5);
+    assert.equal(parts("volume"), 5);
+    assert.equal(parts("count"), 5);
+    for (const board of [pairs!.volume, pairs!.count])
+      assert.deepEqual(
+        board.map((entry) => entry.from_address),
+        first(senders),
+      );
+    assert.equal(Number(pairs!.totals[0]!.unique_pairs), ties);
     await made.db.close();
   });
 
@@ -556,9 +645,12 @@ describe("the spans' readers, at their edges", () => {
       "finney",
       1500,
       2000,
-      "finney",
-      "finney",
       3,
+      3,
+      3,
+      3,
+      "finney",
+      "finney",
       3,
     ]);
   });
