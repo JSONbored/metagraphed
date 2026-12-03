@@ -1634,12 +1634,16 @@ describe("not_callable vs not_found (#8652)", () => {
   // agent had just read that id out of list_surfaces. Measured across every
   // probe-enabled surface: 208 of 313 failures were this, all of them
   // non-callable kinds.
+  // The registry names a surface `id`/`key` (scripts/lib.ts flattenSurfaces),
+  // not the operational catalog's `surface_id`/`surface_key`. A fixture in the
+  // catalog's shape passed while production answered not_found for every one
+  // of these (2026-12-03).
   const REGISTRY = {
     surfaces: [
       ...CATALOG.surfaces,
       {
-        surface_id: "bittensor-networks-docs",
-        surface_key: "srf-docs000000000",
+        id: "bittensor-networks-docs",
+        key: "srf-docs000000000",
         kind: "docs",
         url: "https://docs.bittensor.com",
       },
@@ -1649,14 +1653,14 @@ describe("not_callable vs not_found (#8652)", () => {
       // prober and this tool read. Telling someone a subnet-api "is not a
       // callable API" would be plainly false, so this needs its own message.
       {
-        surface_id: "sn-45-website-common-health",
-        surface_key: "srf-uncat000000000",
+        id: "sn-45-website-common-health",
+        key: "srf-uncat000000000",
         kind: "subnet-api",
         url: "https://sn45.example/health",
       },
       // No kind and no url: a minimal/degraded registry row. Exercises the
       // fallbacks rather than leaving them to chance.
-      { surface_id: "sn-99-bare", surface_key: "srf-bare000000000" },
+      { id: "sn-99-bare", key: "srf-bare000000000" },
     ],
   };
 

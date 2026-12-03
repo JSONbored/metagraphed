@@ -47,6 +47,37 @@ export function findSurface(
   );
 }
 
+/**
+ * One surface of the PUBLIC registry (/metagraph/surfaces.json, behind GET
+ * /api/v1/surfaces and `list_surfaces`), by the id or stable key a caller read
+ * there.
+ *
+ * Separate from findSurface because the two artifacts name a surface
+ * differently: the operational catalog's rows carry `surface_id` and
+ * `surface_key`, the registry's carry `id` and `key`. Looking a registry row
+ * up through findSurface matched nothing, so every catalogued docs, website or
+ * repo surface was answered as an id that does not exist (2026-12-03:
+ * `bittensor-networks-docs`, listed by /api/v1/surfaces, 404 on verify).
+ */
+export function findRegistrySurface(
+  surfaces: unknown,
+  surfaceId: unknown,
+  aliasArtifact: Row | null = null,
+): Row | null {
+  if (!Array.isArray(surfaces) || typeof surfaceId !== "string") return null;
+  const rows = surfaces as Row[];
+  const direct =
+    rows.find((row) => row?.id === surfaceId || row?.key === surfaceId) ?? null;
+  if (direct) return direct;
+  const alias = resolveSurfaceAlias(aliasArtifact, surfaceId);
+  if (!alias) return null;
+  return (
+    rows.find(
+      (row) => row?.key === alias.surface_key || row?.id === alias.current_id,
+    ) ?? null
+  );
+}
+
 // Resolve the surface to verify for a subnet: its primary callable surface, else
 // the first catalogued one (mirrors the agent-catalog's "primary" pick).
 export function primarySurfaceForNetuid(
