@@ -1053,8 +1053,9 @@ async function computeChainWeights(
  * or stated as outside what the stream covers. A producer with all history
  * reads the whole stream, and `events_from` is null.
  *
- * Where the chain core is bound, reads the stream by its event kind
- * (src/chain-core-ownership.ts) in the derived table's columns; elsewhere
+ * Where the chain core is bound, reads the stream from the table its insert
+ * trigger keeps (src/chain-core-ownership.ts, migration 0100) in the derived
+ * table's columns; elsewhere
  * through `fetchOwnershipChangeRows`. Both restore `args` from its JSON string
  * (`restoreOwnershipArgs`), which `decodeChainEventArgs` requires and would
  * silently drop a row without.
@@ -1068,10 +1069,10 @@ async function computeChainOwnership(
   env: Env,
   network: ChainNetworkId,
 ): Promise<Record<string, unknown> | null> {
-  // The chain core reads the stream by its event kind
-  // (src/chain-core-ownership.ts): through the derived events table every
-  // event it holds was joined before the kind filtered them, and the read
-  // ran into the statement timeout on every tick.
+  // The chain core reads the stream's own rows (src/chain-core-ownership.ts):
+  // through the derived events table, and then from chain.events by the
+  // kind's id, the read scanned every event it holds and ran into the
+  // statement timeout on every tick.
   const core = await loadChainCoreOwnershipRows(env, network);
   if (core !== undefined) {
     const rows = restoreOwnershipArgs(core?.rows ?? null);
