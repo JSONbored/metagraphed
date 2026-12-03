@@ -31,6 +31,17 @@
 // mcp-smoke-sweep.ts, which is a deliberately noisy TRIAGE list where a SUSPECT
 // flag never fails. "The response does not match the schema we publish" needs
 // no judgement to confirm, so it is an error rather than a flag.
+//
+// THE WHOLE CATALOG, NOT THE SURFACE A CLIENT IS FIRST SHOWN. /mcp lists only
+// the four discovery tools (search_tools, get_more_tools, invoke_tool,
+// invoke_read_tool) to a caller that has not asked for the full catalog, and
+// this check validated exactly those four on 2026-12-03 (run 47122526319) and
+// reported success. It now follows get_more_tools' own instruction --
+// tools/list at ?catalog=full -- checks that catalog against the count
+// get_more_tools states, and calls every read tool through invoke_read_tool,
+// the bridge a discovery-profile client actually uses. COVERAGE IS A FLOOR:
+// every catalogued read tool is validated or named in SKIPPED_READ_TOOLS with
+// its reason, and anything else fails the run by name.
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
@@ -50,6 +61,39 @@ import { addAjvFormats } from "./lib/ajv-formats.ts";
 
 const ENDPOINT =
   process.env.MCP_CONFORMANCE_ENDPOINT || "https://api.metagraph.sh/mcp";
+
+/** The same server's full catalog, as get_more_tools instructs a caller to ask for it. */
+export function catalogEndpoint(endpoint: string): string {
+  const url = new URL(endpoint);
+  url.searchParams.set("catalog", "full");
+  return url.toString();
+}
+
+/** The two bridges: they invoke targets, and are not targets themselves. */
+export const BRIDGE_TOOLS: ReadonlySet<string> = new Set([
+  "invoke_tool",
+  "invoke_read_tool",
+]);
+
+/**
+ * Read tools this sweep deliberately does not call, each with its reason. The
+ * one place a read tool may go unvalidated, so every entry is a standing
+ * admission and the list is meant to shrink. Held both ways at run time: an
+ * entry that no longer names a catalogued read tool fails the run as stale.
+ */
+export const SKIPPED_READ_TOOLS: ReadonlyMap<string, string> = new Map([
+  [
+    "get_more_tools",
+    "declares no outputSchema; it is called directly at start-up instead, where the catalog is held to the tool count it states",
+  ],
+  [
+    "list_surface_credentials",
+    "binds to a person's account: mcpToolPermittedForClient refuses it to every client-credentials caller, which is what this probe is",
+  ],
+]);
+
+/** Bounds: one call in flight (the endpoint rate-limits per client), each under REQUEST_TIMEOUT_MS. */
+export const MAX_IN_FLIGHT = 1;
 // Serial, and spaced. The endpoint rate-limits per CLIENT, not per tool: a
 // first pass at concurrency 2 turned 34 healthy tools into
 // `-32600 Too many MCP requests`, a parallel sweep manufacturing failures that
@@ -73,15 +117,19 @@ export interface ConformanceViolation {
 
 let rpcId = 0;
 
-async function rpc(method: string, params: Row): Promise<Row> {
+async function rpc(
+  method: string,
+  params: Row,
+  url: string = ENDPOINT,
+): Promise<Row> {
   for (let attempt = 0; ; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let body: Row;
     try {
-      const res = await fetch(ENDPOINT, {
+      const res = await fetch(url, {
         method: "POST",
-        ...mcpProbeRequest(ENDPOINT, "mcp-conformance"),
+        ...mcpProbeRequest(url, "mcp-conformance"),
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: (rpcId += 1),
@@ -108,12 +156,18 @@ async function rpc(method: string, params: Row): Promise<Row> {
   }
 }
 
-/** Every tool the live server advertises, following tools/list pagination. */
-export async function listLiveTools(): Promise<Row[]> {
+/**
+ * Every tool the live server advertises at `url`, following tools/list
+ * pagination. The full catalog by default: the bare endpoint lists only the
+ * discovery tools to a client that has not asked for more.
+ */
+export async function listLiveTools(
+  url: string = catalogEndpoint(ENDPOINT),
+): Promise<Row[]> {
   const tools: Row[] = [];
   let cursor: string | undefined;
   do {
-    const body = await rpc("tools/list", cursor ? { cursor } : {});
+    const body = await rpc("tools/list", cursor ? { cursor } : {}, url);
     if (body?.error) {
       throw new Error(`tools/list failed: ${JSON.stringify(body.error)}`);
     }
@@ -184,6 +238,20 @@ export interface ConformanceReport {
   declined: string[];
   undocumented: string[];
   violations: ConformanceViolation[];
+  /** Tools the full catalog lists. */
+  catalogued: number;
+  /** The tool count get_more_tools states, or null when it stated none. */
+  statedCount: number | null;
+  /** Catalogued read tools: the floor's population, before the skip list. */
+  readTools: number;
+  /** Write-capable tools: listed, never called by a qualification probe. */
+  writeTools: string[];
+  /** Read tools skipped by SKIPPED_READ_TOOLS, with the reason. */
+  skipped: string[];
+  /** Read tools neither validated nor skipped, with what happened: each fails the run. */
+  uncovered: string[];
+  /** Catalog-level failures: a short catalog, a stale skip entry. */
+  catalogFailures: string[];
 }
 
 /**
@@ -199,6 +267,19 @@ export async function callTool(name: string, args: Row): Promise<Row> {
   }
 }
 
+/** One read tool, called the way a discovery-profile client calls it. */
+export async function callReadTool(name: string, args: Row): Promise<Row> {
+  return callTool("invoke_read_tool", { name, arguments: args });
+}
+
+/** The tool count get_more_tools states ("225 tools are available"), or null. */
+export function statedToolCount(structured: Row | null): number | null {
+  const match = /(\d+) tools are available/.exec(
+    String(structured?.message ?? ""),
+  );
+  return match ? Number(match[1]) : null;
+}
+
 /** The tool's structured result, or null when it declined. */
 export function structuredOf(body: Row): Row | null {
   if (body?.error) return null;
@@ -208,14 +289,22 @@ export function structuredOf(body: Row): Row | null {
 }
 
 export async function run({
-  listTools = listLiveTools,
-  call = callTool,
+  listTools = () => listLiveTools(),
+  call = callReadTool,
+  discover = async () => structuredOf(await callTool("get_more_tools", {})),
+  skip = SKIPPED_READ_TOOLS,
   onResult,
 }: {
+  /** The full catalog. */
   listTools?: () => Promise<Row[]>;
+  /** One read tool, through invoke_read_tool. */
   call?: (name: string, args: Row) => Promise<Row>;
+  /** get_more_tools' structured answer. */
+  discover?: () => Promise<Row | null>;
+  skip?: ReadonlyMap<string, string>;
   onResult?: (evidence: CallEvidence) => void;
 } = {}): Promise<ConformanceReport> {
+  const stated = statedToolCount(await discover());
   const tools = await listTools();
   const report: ConformanceReport = {
     calls: [],
@@ -226,7 +315,26 @@ export async function run({
     declined: [],
     undocumented: [],
     violations: [],
+    catalogued: tools.length,
+    statedCount: stated,
+    readTools: 0,
+    writeTools: [],
+    skipped: [],
+    uncovered: [],
+    catalogFailures: [],
   };
+  // A catalog shorter than the server says it holds is a sweep that cannot
+  // see part of what it should check; and with no stated count there is
+  // nothing to hold the catalog to, which is a failure too, never a pass.
+  if (stated === null) {
+    report.catalogFailures.push(
+      "get_more_tools stated no tool count, so the catalog cannot be held to one",
+    );
+  } else if (tools.length !== stated) {
+    report.catalogFailures.push(
+      `the full catalog lists ${tools.length} tools but get_more_tools states ${stated}`,
+    );
+  }
 
   const record = (evidence: CallEvidence) => {
     report.calls.push(evidence);
@@ -277,26 +385,49 @@ export async function run({
       elapsedMs,
       jsonBytes,
     });
-    return structured;
+    return violations.length ? null : structured;
+  };
+  // Why a read tool was not validated, as the floor names it.
+  const uncover = (name: string) => {
+    const last = report.calls.filter((c) => c.tool === name).at(-1);
+    report.uncovered.push(
+      `${name} (${last?.outcome ?? "not called"}${last?.errorCode ? `: ${last.errorCode}` : ""})`,
+    );
   };
 
+  const readNames = new Set<string>();
   for (const tool of tools) {
     const name = String(tool.name);
+    if (BRIDGE_TOOLS.has(name)) continue;
+    if ((tool.annotations as Row | undefined)?.readOnlyHint !== true) {
+      report.writeTools.push(name);
+      continue;
+    }
+    readNames.add(name);
+    report.readTools += 1;
+    const reason = skip.get(name);
+    if (reason !== undefined) {
+      report.skipped.push(`${name}: ${reason}`);
+      continue;
+    }
     const schema = tool.outputSchema as Row | undefined;
     if (!schema) {
       record({ tool: name, call: "plain", outcome: "no_schema" });
+      uncover(name);
       continue;
     }
     const { args, undocumented } = buildToolArguments(tool.inputSchema as Row);
     if (undocumented.length > 0) {
       report.undocumented.push(`${name} (${undocumented.join(", ")})`);
       record({ tool: name, call: "plain", outcome: "undocumented" });
+      uncover(name);
       continue;
     }
     const structured = await check(name, schema, args, "plain");
     if (structured === null) {
       if (report.calls.at(-1)?.outcome === "declined")
         report.declined.push(name);
+      uncover(name);
       continue;
     }
     report.checked += 1;
@@ -325,11 +456,35 @@ export async function run({
     }
     report.projectionChecked += 1;
   }
+  // The skip list held the other way: an entry for a tool the catalog no
+  // longer lists as a read tool excuses nothing, and must go.
+  for (const name of skip.keys()) {
+    if (!readNames.has(name))
+      report.catalogFailures.push(
+        `SKIPPED_READ_TOOLS names ${name}, which the catalog does not list as a read tool`,
+      );
+  }
   return report;
 }
 
+/** Whether the report fails the run: any violation, transport failure, uncovered read tool or catalog failure. */
+export function reportFails(report: ConformanceReport): boolean {
+  return (
+    report.violations.length > 0 ||
+    report.transportFailures.length > 0 ||
+    report.uncovered.length > 0 ||
+    report.catalogFailures.length > 0 ||
+    report.checked === 0
+  );
+}
+
 export function formatReport(report: ConformanceReport): string {
+  const floor = report.readTools - report.skipped.length;
   const lines = [
+    `catalog: ${report.catalogued} tools listed (get_more_tools states ${report.statedCount ?? "none"}); ` +
+      `${report.readTools} read, ${report.writeTools.length} write-capable (not called), ` +
+      `${report.skipped.length} read skipped with a reason`,
+    `coverage floor: ${report.checked}/${floor} read tools validated`,
     `tools validated against their own published outputSchema: ${report.checked}`,
     `of those, also validated under their own \`fields\` projection: ${report.projectionChecked}`,
   ];
@@ -348,8 +503,19 @@ export function formatReport(report: ConformanceReport): string {
       `not callable -- a required parameter declares no example: ${report.undocumented.join(", ")}`,
     );
   }
+  if (report.skipped.length > 0) {
+    lines.push(`skipped: ${report.skipped.join("; ")}`);
+  }
   if (report.transportFailures.length > 0) {
     lines.push(`TRANSPORT FAILURE(S): ${report.transportFailures.join(", ")}`);
+  }
+  for (const failure of report.catalogFailures) {
+    lines.push(`CATALOG FAILURE: ${failure}`);
+  }
+  if (report.uncovered.length > 0) {
+    lines.push(
+      `BELOW THE FLOOR -- ${report.uncovered.length} read tool(s) not validated: ${report.uncovered.join(", ")}`,
+    );
   }
   if (report.violations.length === 0) {
     lines.push("");
@@ -380,17 +546,9 @@ if (
   });
   console.log(formatReport(report));
   // A violation is a real contract defect -- the response does not match the
-  // schema we publish, which needs no judgement to confirm. Unlike the triage
-  // sweep's SUSPECT flags, it fails.
-  if (report.violations.length > 0 || report.transportFailures.length > 0)
-    process.exitCode = 1;
-  // Zero validated tools means the sweep did not run, not that everything
-  // passed. Without this the check reports "No response violated the schema it
-  // publishes" after a total outage.
-  if (report.checked === 0) {
-    console.error(
-      "No tool was validated at all -- treating as a failure rather than a clean run.",
-    );
-    process.exitCode = 1;
-  }
+  // schema we publish, which needs no judgement to confirm. A read tool below
+  // the floor, a short catalog and a stale skip fail too: a green run must mean
+  // the whole catalog was checked. Zero validated tools means the sweep did not
+  // run, never that everything passed.
+  if (reportFails(report)) process.exitCode = 1;
 }
