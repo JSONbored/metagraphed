@@ -46,6 +46,7 @@ const key = (fill: number) => encodeAccountId32(new Uint8Array(32).fill(fill))!;
 const VALIDATOR = key(100);
 const OTHER = key(101);
 const NOMINATORS = [1, 2, 3, 4, 5].map(key);
+const TIED = key(150);
 const at = (block: number) => T0 + (block - BASE) * STEP;
 
 afterEach(() => {
@@ -155,7 +156,48 @@ function block(i: number): ChainCoreRows {
   };
 }
 
-function range(from: number, to: number): ChainCoreRows {
+/** Block BASE + i, and on blocks 1000-1041 one more stake to TIED: forty
+ * nominators of 1 TAO each, then one of 5 and one of 3, so a page past the
+ * two lands inside a tie forty wide. */
+function tied(i: number): ChainCoreRows {
+  const rows = block(i);
+  const j = i - 1000;
+  if (j < 0 || j >= 42) return rows;
+  const n = BASE + i;
+  const fields = {
+    hotkey: TIED,
+    coldkey: key(10 + j),
+    netuid: 1,
+    amount_tao: j < 40 ? "1" : j === 40 ? "5" : "3",
+  };
+  rows.chainEventRows.push({
+    block_number: n,
+    event_index: 5,
+    pallet: "SubtensorModule",
+    method: "StakeAdded",
+    args: "[]",
+    phase: "ApplyExtrinsic",
+    extrinsic_index: 0,
+    observed_at: at(n),
+  });
+  rows.accountEventRows.push({
+    block_number: n,
+    event_index: 5,
+    extrinsic_index: 0,
+    event_kind: "StakeAdded",
+    uid: null,
+    alpha_amount: null,
+    observed_at: at(n),
+    ...fields,
+  });
+  return rows;
+}
+
+function range(
+  from: number,
+  to: number,
+  make: (i: number) => ChainCoreRows = block,
+): ChainCoreRows {
   const merged: ChainCoreRows = {
     blockRows: [],
     extrinsicRows: [],
@@ -163,7 +205,7 @@ function range(from: number, to: number): ChainCoreRows {
     accountEventRows: [],
   };
   for (let i = from; i <= to; i += 1) {
-    const one = block(i);
+    const one = make(i);
     merged.blockRows.push(...one.blockRows);
     merged.extrinsicRows.push(...one.extrinsicRows);
     merged.chainEventRows.push(...one.chainEventRows);
@@ -346,12 +388,12 @@ describe("the stake spans' trigger and the writer's fill", () => {
 });
 
 describe("a validator's nominators over the spans", () => {
-  async function loaded() {
+  async function loaded(make: (i: number) => ChainCoreRows = block) {
     const made = await fresh();
-    await made.core.write("finney", range(0, 999));
+    await made.core.write("finney", range(0, 999, make));
     await made.db.exec(sql(SPANS));
     for (let at = 1000; at < BLOCKS; at += 100)
-      await made.core.write("finney", range(at, at + 99));
+      await made.core.write("finney", range(at, at + 99, make));
     await filled(made.db);
     await covered(made.db);
     return made;
@@ -456,6 +498,44 @@ describe("a validator's nominators over the spans", () => {
     // Thirty-nine comparisons, each folding the rows and reading the spans on
     // PGlite: 62 s on CI's shared shard (run 47099044985), past the suite's
     // 30 s default, so this test names its own bound.
+  }, 240_000);
+
+  test("nominators tied at the page's edge stay in the database: only the page's rows leave it, as the fold orders them", async () => {
+    const made = await loaded(tied);
+    // Every row the spans' statement sends back, as the driver hands it.
+    const store = made.env.NATIVE_CHAIN_READ_STORE.store;
+    const query = store.query;
+    const left: Row[][] = [];
+    store.query = async (text: string, values: unknown[] = []) => {
+      const rows = await query(text, values);
+      if (text.includes("WITH g AS")) left.push(rows);
+      return rows;
+    };
+    for (const sort of ["net_staked", "gross_staked"]) {
+      left.length = 0;
+      const page = { coldkey: null, sort, limit: 2, offset: 1 };
+      const { spans, rows } = await bothWays(made, TIED, at(BASE + 500), page);
+      // The fold is the oracle: forty-two nominators, the page's three rows
+      // the 5 TAO, the 3 TAO and the first of the forty tied at 1 TAO.
+      assert.deepEqual(spans, rows, sort);
+      assert.equal(rows!.totalCount, 42, sort);
+      assert.deepEqual(
+        rows!.rows.map((row) => row.net_staked_tao),
+        [5, 3, 1],
+        sort,
+      );
+      // The statement ran once and sent back its total and those three rows,
+      // not the forty its tie ranks level at the page's edge.
+      assert.equal(left.length, 1, sort);
+      const sent = left[0]!.filter((row) => row.part === "row");
+      assert.deepEqual(
+        sent.map((row) => row.coldkey).sort(),
+        rows!.rows.map((row) => row.coldkey).sort(),
+        sort,
+      );
+      assert.equal(left[0]!.length, 1 + 3, sort);
+    }
+    await made.db.close();
   }, 240_000);
 
   test("an unknown validator, nominator or window past the head has no nominators, as the fold has none", async () => {
