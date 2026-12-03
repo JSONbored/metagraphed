@@ -2104,6 +2104,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chain/baskets/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the basket history's backfill report
+         * @description Fetch the Root basket history's backfill report (#12020): how far the basket store's samples reach (its oldest and newest sampled blocks and how many it sampled), the holes between consecutive sampled blocks wider than the return baseline tolerance (newest first, at most 64, with the whole count and the widest), and every fund at the newest capture with its oldest sample and current life. One fund's own lives and holes are on /api/v1/validators/{hotkey}/basket/history. Served live from the market store; a null capture is the decline.
+         */
+        get: operations["chainBasketCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chain/baskets/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every basket fund's return over one shared period
+         * @description Fetch every Root basket fund's return over one shared period (#12020), so funds compare over identical start and end sample blocks: ?window=1d|7d|30d (default 30d) before the end, or a custom ?block_start, and an optional ?block_end (the newest capture's block otherwise). The shared blocks are the newest sample blocks at or before each target, within the history route's baseline tolerance; benchmark.status says when none is. Each fund serves the root staker's return (staker_twr_end / staker_twr_start - 1) and the holder's display-price return as exact decimal strings over that period, or a status saying why not (not_sampled_at_start, not_sampled_at_end, unstamped_fund_life, fund_life_changed) -- never a shorter period. Ranked on ?rank_by=staker_return|display_price_return: non-provisional served returns first, provisional ones after them, then the rest unranked. Served live from the market store; a null capture is the decline. 400 for window with block_start, or a start not before the end.
+         */
+        get: operations["chainBasketReturns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chain/burn": {
         parameters: {
             query?: never;
@@ -6657,7 +6697,7 @@ export interface paths {
         };
         /**
          * Fetch one validator's Root basket history and returns
-         * @description Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey.
+         * @description Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. A custom window (?block_start, optional ?block_end) follows the three under the same rules, read through the newest sample at or before each target. coverage is the fund's whole stored history: how far back it reaches, its lives and its holes. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey, a block_end without block_start, or a start not before the end.
          */
         get: operations["validatorBasketHistory"];
         put?: never;
@@ -8239,6 +8279,51 @@ export interface components {
         };
         /** @enum {string} */
         Authority: "community" | "official" | "provider-claimed" | "registry-observed";
+        /** @description The one period every fund's return in this answer covers. */
+        BasketBenchmark: {
+            /** @description The shared end: the newest sample block at or before target_end_block. Every fund's return ends here. */
+            end_block: string | null;
+            end_observed_at: string | null;
+            /** @description The shared start: the newest sample block at or before target_start_block, within the tolerance. Every fund's return starts here. */
+            start_block: string | null;
+            start_observed_at: string | null;
+            /**
+             * @description served: both shared blocks exist within the tolerance. no_samples: the store holds no sample. insufficient_history: no sample block lies within the tolerance of a target, or the start is not before the end.
+             * @enum {string}
+             */
+            status: "served" | "no_samples" | "insufficient_history";
+            /** @description block_end, or the newest capture's block when none is named. */
+            target_end_block: string | null;
+            target_start_block: string | null;
+            /**
+             * @description The requested window, or custom for block_start.
+             * @enum {string}
+             */
+            window: "1d" | "7d" | "30d" | "custom";
+            window_blocks: number;
+        };
+        /** @description One fund's return over the shared period. */
+        BasketBenchmarkFund: {
+            account_id: string;
+            display_price_end_q64_bits: string | null;
+            /** @description display_price_end / display_price_start - 1 over the shared period. */
+            display_price_return: string | null;
+            display_price_start_q64_bits: string | null;
+            fund_first_block: string | null;
+            hotkey: string | null;
+            provisional: boolean | null;
+            /** @description 1 is the best return on the rank_by series. Served returns on stamped, non-provisional ends rank first, provisional ones after them; a fund with no return never ranks. */
+            rank: number | null;
+            /** @description staker_twr_end / staker_twr_start - 1 over the shared period. */
+            staker_return: string | null;
+            staker_twr_end_q64_bits: string | null;
+            staker_twr_start_q64_bits: string | null;
+            /**
+             * @description served: one stamped fund life holds both shared blocks. not_sampled_at_start: the fund has no sample at the shared start (younger, or a hole), so it is never given a shorter period. not_sampled_at_end: no sample at the shared end (retired). unstamped_fund_life and fund_life_changed: as on the history route.
+             * @enum {string}
+             */
+            status: "served" | "not_sampled_at_start" | "not_sampled_at_end" | "unstamped_fund_life" | "fund_life_changed";
+        };
         /** @description The completed Root basket capture an artifact was served from: its finalized source block, runtime era and acceptance stamp. */
         BasketCapture: {
             /** @description When the receiver accepted the completed capture. Null when the acceptance stamp did not cross as a readable time. */
@@ -8289,6 +8374,76 @@ export interface components {
             rows: number;
             rows_to_sell: number;
             swept: number;
+        };
+        /** @description The Root basket history's backfill report (#12020): how far the store's samples reach, its holes, and each current fund's oldest sample. Mirrors GET /api/v1/chain/baskets/coverage. */
+        BasketCoverageArtifact: {
+            /** @description The newest basket capture. NULL is the decline. */
+            capture: components["schemas"]["BasketCapture"] | null;
+            /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
+            field_sources: {
+                [key: string]: {
+                    /** @enum {string} */
+                    kind: "measured" | "reconstructed";
+                    /** @enum {string} */
+                    read_at?: "capture" | "chain_state.block";
+                    storage: string | null;
+                };
+            };
+            fund_count: number | null;
+            /** @description Oldest history first, then by account id. */
+            funds: components["schemas"]["BasketCoverageFund"][];
+            /** @description Consecutive sampled blocks further apart than this are a hole: the return baseline tolerance. */
+            gap_threshold_blocks: number;
+            schema_version: number;
+            /** @description Null with a null capture. */
+            store: components["schemas"]["BasketStoreCoverage"] | null;
+        };
+        /** @description One fund at the newest capture, with its history's reach. */
+        BasketCoverageFund: {
+            account_id: string;
+            /** @description How far back this fund's history reaches: its oldest sample. */
+            first_sample_block: string;
+            first_sample_observed_at: string | null;
+            /** @description The fund's current life at the newest capture (null while provisional). Its own lives and holes are on /validators/{hotkey}/basket/history. */
+            fund_first_block: string | null;
+            hotkey: string | null;
+        };
+        /** @description This fund's coverage (#12020's backfill report, per fund): its oldest sample ever, and over the points' span its lives and holes. Bounded by the span, so a request costs the same for a fund of any age. */
+        BasketFundCoverage: {
+            /** @description How far back this fund's history reaches: its oldest sample ever, which may precede span_from_block. Null when the store holds none. */
+            first_sample_block: string | null;
+            first_sample_observed_at: string | null;
+            gap_count: number;
+            /** @description Consecutive samples further apart than this are a hole: the return baseline tolerance. */
+            gap_threshold_blocks: number;
+            /** @description Holes between this fund's samples from span_from_block, newest first, at most 64; gap_count is whole. */
+            gaps: components["schemas"]["BasketGap"][];
+            largest_gap_blocks: string | null;
+            life_count: number;
+            /** @description The lives sampled from span_from_block, oldest first, at most 64; life_count is whole. */
+            lives: components["schemas"]["BasketFundLife"][];
+            newest_sample_block: string | null;
+            /** @description This fund's samples from span_from_block, all lives. */
+            sample_count: number;
+            /** @description The first block the counts, lives and holes below look at: the points' span (the longest window plus the baseline tolerance) before this fund's newest sample. Null when the store holds none. */
+            span_from_block: string | null;
+        };
+        /** @description One fund life as the store holds it. A revived fund starts a new life at par; returns never span two. */
+        BasketFundLife: {
+            first_sample_block: string;
+            /** @description The life's stamped first block, which names it; null groups the samples taken while the baseline was provisional. */
+            fund_first_block: string | null;
+            last_sample_block: string;
+            sample_count: number;
+        };
+        /** @description A hole in a basket history: two consecutive samples too far apart. */
+        BasketGap: {
+            /** @description The last sample before the hole (u64 decimal string). */
+            after_block: string;
+            /** @description The first sample after the hole (u64 decimal string). */
+            before_block: string;
+            /** @description before_block minus after_block: more than gap_threshold_blocks, so a window whose target falls inside cannot be served. */
+            gap_blocks: string;
         };
         /** @description One hourly sample of a validator's basket fund. */
         BasketHistoryPoint: {
@@ -8351,13 +8506,42 @@ export interface components {
             /** @description The return arithmetic's version, bumped whenever a formula, the baseline rule or the rounding changes. */
             version: number;
         };
+        /** @description Every Root basket fund's staker and display-price return over one shared period (#12020): identical start and end sample blocks for all, so funds compare. Mirrors GET /api/v1/chain/baskets/returns. */
+        BasketReturnsArtifact: {
+            /** @description The shared period. Null with a null capture. */
+            benchmark: components["schemas"]["BasketBenchmark"] | null;
+            /** @description The newest basket capture. NULL is the decline. */
+            capture: components["schemas"]["BasketCapture"] | null;
+            /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
+            field_sources: {
+                [key: string]: {
+                    /** @enum {string} */
+                    kind: "measured" | "reconstructed";
+                    /** @enum {string} */
+                    read_at?: "capture" | "chain_state.block";
+                    storage: string | null;
+                };
+            };
+            /** @description funds.length: every fund sampled at either shared block. Null when no period is served. */
+            fund_count: number | null;
+            /** @description Ranked funds first, by rank; then the rest, by status and account id. */
+            funds: components["schemas"]["BasketBenchmarkFund"][];
+            methodology: components["schemas"]["BasketReturnMethodology"];
+            /**
+             * @description The return series the funds rank on.
+             * @enum {string}
+             */
+            rank_by: "staker_return" | "display_price_return";
+            ranked_count: number | null;
+            schema_version: number;
+        };
         /** @description One comparable return window over a validator's basket samples. */
         BasketReturnWindow: {
             display_price_end_q64_bits: string | null;
             /** @description The basket holder's return on the display share price: display_price_end / display_price_start - 1, same precision and nulls as staker_return. Not position P&L: deposits and redemptions move NAV, not this price. */
             display_price_return: string | null;
             display_price_start_q64_bits: string | null;
-            /** @description The fund's newest sample's block, which ends every window. */
+            /** @description The end sample's block: the fund's newest for 1d/7d/30d, or a custom window's newest sample at or before target_end_block. */
             end_block: string | null;
             end_observed_at: string | null;
             /** @description The end sample's fund life (its first_block). */
@@ -8372,14 +8556,36 @@ export interface components {
             start_block: string | null;
             start_observed_at: string | null;
             /**
-             * @description served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before end minus the window. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.
+             * @description served: both returns are computed (each still null where its start mark is unread or zero). no_samples: the store holds no sample of this fund. insufficient_history: no sample lies within the baseline tolerance at or before a target (the start's, or a custom end's), or the start is not before the end. unstamped_fund_life: an end has no stamped first_block, so no life can be matched. fund_life_changed: the ends belong to different fund lives, which are never stitched.
              * @enum {string}
              */
             status: "served" | "no_samples" | "insufficient_history" | "unstamped_fund_life" | "fund_life_changed";
-            /** @enum {string} */
-            window: "1d" | "7d" | "30d";
-            /** @description The window's length in blocks (7,200 a day). */
+            /** @description The block the end answers for: the fund's newest sample for 1d/7d/30d, or a custom window's block_end (its newest sample when none is named). */
+            target_end_block: string | null;
+            /** @description The block the baseline answers for: the end minus window_blocks, or a custom window's block_start. start_block is the newest sample at or before it, within the tolerance. */
+            target_start_block: string | null;
+            /**
+             * @description 1d, 7d and 30d end at the fund's newest sample; custom is the caller's block_start/block_end, under the same rules.
+             * @enum {string}
+             */
+            window: "1d" | "7d" | "30d" | "custom";
+            /** @description The window's length in blocks (7,200 a day): target_end_block minus target_start_block. 0 only for a custom window whose start is not before its end. */
             window_blocks: number;
+        };
+        /** @description The basket store's sampled blocks: its reach, and over the history span its count and holes. */
+        BasketStoreCoverage: {
+            /** @description The oldest block the store sampled any fund at. */
+            first_sample_block: string;
+            first_sample_observed_at: string | null;
+            gap_count: number | null;
+            /** @description Holes between consecutive sampled blocks from span_from_block, newest first, at most 64; gap_count is whole. */
+            gaps: components["schemas"]["BasketGap"][];
+            largest_gap_blocks: string | null;
+            newest_sample_block: string | null;
+            /** @description How many blocks the store sampled from span_from_block (one per capture). */
+            sample_block_count: number | null;
+            /** @description The first block the count and holes below look at: the history span (the longest window plus the baseline tolerance) before the newest capture. */
+            span_from_block: string | null;
         };
         /** @description One target-allocation entry of a validator's basket. */
         BasketTarget: {
@@ -17121,10 +17327,12 @@ export interface components {
             /** @description The basket's target allocations, ordered by netuid. */
             targets: components["schemas"]["BasketTarget"][];
         };
-        /** @description One validator's Root basket history and comparable returns (#12020): hourly samples and the 1d/7d/30d staker TWR and display-price returns, each served only where two samples of one fund life bracket its window. Mirrors GET /api/v1/validators/{hotkey}/basket/history. */
+        /** @description One validator's Root basket history and comparable returns (#12020): hourly samples, the 1d/7d/30d staker TWR and display-price returns and an optional custom window, each served only where two samples of one fund life bracket it, and the fund's whole-history coverage. Mirrors GET /api/v1/validators/{hotkey}/basket/history. */
         ValidatorBasketHistoryArtifact: {
             /** @description The newest basket capture: the as-of snapshot. NULL is the decline (no market store bound, or no capture yet). */
             capture: components["schemas"]["BasketCapture"] | null;
+            /** @description The fund's whole stored history: its reach, lives and holes. Null with a null capture. */
+            coverage: components["schemas"]["BasketFundCoverage"] | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
                 [key: string]: {
@@ -17142,7 +17350,7 @@ export interface components {
             point_count: number | null;
             /** @description The fund's samples over methodology.span_blocks ending at its newest, oldest first, at most 1,500. */
             points: components["schemas"]["BasketHistoryPoint"][];
-            /** @description The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample. Empty with a null capture. */
+            /** @description The 1d, 7d and 30d windows, in that order, all ending at the fund's newest sample, then the custom window when block_start was given. Empty with a null capture. */
             returns: components["schemas"]["BasketReturnWindow"][];
             schema_version: number;
         };
@@ -33599,6 +33807,334 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["ValidatorBasketsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    chainBasketCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "capture": {
+                     *           "accepted_at": "2026-06-01T00:00:00.000Z",
+                     *           "decoder_version": "2026-06-29.1",
+                     *           "finalized_block": "example",
+                     *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "newest_chain_block": "example",
+                     *           "receipt": {
+                     *             "complete": false,
+                     *             "funds_expected": 1,
+                     *             "funds_priced": 1,
+                     *             "funds_received": 1,
+                     *             "holdings_expected": 1,
+                     *             "holdings_received": 1,
+                     *             "pricing_pages": 1
+                     *           },
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
+                     *         },
+                     *         "field_sources": {
+                     *           "example": {
+                     *             "kind": "measured",
+                     *             "storage": "example"
+                     *           }
+                     *         },
+                     *         "fund_count": 1,
+                     *         "funds": [
+                     *           {
+                     *             "account_id": "example",
+                     *             "first_sample_block": "example",
+                     *             "first_sample_observed_at": "2026-06-01T00:00:00.000Z",
+                     *             "fund_first_block": "example",
+                     *             "hotkey": "example"
+                     *           }
+                     *         ],
+                     *         "gap_threshold_blocks": 5000000,
+                     *         "schema_version": 1,
+                     *         "store": {
+                     *           "first_sample_block": "example",
+                     *           "first_sample_observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "gap_count": 1,
+                     *           "gaps": [
+                     *             {
+                     *               "after_block": "example",
+                     *               "before_block": "example",
+                     *               "gap_blocks": "example"
+                     *             }
+                     *           ],
+                     *           "largest_gap_blocks": "example",
+                     *           "newest_sample_block": "example",
+                     *           "sample_block_count": 5000000,
+                     *           "span_from_block": "example"
+                     *         }
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["BasketCoverageArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    chainBasketReturns: {
+        parameters: {
+            query?: {
+                /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `1d`, `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
+                window?: "1d" | "7d" | "30d";
+                /** @description A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound. */
+                block_start?: number;
+                /** @description A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample. Must not be earlier than the range's lower bound. */
+                block_end?: number;
+                /** @description The return series funds rank on: staker_return (the root staker's TWR) or display_price_return (the basket holder's). Defaults to staker_return. */
+                rank_by?: "staker_return" | "display_price_return";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "benchmark": {
+                     *           "end_block": "example",
+                     *           "end_observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "start_block": "example",
+                     *           "start_observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "status": "served",
+                     *           "target_end_block": "example",
+                     *           "target_start_block": "example",
+                     *           "window": "1d",
+                     *           "window_blocks": 5000000
+                     *         },
+                     *         "capture": {
+                     *           "accepted_at": "2026-06-01T00:00:00.000Z",
+                     *           "decoder_version": "2026-06-29.1",
+                     *           "finalized_block": "example",
+                     *           "finalized_block_hash": "a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "newest_chain_block": "example",
+                     *           "receipt": {
+                     *             "complete": false,
+                     *             "funds_expected": 1,
+                     *             "funds_priced": 1,
+                     *             "funds_received": 1,
+                     *             "holdings_expected": 1,
+                     *             "holdings_received": 1,
+                     *             "pricing_pages": 1
+                     *           },
+                     *           "runtime_spec_version": 1,
+                     *           "stale": false
+                     *         },
+                     *         "field_sources": {
+                     *           "example": {
+                     *             "kind": "measured",
+                     *             "storage": "example"
+                     *           }
+                     *         },
+                     *         "fund_count": 1,
+                     *         "funds": [
+                     *           {
+                     *             "account_id": "example",
+                     *             "display_price_end_q64_bits": "example",
+                     *             "display_price_return": "example",
+                     *             "display_price_start_q64_bits": "example",
+                     *             "fund_first_block": "example",
+                     *             "hotkey": "example",
+                     *             "provisional": false,
+                     *             "rank": 1,
+                     *             "staker_return": "example",
+                     *             "staker_twr_end_q64_bits": "example",
+                     *             "staker_twr_start_q64_bits": "example",
+                     *             "status": "served"
+                     *           }
+                     *         ],
+                     *         "methodology": {
+                     *           "baseline_tolerance_blocks": 5000000,
+                     *           "return_decimals": 1,
+                     *           "span_blocks": 5000000,
+                     *           "version": 1
+                     *         },
+                     *         "rank_by": "staker_return",
+                     *         "ranked_count": 1,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["BasketReturnsArtifact"];
                     };
                 };
             };
@@ -64154,7 +64690,12 @@ export interface operations {
     };
     validatorBasketHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A custom return window's start target block: the baseline is the newest sample at or before it, within the methodology's baseline tolerance; a start equal to block_end is refused too. Must not be later than the range's upper bound. */
+                block_start?: number;
+                /** @description A return's end target block: the end is the newest sample at or before it, within the methodology's baseline tolerance. Omit to end at the newest sample. Must not be earlier than the range's lower bound. */
+                block_end?: number;
+            };
             header?: never;
             path: {
                 /**
@@ -64196,6 +64737,32 @@ export interface operations {
                      *           },
                      *           "runtime_spec_version": 1,
                      *           "stale": false
+                     *         },
+                     *         "coverage": {
+                     *           "first_sample_block": "example",
+                     *           "first_sample_observed_at": "2026-06-01T00:00:00.000Z",
+                     *           "gap_count": 1,
+                     *           "gap_threshold_blocks": 5000000,
+                     *           "gaps": [
+                     *             {
+                     *               "after_block": "example",
+                     *               "before_block": "example",
+                     *               "gap_blocks": "example"
+                     *             }
+                     *           ],
+                     *           "largest_gap_blocks": "example",
+                     *           "life_count": 1,
+                     *           "lives": [
+                     *             {
+                     *               "first_sample_block": "example",
+                     *               "fund_first_block": "example",
+                     *               "last_sample_block": "2026-06-01T00:00:00.000Z",
+                     *               "sample_count": 1
+                     *             }
+                     *           ],
+                     *           "newest_sample_block": "example",
+                     *           "sample_count": 1,
+                     *           "span_from_block": "example"
                      *         },
                      *         "field_sources": {
                      *           "example": {
@@ -64244,6 +64811,8 @@ export interface operations {
                      *             "start_block": "example",
                      *             "start_observed_at": "2026-06-01T00:00:00.000Z",
                      *             "status": "served",
+                     *             "target_end_block": "example",
+                     *             "target_start_block": "example",
                      *             "window": "1d",
                      *             "window_blocks": 5000000
                      *           }

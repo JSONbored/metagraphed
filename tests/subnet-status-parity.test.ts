@@ -7,10 +7,7 @@ import { handleSubnetHyperparams } from "../workers/request-handlers/entities.ts
 import { handleGraphQLRequest } from "../src/graphql.ts";
 import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { buildSubnetHyperparams } from "../src/subnet-hyperparams.ts";
-import {
-  createProducerStore,
-  type ProducerStore,
-} from "../src/producer-store.ts";
+import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
 
 const pg = new PGlite({
   parsers: {
@@ -21,17 +18,7 @@ const pg = new PGlite({
     },
   },
 });
-const createStore = (): ProducerStore =>
-  createProducerStore("postgresql://example/db", {
-    clientFactory: () => ({
-      connect: async () => {},
-      end: async () => {},
-      query: async (text, values = []) => {
-        const result = await pg.query(text, values);
-        return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
-      },
-    }),
-  });
+const createStore = () => pgliteRuntime(pg).store;
 const at = 1_790_000_000_000;
 beforeAll(async () => {
   await pg.exec(

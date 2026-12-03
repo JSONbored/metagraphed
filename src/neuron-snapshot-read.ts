@@ -6,7 +6,6 @@ import { z } from "zod";
 import { JsonObjectBodySchema } from "../schemas-src/json-request.ts";
 import type { ReadStoreDb, UntypedRowQuerier } from "./read-store.ts";
 import { CHAIN_PERFORMANCE_READ_COLUMNS } from "./chain-performance.ts";
-import { selectedNeuronSnapshotStore } from "./neuron-snapshot-store.ts";
 import { selectedNeuronMetricStore } from "./neuron-metric-store.ts";
 import { selectedNeuronAggregateStore } from "./neuron-aggregate-store.ts";
 import {
@@ -83,22 +82,6 @@ export interface SubnetSnapshotPart {
   uid: number | null;
   hotkey: string | null;
   coldkey: string | null;
-}
-
-/** One statement binds documents and accepted memberships to the same snapshot. */
-export async function readSubnetNeuronRows(
-  sql: PgSql,
-  env: unknown,
-  netuid: number,
-  validatorsOnly = false,
-): Promise<Record<string, unknown>[]> {
-  const native = selectedNeuronSnapshotStore(env);
-  if (native) return native.subnetRows(netuid, validatorsOnly);
-  return sql.unsafe(
-    `SELECT ${NEURON_COLUMNS} FROM neurons WHERE netuid = ?
-       ${validatorsOnly ? "AND validator_permit = TRUE" : ""} ORDER BY uid`,
-    [netuid],
-  );
 }
 
 export function subnetNeuronRowsFromParts(

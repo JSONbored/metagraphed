@@ -544,7 +544,7 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
   // An account's counterparties from the same transfer spans (migrations
-  // 0105 and 0108) and its rows, each filtered by network_id.
+  // 0105 and 0110) and its rows, each filtered by network_id.
   "src/chain-core-counterparties.ts",
   // The ownership lane's SubnetOwnerChanged stream, read by its event kind
   // over the same schema and filtered by network_id.

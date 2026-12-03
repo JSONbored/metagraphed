@@ -1586,6 +1586,20 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "chain-basket-returns",
+    "/metagraph/chain/baskets/returns.json",
+    "Every Root basket fund's staker (TWR) and display-price return over one shared period (#12020): the same start and end sample blocks for all, a fixed 1d/7d/30d window before the newest capture or a custom block_start/block_end, judged by the history route's methodology. Funds not sampled at both blocks, or whose ends are different or unstamped lives, are named and never ranked; served returns on non-provisional ends rank first on rank_by, provisional ones after them. Served live from the market store at /api/v1/chain/baskets/returns (no static file). A null capture with a null benchmark is the decline.",
+    "BasketReturnsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
+    "chain-basket-coverage",
+    "/metagraph/chain/baskets/coverage.json",
+    "The Root basket history's backfill report (#12020): the store's oldest and newest sampled blocks, how many blocks it sampled, the holes between consecutive sampled blocks wider than the return baseline tolerance (newest first, at most 64, with the whole count and the widest), and each fund at the newest capture with its oldest sample. One fund's own lives and holes are on /api/v1/validators/{hotkey}/basket/history. Served live from the market store at /api/v1/chain/baskets/coverage (no static file). A null capture with a null store is the decline.",
+    "BasketCoverageArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "chain-baskets",
     "/metagraph/chain/baskets.json",
     "Every validator's Root basket fund at the newest completed capture (#13163) — shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp — served live from the Root basket capture store at /api/v1/chain/baskets (no static file). capture: null with fund_count: null is the decline (no store, or no completed capture); fund_count: 0 appears only as a real measurement from a completed capture.",
@@ -3795,6 +3809,28 @@ export const API_ROUTES = [
     [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
   ),
   route(
+    "chain-basket-returns",
+    "GET",
+    "/api/v1/chain/baskets/returns",
+    "/metagraph/chain/baskets/returns.json",
+    "Fetch every Root basket fund's return over one shared period (#12020), so funds compare over identical start and end sample blocks: ?window=1d|7d|30d (default 30d) before the end, or a custom ?block_start, and an optional ?block_end (the newest capture's block otherwise). The shared blocks are the newest sample blocks at or before each target, within the history route's baseline tolerance; benchmark.status says when none is. Each fund serves the root staker's return (staker_twr_end / staker_twr_start - 1) and the holder's display-price return as exact decimal strings over that period, or a status saying why not (not_sampled_at_start, not_sampled_at_end, unstamped_fund_life, fund_life_changed) -- never a shorter period. Ranked on ?rank_by=staker_return|display_price_return: non-provisional served returns first, provisional ones after them, then the rest unranked. Served live from the market store; a null capture is the decline. 400 for window with block_start, or a start not before the end.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
+    "chain-basket-coverage",
+    "GET",
+    "/api/v1/chain/baskets/coverage",
+    "/metagraph/chain/baskets/coverage.json",
+    "Fetch the Root basket history's backfill report (#12020): how far the basket store's samples reach (its oldest and newest sampled blocks and how many it sampled), the holes between consecutive sampled blocks wider than the return baseline tolerance (newest first, at most 64, with the whole count and the widest), and every fund at the newest capture with its oldest sample and current life. One fund's own lives and holes are on /api/v1/validators/{hotkey}/basket/history. Served live from the market store; a null capture is the decline.",
+    "short",
+    ["chain", "analytics"],
+    [],
+    [],
+  ),
+  route(
     "chain-baskets",
     "GET",
     "/api/v1/chain/baskets",
@@ -3989,7 +4025,7 @@ export const API_ROUTES = [
     "GET",
     "/api/v1/validators/{hotkey}/basket/history",
     "/metagraph/validators/{hotkey}/basket/history.json",
-    "Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey.",
+    "Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. A custom window (?block_start, optional ?block_end) follows the three under the same rules, read through the newest sample at or before each target. coverage is the fund's whole stored history: how far back it reaches, its lives and its holes. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey, a block_end without block_start, or a start not before the end.",
     "short",
     ["validators", "analytics"],
     [],
@@ -6167,6 +6203,8 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // advertise captures the lane does not take for it.
   "/api/v1/subnets/{netuid}/baskets",
   "/api/v1/chain/baskets",
+  "/api/v1/chain/baskets/returns",
+  "/api/v1/chain/baskets/coverage",
   "/api/v1/validators/{hotkey}/basket",
   "/api/v1/validators/{hotkey}/basket/history",
   // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
@@ -7135,6 +7173,9 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "admin-actions": "List the chain's admin actions",
   "subnet-baskets": "List the basket funds holding or targeting a subnet",
   "chain-baskets": "Fetch every validator's Root basket fund",
+  "chain-basket-returns":
+    "List every basket fund's return over one shared period",
+  "chain-basket-coverage": "Fetch the basket history's backfill report",
   "validator-basket": "Fetch one validator's Root basket detail",
   "validator-basket-history":
     "Fetch one validator's Root basket history and returns",

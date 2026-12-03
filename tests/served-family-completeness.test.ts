@@ -1013,9 +1013,17 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
   // multisigs), never written, dropped once their readers moved to the state
   // relations (0095).
   "0107_superseded_relation_tables_dropped.sql": { tables: [], anchors: [] },
+  // The account id sequences pass from the old tables' identities to the
+  // typed tables (0083) that allocate from them: no table.
+  "0108_account_sequences_owned_by_typed_tables.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/account-users-pg.ts", symbol: "app.rpc_accounts_id_seq" },
+    ],
+  },
   // Keys on 0105's transfer spans by sender and by recipient, newest span
   // first: no table, read by an account's counterparties.
-  "0108_chain_core_transfer_pair_account_keys.sql": {
+  "0110_chain_core_transfer_pair_account_keys.sql": {
     tables: [],
     anchors: [
       {

@@ -2,6 +2,7 @@ import { recordExceptionEvent } from "../src/usage-telemetry.ts";
 import { maskRouteParams } from "../src/route-label.ts";
 import { createRequestCounter } from "../src/request-counters.ts";
 import { asJsonObject } from "../schemas-src/json-request.ts";
+import { CAPACITY_REFUSAL_HEADER } from "../src/pg-admission.ts";
 import {
   unavailableValidatorCapital,
   unavailableRealizedReturns,
@@ -23,6 +24,18 @@ import { unavailableAccountPortfolioCapital } from "../src/account-portfolio.ts"
 const postgresTierFallbackGeneration = createRequestCounter(
   "workers/data-api-tier.ts",
 );
+
+/**
+ * The data tier refused this request for capacity (#13571). Thrown,
+ * not degraded: a schema-stable empty body would tell the caller the network
+ * holds nothing, and a retry would add load to the pool that just refused.
+ * The request entry answers it as a fast 503 with `retry-after`.
+ */
+export class DataApiTierCapacityError extends Error {
+  constructor(path: string) {
+    super(`The data tier is at capacity for ${path}; retry shortly.`);
+  }
+}
 
 export function markDataApiTierFallback(): null {
   postgresTierFallbackGeneration.increment();
@@ -348,6 +361,12 @@ export async function tryDataApiTier(
     } catch (err) {
       upstream = undefined;
       transportError = err;
+    }
+    // A capacity refusal is answered at once and never asked again: the
+    // second ask lands on the same saturated pool (#13571).
+    if (upstream?.headers.get(CAPACITY_REFUSAL_HEADER)) {
+      await upstream.body?.cancel();
+      throw new DataApiTierCapacityError(path);
     }
     // A transport failure and a 5xx are the same fault seen from two sides --
     // the binding could not reach a Worker that could answer -- so both get

@@ -338,6 +338,7 @@ import {
 } from "./account-edge-cache.ts";
 import { parseRouteQuery, routeQuery, routeText } from "../src/route-query.ts";
 import {
+  DataApiTierCapacityError,
   readExplorerDirectoryCacheStamp,
   hasNeuronCapitalPolicy,
   normalizeNeuronCapitalForRoute,
@@ -433,6 +434,8 @@ import {
   handleAccountMultisigs,
   handleAccountRelations,
   handleAdminActions,
+  handleBasketCoverage,
+  handleBasketReturns,
   handleChainBaskets,
   handleSubnetBaskets,
   handleValidatorBasket,
@@ -910,6 +913,8 @@ import {
   ACCOUNT_RELATIONS_PATH_PATTERN,
   ADMIN_ACTIONS_PATH,
   CHAIN_BASKETS_PATH,
+  CHAIN_BASKET_COVERAGE_PATH,
+  CHAIN_BASKET_RETURNS_PATH,
   SUBNET_BASKETS_PATH_PATTERN,
   VALIDATOR_BASKET_PATH_PATTERN,
   VALIDATOR_BASKET_HISTORY_PATH_PATTERN,
@@ -5789,6 +5794,18 @@ export async function handleRequest(
     try {
       return await dispatchCached(request, env, ctx);
     } catch (error) {
+      // The data tier refused for capacity: a fast 503 the caller may retry,
+      // never a degraded body or a second ask inside this request.
+      if (error instanceof DataApiTierCapacityError)
+        return errorResponse(
+          "data_tier_at_capacity",
+          error.message,
+          503,
+          {},
+          {
+            "retry-after": "1",
+          },
+        );
       if (!(error instanceof RetainedHistoryUnavailableError)) throw error;
       // A 503 that names no route and no cause left nothing to diagnose: the
       // 2026-12-03 core audit found four routes answering history_unavailable
@@ -7520,6 +7537,31 @@ async function dispatchRequest(
       if (limited) return limited;
       return handleSubnetBaskets(request, env, Number(subnetBasketsMatch[1]));
     }
+    if (resolved.url.pathname === CHAIN_BASKET_RETURNS_PATH) {
+      // #12020: every fund's return over one shared period. Both shared
+      // blocks' rows come from Postgres, so the request spends the caller's
+      // data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "chain-basket-returns",
+      );
+      if (limited) return limited;
+      return handleBasketReturns(request, env);
+    }
+    if (resolved.url.pathname === CHAIN_BASKET_COVERAGE_PATH) {
+      // #12020: the basket store's backfill report, walked off Postgres's
+      // indexes -- also a data-budget read.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "chain-basket-coverage",
+      );
+      if (limited) return limited;
+      return handleBasketCoverage(request, env);
+    }
     if (resolved.url.pathname === CHAIN_BASKETS_PATH) {
       // #13163: every validator's Root basket fund at the newest completed
       // capture -- one bounded read through the capture store seam,
@@ -7530,7 +7572,15 @@ async function dispatchRequest(
       VALIDATOR_BASKET_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
     if (validatorBasketHistoryMatch) {
       // #12020: one validator's basket samples and comparable returns,
-      // through the market store seam.
+      // through the market store seam. Every request reads Postgres, so it
+      // spends the caller's data budget before the store is touched.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "validator-basket-history",
+      );
+      if (limited) return limited;
       return handleValidatorBasketHistory(
         request,
         env,
@@ -8774,6 +8824,8 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #13163: the basket loaders pin network='finney' by construction.
     SUBNET_BASKETS_PATH_PATTERN.test(pathname) ||
     pathname === CHAIN_BASKETS_PATH ||
+    pathname === CHAIN_BASKET_RETURNS_PATH ||
+    pathname === CHAIN_BASKET_COVERAGE_PATH ||
     VALIDATOR_BASKET_PATH_PATTERN.test(pathname) ||
     VALIDATOR_BASKET_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13164: app.subnet_gamma / app.chain_gamma / app.gamma_deposits /
@@ -10546,10 +10598,16 @@ async function handleApiRequest(
   // stale R2 objects left behind by earlier publishes cannot affect responses.
   let artifact: StorageReadResult;
   let live: Row | null = null;
+  // A route with no live overlay only projects its artifact (filters, pages,
+  // `?fields=`, `?sections=` and the endpoint overlay all copy), so it reads
+  // the parsed object the process shares by sha256 instead of moving and
+  // parsing the whole body per request (#13565). The overlay routes keep
+  // their own copy.
+  const sharedRead = { shared: isStaticEdgeCacheEligible(matched, network) };
   if (!network.isDefault) {
     // Non-default networks serve only the static partitioned artifact; the live
     // KV/D1 health overlay is mainnet-only.
-    artifact = await readArtifact(env, artifactPath);
+    artifact = await readArtifact(env, artifactPath, sharedRead);
   } else if (matched.id === "health") {
     // Live-only global operational health: KV health:current → Postgres tier
     // (D1 fully eliminated, 2026-07-17), and an explicit `unknown` global when
@@ -10587,7 +10645,7 @@ async function handleApiRequest(
       ? NO_STORED_ARTIFACT
       : await readArtifact(env, artifactPath);
   } else {
-    artifact = await readArtifact(env, artifactPath);
+    artifact = await readArtifact(env, artifactPath, sharedRead);
     live = await liveHealthOverlay(
       env,
       matched,

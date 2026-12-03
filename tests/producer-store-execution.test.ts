@@ -23,34 +23,22 @@
 //   3. `transaction()` is BEGIN/COMMIT with ROLLBACK on failure, and the
 //      session stays usable afterwards.
 //
-// pglite is real Postgres in-process, and `createProducerStore` takes a
-// `clientFactory`, so this needs no change to src/.
+// pglite is real Postgres in-process, standing behind the pooled runtime the
+// native process runs (src/pg-pool.ts, through tests/helpers/pglite-runtime.ts).
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, test } from "vitest";
-import {
-  createProducerStore,
-  type ProducerStoreClient,
-} from "../src/producer-store.ts";
+import { pgliteRuntime } from "./helpers/pglite-runtime.ts";
 
 let pg: PGlite;
 
-/** pglite presented as the driver this module expects. `rowCount` is what
- * becomes `changes`, so mapping it from `affectedRows` is the whole contract
- * being tested in (2). */
-const client = (): ProducerStoreClient => ({
-  connect: async () => {},
-  end: async () => {},
-  query: async (text: string, values: unknown[] = []) => {
-    const res = await pg.query(text, values as never[]);
-    return { rows: res.rows as unknown[], rowCount: res.affectedRows ?? 0 };
-  },
-});
-
-const make = () =>
-  createProducerStore("postgresql://example/db", {
-    clientFactory: () => client(),
-  });
+/** The runtime's store, with its close. `changes` is the driver's rowCount,
+ * which the helper maps from pglite's `affectedRows` -- the contract tested
+ * in (2). */
+const make = () => {
+  const runtime = pgliteRuntime(pg);
+  return { ...runtime.store, close: () => runtime.close() };
+};
 
 /** The shape src/subnet-burn-history.ts writes: one row per subnet per tick,
  * keyed so a replay at the same stamp updates rather than erroring. */
@@ -197,9 +185,9 @@ describe("transaction() is a real transaction", () => {
 
 describe("the `?` placeholders reach Postgres as $n", () => {
   test("a multi-parameter statement binds in the order given", async () => {
-    // The rewrite is toPositionalPlaceholders', shared with createPgSql so the
-    // two paths cannot disagree about parameter order -- and an off-by-one
-    // here would silently swap netuid and burn_tao, both numbers.
+    // The rewrite is toPositionalPlaceholders' (src/pg-sql.ts), the one the
+    // pooled runtime applies -- and an off-by-one here would silently swap
+    // netuid and burn_tao, both numbers.
     const db = make();
     await db.run(INSERT, [42, OBSERVED, 3.5]);
     assert.deepEqual(await stored(), [{ netuid: 42, burn_tao: 3.5 }]);

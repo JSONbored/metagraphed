@@ -18,7 +18,7 @@ const ctx = { waitUntil() {} };
 
 describe("pgObservationsReadDb", () => {
   test("passes the statement through verbatim, with its params", async () => {
-    // Verbatim is the point: createPgSql rewrites ? -> $n, so the two stores
+    // Verbatim is the point: the runner rewrites ? -> $n, so the two stores
     // are asked the SAME question and a difference cannot come from the text.
     const seen: { text: string; values: unknown[] }[] = [];
     const db = pgObservationsReadDb({

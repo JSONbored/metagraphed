@@ -1,5 +1,5 @@
 // An account's counterparties from the chain core's transfer spans
-// (src/chain-core-counterparties.ts, migrations 0105 and 0108), held to the
+// (src/chain-core-counterparties.ts, migrations 0105 and 0110), held to the
 // card the account feed's newest 5,000 Transfer rows give through
 // buildCounterparties: the span the cap falls in, the blocks below the first
 // whole span, self-transfers, transfers naming no other side, transfers with
@@ -37,7 +37,7 @@ const MIGRATIONS = [
   "0068_chain_core_account_keys.sql",
   "0093_chain_core_account_rollups.sql",
   "0105_chain_core_transfer_pairs.sql",
-  "0108_chain_core_transfer_pair_account_keys.sql",
+  "0110_chain_core_transfer_pair_account_keys.sql",
 ];
 
 /** Mid-span, so the window's first 600 blocks are below its first whole

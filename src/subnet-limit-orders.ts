@@ -56,6 +56,7 @@ export function formatLimitOrder(row: Row): Row | null {
 export function buildSubnetLimitOrders(
   rows: readonly Row[] | null,
   netuid: unknown,
+  derivedAt: unknown = null,
 ): Row {
   const orders = (rows ?? [])
     .map((row) => formatLimitOrder(row))
@@ -67,6 +68,18 @@ export function buildSubnetLimitOrders(
     const stamp = order.captured_at as string | null;
     if (stamp !== null && (newest === null || stamp > newest)) newest = stamp;
   }
+  // The book is derived from the chain's order events, so it holds as read
+  // through the derivation's coverage, not only through its newest event: a
+  // subnet whose orders did not move for four weeks served a book stamped
+  // four weeks old while the derivation was current. An empty book keeps its
+  // null stamp, the decline above.
+  const through = toIso(derivedAt);
+  if (
+    orders.length > 0 &&
+    through !== null &&
+    (newest === null || through > newest)
+  )
+    newest = through;
   return {
     schema_version: 1,
     netuid,
@@ -74,6 +87,37 @@ export function buildSubnetLimitOrders(
     captured_at: newest,
     orders,
   };
+}
+
+/**
+ * The time the order events are derived whole through, or null: no store
+ * bound, a store that cannot say, a derivation not yet whole, or a failed
+ * read. A null only leaves the book stamped by its newest event.
+ */
+export async function loadSubnetLimitOrdersDerivedAt(
+  env: unknown,
+): Promise<string | null> {
+  const store = selectedSubnetLimitOrdersStore(env);
+  if (typeof store?.derivedAt !== "function") return null;
+  try {
+    return await store.derivedAt();
+  } catch (error) {
+    console.error("subnet limit orders derivation read failed:", error);
+    return null;
+  }
+}
+
+/** One subnet's order book card, and the rows it was built from (null when
+ * the store declined): the REST handler, the GraphQL resolver and the MCP
+ * tool all serve this one read. */
+export async function loadSubnetLimitOrderBook(
+  env: unknown,
+  netuid: number,
+): Promise<{ rows: Row[] | null; data: Row }> {
+  const rows = await loadSubnetLimitOrders(env, netuid);
+  const derivedAt =
+    rows === null ? null : await loadSubnetLimitOrdersDerivedAt(env);
+  return { rows, data: buildSubnetLimitOrders(rows, netuid, derivedAt) };
 }
 
 /**

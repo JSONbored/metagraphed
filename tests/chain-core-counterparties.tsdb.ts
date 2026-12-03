@@ -1,6 +1,6 @@
 // An account's counterparties on TimescaleDB itself: the card from the
 // account's transfer spans (src/chain-core-counterparties.ts, migrations 0105
-// and 0108) against the account feed's newest 5,000 Transfer rows it folded
+// and 0110) against the account feed's newest 5,000 Transfer rows it folded
 // before (9.9 s on 2026-12-03, and 17.3 s over 165 core statements for an
 // account of 20 counterparties), in the engine the fleet runs.
 //
@@ -180,7 +180,7 @@ describe("an account's counterparties on TimescaleDB", () => {
       // fill is pending.
       "0068_chain_core_account_keys.sql",
       "0105_chain_core_transfer_pairs.sql",
-      "0108_chain_core_transfer_pair_account_keys.sql",
+      "0110_chain_core_transfer_pair_account_keys.sql",
     ])
       await client.query(migration(name));
     await client.query(

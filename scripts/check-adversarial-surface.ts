@@ -45,7 +45,7 @@
 //
 // Out of band, like its siblings: it needs the deployed surface, and a check
 // that cannot run on a pull request should not pretend to.
-import { mcpProbeRequest } from "./mcp-probe-request.ts";
+import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import {
   buildSchema,
   isObjectType,
@@ -521,6 +521,7 @@ export function formatReport(report: AdversarialReport): string {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  await prepareMcpProbe(MCP_ENDPOINT);
   mcpProbeRequest(MCP_ENDPOINT, "adversarial-surface");
   const report = await run();
   console.log(formatReport(report));

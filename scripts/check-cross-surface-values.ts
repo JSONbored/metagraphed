@@ -21,7 +21,7 @@
 // OUT OF BAND, like its three siblings, and for the same reason: it needs
 // production data, and a check that cannot run on a pull request should not
 // pretend to.
-import { mcpProbeRequest } from "./mcp-probe-request.ts";
+import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { buildSchema } from "graphql";
 import { SDL } from "../generated/graphql/schema.ts";
 import { MCP_TOOL_ROUTES } from "../src/mcp-route-map.ts";
@@ -425,6 +425,7 @@ export function formatReport(report: CrossSurfaceReport): string {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  await prepareMcpProbe(MCP_ENDPOINT);
   mcpProbeRequest(MCP_ENDPOINT, "cross-surface-values");
   const report = await run();
   console.log(formatReport(report));
