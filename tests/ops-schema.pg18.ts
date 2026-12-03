@@ -18,7 +18,12 @@ import {
   recordLaneVerdict,
   type LaneHealthRecord,
 } from "../src/lane-health.ts";
-import { loadLaneStaleRuns, loadLaneUnknownRuns } from "../src/lane-alarm.ts";
+import {
+  loadLaneFaultRates,
+  loadLaneMaxGap,
+  loadLaneStaleRuns,
+  loadLaneUnknownRuns,
+} from "../src/lane-alarm.ts";
 import { scopedSource } from "../src/native-api-process.ts";
 import { nativeSourceDefinitions } from "../src/native-source-manifest.ts";
 import { createPgGeneratedArtifactStore } from "../src/pg-generated-artifacts.ts";
@@ -669,6 +674,38 @@ describe(
         "never-ok",
         "single",
       ]);
+      // The longest gap between consecutive rows after a strict bound, given
+      // the three-row sample floor: a lane under it, or whose gaps are all
+      // zero, has no cadence; a lane of one row is not a sample at all.
+      assert.deepEqual(await loadLaneMaxGap(lanes, now - 61 * minute), {
+        flapping: 5 * minute,
+        stuck: 10 * minute,
+        "equal-tie": null,
+        "never-ok": null,
+      });
+      // Strict: the stuck lane's row exactly at the bound is excluded, which
+      // leaves it one row and no entry.
+      assert.deepEqual(await loadLaneMaxGap(lanes, now - 20 * minute), {
+        flapping: 5 * minute,
+        "equal-tie": null,
+        "never-ok": null,
+      });
+      // Every row since an inclusive bound, faulty meaning stale or unknown.
+      assert.deepEqual(await loadLaneFaultRates(lanes, now - 61 * minute), {
+        flapping: { sampled: 14, faulty: 9, since: now - 60 * minute },
+        stuck: { sampled: 4, faulty: 3, since: now - 40 * minute },
+        single: { sampled: 1, faulty: 1, since: now - 3 * minute },
+        "equal-tie": { sampled: 2, faulty: 0, since: now - 4 * minute },
+        "never-ok": { sampled: 2, faulty: 2, since: now - 9 * minute },
+      });
+      // Inclusive: the rows exactly at the bound count.
+      assert.deepEqual(await loadLaneFaultRates(lanes, now - 10 * minute), {
+        flapping: { sampled: 4, faulty: 3, since: now - 10 * minute },
+        stuck: { sampled: 1, faulty: 1, since: now - 10 * minute },
+        single: { sampled: 1, faulty: 1, since: now - 3 * minute },
+        "equal-tie": { sampled: 2, faulty: 0, since: now - 4 * minute },
+        "never-ok": { sampled: 2, faulty: 2, since: now - 9 * minute },
+      });
     });
 
     it("keeps a generated document's exact text through the ops store", async () => {
