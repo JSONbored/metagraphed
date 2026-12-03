@@ -317,6 +317,142 @@ describe("discovery readiness cache", () => {
     await probe(env);
     assert.equal(ready.mock.calls.length, 3);
   });
+
+  // The metadata document is the platform's health check: a store that does
+  // not answer must never hold it (2026-12-03, three failed checks in a row
+  // while every request awaited one 30-second probe).
+  describe("with a store that does not answer", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(T0);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** A ready() answer the test settles, or never does. */
+    function deferred() {
+      let settle: (ready: boolean) => void = () => {};
+      const promise = new Promise<boolean>((resolve) => {
+        settle = resolve;
+      });
+      return { promise, settle };
+    }
+
+    /** One request, answered by the 1 s bound and not before it, once
+     * ready() has been called `calls` times in all. The probe imports the
+     * signing key before it reaches the store, real work no fake clock
+     * advances, so the clock moves only after the store is asked. */
+    async function answeredAtBound(
+      env: AgentAuthEnv,
+      ready: Harness["ready"],
+      calls: number,
+    ): Promise<Response> {
+      let answered: Response | undefined;
+      const pending = probe(env).then((out) => {
+        answered = out;
+      });
+      for (let turn = 0; ready.mock.calls.length < calls; turn += 1) {
+        assert.ok(turn < 10_000, "the probe never asked the store");
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      assert.equal(ready.mock.calls.length, calls);
+      await vi.advanceTimersByTimeAsync(999);
+      assert.equal(answered, undefined);
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      assert.ok(answered);
+      return answered;
+    }
+
+    const agentAuth = async (out: Response) =>
+      ((await out.json()) as Record<string, unknown>).agent_auth;
+
+    test("three requests answer within the bound, then the probe's answer serves", async () => {
+      const { env, ready } = harness();
+      const store = deferred();
+      ready.mockReturnValueOnce(store.promise);
+      for (let i = 0; i < 3; i += 1)
+        assert.equal(
+          await agentAuth(await answeredAtBound(env, ready, 1)),
+          undefined,
+        );
+      // One probe, in flight through all three.
+      assert.equal(ready.mock.calls.length, 1);
+      store.settle(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const started = Date.now();
+      assert.deepEqual(
+        await agentAuth(await augment(env, jsonResponse(PROVIDER_METADATA))),
+        AGENT_AUTH_BLOCK,
+      );
+      assert.equal(ready.mock.calls.length, 1);
+      // Its ttl counts from its completion (T0 + 3 s), not its start.
+      vi.setSystemTime(started + 29_999);
+      await augment(env, jsonResponse(PROVIDER_METADATA));
+      assert.equal(ready.mock.calls.length, 1);
+    });
+
+    test("a stale ready answer serves while its refresh is in flight", async () => {
+      const { env, ready } = harness();
+      await augment(env, jsonResponse(PROVIDER_METADATA));
+      assert.equal(ready.mock.calls.length, 1);
+      vi.setSystemTime(T0 + 30_000);
+      ready.mockReturnValueOnce(deferred().promise);
+      assert.deepEqual(
+        await agentAuth(await answeredAtBound(env, ready, 2)),
+        AGENT_AUTH_BLOCK,
+      );
+      assert.deepEqual(
+        await agentAuth(await answeredAtBound(env, ready, 2)),
+        AGENT_AUTH_BLOCK,
+      );
+      assert.equal(ready.mock.calls.length, 2);
+    });
+
+    test("a probe past its 10 s deadline is unready, and the next probe is new", async () => {
+      const { env, ready } = harness();
+      ready.mockReturnValueOnce(deferred().promise);
+      assert.equal(
+        await agentAuth(await answeredAtBound(env, ready, 1)),
+        undefined,
+      );
+      // The deadline at T0 + 10 s settles it unready, for 5 s from then.
+      await vi.advanceTimersByTimeAsync(9_000);
+      await vi.advanceTimersByTimeAsync(4_999);
+      const cached = jsonResponse(PROVIDER_METADATA);
+      assert.equal(await augment(env, cached), cached);
+      assert.equal(ready.mock.calls.length, 1);
+      await vi.advanceTimersByTimeAsync(1);
+      assert.deepEqual(
+        await agentAuth(await augment(env, jsonResponse(PROVIDER_METADATA))),
+        AGENT_AUTH_BLOCK,
+      );
+      assert.equal(ready.mock.calls.length, 2);
+    });
+
+    test("a probe past its deadline whose timer never ran is replaced, and its late answer dropped", async () => {
+      const { env, ready } = harness();
+      const lost = deferred();
+      ready.mockReturnValueOnce(lost.promise);
+      assert.equal(
+        await agentAuth(await answeredAtBound(env, ready, 1)),
+        undefined,
+      );
+      // The clock passes the deadline with no timer run, as in a runtime that
+      // never resumes a request's leftover work.
+      vi.setSystemTime(T0 + 10_000);
+      ready.mockResolvedValueOnce(false);
+      const out = jsonResponse(PROVIDER_METADATA);
+      assert.equal(await augment(env, out), out);
+      assert.equal(ready.mock.calls.length, 2);
+      lost.settle(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const still = jsonResponse(PROVIDER_METADATA);
+      assert.equal(await augment(env, still), still);
+      assert.equal(ready.mock.calls.length, 2);
+    });
+  });
 });
 
 describe("withAgentAuth", () => {
