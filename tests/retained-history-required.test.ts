@@ -80,9 +80,9 @@ test("a REST history_unavailable 503 leaves one log line naming its route and ca
     .map((line) => JSON.parse(line) as Row)
     .filter((line) => line.event === "exception");
   assert.equal(logged.length, 1, lines.join("\n"));
-  // The route is the masked usage label, so an address never reaches the log.
-  assert.match(String(logged[0]!.route), /accounts/);
-  assert.doesNotMatch(String(logged[0]!.route), new RegExp(address));
+  // The route is the usage label -- the route table's id -- so an address
+  // never reaches the log.
+  assert.equal(logged[0]!.route, "account-events");
   assert.match(String(logged[0]!.message), /historical data is unavailable/);
 });
 
