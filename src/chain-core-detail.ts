@@ -117,6 +117,21 @@ const EXTRINSIC_COLUMNS =
 const ACCOUNT_EVENT_COLUMNS =
   "block_number, event_index, extrinsic_index, event_kind, hotkey, coldkey, " +
   "netuid, uid, amount_tao, alpha_amount, observed_at";
+/** One chain.account_event_rows row as ACCOUNT_EVENT_COLUMNS selects it, each
+ * cell as the driver hands it (a bigint or numeric arrives as text). */
+type AccountEventRow = {
+  block_number: string | number;
+  event_index: number;
+  extrinsic_index: number | null;
+  event_kind: string;
+  hotkey: string | null;
+  coldkey: string | null;
+  netuid: number | null;
+  uid: number | null;
+  amount_tao: string | number | null;
+  alpha_amount: string | number | null;
+  observed_at: string | number | null;
+};
 /** Ditto for chain events. Exported because the LAKEHOUSE leg of the same
  * route selects it too (src/events-cold-tier.ts): one column list, so the two
  * tiers cannot hand `formatChainEvent` different shapes. */
@@ -341,7 +356,7 @@ export async function loadAccountBasketClaimEventsHotTier(
   // the whole window and answers only while the rollup is still filling.
   const store = chainViewsStore(env);
   if (!store) return null;
-  const keyed = await loadAccountKindEventsKeyed(
+  const keyed = await loadAccountKindEventsKeyed<AccountEventRow>(
     store,
     CORE_NETWORK,
     ss58,

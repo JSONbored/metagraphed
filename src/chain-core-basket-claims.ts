@@ -203,16 +203,18 @@ const RENDER: Record<string, string> = {
  * fill has not folded every block yet, or on a failed read (logged with its
  * reason), so the caller reads as before.
  */
-export async function loadAccountKindEventsKeyed(
+export async function loadAccountKindEventsKeyed<
+  T extends Record<string, unknown>,
+>(
   store: ChainViewsStore,
   network: string,
   ss58: string,
   kinds: readonly string[],
   limit: number,
   columns: string,
-): Promise<Record<string, unknown>[] | undefined> {
+): Promise<T[] | undefined> {
   try {
-    return await readAccountKindEventsKeyed(
+    return await readAccountKindEventsKeyed<T>(
       store,
       network,
       ss58,
@@ -233,14 +235,14 @@ export async function loadAccountKindEventsKeyed(
   }
 }
 
-async function readAccountKindEventsKeyed(
+async function readAccountKindEventsKeyed<T extends Record<string, unknown>>(
   store: ChainViewsStore,
   network: string,
   ss58: string,
   kinds: readonly string[],
   limit: number,
   columns: string,
-): Promise<Record<string, unknown>[] | undefined> {
+): Promise<T[] | undefined> {
   const plan = await store.query<PlanRow>(planQuery(kinds.length), [
     network,
     network,
@@ -289,7 +291,7 @@ async function readAccountKindEventsKeyed(
     boundedRanges(ranges, MAX_RANGES),
     limit,
   );
-  return store.query<Record<string, unknown>>(rows.sql, rows.params);
+  return store.query<T>(rows.sql, rows.params);
 }
 
 /** Statement 2: each range cut to the account's own 100-block spans inside
