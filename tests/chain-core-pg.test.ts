@@ -397,6 +397,21 @@ test("a block held under another hash refuses the whole batch", async () => {
   );
 });
 
+test("a block whose hash is held at another number refuses the whole batch", async () => {
+  await core.write("finney", batch([100]));
+  await assert.rejects(
+    core.write(
+      "finney",
+      batch([101, 102], { hash: (n) => (n === 102 ? hash(100) : hash(n)) }),
+    ),
+    /block 102's hash is already held at another block/,
+  );
+  assert.equal(
+    (await one<{ n: number }>("SELECT count(*)::int n FROM chain.blocks")).n,
+    1,
+  );
+});
+
 test("coverage is the newest contiguous range, and backfill extends it downward", () => {
   assert.deepEqual(mergeCoverage(null, [5, 3, 4]), { from: 3, through: 5 });
   assert.deepEqual(mergeCoverage({ from: 3, through: 5 }, [6, 7]), {
