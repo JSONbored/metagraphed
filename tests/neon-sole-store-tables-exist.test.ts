@@ -32,12 +32,13 @@ function tablesInAppMigrations(): Set<string> {
  */
 const NOT_IN_THE_NATIVE_SCHEMA: Readonly<Record<string, string>> = {
   neurons:
-    "the neurons staleness watchdog, the cold-tier account feeds and the " +
-    "account summary card gate their store read on it: does the native " +
-    "runtime serve them another way, or are those reads declining?",
+    "the validator economics routes and the subnet lifecycle lane still gate " +
+    "a fallback read on it behind their native stores; the next change " +
+    "retires those fallbacks and this entry",
   neuron_daily:
-    "the axon announcement watchdog's portable reader gates on it behind " +
-    "the composed axon-transition store: is the portable path still live?",
+    "the validator economics history route and the axon removals loader's " +
+    "portable arm still gate on it behind their native stores; the next " +
+    "change retires those fallbacks and this entry",
 };
 
 /** Every .ts file under the given roots. */

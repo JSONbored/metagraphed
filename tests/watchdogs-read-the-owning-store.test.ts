@@ -43,41 +43,62 @@ const unreachableLaneStore = {
   },
 };
 
-/** Each watchdog, the tables it reads, and the refusal it gives with no store.
- *  The table list is the one the module hands readStore -- if they ever
- *  disagree, the "owns" case below stops being an owns case and the test fails
- *  rather than passing on the wrong branch. */
+/** The native neuron state, idle: no capture yet and no complete pass. */
+const idleNeuronStores = {
+  NEURON_LIVE_STORE: {
+    newestCapture: async () => 0,
+    economicsRows: async () => [],
+    directoryRows: async () => [],
+  },
+  NEURON_SUMMARY_STORE: {
+    completeRows: async () => [],
+    nominatorCounts: async () => [],
+    dailyValidators: async () => [],
+    dailyTotals: async () => [],
+    subnetHistory: async () => [],
+  },
+};
+
+/** Each watchdog, the stores that hold what it reads, and the refusal it gives
+ *  with no store. A read-store table list is the one the module hands
+ *  readStore -- if they ever disagree, the "owns" case below stops being an
+ *  owns case and the test fails rather than passing on the wrong branch. The
+ *  neurons watchdog reads the native neuron state, not a read-store table. */
 const WATCHDOGS: {
   name: string;
   run: (env: unknown, deps?: never) => Promise<{ reason?: string }>;
-  tables: string[];
+  stores: Record<string, unknown>;
   refusal: string;
 }[] = [
   {
     name: "neurons",
     run: (env) => runNeuronsStalenessWatchdog(env as never),
-    tables: ["neurons"],
+    stores: idleNeuronStores,
     refusal: "no store bound",
   },
   {
     name: "account-balances",
     run: (env) => runAccountBalancesStalenessWatchdog(env as never),
-    tables: ["account_balances"],
+    stores: {
+      NATIVE_READ_STORE: { tables: ["account_balances"], store: idleStore },
+    },
     refusal: "no store bound",
   },
   {
     name: "lane-alarm",
     run: (env) => runLaneAlarm(env as never),
-    tables: ["lane_health"],
+    stores: {
+      NATIVE_READ_STORE: { tables: ["lane_health"], store: idleStore },
+    },
     refusal: "no lane_health store bound",
   },
 ];
 
 describe("with Neon owning its tables and no D1 bound", () => {
-  for (const { name, run, refusal, tables } of WATCHDOGS) {
+  for (const { name, run, refusal, stores } of WATCHDOGS) {
     test(`${name} reaches a store`, async () => {
       const result = await run({
-        NATIVE_READ_STORE: { tables, store: idleStore },
+        ...stores,
         OBSERVATIONS_STORE: idleObservations,
         // The lane store is native-only now; an unreachable one still proves
         // the watchdog found it.

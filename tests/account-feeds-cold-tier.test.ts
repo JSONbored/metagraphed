@@ -63,6 +63,22 @@ function store(rows: Record<string, unknown>[], fail = false) {
   pg.control.failNext = fail ? Error("store down") : null;
   return { ...pgMockEnv(), NATIVE_PROJECTIONS: "enabled" };
 }
+/** Every request the slots view was asked, newest last. */
+const asked: Record<string, unknown>[] = [];
+/** The native neuron view answering the hotkey's (netuid, uid) slots (or
+ * throwing, when `fail`), over the full read-store env. */
+function slotsView(slots: unknown[], fail = false) {
+  return {
+    ...store([]),
+    NEURON_VIEW_STORE: {
+      async rows(request: Record<string, unknown>) {
+        asked.push(request);
+        if (fail) throw Error("view down");
+        return slots;
+      },
+    },
+  };
+}
 beforeEach(() => {
   page.mockReset().mockResolvedValue([]);
   groups.mockReset().mockResolvedValue([]);
@@ -291,9 +307,16 @@ describe("native complete account aggregates", () => {
           last_observed: NOW,
         },
       ]);
-      const result = await loadAccountWeightSettersColdTier(store(slots), ADDR);
+      const result = await loadAccountWeightSettersColdTier(
+        slotsView(slots),
+        ADDR,
+      );
       assert.equal(result?.data.total_weight_sets, 6);
       assert.deepEqual(weight.mock.lastCall?.[2], slots);
+      assert.deepEqual(asked.at(-1), {
+        columns: ["netuid", "uid"],
+        hotkey: ADDR,
+      });
       assert.equal(weight.mock.lastCall?.[3], NOW - 7 * 86400000);
     }
     for (const slots of [
@@ -301,17 +324,33 @@ describe("native complete account aggregates", () => {
       [{ netuid: 1, uid: null }],
     ])
       assert.equal(
-        await loadAccountWeightSettersColdTier(store(slots), ADDR),
+        await loadAccountWeightSettersColdTier(slotsView(slots), ADDR),
         null,
       );
     assert.equal(await loadAccountWeightSettersColdTier({}, ADDR), null);
     assert.equal(
-      await loadAccountWeightSettersColdTier(store([], true), ADDR),
+      await loadAccountWeightSettersColdTier(slotsView([], true), ADDR),
       null,
     );
     assert.equal(await loadAccountWeightSettersColdTier({}, "bad"), null);
     weight.mockResolvedValue(null);
-    assert.equal(await loadAccountWeightSettersColdTier(store([]), ADDR), null);
+    assert.equal(
+      await loadAccountWeightSettersColdTier(slotsView([]), ADDR),
+      null,
+    );
+  });
+  test("weight sets never read the Neon `neurons` table, which the native schema lacks", async () => {
+    // Every table is served by the read store and no neuron view is bound:
+    // the old fallback read `FROM neurons` here, a relation no migration
+    // creates, so the slots now decline instead.
+    weight.mockResolvedValue([]);
+    const env = store([{ netuid: 11, uid: 4 }]);
+    pg.control.queries.length = 0;
+    assert.equal(await loadAccountWeightSettersColdTier(env, ADDR), null);
+    assert.deepEqual(
+      pg.control.queries.filter((q) => /\bneurons\b/.test(q.text)),
+      [],
+    );
   });
 });
 describe("counterparty and nominator contracts", () => {

@@ -3018,13 +3018,12 @@ describe("cold tier answers when Postgres misses (lakehouse-backed handlers)", (
         last_observed: 1_700_000_004_200,
       },
     ]);
-    // The slots leg reads `neurons` from the store; the counts leg reads the
+    // The slots leg reads the native neuron view; the counts leg reads the
     // lakehouse. Two sources, one card -- which is what the tuple IN list below
     // is the join between.
-    pg.control.rows = [{ netuid: 11, uid: 4 }];
     const envWithD1 = {
       ...LAKE_ENV,
-      ...pgMockEnv(["neurons"]),
+      NEURON_VIEW_STORE: { rows: async () => [{ netuid: 11, uid: 4 }] },
     } as unknown as Env;
     const body = await json(
       await handleAccountWeightSetters(
@@ -5342,6 +5341,14 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     env.METAGRAPH_ACCOUNT_EVENTS_SOURCE = "data-api";
     const tier = forbiddenDataApi();
     env.DATA_API = tier.DATA_API;
+    // The hotkey's slots are the native neuron view's alone.
+    const viewQueries: unknown[] = [];
+    env.NEURON_VIEW_STORE = {
+      rows: async (query: unknown) => {
+        viewQueries.push(query);
+        return [];
+      },
+    };
     const body = await json(
       await handleAccountWeightSetters(
         req(`/api/v1/accounts/${SS58}/weight-setters`),
@@ -5353,10 +5360,14 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // Nothing asks the binding, and the answer carries none of its marker.
     assert.deepEqual(tier.paths, []);
     assert.equal(body.data.marker, undefined);
-    // The store read this used to assert AWAY is now the answer: the tier
-    // short-circuited it, and with the tier gone the composer reads the store
-    // itself. Asserting it happened is the honest inverse of the old claim.
-    assert.ok(captures.sql.length > 0);
+    // The read this used to assert AWAY is now the answer: the tier
+    // short-circuited it, and with the tier gone the composer asks the native
+    // neuron view itself, never the retired `neurons` table.
+    assert.ok(viewQueries.length > 0);
+    assert.deepEqual(
+      captures.sql.filter((text: string) => /\bneurons\b/.test(text)),
+      [],
+    );
   });
 
   test("handleSubnetWeightSetters: the retired tier flag is not consulted even when set (#10190)", async () => {
@@ -6206,6 +6217,14 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     env.METAGRAPH_ACCOUNT_EVENTS_SOURCE = "data-api";
     const tier = forbiddenDataApi();
     env.DATA_API = tier.DATA_API;
+    // The hotkey's slots are the native neuron view's alone.
+    const viewQueries: unknown[] = [];
+    env.NEURON_VIEW_STORE = {
+      rows: async (query: unknown) => {
+        viewQueries.push(query);
+        return [];
+      },
+    };
     const body = await json(
       await handleAccount(
         req(`/api/v1/accounts/${SS58}`),
@@ -6216,10 +6235,14 @@ describe("D1 -> Postgres serving-cutover flag (#4656 followup)", () => {
     // Nothing asks the binding, and the answer carries none of its marker.
     assert.deepEqual(tier.paths, []);
     assert.equal(body.data.marker, undefined);
-    // The store read this used to assert AWAY is now the answer: the tier
-    // short-circuited it, and with the tier gone the composer reads the store
-    // itself. Asserting it happened is the honest inverse of the old claim.
-    assert.ok(captures.sql.length > 0);
+    // The read this used to assert AWAY is now the answer: the tier
+    // short-circuited it, and with the tier gone the composer asks the native
+    // neuron view itself, never the retired `neurons` table.
+    assert.ok(viewQueries.length > 0);
+    assert.deepEqual(
+      captures.sql.filter((text: string) => /\bneurons\b/.test(text)),
+      [],
+    );
   });
 
   test("handleAccountSubnets: flag=postgres uses Postgres data, the store never queried", async () => {

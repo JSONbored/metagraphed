@@ -26,6 +26,21 @@
   height: 0;
 }
 
+/* A table number with a bar beneath it against its column's largest value
+   (#12013, ShareBar). The bar is the span's own background, so each cell is
+   one element; it repeats the number and carries nothing of its own. */
+.mg-share {
+  display: inline-block;
+  min-width: 5rem;
+  padding-bottom: 6px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  background:
+    linear-gradient(var(--color-accent), var(--color-accent)) left bottom / var(--mg-share, 0%) 4px
+      no-repeat,
+    linear-gradient(var(--color-border), var(--color-border)) left bottom / 100% 4px no-repeat;
+}
+
 /* Radix portals normally unmount closed overlays. If an interrupted route or
    exit animation leaves one behind, it must not remain a full-viewport black
    layer above a working page. */

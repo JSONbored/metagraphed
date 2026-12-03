@@ -42,7 +42,6 @@ import {
   type AccountSummaryResult,
 } from "./account-events.ts";
 import { loadAccountSummaryColdTier } from "./account-feeds-cold-tier.ts";
-import { readStore } from "./read-store.ts";
 import {
   selectedNeuronViewStore,
   ACCOUNT_REGISTRATION_COLUMNS,
@@ -58,43 +57,36 @@ import { ArtifactReadTimeoutError } from "./artifact-read-budget.ts";
  * rows through the same formatRegistration, and cannot come to disagree about
  * where one hotkey is registered.
  */
-/** Exactly the columns ACCOUNT_REGISTRATIONS_SQL selects, from the generated
- * table type -- so a renamed or retyped column is a compile error here rather
- * than a silently-missing field in the card. */
+/** Exactly the columns the native neuron view returns for the card, from the
+ * generated table type -- so a renamed or retyped column is a compile error
+ * here rather than a silently-missing field in the card. */
 export type AccountRegistrationRow = Pick<
   Neurons,
   (typeof ACCOUNT_REGISTRATION_COLUMNS)[number]
 >;
 
-export const ACCOUNT_REGISTRATIONS_SQL =
-  `SELECT ${ACCOUNT_REGISTRATION_COLUMNS.join(", ")} FROM neurons ` +
-  "WHERE hotkey = ? ORDER BY netuid";
-
 /**
- * This hotkey's current registrations from `neurons`.
+ * This hotkey's current registrations, from the native neuron view.
  *
- * `[]` when there is NO binding, `null` when a bound read fails, and the
- * difference matters: a deployment without D1 had no neuron snapshot to be
- * missing, so an empty list is the honest answer there, while a database that
- * is present and erroring is a fault the card must not paper over.
+ * `[]` when there is NO view bound, `null` when a bound read fails, and the
+ * difference matters: a deployment without the view has no neuron snapshot to
+ * be missing, so an empty list is the honest answer there, while a store that
+ * is present and erroring is a fault the card must not paper over. The Neon
+ * `neurons` table this once fell back to is not in the native schema, so a read
+ * store asked for it could only ever have answered nothing.
  */
 export async function loadAccountRegistrationsFromStore(
   env: Env | null | undefined,
   ss58: string,
 ): Promise<AccountRegistrationRow[] | null> {
   const native = selectedNeuronViewStore(env);
-  const db = native ? null : readStore(env, ["neurons"]);
-  if (!native && !db?.query) return [];
+  if (!native) return [];
   try {
-    if (native)
-      return (await native.rows({
-        columns: ACCOUNT_REGISTRATION_COLUMNS,
-        hotkey: ss58,
-        order: [{ column: "netuid" }],
-      })) as AccountRegistrationRow[];
-    return await db!.query<AccountRegistrationRow>(ACCOUNT_REGISTRATIONS_SQL, [
-      ss58,
-    ]);
+    return (await native.rows({
+      columns: ACCOUNT_REGISTRATION_COLUMNS,
+      hotkey: ss58,
+      order: [{ column: "netuid" }],
+    })) as AccountRegistrationRow[];
   } catch {
     return null;
   }

@@ -17,6 +17,7 @@ import {
   BookOpen,
   Code2,
   Compass,
+  ChevronDown,
   Copy,
   ExternalLink,
   FileJson,
@@ -44,6 +45,8 @@ import { classNames, formatDecimal } from "@/lib/metagraphed/format";
 import { isChecksumValidSs58, isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
+import { groupSearchHits, looselyMatches, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
+import { hitKind } from "@/lib/metagraphed/search-hit-score";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
@@ -59,7 +62,7 @@ import {
 } from "@/components/metagraphed/ask-labels";
 import { EndpointSnippet } from "@/components/metagraphed/endpoint-snippet";
 import {
-  CommandDialog,
+  Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -67,6 +70,8 @@ import {
   CommandList,
   CommandSeparator,
   CommandShortcut,
+  Dialog,
+  DialogContent,
   SCOPES,
   Kbd,
   safeExternalUrl,
@@ -251,6 +256,9 @@ const KIND_META: Record<string, { label: string; icon: typeof Layers; cls: strin
 // smaller AI-ranked complement, not a replacement.
 const SEMANTIC_LIMIT = 8;
 
+/** The expansion key for the "Jump to" pages group. */
+const ROUTE_GROUP = "route";
+
 type Target =
   | {
       to: string;
@@ -378,6 +386,11 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     return () => window.clearTimeout(t);
   }, [q]);
 
+  // Groups the user asked to see whole (#12025); a new query starts capped.
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setExpandedGroups(new Set()), [debounced]);
+  const expandGroup = (kind: string) => setExpandedGroups((prev) => new Set([...prev, kind]));
+
   const {
     data,
     isFetching,
@@ -397,7 +410,14 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     isFetching: isSemanticFetching,
     isError: isSemanticError,
   } = useQuery({ ...semanticSearchQuery(debounced, SEMANTIC_LIMIT), retry: 0 });
-  const semanticHits = isSemanticError ? [] : (semanticData?.data.results ?? []);
+  // cmdk no longer filters rows (it re-sorted the groups, #12025), so the
+  // nearest-neighbour semantic rows keep the bar cmdk applied to them.
+  const semanticHits = (isSemanticError ? [] : (semanticData?.data.results ?? [])).filter((r) =>
+    looselyMatches(
+      `semantic ${r.type ?? ""} ${r.title ?? r.url ?? r.slug ?? ""} ${r.subtitle ?? ""}`,
+      debounced,
+    ),
+  );
 
   // Track zero-result + top queries (only once per settled query)
   const lastTracked = useRef<string>("");
@@ -414,22 +434,14 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     const filtered =
       scope === "all" || scope === ("route" as SearchScope)
         ? allHits
-        : allHits.filter((h) => (h.kind ?? "").toLowerCase() === scope);
+        : allHits.filter((h) => hitKind(h) === scope);
     if (!debounced) return filtered;
     return [...filtered].sort(
       (a, b) => scoreHit(b, debounced, recentSet) - scoreHit(a, debounced, recentSet),
     );
   }, [allHits, scope, debounced, recentSet]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, SearchHit[]>();
-    for (const h of hits) {
-      const k = (h.kind ?? "other").toLowerCase();
-      if (!map.has(k)) map.set(k, []);
-      map.get(k)!.push(h);
-    }
-    return map;
-  }, [hits]);
+  const grouped = useMemo(() => groupSearchHits(hits, expandedGroups), [hits, expandedGroups]);
 
   // Docs pages -- fetched once per palette session (they're static content
   // baked in at build time, so an Infinity staleTime is correct here, unlike
@@ -473,6 +485,14 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
         return bx - ax;
       });
   }, [debounced, scope, allRoutes]);
+
+  // While searching, pages follow the entity groups and are capped the same
+  // way; the idle list is the full page index, without long descriptions.
+  const shownRoutes =
+    debounced && !expandedGroups.has(ROUTE_GROUP)
+      ? filteredRoutes.slice(0, SEARCH_GROUP_CAP)
+      : filteredRoutes;
+  const hiddenRoutes = filteredRoutes.length - shownRoutes.length;
 
   const navigateTargets = useMemo(() => {
     if (!debounced) return [];
@@ -750,450 +770,482 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
   }, [debounced, navigate, onOpenChange]);
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange}>
-      <CommandInput
-        value={q}
-        onValueChange={(next) => {
-          setQ(next);
-          // #8381: editing the query after an answer is showing backs out to
-          // results -- the old answer no longer matches what's typed, same
-          // reasoning as not letting a stale entity list linger.
-          if (view !== "results") setView("results");
-        }}
-        placeholder="Search subnets, surfaces, endpoints, providers, docs…"
-        // #6414: the per-row Copy button was mouse-only -- cmdk keeps focus on
-        // this input, so a keyboard user could never reach it. ⌘/Ctrl+C now
-        // copies the highlighted row's link by triggering that row's own Copy
-        // button (Open-in-new-tab already has ⌘+Enter via onSelect's modifier).
-        //
-        // #8381: Escape backs the Ask answer view out to results instead of
-        // closing the whole palette (requirement 6) -- intercepted HERE,
-        // directly on the focused input (the actual event target), rather
-        // than via a document-level listener: bubble-phase propagation
-        // always reaches the target's own handler before any ancestor's
-        // (including Radix Dialog's own Escape-closes-the-dialog listener),
-        // so stopPropagation() here is a genuine DOM-order guarantee, not a
-        // mount-order gamble.
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && view === "ask") {
-            e.preventDefault();
-            e.stopPropagation();
-            setView("results");
-            return;
-          }
-          const input = e.currentTarget;
-          const hasTextSelection = input.selectionStart !== input.selectionEnd;
-          if (!isCopySelectedKey(e, hasTextSelection)) return;
-          const selected = document.querySelector("[cmdk-item][aria-selected='true']");
-          const copyBtn = selected?.querySelector<HTMLButtonElement>('[data-action="copy"]');
-          if (copyBtn) {
-            e.preventDefault();
-            copyBtn.click();
-          }
-        }}
-      />
+    // CommandDialog's cmdk root filters and re-sorts rows by its own fuzzy
+    // score, which hid server results the omnibox shows and moved whole groups
+    // ahead of the subnet for a query like "19" (#12025). Every row here is
+    // already matched to the query (the server ranks hits; pages and jump
+    // targets are matched below), so this root keeps the order rendered.
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="overflow-hidden p-0 max-w-[calc(100vw-2rem)] sm:max-w-lg">
+        <Command
+          shouldFilter={false}
+          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
+        >
+          <CommandInput
+            value={q}
+            onValueChange={(next) => {
+              setQ(next);
+              // #8381: editing the query after an answer is showing backs out to
+              // results -- the old answer no longer matches what's typed, same
+              // reasoning as not letting a stale entity list linger.
+              if (view !== "results") setView("results");
+            }}
+            placeholder="Search subnets, surfaces, endpoints, providers, docs…"
+            // #6414: the per-row Copy button was mouse-only -- cmdk keeps focus on
+            // this input, so a keyboard user could never reach it. ⌘/Ctrl+C now
+            // copies the highlighted row's link by triggering that row's own Copy
+            // button (Open-in-new-tab already has ⌘+Enter via onSelect's modifier).
+            //
+            // #8381: Escape backs the Ask answer view out to results instead of
+            // closing the whole palette (requirement 6) -- intercepted HERE,
+            // directly on the focused input (the actual event target), rather
+            // than via a document-level listener: bubble-phase propagation
+            // always reaches the target's own handler before any ancestor's
+            // (including Radix Dialog's own Escape-closes-the-dialog listener),
+            // so stopPropagation() here is a genuine DOM-order guarantee, not a
+            // mount-order gamble.
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && view === "ask") {
+                e.preventDefault();
+                e.stopPropagation();
+                setView("results");
+                return;
+              }
+              const input = e.currentTarget;
+              const hasTextSelection = input.selectionStart !== input.selectionEnd;
+              if (!isCopySelectedKey(e, hasTextSelection)) return;
+              const selected = document.querySelector("[cmdk-item][aria-selected='true']");
+              const copyBtn = selected?.querySelector<HTMLButtonElement>('[data-action="copy"]');
+              if (copyBtn) {
+                e.preventDefault();
+                copyBtn.click();
+              }
+            }}
+          />
 
-      {/* Scope filter row */}
-      <div className="flex items-center gap-1 px-3 py-2 border-b border-border overflow-x-auto">
-        {SCOPES.map((s) => {
-          const active = scope === s.key;
-          return (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => onScopeChange(s.key)}
-              className={classNames(
-                "shrink-0 rounded border px-2.5 py-1 text-10 transition-colors",
-                active
-                  ? "border-accent/60 bg-accent/10 text-accent"
-                  : "border-border bg-paper text-ink-muted hover:text-ink-strong hover:border-ink/30",
-              )}
-            >
-              {s.label}
-            </button>
-          );
-        })}
-        {(isFetching || isSemanticFetching) && debounced ? (
-          <span className="ml-auto text-10 text-ink-muted">searching…</span>
-        ) : null}
-      </div>
+          {/* Scope filter row */}
+          <div className="flex items-center gap-1 px-3 py-2 border-b border-border overflow-x-auto">
+            {SCOPES.map((s) => {
+              const active = scope === s.key;
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => onScopeChange(s.key)}
+                  className={classNames(
+                    "shrink-0 rounded border px-2.5 py-1 text-10 transition-colors",
+                    active
+                      ? "border-accent/60 bg-accent/10 text-accent"
+                      : "border-border bg-paper text-ink-muted hover:text-ink-strong hover:border-ink/30",
+                  )}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+            {(isFetching || isSemanticFetching) && debounced ? (
+              <span className="ml-auto text-10 text-ink-muted">searching…</span>
+            ) : null}
+          </div>
 
-      <CommandList className="max-h-[60vh]">
-        {/* #8381: the Ask answer view replaces the results list entirely
+          <CommandList className="max-h-[60vh]">
+            {/* #8381: the Ask answer view replaces the results list entirely
             while active -- CommandEmpty is cmdk's own "zero CommandItems
             matched" fallback, which would otherwise render alongside (or
             instead of) the answer panel below since no CommandItem exists
             during that view. */}
-        {view === "ask" ? (
-          <div className="px-3 py-4">
-            <AskAnswerPanel
-              question={askedQuestion.current}
-              mutation={askMutation}
-              elapsedMs={askElapsedMs}
-              showApiCall={showApiCall}
-              onToggleApiCall={() => setShowApiCall((v) => !v)}
-              onRetry={onAskRetry}
-              onCitationSelect={onAskCitationSelect}
-            />
-          </div>
-        ) : null}
-
-        {view !== "results" ? null : (
-          <>
-            {debounced && isIndexSearchError ? (
-              <div
-                role="status"
-                className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-11 text-ink-muted"
-              >
-                <span>Registry suggestions are temporarily unavailable.</span>
-                <button
-                  type="button"
-                  onClick={() => void refetchIndexSearch()}
-                  className="shrink-0 text-11 text-ink hover:text-ink-strong underline underline-offset-2 transition-colors"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : null}
-            <CommandEmpty>
-              {isFetching
-                ? "Searching…"
-                : isIndexSearchError
-                  ? "Registry suggestions are unavailable."
-                  : showNoMatches
-                    ? `No matches for "${debounced}"`
-                    : debounced
-                      ? "No matches."
-                      : "Start typing to search."}
-            </CommandEmpty>
-
-            {showNoMatches ? (
-              <div className="px-3 py-3 space-y-3 border-b border-border">
-                <p className="text-11 text-ink-muted">
-                  Try a suggested query or filter a list by your search.
-                </p>
-                <div>
-                  <div className="text-10 text-ink-muted mb-1.5">Try</div>
-                  <ul className="flex flex-wrap gap-1">
-                    {SUGGESTED_QUERIES.map((s) => (
-                      <li key={s}>
-                        <button
-                          type="button"
-                          onClick={() => setQ(s)}
-                          className="rounded border border-dashed border-ink-subtle bg-paper px-2.5 py-1 text-13 text-ink-muted hover:text-ink-strong hover:border-ink/30 transition-colors"
-                        >
-                          {s}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <div className="text-10 text-ink-muted mb-1.5">Filter</div>
-                  <ul className="flex flex-col gap-1.5">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={filterSubnetsByQuery}
-                        className="flex w-full items-center gap-2 rounded border border-border bg-card px-3 py-2 text-left text-13 text-ink-strong hover:border-accent/40 hover:bg-surface transition-colors"
-                      >
-                        <Search className="size-4 shrink-0 text-ink-muted" />
-                        <span>Filter /subnets by "{debounced}"</span>
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={filterEndpointsByQuery}
-                        className="flex w-full items-center gap-2 rounded border border-border bg-card px-3 py-2 text-left text-13 text-ink-strong hover:border-accent/40 hover:bg-surface transition-colors"
-                      >
-                        <Wifi className="size-4 shrink-0 text-ink-muted" />
-                        <span>Filter /endpoints by "{debounced}"</span>
-                      </button>
-                    </li>
-                  </ul>
-                </div>
+            {view === "ask" ? (
+              <div className="px-3 py-4">
+                <AskAnswerPanel
+                  question={askedQuestion.current}
+                  mutation={askMutation}
+                  elapsedMs={askElapsedMs}
+                  showApiCall={showApiCall}
+                  onToggleApiCall={() => setShowApiCall((v) => !v)}
+                  onRetry={onAskRetry}
+                  onCitationSelect={onAskCitationSelect}
+                />
               </div>
             ) : null}
 
-            {showSuggestions ? (
-              <div className="px-3 py-3 space-y-3 border-b border-border">
-                {recent.length > 0 ? (
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="text-10 text-ink-muted">Recent</div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          clearRecent();
-                          setRecent([]);
-                        }}
-                        className="text-10 text-ink-muted hover:text-ink-strong transition-colors"
-                      >
-                        Clear
-                      </button>
-                    </div>
-                    <ul className="flex flex-wrap gap-1">
-                      {recent.map((r) => (
-                        <li key={r}>
-                          <button
-                            type="button"
-                            onClick={() => setQ(r)}
-                            className="rounded border border-border bg-card px-2.5 py-1 text-13 text-ink hover:border-accent/40 hover:text-accent transition-colors"
-                          >
-                            {r}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+            {view !== "results" ? null : (
+              <>
+                {debounced && isIndexSearchError ? (
+                  <div
+                    role="status"
+                    className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-11 text-ink-muted"
+                  >
+                    <span>Registry suggestions are temporarily unavailable.</span>
+                    <button
+                      type="button"
+                      onClick={() => void refetchIndexSearch()}
+                      className="shrink-0 text-11 text-ink hover:text-ink-strong underline underline-offset-2 transition-colors"
+                    >
+                      Retry
+                    </button>
                   </div>
                 ) : null}
-                <div>
-                  <div className="text-10 text-ink-muted mb-1.5">Try</div>
-                  <ul className="flex flex-wrap gap-1">
-                    {SUGGESTED_QUERIES.map((s) => (
-                      <li key={s}>
-                        <button
-                          type="button"
-                          onClick={() => setQ(s)}
-                          className="rounded border border-dashed border-ink-subtle bg-paper px-2.5 py-1 text-13 text-ink-muted hover:text-ink-strong hover:border-ink/30 transition-colors"
-                        >
-                          {s}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            ) : null}
+                <CommandEmpty>
+                  {isFetching
+                    ? "Searching…"
+                    : isIndexSearchError
+                      ? "Registry suggestions are unavailable."
+                      : showNoMatches
+                        ? null
+                        : debounced
+                          ? "No matches."
+                          : "Start typing to search."}
+                </CommandEmpty>
 
-            {navigateTargets.length > 0 ? (
-              <CommandGroup heading="Go to">
-                {navigateTargets.map((n) => {
-                  const Icon = n.icon;
-                  return (
-                    <CommandItem
-                      key={`nav-${n.kind}-${n.label}`}
-                      value={`nav ${n.kind} ${n.label} ${n.hint} ${n.searchValue ?? ""}`}
-                      onSelect={() => openTarget(n.target, n.kind, modifier)}
-                      className="group/item flex items-center gap-3"
-                    >
-                      <Icon className="size-4 text-ink-muted shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-13 text-ink-strong truncate">{n.label}</div>
-                        <div className="text-10 text-ink-muted truncate">{n.hint}</div>
-                      </div>
-                      <ItemActions
-                        onCopy={() => copyLink(n.target, n.label)}
-                        onNewTab={() => openInNewTab(n.target, n.kind)}
-                      />
-                      <CommandShortcut className="text-13">{n.kind}</CommandShortcut>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ) : null}
+                {/* Stated here, not left to CommandEmpty: that renders on cmdk's own
+                    count of registered rows, which this root no longer filters
+                    (#12025), so the no-match answer must not depend on it. */}
+                {showNoMatches ? (
+                  <div className="px-3 py-3 space-y-3 border-b border-border">
+                    <p role="status" className="text-13 text-ink-strong">
+                      No matches for &quot;{debounced}&quot;
+                    </p>
+                    <p className="text-11 text-ink-muted">
+                      Try a suggested query or filter a list by your search.
+                    </p>
+                    <div>
+                      <div className="text-10 text-ink-muted mb-1.5">Try</div>
+                      <ul className="flex flex-wrap gap-1">
+                        {SUGGESTED_QUERIES.map((s) => (
+                          <li key={s}>
+                            <button
+                              type="button"
+                              onClick={() => setQ(s)}
+                              className="rounded border border-dashed border-ink-subtle bg-paper px-2.5 py-1 text-13 text-ink-muted hover:text-ink-strong hover:border-ink/30 transition-colors"
+                            >
+                              {s}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <div className="text-10 text-ink-muted mb-1.5">Filter</div>
+                      <ul className="flex flex-col gap-1.5">
+                        <li>
+                          <button
+                            type="button"
+                            onClick={filterSubnetsByQuery}
+                            className="flex w-full items-center gap-2 rounded border border-border bg-card px-3 py-2 text-left text-13 text-ink-strong hover:border-accent/40 hover:bg-surface transition-colors"
+                          >
+                            <Search className="size-4 shrink-0 text-ink-muted" />
+                            <span>Filter /subnets by "{debounced}"</span>
+                          </button>
+                        </li>
+                        <li>
+                          <button
+                            type="button"
+                            onClick={filterEndpointsByQuery}
+                            className="flex w-full items-center gap-2 rounded border border-border bg-card px-3 py-2 text-left text-13 text-ink-strong hover:border-accent/40 hover:bg-surface transition-colors"
+                          >
+                            <Wifi className="size-4 shrink-0 text-ink-muted" />
+                            <span>Filter /endpoints by "{debounced}"</span>
+                          </button>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                ) : null}
 
-            {filteredRoutes.length > 0 ? (
-              <CommandGroup heading="Jump to">
-                {filteredRoutes.map((r) => {
-                  const Icon = r.icon;
-                  const target: Target = { to: r.to };
-                  return (
-                    <CommandItem
-                      key={r.to}
-                      value={`route ${r.label} ${r.hint ?? ""}`}
-                      onSelect={() => openTarget(target, "route", modifier)}
-                      className="group/item flex items-center gap-3"
-                    >
-                      <Icon className="size-4 text-ink-muted shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-13 text-ink-strong truncate">{r.label}</div>
-                        {r.hint ? (
-                          <div className="text-10 text-ink-muted truncate">{r.hint}</div>
-                        ) : null}
-                      </div>
-                      <ItemActions
-                        onCopy={() => copyLink(target, r.label)}
-                        onNewTab={() => openInNewTab(target, "route")}
-                      />
-                      <CommandShortcut className="text-10">page</CommandShortcut>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ) : null}
-
-            {[...grouped.entries()].map(([kind, items]) => {
-              const meta = KIND_META[kind] ?? {
-                label: kind,
-                icon: Search,
-                cls: "text-ink-muted",
-              };
-              const Icon = meta.icon;
-              return (
-                <CommandGroup key={kind} heading={meta.label + "s"}>
-                  {items.map((h) => {
-                    const target = resolveHref(h);
-                    const title = h.title ?? h.url ?? h.id;
-                    const subtitle =
-                      h.netuid != null
-                        ? `netuid ${h.netuid}`
-                        : h.url
-                          ? h.url
-                          : h.slug
-                            ? h.slug
-                            : "";
-                    return (
-                      <CommandItem
-                        key={h.id}
-                        value={`${kind} ${title} ${subtitle}`}
-                        onSelect={() => openTarget(target, kind, modifier)}
-                        className="group/item flex items-center gap-3"
-                      >
-                        <Icon className={classNames("size-4 shrink-0", meta.cls)} />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-13 text-ink-strong truncate">{title}</div>
-                          {subtitle ? (
-                            <div className="text-10 text-ink-muted truncate">{subtitle}</div>
-                          ) : null}
+                {showSuggestions ? (
+                  <div className="px-3 py-3 space-y-3 border-b border-border">
+                    {recent.length > 0 ? (
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <div className="text-10 text-ink-muted">Recent</div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearRecent();
+                              setRecent([]);
+                            }}
+                            className="text-10 text-ink-muted hover:text-ink-strong transition-colors"
+                          >
+                            Clear
+                          </button>
                         </div>
-                        <ItemActions
-                          onCopy={() => copyLink(target, String(title))}
-                          onNewTab={() => openInNewTab(target, kind)}
-                        />
-                        <CommandShortcut className="text-13">{meta.label}</CommandShortcut>
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              );
-            })}
+                        <ul className="flex flex-wrap gap-1">
+                          {recent.map((r) => (
+                            <li key={r}>
+                              <button
+                                type="button"
+                                onClick={() => setQ(r)}
+                                className="rounded border border-border bg-card px-2.5 py-1 text-13 text-ink hover:border-accent/40 hover:text-accent transition-colors"
+                              >
+                                {r}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    <div>
+                      <div className="text-10 text-ink-muted mb-1.5">Try</div>
+                      <ul className="flex flex-wrap gap-1">
+                        {SUGGESTED_QUERIES.map((s) => (
+                          <li key={s}>
+                            <button
+                              type="button"
+                              onClick={() => setQ(s)}
+                              className="rounded border border-dashed border-ink-subtle bg-paper px-2.5 py-1 text-13 text-ink-muted hover:text-ink-strong hover:border-ink/30 transition-colors"
+                            >
+                              {s}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                ) : null}
 
-            {/* #3994: the "Semantic matches" group was verified to render cleanly —
-            no clipping, overlap, or contrast issues — at all six viewport/theme
-            combinations (mobile/tablet/desktop × light/dark), closing the
-            evidence gap left by #3847's misleading before/after captures. */}
-            {semanticHits.length > 0 ? (
-              <CommandGroup heading="Semantic matches">
-                {semanticHits.map((r, i) => {
-                  const kind = (r.type ?? "").toLowerCase();
+                {navigateTargets.length > 0 ? (
+                  <CommandGroup heading="Go to">
+                    {navigateTargets.map((n) => {
+                      const Icon = n.icon;
+                      return (
+                        <CommandItem
+                          key={`nav-${n.kind}-${n.label}`}
+                          value={`nav ${n.kind} ${n.label} ${n.hint} ${n.searchValue ?? ""}`}
+                          onSelect={() => openTarget(n.target, n.kind, modifier)}
+                          className="group/item flex items-center gap-3"
+                        >
+                          <Icon className="size-4 text-ink-muted shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-13 text-ink-strong truncate">{n.label}</div>
+                            <div className="text-10 text-ink-muted truncate">{n.hint}</div>
+                          </div>
+                          <ItemActions
+                            onCopy={() => copyLink(n.target, n.label)}
+                            onNewTab={() => openInNewTab(n.target, n.kind)}
+                          />
+                          <CommandShortcut className="text-13">{n.kind}</CommandShortcut>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                ) : null}
+
+                {grouped.map(({ kind, label, shown, hidden }) => {
                   const meta = KIND_META[kind] ?? {
-                    label: kind || "Match",
-                    icon: Sparkles,
+                    label,
+                    icon: Search,
                     cls: "text-ink-muted",
                   };
                   const Icon = meta.icon;
-                  const target = resolveHref({
-                    id: `semantic-${i}`,
-                    kind: r.type ?? undefined,
-                    netuid: r.netuid ?? undefined,
-                    slug: r.slug ?? undefined,
-                    url: r.url ?? undefined,
-                  });
-                  const title = r.title ?? r.url ?? r.slug ?? "Untitled";
-                  const subtitle =
-                    r.subtitle ??
-                    (r.netuid != null ? `netuid ${r.netuid}` : (r.slug ?? r.url ?? ""));
                   return (
-                    <CommandItem
-                      key={`semantic-${i}-${r.url ?? r.title ?? i}`}
-                      value={`semantic ${kind} ${title} ${subtitle}`}
-                      onSelect={() => openTarget(target, kind || "semantic", modifier)}
-                      className="group/item flex items-center gap-3"
-                    >
-                      <Icon className={classNames("size-4 shrink-0", meta.cls)} />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-13 text-ink-strong truncate">{title}</div>
-                        {subtitle ? (
-                          <div className="text-10 text-ink-muted truncate">{subtitle}</div>
-                        ) : null}
-                      </div>
-                      <ItemActions
-                        onCopy={() => copyLink(target, String(title))}
-                        onNewTab={() => openInNewTab(target, kind || "semantic")}
-                      />
-                      <CommandShortcut className="text-13 text-accent">
-                        AI {Math.round(r.score * 100)}%
-                      </CommandShortcut>
-                    </CommandItem>
+                    <CommandGroup key={kind} heading={label}>
+                      {shown.map((h) => {
+                        const target = resolveHref(h);
+                        const title = h.title ?? h.url ?? h.id;
+                        const subtitle =
+                          h.netuid != null
+                            ? `netuid ${h.netuid}`
+                            : h.url
+                              ? h.url
+                              : h.slug
+                                ? h.slug
+                                : "";
+                        return (
+                          <CommandItem
+                            key={h.id}
+                            value={`${kind} ${title} ${subtitle}`}
+                            onSelect={() => openTarget(target, kind, modifier)}
+                            className="group/item flex items-center gap-3"
+                          >
+                            <Icon className={classNames("size-4 shrink-0", meta.cls)} />
+                            <div className="flex-1 min-w-0">
+                              <div className="text-13 text-ink-strong truncate">{title}</div>
+                              {subtitle ? (
+                                <div className="text-10 text-ink-muted truncate">{subtitle}</div>
+                              ) : null}
+                            </div>
+                            <ItemActions
+                              onCopy={() => copyLink(target, String(title))}
+                              onNewTab={() => openInNewTab(target, kind)}
+                            />
+                            <CommandShortcut className="text-13">{meta.label}</CommandShortcut>
+                          </CommandItem>
+                        );
+                      })}
+                      {hidden > 0 ? (
+                        <ShowMoreItem
+                          hidden={hidden}
+                          label={label}
+                          onSelect={() => expandGroup(kind)}
+                        />
+                      ) : null}
+                    </CommandGroup>
                   );
                 })}
-              </CommandGroup>
-            ) : null}
 
-            {/* #8381 requirement 1: always rendered BENEATH entity results
+                {filteredRoutes.length > 0 ? (
+                  <CommandGroup heading="Jump to">
+                    {shownRoutes.map((r) => {
+                      const Icon = r.icon;
+                      const target: Target = { to: r.to };
+                      return (
+                        <CommandItem
+                          key={r.to}
+                          value={`route ${r.label} ${r.hint ?? ""}`}
+                          onSelect={() => openTarget(target, "route", modifier)}
+                          className="group/item flex items-center gap-3"
+                        >
+                          <Icon className="size-4 text-ink-muted shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-13 text-ink-strong truncate">{r.label}</div>
+                            {r.hint && debounced ? (
+                              <div className="text-10 text-ink-muted truncate">{r.hint}</div>
+                            ) : null}
+                          </div>
+                          <ItemActions
+                            onCopy={() => copyLink(target, r.label)}
+                            onNewTab={() => openInNewTab(target, "route")}
+                          />
+                          <CommandShortcut className="text-10">page</CommandShortcut>
+                        </CommandItem>
+                      );
+                    })}
+                    {hiddenRoutes > 0 ? (
+                      <ShowMoreItem
+                        hidden={hiddenRoutes}
+                        label="pages"
+                        onSelect={() => expandGroup(ROUTE_GROUP)}
+                      />
+                    ) : null}
+                  </CommandGroup>
+                ) : null}
+
+                {/* #3994: the "Semantic matches" group was verified to render cleanly —
+            no clipping, overlap, or contrast issues — at all six viewport/theme
+            combinations (mobile/tablet/desktop × light/dark), closing the
+            evidence gap left by #3847's misleading before/after captures. */}
+                {semanticHits.length > 0 ? (
+                  <CommandGroup heading="Semantic matches">
+                    {semanticHits.map((r, i) => {
+                      const kind = (r.type ?? "").toLowerCase();
+                      const meta = KIND_META[kind] ?? {
+                        label: kind || "Match",
+                        icon: Sparkles,
+                        cls: "text-ink-muted",
+                      };
+                      const Icon = meta.icon;
+                      const target = resolveHref({
+                        id: `semantic-${i}`,
+                        kind: r.type ?? undefined,
+                        netuid: r.netuid ?? undefined,
+                        slug: r.slug ?? undefined,
+                        url: r.url ?? undefined,
+                      });
+                      const title = r.title ?? r.url ?? r.slug ?? "Untitled";
+                      const subtitle =
+                        r.subtitle ??
+                        (r.netuid != null ? `netuid ${r.netuid}` : (r.slug ?? r.url ?? ""));
+                      return (
+                        <CommandItem
+                          key={`semantic-${i}-${r.url ?? r.title ?? i}`}
+                          value={`semantic ${kind} ${title} ${subtitle}`}
+                          onSelect={() => openTarget(target, kind || "semantic", modifier)}
+                          className="group/item flex items-center gap-3"
+                        >
+                          <Icon className={classNames("size-4 shrink-0", meta.cls)} />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-13 text-ink-strong truncate">{title}</div>
+                            {subtitle ? (
+                              <div className="text-10 text-ink-muted truncate">{subtitle}</div>
+                            ) : null}
+                          </div>
+                          <ItemActions
+                            onCopy={() => copyLink(target, String(title))}
+                            onNewTab={() => openInNewTab(target, kind || "semantic")}
+                          />
+                          <CommandShortcut className="text-13 text-accent">
+                            AI {Math.round(r.score * 100)}%
+                          </CommandShortcut>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                ) : null}
+
+                {/* #8381 requirement 1: always rendered BENEATH entity results
             (below every kind group and the semantic-matches group above),
             never instead of them -- detection only decides whether this row
             is offered, it never hides or reorders anything else. */}
-            {debounced && shouldShowAskRow(debounced) ? (
-              <CommandGroup heading="Ask">
-                <CommandItem
-                  value={`ask ${debounced}`}
-                  onSelect={onAskSelect}
-                  className="group/item flex items-center gap-3"
-                >
-                  <Sparkles className="size-4 shrink-0 text-accent" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-13 text-ink-strong truncate">Ask: "{debounced}"</div>
-                    <div className="text-10 text-ink-muted truncate">
-                      Grounded answer with citations, over the whole registry
-                    </div>
-                  </div>
-                  <CommandShortcut className="text-13 text-accent">AI</CommandShortcut>
-                </CommandItem>
-              </CommandGroup>
-            ) : null}
+                {debounced && shouldShowAskRow(debounced) ? (
+                  <CommandGroup heading="Ask">
+                    <CommandItem
+                      value={`ask ${debounced}`}
+                      onSelect={onAskSelect}
+                      className="group/item flex items-center gap-3"
+                    >
+                      <Sparkles className="size-4 shrink-0 text-accent" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-13 text-ink-strong truncate">Ask: "{debounced}"</div>
+                        <div className="text-10 text-ink-muted truncate">
+                          Grounded answer with citations, over the whole registry
+                        </div>
+                      </div>
+                      <CommandShortcut className="text-13 text-accent">AI</CommandShortcut>
+                    </CommandItem>
+                  </CommandGroup>
+                ) : null}
 
-            {debounced && !showNoMatches ? (
-              <>
-                <CommandSeparator />
-                <CommandGroup heading="Actions">
-                  <CommandItem
-                    value={`filter subnets ${debounced}`}
-                    onSelect={filterSubnetsByQuery}
-                    className="flex items-center gap-3"
-                  >
-                    <Search className="size-4 text-ink-muted" />
-                    <span className="text-13 text-ink-strong">
-                      Filter /subnets by "{debounced}"
-                    </span>
-                  </CommandItem>
-                  <CommandItem
-                    value={`filter endpoints ${debounced}`}
-                    onSelect={filterEndpointsByQuery}
-                    className="flex items-center gap-3"
-                  >
-                    <Wifi className="size-4 text-ink-muted" />
-                    <span className="text-13 text-ink-strong">
-                      Filter /endpoints by "{debounced}"
-                    </span>
-                  </CommandItem>
-                </CommandGroup>
+                {debounced && !showNoMatches ? (
+                  <>
+                    <CommandSeparator />
+                    <CommandGroup heading="Actions">
+                      <CommandItem
+                        value={`filter subnets ${debounced}`}
+                        onSelect={filterSubnetsByQuery}
+                        className="flex items-center gap-3"
+                      >
+                        <Search className="size-4 text-ink-muted" />
+                        <span className="text-13 text-ink-strong">
+                          Filter /subnets by "{debounced}"
+                        </span>
+                      </CommandItem>
+                      <CommandItem
+                        value={`filter endpoints ${debounced}`}
+                        onSelect={filterEndpointsByQuery}
+                        className="flex items-center gap-3"
+                      >
+                        <Wifi className="size-4 text-ink-muted" />
+                        <span className="text-13 text-ink-strong">
+                          Filter /endpoints by "{debounced}"
+                        </span>
+                      </CommandItem>
+                    </CommandGroup>
+                  </>
+                ) : null}
               </>
-            ) : null}
-          </>
-        )}
-      </CommandList>
-      <div className="border-t border-border px-3 py-2 flex items-center justify-between text-10 text-ink-muted">
-        {view === "ask" ? (
-          <span className="inline-flex items-center gap-2 flex-wrap">
-            <Kbd>Esc</Kbd> back to results
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-2 flex-wrap">
-            <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd> move <Kbd>⏎</Kbd> open <Kbd>⌘</Kbd>
-            <Kbd>⏎</Kbd> new tab <Kbd>⌘</Kbd>
-            <Kbd>C</Kbd> copy <Kbd>Esc</Kbd> close
-          </span>
-        )}
-        <span className="inline-flex items-center gap-1">
-          <Star className="size-2.5" />
-          {modifier ? "new tab" : "navigate"}
-        </span>
-      </div>
-    </CommandDialog>
+            )}
+          </CommandList>
+          <div className="border-t border-border px-3 py-2 flex items-center justify-between text-10 text-ink-muted">
+            {view === "ask" ? (
+              <span className="inline-flex items-center gap-2 flex-wrap">
+                <Kbd>Esc</Kbd> back to results
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-2 flex-wrap">
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd> move <Kbd>⏎</Kbd> open <Kbd>⌘</Kbd>
+                <Kbd>⏎</Kbd> new tab <Kbd>⌘</Kbd>
+                <Kbd>C</Kbd> copy <Kbd>Esc</Kbd> close
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <Star className="size-2.5" />
+              {modifier ? "new tab" : "navigate"}
+            </span>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1290,6 +1342,30 @@ function AskAnswerPanel({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The row that reveals the rest of a capped group (#12025). */
+function ShowMoreItem({
+  hidden,
+  label,
+  onSelect,
+}: {
+  hidden: number;
+  label: string;
+  onSelect: () => void;
+}) {
+  return (
+    <CommandItem
+      value={`more ${label}`}
+      onSelect={onSelect}
+      className="flex items-center gap-3 text-ink-muted"
+    >
+      <ChevronDown className="size-4 shrink-0" />
+      <span className="text-13">
+        Show {hidden} more {label.toLowerCase()}
+      </span>
+    </CommandItem>
   );
 }
 

@@ -13,11 +13,12 @@ import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
 
-// The store is Postgres now (#10179), reached through `new Client(...)` inside
-// src/read-store.ts and src/lane-health-store.ts -- neither of which this
-// watchdog can be handed, because it selects its own store from `env`. Mocking
-// the module is the seam; see tests/helpers/pg-mock.ts for why it is a module
-// mock and why the controller has to be built inside vi.hoisted.
+// The watchdog reads the native neuron state (NEURON_LIVE_STORE and
+// NEURON_SUMMARY_STORE), which each case stands in below. The `pg` module is
+// mocked because the lane_health verdict and the read store the env still
+// carries run through `new Client(...)`; see tests/helpers/pg-mock.ts for why
+// it is a module mock and why the controller has to be built inside
+// vi.hoisted.
 const { pg } = await vi.hoisted(async () => ({
   pg: (await import("./helpers/pg-mock.ts")).createPgMock(),
 }));
@@ -26,7 +27,6 @@ vi.mock("pg", () => pg.module);
 import {
   NEURONS_COVERAGE_FLOOR_NETUIDS,
   NEURONS_EXPECTED_NETUIDS,
-  NEURONS_PASS_WINDOW_MS,
   NEURONS_STALENESS_THRESHOLD_MS,
   evaluateNeuronsStaleness,
   neuronsStalenessThresholdMs,
@@ -40,36 +40,64 @@ const NOW = 1_785_800_000_000;
  * unless a case says so. */
 const FULL = NEURONS_EXPECTED_NETUIDS;
 
-/** The lane's one read, answered from the pg double, plus the env that points
- * the watchdog at it.
+/** The native neuron state the watchdog reads, over the full read-store env:
+ * the live store's newest capture stamp (`latest`) and the summary store's
+ * newest complete pass (`covered` distinct netuids, or the rows themselves).
  *
- * `queries` and `binds` are LIVE views over the mock's log rather than copies,
- * because every caller destructures them and reads them after the tick has run
- * -- a getter would be evaluated once, at destructure time, and freeze empty.
+ * The read store stays bound and serves every table, so a fallback to the
+ * Neon `neurons` table would be reachable here -- `queries` records every
+ * statement that ran, and `asked` every native read.
  *
- * An `Error` for `latest` fails the NEXT statement, which is the read: the
- * watchdog catches it and never reaches the lane_health write, exactly as a
- * throwing store did. */
+ * An `Error` or a string for `latest` makes both native reads throw it, as a
+ * failing store does: the watchdog catches it and never reaches the
+ * lane_health write. */
 function fakeDb(
   latest: number | null | Error | string,
-  covered: number = FULL,
-  total: number = FULL,
+  covered: number | Record<string, unknown>[] = FULL,
 ) {
-  const queries: string[] = [];
-  const binds: unknown[][] = [];
+  const queries: { text: string; values: unknown[] }[] = [];
+  const asked: string[] = [];
   const throws = typeof latest === "string" || latest instanceof Error;
   pg.control.queries.length = 0;
   pg.control.answers = [];
-  pg.control.rows = throws ? null : [{ latest, covered, total }];
-  // Cast rather than typed: a non-Error throw is one of the cases under test
-  // below, and the mock rethrows whatever it is handed.
-  pg.control.failNext = throws ? (latest as Error) : null;
-  pg.control.onQuery = (q) => {
-    queries.push(q.text);
-    binds.push(q.values);
+  pg.control.rows = null;
+  pg.control.failNext = null;
+  pg.control.onQuery = (q) => queries.push({ text: q.text, values: q.values });
+  const read = async <T>(name: string, value: () => T): Promise<T> => {
+    asked.push(name);
+    // Cast rather than typed: a non-Error throw is one of the cases under
+    // test below.
+    if (throws) throw latest as Error;
+    return value();
   };
-  return { queries, binds, env: pgMockEnv() };
+  const rows = Array.isArray(covered)
+    ? covered
+    : Array.from({ length: covered }, (_, netuid) => ({
+        netuid,
+        block_number: 1,
+      }));
+  const env = {
+    ...pgMockEnv(),
+    NEURON_LIVE_STORE: {
+      newestCapture: () =>
+        read("newestCapture", () => (latest === null ? 0 : Number(latest))),
+      economicsRows: async () => [],
+      directoryRows: async () => [],
+    },
+    NEURON_SUMMARY_STORE: {
+      completeRows: () => read("completeRows", () => rows),
+      nominatorCounts: async () => [],
+      dailyValidators: async () => [],
+      dailyTotals: async () => [],
+      subnetHistory: async () => [],
+    },
+  };
+  return { queries, asked, env };
 }
+
+/** Statements that named the Neon neuron tables the native schema lacks. */
+const neuronTableReads = (queries: { text: string }[]) =>
+  queries.filter((q) => /\bneurons\b|\bneuron_daily\b/.test(q.text));
 
 /** The rule's inputs with everything healthy, so each case overrides only the
  * one field it is about. */
@@ -204,37 +232,59 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.deepEqual(recorded, []);
   });
 
-  test("the read counts subnets at the newest stamp, bounded by the pass window", () => {
-    // A window at or over the 15-minute tick would merge two passes into one
-    // coverage count, letting a half-scanned pass on top of a complete one
-    // report full coverage -- the bug this closes.
-    const { env, queries, binds } = fakeDb(NOW - 5 * 60_000);
-    return runNeuronsStalenessWatchdog(env, {
+  test("it reads the native neuron state, never the Neon `neurons` table", async () => {
+    // A read store serving every table is bound alongside the native stores:
+    // the old read ran `... FROM neurons` through it, a relation no migration
+    // creates, and returned before recording any verdict in production.
+    const { env, queries, asked } = fakeDb(NOW - 5 * 60_000);
+    const result = await runNeuronsStalenessWatchdog(env, {
       now: () => NOW,
       recordException: (async () => true) as never,
-    }).then(() => {
-      assert.deepEqual(binds[0], [NEURONS_PASS_WINDOW_MS]);
-      assert.ok(
-        NEURONS_PASS_WINDOW_MS < 15 * 60_000,
-        "the window must stay under the poller's 15-minute tick",
-      );
-      // DISTINCT netuid, not COUNT(*) -- rows would hide a scan that died after
-      // the largest subnets.
-      assert.match(queries[0], /COUNT\(DISTINCT netuid\) AS total/);
-      assert.match(queries[0], /THEN netuid END\) AS covered/);
-      // `$n`, not `?`: the watchdog writes SQLite's placeholder and
-      // toPositionalPlaceholders rewrites it on the way to Postgres. #9821 is
-      // what happens when it does not -- six routes served zero rows because a
-      // `?` reached Postgres unrewritten and matched nothing.
-      assert.match(
-        queries[0],
-        /captured_at >= \(SELECT MAX\(captured_at\) FROM neurons\) - \$\d/,
-      );
     });
+    assert.equal(result.ok, true);
+    assert.deepEqual(asked.sort(), ["completeRows", "newestCapture"]);
+    assert.deepEqual(neuronTableReads(queries), []);
+    const verdict = queries.find((q) =>
+      q.text.includes("INSERT INTO ops.lane_verdicts"),
+    );
+    assert.equal(verdict?.values[0], "neurons-staleness");
+  });
+
+  test("the read store alone is no store: it declines without reading `neurons`", async () => {
+    const { env, queries } = fakeDb(NOW - 5 * 60_000);
+    const { NEURON_LIVE_STORE: _live, ...summaryOnly } = env;
+    const { NEURON_SUMMARY_STORE: _summary, ...liveOnly } = env;
+    const {
+      NEURON_LIVE_STORE: _l,
+      NEURON_SUMMARY_STORE: _s,
+      ...readStoreOnly
+    } = env;
+    for (const partial of [summaryOnly, liveOnly, readStoreOnly])
+      assert.deepEqual(await runNeuronsStalenessWatchdog(partial), {
+        ok: false,
+        reason: "no store bound",
+      });
+    assert.deepEqual(queries, []);
+  });
+
+  test("coverage counts DISTINCT netuids of the complete pass, not its rows", async () => {
+    // Rows would hide a scan that died after the largest subnets.
+    const rows = Array.from({ length: 64 }, (_, i) => ({
+      netuid: i % 32,
+      block_number: 1,
+    }));
+    const { env } = fakeDb(NOW - 5 * 60_000, rows);
+    const result = await runNeuronsStalenessWatchdog(env, {
+      now: () => NOW,
+      recordException: (async () => true) as never,
+    });
+    assert.equal(result.covered_netuids, 32);
+    assert.equal(result.total_netuids, 32);
+    assert.equal(result.reason, "partial");
   });
 
   test("a recent but half-scanned network alerts, naming both counts", async () => {
-    const { env } = fakeDb(NOW - 5 * 60_000, 64, 129);
+    const { env } = fakeDb(NOW - 5 * 60_000, 64);
     const recorded: { error?: Error; route?: string; errorCode?: string }[] =
       [];
     const result = await runNeuronsStalenessWatchdog(env, {
@@ -252,30 +302,25 @@ describe("runNeuronsStalenessWatchdog", () => {
     const message = String(recorded[0].error?.message);
     // Distinct wording from the stalled case -- different place to go looking.
     assert.match(message, /truncated/);
-    assert.match(message, /64 of 129 subnets/);
+    assert.match(message, /64 of 64 subnets/);
     assert.match(message, /RECENT and PARTIAL/);
     assert.doesNotMatch(message, /missed at least three ticks/);
   });
 
-  test("the env coverage-floor and pass-window overrides win over the defaults", async () => {
-    const { env, binds } = fakeDb(NOW - 5 * 60_000, 110, 129);
+  test("the env coverage-floor override wins over the default", async () => {
+    const { env } = fakeDb(NOW - 5 * 60_000, 110);
     const raised = await runNeuronsStalenessWatchdog(
-      {
-        ...env,
-        NEURONS_COVERAGE_FLOOR_NETUIDS: "120",
-        NEURONS_PASS_WINDOW_MS: "60000",
-      },
+      { ...env, NEURONS_COVERAGE_FLOOR_NETUIDS: "120" },
       { now: () => NOW, recordException: (async () => true) as never },
     );
     assert.equal(raised.alerted, true);
     assert.equal(raised.reason, "partial");
     assert.equal(raised.coverage_floor_netuids, 120);
-    assert.deepEqual(binds[0], [60_000]);
 
     // Lowered under the same reading, the identical tick is quiet.
     const lowered = await runNeuronsStalenessWatchdog(
       {
-        ...fakeDb(NOW - 5 * 60_000, 110, 129).env,
+        ...fakeDb(NOW - 5 * 60_000, 110).env,
         NEURONS_COVERAGE_FLOOR_NETUIDS: "100",
       },
       { now: () => NOW, recordException: (async () => true) as never },
@@ -284,10 +329,14 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.equal(lowered.coverage_floor_netuids, 100);
   });
 
-  test("an uncountable coverage number reads as ZERO, never as covered", async () => {
-    // A NaN would compare false against the floor and report a half-scanned
-    // network healthy -- the exact direction of failure this closes.
-    const { env } = fakeDb(NOW - 5 * 60_000, null as unknown as number, 0);
+  test("an uncountable netuid reads as NOT covered, never as covered", async () => {
+    // Counted, it would lift a half-scanned network over the floor -- the
+    // exact direction of failure this closes.
+    const { env } = fakeDb(NOW - 5 * 60_000, [
+      { netuid: null },
+      { netuid: "not a number" },
+      { netuid: 1.5 },
+    ]);
     const result = await runNeuronsStalenessWatchdog(env, {
       now: () => NOW,
       recordException: (async () => true) as never,
@@ -295,18 +344,6 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.equal(result.covered_netuids, 0);
     assert.equal(result.alerted, true);
     assert.equal(result.reason, "partial");
-
-    const junk = fakeDb(
-      NOW - 5 * 60_000,
-      "not a number" as unknown as number,
-      0,
-    );
-    const nonNumeric = await runNeuronsStalenessWatchdog(
-      { ...junk.env },
-      { now: () => NOW, recordException: (async () => true) as never },
-    );
-    assert.equal(nonNumeric.covered_netuids, 0);
-    assert.equal(nonNumeric.alerted, true);
   });
 
   test("a stalled lane records ONE exception naming the age and threshold", async () => {
@@ -328,8 +365,8 @@ describe("runNeuronsStalenessWatchdog", () => {
     assert.match(String(recorded[0].error?.message), /threshold 45 min/);
   });
 
-  test("an empty table alerts with the no-rows wording", async () => {
-    const { env } = fakeDb(null);
+  test("an empty store alerts with the no-rows wording", async () => {
+    const { env } = fakeDb(null, 0);
     const recorded: { error?: Error }[] = [];
     const result = await runNeuronsStalenessWatchdog(env, {
       now: () => NOW,
@@ -362,13 +399,13 @@ describe("runNeuronsStalenessWatchdog", () => {
       ok: false,
       reason: "no store bound",
     });
-    const { env } = fakeDb(new Error('relation "neurons" does not exist'));
+    const { env } = fakeDb(new Error("state store unreachable"));
     const result = await runNeuronsStalenessWatchdog(env, {
       recordException: (async () => true) as never,
     });
     assert.equal(result.ok, false);
     assert.equal(result.reason, "query_failed");
-    assert.match(String(result.detail), /does not exist/);
+    assert.match(String(result.detail), /state store unreachable/);
 
     // A non-Error throw (a driver rejecting with a bare string) still yields a
     // readable detail rather than "[object Object]".
@@ -404,7 +441,7 @@ describe("runNeuronsStalenessWatchdog", () => {
 
 describe("the neurons lane, reached through the watchdog registry", () => {
   test("dispatches to the watchdog and returns its summary", async () => {
-    const { env, queries } = fakeDb(Date.now());
+    const { env, queries, asked } = fakeDb(Date.now());
     const result = (await runStalenessLane(
       "neurons-staleness",
       env as unknown as Parameters<typeof handleScheduled>[1],
@@ -412,41 +449,19 @@ describe("the neurons lane, reached through the watchdog registry", () => {
     )) as { ok: boolean; alerted: boolean };
     assert.equal(result.ok, true);
     assert.equal(result.alerted, false);
-    // Asserted by SHAPE rather than by count: the tick now also writes its verdict to
-    // lane_health (#9330/#9340), so a bare `queries.length === 1` would have to be
-    // bumped on every added statement and would stop saying anything about which
-    // statement ran. Exactly one read of the lane, and it is the right read.
-    //
-    // TWO reads of `neurons` now, not one: #10262 folded the subnet-lifecycle
-    // detection into this same tick, and it reads the netuid set from the same
-    // newest pass. So the watchdog's own read is identified by SHAPE (`AS
-    // covered` is unique to it) rather than by being the only one -- keeping
-    // the original intent without making an unrelated lane's query a failure.
-    //
-    // That this asserted 1 and PASSED is exactly how #10265 hid: subnet_lifecycle
-    // was in no NEON_SOLE_STORE_TABLES list, so readStore answered undefined and
-    // the lifecycle lane returned before issuing a single statement. Declaring
-    // the table is what makes the second read appear.
-    const reads = queries.filter((q: string) => q.includes("FROM neurons"));
-    assert.equal(reads.length, 2);
-    const covered = reads.filter((q: string) => q.includes("AS covered"));
-    // The coverage half has to be IN the read, or the rule is being handed a
-    // number nothing measured.
-    assert.equal(covered.length, 1);
-    assert.match(covered[0], /MAX\(captured_at\)/);
-    assert.match(covered[0], /FROM neurons/);
-    // The durable record is the whole point of the change: a healthy tick must be
-    // recorded too, or "the watchdog stopped running" stays invisible.
-    //
-    // TWO verdicts now, for the same reason as the two reads above: the
-    // subnet-lifecycle lane folded into this tick (#10262) records its own.
-    // The statements are textually identical -- they differ only in the bound
-    // `lane` value -- so this asserts the count and the per-lane assertions
-    // live in tests/subnet-lifecycle.test.ts, which can see the binds.
-    const writes = queries.filter((q: string) =>
-      q.includes("INSERT INTO ops.lane_verdicts"),
-    );
-    assert.equal(writes.length, 2);
+    // The watchdog's two native reads ran. The subnet-lifecycle detection
+    // folded into this tick (#10262) reads the same complete pass, so
+    // `completeRows` may be asked more than once; neither lane reads the Neon
+    // neuron tables.
+    assert.ok(asked.includes("newestCapture"));
+    assert.ok(asked.includes("completeRows"));
+    assert.deepEqual(neuronTableReads(queries), []);
+    // The durable record is the whole point: a healthy tick must be recorded
+    // too, or "the watchdog stopped running" stays invisible.
+    const verdicts = queries
+      .filter((q) => q.text.includes("INSERT INTO ops.lane_verdicts"))
+      .map((q) => q.values[0]);
+    assert.ok(verdicts.includes("neurons-staleness"), String(verdicts));
   });
 });
 

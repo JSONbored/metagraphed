@@ -25,6 +25,7 @@ import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
 import { pickPromotedSubnetHit, hitKind } from "@/lib/metagraphed/search-hit-score";
+import { groupSearchHits } from "@/lib/metagraphed/search-groups";
 
 interface Props {
   /** Opens the full command palette modal (still bound to ⌘K). */
@@ -46,12 +47,6 @@ const KIND_ICON: Record<string, typeof Layers> = {
   surface: Workflow,
   endpoint: Wifi,
   provider: Network,
-};
-const KIND_LABEL: Record<string, string> = {
-  subnet: "Subnet",
-  surface: "Surface",
-  endpoint: "Endpoint",
-  provider: "Provider",
 };
 
 const NAV_LINKS = [
@@ -174,15 +169,12 @@ export function NavOmnibox({ onOpenPalette }: Props) {
     return hits.filter((h) => h.id !== promotedSubnet.id);
   }, [hits, promotedSubnet]);
 
-  const grouped = useMemo(() => {
-    const m = new Map<string, Hit[]>();
-    for (const h of visibleHits) {
-      const k = hitKind(h) || "other";
-      if (!m.has(k)) m.set(k, []);
-      m.get(k)!.push(h);
-    }
-    return m;
-  }, [visibleHits]);
+  // The same order and headings as the header palette (#12025). The box
+  // already shows at most eight hits, so no group is capped further here.
+  const grouped = useMemo(
+    () => groupSearchHits(visibleHits, new Set(), Number.POSITIVE_INFINITY),
+    [visibleHits],
+  );
 
   // Detect direct-navigation targets from the query — ss58 wallet address,
   // decimal block number, 0x tx hash, or partial 0x block hash.
@@ -343,7 +335,7 @@ export function NavOmnibox({ onOpenPalette }: Props) {
 
   const flat: NavTarget[] = useMemo(() => {
     const items: NavTarget[] = [...navTargets];
-    for (const arr of grouped.values()) for (const h of arr) items.push({ kind: "hit", hit: h });
+    for (const group of grouped) for (const h of group.shown) items.push({ kind: "hit", hit: h });
     if (debounced) items.push({ kind: "action" });
     return items;
   }, [navTargets, grouped, debounced]);
@@ -614,13 +606,11 @@ export function NavOmnibox({ onOpenPalette }: Props) {
                     navTargets.length > 0 ? "border-t border-border pt-2" : "pt-2",
                   )}
                 >
-                  {[...grouped.entries()].map(([kind, items]) => {
+                  {grouped.map(({ kind, label, shown: items }) => {
                     const Icon = KIND_ICON[kind] ?? Activity;
                     return (
                       <div key={kind} className="mb-1 last:mb-0">
-                        <p className="px-1 text-10 text-ink-muted mb-1">
-                          {KIND_LABEL[kind] ?? kind}s
-                        </p>
+                        <p className="px-1 text-10 text-ink-muted mb-1">{label}</p>
                         {items.map((h) => {
                           const idx = flat.findIndex((f) => f.kind === "hit" && f.hit.id === h.id);
                           const isActive = idx === active;
