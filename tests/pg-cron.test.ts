@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
 import {
   createPgCronDispatcher,
   createPgCronScheduler,
@@ -17,16 +17,32 @@ import { queueDeferred } from "./helpers/queue-fixture.ts";
 
 let db: PGlite;
 let f: Awaited<ReturnType<typeof cronFixture>>;
+/** The scheduler's database clock, pinned while set. */
+let pinned: number | undefined;
+const clock = () => pinned;
 beforeAll(() => {
   db = new PGlite();
 });
 beforeEach(async () => {
-  f = await cronFixture(db);
+  pinned = undefined;
+  f = await cronFixture(db, undefined, undefined, clock);
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 afterAll(async () => {
   await db.close();
 });
 const minute = 60000;
+/** Pin the scheduler's clock `offset` ms into the current minute; the
+ * minute's start, which every slot below is taken from. A slot read from the
+ * test runner's clock instead could fall a minute behind the scheduler's,
+ * when the minute turned between the two reads. */
+const pinMinute = (offset: number) => {
+  const start = Math.floor(Date.now() / minute) * minute;
+  pinned = start + offset;
+  return start;
+};
 const all = async (table: string) =>
   (await db.query<Record<string, unknown>>(`SELECT * FROM jobs.${table}`)).rows;
 const ready = async () => {
@@ -177,7 +193,7 @@ test("coalesces missed slots with exact skipped ranges and lifetime counts, with
 
 test("supersedes only the pending slot and bounds retained receipts while keeping cumulative skips", async () => {
   await f.scheduler.register(0);
-  const slot = Math.floor(Date.now() / minute) * minute;
+  const slot = pinMinute(59_900);
   for (let index = 0; index < 4; index++) {
     await db.query(
       "UPDATE jobs.cron_schedules SET cursor_ms=$1,pending_at_ms=$2",
@@ -228,7 +244,7 @@ test("records success, normal domain decline and exceptions separately; never pe
   for (let index = 0; index < cases.length; index++) {
     await db.query(
       "UPDATE jobs.cron_schedules SET cursor_ms=$1,pending_at_ms=$1",
-      [Math.floor(Date.now() / minute) * minute - index * minute],
+      [pinMinute(59_900) - index * minute],
     );
     const [value, outcome] = cases[index]!;
     const result = await f.scheduler.run(async () => {
@@ -422,9 +438,31 @@ test("owner dispatcher forwards the exact event, signal and result to each suppl
   await closing;
 });
 
+test("a slot is read from the scheduler's clock: one from the runner's plans a skip when the minute turns between them", async () => {
+  await f.scheduler.register(0);
+  // The runner at :59.9, the database already at :00.1 of the next minute.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const start = Math.floor(Date.now() / minute) * minute;
+  vi.setSystemTime(start + 59_900);
+  pinned = start + minute + 100;
+  // The slot as the test used to read it, from the runner: the scheduler
+  // sees two due occurrences, and records the older as skipped.
+  const runner = Math.floor(Date.now() / minute) * minute;
+  await db.query("UPDATE jobs.cron_schedules SET cursor_ms=$1", [runner - 1]);
+  assert.equal((await f.scheduler.plan()).planned[0]!.skipped, 1);
+  // The slot from the scheduler's own clock: one due occurrence, no skip.
+  const scheduler = Math.floor(pinned / minute) * minute;
+  await db.query(
+    "UPDATE jobs.cron_schedules SET cursor_ms=$1,pending_at_ms=NULL",
+    [scheduler - 1],
+  );
+  await db.exec("DELETE FROM jobs.cron_skips");
+  assert.equal((await f.scheduler.plan()).planned[0]!.skipped, 0);
+});
+
 test("a single new occurrence records no skip unless it supersedes an existing pending slot", async () => {
   await f.scheduler.register(0);
-  const slot = Math.floor(Date.now() / minute) * minute;
+  const slot = pinMinute(59_900);
   await db.query("UPDATE jobs.cron_schedules SET cursor_ms=$1", [slot - 1]);
   assert.equal((await f.scheduler.plan()).planned[0]!.skipped, 0);
   assert.equal((await all("cron_skips")).length, 0);
