@@ -33,6 +33,7 @@
 // day, as the daily documents were the last capture of each day.
 
 import { decodeSs58, encodeAccountId32 } from "../ss58.ts";
+import { registerModuleStateReset } from "../module-state-registry.ts";
 
 export interface StateQuery {
   query<T = Record<string, unknown>>(
@@ -445,12 +446,91 @@ async function render(
   });
 }
 
-/** The current metagraph's neurons, by subnet and UID. */
-export function currentNeurons(
+// The whole network's current neurons, read once per write (#13579).
+//
+// Every network-wide route (/chain/concentration, /chain/performance,
+// /chain/idle-stake, /chain/yield, /validators/economics, /accounts) read the
+// same ~30,000 neurons: every per-UID array of every subnet unnested and
+// joined, then each key SS58-encoded, per request, 2.8-4 s apiece. What they
+// read changes only when a pass of the families it joins lands a chunk -- the
+// metagraph (its arrays, registrations and axons), delegate takes and subnet
+// hyperparameters -- and every landed chunk appends to its family's walk in
+// the chunk's own transaction. So the read is kept, one per binding, under
+// those walks' blocks and chunk counts: any write moves the stamp and the next
+// request reads again; concurrent requests under one stamp share one read.
+// The age bound caps what a write outside the state-sync writer could leave
+// stale.
+const CURRENT_FAMILIES = ["metagraph", "subnet_hyperparams", "takes"];
+export const CURRENT_NEURONS_MAX_AGE_MS = 5 * 60_000;
+
+interface CurrentRead {
+  stamp: string;
+  at: number;
+  neurons: Promise<readonly StateNeuron[]>;
+}
+let currentReads = new WeakMap<StateQuery, CurrentRead>();
+registerModuleStateReset("src/db/state-neurons.ts", () => {
+  currentReads = new WeakMap();
+});
+
+/** Every chunk the joined families have landed, as one text. */
+async function currentStamp(state: StateQuery): Promise<string> {
+  const [row] = await state.query<{ stamp: string | null }>(
+    "SELECT string_agg(family || ':' || block_number || ':' || cardinality(received), ',' " +
+      "ORDER BY family) AS stamp FROM walks WHERE family = ANY(?::text[])",
+    [CURRENT_FAMILIES],
+  );
+  return row?.stamp ?? "";
+}
+
+/** The whole current metagraph, shared while no joined family writes. Each
+ * neuron is frozen: readers project or filter, and one that wrote would
+ * change every later request's answer. */
+async function networkNeurons(
+  state: StateQuery,
+): Promise<readonly StateNeuron[]> {
+  const stamp = await currentStamp(state);
+  const now = Date.now();
+  const held = currentReads.get(state);
+  if (
+    held &&
+    held.stamp === stamp &&
+    now - held.at < CURRENT_NEURONS_MAX_AGE_MS
+  )
+    return held.neurons;
+  const read: CurrentRead = {
+    stamp,
+    at: now,
+    neurons: render(state, wholeSubnets({}, null), "subnet", undefined).then(
+      (neurons) => neurons.map((neuron) => Object.freeze(neuron)),
+    ),
+  };
+  currentReads.set(state, read);
+  // A failed read is read again by the next request, not pinned.
+  read.neurons.catch(() => {
+    if (currentReads.get(state) === read) currentReads.delete(state);
+  });
+  return read.neurons;
+}
+
+/** The current metagraph's neurons, by subnet and UID. A network-wide
+ * selection answers from the shared read; its root and permit filters apply
+ * after rank, as the statement's do. Always a new array. */
+export async function currentNeurons(
   state: StateQuery,
   selection: CurrentSelection = {},
 ): Promise<StateNeuron[]> {
-  return render(state, wholeSubnets(selection, null), "subnet", undefined);
+  if (
+    selection.netuid !== undefined ||
+    selection.uid !== undefined ||
+    selection.hotkeys
+  )
+    return render(state, wholeSubnets(selection, null), "subnet", undefined);
+  return (await networkNeurons(state)).filter(
+    (neuron) =>
+      !(selection.excludeRoot && neuron.netuid === 0) &&
+      !(selection.validatorsOnly && neuron.validator_permit !== 1),
+  );
 }
 
 /** Each selected day's neurons, newest or oldest day first, then by subnet

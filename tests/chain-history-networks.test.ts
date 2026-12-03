@@ -546,8 +546,11 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // The transfer lanes' transfer spans (migration 0105) and their window's
   // edge, each filtered by network_id.
   "src/chain-core-transfers.ts",
+  // A validator's nominators from the stake spans (migration 0110) and their
+  // window's edges, each filtered by network_id.
+  "src/chain-core-validator-nominators.ts",
   // An account's counterparties from the same transfer spans (migrations
-  // 0105 and 0110) and its rows, each filtered by network_id.
+  // 0105 and 0111) and its rows, each filtered by network_id.
   "src/chain-core-counterparties.ts",
   // A subnet's event summary from the subnet spans and participants
   // (migration 0109) and their window's edges, each filtered by network_id.

@@ -261,6 +261,114 @@ describe("qualified native extrinsic feeds", () => {
       await loadIndexedExtrinsicFeedPage(a.env, { blockEnd: 100 }, 200),
     ).toEqual(expected({ blockEnd: 100 }));
   });
+  it("declines, and says why, when its source ceiling stops short of the reach the caller needs", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const a = archive();
+      expect(
+        await loadIndexedExtrinsicFeedPage(
+          a.env,
+          { blockEnd: 99 },
+          5,
+          0,
+          "mainnet",
+          {
+            reach: 101,
+          },
+        ),
+      ).toBeUndefined();
+      expect(String(error.mock.calls.at(-1)?.[0])).toContain(
+        "source ceiling 100 below the requested reach 101",
+      );
+      expect(
+        await loadIndexedExtrinsicFeedPage(
+          a.env,
+          { blockEnd: 99 },
+          5,
+          0,
+          "mainnet",
+          {
+            reach: 99,
+          },
+        ),
+      ).toEqual(expected({ blockEnd: 99 }).slice(0, 5));
+    } finally {
+      error.mockRestore();
+    }
+  });
+  it("gives up at its deadline, logs it, and stops reading instead of running on", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const a = archive();
+      let late = 0;
+      const slow = {
+        METAGRAPH_ARCHIVE: {
+          get: async (key: string, options?: R2GetOptions) => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            late++;
+            return a.get(key, options);
+          },
+        },
+      };
+      const before = currentIndexedHistoryFailureGeneration();
+      const started = Date.now();
+      expect(
+        await loadIndexedExtrinsicFeedPage(slow, {}, 5, 0, "mainnet", {
+          deadlineMs: 30,
+        }),
+      ).toBeUndefined();
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(currentIndexedHistoryFailureGeneration()).toBe(before + 1);
+      expect(String(error.mock.calls.at(-1)?.[0])).toContain(
+        "deadline: no page within 30 ms",
+      );
+      // The walk behind the answer stops at its next read past the deadline,
+      // and that stop is not logged a second time.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const reads = late;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(late).toBe(reads);
+      expect(a.get.mock.calls.some(([key]) => key.endsWith(".parquet"))).toBe(
+        false,
+      );
+      expect(error).toHaveBeenCalledTimes(1);
+    } finally {
+      error.mockRestore();
+    }
+  });
+  it("logs the reason a qualified index failed, not only a counter", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const a = archive();
+      a.feed.rows++;
+      a.save();
+      expect(await loadIndexedExtrinsicFeedPage(a.env, {}, 5)).toBeNull();
+      const logged = JSON.parse(String(error.mock.calls.at(-1)?.[0]));
+      expect(logged).toMatchObject({
+        event: "indexed-extrinsic-feed",
+        ok: false,
+      });
+      expect(logged.reason).toContain("census");
+      // A store that throws something other than an Error says what.
+      const whole = archive();
+      const get = whole.env.METAGRAPH_ARCHIVE.get;
+      const odd = {
+        METAGRAPH_ARCHIVE: {
+          get: (key: string, ...rest: unknown[]) => {
+            if (key.endsWith("/source-ceiling.json")) throw "connection reset";
+            return (get as (...args: unknown[]) => unknown)(key, ...rest);
+          },
+        },
+      };
+      expect(await loadIndexedExtrinsicFeedPage(odd, {}, 5)).toBeNull();
+      expect(JSON.parse(String(error.mock.calls.at(-1)?.[0]))).toMatchObject({
+        event: "indexed-extrinsic-feed",
+        reason: "connection reset",
+      });
+    } finally {
+      error.mockRestore();
+    }
+  });
   it("matches full Parquet rows for every filter, intersection, time window and physical tie", async () => {
     for (const selector of [
       {},

@@ -11,7 +11,7 @@
 //
 // chain.transfer_pair_spans (migration 0105) already holds that fold per
 // 1,000-block span: each (sender, recipient, valued) group's transfers, rao and
-// last block. Migration 0110 keys it by sender and by recipient, newest span
+// last block. Migration 0111 keys it by sender and by recipient, newest span
 // first, so the account's span rows are read from its own keys:
 //
 // 1. The window (chain.coverage's account_events floor and head, as the feed

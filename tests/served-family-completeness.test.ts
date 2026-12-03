@@ -1050,9 +1050,29 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Each stake event's (hotkey, span, coldkey, kind) beside the columnstore,
+  // kept by 0110's trigger, and the record of the writer's fill of the rows
+  // held before it: a validator's nominators read their window from them.
+  "0110_chain_core_stake_nominator_spans.sql": {
+    tables: ["chain.stake_nominator_spans", "chain.stake_nominator_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-validator-nominators.ts",
+        symbol: "FROM chain.stake_nominator_spans",
+      },
+      {
+        file: "src/chain-core-validator-nominators.ts",
+        symbol: "FROM chain.stake_nominator_fill",
+      },
+      {
+        file: "src/validator-nominators-indexed.ts",
+        symbol: "loadChainCoreValidatorNominators(",
+      },
+    ],
+  },
   // Keys on 0105's transfer spans by sender and by recipient, newest span
   // first: no table, read by an account's counterparties.
-  "0110_chain_core_transfer_pair_account_keys.sql": {
+  "0111_chain_core_transfer_pair_account_keys.sql": {
     tables: [],
     anchors: [
       {

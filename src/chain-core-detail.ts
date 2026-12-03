@@ -88,9 +88,27 @@ async function read(
         ? await core(store)
         : await store.query<Row>(core.sql, core.params);
     return rows.map((row) => ({ ...row }));
-  } catch {
-    return null;
+  } catch (error) {
+    return coreReadFailed(error);
   }
+}
+
+/**
+ * A failed chain-core read, logged where it is absorbed: the caller falls
+ * through to the archive or declines as before, but a timed-out or failing
+ * statement is never silent (the account extrinsics route timed out at 30 s
+ * twice on 2026-12-03 with nothing in the log).
+ */
+function coreReadFailed(error: unknown): null {
+  const reason = error instanceof Error ? error.message : String(error);
+  console.error(
+    JSON.stringify({
+      event: "chain-core-detail-read",
+      ok: false,
+      reason: reason.slice(0, 300),
+    }),
+  );
+  return null;
 }
 
 /**
@@ -616,8 +634,8 @@ export async function loadExtrinsicsHeadHotTier(
     return (await store.query<Row>(rows.sql, rows.params)).map((row) => ({
       ...row,
     }));
-  } catch {
-    return null;
+  } catch (error) {
+    return coreReadFailed(error);
   }
 }
 

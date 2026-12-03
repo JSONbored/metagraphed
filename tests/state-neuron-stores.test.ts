@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, describe, test } from "vitest";
+import { afterAll, beforeAll, describe, test, vi } from "vitest";
 import { StateSyncSchema } from "../schemas-src/state-sync.ts";
 import { createPgStateSyncStore } from "../src/db/state-sync.ts";
 import {
@@ -22,7 +22,13 @@ import {
   createStateValidatorEnrichmentStore,
   createStateValidatorHistoryStore,
 } from "../src/db/state-neuron-stores.ts";
-import { keyHex, raoText, slotHistory } from "../src/db/state-neurons.ts";
+import {
+  CURRENT_NEURONS_MAX_AGE_MS,
+  currentNeurons,
+  keyHex,
+  raoText,
+  slotHistory,
+} from "../src/db/state-neurons.ts";
 import { NEURON_COLUMNS } from "../src/metagraph-neurons.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
@@ -1203,4 +1209,190 @@ test("amounts render exactly and keys only in this network's format", () => {
   assert.equal(raoText(9_223_372_036_854_775_807n), "9223372036.854775807");
   assert.equal(keyHex(ss58(A)), k(A).slice(2));
   assert.equal(keyHex(""), null);
+});
+
+describe("the network-wide current read is shared until a joined family writes (#13579)", () => {
+  /** The engine's state, counting whole-network current reads: the
+   * statement every /chain/* route, /validators/economics and /accounts ran
+   * per request. */
+  async function counted() {
+    const fixture = await engine();
+    await fixture.write({
+      family: "subnet-hyperparams",
+      ...read(10, D1 + HOUR),
+      range: whole,
+      rows: [{ netuid: 1, name: "immunity_period", kind: "u16", value: "50" }],
+    });
+    await fixture.write({
+      family: "takes",
+      ...read(10, D1 + HOUR),
+      delegates: [{ hotkey: k(A), take: 11796 }],
+      childkeys: [],
+    });
+    await fixture.write(
+      metagraph(100, D1 + 10 * HOUR, [root(95), subnetOne(90), subnetTwo(50)]),
+    );
+    const reads = {
+      network: 0,
+      fail: false,
+      hold: undefined as Promise<void> | undefined,
+    };
+    const state = {
+      async query<T>(text: string, values: unknown[] = []) {
+        if (
+          text.includes("generate_series(") &&
+          text.includes("FROM metagraph_current c") &&
+          !text.includes("GROUP BY")
+        ) {
+          reads.network += 1;
+          const hold = reads.hold;
+          reads.hold = undefined;
+          if (hold) await hold;
+          if (reads.fail || hold) {
+            reads.fail = false;
+            throw new Error("connection reset");
+          }
+        }
+        return fixture.state.query<T>(text, values);
+      },
+    };
+    return { ...fixture, state, reads, s: stores(state) };
+  }
+
+  test("every network-wide read in one pass shares one statement", async () => {
+    const { db, reads, s, state } = await counted();
+    const concentration = await s.view.rows({
+      columns: ["stake_tao", "coldkey", "netuid"],
+    });
+    const [yieldRows, performance, economics, validators, everyone] =
+      await Promise.all([
+        s.view.rows({ columns: ["netuid", "stake_tao"], excludeRoot: true }),
+        s.metric.performanceRows(),
+        s.live.economicsRows(),
+        s.live.directoryRows(true),
+        s.live.directoryRows(false),
+      ]);
+    assert.equal(reads.network, 1);
+    // Root's one, subnet 1's three (UID 2 holds no neuron), subnet 2's two.
+    assert.equal(concentration.length, 6);
+    assert.equal(performance.length, 6);
+    // The root and permit filters apply after rank, as the statement's did.
+    assert.ok(yieldRows.every((row) => row.netuid !== 0));
+    assert.ok(economics.every((row) => row.netuid !== 0));
+    assert.equal(validators.length, 3);
+    assert.equal(everyone.length, 6);
+    // An order sorts a copy: the shared read keeps subnet and UID order.
+    await s.view.rows({
+      columns: ["netuid", "uid"],
+      order: [{ column: "stake_tao", descending: true }],
+    });
+    const again = await currentNeurons(state);
+    assert.deepEqual(
+      again.map((neuron) => [neuron.netuid, neuron.uid]),
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [1, 3],
+        [2, 0],
+        [2, 1],
+      ],
+    );
+    assert.equal(reads.network, 1);
+    // Shared neurons cannot be changed under a later request.
+    assert.throws(() => {
+      (again[0] as { uid: number }).uid = 9;
+    }, TypeError);
+    await db.close();
+  });
+
+  test("a landed chunk of any joined family reads again", async () => {
+    const { db, reads, s, write } = await counted();
+    await s.metric.performanceRows();
+    // The next metagraph pass's first chunk moves root alone.
+    await write({
+      ...metagraph(300, D2, [root(295)]),
+      chunk: { index: 0, count: 2 },
+      range: { from: 0, to: 1 },
+    });
+    const moved = await s.view.rows({ columns: ["netuid", "block_number"] });
+    assert.equal(reads.network, 2);
+    assert.equal(moved.find((row) => row.netuid === 0)?.block_number, 300);
+    await s.view.rows({ columns: ["netuid"] });
+    assert.equal(reads.network, 2);
+    await write({
+      family: "takes",
+      ...read(310, D2 + HOUR),
+      delegates: [{ hotkey: k(A), take: 0 }],
+      childkeys: [],
+    });
+    await s.live.economicsRows();
+    assert.equal(reads.network, 3);
+    await write({
+      family: "subnet-hyperparams",
+      ...read(320, D2 + HOUR),
+      range: whole,
+      rows: [{ netuid: 1, name: "immunity_period", kind: "u16", value: "0" }],
+    });
+    await s.live.directoryRows();
+    assert.equal(reads.network, 4);
+    await db.close();
+  });
+
+  test("a scoped read is its own statement and never the shared one's", async () => {
+    const { db, reads, s } = await counted();
+    await s.snapshot.subnetRows(1, false);
+    await s.view.rows({ columns: ["uid"], netuid: 1 });
+    await s.live.economicsRows(1);
+    assert.equal(reads.network, 0);
+    await db.close();
+  });
+
+  test("a read that fails after a write replaced it leaves the replacement shared", async () => {
+    const { db, reads, s, write } = await counted();
+    let release!: () => void;
+    reads.hold = new Promise((resolve) => (release = resolve));
+    const stale = s.metric.performanceRows();
+    await vi.waitFor(() => assert.equal(reads.network, 1));
+    await write({
+      family: "takes",
+      ...read(310, D2 + HOUR),
+      delegates: [{ hotkey: k(A), take: 0 }],
+      childkeys: [],
+    });
+    assert.equal((await s.metric.performanceRows()).length, 6);
+    assert.equal(reads.network, 2);
+    release();
+    await assert.rejects(stale, /connection reset/);
+    await s.metric.performanceRows();
+    assert.equal(reads.network, 2);
+    await db.close();
+  });
+
+  test("a state with no walk yet shares its empty read", async () => {
+    const { db, state } = await engine();
+    assert.deepEqual(await currentNeurons(state), []);
+    await db.close();
+  });
+
+  test("a failed read is read again, and the age bound reads again", async () => {
+    const { db, reads, s } = await counted();
+    reads.fail = true;
+    await assert.rejects(s.metric.performanceRows(), /connection reset/);
+    assert.equal((await s.metric.performanceRows()).length, 6);
+    assert.equal(reads.network, 2);
+    const now = Date.now();
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(now + CURRENT_NEURONS_MAX_AGE_MS + 1);
+    try {
+      await s.metric.performanceRows();
+      assert.equal(reads.network, 3);
+      await s.metric.performanceRows();
+      assert.equal(reads.network, 3);
+    } finally {
+      clock.mockRestore();
+    }
+    await db.close();
+  });
 });
