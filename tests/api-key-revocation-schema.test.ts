@@ -7,7 +7,7 @@ test("revocation intent migration preserves existing keys and survives reapplica
   const db = new PGlite();
   try {
     const existing = readFileSync(
-      "migrations/neon/0005_remaining_d1_tables.sql",
+      "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
       "utf8",
     );
     await db.exec(
@@ -20,7 +20,7 @@ test("revocation intent migration preserves existing keys and survives reapplica
       "INSERT INTO api_keys (unkey_key_id,owner_contact,tier,created_at,revoked_at) VALUES ('key_active','synthetic','free',1,NULL),('key_revoked','synthetic','free',2,3)",
     );
     const migration = readFileSync(
-      "migrations/neon/0038_api_key_revocation_intent.sql",
+      "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
       "utf8",
     );
     await db.exec(migration);

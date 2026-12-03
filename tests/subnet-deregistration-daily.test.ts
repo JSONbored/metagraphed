@@ -24,9 +24,9 @@ import {
 } from "../src/subnet-deregistration-daily.ts";
 import { NATIVE_PRODUCER_LANES } from "../src/pg-producer-store.ts";
 
-const MIGRATIONS = ["migrations/neon/0015_subnet_deregistration_daily.sql"].map(
-  (f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"),
-);
+const MIGRATIONS = [
+  "tests/fixtures/neon-schema/0015_subnet_deregistration_daily.sql",
+].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 const T = 1_786_300_000_000;
 const DATE = snapshotDateFor(T);

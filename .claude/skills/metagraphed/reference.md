@@ -169,7 +169,7 @@ change, not something a PR can do).
 
 **Two further narrow, independent skips in the same `changes` job — unrelated to `docs_only`.**
 `Validate workflows` (`npm run validate:workflows`) reads only `.github/workflows/*.yml`/`.yaml`, and
-`Validate migration sequence` (`npm run validate:migrations`) reads only `migrations/neon/*.sql` — each
+`Validate migration sequence` (`npm run validate:migrations`) reads only `migrations/postgres/*.sql` — each
 verified by reading its script's full source, neither imports anything outside its own directory. The
 `changes` job sets `run_workflows_validation`/`run_migrations_validation` to `true` only when the
 diff touches that specific path, and `checks` gates each validator step on its own flag
@@ -215,7 +215,7 @@ subnet account. That last one is the trap: a subnet's own TAO reserve receives l
 many-party inbound because that is what buying alpha looks like, so it presents exactly like a
 team's payment collector and an evidence citation for it would be real while the conclusion stays
 wrong — see metagraphed#10448) ·
-`validate:migrations` (unique, gap-free `migrations/neon` prefixes) ·
+`validate:migrations` (unique, gap-free `migrations/postgres` prefixes) ·
 `validate:retired-store-vocabulary` (the PUBLISHED contract may not name a store we deleted:
 zero `\bD1\b` in `public/metagraph/contracts.json` + `openapi.json`, because those strings are
 what API consumers read — they become the generated client's doc comments and 284 docs pages.

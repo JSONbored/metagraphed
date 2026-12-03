@@ -48,8 +48,8 @@ const PATH = "/api/v1/internal/subnet-ownership-sync";
 // index behind them is a runtime ERROR, not a slower query, so a hand-written
 // fixture that omitted it would pass a test production could not.
 const MIGRATIONS = [
-  "migrations/neon/0024_subnet_ownership.sql",
-  "migrations/neon/0026_subnet_ownership_history_revision.sql",
+  "tests/fixtures/neon-schema/0024_subnet_ownership.sql",
+  "tests/fixtures/neon-schema/0026_subnet_ownership_history_revision.sql",
 ].map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"));
 
 let db: PGlite;

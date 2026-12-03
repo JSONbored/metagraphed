@@ -412,9 +412,9 @@ export async function loadLatestLaneHealth(
       // outage being over.
       //
       // So a tie resolves to the WORST verdict, never the kindest. This is the
-      // same rule migrations/neon/0006 states for the column itself -- that
-      // collapsing `unknown` into `ok` "would report an unmeasured lane as a
-      // healthy one" -- applied to the read. A genuine recovery is untouched:
+      // same rule the column itself keeps -- collapsing `unknown` into `ok`
+      // would report an unmeasured lane as a healthy one -- applied to the
+      // read. A genuine recovery is untouched:
       // the producer ran, so its stamp ADVANCES and its row is the unique max.
       // NEWER WINS; only a TIE is broken by severity. Both halves matter, and
       // ordering by severity alone would be a different bug: it would let an

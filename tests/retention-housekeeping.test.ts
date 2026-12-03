@@ -17,8 +17,12 @@ import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 const NOW = 1790000000000;
 const cutoff = NOW - LANE_HEALTH_RETENTION_MS;
+/** The retired Neon DDL this suite still executes, kept as a fixture. */
 const migration = (name: string) =>
-  readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
+  readFileSync(
+    new URL(`./fixtures/neon-schema/${name}`, import.meta.url),
+    "utf8",
+  );
 const pg = new PGlite();
 const verdict = (lane: string) => ({
   lane,
@@ -33,8 +37,8 @@ const burn = (netuids: number[]) => async () => ({
 });
 
 beforeAll(async () => {
-  await pg.exec(migration("neon/0006_lane_health.sql"));
-  const burnDdl = migration("neon/0003_append_only_histories.sql");
+  await pg.exec(migration("0006_lane_health.sql"));
+  const burnDdl = migration("0003_append_only_histories.sql");
   await pg.exec(
     burnDdl.slice(
       burnDdl.indexOf("CREATE TABLE IF NOT EXISTS subnet_burn_history"),
