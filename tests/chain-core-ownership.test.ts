@@ -377,10 +377,12 @@ describe("the chain-ownership lane over the chain core", () => {
         ),
     });
     await core.write("finney", next);
+    // The write restates the coverage from the blocks the core holds, so the
+    // floor is BASE again and block 3's change is served beside the new one.
     const stream = await loadChainCoreOwnershipRows(made.env, "mainnet");
     assert.deepEqual(
       stream?.rows.map((row) => Number(row.block_number)),
-      [BASE + 150, BASE + 151, BASE + BLOCKS],
+      [BASE + 3, BASE + 150, BASE + 151, BASE + BLOCKS],
     );
     await made.db.close();
   });
