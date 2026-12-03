@@ -120352,6 +120352,7 @@
             "description": "Unexpected backend error."
           }
         },
+        "summary": "Fetch one validator's Root basket history and returns",
         "tags": [
           "validators",
           "analytics"
