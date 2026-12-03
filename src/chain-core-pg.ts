@@ -20,6 +20,13 @@ import {
  * Every value crosses as text and is cast in SQL. Rao amounts exceed
  * JavaScript's safe integers (21M TAO is 2.1e16 rao), and hex text decodes to
  * bytea the same way on every driver.
+ *
+ * Batches are written concurrently (the backfill's posts and the head's), and
+ * each statement takes its row locks in key order, in the same sequence of
+ * tables, as do the insert triggers (migration 0106): a batch that meets
+ * another's uncommitted key waits for it to commit, and two batches never
+ * wait on each other. A batch that makes a new chunk takes the catalogue
+ * tables' locks first (chain.ensure_partitions).
  */
 
 type Row = Record<string, unknown>;
@@ -496,6 +503,7 @@ export async function writeChainCoreBatch(
      FROM unnest(?::bigint[], ?::text[], ?::integer[], ?::bigint[], ?::integer[], ?::integer[],
        ?::bigint[], ?::bigint[], ?::bigint[], ?::integer[], ?::bigint[], ?::bigint[], ?::bigint[], ?::text[],
        ?::boolean[], ?::bigint[], ?::text[], ?::bigint[]) AS t(n, h, v, p, x, e, f, tp, o, ae, nt, sf, iss, s, ec, sy, ph, au)
+     ORDER BY n
      ON CONFLICT (network_id, block_number) DO UPDATE
      SET parent_hash = COALESCE(held.parent_hash, excluded.parent_hash),
        author = COALESCE(held.author, excluded.author)
@@ -561,6 +569,7 @@ export async function writeChainCoreBatch(
        SELECT ?, n, i, decode(h, 'hex'), s, c, ok, f, tp, a::jsonb
        FROM unnest(?::bigint[], ?::integer[], ?::text[], ?::bigint[], ?::smallint[], ?::boolean[],
          ?::bigint[], ?::bigint[], ?::text[]) AS t(n, i, h, s, c, ok, f, tp, a)
+       ORDER BY n, i
        ON CONFLICT DO NOTHING`,
       [
         network,
@@ -596,6 +605,7 @@ export async function writeChainCoreBatch(
        SELECT ?, n, i, k, ph, x, a::jsonb
        FROM unnest(?::bigint[], ?::integer[], ?::smallint[], ?::smallint[], ?::integer[], ?::text[])
          AS t(n, i, k, ph, x, a)
+       ORDER BY n, i
        ON CONFLICT DO NOTHING`,
       [
         network,
@@ -629,6 +639,7 @@ export async function writeChainCoreBatch(
        SELECT ?, n, i, x, k, c, h, s, u, a, al
        FROM unnest(?::bigint[], ?::integer[], ?::integer[], ?::smallint[], ?::bigint[], ?::bigint[],
          ?::integer[], ?::integer[], ?::bigint[], ?::bigint[]) AS t(n, i, x, k, c, h, s, u, a, al)
+       ORDER BY n, i
        ON CONFLICT DO NOTHING`,
       [
         network,
@@ -702,7 +713,7 @@ export async function writeChainCoreBatch(
     complete_through: string | number;
   }>(
     `SELECT family, complete_from, complete_through FROM chain.coverage
-     WHERE network_id = ? FOR UPDATE`,
+     WHERE network_id = ? ORDER BY family FOR UPDATE`,
     [network],
   );
   const existing = new Map(
