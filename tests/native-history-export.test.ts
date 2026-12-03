@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 import { handleNativeHistoryExport } from "../src/native-history-export.ts";
 import * as assets from "../src/history-asset-source.ts";
 import { handleRequest } from "../workers/api.ts";
@@ -57,7 +57,7 @@ describe("bounded native Parquet footer batches", () => {
     const f = fixture();
     const env = {
       DATA_API: {
-        fetch: (incoming: Request) => handleD1StateExport(incoming, f.env),
+        fetch: (incoming: Request) => handleStateExport(incoming, f.env),
       },
     } as unknown as Env;
     expect(
@@ -198,7 +198,7 @@ describe("credential-protected native history producer reads", () => {
     const f = fixture();
     const env = {
       DATA_API: {
-        fetch: (incoming: Request) => handleD1StateExport(incoming, f.env),
+        fetch: (incoming: Request) => handleStateExport(incoming, f.env),
       },
     } as unknown as Env;
     const response = await handleRequest(request(range), env, {});
@@ -263,10 +263,10 @@ describe("credential-protected native history producer reads", () => {
 
   it("uses the existing credential gate before disclosing metadata or reading assets", async () => {
     const f = fixture();
-    const denied = await handleD1StateExport(request(head, "wrong"), f.env);
+    const denied = await handleStateExport(request(head, "wrong"), f.env);
     expect(denied.status).toBe(401);
     expect(f.fetch).not.toHaveBeenCalled();
-    const response = await handleD1StateExport(request(head), f.env);
+    const response = await handleStateExport(request(head), f.env);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
@@ -279,7 +279,7 @@ describe("credential-protected native history producer reads", () => {
 
   it("preserves original identity and exact cross-chunk binary ranges without R2", async () => {
     const f = fixture();
-    const response = await handleD1StateExport(request(range), f.env);
+    const response = await handleStateExport(request(range), f.env);
     expect(response.status).toBe(206);
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(
       raw.slice(2, 5),
@@ -417,10 +417,10 @@ describe("immutable release verification without a migration Worker", () => {
     f.env.NATIVE_HISTORY_ASSET_RELEASE = `${"a".repeat(64)}:100`;
     const input = { ...verify, release };
     expect(
-      (await handleD1StateExport(request(input, "wrong"), f.env)).status,
+      (await handleStateExport(request(input, "wrong"), f.env)).status,
     ).toBe(401);
     expect(f.fetch).not.toHaveBeenCalled();
-    const response = await handleD1StateExport(request(input), f.env);
+    const response = await handleStateExport(request(input), f.env);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({
@@ -430,15 +430,13 @@ describe("immutable release verification without a migration Worker", () => {
     });
     expect(f.env.NATIVE_HISTORY_ASSET_RELEASE).toBe(`${"a".repeat(64)}:100`);
     expect(f.env.METAGRAPH_ARCHIVE.get).not.toHaveBeenCalled();
-    expect((await handleD1StateExport(request(verify), f.env)).status).toBe(
-      502,
-    );
+    expect((await handleStateExport(request(verify), f.env)).status).toBe(502);
     for (const operation of [
       head,
       range,
       { kind: "native-history", operation: "heads", keys: [key] },
     ]) {
-      const response = await handleD1StateExport(
+      const response = await handleStateExport(
         request({
           ...operation,
           release,
@@ -455,7 +453,7 @@ describe("immutable release verification without a migration Worker", () => {
       const f = fixture(true, badSha ? digest : etag);
       if (badSha) Object.assign(f.object, { sha256: "0".repeat(64) });
       f.publish();
-      const response = await handleD1StateExport(request(verify), f.env);
+      const response = await handleStateExport(request(verify), f.env);
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({
         error: "native history original checksum mismatch",
@@ -519,7 +517,7 @@ describe("bounded native history metadata batches", () => {
     const f = fixture();
     const env = {
       DATA_API: {
-        fetch: (incoming: Request) => handleD1StateExport(incoming, f.env),
+        fetch: (incoming: Request) => handleStateExport(incoming, f.env),
       },
     } as unknown as Env;
     expect(
@@ -698,14 +696,14 @@ describe("bounded full-checksum metadata batches", () => {
       ...batch(inputs.map((i) => i.key)),
       release: f.env.HISTORY_ASSET_RELEASE,
     };
-    expect(
-      (await handleD1StateExport(request(input, "wrong"), env)).status,
-    ).toBe(401);
+    expect((await handleStateExport(request(input, "wrong"), env)).status).toBe(
+      401,
+    );
     expect(f.fetch).not.toHaveBeenCalled();
     const response = await handleRequest(
       request(input),
       {
-        DATA_API: { fetch: (req: Request) => handleD1StateExport(req, env) },
+        DATA_API: { fetch: (req: Request) => handleStateExport(req, env) },
       } as unknown as Env,
       {},
     );
@@ -733,17 +731,15 @@ describe("bounded full-checksum metadata batches", () => {
       batch([key, key]),
       batch([]),
     ]) {
-      expect((await handleD1StateExport(request(input), f.env)).status).toBe(
-        400,
-      );
+      expect((await handleStateExport(request(input), f.env)).status).toBe(400);
     }
     expect(f.fetch).not.toHaveBeenCalled();
     expect(
-      (await handleD1StateExport(request(batch([key, keys[1]])), f.env)).status,
+      (await handleStateExport(request(batch([key, keys[1]])), f.env)).status,
     ).toBe(502);
     const bad = fixture(true, etag);
     expect(
-      (await handleD1StateExport(request(batch([key])), bad.env)).status,
+      (await handleStateExport(request(batch([key])), bad.env)).status,
     ).toBe(502);
   });
 

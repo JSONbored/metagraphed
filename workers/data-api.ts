@@ -83,7 +83,7 @@ import {
   archiveSyncAction,
   handleArchiveSync,
 } from "../src/archive-history-sync.ts";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 import { handleRetainedBlocksSync } from "../src/retained-blocks-sync.ts";
 import {
   accountBalanceSyncRowSchema,
@@ -9661,7 +9661,7 @@ async function dispatchDataApiRequest(
       request.method === "POST" &&
       url.pathname === "/api/v1/internal/state-export"
     ) {
-      return handleD1StateExport(request, env);
+      return handleStateExport(request, env);
     }
     if (
       request.method === "POST" &&

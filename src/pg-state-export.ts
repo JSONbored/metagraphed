@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { EXPORT_PROJECTION } from "../generated/db/export-projection.ts";
 import { D1_EXPORT_COLUMNS } from "./d1-export-columns.ts";
 import { D1_EXPORT_TABLES } from "./d1-export-tables.ts";
-import { logicalType, RequestSchema } from "./d1-state-export.ts";
+import { logicalType, RequestSchema } from "./state-export.ts";
 import { internalJson } from "./internal-json.ts";
 import type { NativeSource } from "./native-api-process.ts";
 import type { NativeStateExport } from "./native-state-export.ts";

@@ -65,7 +65,7 @@ export function logicalType(table: string, name: string, type: string): string {
   if (table === "self_health_daily" && name === "day") return "date";
   return type === "INTEGER" ? "int8" : type === "REAL" ? "float8" : "text";
 }
-export async function handleD1StateExport(
+export async function handleStateExport(
   request: Request,
   env: ExportEnv,
 ): Promise<Response> {

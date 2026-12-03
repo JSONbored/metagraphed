@@ -5,7 +5,7 @@ import { selectedNativeStateExport } from "../src/native-state-export.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import { exportProjectionSource } from "../scripts/generate-export-projection.ts";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 
 describe("native export selection and policy", () => {
   it("authenticates before native dispatch and never falls back after a native failure", async () => {
@@ -29,9 +29,9 @@ describe("native export selection and policy", () => {
         throw new Error("Legacy source must not be selected");
       },
     };
-    expect((await handleD1StateExport(request("wrong"), env)).status).toBe(401);
+    expect((await handleStateExport(request("wrong"), env)).status).toBe(401);
     expect(calls).toEqual([]);
-    expect(await (await handleD1StateExport(request(), env)).json()).toEqual({
+    expect(await (await handleStateExport(request(), env)).json()).toEqual({
       native: true,
     });
     expect(calls).toEqual([input]);
@@ -45,7 +45,7 @@ describe("native export selection and policy", () => {
     ])
       expect(
         (
-          await handleD1StateExport(request(), {
+          await handleStateExport(request(), {
             STATE_EXPORT_SECRET: "fixture",
             NATIVE_STATE_EXPORT: selected,
           })

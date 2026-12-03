@@ -8,7 +8,7 @@ import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
 import { createPgStoreRuntime } from "../src/pg-store-runtime.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const base = pg18FixtureUrl();
@@ -159,7 +159,7 @@ function request(body: unknown, token = "fixture") {
   });
 }
 async function exported(body: unknown) {
-  const response = await handleD1StateExport(request(body), {
+  const response = await handleStateExport(request(body), {
     STATE_EXPORT_SECRET: "fixture",
     NATIVE_STATE_EXPORT: native,
   });
@@ -553,12 +553,12 @@ describe(
         kind: "rows",
         columns: ["ss58"],
       };
-      const unauthorized = await handleD1StateExport(request(input, "wrong"), {
+      const unauthorized = await handleStateExport(request(input, "wrong"), {
         STATE_EXPORT_SECRET: "fixture",
         NATIVE_STATE_EXPORT: native,
       });
       assert.equal(unauthorized.status, 401);
-      const invalid = await handleD1StateExport(request(input), {
+      const invalid = await handleStateExport(request(input), {
         STATE_EXPORT_SECRET: "fixture",
         NATIVE_STATE_EXPORT: {},
       });

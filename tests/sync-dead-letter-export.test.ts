@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 import { handleSyncDeadLetterExport } from "../src/sync-dead-letter-export.ts";
 import { handleRequest } from "../workers/api.ts";
 
@@ -80,13 +80,13 @@ describe("private quarantine export authorization", () => {
   it("checks the existing credential and POST before dispatch", async () => {
     const f = fixture();
     const denied = [
-      await handleD1StateExport(request(reading, "wrong"), f.env),
-      await handleD1StateExport(request(listing, ""), f.env),
-      await handleD1StateExport(request(reading), {
+      await handleStateExport(request(reading, "wrong"), f.env),
+      await handleStateExport(request(listing, ""), f.env),
+      await handleStateExport(request(reading), {
         ...f.env,
         STATE_EXPORT_SECRET: undefined,
       }),
-      await handleD1StateExport(request(listing, secret, "GET"), f.env),
+      await handleStateExport(request(listing, secret, "GET"), f.env),
     ];
     const statuses = denied.map((response) => response.status);
     expect(statuses).toEqual([401, 401, 503, 405]);
@@ -94,7 +94,7 @@ describe("private quarantine export authorization", () => {
       expect(response.headers.get("cache-control")).toBe("no-store");
     expect(f.get).not.toHaveBeenCalled();
     expect(f.list).not.toHaveBeenCalled();
-    const accepted = await handleD1StateExport(request(listing), f.env);
+    const accepted = await handleStateExport(request(listing), f.env);
     expect(accepted.status).toBe(200);
     expect(f.list).toHaveBeenCalledExactlyOnceWith({ prefix, limit: 100 });
   });
@@ -105,7 +105,7 @@ describe("private quarantine export authorization", () => {
       "{",
       JSON.stringify({ ...listing, padding: "x".repeat(8192) }),
     ]) {
-      const response = await handleD1StateExport(
+      const response = await handleStateExport(
         new Request("https://example.com/api/v1/internal/state-export", {
           method: "POST",
           headers: { "x-state-export-token": secret },
@@ -124,14 +124,11 @@ describe("private quarantine export authorization", () => {
     const f = fixture();
     const incomplete = { ...reading, custody_sha256: custodySha256 };
     for (const input of [observationReading, incomplete]) {
-      const response = await handleD1StateExport(
-        request(input, "wrong"),
-        f.env,
-      );
+      const response = await handleStateExport(request(input, "wrong"), f.env);
       expect(response.status).toBe(401);
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
-    const authorized = await handleD1StateExport(request(incomplete), f.env);
+    const authorized = await handleStateExport(request(incomplete), f.env);
     expect(authorized.status).toBe(400);
     expect(f.get).not.toHaveBeenCalled();
     expect(f.list).not.toHaveBeenCalled();
@@ -141,7 +138,7 @@ describe("private quarantine export authorization", () => {
     const f = fixture();
     const env = {
       DATA_API: {
-        fetch: (incoming: Request) => handleD1StateExport(incoming, f.env),
+        fetch: (incoming: Request) => handleStateExport(incoming, f.env),
       },
     } as unknown as Env;
     const denied = await handleRequest(request(reading, "wrong"), env, {});
@@ -163,7 +160,7 @@ describe("private quarantine export authorization", () => {
     const f = fixture(observation);
     const env = {
       DATA_API: {
-        fetch: (incoming: Request) => handleD1StateExport(incoming, f.env),
+        fetch: (incoming: Request) => handleStateExport(incoming, f.env),
       },
     } as unknown as Env;
     const response = await handleRequest(request(observationReading), env, {});
