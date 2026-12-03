@@ -45,7 +45,9 @@ type Page = {
 type Encoded = Record<"plain" | "lossless-v1", Page>;
 // What the retired D1 export answered for the same inputs, recorded once from
 // d1-state-export.ts over the D1 schema at 2ff5fde4 (Miniflare D1, each step
-// in this file's order). The native export is held to these answers.
+// in this file's order). The native export is held to these answers. The
+// three stake families 0101 retires (hotkey_alpha, nominator_positions,
+// validator_nominator_counts) were removed from it with the export set.
 const recorded = JSON.parse(
   gunzipSync(
     readFileSync(
