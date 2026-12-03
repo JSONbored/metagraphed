@@ -1,4 +1,4 @@
-// Migration 0106 on TimescaleDB itself: the transfer projections' 7-day
+// Migration 0104 on TimescaleDB itself: the transfer projections' 7-day
 // window from the transfer spans, against the same window read from the rows
 // (the whole-window statements that ran into the 30 s statement timeout on
 // 2026-12-03), in the engine the fleet runs.
@@ -6,15 +6,20 @@
 // A synthetic account index shaped like finney's (10 account events a block,
 // one a transfer from one of 1,500 senders to one of 500 recipients), over 8
 // chunks of 5,040 blocks (a tenth of the fleet's chunk), all but the newest
-// compressed as chain.compress_covered_chunks would, BEFORE 0106 exists.
+// compressed as chain.compress_covered_chunks would, BEFORE 0104 exists.
 // Blocks are 16 s apart, so the 7-day window starts inside the oldest,
 // compressed chunk and part-way through a span. Then:
 //
-// - 0106's own cost on that table, and the writer's fill of it, a slice at a
+// - 0104's own cost on that table, and the writer's fill of it, a slice at a
 //   time; the spans must equal what the rows fold to;
 // - chain-transfers and chain-transfer-pairs computed by the lanes through the
 //   spans and through the rows (a pending fill forces the rows): the same
-//   cards, from a fraction of the pages.
+//   cards, from a fraction of the pages;
+// - the chain core's 16-block writes timed with no trigger, with the trigger
+//   and a fill slice, and with the trigger alone;
+// - four transactions at once writing transfers over the same keys in
+//   opposite block orders: none deadlocks, the spans stay the rows' fold, and
+//   the same upsert with its locks in each write's own row order deadlocks.
 //
 // The run prints one `chain-core-transfers:` line with what it measured, and
 // the spans read's plan.
@@ -68,7 +73,7 @@ function batch(first: number, count: number): string {
       CASE WHEN i = 9 THEN 2001 + ${h("r")} % 500 ELSE 1 + ${h("c")} % 1500 END,
       CASE WHEN i BETWEEN 6 AND 8 THEN 3001 + ${h("v")} % 300 WHEN i = 9 THEN 1 + ${h("s")} % 1500 END,
       CASE WHEN i BETWEEN 6 AND 8 THEN ${h("u")} % 16 END, NULL,
-      CASE WHEN i = 9 AND b % 97 = 0 THEN NULL ELSE 500000000 * (1 + ${h("a")} % 6) END, NULL
+      CASE WHEN i = 9 AND b % 97 = 0 THEN NULL ELSE 500000000::bigint * (1 + ${h("a")} % 6) END, NULL
     FROM generate_series(${first}, ${first + count - 1}) b, generate_series(0, ${PER_BLOCK - 1}) i
     ORDER BY b, i
     ON CONFLICT DO NOTHING`;
@@ -78,6 +83,29 @@ async function time(sql: string): Promise<number> {
   const started = process.hrtime.bigint();
   await client.query(sql);
   return Number(process.hrtime.bigint() - started) / 1e6;
+}
+
+/** `count` of the chain core's 16-block writes from block offset `from`:
+ * the mean time of one, in ms. */
+async function writes(from: number, count: number): Promise<number> {
+  let ms = 0;
+  for (let at = 0; at < count; at += 1)
+    ms += await time(batch(BASE + from + at * 16, 16));
+  return ms / count;
+}
+
+/** Whether the spans hold exactly what the Transfer rows fold to. */
+async function spansMatchRows() {
+  const { rows } = await client.query<{ missing: number; extra: number }>(`
+    WITH folded AS (SELECT network_id, (block_number / 1000)::integer AS span, hotkey AS sender,
+        coldkey AS recipient, COALESCE(amount_rao >= 0, false) AS valued, count(*)::integer AS transfers,
+        sum(amount_rao) AS amount_rao, min(block_number) AS first_block, max(block_number) AS last_block
+      FROM chain.account_events WHERE kind = ${TRANSFER} GROUP BY 1, 2, 3, 4, 5),
+    held AS (SELECT network_id, span, sender, recipient, valued, transfers, amount_rao, first_block,
+        last_block FROM chain.transfer_pair_spans)
+    SELECT (SELECT count(*)::int FROM (SELECT * FROM folded EXCEPT SELECT * FROM held) m) AS missing,
+      (SELECT count(*)::int FROM (SELECT * FROM held EXCEPT SELECT * FROM folded) x) AS extra`);
+  assert.deepEqual(rows[0], { missing: 0, extra: 0 });
 }
 
 async function explain(sql: string, params: unknown[]) {
@@ -185,16 +213,20 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
       "SELECT kind FROM chain.event_kinds WHERE name = 'Transfer'",
     );
     assert.equal(kind.rows[0]!.kind, TRANSFER);
-    // The window as it stood before 0106: written, then compressed but the
-    // newest chunk. The newest 504 blocks arrive after it, through its trigger.
+    // The window as it stood before 0104: written, then compressed but the
+    // newest chunk, then the chain core's 16-block writes with no trigger
+    // yet, timed. The newest blocks arrive after it, through its trigger.
     for (let at = 0; at < BLOCKS - 504; at += 504)
       await client.query(batch(BASE + at, 504));
     await client.query(`
       SELECT compress_chunk(c, true) FROM (
         SELECT c FROM show_chunks('chain.account_events') c ORDER BY 1 LIMIT ${CHUNKS - 1}) s`);
     await client.query("ANALYZE");
+    measured.writer = {
+      ms_per_16_block_write_without_trigger: await writes(BLOCKS - 504, 10),
+    };
     measured.migration = {
-      ms: await time(migration("0106_chain_core_transfer_pairs.sql")),
+      ms: await time(migration("0104_chain_core_transfer_pairs.sql")),
     };
   });
 
@@ -205,9 +237,8 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
   });
 
   it("folds the rows held before it, a slice at a time, and keeps the later inserts, into exactly the rows' own spans", async () => {
-    let inserted = 0;
-    for (let at = BLOCKS - 504; at < BLOCKS; at += 1)
-      inserted += await time(batch(BASE + at, 1));
+    // The writes that carry a slice of the fill each.
+    const withSlice = await writes(BLOCKS - 344, 10);
     let slices = 0;
     let sliceMs = 0;
     for (;;) {
@@ -219,23 +250,24 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
       slices += 1;
       assert.ok(slices < 400, "the fill does not finish");
     }
-    const { rows } = await client.query<{ missing: number; extra: number }>(`
-      WITH folded AS (SELECT network_id, (block_number / 1000)::integer AS span, hotkey AS sender,
-          coldkey AS recipient, COALESCE(amount_rao >= 0, false) AS valued, count(*)::integer AS transfers,
-          sum(amount_rao) AS amount_rao, min(block_number) AS first_block, max(block_number) AS last_block
-        FROM chain.account_events WHERE kind = ${TRANSFER} GROUP BY 1, 2, 3, 4, 5),
-      held AS (SELECT network_id, span, sender, recipient, valued, transfers, amount_rao, first_block,
-          last_block FROM chain.transfer_pair_spans)
-      SELECT (SELECT count(*)::int FROM (SELECT * FROM folded EXCEPT SELECT * FROM held) m) AS missing,
-        (SELECT count(*)::int FROM (SELECT * FROM held EXCEPT SELECT * FROM folded) x) AS extra`);
-    assert.deepEqual(rows[0], { missing: 0, extra: 0 });
+    // The writes once the fill is done: the trigger's own rows alone.
+    const keyed = await writes(BLOCKS - 184, 10);
+    await client.query(batch(BASE + BLOCKS - 24, 24));
+    await spansMatchRows();
+    const without = (measured.writer as Record<string, number>)
+      .ms_per_16_block_write_without_trigger!;
+    measured.writer = {
+      ms_per_16_block_write_without_trigger: without,
+      ms_per_16_block_write_with_trigger_and_slice: withSlice,
+      ms_per_16_block_write_with_trigger: keyed,
+      trigger_ms_per_16_block_write: keyed - without,
+    };
     const spans = await client.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM chain.transfer_pair_spans",
     );
     measured.fill = {
       slices,
       ms_per_slice: sliceMs / slices,
-      us_per_block_inserted_with_trigger: (inserted * 1000) / 504,
       span_rows: spans.rows[0]!.n,
       transfers: BLOCKS,
     };
@@ -277,4 +309,123 @@ describe("the chain core's transfer spans on TimescaleDB", () => {
         `spans ${spans.pages} pages, rows ${rows.pages}`,
       );
     });
+
+  // Concurrent core writes: four transactions at once, as the chain core runs
+  // the head, the re-post and two backfill writes, each inserting one
+  // statement of transfers over the same (span, sender, recipient) keys, two
+  // with their blocks ascending and two descending.
+  const EXTRA = BASE + BLOCKS;
+  const PAIRS = 1000;
+  const SPANS = 4;
+
+  /** One round: every writer's statement, at once; the deadlocks it met. */
+  async function round(at: number, writers: Client[]): Promise<number> {
+    const blocks = Array.from(
+      { length: SPANS },
+      (_, s) => EXTRA + s * 1000 + at,
+    );
+    const outcomes = await Promise.all(
+      writers.map(async (writer, w) => {
+        const order = w % 2 === 0 ? "ASC" : "DESC";
+        await writer.query("BEGIN");
+        try {
+          await writer.query(`
+            INSERT INTO chain.account_events (network_id, block_number, event_index, extrinsic_index, kind,
+              coldkey, hotkey, netuid, uid, amount_rao, alpha_rao)
+            SELECT 'finney', b, 100 + ${w * PAIRS} + p, 0, ${TRANSFER}, 2001 + p, 1 + p, NULL, NULL,
+              500000000, NULL
+            FROM unnest(ARRAY[${blocks.join(", ")}]::bigint[]) b, generate_series(0, ${PAIRS - 1}) p
+            ORDER BY b ${order}, p ${order}`);
+          await writer.query("COMMIT");
+          return 0;
+        } catch (error) {
+          await writer.query("ROLLBACK");
+          if (
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "40P01"
+          )
+            return 1;
+          throw error;
+        }
+      }),
+    );
+    return outcomes.reduce((sum, n) => sum + n, 0);
+  }
+
+  it("concurrent writes over the same keys in opposite block orders queue rather than deadlock, and the spans stay the rows' fold", async () => {
+    await client.query(`
+      INSERT INTO chain.blocks (network_id, block_number, block_hash, spec_version,
+        produced_at, extrinsic_count, event_count, fee_rao, tip_rao, observed_at)
+      SELECT 'finney', b, decode(lpad(to_hex(b), 64, '0'), 'hex'), 497,
+        to_timestamp(${T0} + (b - ${BASE}) * ${STEP_S}), 1, ${PER_BLOCK}, 0, 0, now()
+      FROM generate_series(${EXTRA}, ${EXTRA + SPANS * 1000 - 1}) b`);
+    // The chunks the writes land in, made before they race.
+    await client.query(batch(EXTRA, 1));
+    for (let s = 1; s < SPANS; s += 1)
+      await client.query(batch(EXTRA + s * 1000, 1));
+    const writers = Array.from(
+      { length: 4 },
+      () =>
+        new Client({ connectionString: url, connectionTimeoutMillis: 5000 }),
+    );
+    await Promise.all(writers.map((writer) => writer.connect()));
+    try {
+      let deadlocks = 0;
+      for (let at = 1; at <= 6; at += 1) deadlocks += await round(at, writers);
+      assert.equal(deadlocks, 0, "the ordered upsert deadlocked");
+      await spansMatchRows();
+
+      // The guard's proof: the same upsert with its locks in each write's
+      // own row order, as an unordered upsert may take them. Opposite block
+      // orders then cycle, and the server breaks the cycle by refusing a
+      // write.
+      const ordered = migration("0104_chain_core_transfer_pairs.sql");
+      const trigger = ordered.slice(
+        ordered.indexOf("CREATE FUNCTION chain.index_transfer_pairs()"),
+        ordered.indexOf("REVOKE ALL ON FUNCTION chain.index_transfer_pairs()"),
+      );
+      await client.query(`
+        CREATE OR REPLACE FUNCTION chain.index_transfer_pairs() RETURNS trigger
+        LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, chain, pg_temp
+        AS $$
+        BEGIN
+          INSERT INTO chain.transfer_pair_spans AS s
+            (network_id, span, sender, recipient, valued, transfers, amount_rao, first_block, last_block)
+          SELECT i.network_id, (i.block_number / 1000)::integer, i.hotkey, i.coldkey,
+            COALESCE(i.amount_rao >= 0, false), count(*), sum(i.amount_rao), min(i.block_number),
+            max(i.block_number)
+          FROM (SELECT *, row_number() OVER () AS seq FROM inserted) i
+          WHERE i.kind = ANY(chain.transfer_kinds())
+          GROUP BY 1, 2, 3, 4, 5
+          ORDER BY min(i.seq)
+          ON CONFLICT ON CONSTRAINT transfer_pair_spans_key DO UPDATE SET
+            transfers = s.transfers + excluded.transfers,
+            amount_rao = s.amount_rao + excluded.amount_rao,
+            first_block = least(s.first_block, excluded.first_block),
+            last_block = greatest(s.last_block, excluded.last_block);
+          RETURN NULL;
+        END $$`);
+      let unordered = 0;
+      try {
+        for (let at = 7; at <= 26 && unordered === 0; at += 1)
+          unordered += await round(at, writers);
+      } finally {
+        await client.query(
+          trigger.replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION"),
+        );
+      }
+      assert.ok(unordered > 0, "an unordered upsert met no deadlock");
+      // A refused write leaves nothing behind: the spans are still the fold.
+      await spansMatchRows();
+      measured.concurrency = {
+        writers: writers.length,
+        keys_per_write: SPANS * PAIRS,
+        ordered_deadlocks: deadlocks,
+        unordered_deadlocks: unordered,
+      };
+    } finally {
+      await Promise.all(writers.map((writer) => writer.end()));
+    }
+  });
 });

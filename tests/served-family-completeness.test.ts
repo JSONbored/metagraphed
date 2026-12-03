@@ -938,10 +938,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
     ],
   },
   // Each Transfer's (span, sender, recipient) beside the columnstore, kept by
-  // 0106's trigger, and the record of the writer's fill of the rows held
+  // 0104's trigger, and the record of the writer's fill of the rows held
   // before it: the chain-transfers and chain-transfer-pairs lanes read their
   // windows from them.
-  "0106_chain_core_transfer_pairs.sql": {
+  "0104_chain_core_transfer_pairs.sql": {
     tables: ["chain.transfer_pair_spans", "chain.transfer_pair_fill"],
     anchors: [
       {

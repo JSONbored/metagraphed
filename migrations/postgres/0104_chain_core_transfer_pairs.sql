@@ -32,11 +32,15 @@
 --
 -- One statement trigger on chain.account_events keeps the spans from each
 -- insert's own rows. The fill, its coordination with the trigger, SECURITY
--- DEFINER and the grants are 0068's, unchanged: a writing role needs no grant
--- on these tables, a row the fill has not reached is the fill's to count, and
--- a slice that fails is a warning, never the insert's failure. The fill walks
--- newest first, so a reader answers a window wholly above the blocks it has
--- still to fold before it is done (src/chain-core-transfers.ts).
+-- DEFINER and the grants are 0068's: a writing role needs no grant on these
+-- tables, a row the fill has not reached is the fill's to count, and a slice
+-- that fails is a warning, never the insert's failure. One change: the
+-- trigger upserts its own rows and its slice of the fill in one statement
+-- ordered by the key, so a transaction locks every span row it touches in one
+-- order and concurrent core writes (the head, the re-post and the backfill's)
+-- queue on a shared key rather than deadlock. The fill walks newest first, so
+-- a reader answers a window wholly above the blocks it has still to fold
+-- before it is done (src/chain-core-transfers.ts).
 --
 -- No foreign keys: every row is derived from an account event that already
 -- references its network, accounts and kind.
@@ -72,8 +76,9 @@ LANGUAGE sql STABLE PARALLEL SAFE
 SET search_path = pg_catalog, chain
 RETURN (SELECT COALESCE(array_agg(kind ORDER BY kind), '{}') FROM chain.event_kinds WHERE name = 'Transfer');
 
--- One slice of the fill: the next 250 blocks below pending_through, folded
--- from the table, in a subtransaction. A network whose record another
+-- One slice of the fill, run alone (the trigger folds its own slice with its
+-- rows): the next 250 blocks below pending_through, folded from the table in
+-- one upsert ordered by the key, in a subtransaction. A network whose record another
 -- transaction holds is skipped, never waited for, and a failure is a warning:
 -- the fill is the writer's background work, and the insert it rides on must
 -- land whatever becomes of it. A cancel is not a failure PL/pgSQL can catch,
@@ -123,6 +128,8 @@ SET search_path = pg_catalog, chain, pg_temp
 AS $$
 DECLARE
   tk smallint[];
+  f chain.transfer_pair_fill;
+  low bigint;
 BEGIN
   -- A row at or below a network's pending_through (and at or above its
   -- first_block) is the fill's to count. When this statement has one, the
@@ -138,26 +145,74 @@ BEGIN
   FOR SHARE;
 
   tk := chain.transfer_kinds();
-  INSERT INTO chain.transfer_pair_spans AS s
-    (network_id, span, sender, recipient, valued, transfers, amount_rao, first_block, last_block)
-  SELECT i.network_id, (i.block_number / 1000)::integer, i.hotkey, i.coldkey,
-    COALESCE(i.amount_rao >= 0, false), count(*), sum(i.amount_rao), min(i.block_number), max(i.block_number)
-  FROM inserted i
-  WHERE i.kind = ANY(tk)
-    AND NOT EXISTS (SELECT FROM chain.transfer_pair_fill f WHERE f.network_id = i.network_id
-      AND i.block_number BETWEEN f.first_block AND f.pending_through)
-  GROUP BY 1, 2, 3, 4, 5
-  ORDER BY 1, 2, 3, 4, 5
-  ON CONFLICT ON CONSTRAINT transfer_pair_spans_key DO UPDATE SET
-    transfers = s.transfers + excluded.transfers,
-    amount_rao = CASE WHEN s.amount_rao IS NULL THEN excluded.amount_rao
-      WHEN excluded.amount_rao IS NULL THEN s.amount_rao ELSE s.amount_rao + excluded.amount_rao END,
-    first_block = least(s.first_block, excluded.first_block),
-    last_block = greatest(s.last_block, excluded.last_block);
+  -- The writer's share of the fill: the next slice, if no other transaction
+  -- holds the record (never waited for).
+  SELECT * INTO f FROM chain.transfer_pair_fill
+  WHERE pending_through >= first_block
+  ORDER BY network_id LIMIT 1
+  FOR UPDATE SKIP LOCKED;
+  IF FOUND THEN
+    low := greatest(f.first_block, f.pending_through - 249);
+  END IF;
 
-  -- The writer's share of the fill, after its own rows: a slice that reaches
-  -- a row this statement left to it counts that row from the table.
-  PERFORM chain.fill_transfer_pairs();
+  -- This statement's own rows and the slice's, in ONE upsert ordered by the
+  -- key, so every span row this transaction locks is locked in the key's
+  -- order: two writers whose keys overlap queue on the first they share and
+  -- never cycle, whatever order their blocks arrived in (the chain core runs
+  -- the head, the re-post and two backfill writes at once). A slice that
+  -- reaches a row this statement left to it counts that row from the table.
+  -- The slice is the fill's background work: if the upsert fails with it,
+  -- the statement's own rows are kept alone, and the insert lands.
+  BEGIN
+    INSERT INTO chain.transfer_pair_spans AS s
+      (network_id, span, sender, recipient, valued, transfers, amount_rao, first_block, last_block)
+    SELECT r.network_id, (r.block_number / 1000)::integer, r.hotkey, r.coldkey,
+      COALESCE(r.amount_rao >= 0, false), count(*), sum(r.amount_rao), min(r.block_number), max(r.block_number)
+    FROM (
+      SELECT i.network_id, i.block_number, i.hotkey, i.coldkey, i.amount_rao
+      FROM inserted i
+      WHERE i.kind = ANY(tk)
+        AND NOT EXISTS (SELECT FROM chain.transfer_pair_fill p WHERE p.network_id = i.network_id
+          AND i.block_number BETWEEN p.first_block AND p.pending_through)
+      UNION ALL
+      SELECT e.network_id, e.block_number, e.hotkey, e.coldkey, e.amount_rao
+      FROM chain.account_events e
+      WHERE low IS NOT NULL AND e.network_id = f.network_id
+        AND e.block_number BETWEEN low AND f.pending_through AND e.kind = ANY(tk)
+    ) r
+    GROUP BY 1, 2, 3, 4, 5
+    ORDER BY 1, 2, 3, 4, 5
+    ON CONFLICT ON CONSTRAINT transfer_pair_spans_key DO UPDATE SET
+      transfers = s.transfers + excluded.transfers,
+      amount_rao = CASE WHEN s.amount_rao IS NULL THEN excluded.amount_rao
+        WHEN excluded.amount_rao IS NULL THEN s.amount_rao ELSE s.amount_rao + excluded.amount_rao END,
+      first_block = least(s.first_block, excluded.first_block),
+      last_block = greatest(s.last_block, excluded.last_block);
+    IF low IS NOT NULL THEN
+      UPDATE chain.transfer_pair_fill SET pending_through = low - 1 WHERE network_id = f.network_id;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    IF low IS NULL THEN
+      RAISE;
+    END IF;
+    RAISE WARNING 'chain.index_transfer_pairs: the fill slice failed: % (%)', SQLERRM, SQLSTATE;
+    INSERT INTO chain.transfer_pair_spans AS s
+      (network_id, span, sender, recipient, valued, transfers, amount_rao, first_block, last_block)
+    SELECT i.network_id, (i.block_number / 1000)::integer, i.hotkey, i.coldkey,
+      COALESCE(i.amount_rao >= 0, false), count(*), sum(i.amount_rao), min(i.block_number), max(i.block_number)
+    FROM inserted i
+    WHERE i.kind = ANY(tk)
+      AND NOT EXISTS (SELECT FROM chain.transfer_pair_fill p WHERE p.network_id = i.network_id
+        AND i.block_number BETWEEN p.first_block AND p.pending_through)
+    GROUP BY 1, 2, 3, 4, 5
+    ORDER BY 1, 2, 3, 4, 5
+    ON CONFLICT ON CONSTRAINT transfer_pair_spans_key DO UPDATE SET
+      transfers = s.transfers + excluded.transfers,
+      amount_rao = CASE WHEN s.amount_rao IS NULL THEN excluded.amount_rao
+        WHEN excluded.amount_rao IS NULL THEN s.amount_rao ELSE s.amount_rao + excluded.amount_rao END,
+      first_block = least(s.first_block, excluded.first_block),
+      last_block = greatest(s.last_block, excluded.last_block);
+  END;
   RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION chain.index_transfer_pairs() FROM PUBLIC;

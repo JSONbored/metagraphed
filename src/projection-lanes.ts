@@ -351,7 +351,7 @@ async function computeChainTransfers(
   )) {
     const cutoff = generatedAt - days * DAY_MS;
     // The chain core's transfer spans where they hold the window
-    // (src/chain-core-transfers.ts, migration 0106), otherwise the rows as
+    // (src/chain-core-transfers.ts, migration 0104), otherwise the rows as
     // before.
     const window =
       (await loadChainCoreTransfers(
@@ -1418,7 +1418,7 @@ async function computeChainTransferPairs(
   )) {
     const cutoff = generatedAt - days * DAY_MS;
     // The chain core's transfer spans where they hold the window
-    // (src/chain-core-transfers.ts, migration 0106), otherwise the rows as
+    // (src/chain-core-transfers.ts, migration 0104), otherwise the rows as
     // before.
     const window =
       (await loadChainCoreTransferPairs(

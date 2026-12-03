@@ -1,4 +1,4 @@
-// Migration 0106: each Transfer's (span, sender, recipient, valued) beside the
+// Migration 0104: each Transfer's (span, sender, recipient, valued) beside the
 // columnstore, kept by a statement trigger on chain.account_events and filled
 // for the rows held before it by the writer, a slice per insert; and the
 // transfer lanes answered from them (src/chain-core-transfers.ts), held to the
@@ -32,7 +32,7 @@ const BEFORE = [
   "0064_chain_core_extrinsic_keys.sql",
   "0067_chain_core_block_headers.sql",
 ];
-const PAIRS = "0106_chain_core_transfer_pairs.sql";
+const PAIRS = "0104_chain_core_transfer_pairs.sql";
 
 const BASE = 9_700_000;
 const BLOCKS = 3000;
