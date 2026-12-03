@@ -1,4 +1,3 @@
-import { selectedD1Store } from "./d1-store.ts";
 // Which store answers an observation READ (#10086).
 //
 // ## Why an adapter rather than a second set of loaders
@@ -35,7 +34,6 @@ import { selectedD1Store } from "./d1-store.ts";
 import type { ObservationsReadDb } from "./analytics-live.ts";
 import {
   neonOwnsObservations,
-  OBSERVATION_TABLES,
   selectedObservationsStore,
   type ObservationsSql,
 } from "./observations-neon.ts";
@@ -98,8 +96,6 @@ export function observationsReadDb(
 ): ObservationsReadDb | undefined {
   const native = selectedObservationsStore(env);
   if (native) return pgObservationsReadDb(native);
-  const d1 = selectedD1Store(env, OBSERVATION_TABLES);
-  if (d1) return d1;
   if (!neonOwnsObservations(env)) return undefined;
   const injected = deps.sql;
   if (injected) return pgObservationsReadDb(injected);

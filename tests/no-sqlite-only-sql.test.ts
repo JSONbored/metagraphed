@@ -261,7 +261,6 @@ const SINGLE_STORE_OWNERS: readonly SingleStoreOwner[] = [
     file: "src/chain-concentration-rollup.ts",
     why: "The document branch requires explicit neuron_daily D1 ownership; native parity tests also execute the portable rollup branch.",
   },
-  { file: "src/observations-d1.ts", why: "D1-dialect observations SQL." },
   { file: "src/root-basket-capture-d1.ts", why: "D1-dialect root-basket SQL." },
   { file: "src/d1-state-export.ts", why: "D1-dialect export reads." },
   { file: "src/d1-store.ts", why: "The D1 store itself." },
