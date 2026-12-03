@@ -7,10 +7,7 @@ import {
   neuronDocumentStatements,
   writeNeuronDocuments,
 } from "../src/neuron-documents.ts";
-import {
-  mirrorNeuronSnapshotToNeon,
-  neuronSnapshotWrite,
-} from "../src/neurons-neon-write.ts";
+import { neuronSnapshotWrite } from "../src/neurons-neon-write.ts";
 import { NEURON_INSERT_COLUMNS } from "../src/metagraph-neurons.ts";
 import {
   NEURONS_COVERAGE_SQL,
@@ -25,7 +22,6 @@ const runtime = new Miniflare({
 });
 let db: D1Database;
 const stamp = 1790090000000;
-const owners = "neurons,neuron_daily,account_position_daily,neurons_passes";
 const rows = (at = stamp): Record<string, unknown>[] => [
   {
     netuid: 1,

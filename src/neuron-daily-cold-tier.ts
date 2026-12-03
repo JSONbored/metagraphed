@@ -7,10 +7,6 @@ import {
   safeIsoDate,
   safeSs58Literal,
 } from "./history-readers.ts";
-import {
-  ACCOUNT_POSITION_DAILY_COLUMNS,
-  NEURON_DAILY_COLUMNS,
-} from "../generated/lakehouse/types.ts";
 import type {
   AccountPositionDailyRow,
   NeuronDailyRow,
@@ -40,52 +36,36 @@ async function readNativeDaily<Row>(
 }
 
 /**
- * The columns the neuron-history payload reads, in the order the hot tier's
- * `NEURON_DAILY_READ_COLUMNS` selects them.
- *
- * Derived from the GENERATED tuple rather than hand-written, so a column the
- * catalog gains or renames cannot silently stop being read -- which is the
- * whole point of `validate:untyped-lakehouse-reads`. The hot list is
- * `snapshot_date, uid, hotkey, ... take`; `updated_at`, `netuid` and
- * `coldkey`'s position differ between the two stores' natural orders, so the
- * projection is stated by NAME and the row is keyed by name too.
- */
-const NEURON_HISTORY_FIELDS = [
-  "snapshot_date",
-  "uid",
-  "hotkey",
-  "coldkey",
-  "active",
-  "validator_permit",
-  "rank",
-  "trust",
-  "validator_trust",
-  "consensus",
-  "incentive",
-  "dividends",
-  "emission_tao",
-  "stake_tao",
-  "registered_at_block",
-  "is_immunity_period",
-  "axon",
-  "block_number",
-  "captured_at",
-  "take",
-] as const satisfies readonly (typeof NEURON_DAILY_COLUMNS)[number][];
-
-/**
- * One day of one neuron: exactly the columns `NEURON_HISTORY_FIELDS` projects,
- * typed by PICKING them off the generated row rather than restated.
+ * One day of one neuron, typed by PICKING the columns its native reader
+ * projects off the generated row, so a column the catalog renames breaks here.
  *
  * `Record<string, unknown>` would have been accepted by every compiler here
  * and rejected by `validate:untyped-db-reads`, which is the gate's whole
  * point -- a read that will not name what it returns is how 124 untyped reads
- * accumulated one PR at a time. Deriving it also means a column the catalog
- * renames breaks HERE rather than as a silently-absent field in a payload.
+ * accumulated one PR at a time.
  */
 export type ColdNeuronHistoryRow = Pick<
   NeuronDailyRow,
-  (typeof NEURON_HISTORY_FIELDS)[number]
+  | "snapshot_date"
+  | "uid"
+  | "hotkey"
+  | "coldkey"
+  | "active"
+  | "validator_permit"
+  | "rank"
+  | "trust"
+  | "validator_trust"
+  | "consensus"
+  | "incentive"
+  | "dividends"
+  | "emission_tao"
+  | "stake_tao"
+  | "registered_at_block"
+  | "is_immunity_period"
+  | "axon"
+  | "block_number"
+  | "captured_at"
+  | "take"
 >;
 
 /** One day of one subnet, in the shape the hot tier's GROUP BY produces. */
@@ -338,28 +318,21 @@ export async function overlayNeuronHistoryColdTier(
   });
 }
 
-/**
- * The columns `/accounts/{ss58}/subnets/{netuid}/history` reads, again derived
- * from the generated tuple rather than restated.
- */
-const ACCOUNT_POSITION_FIELDS = [
-  "snapshot_date",
-  "captured_at",
-  "uid",
-  "coldkey",
-  "active",
-  "validator_permit",
-  "rank",
-  "trust",
-  "incentive",
-  "dividends",
-  "stake_tao",
-  "emission_tao",
-] as const satisfies readonly (typeof ACCOUNT_POSITION_DAILY_COLUMNS)[number][];
-
+/** The columns `/accounts/{ss58}/subnets/{netuid}/history` reads. */
 export type ColdAccountPositionRow = Pick<
   AccountPositionDailyRow,
-  (typeof ACCOUNT_POSITION_FIELDS)[number]
+  | "snapshot_date"
+  | "captured_at"
+  | "uid"
+  | "coldkey"
+  | "active"
+  | "validator_permit"
+  | "rank"
+  | "trust"
+  | "incentive"
+  | "dividends"
+  | "stake_tao"
+  | "emission_tao"
 >;
 
 /**
