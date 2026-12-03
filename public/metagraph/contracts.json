@@ -1126,6 +1126,28 @@
     {
       "content_type": "application/json",
       "contract_version": "2026-07-03.2",
+      "description": "Every Root basket fund's staker (TWR) and display-price return over one shared period (#12020): the same start and end sample blocks for all, a fixed 1d/7d/30d window before the newest capture or a custom block_start/block_end, judged by the history route's methodology. Funds not sampled at both blocks, or whose ends are different or unstamped lives, are named and never ranked; served returns on non-provisional ends rank first on rank_by, provisional ones after them. Served live from the market store at /api/v1/chain/baskets/returns (no static file). A null capture with a null benchmark is the decline.",
+      "id": "chain-basket-returns",
+      "path": "/metagraph/chain/baskets/returns.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/BasketReturnsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
+      "description": "The Root basket history's backfill report (#12020): the store's oldest and newest sampled blocks, how many blocks it sampled, the holes between consecutive sampled blocks wider than the return baseline tolerance (newest first, at most 64, with the whole count and the widest), and each fund at the newest capture with its oldest sample. One fund's own lives and holes are on /api/v1/validators/{hotkey}/basket/history. Served live from the market store at /api/v1/chain/baskets/coverage (no static file). A null capture with a null store is the decline.",
+      "id": "chain-basket-coverage",
+      "path": "/metagraph/chain/baskets/coverage.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/BasketCoverageArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "content_type": "application/json",
+      "contract_version": "2026-07-03.2",
       "description": "Every validator's Root basket fund at the newest completed capture (#13163) — shares, spot/realizable NAV in rao, deposit/redemption watermarks and Q64.64 pricing marks as canonical decimal strings, largest spot NAV first, with the capture's finalized block, runtime era and acceptance stamp — served live from the Root basket capture store at /api/v1/chain/baskets (no static file). capture: null with fund_count: null is the decline (no store, or no completed capture); fund_count: 0 appears only as a real measurement from a completed capture.",
       "id": "chain-baskets",
       "path": "/metagraph/chain/baskets.json",
@@ -3464,7 +3486,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 209,
+    "mainnet_only_route_count": 211,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },

@@ -957,6 +957,10 @@ export const QUERY_PARAMETER_ENUMS = {
     "format": ["json","csv"],
     "window": ["7d","30d"],
   },
+  "/api/v1/chain/baskets/returns": {
+    "rank_by": ["staker_return","display_price_return"],
+    "window": ["1d","7d","30d"],
+  },
   "/api/v1/chain/calls": {
     "format": ["json","csv"],
     "group_by": ["module","module_function"],
