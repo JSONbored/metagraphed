@@ -27,16 +27,16 @@ test("explicit native artifact selection takes precedence and rejects a broken c
       /invalid/,
     );
   }
+  // A bound D1_STATE alone selects nothing: the D1 port retired.
+  let consulted = false;
   const db = {
-    prepare: () => ({
-      bind: () => ({ first: async () => ({ payload: '{"legacy":true}' }) }),
-    }),
+    prepare() {
+      consulted = true;
+      throw new Error("legacy store consulted");
+    },
   };
-  return selectedGeneratedArtifactStore({ D1_STATE: db })!
-    .get("key")
-    .then((value) => {
-      assert.deepEqual(value, { legacy: true });
-    });
+  assert.equal(selectedGeneratedArtifactStore({ D1_STATE: db }), undefined);
+  assert.equal(consulted, false);
 });
 
 test("PostgreSQL artifact reads preserve missing and failed-read behavior", async () => {

@@ -1,4 +1,4 @@
-import { generatedArtifactDb } from "./helpers/generated-artifact-db.ts";
+import { generatedArtifactStoreFrom } from "./helpers/generated-artifact-db.ts";
 import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import { pgMockEnv } from "./helpers/pg-mock.ts";
@@ -1093,7 +1093,7 @@ describe("loadOperationalSurfaces", () => {
     const storeBody = { surfaces: [{ surface_id: "from-store", netuid: 2 }] };
     let requestedKey: string | null = null;
     const env = mockEnv({
-      D1_STATE: generatedArtifactDb({
+      GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
         put: async () => {},
         get: async (key: string) => {
           requestedKey = key;
@@ -1111,7 +1111,7 @@ describe("loadOperationalSurfaces", () => {
   test("a cold or empty store falls through to the committed seed rather than probing nothing", async () => {
     for (const storeDoc of [null, { surfaces: [] }, { nope: 1 }]) {
       const env = mockEnv({
-        D1_STATE: generatedArtifactDb({
+        GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
           put: async () => {},
           get: async (key: string) =>
             key === OPERATIONAL_SURFACES_R2_KEY
@@ -1131,7 +1131,7 @@ describe("loadOperationalSurfaces", () => {
 
   test("a throwing store read falls through to the committed seed", async () => {
     const env = mockEnv({
-      D1_STATE: generatedArtifactDb({
+      GENERATED_ARTIFACT_STORE: generatedArtifactStoreFrom({
         put: async () => {},
         get: async () => {
           throw new Error("store read failed");

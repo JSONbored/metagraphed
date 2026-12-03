@@ -406,10 +406,7 @@ export async function handleIconProxy(
     });
   }
 
-  const cache = iconCacheStore(
-    env?.D1_STATE,
-    selectedGeneratedArtifactStore(env),
-  );
+  const cache = iconCacheStore(selectedGeneratedArtifactStore(env));
   const cacheKey = `${ICON_CACHE_PREFIX}/${subject}/${size}`;
 
   // One keyed read returns either exact image bytes or a shared negative result.

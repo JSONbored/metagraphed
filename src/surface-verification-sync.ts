@@ -191,7 +191,7 @@ export async function runSurfaceVerificationSync(
   const store = selectedGeneratedArtifactStore(env);
   if (!store) {
     return loud(
-      "D1_STATE is not bound; the probe-evidence snapshot cannot be " +
+      "No generated-artifact store is bound; the probe-evidence snapshot cannot be " +
         "refreshed and the registry's machine-verified tiers will age against " +
         "the committed seed until this is fixed.",
       "surface_verification_artifact_store_missing",

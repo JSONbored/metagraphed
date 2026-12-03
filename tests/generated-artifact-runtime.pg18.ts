@@ -118,7 +118,7 @@ describe(
       );
       await control.query("ROLLBACK");
       assert.equal(await store.get("rolled-back"), null);
-      const cache = iconCacheStore(undefined, store)!;
+      const cache = iconCacheStore(store)!;
       const bytes = new Uint8Array([0, 1, 127, 128, 255]);
       const metadata = {
         httpMetadata: { contentType: "image/png" },

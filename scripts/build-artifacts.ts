@@ -2615,7 +2615,7 @@ const AUTH_REQUIRED_TOOL_LIST = [...AUTH_REQUIRED_TOOL_NAMES]
   .map((name) => `- \`${name}\``)
   .join("\n");
 
-const authMarkdown = `# Authentication
+const authMarkdown = `# auth.md: Metagraphed authentication
 
 The public, read-only REST API at \`${PRIMARY_DOMAIN}\` remains **public by default and
 read-only**. Authentication is optional for public REST reads and
