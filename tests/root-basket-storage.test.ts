@@ -59,7 +59,10 @@ async function store(capture = syntheticBasketCapture()) {
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(
-    readFileSync("tests/fixtures/neon-schema/0036_root_basket_observations.sql", "utf8"),
+    readFileSync(
+      "tests/fixtures/neon-schema/0036_root_basket_observations.sql",
+      "utf8",
+    ),
   );
 });
 afterAll(async () => db.close());
@@ -71,7 +74,10 @@ describe("root basket observation storage constraints", () => {
   test("reapplying the migration preserves observations and receipt immutability", async () => {
     await store();
     await db.exec(
-      readFileSync("tests/fixtures/neon-schema/0036_root_basket_observations.sql", "utf8"),
+      readFileSync(
+        "tests/fixtures/neon-schema/0036_root_basket_observations.sql",
+        "utf8",
+      ),
     );
     assert.equal(
       (await db.query("SELECT * FROM root_basket_fund_snapshots")).rows.length,

@@ -33,7 +33,10 @@ beforeAll(async () => {
     ),
   );
   await db.exec(
-    readFileSync("tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql", "utf8"),
+    readFileSync(
+      "tests/fixtures/neon-schema/0038_api_key_revocation_intent.sql",
+      "utf8",
+    ),
   );
   pg.control.postgres = async (text, values) =>
     (await db.query(text, values)).rows;

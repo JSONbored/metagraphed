@@ -387,7 +387,10 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
 
   test("the migration declares both tables and their verdict vocabulary", async () => {
     const sql = await fs.readFile(
-      path.join(repoRoot, "tests/fixtures/neon-schema/0018_attribution_sweeps.sql"),
+      path.join(
+        repoRoot,
+        "tests/fixtures/neon-schema/0018_attribution_sweeps.sql",
+      ),
       "utf8",
     );
     assert.match(sql, /CREATE TABLE IF NOT EXISTS attribution_sweeps/);

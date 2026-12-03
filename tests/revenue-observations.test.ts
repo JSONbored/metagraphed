@@ -853,7 +853,10 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
 
   test("the migration that creates both tables exists", async () => {
     const sql = await fs.readFile(
-      path.join(repoRoot, "tests/fixtures/neon-schema/0016_revenue_observations.sql"),
+      path.join(
+        repoRoot,
+        "tests/fixtures/neon-schema/0016_revenue_observations.sql",
+      ),
       "utf8",
     );
     for (const table of REVENUE_OBSERVATION_TABLES) {
