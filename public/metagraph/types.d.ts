@@ -11501,6 +11501,17 @@ export interface components {
                 status: components["schemas"]["HealthStatus"];
                 status_code?: number | null;
                 surface_id: string;
+                tls?: {
+                    authorized: boolean;
+                    checked_at: string;
+                    cipher: string | null;
+                    expires_in_days: number;
+                    issuer: string | null;
+                    not_after: string;
+                    protocol: string | null;
+                    san_match: boolean;
+                    self_signed: boolean;
+                } | null;
                 url: string;
             }[];
         };
