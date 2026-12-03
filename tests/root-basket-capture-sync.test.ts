@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, test, vi } from "vitest";
-import {
-  createProducerStore,
-  type ProducerStore,
-} from "../src/producer-store.ts";
+import { beforeEach, test, vi } from "vitest";
 import {
   handleRootBasketCaptureSync,
   ROOT_BASKET_CAPTURE_MAX_BYTES,
@@ -13,27 +7,30 @@ import {
 import { syntheticBasketCapture } from "./fixtures/root-basket-capture.ts";
 import { dataApiEnv } from "./helpers/worker-env.ts";
 
-const { driver } = vi.hoisted(() => ({
-  driver: { query: vi.fn(), close: vi.fn() },
-}));
-vi.mock("pg", () => ({
-  types: { setTypeParser() {} },
-  Client: class {
-    async connect() {}
-    async end() {
-      driver.close();
-    }
-    query(text: string, values: unknown[]) {
-      return driver.query(text, values);
-    }
-  },
-}));
 const { default: worker } = await import("../workers/data-api.ts");
 const { handleRequest } = await import("../workers/api.ts");
 const route =
   "https://api.metagraph.sh/api/v1/internal/root-basket-capture-sync";
 const secret = "synthetic-receiver-test-token";
-const env = { ROOT_BASKET_CAPTURE_SYNC_SECRET: secret };
+// The process-owned native store this receiver writes through. Its own
+// accept/replay/conflict semantics run against PostgreSQL in
+// root-basket-runtime.pg18.ts; here it only records what the receiver hands it.
+const write = vi.fn(async (input: unknown, acceptedAtMs: number) => {
+  void acceptedAtMs;
+  return {
+    capture_id: (input as { capture_id: string }).capture_id,
+    content_sha256: `0x${"0".repeat(64)}`,
+    replayed: false,
+  };
+});
+const store = {
+  write,
+  read: { query: async () => [], first: async () => null },
+};
+const env = {
+  ROOT_BASKET_CAPTURE_SYNC_SECRET: secret,
+  ROOT_BASKET_STORE: store,
+};
 const request = (
   body: BodyInit | null = JSON.stringify(syntheticBasketCapture()),
   headers: HeadersInit = {},
@@ -44,25 +41,9 @@ const request = (
     headers: { "x-root-basket-capture-sync-token": secret, ...headers },
     ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
   });
-let db: PGlite;
-beforeAll(async () => {
-  db = new PGlite();
-  for (const file of [
-    "0036_root_basket_observations.sql",
-    "0037_root_basket_capture_completion.sql",
-  ])
-    await db.exec(readFileSync(`migrations/neon/${file}`, "utf8"));
+beforeEach(() => {
+  write.mockClear();
 });
-beforeEach(async () => {
-  await db.exec("TRUNCATE root_basket_captures CASCADE");
-  driver.query.mockClear();
-  driver.query.mockImplementation(async (text: string, values: unknown[]) => {
-    const result = await db.query(text, values);
-    return { rows: result.rows, rowCount: result.affectedRows ?? 0 };
-  });
-  driver.close.mockClear();
-});
-afterAll(async () => db.close());
 
 test("disabled and unauthorized receivers reject without reading a body or opening storage", async () => {
   const invalidStream = () =>
@@ -87,11 +68,18 @@ test("disabled and unauthorized receivers reject without reading a body or openi
       ).status,
       401,
     );
-  assert.equal(driver.query.mock.calls.length, 0);
+  assert.equal(write.mock.calls.length, 0);
 });
 
 test("valid complete input still requires the explicitly configured store", async () => {
-  assert.equal((await handleRootBasketCaptureSync(request(), env)).status, 503);
+  assert.equal(
+    (
+      await handleRootBasketCaptureSync(request(), {
+        ROOT_BASKET_CAPTURE_SYNC_SECRET: secret,
+      })
+    ).status,
+    503,
+  );
 });
 
 test("declared and streamed byte limits reject whole, including a lying length and failed cancellation", async () => {
@@ -123,7 +111,7 @@ test("declared and streamed byte limits reject whole, including a lying length a
       413,
     );
   }
-  assert.equal(driver.query.mock.calls.length, 0);
+  assert.equal(write.mock.calls.length, 0);
 });
 
 test("absent, invalid UTF-8, broken streams, invalid JSON and incomplete observations never write", async () => {
@@ -142,7 +130,7 @@ test("absent, invalid UTF-8, broken streams, invalid JSON and incomplete observa
       (await handleRootBasketCaptureSync(request(body), env)).status,
       400,
     );
-  assert.equal(driver.query.mock.calls.length, 0);
+  assert.equal(write.mock.calls.length, 0);
 });
 
 test("a valid observation exactly at the byte cap can be streamed across chunks", async () => {
@@ -163,10 +151,11 @@ test("a valid observation exactly at the byte cap can be streamed across chunks"
       "content-length": String(ROOT_BASKET_CAPTURE_MAX_BYTES),
     }),
     env,
-    { store: createProducerStore("postgresql://example/db"), now: () => 3000 },
+    { now: () => 3000 },
   );
   assert.equal(response.status, 200);
-  assert.equal(driver.close.mock.calls.length, 1);
+  assert.equal(write.mock.calls.length, 1);
+  assert.equal(write.mock.calls[0]![1], 3000);
 });
 
 test("too many complete page receipts hit the independent row budget", async () => {
@@ -187,54 +176,53 @@ test("too many complete page receipts hit the independent row budget", async () 
       .status,
     413,
   );
-  assert.equal(driver.query.mock.calls.length, 0);
+  assert.equal(write.mock.calls.length, 0);
 });
 
-test("the real protected worker route accepts, replays and rejects a conflict while closing every connection", async () => {
-  const workerEnv = dataApiEnv({
-    ...env,
-    HYPERDRIVE: { connectionString: "postgresql://example/db" },
-  });
+test("the real protected worker route accepts, replays and rejects a conflict", async () => {
+  const workerEnv = dataApiEnv(env);
   const ctx = { waitUntil() {} } as unknown as ExecutionContext;
+  write
+    .mockResolvedValueOnce({
+      capture_id: "a",
+      content_sha256: "x",
+      replayed: false,
+    })
+    .mockResolvedValueOnce({
+      capture_id: "a",
+      content_sha256: "x",
+      replayed: true,
+    })
+    .mockRejectedValueOnce(
+      new Error("ROOT_BASKET_CAPTURE_CONFLICT: content differs"),
+    );
   const first = await worker.fetch(request(), workerEnv, ctx);
   assert.equal(first.status, 200);
   assert.equal(((await first.json()) as { replayed: boolean }).replayed, false);
   const replay = await worker.fetch(request(), workerEnv, ctx);
   assert.equal(((await replay.json()) as { replayed: boolean }).replayed, true);
-  const changed = syntheticBasketCapture();
-  changed.metadata_sha256 = `0x${"ff".repeat(32)}`;
-  assert.equal(
-    (await worker.fetch(request(JSON.stringify(changed)), workerEnv, ctx))
-      .status,
-    409,
-  );
-  assert.equal(driver.close.mock.calls.length, 3);
+  assert.equal((await worker.fetch(request(), workerEnv, ctx)).status, 409);
+  assert.equal(write.mock.calls.length, 3);
 });
 
-test("failed storage is unacknowledged, reported and closed, with and without an error observer", async () => {
+test("failed storage is unacknowledged and reported, with and without an error observer", async () => {
   for (const withObserver of [false, true]) {
-    const error = withObserver
-      ? new Error("database disconnected")
-      : "connection unavailable";
-    const store = createProducerStore("postgresql://example/db");
-    driver.query.mockRejectedValueOnce(error);
+    write.mockRejectedValueOnce(
+      withObserver ? new Error("database disconnected") : "unavailable",
+    );
     const onError = vi.fn(async () => false);
-    const response = await handleRootBasketCaptureSync(request(), env, {
-      store,
-      ...(withObserver ? { onError } : {}),
-    });
+    const response = await handleRootBasketCaptureSync(
+      request(),
+      env,
+      withObserver ? { onError } : {},
+    );
     assert.equal(response.status, 503);
     assert.equal(onError.mock.calls.length, withObserver ? 1 : 0);
   }
-  assert.equal(driver.close.mock.calls.length, 2);
-  const workerEnv = dataApiEnv({
-    ...env,
-    HYPERDRIVE: { connectionString: "postgresql://example/db" },
-  });
-  driver.query.mockRejectedValueOnce(new Error("database disconnected"));
+  write.mockRejectedValueOnce(new Error("database disconnected"));
   assert.equal(
     (
-      await worker.fetch(request(), workerEnv, {
+      await worker.fetch(request(), dataApiEnv(env), {
         waitUntil() {},
       } as unknown as ExecutionContext)
     ).status,
@@ -242,25 +230,14 @@ test("failed storage is unacknowledged, reported and closed, with and without an
   );
 });
 
-test("a missing post-commit receipt is not reported as acknowledged", async () => {
-  const underlying = createProducerStore("postgresql://example/db");
-  const store: ProducerStore = { ...underlying, first: async () => null };
-  assert.equal(
-    (await handleRootBasketCaptureSync(request(), env, { store })).status,
-    503,
-  );
-});
-
-test("failed telemetry cannot mask the retry response or prevent connection cleanup", async () => {
-  driver.query.mockRejectedValueOnce(new Error("database disconnected"));
+test("failed telemetry cannot mask the retry response", async () => {
+  write.mockRejectedValueOnce(new Error("database disconnected"));
   const response = await handleRootBasketCaptureSync(request(), env, {
-    store: createProducerStore("postgresql://example/db"),
     onError: async () => {
       throw new Error("telemetry unavailable");
     },
   });
   assert.equal(response.status, 503);
-  assert.equal(driver.close.mock.calls.length, 1);
 });
 
 test("the edge proxy preserves body/token/status and refuses unbound or non-POST requests", async () => {
@@ -282,25 +259,13 @@ test("the edge proxy preserves body/token/status and refuses unbound or non-POST
   assert.equal(downstream.mock.calls.length, 1);
 });
 
-test("a v490 capture is declined on the legacy lanes before any insert (#13163)", async () => {
-  // The legacy D1/Neon receiver lanes keep their production-held v454 DDL
-  // pins; only the native PostgreSQL store (migration 0046) accepts the v490
-  // era. A clean 422 here is the contract -- never a CHECK-constraint death
-  // mid-transaction.
+test("a post-v454 capture goes to the native store like any other", async () => {
   const v490 = JSON.stringify({
     ...syntheticBasketCapture(),
     runtime_spec_version: 490,
     decoder_version: "subtensor-v490-0abc1234-v1",
   });
-  const response = await handleRootBasketCaptureSync(request(v490), {
-    ...env,
-    HYPERDRIVE: { connectionString: "postgres://synthetic" },
-  });
-  assert.equal(response.status, 422);
-  assert.match(
-    JSON.stringify(await response.json()),
-    /native PostgreSQL store/,
-  );
-  // No storage statement ran: the decline happened before the lane opened.
-  assert.equal(driver.query.mock.calls.length, 0);
+  const response = await handleRootBasketCaptureSync(request(v490), env);
+  assert.equal(response.status, 200);
+  assert.equal(write.mock.calls.length, 1);
 });

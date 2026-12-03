@@ -1,10 +1,8 @@
 import { internalJson as reply } from "./internal-json.ts";
-// Completed captures are immutable in D1. Every page checks its scoped receipt;
+// Completed captures are immutable once accepted. Every page checks its scoped receipt;
 // a missing/incomplete capture cannot leak provisional rows into the archive.
 import { z } from "zod";
 import { RootBasketCaptureSchema } from "../schemas-src/root-basket-capture.ts";
-import { selectedD1Store } from "./d1-store.ts";
-import { ROOT_BASKET_D1_TABLES } from "./root-basket-capture-d1.ts";
 import { selectedRootBasketStore } from "./root-basket-store.ts";
 
 const root = RootBasketCaptureSchema.shape;
@@ -79,10 +77,9 @@ export async function handleRootBasketExport(
     value.decoder_version,
   ];
   try {
-    const native = selectedRootBasketStore(env);
-    const db = native?.read ?? selectedD1Store(env, ROOT_BASKET_D1_TABLES);
+    const db = selectedRootBasketStore(env)?.read;
     if (!db)
-      return reply({ error: "basket export requires D1 ownership" }, 503);
+      return reply({ error: "basket export requires the native store" }, 503);
     if (value.operation === "ceiling") {
       const last = await db.first<{ capture_id: string }>(
         `SELECT c.capture_id FROM ${COMPLETE} WHERE ${SCOPE} ORDER BY c.capture_id DESC LIMIT 1`,
@@ -116,7 +113,7 @@ export async function handleRootBasketExport(
     });
     const keys = plan.keys.map((key) => `t.${key}`).join(",");
     const rows = await db.query<ExportRow>(
-      `SELECT ${fields.join(",")},${native ? `json_build_array(${keys})::text` : `json_array(${keys})`} AS _cursor
+      `SELECT ${fields.join(",")},json_build_array(${keys})::text AS _cursor
       FROM ${value.table} t JOIN root_basket_captures c ON c.capture_id=t.capture_id
       JOIN root_basket_capture_completions r ON r.capture_id=c.capture_id
       WHERE ${SCOPE} AND c.capture_id=?
