@@ -66,25 +66,25 @@ const {
  * translation deleted before the engine ever saw it.
  */
 const MIGRATIONS = [
-  "migrations/neon/0001_side_tables.sql",
-  "migrations/neon/0002_probe_observations.sql",
-  "migrations/neon/0005_remaining_d1_tables.sql",
-  "migrations/neon/0007_hand_created_tables.sql",
+  "tests/fixtures/neon-schema/0001_side_tables.sql",
+  "tests/fixtures/neon-schema/0002_probe_observations.sql",
+  "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
+  "tests/fixtures/neon-schema/0007_hand_created_tables.sql",
   // #10929: owner-capture joins the rollup to the declared owner, and
   // `subnet_ownership` arrives in its own later migration.
-  "migrations/neon/0024_subnet_ownership.sql",
+  "tests/fixtures/neon-schema/0024_subnet_ownership.sql",
   // #10933: the treasury readings store, exercised end to end because its
   // CHECK constraints are the only thing standing between a private extractor
   // and a published contradiction.
-  "migrations/neon/0028_treasury_readings.sql",
+  "tests/fixtures/neon-schema/0028_treasury_readings.sql",
   // #10932: same argument for the compute declarations -- the extractor writes
   // from a private lane, so its CHECK constraints are the only enforcement.
-  "migrations/neon/0029_compute_declarations.sql",
+  "tests/fixtures/neon-schema/0029_compute_declarations.sql",
   // #11282: and the migration that widened those CHECKs for a declaration
   // naming no role. Applied here because this file exists to run the REAL DDL
   // -- omitting it would test the extractor against a schema production no
   // longer has, which is the failure mode the hand-curated fixture set had.
-  "migrations/neon/0030_compute_declarations_unscoped.sql",
+  "tests/fixtures/neon-schema/0030_compute_declarations_unscoped.sql",
 ]
   .map((f) => fs.readFileSync(path.join(process.cwd(), f), "utf8"))
   // #11095: the emission-split USD legs read tao_usd_index, whose home
@@ -97,7 +97,7 @@ const MIGRATIONS = [
       const migration = fs.readFileSync(
         path.join(
           process.cwd(),
-          "migrations/neon/0003_append_only_histories.sql",
+          "tests/fixtures/neon-schema/0003_append_only_histories.sql",
         ),
         "utf8",
       );
@@ -436,7 +436,7 @@ test("neurons-sync writes neurons, neuron_daily, and account_position_daily from
   assert.equal(stored.hotkey, "5Hot7-0");
   // A REAL BOOLEAN. This read `1, "boolean stored as INTEGER 1"` -- which was
   // node:sqlite's coercion showing through the double, not the store: the
-  // column is BOOLEAN in migrations/neon/0007.
+  // column is BOOLEAN in tests/fixtures/neon-schema/0007.
   assert.equal(stored.validator_permit, true);
   assert.equal(stored.take, 0.18);
   const daily = await one(

@@ -94,7 +94,7 @@ describe("the shared fragments", () => {
 // Executed against Postgres.
 // ---------------------------------------------------------------------------
 
-const MIGRATIONS = ["migrations/neon/0007_hand_created_tables.sql"].map((f) =>
+const MIGRATIONS = ["tests/fixtures/neon-schema/0007_hand_created_tables.sql"].map((f) =>
   fs.readFileSync(path.join(process.cwd(), f), "utf8"),
 );
 

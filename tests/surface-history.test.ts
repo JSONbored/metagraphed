@@ -56,7 +56,7 @@ import type { Row } from "./row-type.ts";
  * whose failure modes (invalid JSON, a non-object, a null) differ between
  * engines. Running it on Postgres turns the assumption into a result.
  */
-const MIGRATIONS = ["migrations/neon/0005_remaining_d1_tables.sql"].map((f) =>
+const MIGRATIONS = ["tests/fixtures/neon-schema/0005_remaining_d1_tables.sql"].map((f) =>
   fs.readFileSync(path.join(process.cwd(), f), "utf8"),
 );
 

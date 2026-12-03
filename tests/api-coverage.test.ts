@@ -3620,8 +3620,8 @@ describe("handleScheduled EMISSION_GATE_SAMPLE_CRON", () => {
     // second one fails the write rather than the read -- the lane declines the
     // whole tick.
     for (const f of [
-      "migrations/neon/0003_append_only_histories.sql",
-      "migrations/neon/0005_remaining_d1_tables.sql",
+      "tests/fixtures/neon-schema/0003_append_only_histories.sql",
+      "tests/fixtures/neon-schema/0005_remaining_d1_tables.sql",
     ])
       await db.exec(fs.readFileSync(f, "utf8"));
     // REAL POSTGRES, on the real Neon DDL, standing behind the pg double --

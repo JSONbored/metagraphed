@@ -1,7 +1,7 @@
 -- The six tables Neon has but no migration created (#10135).
 --
 -- WHY THEY WERE MISSING. These were stood up in Neon by hand during the early phase
--- of the migration, before migrations/neon/ existed as the record. They have
+-- of the migration, before tests/fixtures/neon-schema/ existed as the record. They have
 -- been serving correctly ever since -- which is exactly why nobody noticed that
 -- nothing in the repo could recreate them.
 --

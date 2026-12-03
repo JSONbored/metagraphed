@@ -15,7 +15,7 @@
 // Persisting `rank` would freeze one version of that rule into history, and a
 // later correction could not reach the old rows. Persisting the inputs means
 // the same fix corrects every past day, and `projectDeregistrationRanking`
-// replays them unchanged. See migrations/neon/0015 for the fuller argument.
+// replays them unchanged.
 //
 // ## No new chain reads
 //

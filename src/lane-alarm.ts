@@ -372,8 +372,8 @@ export const LANE_STALE_RUN_SQL = VERDICT_RUN_SQL.stale;
  *
  * WHY `unknown` NEEDS ITS OWN ALARM. The close path below already refuses to
  * treat it as recovery -- "a lane that went `unknown` has not recovered" -- and
- * migrations/neon/0006 says the same thing about the column: collapsing
- * `unknown` into `ok` "would report an unmeasured lane as a healthy one". The
+ * the column's own rule says the same thing: collapsing `unknown` into `ok`
+ * would report an unmeasured lane as a healthy one. The
  * OPEN path had no `unknown` case at all, so a lane that went from `ok` straight
  * to `unknown` and stayed there alarmed on neither loop: not stale, and not
  * silent because it kept recording. The two halves disagreed about what the

@@ -451,7 +451,7 @@ describe("the wiring — a correct lane nobody calls is the defect", () => {
 
   test("the migration stores every verdict the code can emit", async () => {
     const sql = await fs.readFile(
-      path.join(repoRoot, "migrations/neon/0019_origin_reachability.sql"),
+      path.join(repoRoot, "tests/fixtures/neon-schema/0019_origin_reachability.sql"),
       "utf8",
     );
     for (const verdict of [
