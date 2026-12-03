@@ -43,11 +43,10 @@
 //     a single block, and the four per-UID aggregates come from the D1
 //     `neurons` table the poller keeps on a 15-minute tick.
 //
-// So on the live tier `alpha_price_tao` and `moving_price_pinned` are the same
-// word at the SAME instant -- the pair that exists precisely because the two
-// instants differ collapses to one. Publishing the map below against that row
-// would assert a bulk call that never happened and a capture instant that does
-// not exist. Hence a map per tier, selected by `economicsFieldSources` from the
+// So on the live tier every field is read at the one pinned block -- the
+// price included, from one `state_call` at that block's hash. Publishing the
+// map below against that row would assert a bulk call that never happened and
+// a capture instant that does not exist. Hence a map per tier, selected by `economicsFieldSources` from the
 // `source` loadNetworkEconomics already tracks, rather than one static map that
 // is true of whichever tier happens not to be serving.
 import type { FieldSource, FieldSources } from "./field-provenance.ts";

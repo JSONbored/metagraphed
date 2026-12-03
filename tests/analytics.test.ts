@@ -2173,7 +2173,7 @@ describe("emission-pipeline route", () => {
     assert.equal(liveSources.alpha_price_tao.read_at, "chain_state.block");
     assert.equal(
       liveSources.alpha_price_tao.storage,
-      "SubtensorModule.SubnetMovingPrice",
+      "SwapRuntimeApi.current_alpha_price_all",
     );
     // The aggregates come from D1 on this tier, so they claim no instant.
     assert.equal(liveSources.validator_count.read_at, undefined);
@@ -2188,9 +2188,15 @@ describe("emission-pipeline route", () => {
     assert.equal(r2.status, 200);
     const r2Sources = r2.body.data.field_sources;
     assert.ok(r2Sources);
-    assert.equal(r2Sources.alpha_price_tao.read_at, "capture");
+    // The price is the runtime's on both tiers, read at the pinned block
+    // (#13609); the bulk call still carries the capture-instant fields.
+    assert.equal(r2Sources.alpha_price_tao.read_at, "chain_state.block");
     assert.equal(
       r2Sources.alpha_price_tao.storage,
+      "SwapRuntimeApi.current_alpha_price_all",
+    );
+    assert.equal(
+      r2Sources.name.storage,
       "SubnetInfoRuntimeApi.get_all_metagraphs_info",
     );
     assert.equal(r2Sources.validator_count.read_at, "capture");
