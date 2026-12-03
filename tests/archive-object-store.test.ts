@@ -14,6 +14,7 @@ import {
 } from "../src/account-summary-projection.ts";
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { RetainedHistoryUnavailableError } from "../src/retained-history-store.ts";
+import type { ArchiveCatalogStore } from "../src/archive-native-store.ts";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -36,19 +37,36 @@ function fixture() {
     ((text: string, params: unknown[]) => void | Promise<void>) | undefined;
   type Result = { success: boolean; results: unknown[] };
   let reply: ((result: Result) => Result) | undefined;
-  const prepare = (text: string, params: unknown[] = []) => ({
-    bind(...values: unknown[]) {
-      return prepare(text, values);
-    },
-    async all() {
-      await before?.(text, params);
-      const result = {
-        success: true,
-        results: sql.prepare(text).all(...(params as never[])),
-      };
-      return reply ? reply(result) : result;
-    },
-  });
+  // The catalog's three statements over a real table, each passing through the
+  // race and reply hooks, so the store's CAS and readback paths meet the same
+  // interleavings the PostgreSQL catalog (src/archive-catalog-pg.ts) can.
+  const run = async <Row>(text: string, params: unknown[]) => {
+    await before?.(text, params);
+    const result = {
+      success: true,
+      results: sql.prepare(text).all(...(params as never[])),
+    };
+    const answer = reply ? reply(result) : result;
+    if (!answer.success) throw new Error("Archive catalog query failed");
+    return answer.results as Row[];
+  };
+  const catalog: ArchiveCatalogStore = {
+    read: (keys) =>
+      run(
+        `SELECT key,payload FROM generated_artifacts WHERE key IN (${keys.map(() => "?").join(",")})`,
+        keys,
+      ),
+    insert: (id, payload) =>
+      run(
+        "INSERT INTO generated_artifacts(key,payload) VALUES(?,?) ON CONFLICT(key) DO NOTHING RETURNING key",
+        [id, payload],
+      ),
+    replace: (id, previous, payload, updatedAt) =>
+      run(
+        "UPDATE generated_artifacts SET payload=?,updated_at=? WHERE key=? AND payload=? RETURNING key",
+        [payload, updatedAt, id, previous],
+      ),
+  };
   const legacy = {
     get: vi.fn(
       async (
@@ -67,7 +85,7 @@ function fixture() {
   );
   const env = {
     ARCHIVE_OBJECT_STORAGE: "native-read-legacy",
-    D1_STATE: { prepare } as unknown as D1Database,
+    ARCHIVE_CATALOG_STORE: catalog,
     METAGRAPH_ARCHIVE: legacy as unknown as R2Bucket,
     NATIVE_HISTORY_ASSETS_a: { fetch },
   };
@@ -202,7 +220,7 @@ describe("shared archive object storage", () => {
     }
   });
 
-  it("keeps immutable D1 chunks and pointer acknowledgments consistent under races", async () => {
+  it("keeps immutable catalog chunks and pointer acknowledgments consistent under races", async () => {
     const f = fixture();
     f.fail((sql, params) => {
       if (
@@ -456,7 +474,7 @@ describe("shared archive object storage", () => {
     expect(f.legacy.get).not.toHaveBeenCalled();
   });
 
-  it("writes mutable projections to existing D1, selects last, and reads both encodings", async () => {
+  it("writes mutable projections to the catalog, selects last, and reads both encodings", async () => {
     const f = fixture();
     for (const text of [
       "",
@@ -485,7 +503,7 @@ describe("shared archive object storage", () => {
     expect(f.legacy.get).not.toHaveBeenCalled();
   });
 
-  it("rejects corrupt or missing D1 chunks and a competing pointer selection", async () => {
+  it("rejects corrupt or missing catalog chunks and a competing pointer selection", async () => {
     const f = fixture();
     await f.store.put(key, "a".repeat(1024 * 1024 + 1));
     f.sql.exec(
@@ -588,7 +606,7 @@ describe("shared archive object storage", () => {
   it("wraps all existing consumers with a stable port only after explicit selection", async () => {
     const f = fixture();
     const plain = {
-      D1_STATE: f.env.D1_STATE,
+      ARCHIVE_CATALOG_STORE: f.env.ARCHIVE_CATALOG_STORE,
       METAGRAPH_ARCHIVE: f.env.METAGRAPH_ARCHIVE,
     };
     expect(withArchiveObjects(plain)).toBe(plain);
@@ -684,7 +702,7 @@ describe("the summary deadline through the native archive adapter", () => {
     });
   }
 
-  it("a delayed D1 selection cannot continue into asset or legacy reads", async () => {
+  it("a delayed catalog selection cannot continue into asset or legacy reads", async () => {
     clock();
     const f = fixture();
     nativeSummaryPointer(f);
