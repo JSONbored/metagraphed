@@ -116,6 +116,14 @@ function toSqliteValue(value: unknown): unknown {
   return value === undefined ? null : value;
 }
 
+/** The Client of the suite's own `createPgMock()`, for helpers built outside it. */
+type MockClientClass = new (config?: { connectionString?: string }) => {
+  connect(): Promise<void>;
+  end(): Promise<void>;
+  query(text: string, values?: unknown[]): Promise<{ rows?: unknown[] }>;
+};
+let activeMockClient: MockClientClass | null = null;
+
 /**
  * A `pg` double, answering from `control.db` (a node:sqlite database) or, when
  * there is none, from `control.answers` / `control.rows`.
@@ -189,6 +197,7 @@ export function createPgMock() {
     }
   }
 
+  activeMockClient = MockClient;
   return {
     control,
     /** The shape `vi.mock("pg", () => ...)` must return. `types.setTypeParser`
@@ -236,13 +245,16 @@ export function pgMockEnv(
  * per operation, as the retired Hyperdrive lane store was: so a suite still
  * sees every verdict statement in `control.queries`, `$n` and all.
  *
- * `pg` is imported at call time, not at the top: this module is loaded inside
- * `vi.hoisted`, before the suite's `vi.mock("pg")` is registered, and a static
- * import would bind the real driver.
+ * It uses the Client of the suite's own `createPgMock()`: this module is
+ * loaded inside `vi.hoisted`, before the suite's `vi.mock("pg")` is
+ * registered, so an import of `pg` from here binds the real driver. A suite
+ * with no pg mock gets the real driver, as the Hyperdrive store gave it.
  */
 export function mockLaneHealthStore(): LaneHealthDb {
   const exec = async (text: string, values: unknown[] = []) => {
-    const { Client } = await import("pg");
+    const Client =
+      activeMockClient ??
+      ((await import("pg")).Client as unknown as MockClientClass);
     const client = new Client({ connectionString: "postgresql://mock/db" });
     try {
       await client.connect();
