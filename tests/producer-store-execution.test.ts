@@ -185,9 +185,9 @@ describe("transaction() is a real transaction", () => {
 
 describe("the `?` placeholders reach Postgres as $n", () => {
   test("a multi-parameter statement binds in the order given", async () => {
-    // The rewrite is toPositionalPlaceholders', shared with createPgSql so the
-    // two paths cannot disagree about parameter order -- and an off-by-one
-    // here would silently swap netuid and burn_tao, both numbers.
+    // The rewrite is toPositionalPlaceholders' (src/pg-sql.ts), the one the
+    // pooled runtime applies -- and an off-by-one here would silently swap
+    // netuid and burn_tao, both numbers.
     const db = make();
     await db.run(INSERT, [42, OBSERVED, 3.5]);
     assert.deepEqual(await stored(), [{ netuid: 42, burn_tao: 3.5 }]);
