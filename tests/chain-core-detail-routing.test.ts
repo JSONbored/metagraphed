@@ -207,15 +207,6 @@ describe("chainDetailCoverage / chainDetailHead", () => {
   test("an unbound or failing store is null, never a throw", async () => {
     assert.equal(await chainDetailCoverage({}), null);
     assert.equal(await chainDetailCoverage(null), null);
-    // Hyperdrive bound, but this deployment has not declared the four
-    // chain_detail tables Neon's -- readStore returns nothing rather than
-    // reading a table it was not told the store owns.
-    assert.equal(
-      await chainDetailCoverage({
-        HYPERDRIVE: { connectionString: "postgresql://mock/db" },
-      }),
-      null,
-    );
     const { env } = runner(registry([ABOVE]), { throws: true });
     assert.equal(await chainDetailHead(env), null);
   });

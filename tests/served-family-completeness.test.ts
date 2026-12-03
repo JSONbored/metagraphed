@@ -997,6 +997,15 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // Each basket capture's receipt on its chain sample (#12019): no new table,
+  // written in the capture's transaction and served on its capture.
+  "0104_basket_capture_receipts.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-market.ts", symbol: "basket_funds_received" },
+      { file: "src/validator-baskets.ts", symbol: "function captureReceipt(" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

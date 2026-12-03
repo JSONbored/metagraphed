@@ -109,7 +109,44 @@ describe("formatBasketCapture", () => {
       accepted_at: ACCEPTED_ISO,
       newest_chain_block: null,
       stale: null,
+      receipt: null,
     });
+  });
+
+  test("the capture's receipt: every count or none, complete only when received equals expected (#12019)", () => {
+    const counts = {
+      funds_expected: 3,
+      funds_received: 3,
+      funds_priced: 2,
+      holdings_expected: 5,
+      holdings_received: 5,
+      pricing_pages: 1,
+    };
+    assert.deepEqual(formatBasketCapture(captureRow(counts))!.receipt, {
+      ...counts,
+      complete: true,
+    });
+    assert.equal(
+      (
+        formatBasketCapture(captureRow({ ...counts, holdings_received: 4 }))!
+          .receipt as Row
+      ).complete,
+      false,
+    );
+    assert.equal(
+      (
+        formatBasketCapture(captureRow({ ...counts, funds_received: "2" }))!
+          .receipt as Row
+      ).complete,
+      false,
+    );
+    // One count missing or unreadable is no receipt, never a partial one.
+    for (const broken of [null, "", -1, "x"])
+      assert.equal(
+        formatBasketCapture(captureRow({ ...counts, pricing_pages: broken }))!
+          .receipt,
+        null,
+      );
   });
 
   test("staleness against the newest chain sample (#12019)", () => {

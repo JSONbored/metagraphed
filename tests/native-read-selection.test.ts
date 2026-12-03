@@ -32,7 +32,6 @@ test("native selection routes an existing reader through the supplied process ca
         throw new Error("legacy store selected");
       },
     },
-    HYPERDRIVE: { connectionString: "postgresql://legacy.invalid/db" },
   };
   const selected = readStore(env, ["tao_usd_index"]);
   assert.equal(selected, store);

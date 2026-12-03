@@ -17,7 +17,11 @@ const { pg } = await vi.hoisted(async () => ({
 }));
 vi.mock("pg", () => pg.module);
 
-import { mockNativeProducer, pgMockEnv } from "./helpers/pg-mock.ts";
+import {
+  mockNativeProducer,
+  NO_NATIVE_WRITERS,
+  pgMockEnv,
+} from "./helpers/pg-mock.ts";
 import {
   SUBNET_LIFECYCLE_LANE,
   diffSubnetSets,
@@ -251,7 +255,10 @@ describe("the lane tick", () => {
   test("a read store without a native writer writes nothing and says so", async () => {
     answer([1]);
     const result = (await runSubnetLifecycleLane(
-      pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]),
+      {
+        ...pgMockEnv([...["neurons", "subnet_lifecycle"], "lane_health"]),
+        ...NO_NATIVE_WRITERS,
+      },
       { coverageFloor: 1, now: () => 1_800_000_000_000 },
     )) as { ok: boolean; reason?: string; detail?: string };
     assert.equal(result.ok, false);

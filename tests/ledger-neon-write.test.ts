@@ -157,13 +157,10 @@ describe("mirrorLedgerToNeon", () => {
     assert.equal(spy.rows[0]?.verdict, "stale");
   });
 
-  test("a bound Hyperdrive alone is no runner", async () => {
-    // The Hyperdrive runner retired with phase 8.
+  test("nothing bound is no runner", async () => {
     const spy = laneSpy();
     const out = await mirrorLedgerToNeon(
-      {
-        HYPERDRIVE: { connectionString: "postgres://x" },
-      } as never,
+      {} as never,
       ctx,
       "account-balances",
       rows,

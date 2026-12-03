@@ -51,7 +51,6 @@ let db: PGlite;
 
 function env(overrides: Record<string, unknown> = {}) {
   return dataApiEnv({
-    HYPERDRIVE: { connectionString: "postgres://stub" },
     ...mockNativeWriters(),
     SUBNET_IDENTITY_SYNC_SECRET: SECRET,
     ...overrides,

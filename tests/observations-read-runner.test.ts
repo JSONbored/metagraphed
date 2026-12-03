@@ -14,7 +14,6 @@ import {
 } from "../src/observations-read-runner.ts";
 import { storeAll } from "../src/analytics-live.ts";
 
-const HYPERDRIVE = { connectionString: "postgresql://example/db" };
 const ctx = { waitUntil() {} };
 
 describe("pgObservationsReadDb", () => {
@@ -112,13 +111,6 @@ describe("observationsReadDb", () => {
       sql: { unsafe: async () => [] },
     });
     assert.ok(db?.query, "expected the injected adapter");
-  });
-
-  test("a bound Hyperdrive alone is no store", () => {
-    // The Hyperdrive runner retired with phase 8: the native runtime forbids
-    // the binding, so nothing may read through it.
-    const env = { HYPERDRIVE } as never;
-    assert.equal(observationsReadDb(env, ctx), undefined);
   });
 
   test("an empty env is undefined, not an empty stub", () => {
