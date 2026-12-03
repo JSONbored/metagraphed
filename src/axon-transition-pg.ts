@@ -44,10 +44,6 @@ const PROJECTED_READINGS = `(SELECT p.netuid, (j.key)::bigint AS uid,
  WHERE p.source_table = 'neuron_daily_documents'
    AND p.decode_status = 'complete') readings`;
 
-/** Valid at the day's epoch block. */
-const validAt = (alias: string) =>
-  `${alias}.valid_from <= d.block_number AND (${alias}.valid_to IS NULL OR ${alias}.valid_to > d.block_number)`;
-
 /** The address as the documents announced it: "ip:port", the bare address
  * where the port is 0, an IPv4-mapped address as IPv4, nothing unserved. */
 const STATE_AXON =
@@ -61,6 +57,15 @@ const STATE_AXON =
 // any netuid narrowing) is pushed onto that series by the planner, and only
 // the surviving days probe the (netuid, block_time) index for their last
 // epoch.
+//
+// The hotkey at each UID, and the axon it served, are each ONE probe of a
+// primary key read backward from the day's block (#13581): the newest
+// range that began at or before it, kept when it had not ended. A join on
+// "valid at the block" could only range on (netuid, uid < uids), so every
+// subnet-day walked the subnet's whole registration history -- all-time
+// churn, growing for as long as the chain runs -- and fetched each row to
+// test its end. A slot's ranges never overlap, so the newest one begun is
+// the only one that can hold.
 const STATE_READINGS = `(SELECT n.netuid, r.uid, to_char(g.day, 'YYYY-MM-DD') AS snapshot_date,
  encode(r.hotkey, 'hex') AS hotkey, ${STATE_AXON} AS axon
  FROM (SELECT netuid FROM state.subnets UNION SELECT netuid FROM state.metagraph_current) n
@@ -72,8 +77,13 @@ const STATE_READINGS = `(SELECT n.netuid, r.uid, to_char(g.day, 'YYYY-MM-DD') AS
    WHERE m.netuid = n.netuid AND m.block_time >= g.day AT TIME ZONE 'UTC'
      AND m.block_time < (g.day + interval '1 day') AT TIME ZONE 'UTC'
    ORDER BY m.block_time DESC LIMIT 1) d
- JOIN state.neuron_registrations r ON r.netuid = n.netuid AND r.uid < d.uids AND ${validAt("r")}
- LEFT JOIN state.axons a ON a.netuid = n.netuid AND a.hotkey = r.hotkey AND ${validAt("a")}) readings`;
+ CROSS JOIN LATERAL generate_series(0, d.uids - 1) s(uid)
+ JOIN LATERAL (SELECT r.uid, r.hotkey, r.valid_to FROM state.neuron_registrations r
+   WHERE r.netuid = n.netuid AND r.uid = s.uid AND r.valid_from <= d.block_number
+   ORDER BY r.valid_from DESC LIMIT 1) r ON r.valid_to IS NULL OR r.valid_to > d.block_number
+ LEFT JOIN LATERAL (SELECT a.ip, a.port, a.valid_to FROM state.axons a
+   WHERE a.netuid = n.netuid AND a.hotkey = r.hotkey AND a.valid_from <= d.block_number
+   ORDER BY a.valid_from DESC LIMIT 1) a ON a.valid_to IS NULL OR a.valid_to > d.block_number) readings`;
 
 /** Which readings a native read runs over: the indexed members (true), the
  * decoder's projections (false), or the state schema's metagraph. */
