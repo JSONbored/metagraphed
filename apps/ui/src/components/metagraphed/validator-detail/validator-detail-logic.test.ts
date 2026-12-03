@@ -187,7 +187,12 @@ describe("validatorBasketReturnRows", () => {
     const rows = validatorBasketReturnRows({
       methodology_version: 1,
       windows: [
-        window({ window: "7d", status: "insufficient_history", start_block: null, staker_return: null }),
+        window({
+          window: "7d",
+          status: "insufficient_history",
+          start_block: null,
+          staker_return: null,
+        }),
         window({ window: "30d", status: "fund_life_changed", staker_return: null }),
         window({ window: "1d", status: "unstamped_fund_life" }),
         window({ window: "1d", status: "no_samples", start_block: null }),

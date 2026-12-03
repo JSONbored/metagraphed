@@ -135,9 +135,7 @@ const BASKET_RETURN_UNSERVED: Record<string, string> = {
 
 /** The basket's 1d/7d/30d windows as rows: each return as a percentage where
  * the window is served, otherwise the reason it is not -- never a zero. */
-export function validatorBasketReturnRows(
-  returns: ValidatorBasketReturns | null | undefined,
-): {
+export function validatorBasketReturnRows(returns: ValidatorBasketReturns | null | undefined): {
   window: string;
   staker: string;
   holder: string;
@@ -150,9 +148,7 @@ export function validatorBasketReturnRows(
     const reason = BASKET_RETURN_UNSERVED[row.status] ?? "Unavailable";
     const value = (text: string | null) => (served && text !== null ? Number(text) : null);
     const cell = (text: string | null) =>
-      served
-        ? `${formatPct(value(text), 2)}${row.provisional ? " (provisional)" : ""}`
-        : reason;
+      served ? `${formatPct(value(text), 2)}${row.provisional ? " (provisional)" : ""}` : reason;
     return {
       window: row.window,
       staker: cell(row.staker_return),

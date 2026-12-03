@@ -104,11 +104,11 @@ describe("basketReturn: end / start - 1, exact to 18 places", () => {
     );
     // Exactly half a unit rounds away from zero, on both sides.
     assert.equal(
-      basketReturn("20000000000000000001", "20000000000000000000"),
+      basketReturn("2000000000000000001", "2000000000000000000"),
       "0.000000000000000001",
     );
     assert.equal(
-      basketReturn("19999999999999999999", "20000000000000000000"),
+      basketReturn("1999999999999999999", "2000000000000000000"),
       "-0.000000000000000001",
     );
   });
