@@ -155,9 +155,12 @@ describe("retained publication bounds block routing", () => {
   test("concurrent reads share a bounded memo, expire and respect fresh reads and binding selection", async () => {
     const start = Date.now();
     let now = start;
+    // The receipt is stamped at the test's own clock: a default stamp read
+    // after `start` lies in the future of every read at `start` whenever the
+    // millisecond turns between them, and the census answers nothing.
     const selected = {
       ...archive({ decoded_through: SEAM + 451 }),
-      ...retained(SEAM),
+      ...retained(SEAM, start),
     };
     const read = vi.spyOn(selected.RETAINED_BLOCKS_STORE, "census");
     const deps = { now: () => now };
@@ -183,7 +186,10 @@ describe("retained publication bounds block routing", () => {
     );
     assert.equal(read.mock.calls.length, 3);
     assert.equal(
-      await resolveBlocksSeam({ ...selected, ...retained(SEAM + 451) }, deps),
+      await resolveBlocksSeam(
+        { ...selected, ...retained(SEAM + 451, start) },
+        deps,
+      ),
       SEAM + 451,
     );
   });
