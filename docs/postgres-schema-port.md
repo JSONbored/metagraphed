@@ -7,6 +7,12 @@ owner supplies a migration owner and a separate import role. These migrations
 create schema objects under the executing owner and contain no role creation,
 credential material or production connection settings.
 
+The import this document qualified is complete and D1 is retired. The
+differential SQLite/PostgreSQL suites it links are pinned at the last commit
+that ran them; each family's runtime behaviour is owned by its native
+PostgreSQL suites (for example `tests/root-basket-runtime.pg18.ts`,
+`tests/native-raw-capture.pg18.ts` and `tests/pg-account-state.pg18.ts`).
+
 ## Source baseline and complete coverage
 
 The committed application snapshot at `bac885fb4a339d90087984122ff31ee240f11906`
@@ -210,7 +216,7 @@ preceding writer after waiting for that lock.
 The native fixture compares source metadata and transition effects, checks
 imported archive and budget states, demonstrates rollback, and tests competing
 reservations and concurrent archive/delete operations.
-[Integration test](../tests/postgres-raw-capture-schema.pg18.ts)
+[Integration test](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/postgres-raw-capture-schema.pg18.ts)
 
 ## Lane-health history and materializations
 
@@ -242,7 +248,7 @@ PostgreSQL transaction failures retain their normal rollback semantics.
 
 [Load schema and functions](../migrations/postgres/0004_lane_health.sql),
 [activation](../migrations/postgres/0005_lane_health_activate.sql),
-[differential SQLite/PostgreSQL fixture](../tests/lane-health-runtime.pg18.ts)
+[differential SQLite/PostgreSQL fixture](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/lane-health-runtime.pg18.ts)
 
 ## Root basket load and integrity
 
@@ -267,7 +273,7 @@ lock wait could miss a newly committed completion. The fixture exercises both
 directions of the completion/child-write race, replay conflicts, monotonic
 current selection, failed activation rollback and decimal bounds. This is
 schema preparation; it does not select a producer or move production data.
-[Root basket integration](../tests/postgres-root-basket-schema.pg18.ts)
+[Root basket integration](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/postgres-root-basket-schema.pg18.ts)
 
 ## Registry and surface-health load schema
 
@@ -356,7 +362,7 @@ sequence values. Exhaustion or orphaned deliveries abort activation.
 The PostgreSQL fixture compares source columns and explicit indexes, exercises
 exact values, nullable fields, account-kind keys and partial uniqueness, and
 checks sequence floors, orphan refusal, cascade deletion and rollback.
-[Integration test](../tests/postgres-account-state-schema.pg18.ts)
+[Integration test](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/postgres-account-state-schema.pg18.ts)
 
 ## Subnet and economic history
 
@@ -380,7 +386,7 @@ family, which has separate activation requirements.
 The native fixture compares source columns, types, nullability and explicit
 indexes, checks exact text and number storage, exercises source constraints and
 uniqueness, and validates forward-only sequence reconciliation and exhaustion.
-[Integration test](../tests/postgres-economic-history-schema.pg18.ts)
+[Integration test](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/postgres-economic-history-schema.pg18.ts)
 
 ## Account observations and retained ledgers
 
@@ -400,7 +406,7 @@ and refuses an exhausted signed-integer floor before advancing.
 The native fixture compares all fifteen source column definitions and ten
 indexes, checks exact and nullable values, retains pass defaults and composite
 uniqueness, and exercises sequence reconciliation and exhaustion.
-[Integration test](../tests/postgres-account-observations-schema.pg18.ts)
+[Integration test](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/postgres-account-observations-schema.pg18.ts)
 
 ## Chain detail and catalog state
 
@@ -418,4 +424,4 @@ tables before enforcing the source foreign key and restricted deletion.
 The native fixture compares source column definitions and indexes, preserves
 wide IDs and nullable flags, checks Unicode case and length behavior, exercises
 JSON value validation and proves orphan refusal and rollback.
-[Integration test](../tests/postgres-chain-control-schema.pg18.ts)
+[Integration test](https://github.com/JSONbored/metagraphed/blob/c59cffac11c1cd93eb0da846fd49ac5eccc750de/tests/postgres-chain-control-schema.pg18.ts)
