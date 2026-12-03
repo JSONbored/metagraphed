@@ -2118,7 +2118,8 @@ export interface ExceptionEvent {
   error: unknown;
   /** Existing MCP faults retain native context without changing their fingerprint. */
   nativeMcp?: McpCallContext;
-  route?: string;
+  /** Null where a request has no usage label; every reader sanitizes it. */
+  route?: string | null;
   mcpTool?: string;
   errorCode?: string;
   /**

@@ -5814,7 +5814,8 @@ export async function handleRequest(
       // writes one throttled stderr line per route and cause.
       scheduleExceptionEvent(env, ctx, recordExceptionEvent, {
         error,
-        route: usageRouteLabel(new URL(request.url)) ?? "unlabelled",
+        // Null outside the labelled API; the recorder logs it as "unknown".
+        route: usageRouteLabel(new URL(request.url)),
         errorCode: "history_unavailable",
       });
       return errorResponse("history_unavailable", error.message, 503);
