@@ -36,6 +36,7 @@ import {
   CHAIN_WINDOWS,
   callSegments,
   feePoints,
+  inProgressFeeDay,
   summarizeFeeWindow,
   flowRails,
   fmtCount,
@@ -180,7 +181,11 @@ export function ExplorerPage() {
   const days = activity.data?.data.days ?? [];
   const latest = lastCompleteDay(days);
   const segments = callSegments(calls.data?.data.calls ?? []);
-  const points = feePoints(fees.data?.data.daily ?? []);
+  // Fees chart whole UTC days only; the day in progress is disclosed in the
+  // footnote rather than drawn as a drop (#12027).
+  const feeAsOfDay = (fees.data?.data.observed_at ?? fees.data?.meta.generated_at)?.slice(0, 10);
+  const points = feePoints(fees.data?.data.daily ?? [], feeAsOfDay);
+  const feeToday = inProgressFeeDay(fees.data?.data.daily ?? [], feeAsOfDay);
   const flowRailItems = flowRails(flow.data?.data.subnets ?? [], nameOf, (value) =>
     fmtTao(value, 0),
   );
@@ -504,7 +509,11 @@ export function ExplorerPage() {
                 ? `Loading ${window} fees · chain-direct`
                 : fees.isError
                   ? "Fee history is temporarily unavailable · chain-direct"
-                  : `${window} · signed extrinsics only · chain-direct`
+                  : `${window} · signed extrinsics only · chain-direct${
+                      feeToday
+                        ? ` · ${feeToday.day} UTC in progress, ${fmtTao(feeToday.total_fee_tao, 4)} so far, not charted`
+                        : ""
+                    }`
           }
         />
         <AnalyticsSection

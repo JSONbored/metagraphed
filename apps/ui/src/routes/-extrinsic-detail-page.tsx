@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
   DataTable,
@@ -21,6 +22,7 @@ import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { formatAmount, formatNumber, formatTao } from "@/lib/metagraphed/format";
 import {
+  blockQuery,
   chainEventsInfiniteQuery,
   extrinsicQuery,
   extrinsicsQuery,
@@ -32,6 +34,7 @@ import {
   eventLabel,
   extrinsicEventsEmpty,
   extrinsicFacts,
+  extrinsicNeighbourHrefs,
   extrinsicTitle,
   type ArgRow,
 } from "@/components/metagraphed/chain-detail/chain-detail-logic";
@@ -77,6 +80,14 @@ export function ExtrinsicDetailPage() {
   const extrinsic = useSuspenseQuery(extrinsicQuery(hash)).data.data as Extrinsic | null;
   const block = extrinsic?.block_number ?? null;
   const index = extrinsic?.extrinsic_index ?? null;
+  // The block's extrinsic count bounds the "next" link; a reader arriving
+  // from the block page already holds this record in the cache (#12027).
+  const blockRecord = useQuery({
+    ...blockQuery(String(block ?? "")),
+    enabled: block != null,
+    retry: 0,
+  });
+  const neighbours = extrinsicNeighbourHrefs(block, index, blockRecord.data?.data?.extrinsic_count);
   const { ref: peersRef, nearViewport: peersNearViewport } =
     useNearViewport<HTMLDivElement>("0px 0px");
 
@@ -295,6 +306,30 @@ export function ExtrinsicDetailPage() {
           { label: "Extrinsics", href: "/chain/extrinsics" },
         ]}
         name={extrinsicTitle(extrinsic, truncateIdentifier(hash))}
+        secondary={
+          neighbours.prev || neighbours.next ? (
+            <>
+              {neighbours.prev ? (
+                <RouterLink
+                  href={neighbours.prev}
+                  className="mg-hero-icon-action"
+                  aria-label="Previous extrinsic in this block"
+                >
+                  <ArrowLeft aria-hidden size={14} />
+                </RouterLink>
+              ) : null}
+              {neighbours.next ? (
+                <RouterLink
+                  href={neighbours.next}
+                  className="mg-hero-icon-action"
+                  aria-label="Next extrinsic in this block"
+                >
+                  <ArrowRight aria-hidden size={14} />
+                </RouterLink>
+              ) : null}
+            </>
+          ) : undefined
+        }
         sentence={
           <FactSentence>
             {truncateIdentifier(hash)}, signed by{" "}

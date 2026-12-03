@@ -2191,6 +2191,52 @@ describe("pruneHealthHistory edge paths", () => {
   });
 });
 
+describe("pruneHealthHistory on the native observation store", () => {
+  test("prunes the raw checks through the store once their rollup landed", async () => {
+    const calls: { text: string; values?: unknown[] }[] = [];
+    const store: ObservationsSql = {
+      nativePostgres: true,
+      async unsafe(text: string, values?: unknown[]) {
+        calls.push({ text, values });
+        return [];
+      },
+      async transaction(run) {
+        return run(store);
+      },
+    };
+    const result = await pruneHealthHistory(
+      mockEnv({ OBSERVATIONS_STORE: store }),
+      { now: () => 10_000, retentionMs: 1_000, pruneRawChecks: true },
+    );
+    assert.deepEqual(result, { pruned: true, cutoff: 9_000 });
+    assert.deepEqual(
+      calls.map((call) => call.values),
+      [[9_000]],
+      "the prune did not bind the retention cutoff",
+    );
+    assert.ok(
+      calls.every((call) => /^\s*DELETE\b/i.test(call.text)),
+      "the prune issued something other than a DELETE",
+    );
+  });
+
+  test("leaves the raw checks alone when their rollup did not land", async () => {
+    const calls: string[] = [];
+    const store: ObservationsSql = {
+      nativePostgres: true,
+      async unsafe(text: string) {
+        calls.push(text);
+        return [];
+      },
+    };
+    await pruneHealthHistory(mockEnv({ OBSERVATIONS_STORE: store }), {
+      now: () => 10_000,
+      pruneRawChecks: false,
+    });
+    assert.deepEqual(calls, []);
+  });
+});
+
 describe("pruneHealthHistory", () => {
   test("no-ops (no DATA_API call) when DATA_API is not bound", async () => {
     const result = await pruneHealthHistory(
