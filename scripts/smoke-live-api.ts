@@ -706,6 +706,22 @@ export function apiRouteUrl(
     // stake-quote requires `amount` — a bare GET is a correct 400
     // invalid_amount, not a route failure (same #1682 class as compare above).
     url.searchParams.set("amount", "1");
+  } else if (routePath === "/api/v1/subnets/{netuid}/swap-quote") {
+    // swap-quote requires `direction` and `amount` (rao) -- a bare GET is a
+    // correct 400 invalid_query, and it failed the 2026-12-03 publish smoke
+    // (same #1682 class as stake-quote above).
+    url.searchParams.set("direction", "tao_for_alpha");
+    url.searchParams.set("amount", "1000000000");
+  } else if (routePath === "/api/v1/chain/stake-fee") {
+    // stake-fee requires `amount` and `origin_coldkey`, and at least one
+    // position whose hotkey and netuid go together: here an add to Alice's
+    // position on subnet 7, the same known-good SS58 and netuid substituted
+    // above. A bare GET is a correct 400 invalid_query.
+    const alice = "5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM";
+    url.searchParams.set("amount", "1000000000");
+    url.searchParams.set("origin_coldkey", alice);
+    url.searchParams.set("destination_hotkey", alice);
+    url.searchParams.set("destination_netuid", "7");
   } else if (routePath === "/api/v1/search/semantic") {
     // semantic search requires `q` — a bare GET is a correct 400, not a route
     // failure (same #1682 class as compare/stake-quote above). This one reached
