@@ -600,50 +600,6 @@ export const EXPORT_PROJECTION = {
         0
       ]
     ],
-    "nominator_positions": [
-      [
-        "coldkey",
-        "TEXT",
-        1,
-        1
-      ],
-      [
-        "hotkey",
-        "TEXT",
-        1,
-        2
-      ],
-      [
-        "netuid",
-        "INTEGER",
-        1,
-        3
-      ],
-      [
-        "share_fraction",
-        "REAL",
-        0,
-        0
-      ],
-      [
-        "captured_at",
-        "INTEGER",
-        1,
-        0
-      ],
-      [
-        "shares",
-        "TEXT",
-        0,
-        0
-      ],
-      [
-        "source",
-        "TEXT",
-        1,
-        0
-      ]
-    ],
     "subnet_hyperparams": [
       [
         "netuid",
@@ -946,26 +902,6 @@ export const EXPORT_PROJECTION = {
       [
         "owner_coldkey",
         "TEXT",
-        1,
-        0
-      ],
-      [
-        "captured_at",
-        "INTEGER",
-        1,
-        0
-      ]
-    ],
-    "validator_nominator_counts": [
-      [
-        "hotkey",
-        "TEXT",
-        1,
-        1
-      ],
-      [
-        "nominator_count",
-        "INTEGER",
         1,
         0
       ],
@@ -1477,32 +1413,6 @@ export const EXPORT_PROJECTION = {
         "unscoped",
         "TEXT",
         0,
-        0
-      ]
-    ],
-    "hotkey_alpha": [
-      [
-        "hotkey",
-        "TEXT",
-        1,
-        1
-      ],
-      [
-        "netuid",
-        "INTEGER",
-        1,
-        2
-      ],
-      [
-        "total_alpha",
-        "REAL",
-        1,
-        0
-      ],
-      [
-        "captured_at",
-        "INTEGER",
-        1,
         0
       ]
     ],
