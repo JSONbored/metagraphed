@@ -240,8 +240,11 @@ describe("runtime-API arguments", () => {
     ]);
     const { args, undocumented } = buildToolArguments(schema);
     assert.deepEqual(undocumented, []);
+    // `context` is the intent argument every tool advertises as required
+    // (withAdvertisedRequiredIntent); the handler never reads it.
     assert.deepEqual(Object.keys(args).sort(), [
       "amount",
+      "context",
       "destination_hotkey",
       "destination_netuid",
       "origin_coldkey",
