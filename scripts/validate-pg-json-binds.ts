@@ -122,6 +122,28 @@ export function findRiskyBinds(
     return /(^|\.)[A-Za-z0-9_$]*sql$/i.test(tag.getText());
   }
 
+  /**
+   * The statement's own text: a statement passed by name is read from the
+   * constant it names (through an import alias too), so a cast in a module's
+   * `const X_SQL = "...?::int[]..."` exempts it exactly as an inline one does.
+   * Only a const initializer is followed; anything else is its own text, so a
+   * statement built at run time stays flagged.
+   */
+  function statementOf(expr: ts.Expression): string {
+    if (!ts.isIdentifier(expr)) return expr.getText();
+    let symbol = checker.getSymbolAtLocation(expr);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+      symbol = checker.getAliasedSymbol(symbol);
+    const declaration = symbol?.valueDeclaration;
+    return declaration &&
+      ts.isVariableDeclaration(declaration) &&
+      declaration.initializer &&
+      ts.isVariableDeclarationList(declaration.parent) &&
+      declaration.parent.flags & ts.NodeFlags.Const
+      ? declaration.initializer.getText()
+      : expr.getText();
+  }
+
   const found: RiskyBind[] = [];
 
   const consider = (
@@ -168,7 +190,7 @@ export function findRiskyBinds(
         /^(unsafe|query)$/.test(node.expression.name.text) &&
         node.arguments.length >= 2
       ) {
-        const statementText = node.arguments[0].getText();
+        const statementText = statementOf(node.arguments[0]);
         const params = node.arguments[1];
         if (ts.isArrayLiteralExpression(params)) {
           for (const element of params.elements) {

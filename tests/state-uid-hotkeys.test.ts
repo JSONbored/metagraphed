@@ -41,15 +41,17 @@ describe("the UID holder at a block", () => {
 
   beforeEach(async () => {
     db = new PGlite();
-    await db.exec(
-      readFileSync(
-        new URL(
-          "../migrations/postgres/0070_state_subnets_and_stake.sql",
-          import.meta.url,
+    // 0060 creates the state schema 0070's tables live in.
+    for (const name of [
+      "0060_subnet_emission_state.sql",
+      "0070_state_subnets_and_stake.sql",
+    ])
+      await db.exec(
+        readFileSync(
+          new URL(`../migrations/postgres/${name}`, import.meta.url),
+          "utf8",
         ),
-        "utf8",
-      ),
-    );
+      );
     await db.exec("SET search_path TO state");
   });
   afterEach(() => db.close());
