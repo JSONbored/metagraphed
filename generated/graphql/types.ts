@@ -4132,7 +4132,7 @@ export type NeuronHistoryPoint = {
   /** The block immunity ends (registered_at_block + the subnet's live immunity_period); only present while is_immunity_period is true (#6640). */
   immunity_expires_at_block?: Maybe<Scalars['Int']['output']>;
   incentive?: Maybe<Scalars['Float']['output']>;
-  /** True when this UID is the subnet's BURN SINK (#11094): the chain routes `SubtensorModule.MinerBurned` of miner incentive to the UID holding `SubtensorModule.SubnetOwnerHotkey`, so its incentive is the burned fraction, not a miner's earnings. Exclude it before deriving any per-miner statistic -- including it inflates every figure by 1/(1-burn). False when the subnet burns nothing; absent when the serving tier did not resolve the two chain captures. */
+  /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` coldkey -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
   /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
@@ -4171,7 +4171,7 @@ export type NeuronState = {
   /** The block immunity ends (registered_at_block + the subnet's live immunity_period); only present while is_immunity_period is true (#6640). */
   immunity_expires_at_block?: Maybe<Scalars['Int']['output']>;
   incentive?: Maybe<Scalars['Float']['output']>;
-  /** True when this UID is the subnet's BURN SINK (#11094): the chain routes `SubtensorModule.MinerBurned` of miner incentive to the UID holding `SubtensorModule.SubnetOwnerHotkey`, so its incentive is the burned fraction, not a miner's earnings. Exclude it before deriving any per-miner statistic -- including it inflates every figure by 1/(1-burn). False when the subnet burns nothing; absent when the serving tier did not resolve the two chain captures. */
+  /** True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` coldkey -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
   is_burn_uid?: Maybe<Scalars['Boolean']['output']>;
   is_immunity_period?: Maybe<Scalars['Boolean']['output']>;
   /** The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
@@ -8465,8 +8465,10 @@ export type SubnetMechanisms = {
 /** Whether a subnet's registered miners actually earn, measured over a 7d/30d/90d window rather than from a snapshot. Reports the daily zero-emission rate, how many days each miner UID earned on (persistent-zero and occasionally-zero are different facts a snapshot collapses), and emission concentration across controlling entities as the headline lens with the per-UID lens beside it. DESCRIPTIVE ONLY — there is no fairness score and no grade: a high Gini on a subnet whose task genuinely has one best answer is not misconduct, and that context is not in this data. A subnet with no daily rollup resolves to a schema-stable empty series (days_covered 0), never null. Mirrors GET /api/v1/subnets/{netuid}/miner-fairness. */
 export type SubnetMinerFairness = {
   __typename?: 'SubnetMinerFairness';
-  /** The UID excluded from every figure above as the subnet's BURN SINK (#11094): the chain routes `SubtensorModule.MinerBurned` of miner incentive to the `SubtensorModule.SubnetOwnerHotkey` UID, so it is not a miner and counting it would inflate each distribution by 1/(1-burn). Null when the subnet burns nothing -- no row was excluded. */
+  /** The subnet's principal BURN UID (#11094, #13609): the `SubtensorModule.SubnetOwnerHotkey` UID, or the lowest of `burn_uids` when only the owner coldkey's other hotkeys hold one. Null when no owner key holds a UID in the window -- no row was excluded. */
   burn_uid?: Maybe<Scalars['Int']['output']>;
+  /** Every UID excluded from the figures above as a BURN UID (#13609), ascending: each UID whose hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` coldkey. The runtime withholds their miner incentive (subtensor's `get_owner_hotkeys`), so they are not miners and counting them would inflate each distribution. Empty when none was excluded. */
+  burn_uids?: Maybe<Array<Scalars['Int']['output']>>;
   concentration?: Maybe<SubnetMinerFairnessConcentration>;
   /** How many days the series actually covers. Published beside every distribution figure: a distribution over 3 days and one over 31 are not the same claim, and `neuron_daily` is only ~27-33 days deep, so a 90d window is answered with the depth found rather than refused. */
   days_covered: Scalars['Int']['output'];
@@ -16444,6 +16446,7 @@ export type SubnetMechanismsResolvers<ContextType = GqlContext, ParentType exten
 
 export type SubnetMinerFairnessResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetMinerFairness'] = ResolversParentTypes['SubnetMinerFairness']> = ResolversObject<{
   burn_uid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  burn_uids?: Resolver<Maybe<Array<ResolversTypes['Int']>>, ParentType, ContextType>;
   concentration?: Resolver<Maybe<ResolversTypes['SubnetMinerFairnessConcentration']>, ParentType, ContextType>;
   days_covered?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   entity_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

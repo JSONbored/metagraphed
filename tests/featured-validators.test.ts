@@ -182,7 +182,7 @@ describe("the burn flag on metagraph rows (#11094)", () => {
     const out = buildSubnetMetagraph(
       [mgRow({ uid: 162, hotkey: "5OwnerHot" }), mgRow({ uid: 1 })],
       13,
-      { burnHotkey: "5OwnerHot" },
+      { burnOwner: { hotkey: "5OwnerHot", coldkey: null } },
     );
     const byUid = new Map(
       (out.neurons as Row[]).map((n) => [n.uid, n.is_burn_uid]),

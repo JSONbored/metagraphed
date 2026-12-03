@@ -62,7 +62,7 @@ import {
 } from "./db/state-census-reads.ts";
 import {
   createPgSubnetStateStore,
-  withStateBurnHotkey,
+  withStateBurnOwner,
   withStateOwnerColdkey,
   withStateTempos,
 } from "./db/subnet-state.ts";
@@ -162,7 +162,7 @@ export function createNativeStateBindings(
     // observed it whole, and the documents until then.
     NEURON_SNAPSHOT_STORE: createStateNeuronSnapshotStore(
       state.read,
-      withStateBurnHotkey(createPgNeuronSnapshotStore(app, decoder), subnets),
+      withStateBurnOwner(createPgNeuronSnapshotStore(app, decoder), subnets),
     ),
     NEURON_LIVE_STORE: createStateNeuronLiveStore(
       state.read,

@@ -9,6 +9,8 @@
 // caller keeps the app table's answer until the state schema holds one: a
 // deployment ahead of its first pass serves what it served before.
 
+import type { BurnOwner } from "./burn-uids.ts";
+
 type Row = Record<string, unknown>;
 
 /** A page of a per-subnet history, newest first: `before` is the keyset
@@ -55,11 +57,11 @@ export interface SubnetStateStore {
    * oldest first, closed by the newest observation of the current owner:
    * `{owner_coldkey, captured_at}`. */
   ownerObservations(netuid: number): Promise<Row[] | null>;
-  /** The owner hotkey a subnet routes its burned miner share to, or null
-   * when it burns nothing (SubnetOwnerHotkey and MinerBurned). */
-  burnHotkey(netuid: number): Promise<{ hotkey: string | null } | null>;
-  /** Every subnet that burns, with its burn hotkey. */
-  burnHotkeys(): Promise<{ netuid: number; hotkey: string }[] | null>;
+  /** The subnet owner's keys (SubnetOwnerHotkey, SubnetOwner), which decide
+   * its burn UIDs (src/burn-uids.ts); `owner` null for a subnet not held. */
+  burnOwner(netuid: number): Promise<{ owner: BurnOwner | null } | null>;
+  /** Every current subnet's owner keys. */
+  burnOwners(): Promise<({ netuid: number } & BurnOwner)[] | null>;
   /** One subnet's registration cost since `sinceMs`, newest first and at
    * most `limit`, as subnet_burn_history rows: `{observed_at, burn_tao}`
    * (epoch ms, TAO). */
@@ -93,8 +95,8 @@ const METHODS = [
   "owner",
   "owners",
   "ownerObservations",
-  "burnHotkey",
-  "burnHotkeys",
+  "burnOwner",
+  "burnOwners",
   "burnHistory",
   "latestBurns",
   "lifecycle",

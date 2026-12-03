@@ -5,6 +5,7 @@
 // distribution yields a schema-stable `null` block (never throws), matching the
 // live metagraph tiers the entity handlers already own.
 
+import { type BurnOwner, isBurnSink } from "./burn-uids.ts";
 import { raoBigToTao, toRaoBig } from "./lib/rao.ts";
 import { QUERY_ENUMS } from "../schemas-src/query-enums.ts";
 import { roundDpOrNull } from "./lib/stats.ts";
@@ -610,14 +611,15 @@ export function buildSubnetConcentrationRanking(
     sort = DEFAULT_CONCENTRATION_RANKING_SORT,
     order,
     limit,
-    burnHotkeyByNetuid,
+    burnOwnerByNetuid,
   }: {
     lens?: ConcentrationLens;
     sort?: ConcentrationRankingSort;
     order?: "asc" | "desc" | null;
     limit: number;
-    /** netuid -> the subnet's burn hotkey, where MinerBurned > 0 (#11098). */
-    burnHotkeyByNetuid?: ReadonlyMap<number, string>;
+    /** netuid -> the subnet owner's keys, which decide its burn UIDs
+     * (#11098, #13609; src/burn-uids.ts). */
+    burnOwnerByNetuid?: ReadonlyMap<number, BurnOwner>;
   },
 ): SubnetConcentrationRankingResult {
   const list = Array.isArray(rows) ? rows : [];
@@ -647,12 +649,12 @@ export function buildSubnetConcentrationRanking(
     // excluded from the EMISSION-reading lenses (its incentive is the chain's
     // burn, not a holder's earnings) and from the miner counts; stake lenses
     // keep it, since its stake is real.
-    const burnHotkey = burnHotkeyByNetuid?.get(netuid) ?? null;
+    const burnOwner = burnOwnerByNetuid?.get(netuid) ?? null;
     const emissionLens = lens === "emission" || lens === "entity_emission";
     const withoutBurn =
-      burnHotkey === null
+      burnOwner === null
         ? group
-        : group.filter((row) => row?.hotkey !== burnHotkey);
+        : group.filter((row) => !isBurnSink(row, burnOwner));
     let minerUidCount = 0;
     let earningMinerCount = 0;
     for (const row of withoutBurn) {

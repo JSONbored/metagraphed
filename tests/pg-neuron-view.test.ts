@@ -342,7 +342,9 @@ test("the subnet concentration ranking is served from the native neuron view, wi
       neuron(2, `minnow-${i}`, `hot-minnow-${i}`, 1),
     ),
   ];
-  const burnHotkeys = vi.fn(async () => [{ netuid: 2, hotkey: "burn-2" }]);
+  const burnOwners = vi.fn(async () => [
+    { netuid: 2, hotkey: "burn-2", coldkey: null },
+  ]);
   const state = Object.fromEntries(
     [
       "hyperparams",
@@ -354,7 +356,7 @@ test("the subnet concentration ranking is served from the native neuron view, wi
       "owner",
       "owners",
       "ownerObservations",
-      "burnHotkey",
+      "burnOwner",
       "burnHistory",
       "latestBurns",
       "lifecycle",
@@ -376,7 +378,7 @@ test("the subnet concentration ranking is served from the native neuron view, wi
         );
       },
     },
-    SUBNET_STATE_STORE: { ...state, burnHotkeys },
+    SUBNET_STATE_STORE: { ...state, burnOwners },
   };
   const ranked = async (search = "") =>
     worker.fetch(
@@ -398,12 +400,12 @@ test("the subnet concentration ranking is served from the native neuron view, wi
   expect(body.subnet_count).toBe(2);
   expect(body.subnets.map((subnet) => subnet.netuid).sort()).toEqual([1, 2]);
   expect(queries[0]!.columns).toContain("hotkey");
-  expect(burnHotkeys).toHaveBeenCalledTimes(1);
+  expect(burnOwners).toHaveBeenCalledTimes(1);
 
   // The burn hotkey leaves the emission lens: subnet 2 without its whale is
   // four even minnows, so it ranks as even as subnet 1.
   const withBurn = body.subnets.find((subnet) => subnet.netuid === 2);
-  burnHotkeys.mockResolvedValueOnce([]);
+  burnOwners.mockResolvedValueOnce([]);
   const withoutBurn = (
     (await (await ranked()).json()) as typeof body
   ).subnets.find((subnet) => subnet.netuid === 2);

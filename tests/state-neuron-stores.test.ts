@@ -254,7 +254,7 @@ describe("before the producer's first whole metagraph pass", () => {
     const s = stores(state);
     const calls: [string, () => Promise<unknown>][] = [
       ["subnetRows", () => s.snapshot.subnetRows(1, false)],
-      ["burnHotkey", () => s.snapshot.burnHotkey(1)],
+      ["burnOwner", () => s.snapshot.burnOwner(1)],
       ["newestCapture", () => s.live.newestCapture()],
       ["economicsRows", () => s.live.economicsRows(1)],
       ["directoryRows", () => s.live.directoryRows(true)],
@@ -460,10 +460,7 @@ describe("after the producer's passes", () => {
     assert.deepEqual(await s.snapshot.subnetRows(1, true), [rowA]);
     assert.deepEqual(await s.snapshot.subnetRows(70000, false), []);
     await assert.rejects(s.snapshot.subnetRows(1.5, false), TypeError);
-    assert.deepEqual(await s.snapshot.burnHotkey(4), [
-      "fallback burnHotkey",
-      4,
-    ]);
+    assert.deepEqual(await s.snapshot.burnOwner(4), ["fallback burnOwner", 4]);
   });
 
   test("the live reads: newest capture, economics and the directory", async () => {

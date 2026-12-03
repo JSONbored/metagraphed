@@ -1,9 +1,12 @@
+import type { BurnOwner } from "./burn-uids.ts";
+
 export interface NeuronSnapshotStore {
   subnetRows(
     netuid: number,
     validatorsOnly: boolean,
   ): Promise<Record<string, unknown>[]>;
-  burnHotkey(netuid: number): Promise<string | null>;
+  /** The subnet owner's keys, which decide its burn UIDs (src/burn-uids.ts). */
+  burnOwner(netuid: number): Promise<BurnOwner | null>;
 }
 
 export function selectedNeuronSnapshotStore(
@@ -17,8 +20,8 @@ export function selectedNeuronSnapshotStore(
     typeof store !== "object" ||
     !("subnetRows" in store) ||
     typeof store.subnetRows !== "function" ||
-    !("burnHotkey" in store) ||
-    typeof store.burnHotkey !== "function"
+    !("burnOwner" in store) ||
+    typeof store.burnOwner !== "function"
   )
     throw new TypeError("Invalid native neuron snapshot store");
   return store as NeuronSnapshotStore;

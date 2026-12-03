@@ -22,7 +22,7 @@ afterAll(() => {
 function fixture() {
   let mode: "rows" | "empty" | "failure" = "rows";
   let owner: string | null = "hot-1";
-  let fraction: number | null = 0.5;
+  let ownerColdkey: string | null = "cold";
   const calls: string[] = [];
   const read: ReadStoreDb = {
     async query<Row>(sql: string, values: unknown[] = []) {
@@ -61,11 +61,9 @@ function fixture() {
     async first<Row>(sql: string, values: unknown[] = []) {
       calls.push(sql);
       expect(values).toEqual([7]);
-      return (
-        sql.includes("subnet_ownership")
-          ? { owner_hotkey: owner }
-          : { miner_burned_fraction: fraction }
-      ) as Row;
+      expect(sql).toContain("subnet_ownership");
+      expect(sql).not.toContain("miner_burned");
+      return { owner_hotkey: owner, owner_coldkey: ownerColdkey } as Row;
     },
   };
   const store = createPgNeuronSnapshotStore({ read }, decoder);
@@ -78,8 +76,8 @@ function fixture() {
     owner: (value: typeof owner) => {
       owner = value;
     },
-    fraction: (value: typeof fraction) => {
-      fraction = value;
+    ownerColdkey: (value: typeof ownerColdkey) => {
+      ownerColdkey = value;
     },
   };
 }
@@ -93,7 +91,8 @@ test("native selection is explicit and invalid capabilities fail closed", () => 
     {},
     { subnetRows: 1 },
     { subnetRows() {} },
-    { subnetRows() {}, burnHotkey: 1 },
+    { subnetRows() {}, burnOwner: 1 },
+    { subnetRows() {}, burnHotkey() {} },
   ])
     expect(() =>
       selectedNeuronSnapshotStore({ NEURON_SNAPSHOT_STORE: value }),
@@ -123,15 +122,21 @@ test("normal subnet reader keeps last JSON keys, accepted identities, shard matc
   );
 });
 
-test("burn ownership keeps missing, zero, positive and nonfinite semantics", async () => {
+test("burn ownership is the owner's two keys, whatever MinerBurned reads (#13609)", async () => {
   const f = fixture();
-  expect(await f.store.burnHotkey(7)).toBe("hot-1");
-  for (const value of [0, null, NaN, Infinity, -1]) {
-    f.fraction(value);
-    expect(await f.store.burnHotkey(7)).toBeNull();
-  }
+  expect(await f.store.burnOwner(7)).toEqual({
+    hotkey: "hot-1",
+    coldkey: "cold",
+  });
   f.owner(null);
-  expect(await f.store.burnHotkey(7)).toBeNull();
+  expect(await f.store.burnOwner(7)).toEqual({ hotkey: null, coldkey: "cold" });
+  f.ownerColdkey("");
+  expect(await f.store.burnOwner(7)).toBeNull();
+  f.owner("hot-1");
+  expect(await f.store.burnOwner(7)).toEqual({
+    hotkey: "hot-1",
+    coldkey: null,
+  });
 });
 
 test("normal REST route reaches the native capability", async () => {

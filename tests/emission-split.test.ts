@@ -479,7 +479,7 @@ describe("the burn leg (#11094)", () => {
       emission_tao: 200,
     });
     const out = buildSubnetEmissionSplitHistory(rows, 13, {
-      burnHotkey: "5OwnerHot",
+      burnOwner: { hotkey: "5OwnerHot", coldkey: null },
     });
     const p = (out.points as Row[])[0];
     assert.equal(p.burned_alpha, 200);
@@ -492,6 +492,58 @@ describe("the burn leg (#11094)", () => {
       (p.miner_share_of_uid as number) +
       (p.burned_share_of_uid as number);
     assert.ok(Math.abs(sum - 1) < 1e-6, String(sum));
+  });
+
+  test("every UID the owner's keys hold burns, but an owner validator keeps its dividends (#13609)", () => {
+    const base: Row[] = sn74Day("2026-08-12").map((r) => ({
+      ...r,
+      hotkey: "5M",
+      coldkey: "5Other",
+    }));
+    const before = (
+      buildSubnetEmissionSplitHistory(base, 13, {
+        burnOwner: { hotkey: "5OwnerHot", coldkey: "5OwnerCold" },
+      }).points as Row[]
+    )[0];
+    const day = {
+      snapshot_date: "2026-08-12",
+      alpha_out_emission: 1,
+      alpha_price_tao: 0.0135,
+    };
+    const rows = [
+      ...base,
+      {
+        ...day,
+        uid: 900,
+        hotkey: "5OwnerHot",
+        coldkey: "5X",
+        validator_permit: false,
+        emission_tao: 200,
+      },
+      {
+        ...day,
+        uid: 901,
+        hotkey: "5OwnedMiner",
+        coldkey: "5OwnerCold",
+        validator_permit: false,
+        emission_tao: 50,
+      },
+      {
+        ...day,
+        uid: 902,
+        hotkey: "5OwnedVal",
+        coldkey: "5OwnerCold",
+        validator_permit: true,
+        emission_tao: 30,
+      },
+    ];
+    const out = buildSubnetEmissionSplitHistory(rows, 13, {
+      burnOwner: { hotkey: "5OwnerHot", coldkey: "5OwnerCold" },
+    });
+    const p = (out.points as Row[])[0];
+    assert.equal(p.burned_alpha, 250, "the owner hotkey and the owned miner");
+    assert.equal(p.miner_count, before.miner_count);
+    assert.equal(p.validator_count, (before.validator_count as number) + 1);
   });
 
   test("no burn hotkey: burned_alpha is zero and nothing moves", () => {
@@ -561,7 +613,7 @@ describe("the miner income distribution (#11096)", () => {
       },
     ];
     const out = buildSubnetEmissionSplitHistory(rows, 13, {
-      burnHotkey: "5OwnerHot",
+      burnOwner: { hotkey: "5OwnerHot", coldkey: null },
       usdPerTaoByDay: new Map([["2026-08-12", 100]]),
     });
     const e = out.miner_earnings as Row;

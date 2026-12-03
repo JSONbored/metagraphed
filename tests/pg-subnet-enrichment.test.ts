@@ -98,9 +98,16 @@ test("joins canonical daily rows and snapshots in one repeatable-read scope", as
       alpha_out_emission: 5,
     },
   ]);
-  expect(
-    (await f.store.dailyRows(7, "2026-10-01", "emission", 10))[0],
-  ).toMatchObject({ alpha_price_tao: 2, alpha_out_emission: 5 });
+  // The emission rows carry the coldkey the burn rule matches (#13609).
+  const emission = (
+    await f.store.dailyRows(7, "2026-10-01", "emission", 10)
+  )[0];
+  expect(emission).toMatchObject({
+    coldkey: "cold",
+    alpha_price_tao: 2,
+    alpha_out_emission: 5,
+  });
+  expect(emission).not.toHaveProperty("take");
   expect(f.modes).toEqual([
     { isolation: "repeatable read" },
     { isolation: "repeatable read" },
@@ -206,7 +213,7 @@ test("native subnet routes require their capabilities and retain opaque errors",
       async subnetRows() {
         return [];
       },
-      async burnHotkey() {
+      async burnOwner() {
         return null;
       },
     },

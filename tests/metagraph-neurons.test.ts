@@ -2609,7 +2609,9 @@ describe("axonEarningSummary", () => {
       miner(0, 0.6, null), // the burn sink
       miner(1, 0.4, "1.2.3.4:8091"),
     ];
-    const withBurn = buildSubnetMetagraph(rows, 7, { burnHotkey: "hk0" });
+    const withBurn = buildSubnetMetagraph(rows, 7, {
+      burnOwner: { hotkey: "hk0", coldkey: null },
+    });
     assert.deepEqual(withBurn.axon_earning, {
       earning_miners: 1,
       announcing_earners: 1,

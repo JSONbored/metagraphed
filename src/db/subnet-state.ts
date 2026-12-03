@@ -15,6 +15,7 @@
 // block was produced.
 
 import type { NeuronSnapshotStore } from "../neuron-snapshot-store.ts";
+import { burnOwner } from "../burn-uids.ts";
 import { encodeAccountId32 } from "../ss58.ts";
 import type { SubnetEnrichmentStore } from "../subnet-enrichment-store.ts";
 import { formatSubnetHyperparams } from "../subnet-hyperparams.ts";
@@ -113,21 +114,6 @@ const IDENTITY_FIELDS = [
 /** A stored key (32 bytes by the table's CHECK) as SS58. */
 const ss58 = (hex: string) =>
   encodeAccountId32(Uint8Array.from(Buffer.from(hex, "hex"))) as string;
-
-/** The bits of a fixed-point census value: `{"bits": "<integer>"}` as the
- * census decodes it, or the bare integer. */
-function fixedBits(value: unknown): bigint | null {
-  const bits =
-    value && typeof value === "object" && "bits" in value
-      ? (value as { bits: unknown }).bits
-      : value;
-  if (typeof bits !== "string" && typeof bits !== "number") return null;
-  try {
-    return BigInt(bits);
-  } catch {
-    return null;
-  }
-}
 
 export function createPgSubnetStateStore(
   state: Query,
@@ -246,25 +232,28 @@ export function createPgSubnetStateStore(
     );
   }
 
-  /** The subnets routing a burned miner share to their owner hotkey: the
-   * current SubnetOwnerHotkey of each whose MinerBurned (a U96F32 fraction,
-   * absent the runtime's zero) is above zero. One subnet's, or every one's. */
+  /** The current owner keys (SubnetOwnerHotkey, SubnetOwner) that decide
+   * each subnet's burn UIDs (src/burn-uids.ts), whatever its MinerBurned
+   * reads. One subnet's, or every one's. */
   async function burning(netuid: number | null) {
-    if (!(await observed("subnets")) || !(await observed("subnet_values")))
-      return null;
+    if (!(await observed("subnets"))) return null;
     const rows = await state.query<{
       netuid: number;
-      hotkey: string;
-      burned: unknown;
+      hotkey: string | null;
+      coldkey: string | null;
     }>(
-      "SELECT s.netuid, encode(s.owner_hotkey, 'hex') AS hotkey, v.\"values\"->'miner_burned' AS burned " +
-        "FROM subnets s JOIN subnet_values_current v ON v.netuid = s.netuid WHERE s.valid_to IS NULL" +
-        (netuid === null ? " ORDER BY s.netuid" : " AND s.netuid = ?"),
+      "SELECT netuid, encode(owner_hotkey, 'hex') AS hotkey, encode(owner_coldkey, 'hex') AS coldkey " +
+        "FROM subnets WHERE valid_to IS NULL" +
+        (netuid === null ? " ORDER BY netuid" : " AND netuid = ?"),
       netuid === null ? [] : [netuid],
     );
-    return rows
-      .filter((row) => (fixedBits(row.burned) ?? 0n) > 0n)
-      .map((row) => ({ netuid: Number(row.netuid), hotkey: ss58(row.hotkey) }));
+    return rows.flatMap((row) => {
+      const owner = burnOwner(
+        row.hotkey ? ss58(row.hotkey) : null,
+        row.coldkey ? ss58(row.coldkey) : null,
+      );
+      return owner ? [{ netuid: Number(row.netuid), ...owner }] : [];
+    });
   }
 
   return Object.freeze({
@@ -427,12 +416,16 @@ export function createPgSubnetStateStore(
       return observations;
     },
 
-    async burnHotkey(netuid: number) {
+    async burnOwner(netuid: number) {
       const held = await burning(netuid);
-      return held && { hotkey: held[0]?.hotkey ?? null };
+      if (!held) return null;
+      const row = held[0];
+      return {
+        owner: row ? { hotkey: row.hotkey, coldkey: row.coldkey } : null,
+      };
     },
 
-    burnHotkeys: () => burning(null),
+    burnOwners: () => burning(null),
 
     ...createSubnetHistoryReads(state, chain, observed),
   });
@@ -458,17 +451,17 @@ export function withStateTempos(
   };
 }
 
-/** The neuron snapshot store with its burn hotkey read from the state
- * schema once the producer has observed subnets and their values. */
-export function withStateBurnHotkey(
+/** The neuron snapshot store with its burn owner read from the state
+ * schema once the producer has observed subnets. */
+export function withStateBurnOwner(
   store: NeuronSnapshotStore,
   subnets: SubnetStateStore,
 ): NeuronSnapshotStore {
   return {
     ...store,
-    async burnHotkey(netuid) {
-      const held = await subnets.burnHotkey(netuid);
-      return held === null ? store.burnHotkey(netuid) : held.hotkey;
+    async burnOwner(netuid) {
+      const held = await subnets.burnOwner(netuid);
+      return held === null ? store.burnOwner(netuid) : held.owner;
     },
   };
 }

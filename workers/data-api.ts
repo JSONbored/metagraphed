@@ -7347,7 +7347,7 @@ async function readNativeSubnetSnapshot(
     return json(
       buildSubnetMetagraph(rows, netuid, {
         immunityPeriod: null,
-        burnHotkey: await native.burnHotkey(netuid),
+        burnOwner: await native.burnOwner(netuid),
       }),
     );
   } catch (err) {
@@ -7736,13 +7736,16 @@ async function readNativeNeuronView(
       ],
     };
     build = async (rows) => {
-      const burning = await selectedSubnetStateStore(env)?.burnHotkeys();
+      const burning = await selectedSubnetStateStore(env)?.burnOwners();
       return buildSubnetConcentrationRanking(rows, {
         ...ranking,
         ...(burning
           ? {
-              burnHotkeyByNetuid: new Map(
-                burning.map((row) => [row.netuid, row.hotkey]),
+              burnOwnerByNetuid: new Map(
+                burning.map((row) => [
+                  row.netuid,
+                  { hotkey: row.hotkey, coldkey: row.coldkey },
+                ]),
               ),
             }
           : {}),
@@ -7943,7 +7946,7 @@ async function readNativeSubnetEnrichmentRoutes(
         ],
         limit: MINER_FAIRNESS_ROW_CAP,
       });
-      const burnHotkey = await snapshot.burnHotkey(netuid);
+      const burnOwner = await snapshot.burnOwner(netuid);
       const liveRows = await live.rows({
         netuid,
         columns: [
@@ -7962,7 +7965,7 @@ async function readNativeSubnetEnrichmentRoutes(
           window,
           capped: rows.length >= MINER_FAIRNESS_ROW_CAP,
           liveRows,
-          burnHotkey,
+          burnOwner,
         }),
       );
     }
@@ -7976,7 +7979,7 @@ async function readNativeSubnetEnrichmentRoutes(
       Date.parse(`${cutoff}T00:00:00Z`),
       Math.floor(Date.now() / 86400000) * 86400000,
     );
-    const burnHotkey = await snapshot.burnHotkey(netuid);
+    const burnOwner = await snapshot.burnOwner(netuid);
     const usdPerTaoByDay = new Map<string, number>(
       usdRows
         .filter((row) => row.usd_per_tao !== null)
@@ -7990,7 +7993,7 @@ async function readNativeSubnetEnrichmentRoutes(
         window,
         capped: rows.length >= EMISSION_SPLIT_HISTORY_ROW_CAP,
         splits: await subnetSplitHistory(env, netuid),
-        burnHotkey,
+        burnOwner,
         usdPerTaoByDay,
       }),
     );
