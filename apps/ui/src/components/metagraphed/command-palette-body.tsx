@@ -43,6 +43,7 @@ import { searchQuery } from "@/lib/metagraphed/search-query";
 import { classNames, formatDecimal } from "@/lib/metagraphed/format";
 import { isChecksumValidSs58, isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
 import { shortHash } from "@/lib/metagraphed/blocks";
+import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
 import { isCopySelectedKey } from "@/lib/metagraphed/command-palette-keys";
@@ -520,14 +521,29 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
         icon: Hash,
       });
     }
-    if (/^(?:0|[1-9][0-9]{0,9})$/.test(q)) {
-      targets.push({
-        label: `Block #${q}`,
-        hint: "jump to block by number",
-        target: { to: "/blocks/$ref", params: { ref: q } },
-        kind: "block",
-        icon: Hash,
-      });
+    // A bare number in netuid range is a subnet AND a block (#12025); both
+    // are offered, subnet first, the same way the homepage omnibox does.
+    for (const destination of numericQueryDestinations(q)) {
+      targets.push(
+        destination.kind === "subnet"
+          ? {
+              label: `Subnet ${destination.netuid}`,
+              hint: "go to subnet by netuid",
+              target: {
+                to: "/subnets/$netuid",
+                params: { netuid: String(destination.netuid) },
+              },
+              kind: "subnet",
+              icon: Layers,
+            }
+          : {
+              label: `Block #${destination.ref}`,
+              hint: "jump to block by number",
+              target: { to: "/blocks/$ref", params: { ref: destination.ref } },
+              kind: "block",
+              icon: Hash,
+            },
+      );
     }
     if (/^0x[0-9a-fA-F]{64}$/.test(q)) {
       targets.push(
