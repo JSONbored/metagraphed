@@ -938,7 +938,7 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
     ],
   },
   // Each Transfer's (span, sender, recipient) beside the columnstore, kept by
-  // 0104's trigger, and the record of the writer's fill of the rows held
+  // 0105's trigger, and the record of the writer's fill of the rows held
   // before it: the chain-transfers and chain-transfer-pairs lanes read their
   // windows from them.
   "0105_chain_core_transfer_pairs.sql": {
@@ -1006,6 +1006,10 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/validator-baskets.ts", symbol: "function captureReceipt(" },
     ],
   },
+  // The chain core's insert trigger and partition check, replaced in place so
+  // concurrent writes take their locks in one order: no table and nothing
+  // served.
+  "0106_chain_core_write_lock_order.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

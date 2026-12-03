@@ -20,6 +20,13 @@ import {
  * Every value crosses as text and is cast in SQL. Rao amounts exceed
  * JavaScript's safe integers (21M TAO is 2.1e16 rao), and hex text decodes to
  * bytea the same way on every driver.
+ *
+ * Batches are written concurrently (the backfill's posts and the head's), and
+ * each statement takes its row locks in key order, in the same sequence of
+ * tables, as do the insert triggers (migration 0106): a batch that meets
+ * another's uncommitted key waits for it to commit, and two batches never
+ * wait on each other. A batch that makes a new chunk takes the catalogue
+ * tables' locks first (chain.ensure_partitions).
  */
 
 type Row = Record<string, unknown>;
@@ -205,7 +212,9 @@ function resolveAddresses(rows: ChainCoreRows) {
  * share, so in batch order (A inserts x then y, B inserts y then x) they can
  * deadlock and fail both requests. In one global order the second writer only
  * waits for the first to commit. Concurrent backfill posts and the head writer
- * meet here.
+ * meet here. The conflict names no constraint, so both of an account's unique
+ * keys (its public key and its ss58) are arbiters: a key two writers insert at
+ * once is a skip after the wait, never a duplicate-key error on the ss58.
  */
 async function accountIds(
   tx: ChainCoreTransaction,
@@ -221,7 +230,7 @@ async function accountIds(
      SELECT decode(k, 'hex'), s, ?, b FROM unnest(?::text[], ?::text[], ?::bigint[]) AS t(k, s, b)
      WHERE NOT EXISTS (SELECT FROM chain.accounts a WHERE a.ss58 = t.s)
      ORDER BY 1
-     ON CONFLICT (public_key) DO NOTHING`,
+     ON CONFLICT DO NOTHING`,
     [
       network,
       ss58.map((s) => addresses.get(s)!.key),
@@ -482,9 +491,14 @@ export async function writeChainCoreBatch(
   const blockHashes = blocks.map((row) => hexBytes(row.block_hash));
   const of = (row: Row) =>
     extrinsicsByBlock.get(Number(row.block_number)) ?? [];
-  // A re-sent block fills a header field it lacks (migration 0067) and
-  // changes nothing else; a block held under another hash keeps its row, and
-  // the check below refuses the batch.
+  // A re-sent block keeps its row and only fills a header field it lacks
+  // (migration 0067, below); a block held under another hash keeps its row,
+  // and the check below refuses the batch. DO NOTHING names no constraint, so
+  // every unique key is its arbiter: a block two batches insert at once (its
+  // number and its hash both unique) is a wait on the first, never a
+  // duplicate-key error on the hash.
+  const parentHashes = blocks.map((row) => hexBytes(row.parent_hash));
+  const authors = blocks.map((row) => text(account(row.author)));
   await tx.query(
     `INSERT INTO chain.blocks AS held (network_id, block_number, block_hash, spec_version, produced_at,
        extrinsic_count, event_count, fee_rao, tip_rao, observed_at, account_event_count,
@@ -496,12 +510,8 @@ export async function writeChainCoreBatch(
      FROM unnest(?::bigint[], ?::text[], ?::integer[], ?::bigint[], ?::integer[], ?::integer[],
        ?::bigint[], ?::bigint[], ?::bigint[], ?::integer[], ?::bigint[], ?::bigint[], ?::bigint[], ?::text[],
        ?::boolean[], ?::bigint[], ?::text[], ?::bigint[]) AS t(n, h, v, p, x, e, f, tp, o, ae, nt, sf, iss, s, ec, sy, ph, au)
-     ON CONFLICT (network_id, block_number) DO UPDATE
-     SET parent_hash = COALESCE(held.parent_hash, excluded.parent_hash),
-       author = COALESCE(held.author, excluded.author)
-     WHERE held.block_hash = excluded.block_hash
-       AND ((held.parent_hash IS NULL AND excluded.parent_hash IS NOT NULL)
-         OR (held.author IS NULL AND excluded.author IS NOT NULL))`,
+     ORDER BY n
+     ON CONFLICT DO NOTHING`,
     [
       network,
       numbers.map(String),
@@ -528,20 +538,42 @@ export async function writeChainCoreBatch(
       blocks.map((row) => jsonText(row.subnet_ids)),
       blocks.map((row) => flag(row.economics_complete)),
       blocks.map((row) => text(row.synced_at)),
-      blocks.map((row) => hexBytes(row.parent_hash)),
-      blocks.map((row) => text(account(row.author))),
+      parentHashes,
+      authors,
     ],
   );
-  const disagreeing = await tx.query<{ block_number: string | number }>(
-    `SELECT b.block_number FROM chain.blocks b
-     JOIN unnest(?::bigint[], ?::text[]) AS t(n, h) ON b.block_number = t.n
-     WHERE b.network_id = ? AND b.block_hash <> decode(t.h, 'hex')`,
+  // Each block as held: refused if under another hash, or if its hash is
+  // held at another number (the insert skipped it, so it is not held).
+  const unheld = await tx.query<{
+    block_number: string | number;
+    held: string | null;
+  }>(
+    `SELECT t.n AS block_number, encode(b.block_hash, 'hex') AS held
+     FROM unnest(?::bigint[], ?::text[]) AS t(n, h)
+     LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = t.n
+     WHERE b.block_hash IS DISTINCT FROM decode(t.h, 'hex')
+     ORDER BY t.n LIMIT 1`,
     [numbers.map(String), blockHashes, network],
   );
-  if (disagreeing.length > 0)
+  if (unheld.length > 0)
     throw new Error(
-      `block ${disagreeing[0].block_number} is already held with a different hash`,
+      unheld[0].held === null
+        ? `block ${unheld[0].block_number}'s hash is already held at another block`
+        : `block ${unheld[0].block_number} is already held with a different hash`,
     );
+  // A re-sent block's missing header fields, its row locked in block order.
+  await tx.query(
+    `UPDATE chain.blocks AS held
+     SET parent_hash = COALESCE(held.parent_hash, t.ph), author = COALESCE(held.author, t.au)
+     FROM (SELECT b.block_number, decode(x.ph, 'hex') AS ph, x.au
+       FROM unnest(?::bigint[], ?::text[], ?::bigint[]) AS x(n, ph, au)
+       JOIN chain.blocks b ON b.network_id = ? AND b.block_number = x.n
+       WHERE (b.parent_hash IS NULL AND x.ph IS NOT NULL) OR (b.author IS NULL AND x.au IS NOT NULL)
+       ORDER BY b.block_number
+       FOR UPDATE OF b) t
+     WHERE held.network_id = ? AND held.block_number = t.block_number`,
+    [numbers.map(String), parentHashes, authors, network, network],
+  );
   // Each block's link to the one before it, and the next block's to it.
   const broken = await brokenLink(tx, network, [
     ...numbers,
@@ -561,6 +593,7 @@ export async function writeChainCoreBatch(
        SELECT ?, n, i, decode(h, 'hex'), s, c, ok, f, tp, a::jsonb
        FROM unnest(?::bigint[], ?::integer[], ?::text[], ?::bigint[], ?::smallint[], ?::boolean[],
          ?::bigint[], ?::bigint[], ?::text[]) AS t(n, i, h, s, c, ok, f, tp, a)
+       ORDER BY n, i
        ON CONFLICT DO NOTHING`,
       [
         network,
@@ -596,6 +629,7 @@ export async function writeChainCoreBatch(
        SELECT ?, n, i, k, ph, x, a::jsonb
        FROM unnest(?::bigint[], ?::integer[], ?::smallint[], ?::smallint[], ?::integer[], ?::text[])
          AS t(n, i, k, ph, x, a)
+       ORDER BY n, i
        ON CONFLICT DO NOTHING`,
       [
         network,
@@ -629,6 +663,7 @@ export async function writeChainCoreBatch(
        SELECT ?, n, i, x, k, c, h, s, u, a, al
        FROM unnest(?::bigint[], ?::integer[], ?::integer[], ?::smallint[], ?::bigint[], ?::bigint[],
          ?::integer[], ?::integer[], ?::bigint[], ?::bigint[]) AS t(n, i, x, k, c, h, s, u, a, al)
+       ORDER BY n, i
        ON CONFLICT DO NOTHING`,
       [
         network,
@@ -702,7 +737,7 @@ export async function writeChainCoreBatch(
     complete_through: string | number;
   }>(
     `SELECT family, complete_from, complete_through FROM chain.coverage
-     WHERE network_id = ? FOR UPDATE`,
+     WHERE network_id = ? ORDER BY family FOR UPDATE`,
     [network],
   );
   const existing = new Map(
