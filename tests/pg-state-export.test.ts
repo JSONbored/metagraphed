@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { EXPORT_PROJECTION } from "../generated/db/export-projection.ts";
 import { exportProjectionSource } from "../scripts/generate-export-projection.ts";
 import { D1_EXPORT_TABLES } from "../src/d1-export-tables.ts";
-import { logicalType } from "../src/d1-state-export.ts";
+import { logicalType } from "../src/state-export.ts";
 import { createPgStateExport } from "../src/pg-state-export.ts";
 import { createSqliteDocumentDecoder } from "../src/sqlite-document-decoder.ts";
 import type { PgTransaction } from "../src/pg-pool.ts";

@@ -10,7 +10,7 @@ import {
 import { createPgRootBasketStore } from "../src/root-basket-pg.ts";
 import { handleRootBasketExport } from "../src/root-basket-export.ts";
 import { handleRootBasketCaptureSync } from "../src/root-basket-capture-sync.ts";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 import { pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 import { syntheticBasketCapture } from "./fixtures/root-basket-capture.ts";
 
@@ -367,13 +367,13 @@ describe("native Root basket source parity", { concurrency: false }, () => {
     await exported({ operation: "ceiling", network: "test" });
     assert.equal(next, recorded.length);
     const protectedInput = { ...scope(), operation: "ceiling" };
-    const response = await handleD1StateExport(
+    const response = await handleStateExport(
       request(protectedInput),
       nativeEnv(),
     );
     assert.equal(response.status, 200);
     assert.equal(
-      (await handleD1StateExport(request(protectedInput, "wrong"), nativeEnv()))
+      (await handleStateExport(request(protectedInput, "wrong"), nativeEnv()))
         .status,
       401,
     );

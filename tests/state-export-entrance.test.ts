@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { handleD1StateExport } from "../src/d1-state-export.ts";
+import { handleStateExport } from "../src/state-export.ts";
 import dataWorker from "../workers/data-api.ts";
 import apiWorker from "../workers/api.ts";
 import { apiEnv, dataApiEnv } from "./helpers/worker-env.ts";
@@ -37,14 +37,14 @@ test("the entrance is provisioned, authenticated and POST-only before any export
     [req(payload, "GET"), {}, 405],
   ] as const)
     assert.equal(
-      (await handleD1StateExport(request, { ...counted, ...overrides })).status,
+      (await handleStateExport(request, { ...counted, ...overrides })).status,
       status,
     );
   assert.deepEqual(calls, []);
 });
 
 test("without a native export a valid request answers 503, with no D1 source to fall back on, and a malformed one 400", async () => {
-  const response = await handleD1StateExport(req(payload), {
+  const response = await handleStateExport(req(payload), {
     STATE_EXPORT_SECRET: "secret",
     D1_STATE: {
       prepare() {
@@ -59,7 +59,7 @@ test("without a native export a valid request answers 503, with no D1 source to 
   for (const body of [null, [], { table: "api_keys", kind: "schema" }])
     assert.equal(
       (
-        await handleD1StateExport(req(body), {
+        await handleStateExport(req(body), {
           STATE_EXPORT_SECRET: "secret",
         })
       ).status,
