@@ -405,6 +405,9 @@ describe("Discovery artifacts", () => {
     // The SAME document, byte for byte: two copies that can drift are two
     // answers to "how do I authenticate", and only one of them gets updated.
     assert.equal(wellKnown, root);
+    // The agent-readiness scan identifies the document by its H1, which must
+    // name the standard (#12893).
+    assert.match(root.split("\n", 1)[0], /^# .*auth\.md/);
   });
 
   test("robots.txt withholds the unbounded per-entity spaces, not the collections", async () => {
