@@ -72,7 +72,7 @@ test("lost verdict acknowledgement does not replay and cleanup retains the stric
         ...store,
         query: async (sql, values) => {
           attempts++;
-          await store.query(sql, values);
+          await store.query!(sql, values);
           throw new Error("lost reply");
         },
       },

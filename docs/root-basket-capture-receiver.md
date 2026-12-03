@@ -79,37 +79,16 @@ source metadata; it does not independently verify chain finality or valuation.
 
 ## Local verification
 
-The portable PGlite tests execute both migrations and the same producer-store
-transaction statements used by the receiver. They cover exact quantities,
-batching, complete empty parts, stored-count/cursor corruption, rollback and
-immutable replay through the protected Worker and edge proxy.
+The native store (`src/root-basket-pg.ts`) is exercised on PostgreSQL 18 by
+`tests/root-basket-runtime.pg18.ts` and `tests/root-basket-v490.pg18.ts`:
+exact counters, unordered and completed replay, source conflicts, rollback,
+concurrent identical attempts and empty captures. The Neon
+producer-store writer and its PGlite and local-cluster suites retired with
+Neon; `tests/root-basket-capture-digest.test.ts` keeps the row bounds and the
+content digest the native store shares.
 
-`tests/root-basket-capture-concurrency.test.ts` additionally uses PostgreSQL
-server tools discovered through `pg_config --bindir`. As a non-root user with
-those tools installed, it starts a disposable cluster on a temporary Unix
-socket with TCP disabled, then verifies actual advisory-lock contention between
-independent connections. Identical retries, conflicting data and source hashes,
-late/newer captures, a failed first writer, and concurrent child mutations are
-covered. The cluster is
-removed after the tests. Hosts without server tools explicitly skip these eleven
-cases; they still run the portable transaction and receiver suites.
+## Storage
 
-## Native D1 ownership
-
-Migration `migrations/d1/0015_root_basket.sql` retains the seven-table capture
-family in D1. Select all seven names from `ROOT_BASKET_D1_TABLES` together in
-`D1_STATE_TABLES` after verifying the source is empty or copying and qualifying
-its existing observations. Selecting only part of the family, or selecting an
-unbound D1 database, fails the sync request without falling back to Neon.
-
-A single native D1 batch commits the manifest, cursor receipts, fund/child rows,
-completion and current pointer. Database triggers verify persisted completeness,
-reject conflicting attempts or finalized hashes, and protect accepted rows from
-mutation. Identical retries retain the first accepted ID and timestamps. Wide
-unsigned and signed values use canonical decimal TEXT with checked ranges;
-ordering compares digit counts and then text, without floating-point conversion.
-The D1 manifest also holds the expected content digest for atomic replay checks.
-
-The existing request and row ceilings apply. This storage migration does not
-start a producer or add a public read route. Existing completed observations must
-be retained if this family is populated before cutover.
+The seven-table capture family is PostgreSQL's alone (`migrations/postgres`
+0020 and 0021). D1 is retired; its ownership notes are in this document
+at c59cffac.
