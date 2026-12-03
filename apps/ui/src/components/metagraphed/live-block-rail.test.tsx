@@ -69,12 +69,13 @@ describe("LiveBlockRail", () => {
 });
 
 describe("newerBlockCount", () => {
-  const block = (block_number: number) => ({ block_number, block_hash: `h${block_number}` }) as never;
+  const block = (block_number: number) =>
+    ({ block_number, block_hash: `h${block_number}` }) as never;
 
   it("counts the heads that arrived after the window a reader holds", () => {
-    expect(newerBlockCount([block(12), block(11), block(10), block(9)], [block(10), block(9)])).toBe(
-      2,
-    );
+    expect(
+      newerBlockCount([block(12), block(11), block(10), block(9)], [block(10), block(9)]),
+    ).toBe(2);
   });
 
   it("is zero when nothing newer arrived or nothing is held", () => {
