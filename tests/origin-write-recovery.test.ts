@@ -102,7 +102,7 @@ describe("origin write acknowledgement recovery", () => {
             attempts.push([...values]);
             if (++writes === 1) {
               if (committed) await native.run(sql, values);
-              throw new Error("D1_ERROR: Network connection lost.");
+              throw new Error("Connection terminated unexpectedly");
             }
             return native.run(sql, values);
           },
@@ -125,7 +125,7 @@ describe("origin write acknowledgement recovery", () => {
           ...native,
           async run(sql, values) {
             if (++writes === 2) await native.run(sql, values);
-            throw new Error("Network connection lost.");
+            throw new Error("Connection terminated unexpectedly");
           },
         },
         check,
@@ -150,7 +150,7 @@ describe("origin write acknowledgement recovery", () => {
         {
           async run() {
             writes++;
-            throw new Error("Network connection lost.");
+            throw new Error("Connection terminated unexpectedly");
           },
           async query<Row>() {
             return [{ checked_at: "9007199254740993" }] as Row[];
@@ -178,7 +178,7 @@ describe("origin write acknowledgement recovery", () => {
           ...native,
           async run() {
             writes++;
-            throw new Error("Network connection lost.");
+            throw new Error("Connection terminated unexpectedly");
           },
         },
         check,
@@ -202,7 +202,8 @@ describe("origin write acknowledgement recovery", () => {
         {
           ...native,
           async run(sql, values) {
-            if (++writes === 1) throw new Error("Network connection lost.");
+            if (++writes === 1)
+              throw new Error("Connection terminated unexpectedly");
             assert.deepEqual(await persistOriginCheck(native, newer), {
               ok: true,
             });
@@ -232,7 +233,8 @@ describe("origin write acknowledgement recovery", () => {
         {
           ...native,
           async run(sql, values) {
-            if (++writes === 1) throw new Error("Network connection lost.");
+            if (++writes === 1)
+              throw new Error("Connection terminated unexpectedly");
             return native.run(sql, values);
           },
         },
@@ -261,7 +263,7 @@ describe("origin write acknowledgement recovery", () => {
               mutable.surface_ids.push("changed");
               mutable.samples.length = 0;
               mutable.verdict = "unreachable";
-              throw new Error("Network connection lost.");
+              throw new Error("Connection terminated unexpectedly");
             }
             return native.run(sql, values);
           },
@@ -274,12 +276,15 @@ describe("origin write acknowledgement recovery", () => {
   });
 
   for (const failure of [
-    new Error("D1_ERROR: Too many requests"),
-    new Error("D1_ERROR: no such table"),
-    new Error("D1_ERROR: CHECK constraint failed"),
-    new Error("D1_ERROR: Unauthorized"),
-    "Network connection lost.",
-    { message: "Network connection lost." },
+    new Error('relation "origin_reachability" does not exist'),
+    Object.assign(new Error("new row violates check constraint"), {
+      code: "23514",
+    }),
+    Object.assign(new Error("permission denied"), { code: "42501" }),
+    // The retired D1 transport's loss message is not PostgreSQL's.
+    new Error("D1_ERROR: Network connection lost."),
+    "Connection terminated unexpectedly",
+    { message: "Connection terminated unexpectedly" },
   ]) {
     test(`an unclassified failure cannot authorize replay: ${String(failure)}`, async () => {
       let writes = 0,
@@ -310,7 +315,7 @@ describe("origin write acknowledgement recovery", () => {
       {
         async run() {
           writes++;
-          throw new Error("Network connection lost.");
+          throw new Error("Connection terminated unexpectedly");
         },
         async query<Row>() {
           reads++;
@@ -321,7 +326,7 @@ describe("origin write acknowledgement recovery", () => {
     );
     assert.deepEqual(result, {
       ok: false,
-      reason: "write_failed: Network connection lost.",
+      reason: "write_failed: Connection terminated unexpectedly",
     });
     assert.equal(writes, 2);
     assert.equal(reads, 2);
@@ -333,7 +338,7 @@ describe("origin write acknowledgement recovery", () => {
       {
         async run() {
           writes++;
-          throw new Error("Network connection lost.");
+          throw new Error("Connection terminated unexpectedly");
         },
         async query() {
           throw new Error("readback unavailable");
@@ -356,7 +361,7 @@ describe("origin write acknowledgement recovery", () => {
           {
             async run() {
               writes++;
-              throw new Error("Network connection lost.");
+              throw new Error("Connection terminated unexpectedly");
             },
           },
           check,
@@ -392,7 +397,7 @@ describe("origin write acknowledgement recovery", () => {
     const result = await persistOriginCheck(
       {
         async run() {
-          throw new Error("Network connection lost.");
+          throw new Error("Connection terminated unexpectedly");
         },
         async query<Row>() {
           return [{}, {}] as Row[];
@@ -446,8 +451,11 @@ describe("origin write acknowledgement recovery", () => {
     const result = await persistOriginCheck(
       {
         async run() {
-          if (++writes === 1) throw new Error("Network connection lost.");
-          throw new Error("D1_ERROR: CHECK constraint failed");
+          if (++writes === 1)
+            throw new Error("Connection terminated unexpectedly");
+          throw Object.assign(new Error("new row violates check constraint"), {
+            code: "23514",
+          });
         },
         async query<Row>() {
           reads++;
@@ -458,7 +466,7 @@ describe("origin write acknowledgement recovery", () => {
     );
     assert.deepEqual(result, {
       ok: false,
-      reason: "write_failed: D1_ERROR: CHECK constraint failed",
+      reason: "write_failed: new row violates check constraint",
     });
     assert.equal(writes, 2);
     assert.equal(reads, 1);

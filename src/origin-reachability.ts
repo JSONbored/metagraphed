@@ -52,7 +52,7 @@ import {
   type LaneQueue,
 } from "./lane-queue.ts";
 import { probeJob } from "./probe-jobs.ts";
-import { isD1ConnectionError } from "./d1-connection-error.ts";
+import { isPgConnectionError } from "./pg-connection-error.ts";
 
 /** What one origin's check concluded. */
 export type OriginVerdict =
@@ -325,7 +325,7 @@ export async function persistOriginCheck(
     try {
       written = await db.run(text, values);
     } catch (error) {
-      if (!isD1ConnectionError(error) || !db.query) throw error;
+      if (!isPgConnectionError(error) || !db.query) throw error;
       await new Promise((resolve) =>
         setTimeout(resolve, 250 + Math.floor(Math.random() * 250)),
       );
@@ -335,7 +335,7 @@ export async function persistOriginCheck(
       try {
         written = await db.run(text, values);
       } catch (retryError) {
-        if (!isD1ConnectionError(retryError)) throw retryError;
+        if (!isPgConnectionError(retryError)) throw retryError;
         if (await confirmed()) return { ok: true };
         throw retryError;
       }

@@ -6,6 +6,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { boundLockWaits } from "./pg-lock-bounds.ts";
+import { isPgConnectionError as connectionFailure } from "./pg-connection-error.ts";
 import { asAccountKind, type AccountKind } from "./account-kind.ts";
 import { shiftIsoDate } from "./iso-date-window.ts";
 import type { PgStoreRuntime } from "./pg-store-runtime.ts";
@@ -16,37 +17,6 @@ import type { UsageRollupBucket } from "./usage-rollup.ts";
 const RECEIPT_TTL_MS = 600_000;
 /** The most buckets one batch may carry. */
 const MAX_BATCH_BUCKETS = 10_000;
-
-function connectionFailure(error: unknown): boolean {
-  if (
-    error instanceof Error &&
-    [
-      "Connection terminated unexpectedly",
-      "Connection terminated",
-      "Client has encountered a connection error and is not queryable",
-      "timeout exceeded when trying to connect",
-    ].includes(error.message)
-  )
-    return true;
-  if (!error || typeof error !== "object" || !("code" in error)) return false;
-  const code = error.code;
-  return (
-    typeof code === "string" &&
-    (/^08[0-9A-Z]{3}$/.test(code) ||
-      [
-        "ECONNRESET",
-        "ECONNABORTED",
-        "EPIPE",
-        "ETIMEDOUT",
-        "ECONNREFUSED",
-        "ENETUNREACH",
-        "EHOSTUNREACH",
-        "57P01",
-        "57P02",
-        "57P03",
-      ].includes(code))
-  );
-}
 
 /** The same lock keys the previous release took for each row, so while both
  * serve, the two never write one row in opposite orders. */
