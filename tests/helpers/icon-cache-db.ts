@@ -1,7 +1,7 @@
-import { generatedArtifactDb } from "./generated-artifact-db.ts";
+import { generatedArtifactStoreFrom } from "./generated-artifact-db.ts";
 
-/** Keep the proxy's existing upstream/failure fixtures behind the D1 boundary. */
-export function iconCacheDb(value: unknown) {
+/** Keep the proxy's existing upstream/failure fixtures behind the store port. */
+export function iconCacheArtifactStore(value: unknown) {
   const store = value as
     | {
         get(key: string): Promise<{
@@ -13,7 +13,7 @@ export function iconCacheDb(value: unknown) {
       }
     | undefined;
   if (!store) return undefined;
-  return generatedArtifactDb({
+  return generatedArtifactStoreFrom({
     async get(key: string) {
       const cached = await store.get(key);
       if (!cached) return null;
