@@ -29,7 +29,6 @@
 // caller in src/ reads `.rows` from this object, so that is what it returns --
 // the `.results` shaping happens above, in pgReadStore.
 import { DatabaseSync } from "node:sqlite";
-import { toPositionalPlaceholders } from "../../src/pg-sql.ts";
 import type { LaneHealthDb } from "../../src/lane-health.ts";
 
 export interface RecordedQuery {
@@ -241,6 +240,33 @@ export function pgMockEnv(
 }
 
 /**
+ * `?` -> `$n`, outside quoted literals: src/pg-sql.ts's
+ * `toPositionalPlaceholders`, restated. This module must import nothing that
+ * imports `pg`: it is loaded inside `vi.hoisted`, before the suite's
+ * `vi.mock("pg")` is registered, so a value import of src/pg-sql.ts would
+ * evaluate that module against the real driver and every `src/` runner built
+ * on it would dial the host `mock`.
+ */
+function dollarPlaceholders(sql: string): string {
+  let n = 0;
+  let out = "";
+  let quote: string | null = null;
+  for (const ch of sql) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      out += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+    } else if (ch === "?") {
+      n += 1;
+      out += "$" + String(n);
+    } else out += ch;
+  }
+  return out;
+}
+
+/**
  * A SQL-shaped lane_health store over the mocked `pg` client, one connection
  * per operation, as the retired Hyperdrive lane store was: so a suite still
  * sees every verdict statement in `control.queries`, `$n` and all.
@@ -258,7 +284,7 @@ export function mockLaneHealthStore(): LaneHealthDb {
     const client = new Client({ connectionString: "postgresql://mock/db" });
     try {
       await client.connect();
-      const result = await client.query(toPositionalPlaceholders(text), values);
+      const result = await client.query(dollarPlaceholders(text), values);
       return (result?.rows ?? []) as Record<string, unknown>[];
     } finally {
       await client.end().catch(() => undefined);
