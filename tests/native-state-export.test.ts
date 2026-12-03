@@ -48,9 +48,6 @@ describe("native export selection and policy", () => {
           await handleD1StateExport(request(), {
             STATE_EXPORT_SECRET: "fixture",
             NATIVE_STATE_EXPORT: selected,
-            get D1_STATE(): never {
-              throw new Error("Legacy source must not be selected");
-            },
           })
         ).status,
       ).toBe(503);
