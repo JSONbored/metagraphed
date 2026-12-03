@@ -698,6 +698,8 @@ export async function runHealthProber(
       // whole fix. persistProbesToStore binds explicit columns, so the extra
       // field on this object is inert for that writer.
       error: base.error ?? null,
+      // #11069: filled per host after the sweep, below; null until then.
+      tls: null as TlsState | null,
     };
   };
 
