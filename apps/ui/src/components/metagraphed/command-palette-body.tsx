@@ -45,7 +45,7 @@ import { classNames, formatDecimal } from "@/lib/metagraphed/format";
 import { isChecksumValidSs58, isValidH160, normalizeH160 } from "@/lib/metagraphed/accounts";
 import { shortHash } from "@/lib/metagraphed/blocks";
 import { numericQueryDestinations } from "@/lib/metagraphed/numeric-query";
-import { groupSearchHits, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
+import { groupSearchHits, looselyMatches, SEARCH_GROUP_CAP } from "@/lib/metagraphed/search-groups";
 import { hitKind } from "@/lib/metagraphed/search-hit-score";
 import { resolveAddress } from "@/lib/metagraphed/resolve-address";
 import { isCompositeExtrinsicRef } from "@/lib/metagraphed/extrinsics";
@@ -410,7 +410,14 @@ export function CommandPaletteBody({ open, onOpenChange }: CommandPaletteProps) 
     isFetching: isSemanticFetching,
     isError: isSemanticError,
   } = useQuery({ ...semanticSearchQuery(debounced, SEMANTIC_LIMIT), retry: 0 });
-  const semanticHits = isSemanticError ? [] : (semanticData?.data.results ?? []);
+  // cmdk no longer filters rows (it re-sorted the groups, #12025), so the
+  // nearest-neighbour semantic rows keep the bar cmdk applied to them.
+  const semanticHits = (isSemanticError ? [] : (semanticData?.data.results ?? [])).filter((r) =>
+    looselyMatches(
+      `semantic ${r.type ?? ""} ${r.title ?? r.url ?? r.slug ?? ""} ${r.subtitle ?? ""}`,
+      debounced,
+    ),
+  );
 
   // Track zero-result + top queries (only once per settled query)
   const lastTracked = useRef<string>("");

@@ -73,3 +73,22 @@ export function groupSearchHits<H extends ScorableHit>(
       return { kind, label: searchGroupLabel(kind), shown, hidden: all.length - shown.length };
     });
 }
+
+/**
+ * Whether every character of `query` (spaces aside) appears in `text` in
+ * order, ignoring case: the condition under which cmdk's own scorer keeps a
+ * row. The palette no longer lets cmdk filter (it re-sorted the groups), so
+ * the AI-ranked semantic rows, which always return nearest neighbours even
+ * for gibberish, keep this bar explicitly.
+ */
+export function looselyMatches(text: string, query: string): boolean {
+  const haystack = text.toLowerCase();
+  let at = 0;
+  for (const ch of query.toLowerCase()) {
+    if (/\s/.test(ch)) continue;
+    at = haystack.indexOf(ch, at);
+    if (at < 0) return false;
+    at += 1;
+  }
+  return true;
+}

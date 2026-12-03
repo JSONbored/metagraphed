@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { groupSearchHits, OTHER_KIND, SEARCH_GROUP_CAP, searchGroupLabel } from "./search-groups";
+import {
+  groupSearchHits,
+  looselyMatches,
+  OTHER_KIND,
+  SEARCH_GROUP_CAP,
+  searchGroupLabel,
+} from "./search-groups";
 
 const hit = (id: string, kind?: string, type?: string) => ({ id, kind, type });
 
@@ -56,5 +62,18 @@ describe("searchGroupLabel", () => {
     expect(searchGroupLabel("endpoint")).toBe("Endpoints");
     expect(searchGroupLabel(OTHER_KIND)).toBe("Other results");
     expect(searchGroupLabel("widget")).toBe("Widget results");
+  });
+});
+
+describe("looselyMatches", () => {
+  it("keeps a row whose text holds the query's characters in order, ignoring case and spaces", () => {
+    expect(looselyMatches("semantic subnet Chutes netuid 64", "chutes")).toBe(true);
+    expect(looselyMatches("semantic subnet Chutes netuid 64", "CHT 64")).toBe(true);
+    expect(looselyMatches("anything", "")).toBe(true);
+  });
+
+  it("drops a row the query's characters do not appear in, in order", () => {
+    expect(looselyMatches("semantic subnet Chutes netuid 64", "zzzx")).toBe(false);
+    expect(looselyMatches("abc", "cba")).toBe(false);
   });
 });
