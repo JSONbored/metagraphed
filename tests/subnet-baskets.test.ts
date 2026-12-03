@@ -59,6 +59,15 @@ describe("buildSubnetBaskets", () => {
     }
   });
 
+  test("a capture with no lists is a measured zero on both", () => {
+    const body = buildSubnetBaskets(
+      { capture: CAPTURE, holdings_block: "9625700" },
+      104,
+    );
+    assert.equal(body.held_count, 0);
+    assert.equal(body.target_count, 0);
+  });
+
   test("a capture with no holdings capture leaves the held count unknown", () => {
     const body = buildSubnetBaskets(
       { capture: CAPTURE, holdings_block: null, held: [HELD], targeted: [] },
@@ -183,13 +192,17 @@ describe("handleSubnetBaskets", () => {
     assert.equal(data.target_count, 0);
   });
 
-  test("a netuid past u16 is a 400", async () => {
-    const res = await handleSubnetBaskets(
-      new Request("https://api.metagraph.sh/api/v1/subnets/65536/baskets"),
-      {} as unknown as Env,
-      65536,
-    );
-    assert.equal(res.status, 400);
+  test("a netuid past u16 or not an integer is a 400", async () => {
+    for (const netuid of [65536, 1.5]) {
+      const res = await handleSubnetBaskets(
+        new Request(
+          `https://api.metagraph.sh/api/v1/subnets/${netuid}/baskets`,
+        ),
+        {} as unknown as Env,
+        netuid,
+      );
+      assert.equal(res.status, 400);
+    }
   });
 });
 
