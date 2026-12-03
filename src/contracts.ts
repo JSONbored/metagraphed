@@ -7115,6 +7115,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "subnet-baskets": "List the basket funds holding or targeting a subnet",
   "chain-baskets": "Fetch every validator's Root basket fund",
   "validator-basket": "Fetch one validator's Root basket detail",
+  "validator-basket-history":
+    "Fetch one validator's Root basket history and returns",
   "subnet-health": "Fetch probe-derived health for one subnet",
   "subnet-surfaces": "List the API surfaces one subnet publishes",
   "subnet-endpoints": "List live endpoints for one subnet, with probe results",
