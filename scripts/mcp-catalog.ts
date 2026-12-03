@@ -38,6 +38,22 @@ export function isCallableReadTool(tool: Row): boolean {
   return (tool.annotations as Row | undefined)?.readOnlyHint === true;
 }
 
+/**
+ * Who is asking: a probe name, whose headers and credential
+ * `mcpProbeRequest` sets, or the caller's own request headers (the live
+ * smoke's API key). Either way the bearer never follows a redirect.
+ */
+export type McpRequester =
+  McpProbe | ((url: string) => Pick<RequestInit, "headers" | "redirect">);
+
+function requestFor(
+  url: string,
+  requester: McpRequester,
+): Pick<RequestInit, "headers" | "redirect"> {
+  if (typeof requester === "string") return mcpProbeRequest(url, requester);
+  return { ...requester(url), redirect: "error" };
+}
+
 export interface McpRpcOptions {
   fetchImpl?: typeof fetch;
   /** Per request; the abort is the probe's timeout. */
@@ -54,7 +70,7 @@ let rpcId = 0;
 /** One JSON-RPC request under the probe's headers, timeout and rate-limit backoff. */
 export async function mcpRpc(
   url: string,
-  probe: McpProbe,
+  requester: McpRequester,
   method: string,
   params: Row,
   {
@@ -71,7 +87,7 @@ export async function mcpRpc(
     try {
       const res = await fetchImpl(url, {
         method: "POST",
-        ...mcpProbeRequest(url, probe),
+        ...requestFor(url, requester),
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: (rpcId += 1),
@@ -106,7 +122,7 @@ export async function mcpRpc(
  */
 export async function listCatalogTools(
   endpoint: string,
-  probe: McpProbe,
+  requester: McpRequester,
   { spacingMs = 0, ...options }: McpRpcOptions & { spacingMs?: number } = {},
 ): Promise<Row[]> {
   const url = catalogEndpoint(endpoint);
@@ -115,7 +131,7 @@ export async function listCatalogTools(
   do {
     const body = await mcpRpc(
       url,
-      probe,
+      requester,
       "tools/list",
       cursor ? { cursor } : {},
       options,

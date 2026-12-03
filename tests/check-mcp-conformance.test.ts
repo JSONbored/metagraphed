@@ -179,6 +179,7 @@ describe("the report is legible on a clean run and on a failing one", () => {
     skipped: [],
     uncovered: [],
     catalogFailures: [],
+    suspect: [],
   };
 
   test("a clean run says so in words, not by silence", () => {
@@ -198,6 +199,17 @@ describe("the report is legible on a clean run and on a failing one", () => {
     assert.match(text, /get_x \[plain\] \/degraded: boom/);
   });
 
+  test("a suspect shape is named per tool and never fails the run", () => {
+    const report = {
+      ...base,
+      suspect: ["list_x EMPTY rows=0 path=items"],
+    };
+    const text = formatReport(report);
+    assert.match(text, /SUSPECT -- 1 answer shape/);
+    assert.match(text, /list_x EMPTY rows=0 path=items/);
+    assert.equal(reportFails(report), false);
+  });
+
   test("an unexercised projection is NAMED, so it cannot hide in a count", () => {
     const text = formatReport({ ...base, projectionUnexercised: ["list_y"] });
     assert.match(text, /projection unexercised.*list_y/);
@@ -215,11 +227,8 @@ describe("the manual workflow that runs it", () => {
     assert.match(workflow, /workflow_dispatch/);
   });
 
-  test("runs the checker rather than the noisy triage sweep", () => {
-    // mcp-smoke-sweep.ts is a TRIAGE list where a SUSPECT flag never fails;
-    // this workflow must run the check that fails on a schema violation.
+  test("runs the checker that fails on a schema violation", () => {
     assert.match(workflow, /scripts\/check-mcp-conformance\.ts/);
-    assert.equal(workflow.includes("mcp-smoke-sweep"), false);
   });
 
   test("does not mask a failure", () => {
@@ -356,6 +365,42 @@ describe("the whole catalog, with coverage as a floor", () => {
     assert.match(formatReport(report), /coverage floor: 2\/2/);
   });
 
+  test("a validated answer with a suspect row set is triaged, not failed", async () => {
+    // The shape triage the retired smoke sweep kept: an empty row set and a
+    // field null on every row are named for a person to confirm, and the run
+    // stays green because the answers match the schema they publish.
+    const tools = [tool("invoke_read_tool"), tool("empty"), tool("nulls")];
+    const report = await run({
+      discover: discovered(3),
+      listTools: async () => tools,
+      skip: new Map(),
+      call: async (name) => ({
+        result: {
+          structuredContent: {
+            items: name === "empty" ? [] : [{ id: 1, owner: null }],
+          },
+        },
+      }),
+    });
+    assert.equal(report.checked, 2);
+    assert.deepEqual(report.suspect, [
+      "empty EMPTY rows=0 path=items",
+      "nulls ALL_NULL(owner) rows=1 path=items",
+    ]);
+    assert.equal(reportFails(report), false);
+  });
+
+  test("a healthy row set raises no suspect line", async () => {
+    const report = await run({
+      discover: discovered(2),
+      listTools: async () => [tool("invoke_read_tool"), tool("a")],
+      skip: new Map(),
+      call: healthy,
+    });
+    assert.deepEqual(report.suspect, []);
+    assert.doesNotMatch(formatReport(report), /SUSPECT/);
+  });
+
   test("a catalog shorter than get_more_tools states fails, naming both counts", async () => {
     const report = await run({
       discover: discovered(225),
@@ -421,6 +466,7 @@ describe("the whole catalog, with coverage as a floor", () => {
       skipped: [],
       uncovered: [],
       catalogFailures: [],
+      suspect: [],
     };
     assert.equal(reportFails(empty), true);
   });

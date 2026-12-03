@@ -9,7 +9,7 @@
 //   97 validated over empty collections, so their item shapes rely on the
 //   production sweep.
 //
-// That sweep (scripts/mcp-smoke-sweep.ts) was never scheduled anywhere. So CI
+// That sweep (the opt-in `smoke:mcp`, since retired) was never scheduled. So CI
 // said "something else checks these" and nothing did -- an unexercised check
 // reporting success, which is the exact failure the coverage line was written
 // to avoid.
@@ -27,10 +27,12 @@
 // `fields`-capable tool is called twice: once whole, then again projected onto
 // a field name taken off its own first response.
 //
-// A SCHEMA VIOLATION FAILS THIS CHECK. That is the difference between this and
-// mcp-smoke-sweep.ts, which is a deliberately noisy TRIAGE list where a SUSPECT
-// flag never fails. "The response does not match the schema we publish" needs
-// no judgement to confirm, so it is an error rather than a flag.
+// A SCHEMA VIOLATION FAILS THIS CHECK. A SUSPECT flag never does: each
+// validated answer's row set is also run through the shape triage the retired
+// smoke sweep kept (scripts/mcp-row-shape.ts: EMPTY, ALL_NULL, UNIFORM), a
+// deliberately noisy list that needs a person to confirm each line. "The
+// response does not match the schema we publish" needs no judgement to
+// confirm, so it is an error rather than a flag.
 //
 // THE WHOLE CATALOG, NOT THE SURFACE A CLIENT IS FIRST SHOWN. /mcp lists only
 // the four discovery tools (search_tools, get_more_tools, invoke_tool,
@@ -44,10 +46,11 @@
 // its reason, and anything else fails the run by name.
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
 import { BRIDGE_TOOLS, listCatalogTools, mcpRpc } from "./mcp-catalog.ts";
+import { findFirstRowArray, flagRows, formatFlags } from "./mcp-row-shape.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 // Live MCP JSON-RPC payloads, read for reporting. Same `Row` precedent as
-// scripts/mcp-smoke-sweep.ts and scripts/lib.ts: an unexpected shape is what
+// scripts/lib.ts: an unexpected shape is what
 // this exists to surface, so typing each hop through `unknown` would force a
 // cast at every `?.` for no real safety.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -85,7 +88,7 @@ export const MAX_IN_FLIGHT = 1;
 // Serial, and spaced. The endpoint rate-limits per CLIENT, not per tool: a
 // first pass at concurrency 2 turned 34 healthy tools into
 // `-32600 Too many MCP requests`, a parallel sweep manufacturing failures that
-// read exactly like real defects (scripts/mcp-smoke-sweep.ts records the same
+// read exactly like real defects (the retired smoke sweep recorded the same
 // finding). ~1.6s is the measured floor.
 const CALL_SPACING_MS = Number(process.env.MCP_CONFORMANCE_SPACING_MS ?? 1600);
 
@@ -199,6 +202,12 @@ export interface ConformanceReport {
   uncovered: string[];
   /** Catalog-level failures: a short catalog, a stale skip entry. */
   catalogFailures: string[];
+  /**
+   * Validated answers whose row set has a suspect shape (EMPTY, ALL_NULL,
+   * UNIFORM), one line per tool. A triage list for a person to confirm: it
+   * never fails the run.
+   */
+  suspect: string[];
 }
 
 /**
@@ -269,6 +278,7 @@ export async function run({
     skipped: [],
     uncovered: [],
     catalogFailures: [],
+    suspect: [],
   };
   // A catalog shorter than the server says it holds is a sweep that cannot
   // see part of what it should check; and with no stated count there is
@@ -378,6 +388,13 @@ export async function run({
       continue;
     }
     report.checked += 1;
+    const rowSet = findFirstRowArray(structured);
+    const flags = rowSet ? flagRows(rowSet.rows) : [];
+    if (rowSet && flags.length > 0) {
+      report.suspect.push(
+        `${name} ${formatFlags(flags)} rows=${rowSet.rows.length} path=${rowSet.path}`,
+      );
+    }
 
     const properties = ((tool.inputSchema as Row)?.properties ?? {}) as Row;
     if (!properties.fields) continue;
@@ -463,6 +480,12 @@ export function formatReport(report: ConformanceReport): string {
     lines.push(
       `BELOW THE FLOOR -- ${report.uncovered.length} read tool(s) not validated: ${report.uncovered.join(", ")}`,
     );
+  }
+  if (report.suspect.length > 0) {
+    lines.push(
+      `SUSPECT -- ${report.suspect.length} answer shape(s) to confirm by hand against each tool's contract (triage, never a failure):`,
+    );
+    for (const line of report.suspect) lines.push(`  ${line}`);
   }
   if (report.violations.length === 0) {
     lines.push("");

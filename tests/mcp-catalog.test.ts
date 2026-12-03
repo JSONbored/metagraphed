@@ -11,8 +11,10 @@ import {
   listCatalogTools,
 } from "../scripts/mcp-catalog.ts";
 import { listLiveTools as listLatencyTools } from "../scripts/check-operation-latency.ts";
+import { listMcpCatalog } from "../scripts/smoke-live-api.ts";
 import {
   MCP_DISCOVERY_TOOL_NAMES,
+  MCP_TOOLS,
   listToolDefinitions,
 } from "../src/mcp-server.ts";
 
@@ -25,9 +27,11 @@ const ENDPOINT = "https://mcp.test/mcp";
 /** A server that lists by profile, paging the catalog `pageSize` at a time. */
 function server(pageSize = Infinity) {
   const urls: string[] = [];
+  const inits: RequestInit[] = [];
   const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     urls.push(url.toString());
+    inits.push(init ?? {});
     const request = JSON.parse(String(init?.body)) as Row;
     assert.equal(request.method, "tools/list");
     const tools = listToolDefinitions(
@@ -46,7 +50,7 @@ function server(pageSize = Infinity) {
       }),
     );
   }) as unknown as typeof fetch;
-  return { urls, fetchImpl };
+  return { urls, inits, fetchImpl };
 }
 
 describe("the shared full-catalog listing", () => {
@@ -145,6 +149,29 @@ describe("the latency sweep's MCP tools", () => {
         true,
         `${name} is not read-only`,
       );
+    }
+  });
+});
+
+describe("the live smoke's tool census", () => {
+  test("reads the full catalog, so it can equal MCP_TOOLS again", async () => {
+    const { urls, inits, fetchImpl } = server();
+    const tools = await listMcpCatalog(
+      "https://mcp.test",
+      "mg_test",
+      fetchImpl,
+    );
+    assert.equal(tools.length, MCP_TOOLS.length);
+    assert.ok(tools.length > MCP_DISCOVERY_TOOL_NAMES.length);
+    for (const url of urls)
+      assert.equal(url, "https://mcp.test/mcp?catalog=full");
+    for (const init of inits) {
+      assert.equal(
+        (init.headers as Record<string, string>).authorization,
+        "Bearer mg_test",
+      );
+      // The smoke's key is a bearer too: it never follows a redirect.
+      assert.equal(init.redirect, "error");
     }
   });
 });

@@ -7,6 +7,7 @@ import { MCP_TOOLS } from "../src/mcp-server.ts";
 import { HISTORY_READ_TIMEOUT_MS } from "../src/history-readers.ts";
 import { X402_VERSION, x402RequiresPayment } from "../src/x402.ts";
 import { assertLiveApiStatus } from "./live-smoke-status.ts";
+import { listCatalogTools } from "./mcp-catalog.ts";
 import {
   CONVERGING_LIVE_ROUTES,
   DECLARED_LIVE_DEGRADATIONS,
@@ -388,15 +389,13 @@ async function runLiveSmoke(): Promise<void> {
       "MCP initialize must identify the metagraphed server",
     );
 
-    const mcpTools = await fetchJson(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: mcpHeaders,
-      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
-    });
+    // The bare /mcp lists only the four discovery tools, so the census reads
+    // the full catalog through the listing every probe shares.
+    const mcpTools = await listMcpCatalog(baseUrl, mcpCredential);
     assert.equal(
-      mcpTools.body?.result?.tools?.length,
+      mcpTools.length,
       MCP_TOOLS.length,
-      `MCP tools/list must expose all ${MCP_TOOLS.length} tools`,
+      `MCP tools/list?catalog=full must expose all ${MCP_TOOLS.length} tools`,
     );
 
     const mcpCall = await fetchJson(`${baseUrl}/mcp`, {
@@ -882,6 +881,24 @@ export function fixtureSurfaceIdFromIndex(
   return (
     fixtures.find((fixture) => typeof fixture?.surface_id === "string")
       ?.surface_id || null
+  );
+}
+
+/** The full MCP catalog at `base`, under the smoke's own API key. */
+export function listMcpCatalog(
+  base: string,
+  credential: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Row[]> {
+  return listCatalogTools(
+    `${base}/mcp`,
+    () => ({
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${credential}`,
+      },
+    }),
+    { fetchImpl, timeoutMs },
   );
 }
 
