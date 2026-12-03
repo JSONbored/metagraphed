@@ -62,9 +62,9 @@ function req(body: Row, token: string | null = INTERNAL_TOKEN) {
 
 async function fetchRoute(request: Request, env: Row) {
   return worker.fetch(request, dataApiEnv(env), {
-    // A REAL waitUntil: createPgSql parks `client.end()` on it in a `finally`,
-    // so an ExecutionContext without one turns every query into a TypeError
-    // after the rows have already been read.
+    // A REAL waitUntil: the worker parks deferred work on it (error capture,
+    // analytics), so an ExecutionContext without one turns that call into a
+    // TypeError.
     waitUntil() {},
     passThroughOnException() {},
   } as unknown as ExecutionContext);

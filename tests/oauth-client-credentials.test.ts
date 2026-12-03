@@ -1050,7 +1050,13 @@ describe("in front of the real provider", () => {
     );
     for (const [url, bearer] of [
       ["https://elsewhere.example.test/mcp", token],
-      [`${ORIGIN}/mcp`, `${token.slice(0, -2)}AA`],
+      // The MAC's last character changed to another that is still canonical
+      // base64url; overwriting it with a fixed value was the same token
+      // whenever the MAC already ended in it (about one run in 1024).
+      [
+        `${ORIGIN}/mcp`,
+        `${token.slice(0, -1)}${token.endsWith("A") ? "E" : "A"}`,
+      ],
       [`${ORIGIN}/mcp`, "unknown:internal:token"],
       [`${ORIGIN}/mcp`, "opaque-unrecognised-token"],
     ] as const) {

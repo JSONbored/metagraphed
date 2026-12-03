@@ -3,9 +3,9 @@
 // The tier readers all had the same shape -- `env.METAGRAPH_HEALTH_DB`, taken
 // unconditionally -- and every table they read is now Neon's outright, so they
 // were serving a frozen copy. What made them skip the earlier ports is that
-// none has an ExecutionContext: createPgSql returns its connection through
-// ctx.waitUntil, so moving them looked like threading a ctx through five
-// modules and every caller of every one of them.
+// none has an ExecutionContext: the Hyperdrive runner of the time returned
+// its connection through ctx.waitUntil, so moving them looked like threading a
+// ctx through five modules and every caller of every one of them.
 //
 // This helper takes lane-health-store's way out instead -- open, run, close,
 // awaiting the teardown -- so the swap is the binding expression and nothing
