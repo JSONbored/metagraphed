@@ -43,6 +43,7 @@
 // every catalogued read tool is validated or named in SKIPPED_READ_TOOLS with
 // its reason, and anything else fails the run by name.
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
+import { BRIDGE_TOOLS, listCatalogTools, mcpRpc } from "./mcp-catalog.ts";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 // Live MCP JSON-RPC payloads, read for reporting. Same `Row` precedent as
@@ -61,19 +62,6 @@ import { addAjvFormats } from "./lib/ajv-formats.ts";
 
 const ENDPOINT =
   process.env.MCP_CONFORMANCE_ENDPOINT || "https://api.metagraph.sh/mcp";
-
-/** The same server's full catalog, as get_more_tools instructs a caller to ask for it. */
-export function catalogEndpoint(endpoint: string): string {
-  const url = new URL(endpoint);
-  url.searchParams.set("catalog", "full");
-  return url.toString();
-}
-
-/** The two bridges: they invoke targets, and are not targets themselves. */
-export const BRIDGE_TOOLS: ReadonlySet<string> = new Set([
-  "invoke_tool",
-  "invoke_read_tool",
-]);
 
 /**
  * Read tools this sweep deliberately does not call, each with its reason. The
@@ -115,67 +103,26 @@ export interface ConformanceViolation {
   message: string;
 }
 
-let rpcId = 0;
-
-async function rpc(
-  method: string,
-  params: Row,
-  url: string = ENDPOINT,
-): Promise<Row> {
-  for (let attempt = 0; ; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let body: Row;
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        ...mcpProbeRequest(url, "mcp-conformance"),
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: (rpcId += 1),
-          method,
-          params,
-        }),
-        signal: controller.signal,
-      });
-      body = (await res.json()) as Row;
-    } finally {
-      clearTimeout(timer);
-    }
-    // A rate-limited call is not a result. Retrying rather than reporting it is
-    // what keeps "this tool is broken" out of the same bucket as "we asked too
-    // fast" -- the one distinction a conformance report must not lose.
-    const rateLimited = /Too many MCP requests/i.test(
-      String(body?.error?.message ?? ""),
-    );
-    if (rateLimited && attempt < RATE_LIMIT_RETRIES) {
-      await sleep(RATE_LIMIT_BACKOFF_MS * (attempt + 1));
-      continue;
-    }
-    return body;
-  }
+function rpc(method: string, params: Row): Promise<Row> {
+  return mcpRpc(ENDPOINT, "mcp-conformance", method, params, {
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    rateLimitRetries: RATE_LIMIT_RETRIES,
+    backoffMs: RATE_LIMIT_BACKOFF_MS,
+  });
 }
 
 /**
- * Every tool the live server advertises at `url`, following tools/list
- * pagination. The full catalog by default: the bare endpoint lists only the
+ * Every tool in the live server's full catalog: the one listing every probe
+ * shares (scripts/mcp-catalog.ts), since the bare endpoint lists only the
  * discovery tools to a client that has not asked for more.
  */
-export async function listLiveTools(
-  url: string = catalogEndpoint(ENDPOINT),
-): Promise<Row[]> {
-  const tools: Row[] = [];
-  let cursor: string | undefined;
-  do {
-    const body = await rpc("tools/list", cursor ? { cursor } : {}, url);
-    if (body?.error) {
-      throw new Error(`tools/list failed: ${JSON.stringify(body.error)}`);
-    }
-    for (const tool of (body?.result?.tools ?? []) as Row[]) tools.push(tool);
-    cursor = body?.result?.nextCursor as string | undefined;
-    if (cursor) await sleep(CALL_SPACING_MS);
-  } while (cursor);
-  return tools;
+export function listLiveTools(): Promise<Row[]> {
+  return listCatalogTools(ENDPOINT, "mcp-conformance", {
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    rateLimitRetries: RATE_LIMIT_RETRIES,
+    backoffMs: RATE_LIMIT_BACKOFF_MS,
+    spacingMs: CALL_SPACING_MS,
+  });
 }
 
 function ajv() {

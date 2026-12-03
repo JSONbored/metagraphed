@@ -14,10 +14,9 @@ import {
   projectionArgumentFor,
   requiredArgumentNames,
 } from "../scripts/mcp-tool-arguments.ts";
+import { BRIDGE_TOOLS, catalogEndpoint } from "../scripts/mcp-catalog.ts";
 import {
-  BRIDGE_TOOLS,
   SKIPPED_READ_TOOLS,
-  catalogEndpoint,
   formatReport,
   reportFails,
   run,

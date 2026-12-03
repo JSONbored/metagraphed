@@ -40,6 +40,7 @@
 // Out of band, like its siblings: it needs production, and a check that cannot
 // run on a pull request should not pretend to.
 import { mcpProbeRequest, prepareMcpProbe } from "./mcp-probe-request.ts";
+import { isCallableReadTool, listCatalogTools } from "./mcp-catalog.ts";
 import { buildSchema } from "graphql";
 import { QUERY_BINDINGS } from "../schemas-src/graphql/published-names.ts";
 import { API_ROUTES, FEED_ROUTES } from "../src/contracts.ts";
@@ -530,38 +531,32 @@ async function timeGraphql(plan: FieldPlan): Promise<Draw> {
   });
 }
 
-/** Every tool the live server advertises, following tools/list pagination. */
-async function listLiveTools(): Promise<{ name: string; args: Row }[]> {
+/**
+ * Every read tool in the live server's full catalog that this sweep can ask a
+ * well-formed question of, with those arguments. The listing is the one every
+ * probe shares (scripts/mcp-catalog.ts): this sweep's own copy listed the bare
+ * endpoint, which names only the discovery tools, so it timed those and
+ * nothing else. A write tool is never timed -- a latency sweep must not make
+ * one -- and neither is a bridge, which would time its target twice over.
+ */
+export async function listLiveTools({
+  endpoint = MCP_ENDPOINT,
+  fetchImpl = fetch,
+}: { endpoint?: string; fetchImpl?: typeof fetch } = {}): Promise<
+  { name: string; args: Row }[]
+> {
   const tools: { name: string; args: Row }[] = [];
-  let cursor: string | undefined;
-  do {
-    const [signal, done] = withTimeout();
-    let body: Row;
-    try {
-      const res = await fetch(MCP_ENDPOINT, {
-        method: "POST",
-        ...mcpProbeRequest(MCP_ENDPOINT, "operation-latency"),
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: (rpcId += 1),
-          method: "tools/list",
-          params: cursor ? { cursor } : {},
-        }),
-        signal,
-      });
-      body = (await res.json()) as Row;
-    } finally {
-      done();
-    }
-    const result = (body?.result ?? {}) as Row;
-    for (const tool of (result.tools ?? []) as Row[]) {
-      const schema = (tool.inputSchema ?? {}) as Row;
-      const args = argumentsForRequired((schema.required ?? []) as string[]);
-      if (args) tools.push({ name: String(tool.name), args });
-    }
-    cursor = result.nextCursor as string | undefined;
-    if (cursor) await sleep(CALL_SPACING_MS);
-  } while (cursor);
+  const catalog = await listCatalogTools(endpoint, "operation-latency", {
+    fetchImpl,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    spacingMs: CALL_SPACING_MS,
+  });
+  for (const tool of catalog) {
+    if (!isCallableReadTool(tool)) continue;
+    const schema = (tool.inputSchema ?? {}) as Row;
+    const args = argumentsForRequired((schema.required ?? []) as string[]);
+    if (args) tools.push({ name: String(tool.name), args });
+  }
   return tools;
 }
 
