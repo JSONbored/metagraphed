@@ -1085,6 +1085,9 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       },
     ],
   },
+  // 0099's plan and lock settings on the chain core's later fills and insert
+  // triggers: no table, and no read of its own.
+  "0112_chain_core_fill_settings.sql": { tables: [], anchors: [] },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

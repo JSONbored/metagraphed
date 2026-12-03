@@ -21,6 +21,7 @@ import {
 import { resetModuleState } from "../src/module-state-registry.ts";
 import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { encodeAccountId32 } from "../src/ss58.ts";
+import { migrationBatches } from "./helpers/migration-sql.ts";
 
 const sql = (name: string) =>
   readFileSync(
@@ -196,7 +197,8 @@ async function fromRows(ss58: string, limit?: number) {
 
 beforeAll(async () => {
   db = new PGlite();
-  for (const file of MIGRATIONS) await db.exec(sql(file));
+  for (const file of MIGRATIONS)
+    for (const part of migrationBatches(sql(file))) await db.exec(part);
   const core = createPgChainCore({
     transaction: (callback) =>
       db.transaction((tx) =>

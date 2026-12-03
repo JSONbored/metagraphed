@@ -33,6 +33,10 @@ import {
   tokenRequest,
   verifier,
 } from "./helpers/native-oauth-fixture.ts";
+import {
+  migrationStatements,
+  nonTransactional,
+} from "./helpers/migration-sql.ts";
 import { pg18Applies, pg18FixtureUrl } from "./helpers/pg18-fixture.ts";
 
 const url = pg18FixtureUrl();
@@ -95,13 +99,19 @@ describe(
       await control.connect();
       const root = new URL("../migrations/postgres/", import.meta.url);
       for (const file of readdirSync(root).filter(pg18Applies).sort()) {
+        const text = readFileSync(new URL(file, root), "utf8");
+        if (nonTransactional(text)) {
+          for (const statement of migrationStatements(text))
+            await control.query(statement);
+          continue;
+        }
         await control.query("BEGIN");
         try {
           if (file === "0019_raw_capture_activate.sql")
             await control.query(
               "INSERT INTO app.raw_capture_budget(id) VALUES(1)",
             );
-          await control.query(readFileSync(new URL(file, root), "utf8"));
+          await control.query(text);
           await control.query("COMMIT");
         } catch (error) {
           await control.query("ROLLBACK");
