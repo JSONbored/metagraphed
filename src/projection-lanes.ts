@@ -124,6 +124,10 @@ import {
 } from "./chain-event-rollup-cold-tier.ts";
 import { CHAIN_WEIGHT_SETTERS_PROJECTION_KEY } from "./chain-weight-setters-artifact.ts";
 import {
+  selectedUidHotkeysStore,
+  withSetterHotkeys,
+} from "./uid-hotkeys-store.ts";
+import {
   BLOCKS_SUMMARY_READ_COLUMNS,
   BLOCKS_SUMMARY_SCAN_CAP,
   buildBlocksSummary,
@@ -1205,10 +1209,15 @@ async function computeChainWeightSetters(
       Number(outcome.rollup.totals.distinct_setters)
     )
       return null;
+    // Each pair's hotkey, the UID's holder at its last set: the event names
+    // the setter by (subnet, uid) alone.
     windows[label] = {
       days,
       totals: outcome.rollup.totals,
-      rows: outcome.rollup.rows,
+      rows: await withSetterHotkeys(
+        selectedUidHotkeysStore(env),
+        outcome.rollup.rows,
+      ),
     };
     rowCount += outcome.rollup.rows.length;
   }
