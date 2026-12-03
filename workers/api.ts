@@ -49,7 +49,7 @@ import {
   rollupChainConcentration,
 } from "../src/chain-concentration-rollup.ts";
 import { selectedChainConcentrationStore } from "../src/chain-concentration-store.ts";
-import { createProducerStore, storeBoolean } from "../src/producer-store.ts";
+import { storeBoolean, type ProducerStore } from "../src/producer-store.ts";
 import {
   API_ROUTES,
   PUBLIC_ARTIFACTS,
@@ -2519,48 +2519,32 @@ export function cronLabel(cron: string): string {
  * outcome, not a success.
  */
 /**
- * The D1-shaped handle a producer lane should write through (#10104).
- *
- * Neon when it owns every table the lane touches, D1 otherwise. The lanes
- * themselves take an injected `db` and never learn which store answered, which
- * is the point: no lane needs a Postgres variant, only a different handle.
- *
- * The connection is parked on ctx.waitUntil rather than awaited -- these run on
- * a cron whose result the caller already reports, and blocking a tick's return
- * on a socket teardown buys nothing. Leaving it unparked would leak one
- * connection per tick, which is why this returns the closer rather than hiding
- * it.
+ * The handle a producer lane writes through (#10104): the native producer
+ * store when it owns every table the lane touches, otherwise none. The lanes
+ * take an injected `db` and never learn which store answered. The native store
+ * is shared by the process, so `close` has nothing to release; it stays so the
+ * lanes' call shape does not depend on the store.
  */
 export function producerStore(
-  // Only waitUntil is used, so the parameter is the CAPABILITY rather than the
-  // full ExecutionContext -- api.ts's own request `Ctx` carries just that, and
-  // widening here beats casting at each call site (a cast would let a ctx with
-  // no waitUntil through, and the connection would leak per tick).
   env: Env,
-  ctx: { waitUntil?: (promise: Promise<unknown>) => void } | undefined,
+  // Unused since the per-tick connection retired; kept so the lanes' callers
+  // need no change.
+  _ctx: { waitUntil?: (promise: Promise<unknown>) => void } | undefined,
   tables: readonly string[],
 ): { db: unknown; close: () => void } {
-  const native = selectedNativeProducerStore(env, tables);
-  if (native) return { db: native, close: () => undefined };
-  if (!env.HYPERDRIVE?.connectionString) {
-    return { db: undefined, close: () => undefined };
-  }
-  const pg = createProducerStore(env.HYPERDRIVE!.connectionString);
   return {
-    db: pg,
-    close: () => ctx?.waitUntil?.(pg.close()),
+    db: selectedNativeProducerStore(env, tables),
+    close: () => undefined,
   };
 }
 
 /**
  * #10480: the revenue feed's items, read from the observation store.
  *
- * Uses producerStore rather than readStore because this Worker reaches Neon
- * through its own HYPERDRIVE binding -- the same one the probe lane writes
- * through -- and the connection must be closed after the read. A Worker with no
- * binding, or a table set Neon does not own, yields NO items rather than an
- * error: the revenue items are folded into the registry feed, and a store blip
- * must cost this feed its revenue entries, never 500 the feed it sits inside.
+ * Uses producerStore, the same store the probe lane writes through. No store,
+ * or one that does not own the tables, yields NO items rather than an error:
+ * the revenue items are folded into the registry feed, and a store blip must
+ * cost this feed its revenue entries, never 500 the feed it sits inside.
  */
 export async function resolveRevenueFeedItems(
   env: Env,
@@ -5357,7 +5341,7 @@ function emissionGateSyncBodyError(parsed: unknown): string | null {
 }
 
 /** The producer store's surface, as this lane uses it. */
-type ProducerDb = ReturnType<typeof createProducerStore>;
+type ProducerDb = Omit<ProducerStore, "close">;
 
 async function emissionGateSyncRows(
   db: ProducerDb,
@@ -5400,13 +5384,9 @@ async function handleEmissionGateSync(
       401,
     );
   }
-  // The native application binds its producer store and no Hyperdrive; this
-  // guard once asked only for D1 or Hyperdrive, so the native sampler's every
-  // post was refused here although `producerStore` below would have found it.
-  if (
-    !selectedNativeProducerStore(env, EMISSION_GATE_TABLES) &&
-    !env.HYPERDRIVE?.connectionString
-  ) {
+  // The same question `producerStore` below asks: the native producer store
+  // owning every table this lane writes.
+  if (!selectedNativeProducerStore(env, EMISSION_GATE_TABLES)) {
     return errorResponse(
       "emission_gate_sync_unavailable",
       "No store is bound to this deployment.",

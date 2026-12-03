@@ -15,7 +15,7 @@ import { handleRequest } from "../workers/api.ts";
 import { createLocalArtifactEnv } from "../scripts/lib.ts";
 import type { Row } from "./row-type.ts";
 
-// A neuron_daily read row (NEURON_DAILY_READ_COLUMNS shape: snapshot_date + the
+// A neuron_daily read row (snapshot_date + the
 // live neuron columns) — formatNeuron consumes the same fields.
 function dailyRow(overrides = {}) {
   return {

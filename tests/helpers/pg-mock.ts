@@ -218,28 +218,19 @@ export function createPgMock() {
 }
 
 /**
- * The env every mocked suite needs.
- *
- * FOUR FLAGS, NOT ONE, and each answers a different question. Leaving any of
- * them out produces a suite that runs and asserts nothing:
- *
- *   HYPERDRIVE               can this isolate reach the store at all
- *   NEON_DUAL_WRITE_LANES    may a WRITER run for this lane
- *
- * The last one is the easiest to miss: without it `mirrorLedgerToNeon` and its
- * siblings answer `{ attempted: false }`, the queue consumer reads that as a
- * failed write and retries, and the suite sees a retry it will blame on the
- * consumer rather than on its own env.
+ * The env every mocked suite needs: each native store the runtime binds, over
+ * this suite's mocked `pg`, so every statement lands in `control.queries` (and
+ * in the suite's engine, when it attaches one). The Hyperdrive binding these
+ * stood in for retired with phase 8 of the D1/Neon removal.
  */
 export function pgMockEnv(
-  // Kept for call-site clarity about which tables a suite exercises; the
-  // sole-store declaration this fed is gone (#10051).
+  // Kept for call-site clarity about which tables and lanes a suite
+  // exercises; every native store here owns them all.
   _tables: readonly string[] = ALL_TABLES,
-  lanes: readonly string[] = ALL_LANES,
+  _lanes: readonly string[] = ALL_LANES,
 ) {
   return {
-    HYPERDRIVE: { connectionString: "postgresql://mock/db" },
-    NEON_DUAL_WRITE_LANES: lanes.join(","),
+    ...mockNativeWriters(),
     LANE_HEALTH_STORE: mockLaneHealthStore(),
     NATIVE_READ_STORE: { tables: EVERY_TABLE, store: mockReadStore() },
     OBSERVATIONS_STORE: mockObservationsStore(),
@@ -582,17 +573,4 @@ export function mockSelfHealthStore() {
     { unsafe: mockQuery },
   );
   return { sql, record: async () => undefined };
-}
-
-/**
- * Spread after `pgMockEnv()` in a suite whose data-api routes still reach
- * routeRunner's Hyperdrive fallback: no app read store, which would divert
- * those routes to the native relational SQL first, and a market read store
- * answering every other read, as the retired Hyperdrive reads did.
- */
-export function routeFallbackReads(): object {
-  return {
-    NATIVE_READ_STORE: undefined,
-    NATIVE_MARKET_READ_STORE: { tables: EVERY_TABLE, store: mockReadStore() },
-  };
 }
