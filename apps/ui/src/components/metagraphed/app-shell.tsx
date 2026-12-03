@@ -29,6 +29,7 @@ import { ApiSourceProvider, useApiSourceCtx } from "@/lib/metagraphed/api-source
 import { DEFINITIONS } from "@/lib/metagraphed/definitions";
 import { pushRecentVisit, visitFromPath } from "@/lib/metagraphed/recent-visits";
 import { observeStickyHeader } from "@/lib/metagraphed/sticky-header";
+import { isPrimaryNavActive as isActive } from "@/lib/metagraphed/primary-nav";
 
 const LazySourcesLine = lazy(() => import("./app-shell-sources-line"));
 
@@ -57,15 +58,6 @@ const PRIMARY_NAV: ReadonlyArray<{ to: string; label: string; badge?: string }> 
 function activeElement(): HTMLElement | null {
   const el = document.activeElement;
   return el instanceof HTMLElement && el !== document.body ? el : null;
-}
-
-function isActive(pathname: string, to: string): boolean {
-  if (to === "/chain") return pathname === "/chain" || pathname.startsWith("/chain/");
-  if (to === "/apis")
-    return (
-      pathname === "/apis" || pathname.startsWith("/apis/") || pathname.startsWith("/providers")
-    );
-  return pathname === to || pathname.startsWith(`${to}/`);
 }
 
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
