@@ -1691,6 +1691,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "validator-basket-history",
+    "/metagraph/validators/{hotkey}/basket/history.json",
+    "One validator's Root basket history and comparable returns (#12020): its hourly samples (NAV, shares, deposit/redemption watermarks, the display, stake and staker-TWR marks as Q64.64 bits, fund life and provisional flags) over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample, each with its start and end blocks, both TWR marks, the staker return (the TWR ratio) and the display-price return, served only where two samples of one fund life bracket the window and otherwise null with the status saying why. Served live from the market store at /api/v1/validators/{hotkey}/basket/history (no static file). A null capture with a null point_count is the decline.",
+    "ValidatorBasketHistoryArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-metagraph",
     "/metagraph/subnets/{netuid}/metagraph.json",
     "Per-UID metagraph (stake, trust, consensus, incentive, dividends, emission, validator_permit, rank, axon) for one subnet, served live from the neurons store at /api/v1/subnets/{netuid}/metagraph (no static file).",
@@ -3942,6 +3949,17 @@ export const API_ROUTES = [
     [{ name: "hotkey", schema: { type: "string" } }],
   ),
   route(
+    "validator-basket-history",
+    "GET",
+    "/api/v1/validators/{hotkey}/basket/history",
+    "/metagraph/validators/{hotkey}/basket/history.json",
+    "Fetch one validator's Root basket history and comparable returns (#12020): its hourly samples over thirty days and a tolerance, oldest first, and the 1d/7d/30d windows ending at its newest sample. Each window names its start and end blocks and both TWR marks, and serves the root staker's return (staker_twr_end / staker_twr_start - 1, the runtime's canonical TWR ratio) and the basket holder's display-price return as exact decimal strings, only where a sample within two hourly spacings of the window's start and the end share one stamped fund life; otherwise its status (insufficient_history, unstamped_fund_life, fund_life_changed, no_samples) says why and the returns are null. Fund lives are never stitched and a short history is never presented as a full window. Served live from the market store; a null capture with a null point_count is the decline. Returns 400 on an invalid ss58 hotkey.",
+    "short",
+    ["validators", "analytics"],
+    [],
+    [{ name: "hotkey", schema: { type: "string" } }],
+  ),
+  route(
     "subnet-metagraph",
     "GET",
     "/api/v1/subnets/{netuid}/metagraph",
@@ -6113,6 +6131,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // advertise captures the lane does not take for it.
   "/api/v1/chain/baskets",
   "/api/v1/validators/{hotkey}/basket",
+  "/api/v1/validators/{hotkey}/basket/history",
   // #13164: app.subnet_gamma, app.chain_gamma, app.gamma_deposits and
   // app.subnet_services have no network column -- a testnet-addressed
   // request would be served MAINNET Gamma state the day the captures fill.
@@ -7023,12 +7042,12 @@ function rangeFilterDescription(name: string): string | null {
  * here publishes no `summary`, which is valid and is the honest state -- an
  * absent label beats a 3,000-character one.
  *
- * NOT BACKFILLED FOR ALL 296, deliberately. A good one-liner is written, not
- * derived: only 60 of the 296 have a first sentence that fits in 63
- * characters, so a mechanical split would produce 236 truncations and call
- * them summaries. The routes below are the ones published to external
- * catalogues, where the label is what an agent reads first. The rest are
- * tracked in #11593 and should be added as prose is revisited, not in bulk.
+ * EVERY OPERATION HAS ONE (#11593), and each was written rather than
+ * derived: only 60 of the original 296 had a first sentence that fits in 63
+ * characters, so a mechanical split would have produced truncations and
+ * called them summaries. tests/openapi-summary-description.test.ts refuses a
+ * published operation without a label, so a new route needs its line here.
+ * Every label opens with an action verb (see that test for the list).
  */
 export const OPERATION_SUMMARIES: Record<string, string> = {
   // VERB FIRST, every one. `pay catalog check` -- the Solana Foundation's
@@ -7094,7 +7113,254 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   // 633-character one. Publishing a real summary is the fix; shortening a
   // description that is doing its own job would not be.
   "export-chain-events": "Fetch up to 25,000 chain events in one paid call",
+  // Every other route (#11593), in declaration order.
+  "api-index": "List the API's routes and response envelope",
+  profiles: "List subnet profiles with completeness scores",
+  "subnet-profile": "Fetch one subnet's public profile",
+  "subnet-overview": "Fetch one subnet's composed overview",
+  "agent-catalog": "List subnets exposing callable services for agents",
+  "agent-catalog-subnet": "Fetch one subnet's callable-services catalog",
+  endpoints: "List endpoint resources and monitored surfaces",
+  candidates: "List unpromoted candidate surfaces",
+  "subnet-candidates": "List one subnet's unpromoted candidate surfaces",
+  providers: "List providers and sources",
+  "provider-detail": "Fetch one provider's detail",
+  "provider-endpoints": "List one provider's endpoint resources",
+  "coverage-depth": "Fetch the coverage-depth scorecard and enrichment queue",
+  "webhook-subscription": "Read one webhook subscription and its deliveries",
+  "alert-trigger": "Read one alert trigger and what it watches",
+  "surface-verify": "Run a live probe of one registered surface",
+  "emission-pipeline": "Fetch the emission pipeline decomposed per subnet",
+  "deregistration-ranking": "Fetch the order subnets would be deregistered in",
+  "economics-trends": "Fetch the network-wide daily economics series",
+  "registry-summary": "Fetch the registry-wide summary",
+  lineage: "Fetch cross-network subnet lineage",
+  fixtures: "List captured live request/response fixtures",
+  "fixture-detail": "Fetch one captured request/response fixture",
+  "agent-resources": "List the AI resources: agent file, MCP, skill, specs",
+  curation: "Fetch curation states by subnet",
+  gaps: "Fetch the interface gap report",
+  "review-gaps": "Fetch contributor-targeted subnet gap priorities",
+  "subnet-gaps": "Fetch one subnet's gap priorities and enrichment queue",
+  "review-profile-completeness":
+    "Fetch profile-completeness gaps for contributors",
+  "review-adapter-candidates": "List subnets worth deeper adapter work",
+  "review-enrichment-queue": "Fetch the prioritized enrichment queue",
+  "review-enrichment-evidence":
+    "Fetch the evidence behind the enrichment queue",
+  "review-enrichment-targets": "List contributor-ready enrichment targets",
+  "review-attribution-candidates": "Fetch the attribution sweep's review queue",
+  "health-history": "Fetch one day's compact health history",
+  "health-trends-bulk":
+    "Fetch 7d/30d uptime and latency trends for every subnet",
+  "subnet-health-trends": "Fetch one subnet's uptime and latency trends",
+  "subnet-health-percentiles":
+    "Fetch one subnet's latency percentiles per surface",
+  "subnet-health-incidents":
+    "Fetch one subnet's uptime SLA and downtime incidents",
+  "subnet-trajectory":
+    "Fetch one subnet's week-over-week structural trajectory",
+  "subnet-concentration": "Fetch one subnet's stake and emission concentration",
+  "subnet-performance":
+    "Fetch one subnet's reward distribution and score spread",
+  "subnet-idle-stake": "Fetch one subnet's stake earning no dividends",
+  "subnet-performance-history":
+    "Fetch one subnet's daily reward-flow and trust trend",
+  "subnet-concentration-history":
+    "Fetch one subnet's daily concentration trend",
+  "subnet-turnover": "Fetch one subnet's validator and registration churn",
+  "subnet-weights": "Fetch one subnet's weight-setting activity",
+  "subnet-weight-setters": "List one subnet's weight setters, ranked",
+  "subnet-serving": "Fetch one subnet's axon-serving activity",
+  "subnet-prometheus": "Fetch one subnet's Prometheus-endpoint activity",
+  "subnet-stake-transfers": "Fetch one subnet's stake-transfer activity",
+  "subnet-stake-moves": "Fetch one subnet's stake-movement activity",
+  "subnet-registrations": "Fetch one subnet's neuron-registration activity",
+  "subnet-axon-removals": "Fetch one subnet's axon-removal activity",
+  "subnet-deregistrations": "Fetch one subnet's neuron-deregistration activity",
+  "subnet-stake-flow": "Fetch one subnet's net stake flow",
+  "subnet-alpha-volume": "Fetch one subnet's rolling 24h alpha buy/sell volume",
+  "subnet-ohlc": "Fetch one subnet's alpha price candles",
+  "subnet-stake-quote":
+    "Fetch a stake or unstake slippage quote for one subnet",
+  "subnet-validator-economics":
+    "Fetch the cost and earnings of validating on one subnet",
+  "subnet-validator-economics-history":
+    "Fetch one subnet's daily validator-permit cost series",
+  "validator-economics-ranking":
+    "List subnets ranked by the cost to validate profitably",
+  "subnet-movers": "List subnets ranked by stake and emission momentum",
+  "validator-operator-directory":
+    "List validator operators grouped by owner account",
+  "accounts-list": "List registered hotkeys with membership counts",
+  "account-holder-directory":
+    "List accounts ranked by emission and subnet reach",
+  "top-holders": "List the top holders by TAO balance",
+  "validator-detail": "Fetch one validator's cross-subnet membership",
+  "validator-nominators": "List one validator's nominators",
+  "validator-history": "Fetch one validator's daily membership and emission",
+  "subnet-metagraph": "Fetch one subnet's per-UID metagraph",
+  "subnet-neuron": "Fetch one neuron's metagraph state by UID",
+  "subnet-hyperparameters": "Fetch one subnet's hyperparameters",
+  "subnet-hyperparameters-history":
+    "Fetch one subnet's hyperparameter-change timeline",
+  "subnet-lifecycle":
+    "Fetch one subnet's registration and deregistration events",
+  "chain-subnet-lifecycle": "List every subnet registration and deregistration",
+  "subnet-validators": "List one subnet's validators ranked by stake",
+  "subnet-yield": "Fetch one subnet's per-UID emission yield",
+  "subnet-yield-history": "Fetch one subnet's daily emission-yield trend",
+  "subnet-miner-fairness": "Fetch whether one subnet's registered miners earn",
+  "subnet-cost-to-participate": "Fetch what one subnet takes to participate in",
+  "subnet-treasury": "Fetch one subnet's declared treasury against the chain",
+  "subnet-owner-capture":
+    "Fetch how much of one subnet's emission reaches its owner",
+  "subnet-emission-split-history":
+    "Fetch one subnet's daily emission split by recipient",
+  "subnet-events": "List one subnet's chain events",
+  "subnet-event-summary": "Fetch one subnet's windowed event summary",
+  "subnet-neuron-history": "Fetch one UID's daily metagraph history",
+  "subnet-history": "Fetch one subnet's daily aggregate history",
+  "subnet-identity-history": "Fetch one subnet's on-chain identity timeline",
+  "account-entities": "Fetch one address's entity labels and subnet ties",
+  "account-events": "List one account's chain events",
+  "account-history": "Fetch one account's daily activity series",
+  "account-extrinsics": "List the extrinsics one account signed",
+  "account-transfers": "List one account's native TAO transfers",
+  "account-counterparties": "Fetch one account's fund flows by counterparty",
+  "account-stake-flow": "Fetch one account's stake flow per subnet",
+  "account-stake-moves": "Fetch one account's stake movements per subnet",
+  "account-deregistrations": "Fetch one account's deregistrations per subnet",
+  "account-prometheus": "Fetch one account's Prometheus serving per subnet",
+  "account-axon-removals": "Fetch one account's axon removals per subnet",
+  "account-serving": "Fetch one account's axon serving per subnet",
+  "account-weight-setters": "Fetch one account's weight setting per subnet",
+  "account-registrations": "Fetch one account's registrations per subnet",
+  "account-subnets": "List the subnets one account's hotkey is registered on",
+  "account-portfolio": "Fetch one hotkey's registered memberships",
+  "account-positions": "Fetch one account's periodic nominator records",
+  "account-subnet-position-history":
+    "Fetch one wallet's position on one subnet over time",
+  "account-identity": "Fetch one account's chain identity",
+  "account-identity-history":
+    "Fetch one account's chain-identity change timeline",
+  "account-balance": "Fetch one account's live TAO balance",
+  "account-root-claim": "Read one account's Root-claim currency",
+  "account-children": "Fetch one account's child-hotkey delegations",
+  "account-parents": "Fetch one account's parent-hotkey delegations",
+  "evm-address-mapping": "Fetch the SS58 address mapped to one EVM address",
+  "sudo-key": "Fetch the current Sudo key holder",
+  "tao-usd": "Fetch the TAO/USD index",
+  "network-parameters": "Fetch live global Subtensor parameters",
+  randomness: "Fetch the drand randomness-beacon status",
+  "subnet-wallets": "Fetch one subnet's declared wallets",
+  "subnet-owner-cut": "Fetch one subnet's owner-cut accrual and disposition",
+  "subnet-revenue": "Fetch one subnet's external revenue against its emission",
+  "chain-revenue-coverage": "Fetch every subnet's revenue coverage",
+  "subnet-recycled": "Fetch one subnet's cumulative recycled TAO",
+  "subnet-burn": "Fetch one subnet's live registration cost",
+  "subnet-burn-history": "Fetch one subnet's registration-cost series",
+  "subnet-holders": "List one subnet's top alpha holders",
+  "subnet-surface-history": "Fetch one subnet's surface audit trail",
+  "emission-gate-changes": "Fetch the emission-gate change log",
+  "chain-holders": "List subnets ranked by alpha-ownership concentration",
+  "failure-reasons": "Fetch the probe failure-reason mix",
+  "search-resolve": "Search for the chain entities a pasted query names",
+  "indexer-lag": "Fetch the block-indexing latency",
+  "chain-concentration-history": "Fetch the network-wide concentration series",
+  "subnet-emission-pipeline-history":
+    "Fetch one subnet's emission-pipeline series",
+  "subnet-deregistration-ranking-history":
+    "Fetch one subnet's deregistration-rank trajectory",
+  "chain-burn": "List every subnet's live registration cost",
+  "subnet-ownership-history": "List one subnet's ownership transfers",
+  "subnet-conviction": "Fetch one subnet's conviction leaderboard",
+  "subnet-lease": "Fetch one subnet's lease state",
+  crowdloans: "List every crowdloan with its terms and total raised",
+  "crowdloan-detail": "Fetch one crowdloan's live state",
+  "subnet-lease-history": "List one subnet's lease events",
+  "blocks-feed": "List recent blocks, newest first",
+  "blocks-summary": "Fetch block-production analytics over recent blocks",
+  "block-detail": "Fetch one block by number or hash",
+  "block-extrinsics": "List the extrinsics in one block",
+  "block-events": "List the account-attributed events in one block",
+  "chain-events-feed": "List recent chain events, newest first",
+  "chain-events-stats": "Fetch the event distribution over recent blocks",
+  "block-chain-events": "List every raw pallet event in one block",
+  "extrinsics-feed": "List recent extrinsics, newest first",
+  "extrinsic-detail": "Fetch one extrinsic by hash or block-index id",
+  "sudo-calls": "List root-origin Sudo calls, newest first",
+  "governance-config-changes": "List root-origin network-config changes",
+  "network-capabilities": "List every addressable network and what it serves",
+  "runtime-versions": "Fetch the runtime spec-version timeline",
+  "chain-activity": "Fetch daily network-activity aggregates",
+  "chain-calls": "Fetch the extrinsic call mix",
+  "chain-signers": "List the most active signing accounts",
+  "chain-transfers": "Fetch network-wide native TAO transfer analytics",
+  "chain-transfer-pairs": "Fetch network-wide TAO transfer-pair analytics",
+  "chain-stake-flow": "Fetch network-wide cross-subnet stake flow",
+  "chain-alpha-volume": "List subnets by rolling 24h alpha buy/sell volume",
+  "chain-weights": "Fetch network-wide weight-setting activity",
+  "chain-weight-setters": "List the network-wide weight setters, ranked",
+  "chain-serving": "Fetch network-wide axon-serving activity",
+  "chain-axon-removals": "Fetch network-wide axon-removal activity",
+  "chain-prometheus": "Fetch network-wide Prometheus-endpoint activity",
+  "chain-registrations": "Fetch network-wide neuron-registration activity",
+  "chain-deregistrations": "Fetch network-wide neuron-deregistration activity",
+  "chain-stake-transfers": "Fetch network-wide stake-transfer activity",
+  "chain-stake-moves": "Fetch network-wide stake-movement activity",
+  "chain-fees": "Fetch fee and tip market analytics",
+  "chain-concentration": "Fetch network-wide stake and emission concentration",
+  "chain-concentration-subnets": "List subnets ranked by distribution spread",
+  "chain-performance":
+    "Fetch network-wide reward distribution and score spread",
+  "chain-idle-stake": "Fetch every subnet's idle-stake scorecard",
+  "chain-identity-history": "List recent subnet identity changes, newest first",
+  "self-health": "Fetch metagraphed's own uptime verdict",
+  "chain-yield": "Fetch network-wide emission yield",
+  "chain-turnover": "Fetch network-wide validator-set turnover",
+  "subnet-uptime": "Fetch one subnet's long-term daily uptime",
+  "registry-leaderboards": "Fetch the registry leaderboards",
+  compare: "Fetch several subnets side by side",
+  "compare-validators": "Fetch several validators side by side",
+  domains: "List domain tags with their subnet rollups",
+  "domain-summary": "Fetch one domain tag's rollup",
+  "rpc-usage": "Fetch RPC proxy usage analytics",
+  freshness: "Fetch freshness and staleness state",
+  "source-health": "Fetch upstream source health",
+  evidence: "Fetch the public evidence ledger",
+  "subnet-evidence": "Fetch one subnet's evidence-ledger claims",
+  changelog: "Fetch the latest generated change summary",
+  "source-snapshots": "Fetch source input hashes and counts",
+  "rpc-endpoints": "Fetch Bittensor RPC endpoint status",
+  "rpc-pools": "Fetch RPC endpoint pool scores",
+  "endpoint-pools": "Fetch endpoint pool scores",
+  "endpoint-incidents": "Fetch probe-derived endpoint incidents",
+  incidents: "Fetch recent cross-subnet downtime incidents",
+  schemas: "Fetch the captured schema index",
+  adapter: "Fetch one adapter's public metrics",
+  "search-index": "Fetch the slim search index",
+  contracts: "Fetch artifact contract metadata",
+  openapi: "Fetch the OpenAPI 3.1 contract",
+  build: "Fetch the generated build summary",
+  // The feeds, keyed by feed id. Each format variant appends its
+  // serialization (FEED_FORMAT_LABELS), so these stay under 51 characters.
+  "feed-registry": "Read the registry change feed",
+  "feed-incidents": "Read the surface incident feed",
+  "feed-gaps": "Read the ranked enrichment-target feed",
+  "feed-upgrades": "Read the runtime upgrade feed",
+  "feed-revenue": "Read the subnet revenue-coverage feed",
+  "feed-wallets": "Read the declared-wallet movement feed",
+  "feed-watch": "Read a watchlist feed for chosen subnets",
+  "feed-subnet": "Read one subnet's combined change feed",
 };
+
+/** The label each feed format variant appends to its feed's summary. */
+const FEED_FORMAT_LABELS = {
+  rss: "RSS",
+  atom: "Atom",
+  json: "JSON Feed",
+} as const satisfies Record<keyof typeof FEED_CONTENT_TYPES_BY_FORMAT, string>;
 
 export function buildOpenApiArtifact(
   generatedAt: string,
@@ -7470,6 +7736,7 @@ export function buildOpenApiArtifact(
       ...(paths[feed.path] || {}),
       get: {
         operationId: operationId(""),
+        summary: OPERATION_SUMMARIES[feed.id],
         // Same split as the routes above: the feed's own prose is a
         // description, and the transport note joins it rather than displacing
         // it. Before, the prose sat in `summary` (167 chars for the shortest)
@@ -7491,6 +7758,9 @@ export function buildOpenApiArtifact(
         ...(paths[suffixPath] || {}),
         get: {
           operationId: operationId(`-${format}`),
+          summary: `${OPERATION_SUMMARIES[feed.id]} (${
+            FEED_FORMAT_LABELS[format as keyof typeof FEED_FORMAT_LABELS]
+          })`,
           description: `${feed.description}\n\nAlways returns \`${contentType}\`, regardless of \`Accept\`.`,
           tags: feed.tags,
           parameters,
@@ -7512,7 +7782,7 @@ export function buildOpenApiArtifact(
   paths[CHAIN_STREAM_OPENAPI_PATH] = {
     get: {
       operationId: openApiOperationId("chain-stream"),
-      summary: "Realtime chain firehose (SSE; WebSocket on Upgrade)",
+      summary: "Read the realtime chain firehose over SSE or WebSocket",
       description:
         "Subscribe to decoded chain activity as it is captured (#4982, ADR 0015). " +
         "Server-sent events by default; send a WebSocket `Upgrade` header on this " +

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildSubnetPriceShareComposition as build,
@@ -10,6 +10,7 @@ import {
   PRICE_SHARE_COMPOSITION_DAYS,
   PRICE_SHARE_COMPOSITION_ROWS,
 } from "../src/route-limits.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 import { SubnetPriceShareCompositionArtifactSchema } from "../schemas-src/routes/subnet-price-share-composition.ts";
 import { API_ROUTES, buildOpenApiExampleRegistry } from "../src/contracts.ts";
 
@@ -292,68 +293,153 @@ describe("estimated price-share composition", () => {
   });
 });
 
-describe("bounded snapshot query on a disposable SQLite fixture", () => {
-  // The table and index as the retired SQLite schema (db/d1-schema.sql)
-  // declared them: a disposable fixture for the bounded query's shape.
-  const table = `CREATE TABLE subnet_snapshots(
- netuid INTEGER NOT NULL,
- snapshot_date TEXT NOT NULL,
- completeness_score INTEGER,
- surface_count INTEGER,
- endpoint_count INTEGER,
- monitored_count INTEGER,
- candidate_count INTEGER,
- captured_at INTEGER,
- validator_count INTEGER,
- miner_count INTEGER,
- total_stake_tao REAL,
- alpha_price_tao REAL,
- emission_share REAL,
- tao_in_pool_tao REAL,
- alpha_in_pool REAL,
- alpha_out_pool REAL,
- subnet_volume_tao REAL,
- tao_in_emission_tao REAL,
- excess_tao REAL,
- alpha_in_emission REAL,
- alpha_out_emission REAL,
- miner_burned_fraction REAL,
- emission_enabled INTEGER CHECK (emission_enabled IN (0,1)),
- subtoken_enabled INTEGER CHECK (subtoken_enabled IN (0,1)),
- first_emission_block INTEGER,
- pipeline_block INTEGER,
- pipeline_block_hash TEXT,
- PRIMARY KEY(netuid,snapshot_date)
-) WITHOUT ROWID;`;
-  const index = `CREATE INDEX idx_subnet_snapshots_date_netuid ON subnet_snapshots(snapshot_date,netuid);`;
-  function fixture() {
-    const sqlite = new DatabaseSync(":memory:");
-    sqlite.exec(table);
-    sqlite.exec(index);
+describe("bounded snapshot query on PostgreSQL", () => {
+  // The typed tables, their indexes and the app.subnet_snapshots view exactly
+  // as the PostgreSQL migrations declare them.
+  const migration = (name: string) =>
+    readFileSync(
+      new URL(`../migrations/postgres/${name}`, import.meta.url),
+      "utf8",
+    );
+  const statement = (text: string, start: string) => {
+    // Anchored at a line start, so a comment naming the statement is skipped.
+    const at = text.search(new RegExp("^" + start.replaceAll(".", "\\."), "m"));
+    if (at < 0) throw new Error(`migration has no ${start}`);
+    return text.slice(at, text.indexOf(";\n", at) + 1);
+  };
+  const days = migration("0085_subnet_days.sql");
+  const pools = migration("0080_market_pool_days.sql");
+  const view = migration("0087_subnet_snapshots_view.sql");
+  const ddl = [
+    "CREATE SCHEMA app; CREATE SCHEMA state; CREATE SCHEMA market;",
+    statement(days, "CREATE TABLE state.subnet_days"),
+    statement(days, "CREATE TABLE app.subnet_registry_days"),
+    statement(days, "CREATE INDEX subnet_registry_days_day"),
+    statement(pools, "CREATE TABLE market.pool_days"),
+    statement(pools, "CREATE INDEX pool_days_day"),
+    statement(view, "CREATE VIEW app.subnet_snapshots"),
+  ];
+  // The query the view answered before: its ISO text date filters and orders.
+  const VIEW_SQL =
+    "SELECT netuid, snapshot_date, captured_at, emission_share" +
+    " FROM app.subnet_snapshots WHERE snapshot_date >= ? AND snapshot_date < ?" +
+    " ORDER BY snapshot_date DESC, netuid DESC LIMIT ?";
+  const bindings = [
+    "2026-08-23",
+    "2026-10-18",
+    "2026-08-23",
+    "2026-10-18",
+    PRICE_SHARE_COMPOSITION_ROWS + 1,
+  ];
+
+  async function fixture() {
+    // BIGINT as the production driver parses it (src/pg-sql.ts).
+    const pg = new PGlite({
+      parsers: {
+        20: (value: string) => {
+          const n = Number(value);
+          return Number.isSafeInteger(n) ? n : value;
+        },
+      },
+    });
+    for (const text of ddl) await pg.exec(text);
     const query = async <T>(
       sql: string,
       values: unknown[] = [],
     ): Promise<T[]> =>
-      sqlite.prepare(sql).all(...(values as SQLInputValue[])) as T[];
-    return { sqlite, query };
+      (await pg.query<T>(toPositionalPlaceholders(sql), values)).rows;
+    return { pg, query };
   }
 
-  it("uses the canonical date/netuid range index without a table scan or temp sort", async () => {
-    const { sqlite, query } = fixture();
-    try {
-      const bindings = [
-        "2026-08-23",
-        "2026-10-18",
-        PRICE_SHARE_COMPOSITION_ROWS + 1,
-      ];
-      const plan = sqlite
-        .prepare("EXPLAIN QUERY PLAN " + PRICE_SHARE_COMPOSITION_SQL)
-        .all(...bindings);
-      const text = plan.map((entry) => entry.detail).join("\n");
-      expect(text).toMatch(
-        /SEARCH subnet_snapshots USING INDEX idx_subnet_snapshots_date_netuid/,
+  /** One registry day per row, and its pool reading where it has a share. */
+  async function put(pg: PGlite, rows: Row[]) {
+    for (const entry of rows) {
+      await pg.query(
+        "INSERT INTO app.subnet_registry_days(netuid,day,captured_at)" +
+          " VALUES($1,$2::date,to_timestamp($3::double precision/1000))",
+        [entry.netuid, entry.snapshot_date, entry.captured_at],
       );
-      expect(text).not.toMatch(/SCAN subnet_snapshots|TEMP B-TREE/);
+      if (entry.emission_share !== null)
+        await pg.query(
+          "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,emission_share)" +
+            " VALUES($1,$2::date,false,now(),$3)",
+          [entry.netuid, entry.snapshot_date, entry.emission_share],
+        );
+    }
+  }
+
+  interface PlanNode {
+    "Node Type": string;
+    "Index Name"?: string;
+    "Index Cond"?: string;
+    Plans?: PlanNode[];
+  }
+  const nodes = (node: PlanNode): PlanNode[] => [
+    node,
+    ...(node.Plans ?? []).flatMap(nodes),
+  ];
+  async function plan(pg: PGlite, sql: string, values: unknown[]) {
+    await pg.exec("BEGIN; SET LOCAL enable_seqscan = off;");
+    try {
+      const [explained] = (
+        await pg.query<{ "QUERY PLAN": unknown }>(
+          "EXPLAIN (FORMAT JSON) " + toPositionalPlaceholders(sql),
+          values,
+        )
+      ).rows;
+      const value = explained!["QUERY PLAN"];
+      const parsed = (
+        typeof value === "string" ? JSON.parse(value) : value
+      ) as { Plan: PlanNode }[];
+      return parsed[0]!.Plan;
+    } finally {
+      await pg.exec("ROLLBACK");
+    }
+  }
+  /** Every relation is reached through an index condition, and the date
+   * bounds are the registry index's own condition. */
+  const bounded = (root: PlanNode) => {
+    const all = nodes(root);
+    return (
+      all.every((node) => node["Node Type"] !== "Seq Scan") &&
+      all
+        .filter((node) => /Index (Only )?Scan/.test(node["Node Type"]))
+        .every((node) => node["Index Cond"] !== undefined) &&
+      all.some(
+        (node) =>
+          node["Index Name"] === "subnet_registry_days_day" &&
+          /day >= .*day < /.test(node["Index Cond"] ?? ""),
+      )
+    );
+  };
+
+  it("reaches the registry and pool day indexes with its date bounds; the view's text date cannot", async () => {
+    const { pg, query } = await fixture();
+    try {
+      // A year of twenty subnets, so the planner weighs real statistics.
+      await pg.query(
+        "INSERT INTO app.subnet_registry_days(netuid,day,captured_at)" +
+          " SELECT n, d::date, d + interval '1 hour'" +
+          " FROM generate_series(0,19) n," +
+          " generate_series(timestamptz '2025-10-01', timestamptz '2026-10-18', interval '1 day') d",
+      );
+      await pg.query(
+        "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,emission_share)" +
+          " SELECT netuid, day, false, captured_at, 0.05 FROM app.subnet_registry_days",
+      );
+      await pg.exec("ANALYZE");
+      const native = await plan(pg, PRICE_SHARE_COMPOSITION_SQL, bindings);
+      expect(native["Node Type"]).toBe("Limit");
+      expect(bounded(native), JSON.stringify(native)).toBe(true);
+      // The guard refuses the query it replaced: through the view, the date
+      // is text no index can range over.
+      const legacy = await plan(pg, VIEW_SQL, [
+        bindings[0],
+        bindings[1],
+        bindings[4],
+      ]);
+      expect(bounded(legacy), JSON.stringify(legacy)).toBe(false);
+
       let calls = 0;
       const result = await load(
         {
@@ -367,33 +453,83 @@ describe("bounded snapshot query on a disposable SQLite fixture", () => {
         options,
       );
       expect(calls).toBe(1);
-      expect(result).toEqual([]);
+      expect(result).toHaveLength(20 * 56);
       console.info(
-        "#11550 fixture query plan",
-        JSON.stringify({ bindings, plan }),
+        "#11550 PostgreSQL query plan",
+        JSON.stringify({ bindings, native }),
       );
     } finally {
-      sqlite.close();
+      await pg.close();
+    }
+  });
+
+  it("answers exactly the rows the view answers", async () => {
+    const { pg, query } = await fixture();
+    try {
+      await put(pg, [
+        row(0),
+        row(1, null),
+        row(2, 0.25, "2026-10-16", nowMs - 2 * 86_400_000 + 123),
+        row(0, 1, "2026-10-18"),
+        row(0, 1, "2026-08-22"),
+        row(3, 0.5, "2026-08-23"),
+      ]);
+      // A pool reading on a day the registry never measured is no row.
+      await pg.query(
+        "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,emission_share)" +
+          " VALUES(9,'2026-10-17',false,now(),0.9)",
+      );
+      const rows = await load({ query }, options);
+      expect(rows).toEqual(
+        await query(VIEW_SQL, [bindings[0], bindings[1], bindings[4]]),
+      );
+      expect(rows).toEqual([
+        {
+          netuid: 1,
+          snapshot_date: "2026-10-17",
+          captured_at: nowMs - 86_400_000,
+          emission_share: null,
+        },
+        {
+          netuid: 0,
+          snapshot_date: "2026-10-17",
+          captured_at: nowMs - 86_400_000,
+          emission_share: 1,
+        },
+        {
+          netuid: 2,
+          snapshot_date: "2026-10-16",
+          captured_at: nowMs - 2 * 86_400_000 + 123,
+          emission_share: 0.25,
+        },
+        {
+          netuid: 3,
+          snapshot_date: "2026-08-23",
+          captured_at: nowMs - 86_400_000,
+          emission_share: 0.5,
+        },
+      ]);
+    } finally {
+      await pg.close();
     }
   });
 
   it("limits raw rows plus one sentinel and omits a partly read boundary date", async () => {
-    const { sqlite, query } = fixture();
+    const { pg, query } = await fixture();
     try {
-      const insert = sqlite.prepare(
-        "INSERT INTO subnet_snapshots(netuid,snapshot_date,captured_at,emission_share) VALUES(?,?,?,?)",
-      );
-      sqlite.exec("BEGIN");
       const insertedRows = PRICE_SHARE_COMPOSITION_ROWS + 2;
-      for (let netuid = 0; netuid < insertedRows; netuid += 1) {
-        insert.run(
-          netuid,
-          "2026-10-17",
-          nowMs - 1000,
-          netuid === PRICE_SHARE_COMPOSITION_ROWS + 1 ? 1 : 0,
-        );
-      }
-      sqlite.exec("COMMIT");
+      await pg.query(
+        "INSERT INTO app.subnet_registry_days(netuid,day,captured_at)" +
+          " SELECT i, '2026-10-17', to_timestamp(($1::bigint - 1000)/1000.0)" +
+          " FROM generate_series(0, $2::int - 1) i",
+        [nowMs, insertedRows],
+      );
+      await pg.query(
+        "INSERT INTO market.pool_days(netuid,day,sampled,observed_at,emission_share)" +
+          " SELECT i, '2026-10-17', false, now(), CASE WHEN i = $1::int THEN 1 ELSE 0 END" +
+          " FROM generate_series(0, $2::int - 1) i",
+        [PRICE_SHARE_COMPOSITION_ROWS + 1, insertedRows],
+      );
       const rows = await load({ query }, options);
       expect(rows).toHaveLength(PRICE_SHARE_COMPOSITION_ROWS + 1);
       const serializedRows = JSON.stringify(rows);
@@ -404,7 +540,7 @@ describe("bounded snapshot query on a disposable SQLite fixture", () => {
       console.info(
         "#11550 fixture row bound",
         JSON.stringify({
-          inserted: PRICE_SHARE_COMPOSITION_ROWS + 2,
+          inserted: insertedRows,
           returned: rows?.length,
           retained_limit: PRICE_SHARE_COMPOSITION_ROWS,
           sentinel_rows: 1,
@@ -412,7 +548,7 @@ describe("bounded snapshot query on a disposable SQLite fixture", () => {
         }),
       );
     } finally {
-      sqlite.close();
+      await pg.close();
     }
   });
 
@@ -431,25 +567,15 @@ describe("bounded snapshot query on a disposable SQLite fixture", () => {
   });
 
   it("queries only closed dates, ordered by date and netuid descending", async () => {
-    const { sqlite, query } = fixture();
+    const { pg, query } = await fixture();
     try {
-      const insert = sqlite.prepare(
-        "INSERT INTO subnet_snapshots(netuid,snapshot_date,captured_at,emission_share) VALUES(?,?,?,?)",
-      );
-      for (const entry of [
+      await put(pg, [
         row(0),
         row(1),
         row(2, 1, "2026-10-16"),
         row(0, 1, "2026-10-18"),
         row(0, 1, "2026-08-22"),
-      ]) {
-        insert.run(
-          entry.netuid as number,
-          entry.snapshot_date as string,
-          entry.captured_at as number,
-          entry.emission_share as number,
-        );
-      }
+      ]);
       expect(
         (await load({ query }, options))?.map((entry) => [
           entry.snapshot_date,
@@ -461,7 +587,7 @@ describe("bounded snapshot query on a disposable SQLite fixture", () => {
         ["2026-10-16", 2],
       ]);
     } finally {
-      sqlite.close();
+      await pg.close();
     }
   });
 

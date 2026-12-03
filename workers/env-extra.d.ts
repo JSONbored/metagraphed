@@ -358,10 +358,6 @@ interface RawCaptureLaneEnv {
 // declines and /api/v1/rpc/usage falls through to the lakehouse cold tier.
 interface RpcUsageAnalyticsEnv {
   RPC_USAGE_STORE?: import("../src/rpc-usage-store.ts").RpcUsageStore;
-  RPC_USAGE_ANALYTICS?: AnalyticsEngineDataset;
-  /** `npx wrangler secret put ANALYTICS_ENGINE_SQL_TOKEN` */
-  ANALYTICS_ENGINE_SQL_TOKEN?: string;
-  ANALYTICS_ENGINE_SQL_ACCOUNT_ID?: string;
 }
 
 /**

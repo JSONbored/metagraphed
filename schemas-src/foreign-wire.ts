@@ -93,18 +93,3 @@ export const PostHogFlagsResponseSchema = z.object({
     .record(z.string(), z.object({ enabled: z.boolean().optional() }).nullish())
     .optional(),
 });
-
-/**
- * Cloudflare Analytics Engine SQL's response body.
- *
- * `data` is the only member this repo reads, and a body without an ARRAY there
- * is already treated as a failure by the caller ("response had no data array").
- * Declaring it required here moves that check into the parse, so the two cannot
- * disagree about what a usable response is.
- *
- * Rows stay unknown-valued: the columns depend entirely on the query, and every
- * caller narrows the ones it selected.
- */
-export const AnalyticsEngineSqlResponseSchema = z.object({
-  data: z.array(z.record(z.string(), z.unknown())),
-});
