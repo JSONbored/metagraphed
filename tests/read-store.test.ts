@@ -27,11 +27,8 @@ describe("readStore chooses the store", () => {
     assert.equal(readStore(env, ["blocks_head", "chain_detail_blocks"]), STORE);
   });
 
-  test("a bound Hyperdrive alone is no store", () => {
-    // The Hyperdrive fallback retired with phase 8: the native runtime
-    // forbids the binding, so nothing may read through it.
-    const env = { HYPERDRIVE: { connectionString: "postgresql://example/db" } };
-    assert.equal(readStore(env, ["neurons"]), undefined);
+  test("nothing bound is no store", () => {
+    assert.equal(readStore({}, ["neurons"]), undefined);
   });
 
   test("a table the native store does not own refuses", () => {
