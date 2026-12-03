@@ -1,7 +1,8 @@
 // GET /api/v1/accounts/{ss58}/multisigs (#13166; #13161, epic #13142). Every
-// multisig an account belongs to, served live from app.multisigs (migration
-// 0055) through the native store seam. The Multisig pallet's own storage
-// keys OPEN OPERATIONS by (multisig, call hash); a multisig account's
+// multisig an account belongs to, served live from the chain core's Multisig
+// relation events (migration 0095) through the native store seam. The
+// Multisig pallet's own storage keys OPEN OPERATIONS by (multisig, call
+// hash); a multisig account's
 // composition -- its signatory set and threshold -- is derivable only from
 // the as_multi call decode, which is the writer the engine lands separately.
 // Until then this route serves the schema-stable decline below, never a

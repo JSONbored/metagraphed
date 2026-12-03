@@ -1,9 +1,8 @@
 // GET /api/v1/subnets/{netuid}/limit-orders (#13165; #13161, epic #13142).
-// One subnet's LimitOrders order book, served live from app.limit_orders
-// (migration 0050) through the native store seam. The table's writers -- the
-// engine's LimitOrders.Orders / LimitOrders.ApprovedOrders decode -- land
-// separately, so until a store is bound and filled this route serves the
-// schema-stable decline below, never a fabricated order-less subnet.
+// One subnet's LimitOrders order book, served live from the chain core's
+// LimitOrders relation events (migration 0095) through the native store
+// seam. Until a store is bound this route serves the schema-stable decline
+// below, never a fabricated order-less subnet.
 import { z } from "zod";
 
 export const SubnetLimitOrderSchema = z

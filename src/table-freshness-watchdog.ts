@@ -949,30 +949,31 @@ export const TABLE_FRESHNESS: Readonly<Record<string, FreshnessExpectation>> = {
   },
 
   // Superseded by the chain-derived state relations (0095): their readers
-  // answer from `state`, and nothing writes these app tables any more.
+  // answer from `state`, nothing wrote them, and 0107 drops them. Classified
+  // as dropped because the census reads every table a migration declared.
   evm_associations: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "superseded by the state relations (0095); nothing writes it",
+    reason: "superseded by the state relations (0095); dropped by 0107",
   },
   limit_orders: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "superseded by the state relations (0095); nothing writes it",
+    reason: "superseded by the state relations (0095); dropped by 0107",
   },
   limit_order_events: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "superseded by the state relations (0095); nothing writes it",
+    reason: "superseded by the state relations (0095); dropped by 0107",
   },
   multisigs: {
     column: "",
     kind: "ms",
     maxAgeMs: null,
-    reason: "superseded by the state relations (0095); nothing writes it",
+    reason: "superseded by the state relations (0095); dropped by 0107",
   },
 
   // Raw capture (0018). The batch and selection ledgers move with every

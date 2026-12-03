@@ -6149,7 +6149,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // would be served MAINNET swap state the day the captures fill.
   "/api/v1/accounts/pending-coldkey-swaps",
   "/api/v1/accounts/{ss58}/coldkey-swap",
-  // #13166: app.proxies and app.multisigs have no network column -- a
+  // #13166: the proxies and multisig relations have no network column -- a
   // testnet-addressed request would be served MAINNET delegations the day
   // the captures fill.
   "/api/v1/accounts/{ss58}/proxies",
@@ -6199,7 +6199,7 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // day the captures fill.
   "/api/v1/subnets/{netuid}/swap",
   "/api/v1/subnets/{netuid}/alpha-assets",
-  // #13165: app.limit_orders has no network column either.
+  // #13165: the LimitOrders relation events have no network column either.
   "/api/v1/subnets/{netuid}/limit-orders",
   // #9607: the cross-subnet twin, reading the same two mainnet-only tables.
   "/api/v1/chain/holders",

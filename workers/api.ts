@@ -8753,7 +8753,7 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // app.key_successors carry no network dimension.
     pathname === PENDING_COLDKEY_SWAPS_PATH ||
     ACCOUNT_COLDKEY_SWAP_PATH_PATTERN.test(pathname) ||
-    // #13166: app.proxies / app.multisigs carry no network dimension.
+    // #13166: the proxies and multisig relations carry no network dimension.
     ACCOUNT_PROXIES_PATH_PATTERN.test(pathname) ||
     ACCOUNT_MULTISIGS_PATH_PATTERN.test(pathname) ||
     // ADR 0029 phase 5: the relation reads pin network 'finney' by

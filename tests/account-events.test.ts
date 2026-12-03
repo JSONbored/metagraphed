@@ -152,8 +152,8 @@ test("INGESTED_EVENT_KINDS accepts the nine LimitOrders kinds (#13165)", () => {
 });
 
 test("INGESTED_EVENT_KINDS accepts EvmKeyAssociated (#13165)", () => {
-  // Same forward-compat footing: the structured decode (into
-  // app.evm_associations) lands with the engine.
+  // Same forward-compat footing: the associations themselves are read from
+  // state.evm_associations (migration 0095).
   assert.ok(
     INGESTED_EVENT_KINDS.includes("EvmKeyAssociated"),
     "missing EvmKeyAssociated",
@@ -185,8 +185,8 @@ test("INGESTED_EVENT_KINDS accepts the coldkey-swap v2 kinds (#13166)", () => {
 });
 
 test("INGESTED_EVENT_KINDS accepts the Proxy and Multisig pallet kinds (#13166)", () => {
-  // Same forward-compat footing: the structured decode (into app.proxies /
-  // app.multisigs) lands with the engine. Every name verified against live
+  // Same forward-compat footing: the structured decode (into app.proxies)
+  // lands with the engine. Every name verified against live
   // Finney v490 metadata.
   for (const kind of [
     "ProxyAdded",
