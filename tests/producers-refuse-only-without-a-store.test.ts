@@ -23,7 +23,13 @@ import { describe, test } from "vitest";
 import { refreshLiveEconomics } from "../src/live-economics-refresh.ts";
 import { runSurfaceVerificationSync } from "../src/surface-verification-sync.ts";
 
-const HYPERDRIVE = { connectionString: "postgresql://example/db" };
+const idleStore = { query: async () => [], first: async () => null };
+const idleObservations = {
+  nativePostgres: true as const,
+  unsafe: async () => [],
+  transaction: async (run: (sql: unknown) => Promise<unknown>) =>
+    run(idleObservations),
+};
 
 /** The refusal each lane gives when it has nowhere to read from. */
 const LANES: {
@@ -55,10 +61,11 @@ const LANES: {
 ];
 
 describe("with Neon owning its tables and no D1 bound", () => {
-  for (const { name, refusal, run } of LANES) {
+  for (const { name, refusal, run, tables } of LANES) {
     test(`${name} gets past its store check`, async () => {
       const result = await run({
-        HYPERDRIVE,
+        NATIVE_READ_STORE: { tables, store: idleStore },
+        OBSERVATIONS_STORE: idleObservations,
         METAGRAPH_CONTROL: {
           put: async () => undefined,
           get: async () => null,

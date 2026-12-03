@@ -563,3 +563,23 @@ export const NO_NATIVE_WRITERS = {
   NATIVE_WRITE_RUNNERS: undefined,
   NEURON_CAPTURE_STORE: undefined,
 };
+
+/**
+ * The native self-health store over the mocked `pg` client: its SQL reads go
+ * through the mock, as the retired Hyperdrive runner's did; `record` lands
+ * nothing, so a suite asserting the producer's writes injects its own.
+ */
+export function mockSelfHealthStore() {
+  const sql = Object.assign(
+    (strings: TemplateStringsArray, ...values: unknown[]) =>
+      mockQuery(
+        strings.reduce(
+          (text, chunk, i) => text + (i > 0 ? "$" + String(i) : "") + chunk,
+          "",
+        ),
+        values,
+      ),
+    { unsafe: mockQuery },
+  );
+  return { sql, record: async () => undefined };
+}

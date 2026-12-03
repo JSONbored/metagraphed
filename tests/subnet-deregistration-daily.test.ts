@@ -355,7 +355,7 @@ describe("the lane", () => {
         HYPERDRIVE: {
           connectionString: "postgresql://unused.invalid/database",
         },
-      },
+      } as never,
       {
         readEconomics: async () => blob(DEREGISTRATION_DAILY_COVERAGE_FLOOR),
         laneHealthDb,

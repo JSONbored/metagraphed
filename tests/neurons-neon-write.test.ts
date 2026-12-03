@@ -179,7 +179,7 @@ describe("NEURON_MIRROR_PLANS", () => {
     const out = await mirrorNeuronSnapshotToNeon(
       {
         HYPERDRIVE: { connectionString: "postgres://x" },
-      },
+      } as never,
       null,
       input,
       { laneHealthDb: spy.db, now: () => NOW },

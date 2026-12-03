@@ -54,6 +54,7 @@ let db: InstanceType<typeof DatabaseSync>;
 function env(overrides: Record<string, unknown> = {}): DataApiWorkerEnv {
   return dataApiEnv({
     ...pgMockEnv(),
+    NATIVE_READ_STORE: undefined,
     ...overrides,
   });
 }
@@ -230,6 +231,7 @@ test("declines with 503 when no store is bound for the route", async () => {
     "?since=0",
     dataApiEnv({
       ...pgMockEnv(),
+      NATIVE_READ_STORE: undefined,
       HYPERDRIVE: undefined,
     }),
   );

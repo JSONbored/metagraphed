@@ -290,7 +290,7 @@ describe(
     });
 
     it("retains atomic duplicate ticks, daily counters and self-health reader bytes", async () => {
-      const native = { SELF_HEALTH_STORE: health, HYPERDRIVE: undefined };
+      const native = { SELF_HEALTH_STORE: health };
       const laneHealthDb = {
         async query() {
           return [];

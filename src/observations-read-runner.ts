@@ -32,10 +32,7 @@
 // back to the store silently, which is NOT true of the write path in
 // src/observations-neon.ts -- a probe not stored is gone.
 import type { ObservationsReadDb } from "./analytics-live.ts";
-import {
-  selectedObservationsStore,
-  type ObservationsSql,
-} from "./observations-neon.ts";
+import { selectedObservationsStore } from "./observations-neon.ts";
 import type { WaitUntilLike } from "./pg-sql.ts";
 
 /** The minimal Postgres runner this needs, so a test can hand it a fake. */
@@ -76,7 +73,7 @@ export interface ObservationsReadDeps {
  * already treat as zero rows.
  */
 export function observationsReadDb(
-  env: { OBSERVATIONS_STORE?: ObservationsSql } | null | undefined,
+  env: object | null | undefined,
   // Kept for the serving handlers' shape: the Hyperdrive runner that parked
   // its teardown on a ctx retired with phase 8.
   _ctx?: Partial<WaitUntilLike> | null,

@@ -372,7 +372,6 @@ test("the prune lane selects native storage and preserves health verdicts", asyn
       },
     },
     // No PostgreSQL binding: the native store alone carries the prune.
-    HYPERDRIVE: undefined,
   };
   const deps = {
     now: () => 42,

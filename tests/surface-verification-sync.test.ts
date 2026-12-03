@@ -375,11 +375,15 @@ describe("readProberLastRunAt", () => {
 describe("runSurfaceVerificationSync", () => {
   test("no store bound: refuses to run LOUDLY rather than publish a registry-wide demotion", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    // No Hyperdrive is how "nowhere to read from" reaches the lane now:
+    // No native store is how "nowhere to read from" reaches the lane now:
     // readStore declines and the sweep would otherwise see zero rows for every
     // subnet -- a well-formed snapshot that strips machine-verified from the
     // whole registry.
-    const { env, puts } = syncEnv({ HYPERDRIVE: undefined });
+    const { env, puts } = syncEnv({
+      HYPERDRIVE: undefined,
+      NATIVE_READ_STORE: undefined,
+      OBSERVATIONS_STORE: undefined,
+    });
     const deps = syncDeps();
     const waited: Promise<unknown>[] = [];
     const result = await runSurfaceVerificationSync(
