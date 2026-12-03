@@ -534,6 +534,9 @@ const NAMESPACE_HARDCODED_NON_ROUTES: readonly string[] = [
   // An account's (kind, subnet) totals from its day totals (migration 0093),
   // filtered by network_id.
   "src/chain-core-account-rollups.ts",
+  // An account's claim events through its day rollup's claim days and its
+  // spans (migrations 0093 and 0068), each filtered by network_id.
+  "src/chain-core-basket-claims.ts",
   // The projection lanes' derived tables over the same schema, each filtered
   // by network_id, standing in for the lakehouse tables chainTable() names.
   "src/chain-core-projection.ts",

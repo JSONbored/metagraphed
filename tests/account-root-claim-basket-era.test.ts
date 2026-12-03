@@ -57,7 +57,9 @@ function hotTierEnv(rows: {
 afterEach(() => vi.restoreAllMocks());
 
 describe("loadAccountBasketClaimEventsHotTier", () => {
-  test("filters to the caller's kinds with one bounded indexed read", async () => {
+  test("while the rollup is filling, filters to the caller's kinds with the window's statement", async () => {
+    // The keyed read's plan comes back without `rolled` here, which is the
+    // rollup still filling: the read declines to the statement it had.
     const { calls, env } = hotTierEnv({ events: [eventRow()] });
     const rows = await loadAccountBasketClaimEventsHotTier(
       env,
@@ -66,14 +68,15 @@ describe("loadAccountBasketClaimEventsHotTier", () => {
       100,
     );
     assert.deepEqual(rows, [eventRow()]);
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].sql, /FROM chain\.account_event_rows/);
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].sql, /FROM chain\.account_event_rollups/);
+    assert.match(calls[1].sql, /FROM chain\.account_event_rows/);
     assert.match(
-      calls[0].sql,
+      calls[1].sql,
       /event_kind IN \('BasketClaimed','BasketClaimDustSkipped'\)/,
     );
-    assert.match(calls[0].sql, /ORDER BY block_number DESC, event_index DESC/);
-    assert.deepEqual(calls[0].values, ["finney", SS58, SS58, 100]);
+    assert.match(calls[1].sql, /ORDER BY block_number DESC, event_index DESC/);
+    assert.deepEqual(calls[1].values, ["finney", SS58, SS58, 100]);
   });
 
   test("declines an unusable limit or kind list before any read", async () => {
@@ -107,6 +110,7 @@ describe("loadAccountBasketClaimEventsHotTier", () => {
       null,
     );
     const { env } = hotTierEnv({ fail: true });
+    vi.spyOn(console, "error").mockImplementation(() => {});
     assert.equal(
       await loadAccountBasketClaimEventsHotTier(
         env,

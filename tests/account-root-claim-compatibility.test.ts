@@ -253,3 +253,66 @@ test("legacy missing claimable map is an explicitly supported empty map", async 
   assert.equal(result.compatibility.status, "legacy_supported");
   assert.deepEqual(result.hotkeys?.[0].entries, []);
 });
+
+test("a cached record holding no position is served without the runtime RPCs", async () => {
+  // Under Root Reborn every record is unsupported, claim_type and hotkeys
+  // null: two sequential RPCs before the cache bought nothing for it.
+  const calls = fixture({ ...VERSION, specVersion: 454 });
+  for (const status of ["unsupported", "unavailable"] as const) {
+    const cached = {
+      schema_version: 1,
+      ss58: SS58,
+      claim_type: null,
+      hotkeys: null,
+      queried_at: "2026-12-03T00:00:00.000Z",
+      compatibility: {
+        status,
+        reason: status === "unsupported" ? "root_reborn" : "unverified_runtime",
+        spec_name: "node-subtensor",
+        spec_version: 453,
+        block_hash: HASH,
+        claim_type_source: null,
+      },
+    };
+    const result = await loadAccountRootClaim(
+      mockEnv({
+        METAGRAPH_CONTROL: {
+          async get() {
+            return cached;
+          },
+        },
+      }),
+      SS58,
+    );
+    assert.equal(result.compatibility.spec_version, 453);
+    assert.equal(result.compatibility.status, status);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("a cached non-legacy record that carries a position still meets the runtime check", async () => {
+  const calls = fixture({ ...VERSION, specVersion: 454 });
+  const result = await loadAccountRootClaim(
+    mockEnv({
+      METAGRAPH_CONTROL: {
+        async get() {
+          return {
+            schema_version: 1,
+            ss58: SS58,
+            claim_type: { kind: "Swap" },
+            hotkeys: [],
+            compatibility: {
+              status: "unsupported",
+              spec_name: "node-subtensor",
+              spec_version: 453,
+            },
+          };
+        },
+      },
+    }),
+    SS58,
+  );
+  assert.equal(result.compatibility.spec_version, 454);
+  assert.equal(result.claim_type, null);
+  assert.equal(calls.length, 2);
+});

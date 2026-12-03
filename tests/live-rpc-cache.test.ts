@@ -234,7 +234,6 @@ const readers: {
     name: "root claim",
     load: (env) => loadAccountRootClaim(env, SS58),
     ttl: 10,
-    requiredRpc: 1,
   },
   {
     name: "mapping",
