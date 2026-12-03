@@ -71,6 +71,8 @@ jobs:
         # never gates the request, only its analytics label.
         env:
           MCP_PROBE_TOKEN: ${{ secrets.MCP_PROBE_TOKEN }}
+          # /mcp requires an account (#12592); absent, the run fails by name.
+          MCP_PROBE_API_KEY: ${{ secrets.MCP_PROBE_API_KEY }}
         run: |
           node scripts/check-mcp-conformance.ts | tee mcp-conformance.log
           {

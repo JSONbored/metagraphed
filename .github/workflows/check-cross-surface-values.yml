@@ -52,6 +52,8 @@ jobs:
       - name: Compare the three surfaces
         env:
           MCP_PROBE_TOKEN: ${{ secrets.MCP_PROBE_TOKEN }}
+          # /mcp requires an account (#12592); absent, the run fails by name.
+          MCP_PROBE_API_KEY: ${{ secrets.MCP_PROBE_API_KEY }}
         shell: bash
         run: |
           node scripts/check-cross-surface-values.ts | tee cross-surface.log
