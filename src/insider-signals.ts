@@ -201,10 +201,10 @@ const BASIS = {
   E2: "Lock events over 30 days: an owner-linked lock that began decaying, and owner-linked locked alpha shrinking by a tenth or more; each counts one.",
   E3: "TAO the owner-linked coldkeys sent accounts outside the set over 30 days; shown, never scored.",
   E4: "Owner-linked admin calls on the subnet in 90 days that fall within a day's blocks of an owner-linked unstake; shown, never scored.",
-  G1: "Owner-linked admin calls in 90 days that set registration, burn, immunity, UID-limit or commit-reveal parameters within 7 days after an owner-linked coldkey registered a UID.",
+  G1: "Owner-linked admin calls in 90 days that set registration, burn, immunity, UID-limit or commit-reveal parameters within 7 days after an owner-linked account registered a UID.",
   G2: "The owner's cut of the emission split, plus the validator part times the owner-linked dividend share and the miner part times the owner-linked share of miner incentive, at the newest epoch.",
   G3: "Dividends kept by burn UIDs (owner-key UIDs holding a validator permit) over every UID's dividends, summed over the days; the burned fraction's mean, spread and toggles are figures.",
-  O1: "Changes of the subnet's owner account or hotkey, and coldkey-swap events naming the owner account, in 90 days.",
+  O1: "Changes of the subnet's owner keys (SubnetOwner or SubnetOwnerHotkey), and coldkey-swap events naming the owner account, in 90 days.",
   D4: `The newest epoch: incentive of the largest group of miner coldkeys sharing a first funder (one paying fewer than ${FUNDING_HUB_RECIPIENTS} accounts in 30 days; otherwise each account alone) over every miner's incentive, burn UIDs excluded.`,
 } as const;
 
@@ -940,7 +940,7 @@ export const INSIDER_SIGNALS_CANNOT_SEE: readonly string[] = [
   "A first funder is the oldest transfer the chain core's spans hold for an account: an account funded before coverage.funders_from, or only through a hub, has no funder here.",
   "Weights and stake are read at the newest epoch; a change between epochs is not seen.",
   "Mechanisms other than mechanism 0 are not read.",
-  "Emission is credited to a UID's holder at the newest epoch, and alpha moved to another subnet or transferred to another coldkey is not counted as unstaked.",
+  "Emission is credited to a UID's holder at the newest epoch, and alpha moved to another subnet or transferred to another account is not counted as unstaked.",
   "Whether the owner turned off the owner cut's auto-lock, a lease, and a rival's lock conviction are not read.",
   "An admin call's direction (raising or lowering a parameter) is not read; G1 counts the calls.",
 ];
