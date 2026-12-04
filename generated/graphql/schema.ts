@@ -301,6 +301,21 @@ type Query {
   subnet_hotkey_commitment(netuid: Int!, hotkey: String!): HotkeyCommitment!
 
   """
+  A subnet's hotkey alpha pools at its newest epoch: each pool's alpha (TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and its holder count, the most alpha first (at most 1,024). Until the producer has observed the stake families pool_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools.
+  """
+  subnet_alpha_pools(netuid: Int!): SubnetAlphaPools!
+
+  """
+  Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}.
+  """
+  alpha_pool_holders(netuid: Int!, hotkey: String!): AlphaPoolHolders!
+
+  """
+  One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history.
+  """
+  alpha_pool_history(netuid: Int!, hotkey: String!): AlphaPoolHistory!
+
+  """
   One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. With no sample held, latest is null and history empty. Mirrors GET /api/v1/subnets/{netuid}/pool.
   """
   subnet_pool(netuid: Int!): SubnetPool!
@@ -1129,6 +1144,11 @@ type Query {
   One account's conviction-lock state (#13163): each lock's hotkey, subnet, variant (spelled as the chain's storage item spells it), locked amount (u64 atomic units as a decimal string) and maturity block with its capture stamp, ordered by (netuid, hotkey, kind). Until the engine's lock capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty locks array with lock_count NULL, never 0, because an empty list is not a measured lock-free account. Mirrors GET /api/v1/accounts/{ss58}/locks.
   """
   account_locks(ss58: String!): AccountLocks!
+
+  """
+  One account's autostake: the destination hotkey its mining incentive is staked to on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey (AutoStakeDestinationColdkeys, at most 1,000 a subnet), and its newest AutoStakeAdded events (at most 100) over the event store's coverage. Until the producer has read the autostake maps destination_count and incoming_count are NULL, never 0; history is null when the event store is unbound. Mirrors GET /api/v1/accounts/{ss58}/autostake.
+  """
+  account_autostake(ss58: String!): AccountAutostake!
 
   """
   Every in-flight v2 coldkey-swap announcement (#13166): each announcing account with its reserved destination, commitment hash, announce/execute/dispute blocks, policy snapshot and capture stamp, soonest-executable first, beside the chain-wide announcement/reannouncement delays. Until the engine's swap capture lands, the state holds no rows and this resolves to the schema-stable decline -- an empty swaps array with swap_count NULL (never 0, because an empty list is not a measured swap-free chain) and a null policy. Mirrors GET /api/v1/accounts/pending-coldkey-swaps.
@@ -2411,7 +2431,7 @@ type NeuronState {
   uid: Int!
 
   """
-  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; every stored row today is mechanism 0 (#13162).
+  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).
   """
   mechid: Int
   hotkey: String
@@ -2428,6 +2448,26 @@ type NeuronState {
   consensus: Float
   incentive: Float
   dividends: Float
+
+  """
+  The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to \`weights\`. Present only under \`mechid=\`; empty when it set none; null when weights were not captured (#13162).
+  """
+  weight_targets: [Int!]
+
+  """
+  The chain's u16 weight on each of \`weight_targets\`, as stored (not normalized). Present only under \`mechid=\` (#13162).
+  """
+  weights: [Int!]
+
+  """
+  The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to \`bonds\`. Present only under \`mechid=\`; empty when it holds none; null when bonds were not captured (#13162).
+  """
+  bond_targets: [Int!]
+
+  """
+  The chain's u16 bond on each of \`bond_targets\`, as stored. Present only under \`mechid=\` (#13162).
+  """
+  bonds: [Int!]
 
   """
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.
@@ -3242,6 +3282,153 @@ type CommitmentState {
 }
 
 """
+A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024).
+"""
+type SubnetAlphaPools {
+  schema_version: Int!
+  netuid: Int!
+
+  """The block of the epoch row the pools were read at."""
+  observed_block: Int
+
+  """The subnet's epoch (LastMechansimStepBlock) at that row."""
+  epoch_block: Int
+  captured_at: String
+
+  """
+  Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families.
+  """
+  pool_count: Int
+  subnet_alpha: String
+  pools: [SubnetAlphaPool!]!
+}
+
+"""
+One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them.
+"""
+type SubnetAlphaPool {
+  hotkey: String!
+
+  """
+  The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
+  """
+  alpha: String!
+
+  """
+  The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+  """
+  shares: String!
+
+  """
+  The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
+  """
+  alpha_per_share: Float
+
+  """
+  This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha.
+  """
+  share_of_subnet: Float
+
+  """
+  Accounts holding shares of this pool (current AlphaV2 rows), from the newest stake-shares pass.
+  """
+  holder_count: Int!
+}
+
+"""
+Each account's share of one hotkey's alpha pool on a subnet, the most shares first (at most 1,000).
+"""
+type AlphaPoolHolders {
+  schema_version: Int!
+  netuid: Int!
+  hotkey: String!
+  observed_block: Int
+  captured_at: String
+
+  """
+  The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families.
+  """
+  pool: AlphaPoolSummary
+
+  """
+  Every current holder of the pool, past the returned cap of 1,000. Null until the producer has observed the stake families.
+  """
+  holder_count: Int
+  holders: [AlphaPoolHolder!]!
+}
+
+"""One hotkey's alpha pool on a subnet at the newest epoch."""
+type AlphaPoolSummary {
+  """
+  The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
+  """
+  alpha: String!
+
+  """
+  The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+  """
+  shares: String!
+
+  """
+  The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
+  """
+  alpha_per_share: Float
+}
+
+"""One account's shares of a hotkey's alpha pool."""
+type AlphaPoolHolder {
+  coldkey: String!
+
+  """
+  The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+  """
+  shares: String!
+
+  """
+  The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text.
+  """
+  alpha: String!
+
+  """The holder's shares over the pool's shares."""
+  share_of_pool: Float
+
+  """The block the holder's current share count was first observed at."""
+  since_block: Int!
+}
+
+"""
+A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share.
+"""
+type AlphaPoolHistory {
+  schema_version: Int!
+  netuid: Int!
+  hotkey: String!
+
+  """
+  The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family.
+  """
+  epoch_count: Int
+  captured_at: String
+  history: [AlphaPoolHistoryPoint!]!
+}
+
+"""
+One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey.
+"""
+type AlphaPoolHistoryPoint {
+  block_number: Int!
+  epoch_block: Int!
+  captured_at: String
+  alpha: String
+  shares: String
+
+  """
+  The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares.
+  """
+  alpha_per_share: Float
+}
+
+"""
 One subnet's pool, emission, flow and gamma storage as sampled at chain blocks. Mirrors GET /api/v1/subnets/{netuid}/pool.
 """
 type SubnetPool {
@@ -3922,16 +4109,16 @@ type SubnetSwap {
 }
 
 """
-One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp.
+One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp.
 """
 type SubnetSwapState {
   """
-  The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0.
+  The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured.
   """
   tao_reservoir: String
 
   """
-  The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0.
+  The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured.
   """
   alpha_reservoir: String
 
@@ -3939,6 +4126,11 @@ type SubnetSwapState {
   The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool.
   """
   fee_rate: Int
+
+  """
+  The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it.
+  """
+  balancer_quote: String
   captured_at: String
 }
 
@@ -5824,7 +6016,7 @@ type NeuronHistoryPoint {
   uid: Int!
 
   """
-  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; every stored row today is mechanism 0 (#13162).
+  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).
   """
   mechid: Int
   hotkey: String
@@ -5841,6 +6033,26 @@ type NeuronHistoryPoint {
   consensus: Float
   incentive: Float
   dividends: Float
+
+  """
+  The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to \`weights\`. Present only under \`mechid=\`; empty when it set none; null when weights were not captured (#13162).
+  """
+  weight_targets: [Int!]
+
+  """
+  The chain's u16 weight on each of \`weight_targets\`, as stored (not normalized). Present only under \`mechid=\` (#13162).
+  """
+  weights: [Int!]
+
+  """
+  The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to \`bonds\`. Present only under \`mechid=\`; empty when it holds none; null when bonds were not captured (#13162).
+  """
+  bond_targets: [Int!]
+
+  """
+  The chain's u16 bond on each of \`bond_targets\`, as stored. Present only under \`mechid=\` (#13162).
+  """
+  bonds: [Int!]
 
   """
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.
@@ -10736,12 +10948,22 @@ type ChainTransferParty {
 }
 
 """
-Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.
+Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.
 """
 type SubnetRecycled {
   schema_version: Int!
   netuid: Int!
   recycled_tao: Float
+
+  """
+  The finalized block \`recycled_tao\` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed.
+  """
+  block_number: Int
+
+  """
+  The hash of \`block_number\`, the block \`SubtensorModule.RAORecycledForRegistration\` was read at. Null when the read failed.
+  """
+  block_hash: String
   queried_at: String
 
   """
@@ -10956,13 +11178,18 @@ type SubnetConvictionArtifactLeaderboard {
 }
 
 """
-Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.
+Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.
 """
 type SubnetLease {
   schema_version: Int!
   netuid: Int!
   leased: Boolean
   lease: SubnetLeaseArtifactLease
+
+  """
+  Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed.
+  """
+  next_subnet_lease_id: Int
   queried_at: String
 
   """
@@ -10981,6 +11208,34 @@ type SubnetLeaseArtifactLease {
   netuid: Int!
   cost_tao: Float
   accumulated_dividends_alpha: Float
+
+  """
+  Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed.
+  """
+  contributors: [SubnetLeaseArtifactLeaseContributors!]
+
+  """
+  Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed.
+  """
+  unpaid_dividends: [SubnetLeaseArtifactLeaseUnpaidDividends!]
+}
+
+type SubnetLeaseArtifactLeaseContributors {
+  account: String!
+
+  """
+  The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64).
+  """
+  share: Float!
+}
+
+type SubnetLeaseArtifactLeaseUnpaidDividends {
+  account: String!
+
+  """
+  Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends).
+  """
+  alpha: Float!
 }
 
 """
@@ -11136,10 +11391,83 @@ type StakeLock {
   amount: String!
 
   """
-  The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis.
+  The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity.
   """
   maturity_block: Int
   captured_at: String
+}
+
+"""
+One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake.
+"""
+type AccountAutostake {
+  schema_version: Int!
+  ss58: String!
+
+  """
+  The block the producer last read both autostake maps whole at. Null until it has.
+  """
+  observed_block: Int
+
+  """
+  The subnets the account set a destination on. Null until the producer has read the autostake maps.
+  """
+  destination_count: Int
+  destinations: [AutostakeDestination!]!
+
+  """
+  The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps.
+  """
+  incoming_count: Int
+  incoming: [AutostakeIncoming!]!
+
+  """
+  Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement.
+  """
+  history: AutostakeHistory
+}
+
+"""One subnet's autostake destination, set by the account."""
+type AutostakeDestination {
+  netuid: Int!
+
+  """
+  The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination).
+  """
+  hotkey: String!
+}
+
+"""The coldkeys autostaking into the account, as a hotkey, on one subnet."""
+type AutostakeIncoming {
+  netuid: Int!
+
+  """
+  The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000.
+  """
+  coldkeys: [String!]!
+
+  """Every account the chain lists, past the returned cap."""
+  coldkey_count: Int!
+}
+
+"""
+The autostake payouts this account was party to, from the ingested event stream.
+"""
+type AutostakeHistory {
+  """
+  This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface).
+  """
+  events: [AccountEvent!]!
+
+  """
+  \`events.length\` -- the returned page, capped at 100, not a lifetime total.
+  """
+  event_count: Int!
+
+  """
+  The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read.
+  """
+  covered_since: String
 }
 
 """
@@ -11222,7 +11550,7 @@ type ColdkeySwapAnnouncement {
   policy_snapshot: Boolean
 
   """
-  The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried.
+  The announcement's state at the block the swaps were read at: \`disputed\` while SubtensorModule.ColdkeySwapDisputes records a dispute, \`executable\` once that block reaches execute_at, \`pending\` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried.
   """
   status: String
   captured_at: String
@@ -11339,7 +11667,7 @@ type AccountProxy {
 }
 
 """
-One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.
+One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma.
 """
 type AccountGamma {
   schema_version: Int!
@@ -11354,6 +11682,11 @@ type AccountGamma {
   The block GammaSpent was last read whole at. Null before its first capture.
   """
   spends_observed_block: Int
+
+  """
+  The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass.
+  """
+  balances_observed_block: Int
   captured_at: String
 
   """
@@ -11371,11 +11704,21 @@ type AccountGamma {
   """
   received: String
 
+  """
+  The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  balance: String
+
   """Largest balance first, at most 1,024."""
   deposits: [AccountGammaDeposit!]!
 
   """Largest total first, at most 1,024."""
   spends: [AccountGammaSpend!]!
+
+  """
+  Each current subnet it holds a nonzero balance on, largest first, at most 1,024.
+  """
+  balances: [AccountGammaBalance!]!
 }
 
 """One gamma deposit this account owns or is the hotkey of."""
@@ -11433,6 +11776,19 @@ type AccountGammaSpend {
 
   """This account is the service."""
   is_service: Boolean!
+}
+
+"""This account's gamma balance on one subnet."""
+type AccountGammaBalance {
+  netuid: Int!
+
+  """
+  The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string.
+  """
+  balance: String!
+
+  """The census block the subnet's balances were read at."""
+  observed_block: Int!
 }
 
 """

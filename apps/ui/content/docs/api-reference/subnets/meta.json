@@ -2,6 +2,8 @@
   "title": "Subnets",
   "pages": [
     "index",
+    "alpha-pool-history",
+    "alpha-pool-holders",
     "deregistration-ranking",
     "domain-summary",
     "domains",
@@ -11,6 +13,7 @@
     "emission-pipeline",
     "subnet-alpha-assets",
     "subnet-alpha-dividends",
+    "subnet-alpha-pools",
     "subnet-alpha-volume",
     "subnet-axon-removals",
     "subnet-baskets",

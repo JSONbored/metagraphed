@@ -93,7 +93,10 @@ import {
 } from "../../src/route-query.ts";
 import type { QueryError } from "../list-query.ts";
 import { projectionMeta } from "../../src/field-projection.ts";
-import { stampMechanismScope } from "../../src/mechanism-scope.ts";
+import {
+  mechanismScopeError,
+  stampMechanismScope,
+} from "../../src/mechanism-scope.ts";
 import {
   buildSubnetMechanisms,
   loadSubnetMechanisms,
@@ -103,6 +106,14 @@ import {
   loadSubnetAlphaDividends,
 } from "../../src/subnet-alpha-dividends.ts";
 import {
+  buildAlphaPoolHistory,
+  buildAlphaPoolHolders,
+  buildSubnetAlphaPools,
+  loadAlphaPoolHistory,
+  loadAlphaPoolHolders,
+  loadSubnetAlphaPools,
+} from "../../src/alpha-pools.ts";
+import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
@@ -110,6 +121,10 @@ import {
   buildAccountLocks,
   loadAccountLocks,
 } from "../../src/account-locks.ts";
+import {
+  buildAccountAutostake,
+  loadAccountAutostake,
+} from "../../src/account-autostake.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -180,8 +195,12 @@ import {
 } from "../../src/market-economics.ts";
 import {
   buildAccountGamma,
+  buildGammaBalanceHistory,
+  buildGammaDepositHistory,
   buildGammaSpends,
   loadAccountGamma,
+  loadGammaBalanceHistory,
+  loadGammaDepositHistory,
   loadGammaSpends,
 } from "../../src/gamma-ledger.ts";
 import {
@@ -1102,10 +1121,14 @@ export async function handleSubnetMetagraph(
   // rather than a full 256-row fetch the caller never sees.
   const projection = parseNeuronFields(url.searchParams, "neurons");
   if (projection.error) return analyticsQueryError(projection.error);
-  // #13162: the mechanism scope, already bounded to 0 by the central
-  // parseRouteQuery gate. Read for the stamp -- null means unscoped, and the
-  // response then stays byte-identical to before the parameter existed.
+  // #13162: the mechanism scope, bounded to the runtime's 0..15 by the
+  // central parseRouteQuery gate and to the subnet's own mechanism count
+  // here. Null means unscoped, and the response then stays byte-identical to
+  // before the parameter existed. The tier reads the scope from the request.
   const mechid = routeInt(url, "mechid");
+  const scopeError = await mechanismScopeError(env, netuid, mechid);
+  if (scopeError)
+    return analyticsQueryError({ parameter: "mechid", message: scopeError });
   // #4909 D1 retirement: neurons' D1 write path is retired (#4772) and the
   // table is dropped in production, so a store query here would always miss.
   // Mirrors handleSubnetHyperparams's pattern below (a schema-stable literal,
@@ -1205,8 +1228,12 @@ export async function handleNeuron(
   if (projection.error) return analyticsQueryError(projection.error);
   // Cold/absent snapshot → 200 with neuron:null, consistent with the other live
   // tiers (health/economics never 404 on a cold store).
-  // #13162: the mechanism scope rides the same stamp as the metagraph route --
-  // see handleSubnetMetagraph above.
+  // #13162: the mechanism scope rides the same bound and stamp as the
+  // metagraph route -- see handleSubnetMetagraph above.
+  const mechid = routeInt(url, "mechid");
+  const scopeError = await mechanismScopeError(env, netuid, mechid);
+  if (scopeError)
+    return analyticsQueryError({ parameter: "mechid", message: scopeError });
   const data = stampMechanismScope(
     ((await tryDataApiTier(
       env,
@@ -1214,7 +1241,7 @@ export async function handleNeuron(
       "METAGRAPH_NEURONS_SOURCE",
     )) as ReturnType<typeof buildNeuronDetail> | null) ??
       buildNeuronDetail(null, netuid),
-    routeInt(url, "mechid"),
+    mechid,
   );
   return envelopeResponse(
     request,
@@ -3176,9 +3203,9 @@ export async function handleSubnetWeights(
       windowLabel: windowParam,
       windowDays: SUBNET_WEIGHTS_WINDOWS[windowParam] ?? 7,
     }),
-    // #13162: the mechanism scope, already bounded to 0 by the central
-    // parseRouteQuery gate. The stream is attributed to mechanism 0 (the
-    // ingestion dedupe), so a scoped card is today's card plus the echo.
+    // #13162: the mechanism scope, bounded to 0 by the central parseRouteQuery
+    // gate (weightsMechidSchema): the card does not split WeightsSet events
+    // by mechanism, so a scoped card is mechanism 0's card plus the echo.
     routeInt(url, "mechid"),
   );
   // account_events-derived, so the meta reports the event-stream source (accountMeta) with
@@ -3314,6 +3341,39 @@ export async function handleAccountLocks(
     "short",
   );
   return rows === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/accounts/{ss58}/autostake: one account's autostake
+// destinations, the coldkeys autostaking into it and its AutoStakeAdded
+// events. The store and the history decline independently; the response is
+// marked a tier fallback when the store read declined.
+export async function handleAccountAutostake(
+  request: Request,
+  env: Env,
+  ss58: string,
+) {
+  if (!isFinneySs58Address(ss58)) {
+    return errorResponse(
+      "invalid_ss58",
+      "ss58 address must be a valid finney SS58 account address.",
+      400,
+    );
+  }
+  const { read, history } = await loadAccountAutostake(env, ss58);
+  const data = buildAccountAutostake(read, history, ss58);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/accounts/${ss58}/autostake.json`,
+        null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/accounts/pending-coldkey-swaps (#13166): every in-flight v2
@@ -3744,8 +3804,17 @@ export async function handleSubnetGammaHistory(
   env: Env,
   netuid: number,
 ) {
-  const rows = await loadSubnetGammaHistory(env, netuid);
-  const data = buildSubnetGammaHistory(rows, netuid);
+  const [rows, balances, deposits] = await Promise.all([
+    loadSubnetGammaHistory(env, netuid),
+    loadGammaBalanceHistory(env, netuid),
+    loadGammaDepositHistory(env, netuid),
+  ]);
+  const data = buildSubnetGammaHistory(
+    rows,
+    netuid,
+    buildGammaBalanceHistory(balances),
+    buildGammaDepositHistory(deposits),
+  );
   const response = await envelopeResponse(
     request,
     {
@@ -4072,6 +4141,83 @@ export async function handleSubnetHotkeyCommitment(
   return history === null
     ? markDataApiTierFallbackResponse(response)
     : response;
+}
+
+// GET /api/v1/subnets/{netuid}/alpha-pools: a subnet's hotkey alpha pools at
+// its newest epoch, the most alpha first, read through the native alpha-pools
+// store seam. No store bound, a failed read, or unobserved stake families is
+// the same schema-stable decline -- pool_count null, never 0 -- marked as a
+// tier fallback.
+export async function handleSubnetAlphaPools(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetAlphaPools(env, netuid);
+  const data = buildSubnetAlphaPools(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/alpha-pools.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}: each account's share of
+// one hotkey's alpha pool. Same decline as the pool list: holder_count null.
+export async function handleAlphaPoolHolders(
+  request: Request,
+  env: Env,
+  netuid: number,
+  hotkey: string,
+) {
+  const read = await loadAlphaPoolHolders(env, netuid, hotkey);
+  const data = buildAlphaPoolHolders(read, netuid, hotkey);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/alpha-pools/${hotkey}.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history: one pool at each
+// of its subnet's newest epochs. Same decline: epoch_count null.
+export async function handleAlphaPoolHistory(
+  request: Request,
+  env: Env,
+  netuid: number,
+  hotkey: string,
+) {
+  const read = await loadAlphaPoolHistory(env, netuid, hotkey);
+  const data = buildAlphaPoolHistory(read, netuid, hotkey);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/alpha-pools/${hotkey}/history.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
 }
 
 // GET /api/v1/subnets/{netuid}/swap (#13165): one subnet's current

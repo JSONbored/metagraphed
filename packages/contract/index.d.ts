@@ -804,6 +804,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/autostake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's autostake destinations and payouts
+         * @description Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.
+         */
+        get: operations["accountAutostake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/axon-removals": {
         parameters: {
             query?: never;
@@ -4728,6 +4748,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/alpha-pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet's hotkey alpha pools
+         * @description Fetch a subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool). Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families pool_count is null, never 0.
+         */
+        get: operations["subnetAlphaPools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch each account's share of a hotkey's alpha pool
+         * @description Fetch each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share. Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the stake families holder_count is null, never 0.
+         */
+        get: operations["alphaPoolHolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a hotkey's alpha pool over recent epochs
+         * @description Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.
+         */
+        get: operations["alphaPoolHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/axon-removals": {
         parameters: {
             query?: never;
@@ -6632,6 +6712,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake. */
+        AccountAutostakeArtifact: {
+            /** @description The subnets the account set a destination on. Null until the producer has read the autostake maps. */
+            destination_count: number | null;
+            destinations: components["schemas"]["AutostakeDestination"][];
+            /** @description Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement. */
+            history: components["schemas"]["AutostakeHistory"] | null;
+            incoming: components["schemas"]["AutostakeIncoming"][];
+            /** @description The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps. */
+            incoming_count: number | null;
+            /** @description The block the producer last read both autostake maps whole at. Null until it has. */
+            observed_block: number | null;
+            schema_version: number;
+            ss58: string;
+        };
         AccountAxonRemovalsArtifact: {
             address: string;
             concentration: number | null;
@@ -6866,8 +6961,14 @@ export interface components {
             schema_version: number;
             ss58: string;
         };
-        /** @description One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+        /** @description One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
         AccountGammaArtifact: {
+            /** @description The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            balance: string | null;
+            /** @description Each current subnet it holds a nonzero balance on, largest first, at most 1,024. */
+            balances: components["schemas"]["AccountGammaBalance"][];
+            /** @description The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass. */
+            balances_observed_block: number | null;
             captured_at: string | null;
             /** @description The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
             deposited: string | null;
@@ -6885,6 +6986,14 @@ export interface components {
             /** @description Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
             spent: string | null;
             ss58: string;
+        };
+        /** @description This account's gamma balance on one subnet. */
+        AccountGammaBalance: {
+            /** @description The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string. */
+            balance: string;
+            netuid: number;
+            /** @description The census block the subnet's balances were read at. */
+            observed_block: number;
         };
         /** @description One gamma deposit this account owns or is the hotkey of. */
         AccountGammaDeposit: {
@@ -7891,6 +8000,60 @@ export interface components {
             table_filter?: string | null;
             updated_at?: string | null;
         };
+        /** @description A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share. */
+        AlphaPoolHistoryArtifact: {
+            captured_at: string | null;
+            /** @description The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family. */
+            epoch_count: number | null;
+            history: components["schemas"]["AlphaPoolHistoryPoint"][];
+            hotkey: string;
+            netuid: number;
+            schema_version: number;
+        };
+        /** @description One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
+        AlphaPoolHistoryPoint: {
+            alpha: string | null;
+            /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+            alpha_per_share: number | null;
+            block_number: number;
+            captured_at: string | null;
+            epoch_block: number;
+            shares: string | null;
+        };
+        /** @description One account's shares of a hotkey's alpha pool. */
+        AlphaPoolHolder: {
+            /** @description The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text. */
+            alpha: string;
+            coldkey: string;
+            /** @description The holder's shares over the pool's shares. */
+            share_of_pool: number | null;
+            /** @description The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            shares: string;
+            /** @description The block the holder's current share count was first observed at. */
+            since_block: number;
+        };
+        /** @description Each account's share of one hotkey's alpha pool on a subnet, the most shares first (at most 1,000). */
+        AlphaPoolHoldersArtifact: {
+            captured_at: string | null;
+            /** @description Every current holder of the pool, past the returned cap of 1,000. Null until the producer has observed the stake families. */
+            holder_count: number | null;
+            holders: components["schemas"]["AlphaPoolHolder"][];
+            hotkey: string;
+            netuid: number;
+            observed_block: number | null;
+            /** @description The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
+            pool: components["schemas"]["AlphaPoolSummary"] | null;
+            schema_version: number;
+        };
+        /** @description One hotkey's alpha pool on a subnet at the newest epoch. */
+        AlphaPoolSummary: {
+            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+            alpha: string;
+            /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+            alpha_per_share: number | null;
+            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            shares: string;
+        };
         ApiIndexArtifact: {
             artifact_contracts: {
                 content_type?: string;
@@ -8054,6 +8217,29 @@ export interface components {
         };
         /** @enum {string} */
         Authority: "community" | "official" | "provider-claimed" | "registry-observed";
+        /** @description One subnet's autostake destination, set by the account. */
+        AutostakeDestination: {
+            /** @description The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination). */
+            hotkey: string;
+            netuid: number;
+        };
+        /** @description The autostake payouts this account was party to, from the ingested event stream. */
+        AutostakeHistory: {
+            /** @description The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read. */
+            covered_since: string | null;
+            /** @description `events.length` -- the returned page, capped at 100, not a lifetime total. */
+            event_count: number;
+            /** @description This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
+            events: components["schemas"]["AccountEvent"][];
+        };
+        /** @description The coldkeys autostaking into the account, as a hotkey, on one subnet. */
+        AutostakeIncoming: {
+            /** @description Every account the chain lists, past the returned cap. */
+            coldkey_count: number;
+            /** @description The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
+            coldkeys: string[];
+            netuid: number;
+        };
         /** @description The one period every fund's return in this answer covers. */
         BasketBenchmark: {
             /** @description The shared end: the newest sample block at or before target_end_block. Every fund's return ends here. */
@@ -9895,7 +10081,7 @@ export interface components {
             new_coldkey: string | null;
             /** @description The announcement-time decision from SubtensorModule.ColdkeySwapV2PolicySnapshots on importing the source auto-stake policy. Null when the capture carried no snapshot. */
             policy_snapshot: boolean | null;
-            /** @description The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried. */
+            /** @description The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried. */
             status: string | null;
         };
         /** @description The chain-wide v2 coldkey-swap delays at the newest capture -- how long an announcement must age before execution, and before it can be replaced. */
@@ -12037,6 +12223,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -12052,7 +12242,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -12065,6 +12255,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             } | null;
             schema_version: number;
         };
@@ -12082,6 +12276,10 @@ export interface components {
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
                 block_number?: number | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 captured_at?: string | null;
                 coldkey: string | null;
                 consensus?: number | null;
@@ -12098,7 +12296,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -12112,6 +12310,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
             schema_version: number;
             uid: number;
@@ -13673,7 +13875,7 @@ export interface components {
             hotkey: string;
             /** @description The lock variant, spelled as the chain's storage item spells it (Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants) -- not pinned to an enum the runtime still extends. */
             kind: string;
-            /** @description The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. */
+            /** @description The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity. */
             maturity_block: number | null;
             netuid: number;
         };
@@ -13714,6 +13916,34 @@ export interface components {
             hotkey_count: number | null;
             netuid: number;
             schema_version: number;
+        };
+        /** @description One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them. */
+        SubnetAlphaPool: {
+            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+            alpha: string;
+            /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+            alpha_per_share: number | null;
+            /** @description Accounts holding shares of this pool (current AlphaV2 rows), from the newest stake-shares pass. */
+            holder_count: number;
+            hotkey: string;
+            /** @description This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha. */
+            share_of_subnet: number | null;
+            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            shares: string;
+        };
+        /** @description A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024). */
+        SubnetAlphaPoolsArtifact: {
+            captured_at: string | null;
+            /** @description The subnet's epoch (LastMechansimStepBlock) at that row. */
+            epoch_block: number | null;
+            netuid: number;
+            /** @description The block of the epoch row the pools were read at. */
+            observed_block: number | null;
+            /** @description Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
+            pool_count: number | null;
+            pools: components["schemas"]["SubnetAlphaPool"][];
+            schema_version: number;
+            subnet_alpha: string | null;
         };
         /** @description One subnet's rolling 24h alpha trading volume (#6979). Mirrors GET /api/v1/subnets/{netuid}/volume' data envelope. */
         SubnetAlphaVolumeArtifact: {
@@ -14671,9 +14901,51 @@ export interface components {
             netuid: number;
             schema_version: number;
         };
+        /** @description One UTC day on which the subnet's GammaBalances moved. */
+        SubnetGammaBalanceDay: {
+            /** @description The UTC day (YYYY-MM-DD). */
+            day: string;
+            /** @description How many coldkeys held a nonzero balance then. */
+            holders: number;
+            /** @description The block of the day's last movement. */
+            last_block: number;
+            /** @description The subnet's gamma held at no hotkey (SubtensorModule.GammaBalances) after the day's last movement -- u64 atomic units as an exact decimal string. */
+            total: string;
+        };
+        /** @description The subnet's GammaBalances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred). */
+        SubnetGammaBalanceHistory: {
+            /** @description Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began. */
+            days: components["schemas"]["SubnetGammaBalanceDay"][];
+            /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
+            through_block: number;
+        };
+        /** @description One UTC day of the subnet's gamma deposits: the seed's day, and each day a deposit moved. */
+        SubnetGammaDepositDay: {
+            /** @description The UTC day (YYYY-MM-DD). */
+            day: string;
+            /** @description How many coldkeys owned a nonzero deposit then. */
+            depositors: number;
+            /** @description The block of the day's last movement; on the first day, the seed block when nothing moved after it. */
+            last_block: number;
+            /** @description The subnet's gamma held in deposits (SubtensorModule.GammaDeposits) after the day's last movement -- u64 atomic units as an exact decimal string. */
+            total: string;
+        };
+        /** @description The subnet's gamma deposits per day: GammaDeposits at the seed block plus every Gamma event that moved a deposit after it (GammaMinted, GammaEmissionMinted, GammaSpent, GammaMoved, GammaDeposited, GammaWithdrawn, GammaTransferred, GammaDepositClosed). */
+        SubnetGammaDepositHistory: {
+            /** @description The seed's day, then each day a deposit moved, oldest first; a day absent held the previous day's values. */
+            days: components["schemas"]["SubnetGammaDepositDay"][];
+            /** @description The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795. */
+            seed_block: number;
+            /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
+            through_block: number;
+        };
         /** @description One subnet's Gamma capture series (#13164). Empty with a null point_count until a Gamma capture is observed. Mirrors GET /api/v1/subnets/{netuid}/gamma/history. */
         SubnetGammaHistoryArtifact: {
+            /** @description The subnet's GammaBalances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance. */
+            balances: components["schemas"]["SubnetGammaBalanceHistory"] | null;
             captured_at: string | null;
+            /** @description The subnet's gamma deposits per day. NULL until the deposit seed has landed and the chain's events are derived whole after it, and when a subnet's movements exceed 65,536 or do not sum onto the seed: a partial sum is never served as a total. */
+            deposits: components["schemas"]["SubnetGammaDepositHistory"] | null;
             netuid: number;
             /** @description How many captures this answer carries -- `points.length`. NULL when the series holds no rows for this subnet (store unbound, or the Gamma capture has not run): a zero count is never a measurement and is not published. */
             point_count: number | null;
@@ -15023,7 +15295,7 @@ export interface components {
             updated_at?: string | null;
             website_url?: string | null;
         };
-        /** @description Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
+        /** @description Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
         SubnetLeaseArtifact: {
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
@@ -15039,15 +15311,29 @@ export interface components {
                 accumulated_dividends_alpha?: number | null;
                 beneficiary: string;
                 coldkey: string;
+                /** @description Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed. */
+                contributors?: {
+                    account: string;
+                    /** @description The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64). */
+                    share: number;
+                }[] | null;
                 cost_tao?: number;
                 emissions_share_percent?: number;
                 end_block?: number | null;
                 hotkey: string;
                 lease_id: number;
                 netuid: number;
+                /** @description Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed. */
+                unpaid_dividends?: {
+                    account: string;
+                    /** @description Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends). */
+                    alpha: number;
+                }[] | null;
             } | null;
             leased: boolean | null;
             netuid: number;
+            /** @description Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed. */
+            next_subnet_lease_id?: number | null;
             queried_at?: string | null;
             schema_version: number;
         };
@@ -15171,6 +15457,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -15186,7 +15476,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -15199,6 +15489,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
             schema_version: number;
         };
@@ -15907,8 +16201,12 @@ export interface components {
             schema_version: number;
             window: ("7d" | "30d") | null;
         };
-        /** @description Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
+        /** @description Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
         SubnetRecycledArtifact: {
+            /** @description The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed. */
+            block_hash?: string | null;
+            /** @description The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed. */
+            block_number?: number | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
                 [key: string]: {
@@ -16157,14 +16455,16 @@ export interface components {
             /** @description The subnet's newest captured balancer state. NULL when the store holds no capture for this subnet (store unbound, or the balancer capture has not run): an absent state is never served as a zeroed one. */
             swap: components["schemas"]["SubnetSwapState"] | null;
         };
-        /** @description One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp. */
+        /** @description One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp. */
         SubnetSwapState: {
-            /** @description The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0. */
+            /** @description The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
             alpha_reservoir: string | null;
+            /** @description The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it. */
+            balancer_quote: string | null;
             captured_at: string | null;
             /** @description The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool. */
             fee_rate: number | null;
-            /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0. */
+            /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
             tao_reservoir: string | null;
         };
         /** @description One fund whose target allocation names the subnet. */
@@ -16388,6 +16688,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -16403,7 +16707,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -16416,6 +16720,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
         };
         SubnetVerificationArtifact: {
@@ -23110,15 +23418,28 @@ export interface operations {
                      *           "accumulated_dividends_alpha": 0.5,
                      *           "beneficiary": "example",
                      *           "coldkey": "example",
+                     *           "contributors": [
+                     *             {
+                     *               "account": "example",
+                     *               "share": 0.5
+                     *             }
+                     *           ],
                      *           "cost_tao": 0.5,
                      *           "emissions_share_percent": 1,
                      *           "end_block": 5000000,
                      *           "hotkey": "example",
                      *           "lease_id": 1,
-                     *           "netuid": 7
+                     *           "netuid": 7,
+                     *           "unpaid_dividends": [
+                     *             {
+                     *               "account": "example",
+                     *               "alpha": 0.5
+                     *             }
+                     *           ]
                      *         },
                      *         "leased": false,
                      *         "netuid": 7,
+                     *         "next_subnet_lease_id": 1,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1
                      *       },
@@ -23265,6 +23586,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -23727,6 +24050,145 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["AccountSummaryArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountAutostake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "destination_count": 1,
+                     *         "destinations": [
+                     *           {
+                     *             "hotkey": "example",
+                     *             "netuid": 7
+                     *           }
+                     *         ],
+                     *         "history": {
+                     *           "covered_since": "example",
+                     *           "event_count": 1,
+                     *           "events": [
+                     *             {
+                     *               "block_number": 5000000,
+                     *               "event_kind": "example"
+                     *             }
+                     *           ]
+                     *         },
+                     *         "incoming": [
+                     *           {
+                     *             "coldkey_count": 1,
+                     *             "coldkeys": [
+                     *               "example"
+                     *             ],
+                     *             "netuid": 7
+                     *           }
+                     *         ],
+                     *         "incoming_count": 1,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountAutostakeArtifact"];
                     };
                 };
             };
@@ -25270,6 +25732,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "balance": "example",
+                     *         "balances": [
+                     *           {
+                     *             "balance": "example",
+                     *             "netuid": 7,
+                     *             "observed_block": 5000000
+                     *           }
+                     *         ],
+                     *         "balances_observed_block": 5000000,
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "deposited": "example",
                      *         "deposits": [
@@ -49520,6 +49991,395 @@ export interface operations {
             };
         };
     };
+    subnetAlphaPools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "epoch_block": 5000000,
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "pool_count": 1,
+                     *         "pools": [
+                     *           {
+                     *             "alpha": "1250000000000",
+                     *             "alpha_per_share": 0.5,
+                     *             "holder_count": 1,
+                     *             "hotkey": "example",
+                     *             "share_of_subnet": 0.5,
+                     *             "shares": "1187500000000.5"
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "subnet_alpha": "1250000000000"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetAlphaPoolsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    alphaPoolHolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+                /**
+                 * @description An SS58-encoded hotkey address identifying one validator identity.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                hotkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "holder_count": 1,
+                     *         "holders": [
+                     *           {
+                     *             "alpha": "1250000000000",
+                     *             "coldkey": "example",
+                     *             "share_of_pool": 0.5,
+                     *             "shares": "1187500000000.5",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "hotkey": "example",
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "pool": {
+                     *           "alpha": "1250000000000",
+                     *           "alpha_per_share": 0.5,
+                     *           "shares": "1187500000000.5"
+                     *         },
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AlphaPoolHoldersArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    alphaPoolHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+                /**
+                 * @description An SS58-encoded hotkey address identifying one validator identity.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                hotkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "epoch_count": 1,
+                     *         "history": [
+                     *           {
+                     *             "alpha": "1250000000000",
+                     *             "alpha_per_share": 0.5,
+                     *             "block_number": 5000000,
+                     *             "captured_at": "2026-06-01T00:00:00.000Z",
+                     *             "epoch_block": 5000000,
+                     *             "shares": "1187500000000.5"
+                     *           }
+                     *         ],
+                     *         "hotkey": "example",
+                     *         "netuid": 7,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AlphaPoolHistoryArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     subnetAxonRemovals: {
         parameters: {
             query?: {
@@ -52733,7 +53593,30 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "balances": {
+                     *           "days": [
+                     *             {
+                     *               "day": "2026-06-01",
+                     *               "holders": 1,
+                     *               "last_block": 5000000,
+                     *               "total": "example"
+                     *             }
+                     *           ],
+                     *           "through_block": 5000000
+                     *         },
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "deposits": {
+                     *           "days": [
+                     *             {
+                     *               "day": "2026-06-01",
+                     *               "depositors": 1,
+                     *               "last_block": 5000000,
+                     *               "total": "example"
+                     *             }
+                     *           ],
+                     *           "seed_block": 5000000,
+                     *           "through_block": 5000000
+                     *         },
                      *         "netuid": 7,
                      *         "point_count": 1,
                      *         "points": [
@@ -54456,15 +55339,28 @@ export interface operations {
                      *           "accumulated_dividends_alpha": 0.5,
                      *           "beneficiary": "example",
                      *           "coldkey": "example",
+                     *           "contributors": [
+                     *             {
+                     *               "account": "example",
+                     *               "share": 0.5
+                     *             }
+                     *           ],
                      *           "cost_tao": 0.5,
                      *           "emissions_share_percent": 1,
                      *           "end_block": 5000000,
                      *           "hotkey": "example",
                      *           "lease_id": 1,
-                     *           "netuid": 7
+                     *           "netuid": 7,
+                     *           "unpaid_dividends": [
+                     *             {
+                     *               "account": "example",
+                     *               "alpha": 0.5
+                     *             }
+                     *           ]
                      *         },
                      *         "leased": false,
                      *         "netuid": 7,
+                     *         "next_subnet_lease_id": 1,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1
                      *       },
@@ -55127,7 +56023,7 @@ export interface operations {
         parameters: {
             query?: {
                 validator_permit?: "true";
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162). */
                 mechid?: number;
                 /** @description Comma-separated allow-list projecting the response's primary row collection down to just these fields. A response carrying several collections projects only the primary one -- the others keep their full shape. An unrecognised field is a 400 `invalid_query` naming both the field and the collection it was resolved against, rather than being ignored. */
                 fields?: string;
@@ -55434,7 +56330,7 @@ export interface operations {
     subnetNeuron: {
         parameters: {
             query?: {
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162). */
                 mechid?: number;
                 /** @description Comma-separated allow-list projecting the response's primary row collection down to just these fields. A response carrying several collections projects only the primary one -- the others keep their full shape. An unrecognised field is a 400 `invalid_query` naming both the field and the collection it was resolved against, rather than being ignored. */
                 fields?: string;
@@ -55476,6 +56372,12 @@ export interface operations {
                      *           "active": false,
                      *           "axon": "example",
                      *           "axon_routable": false,
+                     *           "bond_targets": [
+                     *             1
+                     *           ],
+                     *           "bonds": [
+                     *             1
+                     *           ],
                      *           "coldkey": "example",
                      *           "consensus": 0.5,
                      *           "dividends": 0.5,
@@ -55495,7 +56397,13 @@ export interface operations {
                      *           "trust": 0.5,
                      *           "uid": 1,
                      *           "validator_permit": false,
-                     *           "validator_trust": 0.5
+                     *           "validator_trust": 0.5,
+                     *           "weight_targets": [
+                     *             1
+                     *           ],
+                     *           "weights": [
+                     *             1
+                     *           ]
                      *         },
                      *         "schema_version": 1
                      *       },
@@ -57784,6 +58692,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -59222,6 +60132,7 @@ export interface operations {
                      *         "schema_version": 1,
                      *         "swap": {
                      *           "alpha_reservoir": "example",
+                     *           "balancer_quote": "example",
                      *           "captured_at": "2026-06-01T00:00:00.000Z",
                      *           "fee_rate": 1,
                      *           "tao_reservoir": "example"
@@ -60881,7 +61792,7 @@ export interface operations {
             query?: {
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "7d" | "30d";
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same card unscoped. 0 is the only accepted value: the card does not split WeightsSet events by mechanism (#13162). */
                 mechid?: number;
             };
             header?: never;

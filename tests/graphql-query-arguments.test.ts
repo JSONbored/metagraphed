@@ -121,9 +121,11 @@ describe("checkQueryArguments", () => {
     // four more, the same way. ADR 0029 phase 5 adds two more
     // (account_relations, admin_actions), the same way.
     // #9391 adds one more (subnet_weight_similarity), the same way.
-    // The EVM transaction explorer adds two more (evm_transactions,
-    // evm_transaction), the same way.
-    assert.equal(report.exact, 239);
+    // The alpha pools add three more (subnet_alpha_pools,
+    // alpha_pool_holders, alpha_pool_history), the same way, the autostake
+    // card one (account_autostake), and the EVM transaction explorer two
+    // (evm_transactions, evm_transaction).
+    assert.equal(report.exact, 243);
     assert.equal(report.skipped, 0);
   });
 

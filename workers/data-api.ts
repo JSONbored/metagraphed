@@ -524,6 +524,7 @@ import {
   DEFAULT_GLOBAL_VALIDATOR_SORT,
   GLOBAL_VALIDATOR_LIMIT_DEFAULT,
   GLOBAL_VALIDATOR_LIMIT_MAX,
+  MECHANISM_CEILING,
   NEURON_COLUMNS,
   NEURON_INSERT_COLUMNS,
 } from "../src/metagraph-neurons.ts";
@@ -7359,6 +7360,17 @@ function matchHyperparamsIdentityStoreRoute(
   return null;
 }
 
+/** The forwarded request's mechanism scope (#13162): null when unscoped,
+ * undefined when it is no mechid at all. The api Worker has bounded it by the
+ * subnet's mechanism count before forwarding. */
+function forwardedMechanismScope(url: URL): number | null | undefined {
+  const raw = url.searchParams.get("mechid");
+  if (raw === null) return null;
+  return /^(0|[1-9][0-9]?)$/.test(raw) && Number(raw) <= MECHANISM_CEILING
+    ? Number(raw)
+    : undefined;
+}
+
 // This explicit document capability does not make the SQL view routes native.
 async function readNativeSubnetSnapshot(
   url: URL,
@@ -7370,10 +7382,17 @@ async function readNativeSubnetSnapshot(
     const native = selectedNeuronSnapshotStore(env);
     if (!native) return null;
     const netuid = Number(match[1]);
-    const rows = await native.subnetRows(
-      netuid,
-      url.searchParams.get("validator_permit") === "true",
-    );
+    const validatorsOnly = url.searchParams.get("validator_permit") === "true";
+    const mechid = forwardedMechanismScope(url);
+    if (mechid === undefined) return json({ error: "invalid mechid" }, 400);
+    // #13162: a scoped read is the mechanism's own rows (its incentive, rank,
+    // weights and bonds); a store that cannot answer one declines, never
+    // serving mechanism 0's rows under the scope.
+    const rows =
+      mechid === null
+        ? await native.subnetRows(netuid, validatorsOnly)
+        : await native.mechanismRows?.(netuid, mechid, validatorsOnly);
+    if (!rows) return storeTierCold();
     return json(
       buildSubnetMetagraph(rows, netuid, {
         immunityPeriod: null,
@@ -7741,6 +7760,29 @@ async function readNativeNeuronView(
   const account = url.pathname.match(/^\/api\/v1\/accounts\/([^/]+)\/subnets$/);
   if (point) {
     const netuid = Number(point[1]);
+    const mechid = forwardedMechanismScope(url);
+    if (mechid === undefined) return json({ error: "invalid mechid" }, 400);
+    // #13162: one mechanism's neuron is that UID's row of the mechanism's
+    // snapshot, read by UID (its rank still the subnet's) with its own
+    // weights and bonds alone.
+    if (mechid !== null) {
+      try {
+        const rows = await selectedNeuronSnapshotStore(env)?.mechanismRows?.(
+          netuid,
+          mechid,
+          false,
+          Number(point[2]),
+        );
+        if (!rows) return storeTierCold();
+        return json(
+          buildNeuronDetail(rows[0] ?? null, netuid, { immunityPeriod: null }),
+        );
+      } catch (error) {
+        console.error("data-api neurons query failed:", error);
+        await captureDataApiError(error, maskRouteParams(url.pathname), env);
+        return queryFailed(error);
+      }
+    }
     query = {
       columns: NEURON_COLUMNS.split(", "),
       netuid,

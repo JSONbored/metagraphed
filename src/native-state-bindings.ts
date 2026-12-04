@@ -36,6 +36,7 @@ import { createPgRelationsStore } from "./pg-relations.ts";
 import { createPgAccountIdentityStateStore } from "./pg-account-identity.ts";
 import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
+import { createStateAlphaPoolsStore } from "./db/state-alpha-pools.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
 import { createStateStakeCapital } from "./db/state-stake-capital.ts";
 import {
@@ -56,6 +57,7 @@ import {
   createStateValidatorEnrichmentStore,
   createStateValidatorHistoryStore,
 } from "./db/state-neuron-stores.ts";
+import { createStateAutostakeStore } from "./db/state-autostake.ts";
 import {
   createStateAccountLocksStore,
   createStateEmissionChangesStore,
@@ -226,7 +228,9 @@ export function createNativeStateBindings(
       createPgSubnetAlphaDividendsStore(app),
     ),
     ACCOUNT_LOCKS_STORE: createStateAccountLocksStore(state.read),
+    AUTOSTAKE_STORE: createStateAutostakeStore(state.read),
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
+    ALPHA_POOLS_STORE: createStateAlphaPoolsStore(state.read),
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
     UID_HOTKEYS_STORE: createStateUidHotkeysStore(state.read),
     STAKE_CAPITAL_STORE: createStateStakeCapital(state.read, market.read),
@@ -242,7 +246,7 @@ export function createNativeStateBindings(
     SUBNET_SERVICES_STORE: economics.services,
     SUBNET_EMISSION_STORE: createPgSubnetEmissionStore(state),
     GAMMA_STATE_STORE: createPgGammaStateStore(state),
-    GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state),
+    GAMMA_LEDGER_STORE: createPgGammaLedgerStore(state, stateViews),
     MARKET_STORE: createPgMarketStore(market),
     MARKET_ECONOMICS_STORE: createPgMarketEconomicsStore(market, state),
     COMMITMENTS_STORE: createPgCommitmentsStore(state),
@@ -257,7 +261,10 @@ export function createNativeStateBindings(
     SUBNET_ALPHA_ASSETS_STORE: economics.alphaAssets,
     RELATIONS_STORE: createPgRelationsStore(stateViews),
     ACCOUNT_IDENTITY_STATE_STORE: identityState,
-    SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore(stateViews),
+    SUBNET_LIMIT_ORDERS_STORE: createPgSubnetLimitOrdersStore({
+      state,
+      views: stateViews,
+    }),
     EVM_ASSOCIATIONS_STORE: createPgEvmAssociationsStore(stateViews),
     TAO_USD_ORACLE_STORE: economics.oracle,
     NEURON_CAPTURE_STORE: capture,

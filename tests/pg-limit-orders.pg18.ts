@@ -1,7 +1,9 @@
 // The LimitOrders read (#13165) against the real engine: the route's read of
 // the state schema (ADR 0029 phase 5, migration 0095) -- the LimitOrders
 // relation events the chain core's trigger derives, a subnet's executed
-// orders each as its newest event says -- by createPgSubnetLimitOrdersStore
+// orders each as its newest event says, priced from the orders their
+// extrinsic carried (0114) and with the status LimitOrders.Orders holds --
+// by createPgSubnetLimitOrdersStore
 // on a disposable database holding the shared relation state fixture.
 // Migration 0050's app.limit_orders and app.limit_order_events were never
 // written, and 0107 drops them.
@@ -29,9 +31,12 @@ describe(
       await fixture.close();
     });
 
-    it("reads a subnet's executed orders newest first, status only where an event states it", async () => {
+    it("reads a subnet's executed orders newest first, with the price their extrinsic carried and the chain's status", async () => {
       await assertLimitOrderReads(
-        createPgSubnetLimitOrdersStore(fixture.views),
+        createPgSubnetLimitOrdersStore({
+          state: fixture.state,
+          views: fixture.views,
+        }),
       );
     });
 

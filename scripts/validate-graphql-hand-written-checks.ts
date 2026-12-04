@@ -103,11 +103,19 @@ import { readFileSync } from "node:fs";
 // 186 -> 187 (ADR 0029 phase 5): account_relations hand-checks its ss58 PATH
 // parameter, same class as account_locks above. Its family, cursor and limit,
 // and admin_actions' netuid, cursor and limit, are parsed at dispatch.
-// 187 -> 189: evm_transaction hand-checks its hash PATH parameter, the
-// class above, and evm_transactions its cursor, which the published opaque
-// keyset schema admits as any string while the feed reads only its own
-// block_number.event_index.
-const CEILING = 189;
+// 187 -> 188 (#13162): subnet_metagraph and neuron share one refusal for a
+// mechid the subnet does not run. It relates the netuid PATH parameter to the
+// mechid QUERY parameter through the subnet's mechanism count, a fact about
+// the data the published 0..15 bound cannot state; REST and MCP refuse it
+// with the same sentence (src/mechanism-scope.ts).
+// 188 -> 190: alpha_pool_holders and alpha_pool_history hand-check the SS58
+// address in their PATH, same class as subnet_hotkey_commitment above.
+// 190 -> 191: account_autostake hand-checks its ss58 PATH parameter, same
+// class as account_locks above.
+// 191 -> 193: evm_transaction hand-checks its hash PATH parameter, and
+// evm_transactions its cursor, which the published opaque keyset schema admits
+// as any string while the feed reads only its own block_number.event_index.
+const CEILING = 193;
 
 const SOURCE = "src/graphql.ts";
 

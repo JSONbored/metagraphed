@@ -428,6 +428,7 @@ import {
   handleSubnetAlphaDividends,
   handleSubnetWeightSimilarity,
   handleAccountLocks,
+  handleAccountAutostake,
   handlePendingColdkeySwaps,
   handleAccountColdkeySwap,
   handleAccountProxies,
@@ -458,6 +459,9 @@ import {
   handleSubnetWeightDelegates,
   handleSubnetCommitments,
   handleSubnetHotkeyCommitment,
+  handleSubnetAlphaPools,
+  handleAlphaPoolHolders,
+  handleAlphaPoolHistory,
   handleSubnetSwap,
   handleSubnetAlphaAssets,
   handleSubnetLimitOrders,
@@ -906,6 +910,7 @@ import {
   SUBNET_ALPHA_DIVIDENDS_PATH_PATTERN,
   SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN,
   ACCOUNT_LOCKS_PATH_PATTERN,
+  ACCOUNT_AUTOSTAKE_PATH_PATTERN,
   PENDING_COLDKEY_SWAPS_PATH,
   ACCOUNT_COLDKEY_SWAP_PATH_PATTERN,
   ACCOUNT_PROXIES_PATH_PATTERN,
@@ -936,6 +941,9 @@ import {
   SUBNET_WEIGHT_DELEGATES_PATH_PATTERN,
   SUBNET_COMMITMENTS_PATH_PATTERN,
   SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN,
+  SUBNET_ALPHA_POOLS_PATH_PATTERN,
+  ALPHA_POOL_HOLDERS_PATH_PATTERN,
+  ALPHA_POOL_HISTORY_PATH_PATTERN,
   SUBNET_SWAP_PATH_PATTERN,
   SUBNET_ALPHA_ASSETS_PATH_PATTERN,
   SUBNET_LIMIT_ORDERS_PATH_PATTERN,
@@ -7597,6 +7605,17 @@ async function dispatchRequest(
       resolved.url.pathname,
     );
     if (gammaHistoryMatch) {
+      // Every request reads the capture series and up to two capped reads of
+      // the subnet's Gamma ledger events (65,537 rows each), so it spends the
+      // caller's data budget before any store is touched, as the basket
+      // history does.
+      const limited = await dataRouteRateLimit(
+        request,
+        env,
+        ctx,
+        "subnet-gamma-history",
+      );
+      if (limited) return limited;
       return handleSubnetGammaHistory(
         request,
         env,
@@ -7721,6 +7740,36 @@ async function dispatchRequest(
         env,
         Number(hotkeyCommitmentMatch[1]),
         hotkeyCommitmentMatch[2],
+      );
+    }
+    const alphaPoolsMatch = SUBNET_ALPHA_POOLS_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (alphaPoolsMatch) {
+      // A subnet's hotkey alpha pools: one bounded read of its newest epoch
+      // row, dispatched directly like the sibling commitments card.
+      return handleSubnetAlphaPools(request, env, Number(alphaPoolsMatch[1]));
+    }
+    const alphaPoolMatch =
+      ALPHA_POOL_HOLDERS_PATH_PATTERN.exec(resolved.url.pathname) ??
+      ALPHA_POOL_HISTORY_PATH_PATTERN.exec(resolved.url.pathname);
+    if (alphaPoolMatch) {
+      // A shaped address with a bad checksum is a malformed parameter, not a
+      // hotkey that holds no pool (#10036).
+      if (!isFinneySs58Address(alphaPoolMatch[2]))
+        return errorResponse(
+          "invalid_ss58",
+          "hotkey must be a valid finney SS58 account address.",
+          400,
+        );
+      const handler = resolved.url.pathname.endsWith("/history")
+        ? handleAlphaPoolHistory
+        : handleAlphaPoolHolders;
+      return handler(
+        request,
+        env,
+        Number(alphaPoolMatch[1]),
+        alphaPoolMatch[2],
       );
     }
     const servicesMatch = SUBNET_SERVICES_PATH_PATTERN.exec(
@@ -8217,6 +8266,16 @@ async function dispatchRequest(
     if (accountSs58Match) {
       const limited = await dataRouteRateLimit(request, env, ctx, "account");
       if (limited) return limited;
+    }
+    const accountAutostakeMatch = ACCOUNT_AUTOSTAKE_PATH_PATTERN.exec(
+      resolved.url.pathname,
+    );
+    if (accountAutostakeMatch) {
+      // One account's autostake card: its state.storage_values entries
+      // through the native store seam and at most 100 events. Dispatched
+      // BELOW the checksum guard and the account gate above, so a malformed
+      // address is a free 400 and a spent budget is a 429 before any read.
+      return handleAccountAutostake(request, env, accountAutostakeMatch[1]);
     }
     // Account entity routes (#1347): computed live from the account_events +
     // neurons store tiers. More-specific paths first (each pattern is anchored).
@@ -8806,6 +8865,9 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // #9391: state.weights carries no network dimension.
     SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN.test(pathname) ||
     ACCOUNT_LOCKS_PATH_PATTERN.test(pathname) ||
+    // state.storage_values and the chain-detail event stream carry no network
+    // dimension.
+    ACCOUNT_AUTOSTAKE_PATH_PATTERN.test(pathname) ||
     // The chain core holds finney's chain alone.
     pathname === EVM_TRANSACTIONS_PATH ||
     EVM_TRANSACTION_PATH_PATTERN.test(pathname) ||
@@ -8855,6 +8917,11 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // MET-7365: state.commitments carries no network dimension either.
     SUBNET_COMMITMENTS_PATH_PATTERN.test(pathname) ||
     SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN.test(pathname) ||
+    // state.hotkey_alpha_epochs / state.stake_shares carry no network
+    // dimension.
+    SUBNET_ALPHA_POOLS_PATH_PATTERN.test(pathname) ||
+    ALPHA_POOL_HOLDERS_PATH_PATTERN.test(pathname) ||
+    ALPHA_POOL_HISTORY_PATH_PATTERN.test(pathname) ||
     // #13165: app.swap_balancer / app.alpha_assets carry no network
     // dimension.
     SUBNET_SWAP_PATH_PATTERN.test(pathname) ||

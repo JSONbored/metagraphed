@@ -5,7 +5,8 @@ import {
 } from "../schemas-src/envelope.ts";
 import { SubnetRecycledArtifactSchema } from "../schemas-src/routes/subnet-registration-cost.ts";
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { beforeEach, describe, test } from "vitest";
+import { resetFinalizedPins } from "../src/finalized-storage.ts";
 import {
   RECYCLED_KV_TTL,
   RECYCLED_NEGATIVE_KV_TTL,
@@ -42,6 +43,25 @@ const GOLDEN_STORAGE_KEY =
 const GOLDEN_RAW_STORAGE = "0x626ac0f623000000"; // little-endian u64 for 154463660642 rao
 const GOLDEN_TAO = 154.463660642;
 
+// #13609: the read is pinned to the finalized head, so a live read is three
+// calls -- the finalized hash, its header, then the counter at that hash. A
+// stub answers each by method; `storage` is what the counter read returns.
+const PIN_HASH = `0x${"cd".repeat(32)}`;
+const PIN_NUMBER = 9_645_554;
+function pinned(init: RequestInit | undefined, storage: unknown): unknown {
+  const { method } = JSON.parse(init!.body as string);
+  if (method === "chain_getFinalizedHead") return PIN_HASH;
+  if (method === "chain_getHeader")
+    return { number: `0x${PIN_NUMBER.toString(16)}` };
+  return storage;
+}
+
+// Each test's stub answers its own head; a pin held from an earlier test
+// would skip the lookup the test is asserting.
+beforeEach(() => {
+  resetFinalizedPins();
+});
+
 describe("loadSubnetRecycled", () => {
   test("decodes the little-endian u64 storage result to TAO (golden value)", async () => {
     const orig = globalThis.fetch;
@@ -54,7 +74,7 @@ describe("loadSubnetRecycled", () => {
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: GOLDEN_RAW_STORAGE,
+          result: pinned(init, GOLDEN_RAW_STORAGE),
         }),
       };
     }) as unknown as typeof fetch;
@@ -67,6 +87,91 @@ describe("loadSubnetRecycled", () => {
       assert.ok(data.queried_at);
     } finally {
       globalThis.fetch = orig;
+    }
+  });
+
+  test("reads the counter at the finalized head and publishes that block (#13609)", async () => {
+    const seen: { method: string; params: unknown[] }[] = [];
+    await withFetchStub(
+      (async (_url: unknown, init?: RequestInit) => {
+        seen.push(JSON.parse(init!.body as string));
+        return {
+          ok: true,
+          json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
+        };
+      }) as unknown as typeof fetch,
+      async () => {
+        const data = await loadSubnetRecycled(mockEnv(), GOLDEN_NETUID);
+        assert.deepEqual(
+          seen.map((call) => [call.method, call.params]),
+          [
+            ["chain_getFinalizedHead", []],
+            ["chain_getHeader", [PIN_HASH]],
+            ["state_getStorage", [GOLDEN_STORAGE_KEY, PIN_HASH]],
+          ],
+        );
+        assert.equal(data.recycled_tao, GOLDEN_TAO);
+        assert.equal(data.block_number, PIN_NUMBER);
+        assert.equal(data.block_hash, PIN_HASH);
+        SubnetRecycledArtifactSchema.parse(data);
+      },
+    );
+  });
+
+  test("a pin that cannot be established serves null, never an unattributed value", async () => {
+    const answers: [string, Record<string, unknown>][] = [
+      ["no finalized hash", { chain_getFinalizedHead: null }],
+      ["a short hash", { chain_getFinalizedHead: "0xabcd" }],
+      ["no header", { chain_getHeader: null }],
+      ["a non-hex number", { chain_getHeader: { number: "12" } }],
+    ];
+    for (const [name, override] of answers) {
+      const methods: string[] = [];
+      await withFetchStub(
+        (async (_url: unknown, init?: RequestInit) => {
+          const { method } = JSON.parse(init!.body as string);
+          methods.push(method);
+          return {
+            ok: true,
+            json: async () => ({
+              result:
+                method in override
+                  ? override[method]
+                  : pinned(init, GOLDEN_RAW_STORAGE),
+            }),
+          };
+        }) as unknown as typeof fetch,
+        async () => {
+          const data = await loadSubnetRecycled(mockEnv(), GOLDEN_NETUID);
+          assert.equal(data.recycled_tao, null, name);
+          assert.equal(data.block_number, null, name);
+          assert.equal(data.block_hash, null, name);
+          assert.ok(!methods.includes("state_getStorage"), name);
+        },
+      );
+    }
+  });
+
+  test("a failed counter read at a good pin publishes neither value nor block", async () => {
+    for (const [name, storageOk, storage] of [
+      ["a non-ok storage call", false, GOLDEN_RAW_STORAGE],
+      ["a malformed storage result", true, "0xnotvalid"],
+    ] as const) {
+      await withFetchStub(
+        (async (_url: unknown, init?: RequestInit) => {
+          const { method } = JSON.parse(init!.body as string);
+          return {
+            ok: method === "state_getStorage" ? storageOk : true,
+            json: async () => ({ result: pinned(init, storage) }),
+          };
+        }) as unknown as typeof fetch,
+        async () => {
+          const data = await loadSubnetRecycled(mockEnv(), GOLDEN_NETUID);
+          assert.equal(data.recycled_tao, null, name);
+          assert.equal(data.block_number, null, name);
+          assert.equal(data.block_hash, null, name);
+        },
+      );
     }
   });
 
@@ -84,7 +189,7 @@ describe("loadSubnetRecycled", () => {
         seenKey = JSON.parse(init!.body as string).params[0];
         return {
           ok: true,
-          json: async () => ({ result: "0x0000000000000000" }),
+          json: async () => ({ result: pinned(init, "0x0000000000000000") }),
         };
       }) as unknown as typeof fetch;
       try {
@@ -103,12 +208,12 @@ describe("loadSubnetRecycled", () => {
 
   test("a zero-registration subnet decodes the chain's own zeroed default to a real 0", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
       json: async () => ({
         jsonrpc: "2.0",
         id: 1,
-        result: "0x0000000000000000",
+        result: pinned(init, "0x0000000000000000"),
       }),
     })) as unknown as typeof fetch;
     try {
@@ -121,9 +226,9 @@ describe("loadSubnetRecycled", () => {
 
   test("a genuinely unset storage result (raw null) reads as a real 0, not a failure", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ jsonrpc: "2.0", id: 1, result: null }),
+      json: async () => ({ jsonrpc: "2.0", id: 1, result: pinned(init, null) }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetRecycled(mockEnv(), GOLDEN_NETUID);
@@ -163,9 +268,13 @@ describe("loadSubnetRecycled", () => {
 
   test("recycled_tao is null on a malformed (non-16-hex) storage result", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ jsonrpc: "2.0", id: 1, result: "0xnotvalid" }),
+      json: async () => ({
+        jsonrpc: "2.0",
+        id: 1,
+        result: pinned(init, "0xnotvalid"),
+      }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetRecycled(mockEnv(), GOLDEN_NETUID);
@@ -276,12 +385,12 @@ describe("loadSubnetRecycled", () => {
       },
     } as unknown as Env;
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
       json: async () => ({
         jsonrpc: "2.0",
         id: 1,
-        result: GOLDEN_RAW_STORAGE,
+        result: pinned(init, GOLDEN_RAW_STORAGE),
       }),
     })) as unknown as typeof fetch;
     try {
@@ -330,7 +439,7 @@ describe("loadSubnetRecycled", () => {
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: GOLDEN_RAW_STORAGE,
+          result: pinned(init, GOLDEN_RAW_STORAGE),
         }),
       };
     }) as unknown as typeof fetch;
@@ -370,9 +479,9 @@ describe("loadSubnetRecycled", () => {
       },
     } as unknown as Env;
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+      json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetRecycled(env, GOLDEN_NETUID);
@@ -392,9 +501,9 @@ describe("loadSubnetRecycled", () => {
       },
     } as unknown as Env;
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+      json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
     })) as unknown as typeof fetch;
     try {
       const data = await loadSubnetRecycled(env, GOLDEN_NETUID);
@@ -408,12 +517,12 @@ describe("loadSubnetRecycled", () => {
 describe("GET /api/v1/subnets/{netuid}/recycled via the Worker", () => {
   test("returns the decoded recycled TAO total for a successful RPC read", async () => {
     await withFetchStub(
-      (async () => ({
+      (async (_url: unknown, init?: RequestInit) => ({
         ok: true,
         json: async () => ({
           jsonrpc: "2.0",
           id: 1,
-          result: GOLDEN_RAW_STORAGE,
+          result: pinned(init, GOLDEN_RAW_STORAGE),
         }),
       })) as unknown as typeof fetch,
       async () => {
@@ -499,7 +608,7 @@ describe("GET /api/v1/subnets/{netuid}/recycled via the Worker", () => {
         rpcStorageKey = body.params[0];
         return {
           ok: true,
-          json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+          json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
         };
       }) as unknown as typeof fetch,
       async () => {
@@ -528,11 +637,15 @@ describe("GET /api/v1/subnets/{netuid}/recycled via the Worker", () => {
     // still return 200 with the other chain's numbers.
     const seen: string[] = [];
     await withFetchStub(
-      (async (url: unknown) => {
+      (async (url: unknown, init?: RequestInit) => {
         seen.push(String(url));
         return {
           ok: true,
-          json: async () => ({ jsonrpc: "2.0", id: 1, result: null }),
+          json: async () => ({
+            jsonrpc: "2.0",
+            id: 1,
+            result: pinned(init, null),
+          }),
         };
       }) as unknown as typeof fetch,
       async () => {
@@ -594,9 +707,9 @@ describe("GET /api/v1/subnets/{netuid}/recycled via the Worker", () => {
       },
     } as unknown as Env;
     await withFetchStub(
-      (async () => ({
+      (async (_url: unknown, init?: RequestInit) => ({
         ok: true,
-        json: async () => ({ result: GOLDEN_RAW_STORAGE }),
+        json: async () => ({ result: pinned(init, GOLDEN_RAW_STORAGE) }),
       })) as unknown as typeof fetch,
       async () => {
         const res = await handleRequest(

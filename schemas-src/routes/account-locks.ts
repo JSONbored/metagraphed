@@ -22,7 +22,7 @@ export const StakeLockSchema = z
       .min(0)
       .nullable()
       .describe(
-        "The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis.",
+        "The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity.",
       ),
     captured_at: z.string().nullable(),
   })

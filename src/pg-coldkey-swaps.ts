@@ -9,12 +9,25 @@
 //
 // Two sources, each the schema's search_path: the `state` source for the
 // tables, and the read-only `state_views` source for the block an
-// announcement landed at, which is the newest ColdkeySwapAnnounced relation
-// event the chain core holds for the coldkey (relation_event_rows). Keys
-// cross as hex and are rendered as addresses here; ordering by the key is
-// ordering by the address (src/state-account-keys.ts). Every captured_at is
-// the observation's time, and with no observation there is no read to serve:
-// the joins yield nothing, the builders' "capture has not run" decline.
+// announcement landed at (relation_event_rows). Keys cross as hex and are
+// rendered as addresses here; ordering by the key is ordering by the address
+// (src/state-account-keys.ts). Every captured_at is the observation's time,
+// and with no observation there is no read to serve: the joins yield
+// nothing, the builders' "capture has not run" decline.
+//
+// THE TWO KINDS OF ANNOUNCEMENT. One made by announce_coldkey_swap or its v2
+// lands with a ColdkeySwapAnnounced; the destination is the reserved one the
+// producer reads (ColdkeySwapReservedDestination) for a v2 announcement, and
+// a legacy one keeps only the destination's hash until the swap reveals it.
+// One the v1 scheduler made (ColdkeySwapScheduled, carrying the destination
+// in cleartext) was carried into ColdkeySwapAnnouncements by the runtime's
+// migration as the destination's Blake2-256, with no event of its own. So an
+// announcement's block is its coldkey's newest ColdkeySwapAnnounced or
+// ColdkeySwapScheduled, and where the producer read no destination, a
+// scheduled swap's destination is served when its Blake2-256 is the
+// announcement's hash -- the chain's own commitment, checked here, since SQL
+// has no Blake2.
+import { blake2b } from "@noble/hashes/blake2.js";
 import type { ColdkeySwapsStore } from "./coldkey-swaps-store.ts";
 import { finneyKeyHex, ss58FromKeyHex } from "./state-account-keys.ts";
 
@@ -51,6 +64,8 @@ type AnnouncementRow = {
   disputed: boolean | null;
   disputed_at: string | null;
   policy_snapshot: boolean | null;
+  /** The observation's block, crossed as text. */
+  observed_block: string;
   /** The observation's epoch-ms, crossed as text. */
   captured_at: string;
 };
@@ -78,6 +93,7 @@ const ANNOUNCEMENTS =
   "a.execute_at::text AS execute_at, " +
   "CASE WHEN a.disputed_at IS NOT NULL THEN a.disputed_at > 0 END AS disputed, " +
   "NULLIF(a.disputed_at, 0)::text AS disputed_at, a.policy_snapshot, " +
+  "o.block_number::text AS observed_block, " +
   `${OBSERVED_AT} ` +
   "FROM coldkey_swap_announcements a JOIN observations o ON o.family = 'coldkey_swaps' " +
   "WHERE a.valid_to IS NULL";
@@ -102,19 +118,61 @@ const LINEAGE =
   "WHERE h.hotkey = decode(?, 'hex') AND h.valid_to IS NULL " +
   `ORDER BY kind, netuid NULLS FIRST LIMIT ${KEY_LINEAGE_ROW_CAP}`;
 
-// The newest ColdkeySwapAnnounced of each coldkey a page holds, read as one
-// set: the page's coldkeys (at most PENDING_COLDKEY_SWAPS_ROW_CAP, the page's
-// own bound) are one semi-join on relation_events_account, and DISTINCT ON
-// keeps each coldkey's newest. A coldkey announces again only after the
-// chain's reannouncement delay, so each holds a handful of these events.
+// The newest announcement event of each coldkey a page holds -- its
+// ColdkeySwapAnnounced, or the ColdkeySwapScheduled the runtime carried into
+// an announcement -- read as one set: the page's coldkeys (at most
+// PENDING_COLDKEY_SWAPS_ROW_CAP, the page's own bound) are one semi-join on
+// relation_events_account, and DISTINCT ON keeps each coldkey's newest. A
+// coldkey announces again only after the chain's reannouncement delay, so
+// each holds a handful of these events. A scheduled swap's destination is
+// its counterparty.
 const ANNOUNCED =
   "SELECT DISTINCT ON (account) encode(account, 'hex') AS coldkey, " +
-  "block_number::text AS announced_at " +
+  "block_number::text AS announced_at, " +
+  "CASE WHEN method = 'ColdkeySwapScheduled' THEN encode(counterparty, 'hex') END AS scheduled_to " +
   "FROM relation_event_rows " +
-  "WHERE network_id = ? AND family = 'key_swap' " +
-  "AND pallet = 'SubtensorModule' AND method = 'ColdkeySwapAnnounced' " +
+  "WHERE network_id = ? AND family = 'key_swap' AND pallet = 'SubtensorModule' " +
+  "AND method IN ('ColdkeySwapAnnounced', 'ColdkeySwapScheduled') " +
   "AND account IN (SELECT decode(value, 'hex') FROM jsonb_array_elements_text(?::jsonb)) " +
   "ORDER BY account, block_number DESC, event_index DESC";
+
+/** A destination the announcement's hash commits to: its key as hex when its
+ * Blake2-256 is the hash, else null. */
+export function committedDestination(
+  destination: string | null | undefined,
+  announcementHash: string | null,
+): string | null {
+  if (
+    typeof destination !== "string" ||
+    !/^[0-9a-f]{64}$/.test(destination) ||
+    typeof announcementHash !== "string" ||
+    !/^0x[0-9a-f]{64}$/.test(announcementHash)
+  )
+    return null;
+  const hash = blake2b(Buffer.from(destination, "hex"), { dkLen: 32 });
+  return `0x${Buffer.from(hash).toString("hex")}` === announcementHash
+    ? destination
+    : null;
+}
+
+/**
+ * An announcement's state at the block the swaps were read at, as the chain
+ * reads it: `disputed` while a dispute is recorded, `executable` once that
+ * block reaches the execute block, and `pending` before. The chain stores no status of its own
+ * (ColdkeySwapAnnouncements holds the execute block and the hash), so this is
+ * the route's reading of those fields; null when the execute block is not
+ * carried and no dispute is.
+ */
+export function swapStatus(
+  executeAt: string | null,
+  disputed: boolean | null,
+  observedBlock: string | null,
+): "pending" | "executable" | "disputed" | null {
+  if (disputed === true) return "disputed";
+  if (executeAt === null || !/^[0-9]+$/.test(executeAt)) return null;
+  if (observedBlock === null || !/^[0-9]+$/.test(observedBlock)) return null;
+  return BigInt(observedBlock) >= BigInt(executeAt) ? "executable" : "pending";
+}
 
 export function createPgColdkeySwapsStore(database: {
   state: { read: Query };
@@ -122,8 +180,9 @@ export function createPgColdkeySwapsStore(database: {
 }): ColdkeySwapsStore {
   const { state, views } = database;
   // The announcement rows as the builders read them: addresses rendered, the
-  // announcement block joined in, and `status` null, since nothing the
-  // producer reads states one.
+  // announcement block joined in, a scheduled swap's committed destination
+  // where the producer read none, and the status the execute block and the
+  // dispute give at the block they were read at (swapStatus).
   async function served(rows: AnnouncementRow[]) {
     if (rows.length === 0) return [];
     // At most a page's coldkeys: pending() reads PENDING_COLDKEY_SWAPS_ROW_CAP
@@ -134,19 +193,26 @@ export function createPgColdkeySwapsStore(database: {
         await views.read.query<{
           coldkey: string;
           announced_at: string | null;
+          scheduled_to: string | null;
         }>(ANNOUNCED, [NETWORK, JSON.stringify(coldkeys)])
-      ).map((row) => [row.coldkey, row.announced_at]),
+      ).map((row) => [row.coldkey, row]),
     );
     return rows.map((row) => ({
       coldkey: ss58FromKeyHex(row.coldkey) ?? "",
-      new_coldkey: ss58FromKeyHex(row.new_coldkey),
+      new_coldkey: ss58FromKeyHex(
+        row.new_coldkey ??
+          committedDestination(
+            announced.get(row.coldkey)?.scheduled_to,
+            row.announcement_hash,
+          ),
+      ),
       announcement_hash: row.announcement_hash,
-      announced_at: announced.get(row.coldkey) ?? null,
+      announced_at: announced.get(row.coldkey)?.announced_at ?? null,
       execute_at: row.execute_at,
       disputed: row.disputed,
       disputed_at: row.disputed_at,
       policy_snapshot: row.policy_snapshot,
-      status: null,
+      status: swapStatus(row.execute_at, row.disputed, row.observed_block),
       captured_at: row.captured_at,
     }));
   }

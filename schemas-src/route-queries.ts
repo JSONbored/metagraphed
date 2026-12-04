@@ -234,6 +234,7 @@ import {
   kindStringSchema,
   limitSchema,
   mechidSchema,
+  weightsMechidSchema,
   netuidListSchema,
   netuidSchema,
   offsetSchema,
@@ -382,6 +383,13 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // MET-7365: one hotkey's commitment on one subnet -- its current state and
   // its validity ranges, bounded in the store (COMMITMENT_HISTORY_LIMIT).
   "/api/v1/subnets/{netuid}/commitments/{hotkey}",
+  // A subnet's hotkey alpha pools, one pool's holders and one pool's share
+  // history: each bounded in the store (ALPHA_POOL_ROW_CAP,
+  // ALPHA_POOL_HOLDER_CAP, ALPHA_POOL_HISTORY_CAP), not by a query parameter
+  // a caller could widen.
+  "/api/v1/subnets/{netuid}/alpha-pools",
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
+  "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
   // #13165: per-netuid balancer Swap card -- one current state, not a series.
   "/api/v1/subnets/{netuid}/swap",
   // #13165: per-netuid AlphaAssets card -- one current state, not a series.
@@ -393,6 +401,10 @@ export const NO_QUERY_PARAMETERS: readonly string[] = [
   // #13163: per-account lock card -- an account holds a handful of locks,
   // not a series.
   "/api/v1/accounts/{ss58}/locks",
+  // One account's autostake card: one destination per subnet, bounded in the
+  // store (AUTOSTAKE_COLDKEY_CAP, AUTOSTAKE_HISTORY_LIMIT), not by a query
+  // parameter a caller could widen.
+  "/api/v1/accounts/{ss58}/autostake",
   // #13166: the chain-wide pending-swap list is one bounded store read (the
   // row bound lives in PENDING_COLDKEY_SWAPS_ROW_CAP, not in a query
   // parameter a caller could widen), and the per-account swap/lineage card
@@ -801,8 +813,8 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       ).optional(),
       // #13162: the mechanism dimension. Accepted-and-echoed rather than
       // ignored, and bounded to the one mechanism the WeightsSet stream can
-      // honestly answer for -- see mechidSchema's own header.
-      mechid: mechidSchema().optional(),
+      // honestly answer for -- see weightsMechidSchema's own header.
+      mechid: weightsMechidSchema().optional(),
     }),
   "/api/v1/subnets/{netuid}/weights/setters": () =>
     z.object({
@@ -1107,8 +1119,8 @@ export const ROUTE_QUERY_SCHEMAS = lazySchemaMap({
       // and answering it with all 256 rows is the silent wrong answer. A caller
       // who wants the complement omits the parameter and filters the rows.
       validator_permit: z.enum(["true"] as const).optional(),
-      // #13162: the mechanism dimension, same enforce-what-you-publish posture
-      // as validator_permit above -- see mechidSchema's own header.
+      // #13162: the mechanism dimension, published as the runtime's range and
+      // bounded per subnet by mechanismScopeError -- see mechidSchema.
       mechid: mechidSchema().optional(),
       fields: fieldsSchema().optional(),
       format: formatSchema().optional(),

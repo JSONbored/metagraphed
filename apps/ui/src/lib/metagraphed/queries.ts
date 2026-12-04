@@ -267,6 +267,7 @@ import type {
   FixtureLookup,
   TopHolders,
   TopHolder,
+  AccountAutostake,
   AccountBasketClaims,
   ValidatorEconomics,
   ValidatorEconomicsRow,
@@ -351,6 +352,10 @@ import type {
   CommitmentReveal,
   CommitmentState,
   HotkeyCommitmentHistory,
+  AlphaPoolDetail,
+  AlphaPoolHolderRow,
+  AlphaPoolRow,
+  SubnetAlphaPools,
   SubnetCommitmentRow,
   SubnetCommitments,
   SubnetMechanism,
@@ -6273,6 +6278,58 @@ export const accountBasketClaimsQuery = (ss58: string) =>
   });
 
 /**
+ * One account's autostake (`/accounts/{ss58}/autostake`). A declined read
+ * keeps its null counts, so the card can tell "not read yet" from "none set".
+ */
+export const accountAutostakeQuery = (ss58: string) =>
+  queryOptions({
+    queryKey: k("account-autostake", ss58),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/accounts/${ss58PathSegment(ss58)}/autostake`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      const count = (value: unknown) =>
+        typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+      const destinations: AccountAutostake["destinations"] = [];
+      for (const raw of Array.isArray(d.destinations) ? d.destinations : []) {
+        if (!isRecord(raw) || typeof raw.hotkey !== "string") continue;
+        const netuid = count(raw.netuid);
+        if (netuid !== null) destinations.push({ netuid, hotkey: raw.hotkey });
+      }
+      const incoming: AccountAutostake["incoming"] = [];
+      for (const raw of Array.isArray(d.incoming) ? d.incoming : []) {
+        if (!isRecord(raw)) continue;
+        const netuid = count(raw.netuid);
+        const sources = stringArray(raw.coldkeys) ?? [];
+        if (netuid === null) continue;
+        incoming.push({
+          netuid,
+          sources,
+          source_count: count(raw.coldkey_count) ?? sources.length,
+        });
+      }
+      const history = isRecord(d.history)
+        ? {
+            events: normalizeAccountEvents(d.history.events),
+            covered_since: firstString(d.history.covered_since) ?? null,
+          }
+        : null;
+      const data: AccountAutostake = {
+        observed_block: count(d.observed_block),
+        destination_count: count(d.destination_count),
+        destinations,
+        incoming_count: count(d.incoming_count),
+        incoming,
+        history,
+      };
+      return { data, meta: res.meta, url: res.url } as ApiResult<AccountAutostake>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/**
  * Validator entry economics ranked across subnets (#10300).
  *
  * `excluded` rides along with a reason per subnet. A leaderboard that silently
@@ -9885,6 +9942,96 @@ export const subnetHotkeyCommitmentQuery = (netuid: number, hotkey: string) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<HotkeyCommitmentHistory>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's hotkey alpha pools at its newest epoch, the most alpha first. */
+export const subnetAlphaPoolsQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-alpha-pools", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/alpha-pools`, {
+        signal,
+      });
+      const d = isRecord(res.data) ? res.data : {};
+      const rows = (Array.isArray(d.pools) ? d.pools : [])
+        .map((raw): AlphaPoolRow | null => {
+          if (!isRecord(raw)) return null;
+          const hotkey = coerceString(raw.hotkey);
+          const alpha = coerceString(raw.alpha);
+          const shares = coerceString(raw.shares);
+          if (!hotkey || alpha === undefined || shares === undefined) return null;
+          return {
+            hotkey,
+            alpha,
+            shares,
+            alpha_per_share: firstFiniteNumber(raw.alpha_per_share) ?? null,
+            share_of_subnet: firstFiniteNumber(raw.share_of_subnet) ?? null,
+            holder_count: firstFiniteNumber(raw.holder_count) ?? null,
+          };
+        })
+        .filter((row): row is AlphaPoolRow => row !== null);
+      return {
+        data: {
+          netuid: firstFiniteNumber(d.netuid) ?? netuid,
+          epoch_block: firstFiniteNumber(d.epoch_block) ?? null,
+          pool_count: firstFiniteNumber(d.pool_count) ?? null,
+          subnet_alpha: coerceString(d.subnet_alpha) ?? null,
+          rows,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetAlphaPools>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** One hotkey's alpha pool on one subnet: its holders, the most shares first,
+ * and its alpha per share across its newest epochs. */
+export const alphaPoolDetailQuery = (netuid: number, hotkey: string) =>
+  queryOptions({
+    queryKey: k("alpha-pool-detail", netuid, hotkey),
+    queryFn: async ({ signal }) => {
+      const key = ss58PathSegment(hotkey);
+      const [holders, history] = await Promise.all([
+        apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/alpha-pools/${key}`, {
+          signal,
+        }),
+        apiFetch<Record<string, unknown>>(`/api/v1/subnets/${netuid}/alpha-pools/${key}/history`, {
+          signal,
+        }),
+      ]);
+      const h = isRecord(holders.data) ? holders.data : {};
+      const p = isRecord(history.data) ? history.data : {};
+      return {
+        data: {
+          holder_count: firstFiniteNumber(h.holder_count) ?? null,
+          holders: (Array.isArray(h.holders) ? h.holders : [])
+            .map((raw): AlphaPoolHolderRow | null => {
+              if (!isRecord(raw)) return null;
+              const account = coerceString(raw.coldkey);
+              const alpha = coerceString(raw.alpha);
+              return account && alpha !== undefined
+                ? { account, alpha, share_of_pool: firstFiniteNumber(raw.share_of_pool) ?? null }
+                : null;
+            })
+            .filter((row): row is AlphaPoolHolderRow => row !== null),
+          history: (Array.isArray(p.history) ? p.history : [])
+            .map((raw) => {
+              const epoch = isRecord(raw) ? firstFiniteNumber(raw.epoch_block) : undefined;
+              return epoch === undefined || !isRecord(raw)
+                ? null
+                : {
+                    epoch_block: epoch,
+                    alpha_per_share: firstFiniteNumber(raw.alpha_per_share) ?? null,
+                  };
+            })
+            .filter((point): point is AlphaPoolDetail["history"][number] => point !== null),
+        },
+        meta: holders.meta,
+        url: holders.url,
+      } as ApiResult<AlphaPoolDetail>;
     },
     staleTime: STALE_MED,
   });

@@ -3,8 +3,12 @@ title: Subnets
 description: Every Subnets endpoint in the metagraphed API, with its method and path.
 ---
 
-86 endpoints.
+89 endpoints.
 
+- [Alpha Pool History](/docs/api-reference/subnets/alpha-pool-history) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history`\
+  Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts.
+- [Alpha Pool Holders](/docs/api-reference/subnets/alpha-pool-holders) — `GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}`\
+  Fetch each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share.
 - [Deregistration Ranking](/docs/api-reference/subnets/deregistration-ranking) — `GET /api/v1/chain/deregistration-ranking`\
   Fetch the order in which the chain would deregister subnets to make room for a new registration (#10285) — 'how close is this subnet to being pruned', answered with the pallet's own rule rather than a proxy for it.
 - [Domain Summary](/docs/api-reference/subnets/domain-summary) — `GET /api/v1/domains/{tag}/summary`\
@@ -23,6 +27,8 @@ description: Every Subnets endpoint in the metagraphed API, with its method and 
   Fetch one subnet's current AlphaAssets accounting (#13165, runtime v490): total alpha issuance and its burn/recycle sinks (AlphaAssets.TotalAlphaIssuance / AlphaAssets.AlphaBurned / AlphaAssets.AlphaRecycled) as u64 alpha atomic units in decimal strings, with their capture stamp.
 - [Subnet Alpha Dividends](/docs/api-reference/subnets/subnet-alpha-dividends) — `GET /api/v1/subnets/{netuid}/alpha-dividends`\
   Fetch one subnet's pending alpha dividend accrual (#13163): each hotkey's pending alpha dividends (SubtensorModule.AlphaDividendsPerSubnet) and root alpha dividends (RootAlphaDividendsPerSubnet), as u64 alpha atomic units in decimal strings with their capture stamp, largest alpha_divs first.
+- [Subnet Alpha Pools](/docs/api-reference/subnets/subnet-alpha-pools) — `GET /api/v1/subnets/{netuid}/alpha-pools`\
+  Fetch a subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool).
 - [Subnet Alpha Volume](/docs/api-reference/subnets/subnet-alpha-volume) — `GET /api/v1/subnets/{netuid}/volume`\
   Fetch the rolling 24h buy/sell alpha volume for one subnet: unsigned totals (never netted) in both alpha and TAO for StakeAdded (buy) vs StakeRemoved (sell), plus event counts, summed live from the same account_events stream as GET /api/v1/subnets/\{netuid}/stake-flow.
 - [Subnet Axon Removals](/docs/api-reference/subnets/subnet-axon-removals) — `GET /api/v1/subnets/{netuid}/axon-removals`\

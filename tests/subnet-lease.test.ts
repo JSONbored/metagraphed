@@ -10,6 +10,7 @@ import {
   SUBNET_LEASE_KV_TTL,
   SUBNET_LEASE_NEGATIVE_KV_TTL,
   SUBNET_LEASE_RPC_TIMEOUT_MS,
+  LEASE_ENTRY_CAP,
   decodeSubnetLease,
   loadSubnetLease,
   SUBNET_LEASE_FIELD_SOURCES,
@@ -221,10 +222,10 @@ describe("loadSubnetLease", () => {
 
   test("leased:false when SubnetUidToLeaseId reads back genuinely absent", async () => {
     const orig = globalThis.fetch;
-    let seenKey: string | undefined;
+    const seenKeys: string[] = [];
     globalThis.fetch = (async (_url: unknown, init: Row) => {
       const body = JSON.parse(init.body);
-      seenKey = body.params[0];
+      seenKeys.push(body.params[0]);
       return { ok: true, json: async () => NO_LEASE_RESULT };
     }) as unknown as typeof fetch;
     try {
@@ -234,9 +235,19 @@ describe("loadSubnetLease", () => {
       assert.equal(data.leased, false);
       assert.equal(data.lease, null);
       assert.ok(data.queried_at);
-      // twox64ConcatU16StorageKey("SubtensorModule", "SubnetUidToLeaseId", 7)
-      assert.ok(seenKey!.startsWith("0x658faa385070e074c85bf6b568cf0555"));
-      assert.ok(seenKey!.endsWith("0700"));
+      // NextSubnetLeaseId absent is its ValueQuery default: no lease opened.
+      assert.equal(data.next_subnet_lease_id, 0);
+      // The lease id (twox64ConcatU16StorageKey("SubtensorModule",
+      // "SubnetUidToLeaseId", 7)) and the counter, and nothing a no-lease
+      // subnet does not need.
+      assert.equal(seenKeys.length, 2);
+      assert.ok(
+        seenKeys.some(
+          (key) =>
+            key.startsWith("0x658faa385070e074c85bf6b568cf0555") &&
+            key.endsWith("0700"),
+        ),
+      );
     } finally {
       globalThis.fetch = orig;
     }
@@ -641,6 +652,304 @@ describe("loadSubnetLease", () => {
   });
 });
 
+describe("loadSubnetLease contributor detail", () => {
+  const CONTRIBUTOR = repeatByte(0x22, 32);
+  const OTHER = repeatByte(0x33, 32);
+
+  async function keys() {
+    const k = await import("../src/twox-storage-key.ts");
+    return {
+      lease: k.twox64ConcatU32StorageKey("SubtensorModule", "SubnetLeases", 4),
+      dividends: k.twox64ConcatU32StorageKey(
+        "SubtensorModule",
+        "AccumulatedLeaseDividends",
+        4,
+      ),
+      shares: k.twox64ConcatU32StorageKey(
+        "SubtensorModule",
+        "SubnetLeaseShares",
+        4,
+      ),
+      unpaid: k.twox64ConcatU32StorageKey(
+        "SubtensorModule",
+        "SubnetLeaseUnpaidDividends",
+        4,
+      ),
+      next: k.bytesToHex(
+        k.storageMapPrefix("SubtensorModule", "NextSubnetLeaseId"),
+      ),
+    };
+  }
+
+  // A U64F64 of a quarter: 2^62 in the low 16 bytes.
+  const QUARTER = (() => {
+    const out = new Uint8Array(16);
+    out[7] = 0x40;
+    return out;
+  })();
+
+  function stub(k: Awaited<ReturnType<typeof keys>>, sharesOk = true) {
+    const lease = encodeLease({
+      emissionsShare: 10,
+      endBlock: null,
+      netuid: 11,
+      costRao: 1_000_000_000,
+    });
+    return (async (_url: unknown, init: Row) => {
+      const { method, params } = JSON.parse(init.body);
+      const result = (value: unknown) => ({
+        ok: true,
+        json: async () => ({ result: value }),
+      });
+      if (method === "state_getStorage") {
+        const key = params[0];
+        if (key === k.lease) return result(lease);
+        if (key === k.dividends) return result(null);
+        if (key === k.next) return result("0x05000000");
+        if (key.endsWith("0b00")) return result("0x04000000");
+      }
+      if (method === "state_getKeysPaged") {
+        assert.equal(params[1], LEASE_ENTRY_CAP);
+        if (params[0] === k.shares) {
+          if (!sharesOk) return { ok: false };
+          return result([
+            k.shares + hex(OTHER).slice(2),
+            k.shares + hex(CONTRIBUTOR).slice(2),
+          ]);
+        }
+        if (params[0] === k.unpaid)
+          return result([k.unpaid + hex(CONTRIBUTOR).slice(2)]);
+      }
+      if (method === "state_queryStorageAt") {
+        const changes = (params[0] as string[]).map((key) =>
+          key.startsWith(k.shares)
+            ? [key, hex(QUARTER)]
+            : [key, hex(u64le(250_000_000))],
+        );
+        return result([{ block: "0x00", changes }]);
+      }
+      throw new Error(`unexpected ${method} ${JSON.stringify(params)}`);
+    }) as unknown as typeof fetch;
+  }
+
+  // One lease read whose two prefix enumerations answer as each case says;
+  // everything else (the lease, its dividends, the counter) as in `stub`.
+  interface PrefixCase {
+    sharesKeys?: unknown;
+    unpaidKeys?: unknown;
+    storageAt?: (keys: string[]) => unknown;
+    storageAtOk?: boolean;
+    keysThrow?: boolean;
+    next?: unknown;
+  }
+  function stubWith(k: Awaited<ReturnType<typeof keys>>, c: PrefixCase) {
+    const lease = encodeLease({
+      emissionsShare: 10,
+      endBlock: null,
+      netuid: 11,
+      costRao: 1_000_000_000,
+    });
+    return (async (_url: unknown, init: Row) => {
+      const { method, params } = JSON.parse(init.body);
+      const result = (value: unknown) => ({
+        ok: true,
+        json: async () => ({ result: value }),
+      });
+      if (method === "state_getStorage") {
+        const key = params[0];
+        if (key === k.lease) return result(lease);
+        if (key === k.dividends) return result(null);
+        if (key === k.next) return result("next" in c ? c.next : "0x05000000");
+        return result("0x04000000");
+      }
+      if (method === "state_getKeysPaged") {
+        if (c.keysThrow) throw new Error("socket closed");
+        if (params[0] === k.shares)
+          return result(
+            "sharesKeys" in c
+              ? c.sharesKeys
+              : [k.shares + hex(CONTRIBUTOR).slice(2)],
+          );
+        return result(
+          "unpaidKeys" in c
+            ? c.unpaidKeys
+            : [k.unpaid + hex(CONTRIBUTOR).slice(2)],
+        );
+      }
+      if (method === "state_queryStorageAt") {
+        if (c.storageAtOk === false) return { ok: false };
+        const keysAsked = params[0] as string[];
+        if (c.storageAt) return result(c.storageAt(keysAsked));
+        const changes = keysAsked.map((key) =>
+          key.startsWith(k.shares)
+            ? [key, hex(QUARTER)]
+            : [key, hex(u64le(250_000_000))],
+        );
+        return result([{ block: "0x00", changes }]);
+      }
+      throw new Error(`unexpected ${method}`);
+    }) as unknown as typeof fetch;
+  }
+  async function leaseWith(c: PrefixCase) {
+    const k = await keys();
+    let data: Row = {};
+    await withFetchStub(stubWith(k, c), async () => {
+      data = (await loadSubnetLease(mockEnv(), 11)) as Row;
+    });
+    return { k, data };
+  }
+
+  test("an enumeration out of shape fails its list, never one row of it", async () => {
+    const k = await keys();
+    for (const sharesKeys of [
+      { not: "a list" },
+      [k.shares + "00"],
+      [7],
+      ["0xdeadbeef" + hex(CONTRIBUTOR).slice(2)],
+    ]) {
+      const { data } = await leaseWith({ sharesKeys });
+      assert.equal(data.lease.contributors, null);
+      assert.equal(data.lease.unpaid_dividends.length, 1);
+    }
+  });
+
+  test("a lease with no entries is a measured empty list, read with no value fetch", async () => {
+    const { data } = await leaseWith({
+      sharesKeys: [],
+      unpaidKeys: [],
+      storageAt: () => {
+        throw new Error("no value read for an empty enumeration");
+      },
+    });
+    assert.deepEqual(data.lease.contributors, []);
+    assert.deepEqual(data.lease.unpaid_dividends, []);
+  });
+
+  test("a failed or misshapen value read fails both lists", async () => {
+    for (const c of [
+      { storageAtOk: false },
+      { storageAt: () => ({ not: "a list" }) },
+      { storageAt: () => [{ block: "0x00", changes: "nope" }] },
+      { storageAt: () => [{ block: "0x00", changes: ["nope"] }] },
+      { storageAt: () => [{ block: "0x00", changes: [[7, "0x00"]] }] },
+      { keysThrow: true },
+    ] satisfies PrefixCase[]) {
+      const { data } = await leaseWith(c);
+      assert.equal(data.lease.contributors, null);
+      assert.equal(data.lease.unpaid_dividends, null);
+    }
+  });
+
+  test("a key removed between the two reads is skipped", async () => {
+    const { data } = await leaseWith({
+      storageAt: (asked) => [
+        { block: "0x00", changes: asked.map((key) => [key, null]) },
+      ],
+    });
+    assert.deepEqual(data.lease.contributors, []);
+    assert.deepEqual(data.lease.unpaid_dividends, []);
+  });
+
+  test("a share or an unpaid slice of the wrong width fails its list", async () => {
+    const k = await keys();
+    const { data } = await leaseWith({
+      // Each map answers with the other's width.
+      storageAt: (asked) => [
+        {
+          block: "0x00",
+          changes: asked.map((key) => [
+            key,
+            key.startsWith(k.shares) ? hex(u64le(1)) : hex(QUARTER),
+          ]),
+        },
+      ],
+    });
+    assert.equal(data.lease.contributors, null);
+    assert.equal(data.lease.unpaid_dividends, null);
+  });
+
+  test("a counter of the wrong width is null, not a guess", async () => {
+    const { data } = await leaseWith({ next: "0x05" });
+    assert.equal(data.next_subnet_lease_id, null);
+  });
+
+  test("a lease carries each contributor's share, the unpaid slices and the counter", async () => {
+    const k = await keys();
+    await withFetchStub(stub(k), async () => {
+      const data = (await loadSubnetLease(mockEnv(), 11)) as Row;
+      assert.equal(data.next_subnet_lease_id, 5);
+      assert.equal(data.lease.lease_id, 4);
+      // In key order: 0x22.. before 0x33..
+      assert.deepEqual(data.lease.contributors, [
+        { account: encodeAccountId32(CONTRIBUTOR), share: 0.25 },
+        { account: encodeAccountId32(OTHER), share: 0.25 },
+      ]);
+      assert.deepEqual(data.lease.unpaid_dividends, [
+        { account: encodeAccountId32(CONTRIBUTOR), alpha: 0.25 },
+      ]);
+      SubnetLeaseArtifactSchema.parse({
+        ...data,
+        field_sources: SUBNET_LEASE_FIELD_SOURCES,
+      });
+    });
+  });
+
+  test("a failed contributor read is null, never an empty list, and is not cached long", async () => {
+    const k = await keys();
+    let putOptions: Row | undefined;
+    const env = {
+      METAGRAPH_CONTROL: {
+        async get() {
+          return null;
+        },
+        async put(_key: string, _value: string, options: Row) {
+          putOptions = options;
+        },
+      },
+    } as unknown as Env;
+    await withFetchStub(stub(k, false), async () => {
+      const data = (await loadSubnetLease(env, 11)) as Row;
+      assert.equal(data.lease.contributors, null);
+      assert.equal(data.lease.unpaid_dividends.length, 1);
+      assert.equal(
+        putOptions!.expirationTtl,
+        Math.max(60, SUBNET_LEASE_NEGATIVE_KV_TTL),
+      );
+    });
+  });
+
+  test("a failed counter read is null and keeps the result out of the long cache", async () => {
+    let putOptions: Row | undefined;
+    const env = {
+      METAGRAPH_CONTROL: {
+        async get() {
+          return null;
+        },
+        async put(_key: string, _value: string, options: Row) {
+          putOptions = options;
+        },
+      },
+    } as unknown as Env;
+    const k = await keys();
+    await withFetchStub(
+      (async (_url: unknown, init: Row) => {
+        const key = JSON.parse(init.body).params[0];
+        if (key === k.next) return { ok: false };
+        return { ok: true, json: async () => ({ result: null }) };
+      }) as unknown as typeof fetch,
+      async () => {
+        const data = (await loadSubnetLease(env, 11)) as Row;
+        assert.equal(data.leased, false);
+        assert.equal(data.next_subnet_lease_id, null);
+        assert.equal(
+          putOptions!.expirationTtl,
+          Math.max(60, SUBNET_LEASE_NEGATIVE_KV_TTL),
+        );
+      },
+    );
+  });
+});
+
 describe("GET /api/v1/subnets/{netuid}/lease via the Worker", () => {
   test("returns the confirmed no-lease state for a successful RPC read", async () => {
     await withFetchStub(
@@ -721,10 +1030,13 @@ describe("GET /api/v1/subnets/{netuid}/lease via the Worker", () => {
   });
 
   test("accepts the maximum u16 netuid", async () => {
-    let rpcStorageKey: string | undefined;
+    // The lease read also fetches the chain-wide NextSubnetLeaseId, whose key
+    // carries no netuid, so the netuid-keyed read is found among them rather
+    // than assumed to be the last.
+    const rpcStorageKeys: string[] = [];
     await withFetchStub(
       async (_url, init) => {
-        rpcStorageKey = JSON.parse(init.body).params[0];
+        rpcStorageKeys.push(String(JSON.parse(init.body).params[0]));
         return { ok: true, json: async () => ({ result: null }) };
       },
       async () => {
@@ -739,7 +1051,7 @@ describe("GET /api/v1/subnets/{netuid}/lease via the Worker", () => {
           successEnvelopeSchema(SubnetLeaseArtifactSchema),
         );
         assert.equal(body.data.netuid, 65535);
-        assert.ok(rpcStorageKey!.endsWith("ffff"));
+        assert.ok(rpcStorageKeys.some((key) => key.endsWith("ffff")));
       },
     );
   });

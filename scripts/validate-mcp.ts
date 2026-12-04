@@ -2596,6 +2596,8 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // engine's stake-v2 capture lands, so the harness can only see the decline.
   ["get_subnet_alpha_dividends", HARNESS_SERVES_NO_ROWS],
   ["get_account_locks", HARNESS_SERVES_NO_ROWS],
+  // The harness binds no autostake store, so it sees the decline.
+  ["get_account_autostake", HARNESS_SERVES_NO_ROWS],
   // #9391: the harness binds no weight-vector store, so it sees the decline.
   ["get_subnet_weight_similarity", HARNESS_SERVES_NO_ROWS],
   // #13166: the coldkey-swap announcement plane has no producer until the
@@ -2642,6 +2644,10 @@ const COLLECTIONS_UNEXERCISED_REASONS = new Map<string, string>([
   // MET-7365: the commitments live in the same unstood state store.
   ["get_subnet_commitments", HARNESS_SERVES_NO_ROWS],
   ["get_subnet_hotkey_commitment", HARNESS_SERVES_NO_ROWS],
+  // The alpha pools live in the same unstood state store.
+  ["get_subnet_alpha_pools", HARNESS_SERVES_NO_ROWS],
+  ["get_alpha_pool_holders", HARNESS_SERVES_NO_ROWS],
+  ["get_alpha_pool_history", HARNESS_SERVES_NO_ROWS],
   // ADR 0029 phase 5: the relations live in the same unstood state store.
   ["get_account_relations", HARNESS_SERVES_NO_ROWS],
   ["get_admin_actions", HARNESS_SERVES_NO_ROWS],

@@ -681,6 +681,11 @@ export const SUBNET_WEIGHT_SIMILARITY_PATH_PATTERN =
 // sibling account routes above.
 export const ACCOUNT_LOCKS_PATH_PATTERN =
   /^\/api\/v1\/accounts\/([^/]+)\/locks$/;
+// One account's autostake destinations, incoming coldkeys and AutoStakeAdded
+// events, live from the state schema and the event stream, no static file.
+// The handler validates the ss58 itself, same as the sibling account routes.
+export const ACCOUNT_AUTOSTAKE_PATH_PATTERN =
+  /^\/api\/v1\/accounts\/([^/]+)\/autostake$/;
 // Every in-flight v2 coldkey-swap announcement (#13166), live from the
 // coldkey-swaps store, no static file. An exact path, dispatched BEFORE any
 // /accounts/([^/]+) pattern so the literal segment is never read as an ss58.
@@ -781,6 +786,14 @@ export const SUBNET_COMMITMENTS_PATH_PATTERN =
 // One hotkey's commitment on one subnet (MET-7365), live from the state store.
 // Only an SS58-SHAPED segment matches; its checksum is refused at dispatch as
 // a 400, the way the account routes' is.
+// A subnet's hotkey alpha pools, one pool's holders and one pool's share
+// history, from the state schema's stake families, no static file.
+export const SUBNET_ALPHA_POOLS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/alpha-pools$/;
+export const ALPHA_POOL_HOLDERS_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/alpha-pools\/([1-9A-HJ-NP-Za-km-z]{47,48})$/;
+export const ALPHA_POOL_HISTORY_PATH_PATTERN =
+  /^\/api\/v1\/subnets\/(\d+)\/alpha-pools\/([1-9A-HJ-NP-Za-km-z]{47,48})\/history$/;
 export const SUBNET_HOTKEY_COMMITMENT_PATH_PATTERN =
   /^\/api\/v1\/subnets\/(\d+)\/commitments\/([1-9A-HJ-NP-Za-km-z]{47,48})$/;
 // One subnet's current balancer-based Swap state (#13165), live from the

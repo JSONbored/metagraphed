@@ -3,7 +3,10 @@ import { describe, test, vi } from "vitest";
 import { PgRuntimeAtCapacityError } from "../src/pg-admission.ts";
 import {
   PG_CALLER_MAX,
+  pgCaller,
+  pgCallerIsBackground,
   requestCaller,
+  runAsPgBackground,
   runAsPgCaller,
 } from "../src/pg-caller.ts";
 import {
@@ -204,6 +207,7 @@ describe("pooled PostgreSQL statements", () => {
         active: 2,
         max: 2,
         route: "POST /api/v1/internal/usage-rollup",
+        bound: "pool",
         holders: {
           "POST /api/v1/internal/chain-core/write": 1,
           unscoped: 1,
@@ -297,6 +301,7 @@ describe("pooled PostgreSQL statements", () => {
           active: 2,
           max: 2,
           route: cut,
+          bound: "pool",
           refused: 1,
           holders: { [cut]: 2 },
         },
@@ -306,6 +311,132 @@ describe("pooled PostgreSQL statements", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  test("one caller's burst is refused at its share and leaves the rest of the pool", async () => {
+    // The 2026-12-04 shape: one caller filled all 32 slots every 20 minutes
+    // and every other route was refused. Bounded, the burst is refused at
+    // its own share and another route still finds a slot.
+    // The burst's statements never finish; the other route's does.
+    const pool: PgPool = {
+      query: (text) =>
+        text === "SELECT 2"
+          ? Promise.resolve({ rows: [{ ok: 1 }] })
+          : new Promise(() => {}),
+      connect: () => new Promise(() => {}),
+      end: async () => {},
+      on() {},
+    };
+    const runtime = createPooledPgRuntime(
+      { ...options, maxConnections: 4, maxPerCaller: 2 },
+      () => pool,
+    );
+    const lines: { bound: string; route: string; holders: object }[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line) => {
+      lines.push(JSON.parse(String(line)));
+    });
+    try {
+      const burst = () =>
+        runAsPgCaller("GET /api/v1/subnets", () =>
+          runtime.store.query("SELECT 1"),
+        );
+      void burst();
+      void burst();
+      await assert.rejects(burst(), PgRuntimeAtCapacityError);
+      assert.deepEqual(
+        lines.map(({ bound, route, holders }) => ({ bound, route, holders })),
+        [
+          {
+            bound: "caller",
+            route: "GET /api/v1/subnets",
+            holders: { "GET /api/v1/subnets": 2 },
+          },
+        ],
+      );
+      // Another route is admitted beside the capped burst.
+      assert.deepEqual(
+        await runAsPgCaller("GET /api/v1/blocks", () =>
+          runtime.store.query("SELECT 2"),
+        ),
+        [{ ok: 1 }],
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("background work is held to its budget and requests keep the pool", async () => {
+    const f = (() => {
+      const waits: (() => void)[] = [];
+      const pool: PgPool = {
+        query: () =>
+          new Promise((resolve) => waits.push(() => resolve({ rows: [] }))),
+        connect: () => new Promise(() => {}),
+        end: async () => {},
+        on() {},
+      };
+      return { pool, release: () => waits.splice(0).forEach((go) => go()) };
+    })();
+    const runtime = createPooledPgRuntime(
+      { ...options, maxConnections: 4, backgroundMaxConnections: 1 },
+      () => f.pool,
+    );
+    const lines: { bound: string; route: string }[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line) => {
+      lines.push(JSON.parse(String(line)));
+    });
+    try {
+      // A schedule a loop runs is still background: the mark is inherited.
+      const loop = (name: string) =>
+        runAsPgBackground(`loop ${name}`, () =>
+          runAsPgCaller(`cron api */2`, () => {
+            assert.equal(pgCaller(), "cron api */2");
+            assert.equal(pgCallerIsBackground(), true);
+            return runtime.store.query("SELECT 1");
+          }),
+        );
+      const held = loop("cron-run:0");
+      await assert.rejects(loop("cron-run:1"), PgRuntimeAtCapacityError);
+      assert.deepEqual(
+        lines.map(({ bound, route }) => ({ bound, route })),
+        [{ bound: "background", route: "cron api */2" }],
+      );
+      const requests = [1, 2, 3].map((n) =>
+        runAsPgCaller(`GET /api/v1/route-${n}`, () => {
+          assert.equal(pgCallerIsBackground(), false);
+          return runtime.store.query("SELECT 2");
+        }),
+      );
+      f.release();
+      await Promise.all([held, ...requests]);
+      // The freed budget admits background work again.
+      const again = loop("cron-run:1");
+      f.release();
+      await again;
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("refuses a share outside the pool", () => {
+    for (const maxPerCaller of [0, 1.5, 3])
+      assert.throws(
+        () =>
+          createPooledPgRuntime({ ...options, maxPerCaller }, () => {
+            throw new Error("unused");
+          }),
+        /maxPerCaller must be a positive safe integer no larger than maxConnections/,
+      );
+    assert.throws(
+      () =>
+        createPooledPgRuntime(
+          { ...options, backgroundMaxConnections: 3 },
+          () => {
+            throw new Error("unused");
+          },
+        ),
+      /backgroundMaxConnections must be/,
+    );
   });
 
   test("releases admission after a failed statement", async () => {

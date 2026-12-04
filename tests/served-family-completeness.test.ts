@@ -595,6 +595,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync.ts", symbol: "createPgStateSyncStore" },
       { file: "src/state-sync-route.ts", symbol: "handleStateSync" },
       { file: "schemas-src/state-sync.ts", symbol: "StateSyncSchema" },
+      // /subnets/{netuid}/alpha-pools and its holders and history read
+      // state.hotkey_alpha_epochs and state.stake_shares.
+      {
+        file: "src/db/state-alpha-pools.ts",
+        symbol: "createStateAlphaPoolsStore",
+      },
     ],
   },
   // Two app tables no reader or writer named, dropped while empty (ADR 0029
@@ -747,6 +753,12 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/db/state-sync-storage.ts", symbol: "writeStorageValues" },
       { file: "src/db/state-sync-storage.ts", symbol: "writeAccountInfo" },
       { file: "schemas-src/state-sync.ts", symbol: "StorageValuesSyncSchema" },
+      // /accounts/{ss58}/autostake reads AutoStakeDestination and
+      // AutoStakeDestinationColdkeys from state.storage_values.
+      {
+        file: "src/db/state-autostake.ts",
+        symbol: "createStateAutostakeStore",
+      },
     ],
   },
   // The rest of each subnet's economics, chain-wide economics, v497's beta
@@ -1098,6 +1110,48 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
         file: "src/chain-core-weight-sets.ts",
         symbol: "FROM chain.weight_set_refill",
       },
+    ],
+  },
+  // The orders a limit order event's extrinsic carried, kept in the event's
+  // detail by 0095's relation_row: no table, read for a subnet's order book's
+  // limit prices.
+  "0114_limit_order_detail.sql": {
+    tables: [],
+    anchors: [
+      {
+        file: "src/pg-subnet-limit-orders.ts",
+        symbol: "detail -> 'limit_order' AS candidates",
+      },
+    ],
+  },
+  // Spec 498's Gamma balance events as relation kinds, and their events held
+  // before the file derived once: no table, read by the account relations
+  // feed with every other kind.
+  "0115_gamma_balance_relations.sql": {
+    tables: [],
+    anchors: [
+      { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
+    ],
+  },
+  // GammaDeposits at spec 498's first block, written once by the
+  // gamma-deposit-seed state-sync family and read as the start of each
+  // subnet's deposit history on /subnets/{netuid}/gamma/history.
+  "0116_gamma_deposit_seed.sql": {
+    tables: ["state.gamma_deposit_seed"],
+    anchors: [
+      { file: "src/db/state-sync-storage.ts", symbol: "writeGammaDepositSeed" },
+      { file: "src/pg-gamma-ledger.ts", symbol: "FROM gamma_deposit_seed" },
+    ],
+  },
+  // Each mechanism above 0's own Incentive and LastUpdate (#13162): the
+  // metagraph family writes them with its subnet, and a mechanism-scoped
+  // neuron read overlays them on the subnet's metagraph.
+  "0117_mechanism_neurons.sql": {
+    tables: ["state.mechanism_epochs", "state.mechanism_current"],
+    anchors: [
+      { file: "src/db/state-sync.ts", symbol: "writeMechanisms" },
+      { file: "src/db/state-neurons.ts", symbol: "JOIN mechanism_current k" },
+      { file: "schemas-src/state-sync.ts", symbol: "MetagraphMechanismSchema" },
     ],
   },
   // The chain core's EVM transactions by hash: /evm/transactions/{hash}
