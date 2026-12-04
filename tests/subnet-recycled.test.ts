@@ -5,7 +5,8 @@ import {
 } from "../schemas-src/envelope.ts";
 import { SubnetRecycledArtifactSchema } from "../schemas-src/routes/subnet-registration-cost.ts";
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { beforeEach, describe, test } from "vitest";
+import { resetFinalizedPins } from "../src/finalized-storage.ts";
 import {
   RECYCLED_KV_TTL,
   RECYCLED_NEGATIVE_KV_TTL,
@@ -54,6 +55,12 @@ function pinned(init: RequestInit | undefined, storage: unknown): unknown {
     return { number: `0x${PIN_NUMBER.toString(16)}` };
   return storage;
 }
+
+// Each test's stub answers its own head; a pin held from an earlier test
+// would skip the lookup the test is asserting.
+beforeEach(() => {
+  resetFinalizedPins();
+});
 
 describe("loadSubnetRecycled", () => {
   test("decodes the little-endian u64 storage result to TAO (golden value)", async () => {
