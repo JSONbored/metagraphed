@@ -216,6 +216,12 @@ export const SUBNET_CONVICTION_FIELD_SOURCES = {
   // The top of that leaderboard, so it inherits the extrapolation.
   king: { kind: "reconstructed", storage: null },
   count: { kind: "reconstructed", storage: null },
+  // Read at `queried_at_block` beside the locks, and what each row's
+  // `is_subnet_owner_hotkey` is compared against.
+  owner_hotkey: {
+    kind: "measured",
+    storage: "SubtensorModule.SubnetOwnerHotkey",
+  },
 } as const satisfies FieldSources;
 
 export function buildSubnetConviction(
@@ -225,10 +231,14 @@ export function buildSubnetConviction(
     now,
     unlockRate,
     maturityRate,
+    ownerHotkey,
   }: {
     now?: number | null;
     unlockRate?: number | null;
     maturityRate?: number | null;
+    /** SubtensorModule.SubnetOwnerHotkey at `now`, SS58, or null when it
+     * could not be read. */
+    ownerHotkey?: string | null;
   } = {},
 ): Row {
   const combined = combineSubAggregates(
@@ -241,7 +251,17 @@ export function buildSubnetConviction(
       (entry) =>
         (entry.locked_mass as number) > 0 || (entry.conviction as number) > 0,
     )
-    .sort((a, b) => (b.conviction as number) - (a.conviction as number));
+    .sort((a, b) => (b.conviction as number) - (a.conviction as number))
+    // `is_owner` says which MAP a lock is held in (OwnerLock or
+    // DecayingOwnerLock), not whose key holds it: an owner hotkey that locks
+    // through HotkeyLock reads `is_owner: false`. This is the key question,
+    // answered against SubnetOwnerHotkey, and null when that read is missing
+    // rather than a false that would claim the owner holds no lock.
+    .map((entry) => ({
+      ...entry,
+      is_subnet_owner_hotkey:
+        ownerHotkey == null ? null : entry.hotkey === ownerHotkey,
+    }));
 
   return {
     schema_version: 1,
@@ -253,6 +273,7 @@ export function buildSubnetConviction(
     unlock_rate: unlockRate ?? null,
     maturity_rate: maturityRate ?? null,
     king: combined[0]?.hotkey ?? null,
+    owner_hotkey: ownerHotkey ?? null,
     count: combined.length,
     leaderboard: combined,
   };
