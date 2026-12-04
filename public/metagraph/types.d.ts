@@ -4728,6 +4728,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/alpha-pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a subnet's hotkey alpha pools
+         * @description Fetch a subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool). Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families pool_count is null, never 0.
+         */
+        get: operations["subnetAlphaPools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch each account's share of a hotkey's alpha pool
+         * @description Fetch each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share. Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the stake families holder_count is null, never 0.
+         */
+        get: operations["alphaPoolHolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch a hotkey's alpha pool over recent epochs
+         * @description Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.
+         */
+        get: operations["alphaPoolHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/axon-removals": {
         parameters: {
             query?: never;
@@ -7904,6 +7964,60 @@ export interface components {
             netuid?: number | null;
             table_filter?: string | null;
             updated_at?: string | null;
+        };
+        /** @description A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share. */
+        AlphaPoolHistoryArtifact: {
+            captured_at: string | null;
+            /** @description The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family. */
+            epoch_count: number | null;
+            history: components["schemas"]["AlphaPoolHistoryPoint"][];
+            hotkey: string;
+            netuid: number;
+            schema_version: number;
+        };
+        /** @description One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
+        AlphaPoolHistoryPoint: {
+            alpha: string | null;
+            /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+            alpha_per_share: number | null;
+            block_number: number;
+            captured_at: string | null;
+            epoch_block: number;
+            shares: string | null;
+        };
+        /** @description One account's shares of a hotkey's alpha pool. */
+        AlphaPoolHolder: {
+            /** @description The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text. */
+            alpha: string;
+            coldkey: string;
+            /** @description The holder's shares over the pool's shares. */
+            share_of_pool: number | null;
+            /** @description The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            shares: string;
+            /** @description The block the holder's current share count was first observed at. */
+            since_block: number;
+        };
+        /** @description Each account's share of one hotkey's alpha pool on a subnet, the most shares first (at most 1,000). */
+        AlphaPoolHoldersArtifact: {
+            captured_at: string | null;
+            /** @description Every current holder of the pool, past the returned cap of 1,000. Null until the producer has observed the stake families. */
+            holder_count: number | null;
+            holders: components["schemas"]["AlphaPoolHolder"][];
+            hotkey: string;
+            netuid: number;
+            observed_block: number | null;
+            /** @description The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
+            pool: components["schemas"]["AlphaPoolSummary"] | null;
+            schema_version: number;
+        };
+        /** @description One hotkey's alpha pool on a subnet at the newest epoch. */
+        AlphaPoolSummary: {
+            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+            alpha: string;
+            /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+            alpha_per_share: number | null;
+            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            shares: string;
         };
         ApiIndexArtifact: {
             artifact_contracts: {
@@ -13744,6 +13858,34 @@ export interface components {
             hotkey_count: number | null;
             netuid: number;
             schema_version: number;
+        };
+        /** @description One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them. */
+        SubnetAlphaPool: {
+            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+            alpha: string;
+            /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+            alpha_per_share: number | null;
+            /** @description Accounts holding shares of this pool (current AlphaV2 rows), from the newest stake-shares pass. */
+            holder_count: number;
+            hotkey: string;
+            /** @description This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha. */
+            share_of_subnet: number | null;
+            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            shares: string;
+        };
+        /** @description A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024). */
+        SubnetAlphaPoolsArtifact: {
+            captured_at: string | null;
+            /** @description The subnet's epoch (LastMechansimStepBlock) at that row. */
+            epoch_block: number | null;
+            netuid: number;
+            /** @description The block of the epoch row the pools were read at. */
+            observed_block: number | null;
+            /** @description Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
+            pool_count: number | null;
+            pools: components["schemas"]["SubnetAlphaPool"][];
+            schema_version: number;
+            subnet_alpha: string | null;
         };
         /** @description One subnet's rolling 24h alpha trading volume (#6979). Mirrors GET /api/v1/subnets/{netuid}/volume' data envelope. */
         SubnetAlphaVolumeArtifact: {
@@ -49577,6 +49719,395 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetAlphaDividendsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetAlphaPools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "epoch_block": 5000000,
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "pool_count": 1,
+                     *         "pools": [
+                     *           {
+                     *             "alpha": "example",
+                     *             "alpha_per_share": 0.5,
+                     *             "holder_count": 1,
+                     *             "hotkey": "example",
+                     *             "share_of_subnet": 0.5,
+                     *             "shares": "example"
+                     *           }
+                     *         ],
+                     *         "schema_version": 1,
+                     *         "subnet_alpha": "example"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetAlphaPoolsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    alphaPoolHolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+                /**
+                 * @description An SS58-encoded hotkey address identifying one validator identity.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                hotkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "holder_count": 1,
+                     *         "holders": [
+                     *           {
+                     *             "alpha": "example",
+                     *             "coldkey": "example",
+                     *             "share_of_pool": 0.5,
+                     *             "shares": "example",
+                     *             "since_block": 5000000
+                     *           }
+                     *         ],
+                     *         "hotkey": "example",
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "pool": {
+                     *           "alpha": "example",
+                     *           "alpha_per_share": 0.5,
+                     *           "shares": "example"
+                     *         },
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AlphaPoolHoldersArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    alphaPoolHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+                /**
+                 * @description An SS58-encoded hotkey address identifying one validator identity.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                hotkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "epoch_count": 1,
+                     *         "history": [
+                     *           {
+                     *             "alpha": "example",
+                     *             "alpha_per_share": 0.5,
+                     *             "block_number": 5000000,
+                     *             "captured_at": "2026-06-01T00:00:00.000Z",
+                     *             "epoch_block": 5000000,
+                     *             "shares": "example"
+                     *           }
+                     *         ],
+                     *         "hotkey": "example",
+                     *         "netuid": 7,
+                     *         "schema_version": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AlphaPoolHistoryArtifact"];
                     };
                 };
             };

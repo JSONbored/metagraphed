@@ -986,6 +986,33 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "subnet-alpha-pools",
+      "path": "/metagraph/subnets/{netuid}/alpha-pools.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/SubnetAlphaPoolsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "alpha-pool-holders",
+      "path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AlphaPoolHoldersArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "alpha-pool-history",
+      "path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/AlphaPoolHistoryArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "subnet-pool",
       "path": "/metagraph/subnets/{netuid}/pool.json",
       "retirement": null,
@@ -2939,7 +2966,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 221,
+    "mainnet_only_route_count": 224,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -9377,6 +9404,54 @@
         "mainnet"
       ],
       "path": "/api/v1/subnets/{netuid}/commitments/{hotkey}",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/alpha-pools.json",
+      "cache": "short",
+      "description": "Fetch a subnet's hotkey alpha pools at its newest epoch: each hotkey's pool alpha (SubtensorModule.TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and how many accounts hold it (current AlphaV2 rows), the most alpha first (at most 1,024, with pool_count counting every pool). Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. Until the producer has observed the stake families pool_count is null, never 0.",
+      "id": "subnet-alpha-pools",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/alpha-pools",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}.json",
+      "cache": "short",
+      "description": "Fetch each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares (an exact decimal), the alpha they are worth at the newest epoch (shares x pool alpha / pool shares, floored to u64 atomic units) and their fraction of the pool, the most shares first (at most 1,000, with holder_count counting every holder), beside the pool's own alpha, shares and alpha per share. Served live from the state schema's stake families (no static file); a share row the chain reads as absent (one stamped with an older AlphaShareEpoch than its pool's AlphaSharePoolEpoch) is not a holder. The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the stake families holder_count is null, never 0.",
+      "id": "alpha-pool-holders",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/subnets/{netuid}/alpha-pools/{hotkey}/history.json",
+      "cache": "short",
+      "description": "Fetch one hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240, about twelve days): the pool's alpha, its shares and alpha per share, which rises only as an epoch's emission enters the pool; an epoch that held no pool for the hotkey carries null amounts. Served live from state.hotkey_alpha_epochs (no static file). The hotkey is an SS58 address; a malformed one is a 400. Until the producer has observed the hotkey-alpha family epoch_count is null, never 0.",
+      "id": "alpha-pool-history",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],

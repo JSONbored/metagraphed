@@ -1058,6 +1058,70 @@ export type AdminActions = {
   schema_version: Scalars['Int']['output'];
 };
 
+/** A hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first: its alpha, its shares and alpha per share. */
+export type AlphaPoolHistory = {
+  __typename?: 'AlphaPoolHistory';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** The epochs returned (at most 240, about twelve days). Null until the producer has observed the hotkey-alpha family. */
+  epoch_count?: Maybe<Scalars['Int']['output']>;
+  history: Array<AlphaPoolHistoryPoint>;
+  hotkey: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  schema_version: Scalars['Int']['output'];
+};
+
+/** One epoch's reading of a hotkey's alpha pool; null amounts when that epoch held no pool for the hotkey. */
+export type AlphaPoolHistoryPoint = {
+  __typename?: 'AlphaPoolHistoryPoint';
+  alpha?: Maybe<Scalars['String']['output']>;
+  /** The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+  alpha_per_share?: Maybe<Scalars['Float']['output']>;
+  block_number: Scalars['Int']['output'];
+  captured_at?: Maybe<Scalars['String']['output']>;
+  epoch_block: Scalars['Int']['output'];
+  shares?: Maybe<Scalars['String']['output']>;
+};
+
+/** One account's shares of a hotkey's alpha pool. */
+export type AlphaPoolHolder = {
+  __typename?: 'AlphaPoolHolder';
+  /** The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text. */
+  alpha: Scalars['String']['output'];
+  coldkey: Scalars['String']['output'];
+  /** The holder's shares over the pool's shares. */
+  share_of_pool?: Maybe<Scalars['Float']['output']>;
+  /** The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+  shares: Scalars['String']['output'];
+  /** The block the holder's current share count was first observed at. */
+  since_block: Scalars['Int']['output'];
+};
+
+/** Each account's share of one hotkey's alpha pool on a subnet, the most shares first (at most 1,000). */
+export type AlphaPoolHolders = {
+  __typename?: 'AlphaPoolHolders';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** Every current holder of the pool, past the returned cap of 1,000. Null until the producer has observed the stake families. */
+  holder_count?: Maybe<Scalars['Int']['output']>;
+  holders: Array<AlphaPoolHolder>;
+  hotkey: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  /** The pool at the newest epoch; null when that epoch holds no pool for the hotkey or before the producer has observed the stake families. */
+  pool?: Maybe<AlphaPoolSummary>;
+  schema_version: Scalars['Int']['output'];
+};
+
+/** One hotkey's alpha pool on a subnet at the newest epoch. */
+export type AlphaPoolSummary = {
+  __typename?: 'AlphaPoolSummary';
+  /** The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+  alpha: Scalars['String']['output'];
+  /** The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+  alpha_per_share?: Maybe<Scalars['Float']['output']>;
+  /** The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+  shares: Scalars['String']['output'];
+};
+
 export type AlphaUsdFieldSource = {
   __typename?: 'AlphaUsdFieldSource';
   kind: Scalars['String']['output'];
@@ -4613,6 +4677,10 @@ export type Query = {
   agent_catalog?: Maybe<Scalars['JSON']['output']>;
   /** The machine-readable AI-resources index: the copyable agent prompt (/agent.md), MCP server install metadata and tool listing, the Bittensor skill, llms.txt, OpenAPI, and links to the agent-facing APIs. Use it to bootstrap an agent integration before calling the catalog/search fields. Null when the index has not been baked in this environment (rather than a GraphQL error). Opaque JSON passed through verbatim, matching the get_agent_resources MCP/REST shape. Mirrors GET /api/v1/agent-resources. */
   agent_resources?: Maybe<Scalars['JSON']['output']>;
+  /** One hotkey's alpha pool on a subnet at each of the subnet's newest epochs, newest first (at most 240): its alpha, its shares and alpha per share. Until the producer has observed the hotkey-alpha family epoch_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}/history. */
+  alpha_pool_history: AlphaPoolHistory;
+  /** Each account's share of one hotkey's alpha pool on a subnet: its AlphaV2 shares, the alpha they are worth at the newest epoch and their fraction of the pool, the most shares first (at most 1,000), beside the pool itself. Until the producer has observed the stake families holder_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools/{hotkey}. */
+  alpha_pool_holders: AlphaPoolHolders;
   /** One block by numeric height or 0x block hash; block is null when the ref doesn't resolve (schema-stable, never a GraphQL error). Mirrors GET /api/v1/blocks/{ref}. */
   block?: Maybe<BlockDetail>;
   /** Every raw pallet.method event in one block from the Postgres all-events tier (ADR 0013), by numeric block_number, in read order. Distinct from block_events (the curated account-attributed stream); requires the all-events data Worker, so it is a GraphQL error where that tier is unavailable (e.g. preview deploys). Mirrors GET /api/v1/blocks/{ref}/chain-events. */
@@ -4833,6 +4901,8 @@ export type Query = {
   subnet_alpha_assets: SubnetAlphaAssets;
   /** One subnet's pending alpha dividend accrual (#13163): each hotkey's AlphaDividendsPerSubnet / RootAlphaDividendsPerSubnet amounts (u64 alpha atomic units as decimal strings) with their capture stamp, largest alpha_divs first. Until the engine's dividend capture lands, the registry holds no rows and this resolves to the schema-stable decline -- an empty dividends array with hotkey_count NULL, never 0, because an empty registry is not a measured zero accrual. Mirrors GET /api/v1/subnets/{netuid}/alpha-dividends. */
   subnet_alpha_dividends: SubnetAlphaDividends;
+  /** A subnet's hotkey alpha pools at its newest epoch: each pool's alpha (TotalHotkeyAlpha, u64 atomic units as decimal text), its shares (TotalHotkeySharesV2, an exact decimal), alpha per share, its share of the subnet's alpha and its holder count, the most alpha first (at most 1,024). Until the producer has observed the stake families pool_count is NULL, never 0. Mirrors GET /api/v1/subnets/{netuid}/alpha-pools. */
+  subnet_alpha_pools: SubnetAlphaPools;
   /** Per-subnet axon-removal activity over a 7d/30d window (distinct removers, AxonInfoRemoved count, and removals per remover); a subnet with no events in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/subnets/{netuid}/axon-removals. */
   subnet_axon_removals: SubnetAxonRemovals;
   /** Live current registration/burn cost for one subnet -- the dynamic price between the static min_burn_tao/max_burn_tao bounds, read directly from chain via RPC (not the Postgres tier). burn_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/subnets/{netuid}/burn. */
@@ -5242,6 +5312,18 @@ export type QueryAgent_CatalogArgs = {
   netuid?: InputMaybe<Scalars['Int']['input']>;
   order?: InputMaybe<Scalars['String']['input']>;
   sort?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryAlpha_Pool_HistoryArgs = {
+  hotkey: Scalars['String']['input'];
+  netuid: Scalars['Int']['input'];
+};
+
+
+export type QueryAlpha_Pool_HoldersArgs = {
+  hotkey: Scalars['String']['input'];
+  netuid: Scalars['Int']['input'];
 };
 
 
@@ -6036,6 +6118,11 @@ export type QuerySubnet_Alpha_AssetsArgs = {
 
 
 export type QuerySubnet_Alpha_DividendsArgs = {
+  netuid: Scalars['Int']['input'];
+};
+
+
+export type QuerySubnet_Alpha_PoolsArgs = {
   netuid: Scalars['Int']['input'];
 };
 
@@ -7579,6 +7666,38 @@ export type SubnetAlphaDividends = {
   hotkey_count?: Maybe<Scalars['Int']['output']>;
   netuid: Scalars['Int']['output'];
   schema_version: Scalars['Int']['output'];
+};
+
+/** One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them. */
+export type SubnetAlphaPool = {
+  __typename?: 'SubnetAlphaPool';
+  /** The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+  alpha: Scalars['String']['output'];
+  /** The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
+  alpha_per_share?: Maybe<Scalars['Float']['output']>;
+  /** Accounts holding shares of this pool (current AlphaV2 rows), from the newest stake-shares pass. */
+  holder_count: Scalars['Int']['output'];
+  hotkey: Scalars['String']['output'];
+  /** This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha. */
+  share_of_subnet?: Maybe<Scalars['Float']['output']>;
+  /** The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+  shares: Scalars['String']['output'];
+};
+
+/** A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024). */
+export type SubnetAlphaPools = {
+  __typename?: 'SubnetAlphaPools';
+  captured_at?: Maybe<Scalars['String']['output']>;
+  /** The subnet's epoch (LastMechansimStepBlock) at that row. */
+  epoch_block?: Maybe<Scalars['Int']['output']>;
+  netuid: Scalars['Int']['output'];
+  /** The block of the epoch row the pools were read at. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  /** Every pool on the subnet, past the returned cap of 1,024. Null until the producer has observed the stake families. */
+  pool_count?: Maybe<Scalars['Int']['output']>;
+  pools: Array<SubnetAlphaPool>;
+  schema_version: Scalars['Int']['output'];
+  subnet_alpha?: Maybe<Scalars['String']['output']>;
 };
 
 export type SubnetAxonRemovals = {
@@ -10500,6 +10619,11 @@ export type ResolversTypes = ResolversObject<{
   AdapterArtifactSnapshot: ResolverTypeWrapper<AdapterArtifactSnapshot>;
   AdminAction: ResolverTypeWrapper<AdminAction>;
   AdminActions: ResolverTypeWrapper<AdminActions>;
+  AlphaPoolHistory: ResolverTypeWrapper<AlphaPoolHistory>;
+  AlphaPoolHistoryPoint: ResolverTypeWrapper<AlphaPoolHistoryPoint>;
+  AlphaPoolHolder: ResolverTypeWrapper<AlphaPoolHolder>;
+  AlphaPoolHolders: ResolverTypeWrapper<AlphaPoolHolders>;
+  AlphaPoolSummary: ResolverTypeWrapper<AlphaPoolSummary>;
   AlphaUsdFieldSource: ResolverTypeWrapper<AlphaUsdFieldSource>;
   AttributionEvidence: ResolverTypeWrapper<AttributionEvidence>;
   BasketCapture: ResolverTypeWrapper<BasketCapture>;
@@ -10811,6 +10935,8 @@ export type ResolversTypes = ResolversObject<{
   SubnetAlphaAssetsState: ResolverTypeWrapper<SubnetAlphaAssetsState>;
   SubnetAlphaDividend: ResolverTypeWrapper<SubnetAlphaDividend>;
   SubnetAlphaDividends: ResolverTypeWrapper<SubnetAlphaDividends>;
+  SubnetAlphaPool: ResolverTypeWrapper<SubnetAlphaPool>;
+  SubnetAlphaPools: ResolverTypeWrapper<SubnetAlphaPools>;
   SubnetAxonRemovals: ResolverTypeWrapper<SubnetAxonRemovals>;
   SubnetBurn: ResolverTypeWrapper<SubnetBurn>;
   SubnetBurnHistory: ResolverTypeWrapper<SubnetBurnHistory>;
@@ -11073,6 +11199,11 @@ export type ResolversParentTypes = ResolversObject<{
   AdapterArtifactSnapshot: AdapterArtifactSnapshot;
   AdminAction: AdminAction;
   AdminActions: AdminActions;
+  AlphaPoolHistory: AlphaPoolHistory;
+  AlphaPoolHistoryPoint: AlphaPoolHistoryPoint;
+  AlphaPoolHolder: AlphaPoolHolder;
+  AlphaPoolHolders: AlphaPoolHolders;
+  AlphaPoolSummary: AlphaPoolSummary;
   AlphaUsdFieldSource: AlphaUsdFieldSource;
   AttributionEvidence: AttributionEvidence;
   BasketCapture: BasketCapture;
@@ -11382,6 +11513,8 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetAlphaAssetsState: SubnetAlphaAssetsState;
   SubnetAlphaDividend: SubnetAlphaDividend;
   SubnetAlphaDividends: SubnetAlphaDividends;
+  SubnetAlphaPool: SubnetAlphaPool;
+  SubnetAlphaPools: SubnetAlphaPools;
   SubnetAxonRemovals: SubnetAxonRemovals;
   SubnetBurn: SubnetBurn;
   SubnetBurnHistory: SubnetBurnHistory;
@@ -12347,6 +12480,49 @@ export type AdminActionsResolvers<ContextType = GqlContext, ParentType extends R
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AlphaPoolHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaPoolHistory'] = ResolversParentTypes['AlphaPoolHistory']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  epoch_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  history?: Resolver<Array<ResolversTypes['AlphaPoolHistoryPoint']>, ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AlphaPoolHistoryPointResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaPoolHistoryPoint'] = ResolversParentTypes['AlphaPoolHistoryPoint']> = ResolversObject<{
+  alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  alpha_per_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  epoch_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  shares?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type AlphaPoolHolderResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaPoolHolder'] = ResolversParentTypes['AlphaPoolHolder']> = ResolversObject<{
+  alpha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share_of_pool?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  shares?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  since_block?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AlphaPoolHoldersResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaPoolHolders'] = ResolversParentTypes['AlphaPoolHolders']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  holder_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  holders?: Resolver<Array<ResolversTypes['AlphaPoolHolder']>, ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pool?: Resolver<Maybe<ResolversTypes['AlphaPoolSummary']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AlphaPoolSummaryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaPoolSummary'] = ResolversParentTypes['AlphaPoolSummary']> = ResolversObject<{
+  alpha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  alpha_per_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  shares?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type AlphaUsdFieldSourceResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AlphaUsdFieldSource'] = ResolversParentTypes['AlphaUsdFieldSource']> = ResolversObject<{
@@ -14962,6 +15138,8 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   admin_actions?: Resolver<ResolversTypes['AdminActions'], ParentType, ContextType, Partial<QueryAdmin_ActionsArgs>>;
   agent_catalog?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType, Partial<QueryAgent_CatalogArgs>>;
   agent_resources?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
+  alpha_pool_history?: Resolver<ResolversTypes['AlphaPoolHistory'], ParentType, ContextType, RequireFields<QueryAlpha_Pool_HistoryArgs, 'hotkey' | 'netuid'>>;
+  alpha_pool_holders?: Resolver<ResolversTypes['AlphaPoolHolders'], ParentType, ContextType, RequireFields<QueryAlpha_Pool_HoldersArgs, 'hotkey' | 'netuid'>>;
   block?: Resolver<Maybe<ResolversTypes['BlockDetail']>, ParentType, ContextType, RequireFields<QueryBlockArgs, 'ref'>>;
   block_chain_events?: Resolver<ResolversTypes['BlockChainEvents'], ParentType, ContextType, RequireFields<QueryBlock_Chain_EventsArgs, 'block_number'>>;
   block_events?: Resolver<ResolversTypes['BlockEvents'], ParentType, ContextType, RequireFields<QueryBlock_EventsArgs, 'ref'>>;
@@ -15072,6 +15250,7 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   subnet?: Resolver<Maybe<ResolversTypes['Subnet']>, ParentType, ContextType, RequireFields<QuerySubnetArgs, 'netuid'>>;
   subnet_alpha_assets?: Resolver<ResolversTypes['SubnetAlphaAssets'], ParentType, ContextType, RequireFields<QuerySubnet_Alpha_AssetsArgs, 'netuid'>>;
   subnet_alpha_dividends?: Resolver<ResolversTypes['SubnetAlphaDividends'], ParentType, ContextType, RequireFields<QuerySubnet_Alpha_DividendsArgs, 'netuid'>>;
+  subnet_alpha_pools?: Resolver<ResolversTypes['SubnetAlphaPools'], ParentType, ContextType, RequireFields<QuerySubnet_Alpha_PoolsArgs, 'netuid'>>;
   subnet_axon_removals?: Resolver<ResolversTypes['SubnetAxonRemovals'], ParentType, ContextType, RequireFields<QuerySubnet_Axon_RemovalsArgs, 'netuid'>>;
   subnet_burn?: Resolver<Maybe<ResolversTypes['SubnetBurn']>, ParentType, ContextType, RequireFields<QuerySubnet_BurnArgs, 'netuid'>>;
   subnet_burn_history?: Resolver<ResolversTypes['SubnetBurnHistory'], ParentType, ContextType, RequireFields<QuerySubnet_Burn_HistoryArgs, 'netuid'>>;
@@ -15878,6 +16057,26 @@ export type SubnetAlphaDividendsResolvers<ContextType = GqlContext, ParentType e
   hotkey_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type SubnetAlphaPoolResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetAlphaPool'] = ResolversParentTypes['SubnetAlphaPool']> = ResolversObject<{
+  alpha?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  alpha_per_share?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  holder_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share_of_subnet?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  shares?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type SubnetAlphaPoolsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetAlphaPools'] = ResolversParentTypes['SubnetAlphaPools']> = ResolversObject<{
+  captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  epoch_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pool_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pools?: Resolver<Array<ResolversTypes['SubnetAlphaPool']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  subnet_alpha?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type SubnetAxonRemovalsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetAxonRemovals'] = ResolversParentTypes['SubnetAxonRemovals']> = ResolversObject<{
@@ -17988,6 +18187,11 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AdapterArtifactSnapshot?: AdapterArtifactSnapshotResolvers<ContextType>;
   AdminAction?: AdminActionResolvers<ContextType>;
   AdminActions?: AdminActionsResolvers<ContextType>;
+  AlphaPoolHistory?: AlphaPoolHistoryResolvers<ContextType>;
+  AlphaPoolHistoryPoint?: AlphaPoolHistoryPointResolvers<ContextType>;
+  AlphaPoolHolder?: AlphaPoolHolderResolvers<ContextType>;
+  AlphaPoolHolders?: AlphaPoolHoldersResolvers<ContextType>;
+  AlphaPoolSummary?: AlphaPoolSummaryResolvers<ContextType>;
   AlphaUsdFieldSource?: AlphaUsdFieldSourceResolvers<ContextType>;
   AttributionEvidence?: AttributionEvidenceResolvers<ContextType>;
   BasketCapture?: BasketCaptureResolvers<ContextType>;
@@ -18293,6 +18497,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetAlphaAssetsState?: SubnetAlphaAssetsStateResolvers<ContextType>;
   SubnetAlphaDividend?: SubnetAlphaDividendResolvers<ContextType>;
   SubnetAlphaDividends?: SubnetAlphaDividendsResolvers<ContextType>;
+  SubnetAlphaPool?: SubnetAlphaPoolResolvers<ContextType>;
+  SubnetAlphaPools?: SubnetAlphaPoolsResolvers<ContextType>;
   SubnetAxonRemovals?: SubnetAxonRemovalsResolvers<ContextType>;
   SubnetBurn?: SubnetBurnResolvers<ContextType>;
   SubnetBurnHistory?: SubnetBurnHistoryResolvers<ContextType>;
