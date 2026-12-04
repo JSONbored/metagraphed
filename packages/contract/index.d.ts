@@ -5537,7 +5537,7 @@ export interface paths {
         };
         /**
          * Fetch measured shares of a subnet held by its owner-linked set
-         * @description Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.
+         * @description Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E4 owner-linked admin calls within a day of an owner-linked unstake (shown only), G1 owner-linked registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.
          */
         get: operations["subnetInsiderSignals"];
         put?: never;
@@ -12263,18 +12263,22 @@ export interface components {
             basis: string;
             /** @description The newest epoch's figure when the value is a window's; else null. */
             current: number | null;
+            /** @description True for a signal the method shows but never scores. */
+            display_only: boolean;
             /** @description The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20. */
             evidence: components["schemas"]["InsiderSignalEvidence"][];
+            /** @description Supporting measurements, each with its unit. */
+            figures: components["schemas"]["InsiderSignalFigure"][];
             /** @enum {string} */
-            group: "control" | "self-dealing";
+            group: "control" | "self-dealing" | "exit" | "levers" | "ownership";
             /** @description The signal's id in the published method: C1, D2, ... */
             id: string;
             label: string;
             /** @description Why the value is null; null when it is measured. */
             missing: string | null;
             /** @enum {string} */
-            unit: "share" | "lift";
-            /** @description A share in [0, 1], or for a `lift` a capped ratio; null when the input is missing. */
+            unit: "share" | "lift" | "count" | "tao";
+            /** @description A share in [0, 1], a capped ratio for a `lift`, a count of events, or TAO; null when the input is missing. */
             value: number | null;
             /** @description The days the value is read over; null for a current reading. */
             window_days: number | null;
@@ -12287,6 +12291,14 @@ export interface components {
             share: number;
             uid: number | null;
         };
+        /** @description One supporting measurement beside a signal's value. */
+        InsiderSignalFigure: {
+            key: string;
+            /** @enum {string} */
+            unit: "share" | "alpha" | "tao" | "count";
+            /** @description Signed where it is a net figure; null when unmeasured. */
+            value: number | null;
+        };
         /** @description What the signal reads covered. */
         InsiderSignalsCoverage: {
             /** @description How many days' last epochs were read. */
@@ -12295,8 +12307,12 @@ export interface components {
             /** @description The lowest block the first-funder read is complete from; null when the chain core's account events are not covered. */
             funders_from: number | null;
             last_day: string | null;
+            /** @description True when the outflow read listed its cap of 200 recipients. */
+            outflows_capped: boolean;
             /** @description True when the registrant read reached its cap of 5,000. */
             registrants_capped: boolean;
+            /** @description The first UTC day the account rollups hold whole; null while they cannot answer. */
+            stake_days_from: string | null;
             weights_observed: boolean;
         };
         IntegrationReadiness: {
@@ -56167,7 +56183,9 @@ export interface operations {
                      *           "first_day": "example",
                      *           "funders_from": 1,
                      *           "last_day": "2026-06-01T00:00:00.000Z",
+                     *           "outflows_capped": false,
                      *           "registrants_capped": false,
+                     *           "stake_days_from": "example",
                      *           "weights_observed": false
                      *         },
                      *         "linked_coldkey_count": 1,
@@ -56180,12 +56198,20 @@ export interface operations {
                      *           {
                      *             "basis": "example",
                      *             "current": 0.5,
+                     *             "display_only": false,
                      *             "evidence": [
                      *               {
                      *                 "coldkey": "example",
                      *                 "hotkey": "example",
                      *                 "share": 0.5,
                      *                 "uid": 1
+                     *               }
+                     *             ],
+                     *             "figures": [
+                     *               {
+                     *                 "key": "example",
+                     *                 "unit": "share",
+                     *                 "value": 0.5
                      *               }
                      *             ],
                      *             "group": "control",
