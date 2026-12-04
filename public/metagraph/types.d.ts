@@ -7987,18 +7987,12 @@ export interface components {
         };
         /** @description One account's shares of a hotkey's alpha pool. */
         AlphaPoolHolder: {
-            /**
-             * @description The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text.
-             * @example 1250000000000
-             */
+            /** @description The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text. */
             alpha: string;
             coldkey: string;
             /** @description The holder's shares over the pool's shares. */
             share_of_pool: number | null;
-            /**
-             * @description The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
-             * @example 1187500000000.5
-             */
+            /** @description The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
             shares: string;
             /** @description The block the holder's current share count was first observed at. */
             since_block: number;
@@ -8018,17 +8012,11 @@ export interface components {
         };
         /** @description One hotkey's alpha pool on a subnet at the newest epoch. */
         AlphaPoolSummary: {
-            /**
-             * @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
-             * @example 1250000000000
-             */
+            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
             alpha: string;
             /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
             alpha_per_share: number | null;
-            /**
-             * @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
-             * @example 1187500000000.5
-             */
+            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
             shares: string;
         };
         ApiIndexArtifact: {
@@ -13873,10 +13861,7 @@ export interface components {
         };
         /** @description One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them. */
         SubnetAlphaPool: {
-            /**
-             * @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
-             * @example 1250000000000
-             */
+            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
             alpha: string;
             /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
             alpha_per_share: number | null;
@@ -13885,10 +13870,7 @@ export interface components {
             hotkey: string;
             /** @description This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha. */
             share_of_subnet: number | null;
-            /**
-             * @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
-             * @example 1187500000000.5
-             */
+            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
             shares: string;
         };
         /** @description A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024). */
@@ -49819,16 +49801,16 @@ export interface operations {
                      *         "pool_count": 1,
                      *         "pools": [
                      *           {
-                     *             "alpha": "example",
+                     *             "alpha": "1250000000000",
                      *             "alpha_per_share": 0.5,
                      *             "holder_count": 1,
                      *             "hotkey": "example",
                      *             "share_of_subnet": 0.5,
-                     *             "shares": "example"
+                     *             "shares": "1187500000000.5"
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "subnet_alpha": "example"
+                     *         "subnet_alpha": "1250000000000"
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -49947,10 +49929,10 @@ export interface operations {
                      *         "holder_count": 1,
                      *         "holders": [
                      *           {
-                     *             "alpha": "example",
+                     *             "alpha": "1250000000000",
                      *             "coldkey": "example",
                      *             "share_of_pool": 0.5,
-                     *             "shares": "example",
+                     *             "shares": "1187500000000.5",
                      *             "since_block": 5000000
                      *           }
                      *         ],
@@ -49958,9 +49940,9 @@ export interface operations {
                      *         "netuid": 7,
                      *         "observed_block": 5000000,
                      *         "pool": {
-                     *           "alpha": "example",
+                     *           "alpha": "1250000000000",
                      *           "alpha_per_share": 0.5,
-                     *           "shares": "example"
+                     *           "shares": "1187500000000.5"
                      *         },
                      *         "schema_version": 1
                      *       },
@@ -50081,12 +50063,12 @@ export interface operations {
                      *         "epoch_count": 1,
                      *         "history": [
                      *           {
-                     *             "alpha": "example",
+                     *             "alpha": "1250000000000",
                      *             "alpha_per_share": 0.5,
                      *             "block_number": 5000000,
                      *             "captured_at": "2026-06-01T00:00:00.000Z",
                      *             "epoch_block": 5000000,
-                     *             "shares": "example"
+                     *             "shares": "1187500000000.5"
                      *           }
                      *         ],
                      *         "hotkey": "example",
