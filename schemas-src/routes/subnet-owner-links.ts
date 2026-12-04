@@ -9,6 +9,7 @@
 // answers, and a decline carries an empty list with the count null -- so 0 is
 // a MEASURED zero.
 import { z } from "zod";
+import { OWNER_LINK_RELATIONS } from "../../src/owner-links-store.ts";
 import { attributedColdkeySchema } from "../attribution.ts";
 
 const block = z.int().min(0);
@@ -26,7 +27,7 @@ export const OwnerLinkHotkeySchema = z
 export const OwnerLinkSchema = z
   .object({
     relation: z
-      .enum(["successor", "predecessor", "funded-by-owner"])
+      .enum(OWNER_LINK_RELATIONS)
       .describe(
         "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.",
       ),

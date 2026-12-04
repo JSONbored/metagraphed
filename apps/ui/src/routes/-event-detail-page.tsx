@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
   EntityHero,
   Fact,
@@ -18,10 +18,14 @@ import {
   eventLabel,
   eventNeighbourHrefs,
 } from "@/components/metagraphed/chain-detail/chain-detail-logic";
+import {
+  evmTransactionRawRows,
+  executedTransactionHash,
+} from "@/components/metagraphed/chain-hub/evm-transactions";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { API_BASE } from "@/lib/metagraphed/config";
 import { formatNumber, normalizeTaoUnitSpacing } from "@/lib/metagraphed/format";
-import { blockChainEventsQuery } from "@/lib/metagraphed/queries";
+import { blockChainEventsQuery, evmTransactionQuery } from "@/lib/metagraphed/queries";
 import type { ChainEvent } from "@/lib/metagraphed/types";
 import { Route } from "./events.$block.$index";
 
@@ -45,6 +49,14 @@ export function EventDetailPage() {
   // same query cache. This fallback keeps the component null-safe if a caller
   // renders it outside the router in a test harness.
   const resolvedBlock = event?.block_number ?? payload.block_number ?? Number(block);
+  // An Ethereum.Executed event is an EVM transaction: its receipt detail
+  // (sender, value, gas used, logs) reads from the chain core by hash.
+  const evmHash = executedTransactionHash(event);
+  const evm = useQuery({
+    ...evmTransactionQuery(evmHash ?? ""),
+    enabled: evmHash !== null,
+    retry: 0,
+  });
   const extrinsicHref = event ? eventExtrinsicHref(event) : null;
   const neighbours = eventNeighbourHrefs(
     resolvedBlock,
@@ -95,6 +107,7 @@ export function EventDetailPage() {
       label: `arg.${row.name}`,
       value: row.value,
     })),
+    ...(evm.isError ? [] : evmTransactionRawRows(evm.data?.data ?? null)),
     { label: "chain events API", value: endpoint, href: endpoint },
   ];
 

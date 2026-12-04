@@ -110,7 +110,12 @@ import { readFileSync } from "node:fs";
 // with the same sentence (src/mechanism-scope.ts).
 // 188 -> 190: alpha_pool_holders and alpha_pool_history hand-check the SS58
 // address in their PATH, same class as subnet_hotkey_commitment above.
-const CEILING = 190;
+// 190 -> 191: account_autostake hand-checks its ss58 PATH parameter, same
+// class as account_locks above.
+// 191 -> 193: evm_transaction hand-checks its hash PATH parameter, and
+// evm_transactions its cursor's parts as safe integers, a range the published
+// block_number.event_index pattern cannot express.
+const CEILING = 193;
 
 const SOURCE = "src/graphql.ts";
 
