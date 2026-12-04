@@ -64,6 +64,10 @@ function valueForPattern(pattern: string, name = ""): string {
       // An exact decimal as the chain stores a SafeFloat (an alpha pool's
       // TotalHotkeySharesV2 or a holder's AlphaV2 shares).
       return "1187500000000.5";
+    case "^[A-Z][0-9]$":
+      // An insider signal's id in its published method: a group letter and
+      // its ordinal (C1 is the owner-linked share of validator stake).
+      return "C1";
     case "^0x(?:[0-9a-f]{2})*$":
       // Whole bytes as 0x-prefixed lowercase hex (a commitment's Data field
       // or reveal, MET-7365): "hi", the shortest printable raw field.

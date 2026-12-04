@@ -1212,6 +1212,39 @@ describe("the REST handler and router", () => {
     assert.equal(data.signal_count, 15);
   });
 
+  test("a spent data budget is a 429 before any read", async () => {
+    let limited = 0;
+    let reads = 0;
+    const counted = {
+      INSIDER_SIGNALS_STORE: store({
+        inputs: async () => {
+          reads += 1;
+          return READ;
+        },
+      }),
+      OWNER_LINKS_STORE: {
+        links: async () => {
+          reads += 1;
+          return LINKS;
+        },
+      },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    const res = await handleRequest(
+      new Request("https://api.metagraph.sh/api/v1/subnets/7/insider-signals"),
+      counted,
+      ctx,
+    );
+    assert.equal(res.status, 429);
+    assert.equal(limited, 1);
+    assert.equal(reads, 0);
+  });
+
   test("testnet has no variant (the epoch state has no network column)", async () => {
     const res = await handleRequest(
       new Request(

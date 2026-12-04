@@ -1,5 +1,5 @@
 // GET /api/v1/subnets/{netuid}/owner-links: the subnet owner's own keys and
-// the accounts one step from the owner coldkey through an event the chain
+// the accounts one step from the owner account through an event the chain
 // recorded (a key swap, or a transfer to an account that participates in the
 // subnet), each cited to that event. Modeled from src/owner-links.ts's
 // builder.
@@ -28,7 +28,7 @@ export const OwnerLinkSchema = z
     relation: z
       .enum(["successor", "predecessor", "funded-by-owner"])
       .describe(
-        "`successor`: the owner coldkey swapped to this account. `predecessor`: this account swapped to the owner coldkey. `funded-by-owner`: the owner coldkey sent this account TAO.",
+        "`successor`: the owner account swapped to this account. `predecessor`: this account swapped to the owner account. `funded-by-owner`: the owner account sent this account TAO.",
       ),
     method: z
       .string()
@@ -64,7 +64,7 @@ export const OwnerLinkSchema = z
       ),
   })
   .strict()
-  .describe("One on-chain event linking an account to the owner coldkey.");
+  .describe("One on-chain event linking an account to the owner account.");
 
 export const OwnerChildKeySchema = z
   .object({
@@ -137,7 +137,7 @@ export const SubnetOwnerLinksArtifactSchema = z
     owner_hotkeys: z
       .array(OwnerLinkHotkeySchema)
       .describe(
-        "SubnetOwnerHotkey and every hotkey registered on the subnet under the owner coldkey.",
+        "SubnetOwnerHotkey and every hotkey registered on the subnet under the owner account.",
       ),
     account_count: z
       .int()
@@ -149,7 +149,7 @@ export const SubnetOwnerLinksArtifactSchema = z
     accounts: z
       .array(OwnerLinkedAccountSchema)
       .describe(
-        "The accounts one step from the owner coldkey, the newest link first, each `affiliated` with an evidence entry per link. An account not listed is unresolved, which is not a finding.",
+        "The accounts one step from the owner account, the newest link first, each `affiliated` with an evidence entry per link. An account not listed is unresolved, which is not a finding.",
       ),
     owner_child_keys: z
       .array(OwnerChildKeySchema)
@@ -162,7 +162,7 @@ export const SubnetOwnerLinksArtifactSchema = z
       .boolean()
       .nullable()
       .describe(
-        "True when the owner coldkey's newest 5,000 transfer spans were all read, so older funding paths were not.",
+        "True when the owner account's newest 5,000 transfer spans were all read, so older funding paths were not.",
       ),
     cannot_see: z
       .array(z.string())
@@ -170,5 +170,5 @@ export const SubnetOwnerLinksArtifactSchema = z
   })
   .strict()
   .describe(
-    "A subnet owner's keys and the accounts one on-chain step from the owner coldkey, each cited to its event.",
+    "A subnet owner's keys and the accounts one on-chain step from the owner account, each cited to its event.",
   );
