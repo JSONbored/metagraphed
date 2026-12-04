@@ -146,6 +146,7 @@ describe("buildSubnetGammaHistory", () => {
         point_count: null,
         captured_at: null,
         points: [],
+        deposits: null,
         balances: null,
       });
     }
@@ -493,6 +494,7 @@ describe("the REST handlers", () => {
                   ],
                 }
               : null,
+          depositHistory: async () => null,
         },
       } as unknown as Env,
       64,

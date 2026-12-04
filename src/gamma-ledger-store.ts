@@ -45,6 +45,21 @@ export interface GammaBalanceHistoryRead {
   events: Row[];
 }
 
+/** One subnet's deposits at the seed block (GammaDeposits read once at spec
+ * 498's first block) and every deposit-moving Gamma event after it, oldest
+ * first, through the block the relations are derived whole to. */
+export interface GammaDepositHistoryRead {
+  seed_block: number;
+  /** The seed block's UTC day (YYYY-MM-DD). */
+  seed_day: string;
+  through_block: number;
+  /** {netuid, hotkey, coldkey, balance}, keys as hex. */
+  seed: Row[];
+  /** {block, day, method, account, counterparty, amount, origin_hotkey,
+   * destination_hotkey}, keys as hex, as the relations feed holds them. */
+  events: Row[];
+}
+
 export interface GammaLedgerStore {
   /** Null until GammaSpent has been observed. */
   spends(): Promise<GammaSpendsRead | null>;
@@ -53,6 +68,10 @@ export interface GammaLedgerStore {
   /** Null until the relations are derived whole, and when the subnet's
    * movements exceed what one answer carries. */
   balanceHistory(netuid: number): Promise<GammaBalanceHistoryRead | null>;
+  /** Null until the seed has landed and the relations are derived whole
+   * after it, and when the subnet's movements exceed what one answer
+   * carries. */
+  depositHistory(netuid: number): Promise<GammaDepositHistoryRead | null>;
 }
 
 export function selectedGammaLedgerStore(
@@ -66,7 +85,8 @@ export function selectedGammaLedgerStore(
     typeof store !== "object" ||
     typeof (store as Record<string, unknown>).spends !== "function" ||
     typeof (store as Record<string, unknown>).account !== "function" ||
-    typeof (store as Record<string, unknown>).balanceHistory !== "function"
+    typeof (store as Record<string, unknown>).balanceHistory !== "function" ||
+    typeof (store as Record<string, unknown>).depositHistory !== "function"
   )
     throw new TypeError("Invalid native gamma ledger store");
   return store as GammaLedgerStore;

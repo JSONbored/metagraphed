@@ -15,9 +15,11 @@ import {
 import {
   buildAccountGamma,
   buildGammaBalanceHistory,
+  buildGammaDepositHistory,
   buildGammaSpends,
   loadAccountGamma,
   loadGammaBalanceHistory,
+  loadGammaDepositHistory,
   loadGammaSpends,
 } from "../src/gamma-ledger.ts";
 import { selectedGammaLedgerStore } from "../src/gamma-ledger-store.ts";
@@ -501,6 +503,173 @@ describe("a subnet's gamma balance history", () => {
   });
 });
 
+describe("a subnet's gamma deposit history", () => {
+  const seed = (hotkey: string, coldkey: string, balance: string) => ({
+    netuid: 3,
+    hotkey,
+    coldkey,
+    balance,
+  });
+  const event = (
+    block: number,
+    method: string,
+    account: string,
+    counterparty: string | null,
+    amount: string | null,
+    hotkeys: { origin?: string; destination?: string } = {},
+  ) => ({
+    block: String(block),
+    day: "2026-12-04",
+    method,
+    account,
+    counterparty,
+    amount,
+    origin_hotkey: hotkeys.origin ?? null,
+    destination_hotkey: hotkeys.destination ?? null,
+  });
+  const read = (events: Record<string, unknown>[]) => ({
+    seed_block: 100,
+    seed_day: "2026-12-03",
+    through_block: 200,
+    seed: [seed("h1", "c1", "50"), seed("h2", "c2", "0")],
+    events,
+  });
+
+  test("the seed's day, then each day's total and depositors", () => {
+    assert.equal(buildGammaDepositHistory(null), null);
+    assert.deepEqual(buildGammaDepositHistory(read([])), {
+      seed_block: 100,
+      through_block: 200,
+      // h2's empty deposit is no depositor.
+      days: [
+        { day: "2026-12-03", total: "50", depositors: 1, last_block: 100 },
+      ],
+    });
+    const built = buildGammaDepositHistory(
+      read([
+        // An emission mint opens c3's deposit at h3.
+        event(150, "GammaEmissionMinted", "c3", "h3", "18446744073709551615"),
+        event(151, "GammaDeposited", "c2", "h2", "7"),
+        event(152, "GammaWithdrawn", "c1", "h1", "50"),
+        event(153, "GammaDepositClosed", "c1", "h1", null),
+      ]),
+    );
+    assert.deepEqual(built?.days, [
+      { day: "2026-12-03", total: "50", depositors: 1, last_block: 100 },
+      {
+        day: "2026-12-04",
+        total: "18446744073709551622",
+        depositors: 2,
+        last_block: 153,
+      },
+    ]);
+  });
+
+  test("events that do not sum onto the seed are the decline", () => {
+    for (const events of [
+      // A spend from a deposit holding less.
+      [event(150, "GammaSpent", "h1", "service", "51")],
+      // A deposit closed while it still held gamma.
+      [event(150, "GammaDepositClosed", "c1", "h1", null)],
+      // A move out of a deposit the seed never held.
+      [event(150, "GammaMoved", "c9", "h1", "1", { origin: "h9" })],
+      // An amount that is not a u64, and a kind that moves no deposit.
+      [event(150, "GammaMinted", "c1", "h1", "-1")],
+      [event(150, "GammaSpendSkipped", "h1", "x", "1")],
+    ])
+      assert.equal(buildGammaDepositHistory(read(events)), null);
+  });
+
+  // Measured on the archive (MET-7365): GammaDeposits at 9,638,795 (215
+  // keys), every deposit-moving event in the blocks after it through
+  // 9,645,416, and GammaDeposits at 9,645,416 (321 keys), as the relations feed
+  // would hold them. No event falls in the seed block itself.
+  test("the archive's seed plus its events is its storage at the head", () => {
+    type Fixture = {
+      seed_block: number;
+      head_block: number;
+      seed_day: string;
+      accounts: string[];
+      seed: [number, number, number, string][];
+      head: [number, number, number, string][];
+      events: [
+        number,
+        string,
+        string,
+        number,
+        number,
+        number,
+        string | null,
+        number | null,
+        number | null,
+      ][];
+    };
+    const fixture = JSON.parse(
+      readFileSync(
+        new URL(
+          "./fixtures/gamma-deposit-reconciliation.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as Fixture;
+    const key = (index: number | null) =>
+      index === null ? null : fixture.accounts[index]!;
+    const head = new Map<number, { total: bigint; owners: Set<string> }>();
+    for (const [netuid, , coldkey, balance] of fixture.head) {
+      const subnet = head.get(netuid) ?? { total: 0n, owners: new Set() };
+      subnet.total += BigInt(balance);
+      if (BigInt(balance) > 0n) subnet.owners.add(key(coldkey)!);
+      head.set(netuid, subnet);
+    }
+    assert.equal(fixture.head.length, 321);
+    const netuids = new Set([
+      ...fixture.seed.map(([netuid]) => netuid),
+      ...head.keys(),
+    ]);
+    for (const netuid of netuids) {
+      const history = buildGammaDepositHistory({
+        seed_block: fixture.seed_block,
+        seed_day: fixture.seed_day,
+        through_block: fixture.head_block,
+        seed: fixture.seed
+          .filter((row) => row[0] === netuid)
+          .map(([, hotkey, coldkey, balance]) => ({
+            netuid,
+            hotkey: key(hotkey),
+            coldkey: key(coldkey),
+            balance,
+          })),
+        events: fixture.events
+          .filter((event) => event[3] === netuid)
+          .map(
+            ([block, day, method, , account, counterparty, amount, o, d]) => ({
+              block,
+              day,
+              method,
+              account: key(account),
+              counterparty: key(counterparty),
+              amount,
+              origin_hotkey: key(o),
+              destination_hotkey: key(d),
+            }),
+          ),
+      });
+      assert.ok(history, `subnet ${netuid} declined`);
+      const last = (history.days as Record<string, unknown>[]).at(-1)!;
+      const expected = head.get(netuid) ?? { total: 0n, owners: new Set() };
+      assert.equal(last.total, expected.total.toString(), `subnet ${netuid}`);
+      assert.equal(last.depositors, expected.owners.size, `subnet ${netuid}`);
+    }
+    // Subnet 24 holds 1,394,170,326 at the seed and gains 59,576,741,804.
+    const seed24 = fixture.seed
+      .filter(([netuid]) => netuid === 24)
+      .reduce((total, row) => total + BigInt(row[3]), 0n);
+    assert.equal(seed24, 1_394_170_326n);
+    assert.equal(head.get(24)!.total - seed24, 59_576_741_804n);
+  });
+});
+
 describe("the gamma ledger seam", () => {
   const read = {
     deposits: null,
@@ -532,12 +701,16 @@ describe("the gamma ledger seam", () => {
         balanceHistory: async () => {
           throw new Error("connection reset");
         },
+        depositHistory: async () => {
+          throw new Error("connection reset");
+        },
       },
     };
     assert.equal(await loadGammaSpends(failing), null);
     assert.equal(await loadAccountGamma(failing, HOT), null);
     assert.equal(await loadGammaBalanceHistory(failing, 3), null);
-    assert.equal(error.mock.calls.length, 3);
+    assert.equal(await loadGammaDepositHistory(failing, 3), null);
+    assert.equal(error.mock.calls.length, 4);
     error.mockRestore();
     const asked: string[] = [];
     const env = {
@@ -548,6 +721,7 @@ describe("the gamma ledger seam", () => {
           return read;
         },
         balanceHistory: async () => null,
+        depositHistory: async () => null,
       },
     };
     assert.equal(await loadAccountGamma(env, "not-an-address"), null);

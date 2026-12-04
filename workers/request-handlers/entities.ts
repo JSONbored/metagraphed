@@ -173,9 +173,11 @@ import {
 import {
   buildAccountGamma,
   buildGammaBalanceHistory,
+  buildGammaDepositHistory,
   buildGammaSpends,
   loadAccountGamma,
   loadGammaBalanceHistory,
+  loadGammaDepositHistory,
   loadGammaSpends,
 } from "../../src/gamma-ledger.ts";
 import {
@@ -3738,14 +3740,16 @@ export async function handleSubnetGammaHistory(
   env: Env,
   netuid: number,
 ) {
-  const [rows, balances] = await Promise.all([
+  const [rows, balances, deposits] = await Promise.all([
     loadSubnetGammaHistory(env, netuid),
     loadGammaBalanceHistory(env, netuid),
+    loadGammaDepositHistory(env, netuid),
   ]);
   const data = buildSubnetGammaHistory(
     rows,
     netuid,
     buildGammaBalanceHistory(balances),
+    buildGammaDepositHistory(deposits),
   );
   const response = await envelopeResponse(
     request,

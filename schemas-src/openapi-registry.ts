@@ -341,6 +341,8 @@ import {
   SubnetGammaArtifactSchema,
   SubnetGammaBalanceDaySchema,
   SubnetGammaBalanceHistorySchema,
+  SubnetGammaDepositDaySchema,
+  SubnetGammaDepositHistorySchema,
   SubnetGammaHistoryArtifactSchema,
 } from "./routes/subnet-gamma.ts";
 import {
@@ -1048,6 +1050,8 @@ register(SubnetGammaStateSchema, "SubnetGammaState");
 register(SubnetGammaArtifactSchema, "SubnetGammaArtifact");
 register(SubnetGammaBalanceDaySchema, "SubnetGammaBalanceDay");
 register(SubnetGammaBalanceHistorySchema, "SubnetGammaBalanceHistory");
+register(SubnetGammaDepositDaySchema, "SubnetGammaDepositDay");
+register(SubnetGammaDepositHistorySchema, "SubnetGammaDepositHistory");
 register(SubnetGammaHistoryArtifactSchema, "SubnetGammaHistoryArtifact");
 register(ChainGammaSubnetSchema, "ChainGammaSubnet");
 register(ChainGammaArtifactSchema, "ChainGammaArtifact");

@@ -18,6 +18,7 @@ import { decodeSs58 } from "./ss58.ts";
 import {
   type GammaAccountRead,
   type GammaBalanceHistoryRead,
+  type GammaDepositHistoryRead,
   type GammaLedgerObservation,
   type GammaSpendsRead,
   selectedGammaLedgerStore,
@@ -238,6 +239,152 @@ export async function loadGammaSpends(
   if (!store) return null;
   try {
     return await store.spends();
+  } catch (error) {
+    console.error("gamma ledger store read failed:", error);
+    return null;
+  }
+}
+
+/** How each deposit-moving event changes the deposits, keyed by hotkey: the
+ * relations feed's account and counterparty per kind (0095, 0115). */
+function depositMoves(
+  event: Row,
+  amount: bigint,
+): { hotkey: unknown; owner: unknown; by: bigint }[] | "close" | null {
+  switch (event.method) {
+    case "GammaMinted":
+    case "GammaEmissionMinted":
+    case "GammaDeposited":
+      return [{ hotkey: event.counterparty, owner: event.account, by: amount }];
+    case "GammaWithdrawn":
+      return [
+        { hotkey: event.counterparty, owner: event.account, by: -amount },
+      ];
+    case "GammaSpent":
+      return [{ hotkey: event.account, owner: null, by: -amount }];
+    case "GammaMoved":
+      return [
+        { hotkey: event.origin_hotkey, owner: event.account, by: -amount },
+        { hotkey: event.counterparty, owner: event.account, by: amount },
+      ];
+    case "GammaTransferred":
+      return [
+        ...(event.origin_hotkey === null
+          ? []
+          : [
+              {
+                hotkey: event.origin_hotkey,
+                owner: event.account,
+                by: -amount,
+              },
+            ]),
+        ...(event.destination_hotkey === null
+          ? []
+          : [
+              {
+                hotkey: event.destination_hotkey,
+                owner: event.counterparty,
+                by: amount,
+              },
+            ]),
+      ];
+    case "GammaDepositClosed":
+      return "close";
+    default:
+      return null;
+  }
+}
+
+/**
+ * One subnet's gamma deposits per UTC day: the seed (GammaDeposits at spec
+ * 498's first block) plus every deposit-moving event after it. The first day
+ * is the seed's; each later day a deposit moved carries the subnet's total
+ * held in deposits and how many coldkeys owned a nonzero deposit, after that
+ * day's last movement. A day absent held the previous day's values. Null
+ * (the decline) before the seed and the relations are whole, and when the
+ * events do not sum onto the seed -- a debit below zero, a deposit closed
+ * while it still held gamma, a deposit no event or seed row says the owner
+ * of -- which no complete history produces.
+ */
+export function buildGammaDepositHistory(
+  read: GammaDepositHistoryRead | null,
+): Row | null {
+  if (!read) return null;
+  const held = new Map<string, { owner: string | null; balance: bigint }>();
+  for (const row of read.seed) {
+    const balance = u64TextOrNull(row.balance);
+    if (
+      balance === null ||
+      typeof row.hotkey !== "string" ||
+      typeof row.coldkey !== "string"
+    )
+      return null;
+    held.set(row.hotkey, { owner: row.coldkey, balance: BigInt(balance) });
+  }
+  const point = (day: string, at: number): Row | null => {
+    let total = 0n;
+    const owners = new Set<string>();
+    for (const deposit of held.values()) {
+      if (deposit.balance === 0n) continue;
+      if (deposit.owner === null) return null;
+      total += deposit.balance;
+      owners.add(deposit.owner);
+    }
+    return {
+      day,
+      total: total.toString(),
+      depositors: owners.size,
+      last_block: at,
+    };
+  };
+  const first = point(read.seed_day, read.seed_block);
+  if (!first) return null;
+  const days: Row[] = [first];
+  for (const event of read.events) {
+    const at = block(event.block);
+    if (at === null || typeof event.day !== "string") return null;
+    const amount = u64TextOrNull(event.amount);
+    const closes = event.method === "GammaDepositClosed";
+    if (amount === null && !closes) return null;
+    const moves = depositMoves(event, BigInt(amount ?? 0));
+    if (moves === null) return null;
+    if (moves === "close") {
+      const hotkey = String(event.counterparty);
+      if ((held.get(hotkey)?.balance ?? 0n) !== 0n) return null;
+      held.delete(hotkey);
+    } else {
+      for (const move of moves) {
+        if (typeof move.hotkey !== "string") return null;
+        const deposit = held.get(move.hotkey) ?? { owner: null, balance: 0n };
+        const balance = deposit.balance + move.by;
+        if (balance < 0n) return null;
+        held.set(move.hotkey, {
+          owner: typeof move.owner === "string" ? move.owner : deposit.owner,
+          balance,
+        });
+      }
+    }
+    const next = point(event.day, at);
+    if (!next) return null;
+    if (days.at(-1)!.day === event.day) days[days.length - 1] = next;
+    else days.push(next);
+  }
+  return {
+    seed_block: read.seed_block,
+    through_block: read.through_block,
+    days,
+  };
+}
+
+/** One subnet's deposit history through the same seam, or null as above. */
+export async function loadGammaDepositHistory(
+  env: unknown,
+  netuid: number,
+): Promise<GammaDepositHistoryRead | null> {
+  const store = selectedGammaLedgerStore(env);
+  if (!store) return null;
+  try {
+    return await store.depositHistory(netuid);
   } catch (error) {
     console.error("gamma ledger store read failed:", error);
     return null;

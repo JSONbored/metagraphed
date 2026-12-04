@@ -1109,6 +1109,16 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "src/pg-relations.ts", symbol: "FROM relation_event_rows" },
     ],
   },
+  // GammaDeposits at spec 498's first block, written once by the
+  // gamma-deposit-seed state-sync family and read as the start of each
+  // subnet's deposit history on /subnets/{netuid}/gamma/history.
+  "0116_gamma_deposit_seed.sql": {
+    tables: ["state.gamma_deposit_seed"],
+    anchors: [
+      { file: "src/db/state-sync-storage.ts", symbol: "writeGammaDepositSeed" },
+      { file: "src/pg-gamma-ledger.ts", symbol: "FROM gamma_deposit_seed" },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

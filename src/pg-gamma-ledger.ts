@@ -83,6 +83,54 @@ const BALANCE_EVENTS =
   "AND method IN ('GammaDeposited', 'GammaWithdrawn', 'GammaTransferred') " +
   "ORDER BY block_number, event_index LIMIT ?";
 
+/** The deposit seed's pass: recorded only once every chunk landed. */
+const SEED_OBSERVED =
+  "SELECT block_number::text AS block, " +
+  "to_char(observed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day " +
+  "FROM observations WHERE family = 'gamma_deposit_seed'";
+
+const SEED_ROWS =
+  "SELECT netuid, encode(hotkey, 'hex') AS hotkey, encode(coldkey, 'hex') AS coldkey, " +
+  "balance::text AS balance FROM gamma_deposit_seed WHERE netuid = ? ORDER BY hotkey";
+
+/** Every Gamma event that moves a deposit, in the relations feed's columns
+ * (0095): who and what each names is the event's own mapping there, and a
+ * GammaMoved's origin and a GammaTransferred's hotkeys come from its args. */
+const DEPOSIT_EVENTS =
+  "SELECT block_number::text AS block, " +
+  "to_char(produced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, method, " +
+  "encode(account, 'hex') AS account, encode(counterparty, 'hex') AS counterparty, " +
+  "amount::text AS amount, args -> 'origin_hotkey' AS origin_hotkey, " +
+  "args -> 'destination_hotkey' AS destination_hotkey " +
+  "FROM relation_event_rows WHERE network_id = ? AND family = 'gamma' AND netuid = ? " +
+  "AND block_number > ? AND block_number <= ? AND pallet = 'SubtensorModule' " +
+  "AND method IN ('GammaMinted', 'GammaEmissionMinted', 'GammaSpent', 'GammaMoved', " +
+  "'GammaDeposited', 'GammaWithdrawn', 'GammaTransferred', 'GammaDepositClosed') " +
+  "ORDER BY block_number, event_index LIMIT ?";
+
+/** An AccountId32 as the chain core holds an event's field -- [[32 bytes]],
+ * or an Option's {"name": "Some", "values": [...]} around it -- as hex; null
+ * for None and for anything that is not 32 bytes. */
+export function eventAccountHex(value: unknown): string | null {
+  let v = value;
+  for (let depth = 0; depth < 8; depth++) {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const option = v as { name?: unknown; values?: unknown };
+      if (option.name !== "Some") return null;
+      v = option.values;
+    } else if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0])) {
+      v = v[0];
+    } else break;
+  }
+  if (
+    !Array.isArray(v) ||
+    v.length !== 32 ||
+    !v.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)
+  )
+    return null;
+  return v.map((b: number) => b.toString(16).padStart(2, "0")).join("");
+}
+
 const SPEND_COLUMNS =
   "netuid, encode(service, 'hex') AS service, encode(hotkey, 'hex') AS hotkey, " +
   "amount::text AS amount, valid_from::text AS since_block";
@@ -199,6 +247,42 @@ export function createPgGammaLedgerStore(
       ]);
       if (events.length > GAMMA_BALANCE_EVENT_CAP) return null;
       return { through_block: Number(coverage.through), events };
+    },
+
+    async depositHistory(netuid: number) {
+      if (!Number.isInteger(netuid) || netuid < 0 || netuid > 65535)
+        throw new TypeError("Invalid gamma deposit history identity");
+      const [seed] = await state.read.query<{ block: string; day: string }>(
+        SEED_OBSERVED,
+      );
+      if (!seed) return null;
+      const [coverage] = await views.read.query<{ through: string }>(
+        HISTORY_COVERAGE,
+        [NETWORK, Number(seed.block) + 1],
+      );
+      if (!coverage) return null;
+      const [rows, events] = await Promise.all([
+        state.read.query<Row>(SEED_ROWS, [netuid]),
+        views.read.query<Row>(DEPOSIT_EVENTS, [
+          NETWORK,
+          netuid,
+          seed.block,
+          coverage.through,
+          GAMMA_BALANCE_EVENT_CAP + 1,
+        ]),
+      ]);
+      if (events.length > GAMMA_BALANCE_EVENT_CAP) return null;
+      return {
+        seed_block: Number(seed.block),
+        seed_day: seed.day,
+        through_block: Number(coverage.through),
+        seed: rows,
+        events: events.map((event) => ({
+          ...event,
+          origin_hotkey: eventAccountHex(event.origin_hotkey),
+          destination_hotkey: eventAccountHex(event.destination_hotkey),
+        })),
+      };
     },
   });
 }
