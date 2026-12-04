@@ -9,6 +9,7 @@
 // events from them; the validity ranges and observations are inserted as the
 // relation ranges writer leaves them.
 import assert from "node:assert/strict";
+import { blake2b } from "@noble/hashes/blake2.js";
 import type { AccountIdentityStateStore } from "../../src/account-identity-state.ts";
 import { multisigAccount } from "../../src/account-relations.ts";
 import { orderStatusKeySuffix } from "../../src/pg-subnet-limit-orders.ts";
@@ -51,6 +52,11 @@ export const H160_HELD = `0x${"aa".repeat(20)}`;
 export const H160_LOST = `0x${"bb".repeat(20)}`;
 export const H160_STORAGE = `0x${"cc".repeat(20)}`;
 export const ANNOUNCEMENT_HASH = `0x${"ab".repeat(32)}`;
+/** The hash the runtime carried BOB's v1 scheduled swap to DAVE in as:
+ * DAVE's key's Blake2-256. */
+export const SCHEDULED_HASH = `0x${Buffer.from(
+  blake2b(keyBytes(4), { dkLen: 32 }),
+).toString("hex")}`;
 export const ORDER = {
   executed: `0x${"11".repeat(32)}`,
   cancelled: `0x${"22".repeat(32)}`,
@@ -94,6 +100,7 @@ export const IDENTITY_SECOND = { ...IDENTITY_FIRST, name: "Alice Two" };
 const EVENT_KINDS = [
   ["SubtensorModule", "ChainIdentitySet"],
   ["SubtensorModule", "ColdkeySwapAnnounced"],
+  ["SubtensorModule", "ColdkeySwapScheduled"],
   ["Multisig", "NewMultisig"],
   ["Multisig", "MultisigApproval"],
   ["LimitOrders", "OrderExecuted"],
@@ -290,6 +297,23 @@ const EVENTS: Event[] = [
     kind: "ColdkeySwapAnnounced" as const,
     args: { who: asArgs(1), new_coldkey_hash: hashArgs(ANNOUNCEMENT_HASH) },
   })),
+  // The v1 scheduler's swaps: BOB's to DAVE, which the runtime carried into
+  // his announcement as SCHEDULED_HASH, and CAROL's to ALICE, whose
+  // announcement holds no hash to check it against.
+  ...[
+    [2, 4],
+    [3, 1],
+  ].map(([from, to]) => ({
+    block: BASE + 5,
+    index: 3 + from!,
+    kind: "ColdkeySwapScheduled" as const,
+    args: {
+      old_coldkey: asArgs(from!),
+      new_coldkey: asArgs(to!),
+      execution_block: BASE + 36_005,
+      swap_cost: 100_000_000,
+    },
+  })),
   {
     block: BASE + 8,
     index: 4,
@@ -454,10 +478,16 @@ export async function seedRelationState(exec: Exec): Promise<void> {
     "INSERT INTO state.coldkey_swap_announcements (coldkey, valid_from, valid_to, new_coldkey, " +
       "announcement_hash, execute_at, disputed_at, policy_snapshot) VALUES " +
       "(decode($1, 'hex'), 20, NULL, decode($2, 'hex'), decode($4, 'hex'), 5036000, 0, true), " +
-      "(decode($2, 'hex'), 20, NULL, NULL, NULL, 5035000, 5001000, NULL), " +
+      "(decode($2, 'hex'), 20, NULL, NULL, decode($5, 'hex'), 5035000, 5001000, NULL), " +
       "(decode($3, 'hex'), 20, NULL, NULL, NULL, NULL, NULL, NULL), " +
       "(decode($3, 'hex'), 10, 20, NULL, NULL, 1, NULL, NULL)",
-    [keyHex(1), keyHex(2), keyHex(3), ANNOUNCEMENT_HASH.slice(2)],
+    [
+      keyHex(1),
+      keyHex(2),
+      keyHex(3),
+      ANNOUNCEMENT_HASH.slice(2),
+      SCHEDULED_HASH.slice(2),
+    ],
   );
   await exec(
     "INSERT INTO state.coldkey_swap_policy (valid_from, valid_to, announcement_delay, reannouncement_delay) " +
@@ -591,7 +621,9 @@ export async function assertProxyReads(
 }
 
 /** Coldkey swaps: soonest-executable first, the dispute derived from its
- * block, the announcement block from the newest ColdkeySwapAnnounced. */
+ * block, the announcement block from the newest ColdkeySwapAnnounced or
+ * ColdkeySwapScheduled, and a scheduled swap's destination where the
+ * announcement's hash commits to it. */
 export async function assertColdkeySwapReads(
   coldkeySwaps: Stores["coldkeySwaps"],
 ): Promise<void> {
@@ -599,9 +631,9 @@ export async function assertColdkeySwapReads(
   assert.deepEqual(pending, [
     {
       coldkey: BOB,
-      new_coldkey: null,
-      announcement_hash: null,
-      announced_at: null,
+      new_coldkey: DAVE,
+      announcement_hash: SCHEDULED_HASH,
+      announced_at: String(BASE + 5),
       execute_at: "5035000",
       disputed: true,
       disputed_at: "5001000",
@@ -625,7 +657,7 @@ export async function assertColdkeySwapReads(
       coldkey: CAROL,
       new_coldkey: null,
       announcement_hash: null,
-      announced_at: null,
+      announced_at: String(BASE + 5),
       execute_at: null,
       disputed: null,
       disputed_at: null,
