@@ -191,11 +191,14 @@ export function buildGammaBalanceHistory(
 ): Row | null {
   if (!read) return null;
   const held = new Map<string, bigint>();
+  // Kept as balances move, so a day's point costs nothing per holder.
+  let total = 0n;
   const days: Row[] = [];
   const move = (account: unknown, by: bigint): boolean => {
     if (typeof account !== "string") return false;
     const next = (held.get(account) ?? 0n) + by;
     if (next < 0n) return false;
+    total += by;
     if (next === 0n) held.delete(account);
     else held.set(account, next);
     return true;
@@ -216,7 +219,7 @@ export function buildGammaBalanceHistory(
     }
     const point = {
       day: event.day,
-      total: [...held.values()].reduce((a, b) => a + b, 0n).toString(),
+      total: total.toString(),
       holders: held.size,
       last_block: at,
     };
@@ -310,7 +313,34 @@ export function buildGammaDepositHistory(
   read: GammaDepositHistoryRead | null,
 ): Row | null {
   if (!read) return null;
-  const held = new Map<string, { owner: string | null; balance: bigint }>();
+  // The subnet's total and each owner's count of nonzero deposits are kept as
+  // the deposits move, so a day's point costs nothing per deposit held: the
+  // whole fold is one pass over the events (a subnet's history is capped at
+  // GAMMA_BALANCE_EVENT_CAP of them, but may hold thousands of deposits).
+  type Deposit = { owner: string | null; balance: bigint };
+  const held = new Map<string, Deposit>();
+  const owned = new Map<string, number>();
+  let total = 0n;
+  let ownerless = 0;
+  const count = (deposit: Deposit, sign: 1 | -1) => {
+    if (deposit.balance === 0n) return;
+    total += sign === 1 ? deposit.balance : -deposit.balance;
+    if (deposit.owner === null) {
+      ownerless += sign;
+      return;
+    }
+    const deposits = (owned.get(deposit.owner) ?? 0) + sign;
+    if (deposits === 0) owned.delete(deposit.owner);
+    else owned.set(deposit.owner, deposits);
+  };
+  const put = (hotkey: string, next: Deposit | null) => {
+    const previous = held.get(hotkey);
+    if (previous) count(previous, -1);
+    if (next) {
+      held.set(hotkey, next);
+      count(next, 1);
+    } else held.delete(hotkey);
+  };
   for (const row of read.seed) {
     const balance = u64TextOrNull(row.balance);
     if (
@@ -319,30 +349,19 @@ export function buildGammaDepositHistory(
       typeof row.coldkey !== "string"
     )
       return null;
-    held.set(row.hotkey, { owner: row.coldkey, balance: BigInt(balance) });
+    put(row.hotkey, { owner: row.coldkey, balance: BigInt(balance) });
   }
-  const point = (day: string, at: number): Row | null => {
-    let total = 0n;
-    const owners = new Set<string>();
-    for (const deposit of held.values()) {
-      if (deposit.balance === 0n) continue;
-      if (deposit.owner === null) return null;
-      total += deposit.balance;
-      owners.add(deposit.owner);
-    }
-    return {
+  const days: Row[] = [];
+  /** The day's point after its last movement; false when a deposit holding
+   * gamma names no owner. */
+  const record = (day: string, at: number): boolean => {
+    if (ownerless > 0) return false;
+    const next = {
       day,
       total: total.toString(),
-      depositors: owners.size,
+      depositors: owned.size,
       last_block: at,
     };
-  };
-  const days: Row[] = [];
-  /** The day's point after its last movement; false when a held deposit
-   * names no owner. */
-  const record = (day: string, at: number): boolean => {
-    const next = point(day, at);
-    if (!next) return false;
     if (days.at(-1)?.day === day) days[days.length - 1] = next;
     else days.push(next);
     return true;
@@ -360,14 +379,14 @@ export function buildGammaDepositHistory(
     if (moves === "close") {
       const hotkey = String(event.counterparty);
       if ((held.get(hotkey)?.balance ?? 0n) !== 0n) return null;
-      held.delete(hotkey);
+      put(hotkey, null);
     } else {
       for (const move of moves) {
         if (typeof move.hotkey !== "string") return null;
         const deposit = held.get(move.hotkey) ?? { owner: null, balance: 0n };
         const balance = deposit.balance + move.by;
         if (balance < 0n) return null;
-        held.set(move.hotkey, {
+        put(move.hotkey, {
           owner: typeof move.owner === "string" ? move.owner : deposit.owner,
           balance,
         });
