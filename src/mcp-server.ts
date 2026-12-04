@@ -10646,8 +10646,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get a subnet owner's keys and on-chain links",
     description:
       "Fetch a subnet owner's keys (SubnetOwner, SubnetOwnerHotkey, every " +
-      "hotkey registered under the owner coldkey, their child keys) and the " +
-      "accounts one on-chain step from the owner coldkey: a coldkey swap " +
+      "hotkey registered under the owner account, their child keys) and the " +
+      "accounts one on-chain step from the owner account: a coldkey swap " +
       "from or to it, or a transfer from it to an account holding a UID or " +
       "stake on the subnet. Each listed account is `affiliated` with one " +
       "evidence entry per link, cited to the event's explorer page; links " +
