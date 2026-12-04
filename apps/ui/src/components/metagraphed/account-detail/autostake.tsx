@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/metagraphed/states";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { accountAutostakeQuery } from "@/lib/metagraphed/queries";
 import { shortHash } from "@/lib/metagraphed/blocks";
+import { formatNumber } from "@/lib/metagraphed/format";
 import type { AccountAutostake, AccountEvent } from "@/lib/metagraphed/types";
 import { fmtTao } from "./account-detail-logic";
 
@@ -99,8 +100,6 @@ const EVENT_COLUMNS: DataTableColumn<AccountEvent>[] = [
   },
 ];
 
-const countLabel = (value: number | null) => (value === null ? "—" : value.toLocaleString());
-
 /**
  * Where this account's mining incentive is staked as it is paid, on each
  * subnet where it set an autostake destination, which accounts autostake into
@@ -120,13 +119,13 @@ export function AutostakeSection({ ss58 }: { ss58: string }) {
   const cells: FactCells = [
     {
       label: "Subnets with a destination",
-      value: countLabel(data?.destination_count ?? null),
+      value: formatNumber(data?.destination_count ?? null),
       loading,
     },
-    { label: "Subnets autostaking in", value: countLabel(data?.incoming_count ?? null), loading },
+    { label: "Subnets autostaking in", value: formatNumber(data?.incoming_count ?? null), loading },
     {
       label: "Read at block",
-      value: data?.observed_block == null ? "—" : `#${data.observed_block.toLocaleString()}`,
+      value: data?.observed_block == null ? "—" : `#${formatNumber(data.observed_block)}`,
       loading,
     },
   ];
