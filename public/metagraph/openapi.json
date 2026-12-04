@@ -24873,6 +24873,9 @@
             "anyOf": [
               {
                 "description": "The pool's alpha at this epoch, u64 alpha atomic units (rao) as decimal text.",
+                "examples": [
+                  "1250000000000"
+                ],
                 "pattern": "^(0|[1-9][0-9]*)$",
                 "type": "string"
               },
@@ -24913,6 +24916,9 @@
             "anyOf": [
               {
                 "description": "The pool's shares at this epoch: an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+                "examples": [
+                  "1187500000000.5"
+                ],
                 "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
                 "type": "string"
               },
@@ -24938,6 +24944,9 @@
         "properties": {
           "alpha": {
             "description": "The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text.",
+            "examples": [
+              "1250000000000"
+            ],
             "pattern": "^(0|[1-9][0-9]*)$",
             "type": "string"
           },
@@ -24959,6 +24968,9 @@
           },
           "shares": {
             "description": "The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+            "examples": [
+              "1187500000000.5"
+            ],
             "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
             "type": "string"
           },
@@ -25062,6 +25074,9 @@
         "properties": {
           "alpha": {
             "description": "The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.",
+            "examples": [
+              "1250000000000"
+            ],
             "pattern": "^(0|[1-9][0-9]*)$",
             "type": "string"
           },
@@ -25079,6 +25094,9 @@
           },
           "shares": {
             "description": "The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+            "examples": [
+              "1187500000000.5"
+            ],
             "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
             "type": "string"
           }
@@ -54063,6 +54081,9 @@
         "properties": {
           "alpha": {
             "description": "The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.",
+            "examples": [
+              "1250000000000"
+            ],
             "pattern": "^(0|[1-9][0-9]*)$",
             "type": "string"
           },
@@ -54102,6 +54123,9 @@
           },
           "shares": {
             "description": "The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).",
+            "examples": [
+              "1187500000000.5"
+            ],
             "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
             "type": "string"
           }
@@ -54185,6 +54209,9 @@
             "anyOf": [
               {
                 "description": "Every pool's alpha summed, u64 alpha atomic units (rao) as decimal text.",
+                "examples": [
+                  "1250000000000"
+                ],
                 "pattern": "^(0|[1-9][0-9]*)$",
                 "type": "string"
               },

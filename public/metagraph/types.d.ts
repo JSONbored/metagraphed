@@ -7987,12 +7987,18 @@ export interface components {
         };
         /** @description One account's shares of a hotkey's alpha pool. */
         AlphaPoolHolder: {
-            /** @description The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text. */
+            /**
+             * @description The holder's alpha: shares x pool alpha / pool shares, floored, u64 alpha atomic units (rao) as decimal text.
+             * @example 1250000000000
+             */
             alpha: string;
             coldkey: string;
             /** @description The holder's shares over the pool's shares. */
             share_of_pool: number | null;
-            /** @description The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            /**
+             * @description The holder's shares (SubtensorModule.AlphaV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+             * @example 1187500000000.5
+             */
             shares: string;
             /** @description The block the holder's current share count was first observed at. */
             since_block: number;
@@ -8012,11 +8018,17 @@ export interface components {
         };
         /** @description One hotkey's alpha pool on a subnet at the newest epoch. */
         AlphaPoolSummary: {
-            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+            /**
+             * @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
+             * @example 1250000000000
+             */
             alpha: string;
             /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
             alpha_per_share: number | null;
-            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            /**
+             * @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+             * @example 1187500000000.5
+             */
             shares: string;
         };
         ApiIndexArtifact: {
@@ -13861,7 +13873,10 @@ export interface components {
         };
         /** @description One hotkey's alpha pool on a subnet: its alpha, its shares and how many accounts hold them. */
         SubnetAlphaPool: {
-            /** @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text. */
+            /**
+             * @description The pool's alpha (SubtensorModule.TotalHotkeyAlpha), u64 alpha atomic units (rao) as decimal text.
+             * @example 1250000000000
+             */
             alpha: string;
             /** @description The pool's alpha over its shares: what one share is worth in alpha atomic units. It rises only as an epoch's emission enters the pool. Null when the pool holds no shares. */
             alpha_per_share: number | null;
@@ -13870,7 +13885,10 @@ export interface components {
             hotkey: string;
             /** @description This pool's alpha over every pool's alpha on the subnet. Null when the subnet's pools hold no alpha. */
             share_of_subnet: number | null;
-            /** @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent). */
+            /**
+             * @description The pool's shares (SubtensorModule.TotalHotkeySharesV2): an exact decimal, as the chain stores it (a SafeFloat, mantissa x 10^exponent).
+             * @example 1187500000000.5
+             */
             shares: string;
         };
         /** @description A subnet's hotkey alpha pools at its newest epoch, the most alpha first (at most 1,024). */
