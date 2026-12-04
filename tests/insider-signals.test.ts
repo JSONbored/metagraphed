@@ -18,8 +18,11 @@ import {
 } from "../src/chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
+  INSIDER_EMISSION_EPOCH_CAP,
+  INSIDER_HUB_SPAN_CAP,
   INSIDER_LEVER_WINDOW_BLOCKS,
   INSIDER_LOCK_WINDOW_BLOCKS,
+  INSIDER_OUTFLOW_CAP,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,
   selectedInsiderSignalsStore,
   type InsiderLeversRead,
@@ -716,6 +719,8 @@ describe("selectedInsiderSignalsStore and the loader", () => {
       {
         owner_coldkey: ss58(OWNER),
         coldkeys: [ss58(OWNER), ss58(LINKED)],
+        // The owner-linked UIDs of the newest epoch: the emission read's.
+        uids: [0, 1, 3],
         block_number: HEAD,
         day: "2025-12-02",
       },
@@ -968,7 +973,7 @@ describe("createStateInsiderSignalsStore", () => {
     const state = source([
       families(["stake_shares", "hotkey_alpha", "stake_locks"]),
       [/hotkey_alpha_epochs/, () => [{ alpha: "100000000000" }]],
-      [/unnest\(m\.emission\)/, () => [{ uid: 1, d7: "5", d30: "9" }]],
+      [/m\.emission\[u\.uid \+ 1\]/, () => [{ uid: 1, d7: "5", d30: "9" }]],
       [
         /FROM stake_locks/,
         () => [
@@ -1066,6 +1071,7 @@ describe("createStateInsiderSignalsStore", () => {
     const query = {
       owner_coldkey: ss58(OWNER),
       coldkeys: [ss58(OWNER), ss58(LINKED)],
+      uids: [1],
       block_number: HEAD,
       day: "2025-12-02",
     };
@@ -1123,6 +1129,32 @@ describe("createStateInsiderSignalsStore", () => {
 
     // The set crosses as its keys' hex to the state schema, as addresses to
     // the views and the chain core; the windows are the reads' own.
+    // Emission is read for the set's UIDs alone, never every UID.
+    const paid = state.calls.find((call) =>
+      /m\.emission\[u\.uid \+ 1\]/.test(call.text),
+    )!;
+    assert.deepEqual(paid.values, [7, 7, [1]]);
+    assert.doesNotMatch(paid.text, /unnest\(m\.emission\)/);
+    assert.match(
+      paid.text,
+      new RegExp(`LIMIT ${INSIDER_EMISSION_EPOCH_CAP}\\) m `),
+    );
+    // The outflow read is bounded twice: by the lock window, and by a span
+    // cap per listed recipient, so its hub count reads at most
+    // (INSIDER_OUTFLOW_CAP + 1) x INSIDER_HUB_SPAN_CAP spans.
+    const out = chain.calls.find((call) => /WITH l AS/.test(call.text))!;
+    const spanFloor = Math.floor((HEAD - INSIDER_LOCK_WINDOW_BLOCKS) / 1000);
+    assert.deepEqual(out.values, [
+      [ss58(OWNER), ss58(LINKED)],
+      "finney",
+      Math.max(0, spanFloor),
+      "finney",
+      Math.max(0, spanFloor),
+    ]);
+    assert.match(out.text, /y\.span >= \? ORDER BY y\.span DESC LIMIT (\d+)\)/);
+    const cap = Number(/y\.span DESC LIMIT (\d+)\)/.exec(out.text)![1]);
+    assert.equal(cap, INSIDER_HUB_SPAN_CAP);
+    assert.ok((INSIDER_OUTFLOW_CAP + 1) * cap <= 25_000);
     const locks = state.calls.find((call) =>
       /FROM stake_locks/.test(call.text),
     )!;
@@ -1162,10 +1194,12 @@ describe("createStateInsiderSignalsStore", () => {
     ).levers(7, {
       owner_coldkey: ss58(OWNER),
       coldkeys: [ss58(OWNER)],
+      uids: [],
       block_number: HEAD,
       day: "2025-12-02",
     });
     assert.equal(read.holdings_alpha, null);
+    assert.deepEqual(read.emission, []);
     assert.equal(read.locks, null);
     assert.equal(read.decaying, null);
     assert.equal(read.actions, null);
