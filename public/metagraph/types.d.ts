@@ -804,6 +804,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{ss58}/autostake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one account's autostake destinations and payouts
+         * @description Fetch one account's autostake: the hotkey its mining incentive is staked to as it is paid on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey on each subnet (AutoStakeDestinationColdkeys, at most 1,000 a subnet with coldkey_count counting every one), and its newest AutoStakeAdded events (at most 100, newest first, over the event store's coverage). Served live from the state schema's storage values, which the producer reads whole every six hours, and the ingested event stream (no static file). Until the producer has read the autostake maps destination_count and incoming_count are null, never 0; history is null when the event store is unbound. Returns 400 on invalid ss58.
+         */
+        get: operations["accountAutostake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{ss58}/axon-removals": {
         parameters: {
             query?: never;
@@ -3024,6 +3044,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evm/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the newest EVM transactions
+         * @description Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file. Returns 400 on an unusable cursor and 503 when the chain core cannot answer.
+         */
+        get: operations["evmTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evm/transactions/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one EVM transaction with its logs
+         * @description Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file. Returns 400 on a malformed hash, 404 when the chain core's blocks hold no such transaction, and 503 while the hash index is still filling the blocks held before it or the chain core cannot answer.
+         */
+        get: operations["evmTransaction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/export/chain-events": {
         parameters: {
             query?: never;
@@ -4977,7 +5037,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's conviction leaderboard
-         * @description Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to /ownership-history (that's the event log of past flips; this is the current standings). Rolls the current lock state forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable and confirmed to differ from each other. Read from chain storage at request time, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error — that's the common case.
+         * @description Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to /ownership-history (that's the event log of past flips; this is the current standings). Rolls the current lock state forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable and confirmed to differ from each other. Read from chain storage at request time, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error — that's the common case. Each row's is_owner names the lock MAP (OwnerLock or DecayingOwnerLock); is_subnet_owner_hotkey says whether the hotkey is the subnet's SubnetOwnerHotkey, published as owner_hotkey, whichever map holds its lock (null when that read is missing).
          */
         get: operations["subnetConviction"];
         put?: never;
@@ -6692,6 +6752,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake. */
+        AccountAutostakeArtifact: {
+            /** @description The subnets the account set a destination on. Null until the producer has read the autostake maps. */
+            destination_count: number | null;
+            destinations: components["schemas"]["AutostakeDestination"][];
+            /** @description Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement. */
+            history: components["schemas"]["AutostakeHistory"] | null;
+            incoming: components["schemas"]["AutostakeIncoming"][];
+            /** @description The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps. */
+            incoming_count: number | null;
+            /** @description The block the producer last read both autostake maps whole at. Null until it has. */
+            observed_block: number | null;
+            schema_version: number;
+            ss58: string;
+        };
         AccountAxonRemovalsArtifact: {
             address: string;
             concentration: number | null;
@@ -8182,6 +8257,29 @@ export interface components {
         };
         /** @enum {string} */
         Authority: "community" | "official" | "provider-claimed" | "registry-observed";
+        /** @description One subnet's autostake destination, set by the account. */
+        AutostakeDestination: {
+            /** @description The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination). */
+            hotkey: string;
+            netuid: number;
+        };
+        /** @description The autostake payouts this account was party to, from the ingested event stream. */
+        AutostakeHistory: {
+            /** @description The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read. */
+            covered_since: string | null;
+            /** @description `events.length` -- the returned page, capped at 100, not a lifetime total. */
+            event_count: number;
+            /** @description This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
+            events: components["schemas"]["AccountEvent"][];
+        };
+        /** @description The coldkeys autostaking into the account, as a hotkey, on one subnet. */
+        AutostakeIncoming: {
+            /** @description Every account the chain lists, past the returned cap. */
+            coldkey_count: number;
+            /** @description The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
+            coldkeys: string[];
+            netuid: number;
+        };
         /** @description The one period every fund's return in this answer covers. */
         BasketBenchmark: {
             /** @description The shared end: the newest sample block at or before target_end_block. Every fund's return ends here. */
@@ -11205,6 +11303,104 @@ export interface components {
             /** @description The UID the EVM key is associated to. */
             uid: number;
         };
+        /** @description One log the transaction emitted (an EVM.Log event). */
+        EvmLog: {
+            /** @description The contract that emitted the log. */
+            address: string | null;
+            /** @description The log's data, 0x hex. */
+            data: string | null;
+            /** @description The index of its EVM.Log event in the block. */
+            event_index: number;
+            /** @description The log's position among this transaction's logs, from 0. */
+            index: number;
+            /** @description The log's topics, in order. */
+            topics: string[];
+        };
+        /** @description One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt. */
+        EvmTransactionArtifact: {
+            /** @description Whether the transaction called an address or created a contract. */
+            action: ("call" | "create") | null;
+            /** @description The block the transaction ran in. */
+            block_number: number;
+            /** @description The EIP-155 chain id the transaction signed for. Null on a legacy transaction. */
+            chain_id: string | null;
+            /** @description The created contract's address on a create, else null. */
+            contract_address: string | null;
+            /** @description The index of its Ethereum.Executed event in that block. */
+            event_index: number;
+            /** @description The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+            exit_reason: string | null;
+            /** @description The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+            extrinsic_index: number | null;
+            /** @description The sender's EVM address. */
+            from: string | null;
+            /** @description The gas limit, exact decimal. */
+            gas_limit: string | null;
+            /** @description The gas price in wei on a legacy or EIP-2930 transaction, else null. */
+            gas_price: string | null;
+            /** @description The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0. */
+            gas_used: number | null;
+            /** @description The Ethereum transaction hash. */
+            hash: string;
+            /** @description The call data, 0x hex. */
+            input: string | null;
+            /** @description How many logs it emitted. */
+            log_count: number;
+            /** @description Its logs, in order. */
+            logs: components["schemas"]["EvmLog"][];
+            /** @description The receipt's 2048-bit logs bloom, null as gas_used is. */
+            logs_bloom: string | null;
+            /** @description The EIP-1559 fee cap in wei, else null. */
+            max_fee_per_gas: string | null;
+            /** @description The EIP-1559 priority fee cap in wei, else null. */
+            max_priority_fee_per_gas: string | null;
+            /** @description The sender's nonce, exact decimal. */
+            nonce: string | null;
+            /** @description The block's time, epoch milliseconds. */
+            observed_at: number | null;
+            /** @constant */
+            schema_version: 1;
+            /** @description How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+            status: ("success" | "reverted" | "error" | "fatal") | null;
+            /** @description The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+            to: string | null;
+            /** @description The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read. */
+            type: string | null;
+            /** @description The value sent, in wei, exact decimal. */
+            value: string | null;
+        };
+        /** @description The newest EVM transactions, from the chain core's Ethereum.Executed events. */
+        EvmTransactionsArtifact: {
+            /** @description Transactions on this page. */
+            count: number;
+            /** @description Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds. */
+            next_cursor: string | null;
+            /** @constant */
+            schema_version: 1;
+            /** @description The newest EVM transactions first. */
+            transactions: components["schemas"]["EvmTransactionSummary"][];
+        };
+        /** @description One EVM transaction from its Ethereum.Executed event. */
+        EvmTransactionSummary: {
+            /** @description The block the transaction ran in. */
+            block_number: number;
+            /** @description The index of its Ethereum.Executed event in that block. */
+            event_index: number;
+            /** @description The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+            exit_reason: string | null;
+            /** @description The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+            extrinsic_index: number | null;
+            /** @description The sender's EVM address. */
+            from: string | null;
+            /** @description The Ethereum transaction hash. */
+            hash: string;
+            /** @description The block's time, epoch milliseconds. */
+            observed_at: number | null;
+            /** @description How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+            status: ("success" | "reverted" | "error" | "fatal") | null;
+            /** @description The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+            to: string | null;
+        };
         ExtrinsicDetailArtifact: {
             events: components["schemas"]["AccountEvent"][];
             extrinsic: {
@@ -14103,11 +14299,16 @@ export interface components {
             leaderboard: {
                 conviction?: number;
                 hotkey?: string;
+                /** @description True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's. */
                 is_owner?: boolean;
+                /** @description True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner. */
+                is_subnet_owner_hotkey?: boolean | null;
                 locked_mass?: number;
             }[];
             maturity_rate?: components["schemas"]["ChainU64"] | null;
             netuid: number;
+            /** @description The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
+            owner_hotkey?: string | null;
             queried_at_block?: number | null;
             schema_version: number;
             unlock_rate?: components["schemas"]["ChainU64"] | null;
@@ -15237,7 +15438,7 @@ export interface components {
             updated_at?: string | null;
             website_url?: string | null;
         };
-        /** @description Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
+        /** @description Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
         SubnetLeaseArtifact: {
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
@@ -15253,15 +15454,29 @@ export interface components {
                 accumulated_dividends_alpha?: number | null;
                 beneficiary: string;
                 coldkey: string;
+                /** @description Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed. */
+                contributors?: {
+                    account: string;
+                    /** @description The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64). */
+                    share: number;
+                }[] | null;
                 cost_tao?: number;
                 emissions_share_percent?: number;
                 end_block?: number | null;
                 hotkey: string;
                 lease_id: number;
                 netuid: number;
+                /** @description Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed. */
+                unpaid_dividends?: {
+                    account: string;
+                    /** @description Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends). */
+                    alpha: number;
+                }[] | null;
             } | null;
             leased: boolean | null;
             netuid: number;
+            /** @description Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed. */
+            next_subnet_lease_id?: number | null;
             queried_at?: string | null;
             schema_version: number;
         };
@@ -15693,7 +15908,7 @@ export interface components {
                     /** @description The extrinsic that carried the funding path or key rotation, so the link can be re-derived from chain rather than trusted. */
                     extrinsic_hash?: string | null;
                     /** @enum {string} */
-                    kind: "funding-path" | "chain-identity" | "self-declared" | "key-rotation" | "known-entity";
+                    kind: "funding-path" | "chain-identity" | "self-declared" | "key-rotation" | "on-chain-delegation" | "known-entity";
                     /** @description When this was established. Evidence goes stale: a wallet relationship true last quarter may not be true today, and a citation without a date cannot be aged out. */
                     observed_at: string;
                     /** @description A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim. */
@@ -23346,15 +23561,28 @@ export interface operations {
                      *           "accumulated_dividends_alpha": 0.5,
                      *           "beneficiary": "example",
                      *           "coldkey": "example",
+                     *           "contributors": [
+                     *             {
+                     *               "account": "example",
+                     *               "share": 0.5
+                     *             }
+                     *           ],
                      *           "cost_tao": 0.5,
                      *           "emissions_share_percent": 1,
                      *           "end_block": 5000000,
                      *           "hotkey": "example",
                      *           "lease_id": 1,
-                     *           "netuid": 7
+                     *           "netuid": 7,
+                     *           "unpaid_dividends": [
+                     *             {
+                     *               "account": "example",
+                     *               "alpha": 0.5
+                     *             }
+                     *           ]
                      *         },
                      *         "leased": false,
                      *         "netuid": 7,
+                     *         "next_subnet_lease_id": 1,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1
                      *       },
@@ -23965,6 +24193,145 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["AccountSummaryArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    accountAutostake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description An SS58-encoded account address -- a hotkey or coldkey.
+                 * @example 5F4tQyWrhfGVcNhoqeiNsR6KjD4wMZ2kfhLj4oHYuyHbZAc3
+                 */
+                ss58: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "destination_count": 1,
+                     *         "destinations": [
+                     *           {
+                     *             "hotkey": "example",
+                     *             "netuid": 7
+                     *           }
+                     *         ],
+                     *         "history": {
+                     *           "covered_since": "example",
+                     *           "event_count": 1,
+                     *           "events": [
+                     *             {
+                     *               "block_number": 5000000,
+                     *               "event_kind": "example"
+                     *             }
+                     *           ]
+                     *         },
+                     *         "incoming": [
+                     *           {
+                     *             "coldkey_count": 1,
+                     *             "coldkeys": [
+                     *               "example"
+                     *             ],
+                     *             "netuid": 7
+                     *           }
+                     *         ],
+                     *         "incoming_count": 1,
+                     *         "observed_block": 5000000,
+                     *         "schema_version": 1,
+                     *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["AccountAutostakeArtifact"];
                     };
                 };
             };
@@ -40349,6 +40716,271 @@ export interface operations {
             };
         };
     };
+    evmTransactions: {
+        parameters: {
+            query?: {
+                /** @description Pagination cursor as `block_number.event_index` -- pass back the `next_cursor` from the previous response verbatim. Both parts are non-negative safe integers. */
+                cursor?: string;
+                /** @description Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 25. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "count": 1,
+                     *         "next_cursor": "example",
+                     *         "schema_version": 1,
+                     *         "transactions": [
+                     *           {
+                     *             "block_number": 5000000,
+                     *             "event_index": 1,
+                     *             "exit_reason": "example",
+                     *             "extrinsic_index": 1,
+                     *             "from": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "observed_at": 1,
+                     *             "status": "success",
+                     *             "to": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EvmTransactionsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    evmTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An extrinsic reference: either a 0x-prefixed extrinsic hash or the composite `<block_number>-<extrinsic_index>` id, which is the identifier guaranteed to be present. */
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "action": "call",
+                     *         "block_number": 5000000,
+                     *         "chain_id": "1000",
+                     *         "contract_address": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "event_index": 1,
+                     *         "exit_reason": "example",
+                     *         "extrinsic_index": 1,
+                     *         "from": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "gas_limit": "1000",
+                     *         "gas_price": "1000",
+                     *         "gas_used": 1,
+                     *         "hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "input": "0x6869",
+                     *         "log_count": 1,
+                     *         "logs": [
+                     *           {
+                     *             "address": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "data": "0x6869",
+                     *             "event_index": 1,
+                     *             "index": 1,
+                     *             "topics": [
+                     *               "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1"
+                     *             ]
+                     *           }
+                     *         ],
+                     *         "logs_bloom": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "max_fee_per_gas": "1000",
+                     *         "max_priority_fee_per_gas": "1000",
+                     *         "nonce": "1000",
+                     *         "observed_at": 1,
+                     *         "schema_version": 1,
+                     *         "status": "success",
+                     *         "to": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "type": "example",
+                     *         "value": "1000"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EvmTransactionArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     exportChainEvents: {
         parameters: {
             query?: {
@@ -51508,6 +52140,7 @@ export interface operations {
                      *         ],
                      *         "maturity_rate": 1,
                      *         "netuid": 7,
+                     *         "owner_hotkey": "example",
                      *         "queried_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "unlock_rate": 1
@@ -55115,15 +55748,28 @@ export interface operations {
                      *           "accumulated_dividends_alpha": 0.5,
                      *           "beneficiary": "example",
                      *           "coldkey": "example",
+                     *           "contributors": [
+                     *             {
+                     *               "account": "example",
+                     *               "share": 0.5
+                     *             }
+                     *           ],
                      *           "cost_tao": 0.5,
                      *           "emissions_share_percent": 1,
                      *           "end_block": 5000000,
                      *           "hotkey": "example",
                      *           "lease_id": 1,
-                     *           "netuid": 7
+                     *           "netuid": 7,
+                     *           "unpaid_dividends": [
+                     *             {
+                     *               "account": "example",
+                     *               "alpha": 0.5
+                     *             }
+                     *           ]
                      *         },
                      *         "leased": false,
                      *         "netuid": 7,
+                     *         "next_subnet_lease_id": 1,
                      *         "queried_at": "2026-06-01T00:00:00.000Z",
                      *         "schema_version": 1
                      *       },

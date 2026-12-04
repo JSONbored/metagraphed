@@ -550,7 +550,7 @@ export const blockEventCursorSchema = () =>
     .regex(BLOCK_EVENT_CURSOR_PATTERN)
     .describe(
       "Pagination cursor as `block_number.event_index` -- pass back the " +
-        "`next_cursor` from the previous response. Both parts are " +
+        "`next_cursor` from the previous response verbatim. Both parts are " +
         "non-negative safe integers.",
     )
     .meta({ examples: ["8783000.4"] })

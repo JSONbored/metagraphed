@@ -440,6 +440,12 @@ import {
   AccountLocksArtifactSchema,
 } from "./routes/account-locks.ts";
 import {
+  AccountAutostakeArtifactSchema,
+  AutostakeDestinationSchema,
+  AutostakeHistorySchema,
+  AutostakeIncomingSchema,
+} from "./routes/account-autostake.ts";
+import {
   ColdkeySwapAnnouncementSchema,
   ColdkeySwapPolicySchema,
   PendingColdkeySwapsArtifactSchema,
@@ -551,6 +557,12 @@ import {
   RandomnessArtifactSchema,
   SudoKeyArtifactSchema,
 } from "./routes/network-singletons.ts";
+import {
+  EvmLogSchema,
+  EvmTransactionArtifactSchema,
+  EvmTransactionSummarySchema,
+  EvmTransactionsArtifactSchema,
+} from "./routes/evm-transactions.ts";
 import {
   BlocksFeedArtifactSchema,
   BlockDetailArtifactSchema,
@@ -1133,6 +1145,10 @@ register(SubnetLimitOrderSchema, "SubnetLimitOrder");
 register(SubnetLimitOrdersArtifactSchema, "SubnetLimitOrdersArtifact");
 register(StakeLockSchema, "StakeLock");
 register(AccountLocksArtifactSchema, "AccountLocksArtifact");
+register(AutostakeDestinationSchema, "AutostakeDestination");
+register(AutostakeIncomingSchema, "AutostakeIncoming");
+register(AutostakeHistorySchema, "AutostakeHistory");
+register(AccountAutostakeArtifactSchema, "AccountAutostakeArtifact");
 register(ColdkeySwapAnnouncementSchema, "ColdkeySwapAnnouncement");
 register(ColdkeySwapPolicySchema, "ColdkeySwapPolicy");
 register(PendingColdkeySwapsArtifactSchema, "PendingColdkeySwapsArtifact");
@@ -1200,6 +1216,10 @@ register(ChildkeyThresholdSchema, "ChildkeyThreshold");
 register(ChildKeysHistoryEntrySchema, "ChildKeysHistoryEntry");
 register(EvmAssociationSchema, "EvmAssociation");
 register(EvmAddressMappingArtifactSchema, "EvmAddressMappingArtifact");
+register(EvmTransactionSummarySchema, "EvmTransactionSummary");
+register(EvmLogSchema, "EvmLog");
+register(EvmTransactionsArtifactSchema, "EvmTransactionsArtifact");
+register(EvmTransactionArtifactSchema, "EvmTransactionArtifact");
 register(NetworkParametersArtifactSchema, "NetworkParametersArtifact");
 register(RandomnessArtifactSchema, "RandomnessArtifact");
 register(SudoKeyArtifactSchema, "SudoKeyArtifact");

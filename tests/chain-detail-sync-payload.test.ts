@@ -487,3 +487,162 @@ describe("parseChainDetailSync — a block in parts", () => {
       rejects({ blocks: [block({ part })] }, /part needs index < count/);
   });
 });
+
+describe("parseChainDetailSync — EVM receipts (migration 0118)", () => {
+  const TX = `0x${"9f".repeat(32)}`;
+  const BLOOM = `0x${"00".repeat(255)}80`;
+  const executed = (transactionHash: unknown, over = {}) =>
+    chainEvent({
+      event_index: 4,
+      pallet: "Ethereum",
+      method: "Executed",
+      args: JSON.stringify({
+        from: `0x${"11".repeat(20)}`,
+        to: `0x${"22".repeat(20)}`,
+        transaction_hash: transactionHash,
+        exit_reason: { name: "Succeed", values: ["Stopped"] },
+      }),
+      ...over,
+    });
+  const receipt = (over: Record<string, unknown> = {}) => ({
+    event_index: 4,
+    transaction_hash: TX,
+    gas_used: 21_000,
+    logs_bloom: BLOOM,
+    ...over,
+  });
+
+  test("a receipt names its block's Executed event, in any shape the hash index reads", () => {
+    const bytes = Array.from({ length: 32 }, () => 0x9f);
+    for (const hash of [
+      TX,
+      TX.toUpperCase().replace("0X", "0x"),
+      bytes,
+      [bytes],
+    ]) {
+      const result = parse({
+        blocks: [
+          block({
+            chain_events: [chainEvent(), executed(hash)],
+            evm_receipts: [
+              receipt({
+                transaction_hash: TX.toUpperCase().replace("0X", "0x"),
+              }),
+            ],
+          }),
+        ],
+      });
+      assert.equal(result.ok, true, JSON.stringify(hash));
+      if (!result.ok) return;
+      assert.deepEqual(result.rows.evmReceiptRows, [
+        {
+          block_number: 8_762_600,
+          event_index: 4,
+          transaction_hash: TX,
+          gas_used: 21_000,
+          logs_bloom: BLOOM,
+        },
+      ]);
+    }
+  });
+
+  test("a block without receipts carries none, and the row bound does not count them", () => {
+    const result = parse({ blocks: [block()] });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.rows.evmReceiptRows, []);
+  });
+
+  test("a receipt that is not its block's Executed event of that hash is refused", () => {
+    const events = [chainEvent(), executed(TX)];
+    const refused = (over: Record<string, unknown>, pattern: RegExp) =>
+      rejects(
+        {
+          blocks: [
+            block({ chain_events: events, evm_receipts: [receipt(over)] }),
+          ],
+        },
+        pattern,
+      );
+    refused(
+      { event_index: 0 },
+      /must name its block's Ethereum.Executed event/,
+    );
+    refused(
+      { event_index: 9 },
+      /must name its block's Ethereum.Executed event/,
+    );
+    refused(
+      { transaction_hash: `0x${"aa".repeat(32)}` },
+      /must name its block's Ethereum.Executed event/,
+    );
+    refused(
+      { transaction_hash: "0x12" },
+      /transaction_hash must be 0x \+ 64 hex/,
+    );
+    refused({ gas_used: -1 }, /gas_used must be a non-negative integer/);
+    refused({ gas_used: "21000" }, /gas_used must be a non-negative integer/);
+    refused({ gas_used: 2 ** 53 }, /gas_used must be a non-negative integer/);
+    refused({ logs_bloom: "0x00" }, /logs_bloom must be 0x \+ 512 hex/);
+    refused({ event_index: -1 }, /event_index must be an index/);
+    rejects(
+      { blocks: [block({ chain_events: events, evm_receipts: {} })] },
+      /evm_receipts must be an array/,
+    );
+    rejects(
+      { blocks: [block({ chain_events: events, evm_receipts: [null] })] },
+      /evm_receipts\[\] entries must be objects/,
+    );
+    // An Executed event whose args or hash bytes cannot be read names no
+    // transaction either: null or unparseable args, args that are no object,
+    // and hash bytes of the wrong length or range, bare or in a newtype.
+    for (const event of [
+      executed(TX, { args: null }),
+      executed(TX, { args: "{not json" }),
+      executed(TX, { args: "[1]" }),
+      executed(Array.from({ length: 31 }, () => 1)),
+      executed([Array.from({ length: 32 }, () => 256)]),
+      executed(7),
+    ]) {
+      rejects(
+        {
+          blocks: [
+            block({
+              chain_events: [chainEvent(), event],
+              evm_receipts: [receipt()],
+            }),
+          ],
+        },
+        /must name its block's Ethereum.Executed event/,
+      );
+    }
+    // An Executed event whose hash is no hash names no transaction.
+    rejects(
+      {
+        blocks: [
+          block({
+            chain_events: [chainEvent(), executed("0x12")],
+            evm_receipts: [receipt()],
+          }),
+        ],
+      },
+      /must name its block's Ethereum.Executed event/,
+    );
+    // Another block's Executed event is not this block's.
+    rejects(
+      {
+        blocks: [
+          block({ chain_events: events }),
+          block({
+            block_number: 8_762_601,
+            chain_events: [chainEvent({ block_number: 8_762_601 })],
+            extrinsics: [extrinsic({ block_number: 8_762_601 })],
+            account_events: [accountEvent({ block_number: 8_762_601 })],
+            evm_receipts: [receipt()],
+          }),
+        ],
+      },
+      /must name its block's Ethereum.Executed event/,
+    );
+  });
+});

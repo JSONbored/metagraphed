@@ -22,6 +22,44 @@ const SubnetLeaseSchema = z
     netuid: z.int().min(0).max(65535),
     cost_tao: z.number().optional(),
     accumulated_dividends_alpha: z.number().nullable().optional(),
+    contributors: z
+      .array(
+        z
+          .object({
+            account: z.string(),
+            share: z
+              .number()
+              .min(0)
+              .describe(
+                "The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64).",
+              ),
+          })
+          .strict(),
+      )
+      .nullable()
+      .optional()
+      .describe(
+        "Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed.",
+      ),
+    unpaid_dividends: z
+      .array(
+        z
+          .object({
+            account: z.string(),
+            alpha: z
+              .number()
+              .min(0)
+              .describe(
+                "Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends).",
+              ),
+          })
+          .strict(),
+      )
+      .nullable()
+      .optional()
+      .describe(
+        "Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed.",
+      ),
   })
   .strict();
 
@@ -31,6 +69,14 @@ export const SubnetLeaseArtifactSchema = z
     netuid: z.int().min(0).max(65535),
     leased: z.boolean().nullable(),
     lease: SubnetLeaseSchema.nullable().optional(),
+    next_subnet_lease_id: z
+      .int()
+      .min(0)
+      .nullable()
+      .optional()
+      .describe(
+        "Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed.",
+      ),
     queried_at: z.iso.datetime().nullable().optional(),
     // #9108. Required: attached outside the KV cache on every read, so no
     // response shape legitimately lacks it.
@@ -38,7 +84,7 @@ export const SubnetLeaseArtifactSchema = z
   })
   .strict()
   .describe(
-    "Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.",
+    "Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease.",
   );
 export type SubnetLeaseArtifact = z.infer<typeof SubnetLeaseArtifactSchema>;
 

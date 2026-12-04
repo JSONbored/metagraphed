@@ -25,6 +25,23 @@ export type AccountActivity = {
   tx_count: Scalars['Int']['output'];
 };
 
+/** One account's autostake: the destination hotkey per subnet it set as a coldkey, the coldkeys that autostake into it as a hotkey, and its newest AutoStakeAdded events. Mirrors GET /api/v1/accounts/{ss58}/autostake. */
+export type AccountAutostake = {
+  __typename?: 'AccountAutostake';
+  /** The subnets the account set a destination on. Null until the producer has read the autostake maps. */
+  destination_count?: Maybe<Scalars['Int']['output']>;
+  destinations: Array<AutostakeDestination>;
+  /** Null when the event store is unbound or its read failed; an empty list over covered_since is a measurement. */
+  history?: Maybe<AutostakeHistory>;
+  incoming: Array<AutostakeIncoming>;
+  /** The subnets on which another account autostakes to this one as a hotkey. Null until the producer has read the autostake maps. */
+  incoming_count?: Maybe<Scalars['Int']['output']>;
+  /** The block the producer last read both autostake maps whole at. Null until it has. */
+  observed_block?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  ss58: Scalars['String']['output'];
+};
+
 /** One subnet's slice of an account's axon-removal footprint over the window. */
 export type AccountAxonRemovalSubnet = {
   __typename?: 'AccountAxonRemovalSubnet';
@@ -1137,6 +1154,35 @@ export type AttributionEvidence = {
   observed_at: Scalars['String']['output'];
   /** A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim. */
   source_url?: Maybe<Scalars['String']['output']>;
+};
+
+/** One subnet's autostake destination, set by the account. */
+export type AutostakeDestination = {
+  __typename?: 'AutostakeDestination';
+  /** The hotkey the account's mining incentive on this subnet is staked to as it is paid (SubtensorModule.AutoStakeDestination). */
+  hotkey: Scalars['String']['output'];
+  netuid: Scalars['Int']['output'];
+};
+
+/** The autostake payouts this account was party to, from the ingested event stream. */
+export type AutostakeHistory = {
+  __typename?: 'AutostakeHistory';
+  /** The event store's own coverage floor: events before this instant are not visible to this card. Null when the floor could not be read. */
+  covered_since?: Maybe<Scalars['String']['output']>;
+  /** `events.length` -- the returned page, capped at 100, not a lifetime total. */
+  event_count: Scalars['Int']['output'];
+  /** This account's newest AutoStakeAdded events, newest first, at most 100 -- a card, not a second paged feed (/accounts/{ss58}/events remains the paged surface). */
+  events: Array<AccountEvent>;
+};
+
+/** The coldkeys autostaking into the account, as a hotkey, on one subnet. */
+export type AutostakeIncoming = {
+  __typename?: 'AutostakeIncoming';
+  /** Every account the chain lists, past the returned cap. */
+  coldkey_count: Scalars['Int']['output'];
+  /** The coldkeys autostaking to this account as a hotkey on this subnet, as the chain lists them (SubtensorModule.AutoStakeDestinationColdkeys), at most 1,000. */
+  coldkeys: Array<Scalars['String']['output']>;
+  netuid: Scalars['Int']['output'];
 };
 
 /** The completed Root basket capture an artifact was served from: its finalized source block, runtime era and acceptance stamp. */
@@ -3521,6 +3567,110 @@ export type EvmAssociation = {
   uid: Scalars['Int']['output'];
 };
 
+/** One log the transaction emitted (an EVM.Log event). */
+export type EvmLog = {
+  __typename?: 'EvmLog';
+  /** The contract that emitted the log. */
+  address?: Maybe<Scalars['String']['output']>;
+  /** The log's data, 0x hex. */
+  data?: Maybe<Scalars['String']['output']>;
+  /** The index of its EVM.Log event in the block. */
+  event_index: Scalars['Int']['output'];
+  /** The log's position among this transaction's logs, from 0. */
+  index: Scalars['Int']['output'];
+  /** The log's topics, in order. */
+  topics: Array<Scalars['String']['output']>;
+};
+
+/** One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt. */
+export type EvmTransaction = {
+  __typename?: 'EvmTransaction';
+  /** Whether the transaction called an address or created a contract. */
+  action?: Maybe<Scalars['String']['output']>;
+  /** The block the transaction ran in. */
+  block_number: Scalars['Int']['output'];
+  /** The EIP-155 chain id the transaction signed for. Null on a legacy transaction. */
+  chain_id?: Maybe<Scalars['String']['output']>;
+  /** The created contract's address on a create, else null. */
+  contract_address?: Maybe<Scalars['String']['output']>;
+  /** The index of its Ethereum.Executed event in that block. */
+  event_index: Scalars['Int']['output'];
+  /** The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+  exit_reason?: Maybe<Scalars['String']['output']>;
+  /** The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  /** The sender's EVM address. */
+  from?: Maybe<Scalars['String']['output']>;
+  /** The gas limit, exact decimal. */
+  gas_limit?: Maybe<Scalars['String']['output']>;
+  /** The gas price in wei on a legacy or EIP-2930 transaction, else null. */
+  gas_price?: Maybe<Scalars['String']['output']>;
+  /** The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0. */
+  gas_used?: Maybe<Scalars['Int']['output']>;
+  /** The Ethereum transaction hash. */
+  hash: Scalars['String']['output'];
+  /** The call data, 0x hex. */
+  input?: Maybe<Scalars['String']['output']>;
+  /** How many logs it emitted. */
+  log_count: Scalars['Int']['output'];
+  /** Its logs, in order. */
+  logs: Array<EvmLog>;
+  /** The receipt's 2048-bit logs bloom, null as gas_used is. */
+  logs_bloom?: Maybe<Scalars['String']['output']>;
+  /** The EIP-1559 fee cap in wei, else null. */
+  max_fee_per_gas?: Maybe<Scalars['String']['output']>;
+  /** The EIP-1559 priority fee cap in wei, else null. */
+  max_priority_fee_per_gas?: Maybe<Scalars['String']['output']>;
+  /** The sender's nonce, exact decimal. */
+  nonce?: Maybe<Scalars['String']['output']>;
+  /** The block's time, epoch milliseconds. */
+  observed_at?: Maybe<Scalars['Int']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+  status?: Maybe<Scalars['String']['output']>;
+  /** The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+  to?: Maybe<Scalars['String']['output']>;
+  /** The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read. */
+  type?: Maybe<Scalars['String']['output']>;
+  /** The value sent, in wei, exact decimal. */
+  value?: Maybe<Scalars['String']['output']>;
+};
+
+/** The newest EVM transactions, from the chain core's Ethereum.Executed events. */
+export type EvmTransactionList = {
+  __typename?: 'EvmTransactionList';
+  /** Transactions on this page. */
+  count: Scalars['Int']['output'];
+  /** Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds. */
+  next_cursor?: Maybe<Scalars['String']['output']>;
+  schema_version: Scalars['Int']['output'];
+  /** The newest EVM transactions first. */
+  transactions: Array<EvmTransactionSummary>;
+};
+
+/** One EVM transaction from its Ethereum.Executed event. */
+export type EvmTransactionSummary = {
+  __typename?: 'EvmTransactionSummary';
+  /** The block the transaction ran in. */
+  block_number: Scalars['Int']['output'];
+  /** The index of its Ethereum.Executed event in that block. */
+  event_index: Scalars['Int']['output'];
+  /** The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+  exit_reason?: Maybe<Scalars['String']['output']>;
+  /** The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+  extrinsic_index?: Maybe<Scalars['Int']['output']>;
+  /** The sender's EVM address. */
+  from?: Maybe<Scalars['String']['output']>;
+  /** The Ethereum transaction hash. */
+  hash: Scalars['String']['output'];
+  /** The block's time, epoch milliseconds. */
+  observed_at?: Maybe<Scalars['Int']['output']>;
+  /** How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+  status?: Maybe<Scalars['String']['output']>;
+  /** The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+  to?: Maybe<Scalars['String']['output']>;
+};
+
 export type Extrinsic = {
   __typename?: 'Extrinsic';
   block_number?: Maybe<Scalars['Int']['output']>;
@@ -4605,6 +4755,8 @@ export type Query = {
   __typename?: 'Query';
   /** One account's cross-subnet event-history summary by ss58 address; an address with no matching account_events rows resolves to a schema-stable zero summary, never null. Mirrors GET /api/v1/accounts/{ss58}. */
   account?: Maybe<AccountSummary>;
+  /** One account's autostake: the destination hotkey its mining incentive is staked to on each subnet where it set one as a coldkey (SubtensorModule.AutoStakeDestination), the coldkeys that autostake into it as a hotkey (AutoStakeDestinationColdkeys, at most 1,000 a subnet), and its newest AutoStakeAdded events (at most 100) over the event store's coverage. Until the producer has read the autostake maps destination_count and incoming_count are NULL, never 0; history is null when the event store is unbound. Mirrors GET /api/v1/accounts/{ss58}/autostake. */
+  account_autostake: AccountAutostake;
   /** One account's per-subnet axon-removal footprint over a 7d/30d/90d window (default 30d): AxonInfoRemoved count and first/last timestamps per subnet, an HHI concentration of where its teardown activity is focused, and the dominant subnet; an address with no removals in the window resolves to a schema-stable zeroed card, never null. Mirrors GET /api/v1/accounts/{ss58}/axon-removals. */
   account_axon_removals: AccountAxonRemovals;
   /** Live free+reserved balance in TAO for one Finney ss58 account, read directly from chain via RPC (KV-cached, not the Postgres tier). balance_tao is null on RPC failure, schema-stable, never a GraphQL error. Mirrors GET /api/v1/accounts/{ss58}/balance. */
@@ -4799,6 +4951,10 @@ export type Query = {
   evm_address?: Maybe<EvmAddressMapping>;
   /** The get_evm_address_mapping-aligned name for evm_address, so the MCP tool name and this Query field line up. Structurally identical to evm_address -- same live RPC read, same validation, same schema-stable null on an unresolved mapping -- not a second lookup. Mirrors GET /api/v1/evm/address/{h160}. */
   evm_address_mapping?: Maybe<EvmAddressMapping>;
+  /** One EVM transaction by its 0x hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its logs (EVM.Log events, in order) and its receipt's gas_used and logs_bloom (null until the chain-core lane has posted the block's receipts, never 0). Null when the chain core's blocks hold no such transaction; an error while the hash index is still filling or the chain core cannot answer. Mainnet only. Mirrors GET /api/v1/evm/transactions/{hash}. */
+  evm_transaction?: Maybe<EvmTransaction>;
+  /** The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: hash, block, sender, recipient (the new contract's address on a create), status and exit reason. limit caps the page (<=100, default 25); cursor passes back next_cursor for the next, older page. Mainnet only. Mirrors GET /api/v1/evm/transactions. */
+  evm_transactions: EvmTransactionList;
   /** One extrinsic by hash or composite block_number-extrinsic_index ref; extrinsic is null when the ref doesn't resolve (schema-stable, never a GraphQL error). Mirrors GET /api/v1/extrinsics/{hash}. */
   extrinsic?: Maybe<ExtrinsicDetail>;
   /** Recent-extrinsic feed (newest first), optionally filtered. Optionally narrow by call_hash, block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same filters GET /api/v1/extrinsics and the list_extrinsics MCP tool accept. Mirrors GET /api/v1/extrinsics. */
@@ -5081,6 +5237,11 @@ export type Query = {
 
 
 export type QueryAccountArgs = {
+  ss58: Scalars['String']['input'];
+};
+
+
+export type QueryAccount_AutostakeArgs = {
   ss58: Scalars['String']['input'];
 };
 
@@ -5715,6 +5876,17 @@ export type QueryEvm_AddressArgs = {
 export type QueryEvm_Address_MappingArgs = {
   h160: Scalars['String']['input'];
   network?: InputMaybe<Network>;
+};
+
+
+export type QueryEvm_TransactionArgs = {
+  hash: Scalars['String']['input'];
+};
+
+
+export type QueryEvm_TransactionsArgs = {
+  cursor?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -7859,6 +8031,8 @@ export type SubnetConviction = {
   leaderboard: Array<SubnetConvictionArtifactLeaderboard>;
   maturity_rate?: Maybe<Scalars['Float']['output']>;
   netuid: Scalars['Int']['output'];
+  /** The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
+  owner_hotkey?: Maybe<Scalars['String']['output']>;
   queried_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   unlock_rate?: Maybe<Scalars['Float']['output']>;
@@ -7868,7 +8042,10 @@ export type SubnetConvictionArtifactLeaderboard = {
   __typename?: 'SubnetConvictionArtifactLeaderboard';
   conviction?: Maybe<Scalars['Float']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
+  /** True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's. */
   is_owner?: Maybe<Scalars['Boolean']['output']>;
+  /** True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner. */
+  is_subnet_owner_hotkey?: Maybe<Scalars['Boolean']['output']>;
   locked_mass?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -8485,7 +8662,7 @@ export type SubnetIndexEntryAlsoOn = {
   network?: Maybe<Scalars['String']['output']>;
 };
 
-/** Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao) and accumulated-but-undistributed alpha dividends. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
+/** Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
 export type SubnetLease = {
   __typename?: 'SubnetLease';
   /** Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
@@ -8493,6 +8670,8 @@ export type SubnetLease = {
   lease?: Maybe<SubnetLeaseArtifactLease>;
   leased?: Maybe<Scalars['Boolean']['output']>;
   netuid: Scalars['Int']['output'];
+  /** Chain-wide: the id the next lease takes, so the number of leases ever opened (SubtensorModule.NextSubnetLeaseId; absent reads its default 0). Null when the read failed. */
+  next_subnet_lease_id?: Maybe<Scalars['Int']['output']>;
   queried_at?: Maybe<Scalars['String']['output']>;
   schema_version: Scalars['Int']['output'];
 };
@@ -8502,12 +8681,30 @@ export type SubnetLeaseArtifactLease = {
   accumulated_dividends_alpha?: Maybe<Scalars['Float']['output']>;
   beneficiary: Scalars['String']['output'];
   coldkey: Scalars['String']['output'];
+  /** Every contributor holding a share of the lease, in key order (at most 1,000). Null when the read failed. */
+  contributors?: Maybe<Array<SubnetLeaseArtifactLeaseContributors>>;
   cost_tao?: Maybe<Scalars['Float']['output']>;
   emissions_share_percent?: Maybe<Scalars['Int']['output']>;
   end_block?: Maybe<Scalars['Int']['output']>;
   hotkey: Scalars['String']['output'];
   lease_id: Scalars['Int']['output'];
   netuid: Scalars['Int']['output'];
+  /** Each contributor's dividend slices still waiting to be paid. Empty when none are owed; null when the read failed. */
+  unpaid_dividends?: Maybe<Array<SubnetLeaseArtifactLeaseUnpaidDividends>>;
+};
+
+export type SubnetLeaseArtifactLeaseContributors = {
+  __typename?: 'SubnetLeaseArtifactLeaseContributors';
+  account: Scalars['String']['output'];
+  /** The contributor's fraction of the lease's dividends (SubtensorModule.SubnetLeaseShares, a U64F64). */
+  share: Scalars['Float']['output'];
+};
+
+export type SubnetLeaseArtifactLeaseUnpaidDividends = {
+  __typename?: 'SubnetLeaseArtifactLeaseUnpaidDividends';
+  account: Scalars['String']['output'];
+  /** Alpha owed to the contributor that a distribution could not transfer yet; the chain retries it at the next distribution (SubtensorModule.SubnetLeaseUnpaidDividends). */
+  alpha: Scalars['Float']['output'];
 };
 
 /** Every SubnetLeaseCreated/SubnetLeaseTerminated event one subnet has had, decoded from the account_events stream. Mirrors GET /api/v1/subnets/{netuid}/lease/history. */
@@ -10543,6 +10740,7 @@ export type DirectiveResolverFn<TResult = Record<PropertyKey, never>, TParent = 
 /** Mapping between all available schema types and the resolvers types */
 export type ResolversTypes = ResolversObject<{
   AccountActivity: ResolverTypeWrapper<AccountActivity>;
+  AccountAutostake: ResolverTypeWrapper<AccountAutostake>;
   AccountAxonRemovalSubnet: ResolverTypeWrapper<AccountAxonRemovalSubnet>;
   AccountAxonRemovals: ResolverTypeWrapper<AccountAxonRemovals>;
   AccountBalance: ResolverTypeWrapper<AccountBalance>;
@@ -10626,6 +10824,9 @@ export type ResolversTypes = ResolversObject<{
   AlphaPoolSummary: ResolverTypeWrapper<AlphaPoolSummary>;
   AlphaUsdFieldSource: ResolverTypeWrapper<AlphaUsdFieldSource>;
   AttributionEvidence: ResolverTypeWrapper<AttributionEvidence>;
+  AutostakeDestination: ResolverTypeWrapper<AutostakeDestination>;
+  AutostakeHistory: ResolverTypeWrapper<AutostakeHistory>;
+  AutostakeIncoming: ResolverTypeWrapper<AutostakeIncoming>;
   BasketCapture: ResolverTypeWrapper<BasketCapture>;
   BasketCaptureReceipt: ResolverTypeWrapper<BasketCaptureReceipt>;
   BasketClaimPreview: ResolverTypeWrapper<BasketClaimPreview>;
@@ -10799,6 +11000,10 @@ export type ResolversTypes = ResolversObject<{
   EvidenceList: ResolverTypeWrapper<EvidenceList>;
   EvmAddressMapping: ResolverTypeWrapper<EvmAddressMapping>;
   EvmAssociation: ResolverTypeWrapper<EvmAssociation>;
+  EvmLog: ResolverTypeWrapper<EvmLog>;
+  EvmTransaction: ResolverTypeWrapper<EvmTransaction>;
+  EvmTransactionList: ResolverTypeWrapper<EvmTransactionList>;
+  EvmTransactionSummary: ResolverTypeWrapper<EvmTransactionSummary>;
   Extrinsic: ResolverTypeWrapper<Extrinsic>;
   ExtrinsicDetail: ResolverTypeWrapper<ExtrinsicDetail>;
   ExtrinsicList: ResolverTypeWrapper<ExtrinsicList>;
@@ -10990,6 +11195,8 @@ export type ResolversTypes = ResolversObject<{
   SubnetIndexEntryAlsoOn: ResolverTypeWrapper<SubnetIndexEntryAlsoOn>;
   SubnetLease: ResolverTypeWrapper<SubnetLease>;
   SubnetLeaseArtifactLease: ResolverTypeWrapper<SubnetLeaseArtifactLease>;
+  SubnetLeaseArtifactLeaseContributors: ResolverTypeWrapper<SubnetLeaseArtifactLeaseContributors>;
+  SubnetLeaseArtifactLeaseUnpaidDividends: ResolverTypeWrapper<SubnetLeaseArtifactLeaseUnpaidDividends>;
   SubnetLeaseHistory: ResolverTypeWrapper<SubnetLeaseHistory>;
   SubnetLeaseHistoryArtifactLeaseEvents: ResolverTypeWrapper<SubnetLeaseHistoryArtifactLeaseEvents>;
   SubnetLifecycle: ResolverTypeWrapper<SubnetLifecycle>;
@@ -11123,6 +11330,7 @@ export type ResolversTypes = ResolversObject<{
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = ResolversObject<{
   AccountActivity: AccountActivity;
+  AccountAutostake: AccountAutostake;
   AccountAxonRemovalSubnet: AccountAxonRemovalSubnet;
   AccountAxonRemovals: AccountAxonRemovals;
   AccountBalance: AccountBalance;
@@ -11206,6 +11414,9 @@ export type ResolversParentTypes = ResolversObject<{
   AlphaPoolSummary: AlphaPoolSummary;
   AlphaUsdFieldSource: AlphaUsdFieldSource;
   AttributionEvidence: AttributionEvidence;
+  AutostakeDestination: AutostakeDestination;
+  AutostakeHistory: AutostakeHistory;
+  AutostakeIncoming: AutostakeIncoming;
   BasketCapture: BasketCapture;
   BasketCaptureReceipt: BasketCaptureReceipt;
   BasketClaimPreview: BasketClaimPreview;
@@ -11378,6 +11589,10 @@ export type ResolversParentTypes = ResolversObject<{
   EvidenceList: EvidenceList;
   EvmAddressMapping: EvmAddressMapping;
   EvmAssociation: EvmAssociation;
+  EvmLog: EvmLog;
+  EvmTransaction: EvmTransaction;
+  EvmTransactionList: EvmTransactionList;
+  EvmTransactionSummary: EvmTransactionSummary;
   Extrinsic: Extrinsic;
   ExtrinsicDetail: ExtrinsicDetail;
   ExtrinsicList: ExtrinsicList;
@@ -11568,6 +11783,8 @@ export type ResolversParentTypes = ResolversObject<{
   SubnetIndexEntryAlsoOn: SubnetIndexEntryAlsoOn;
   SubnetLease: SubnetLease;
   SubnetLeaseArtifactLease: SubnetLeaseArtifactLease;
+  SubnetLeaseArtifactLeaseContributors: SubnetLeaseArtifactLeaseContributors;
+  SubnetLeaseArtifactLeaseUnpaidDividends: SubnetLeaseArtifactLeaseUnpaidDividends;
   SubnetLeaseHistory: SubnetLeaseHistory;
   SubnetLeaseHistoryArtifactLeaseEvents: SubnetLeaseHistoryArtifactLeaseEvents;
   SubnetLifecycle: SubnetLifecycle;
@@ -11705,6 +11922,17 @@ export type AccountActivityResolvers<ContextType = GqlContext, ParentType extend
   modules_called_capped?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   total_fee_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   tx_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AccountAutostakeResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountAutostake'] = ResolversParentTypes['AccountAutostake']> = ResolversObject<{
+  destination_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  destinations?: Resolver<Array<ResolversTypes['AutostakeDestination']>, ParentType, ContextType>;
+  history?: Resolver<Maybe<ResolversTypes['AutostakeHistory']>, ParentType, ContextType>;
+  incoming?: Resolver<Array<ResolversTypes['AutostakeIncoming']>, ParentType, ContextType>;
+  incoming_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  observed_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type AccountAxonRemovalSubnetResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountAxonRemovalSubnet'] = ResolversParentTypes['AccountAxonRemovalSubnet']> = ResolversObject<{
@@ -12535,6 +12763,23 @@ export type AttributionEvidenceResolvers<ContextType = GqlContext, ParentType ex
   kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   observed_at?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   source_url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type AutostakeDestinationResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AutostakeDestination'] = ResolversParentTypes['AutostakeDestination']> = ResolversObject<{
+  hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type AutostakeHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AutostakeHistory'] = ResolversParentTypes['AutostakeHistory']> = ResolversObject<{
+  covered_since?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  events?: Resolver<Array<ResolversTypes['AccountEvent']>, ParentType, ContextType>;
+}>;
+
+export type AutostakeIncomingResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AutostakeIncoming'] = ResolversParentTypes['AutostakeIncoming']> = ResolversObject<{
+  coldkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  coldkeys?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type BasketCaptureResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['BasketCapture'] = ResolversParentTypes['BasketCapture']> = ResolversObject<{
@@ -14308,6 +14553,61 @@ export type EvmAssociationResolvers<ContextType = GqlContext, ParentType extends
   uid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
+export type EvmLogResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmLog'] = ResolversParentTypes['EvmLog']> = ResolversObject<{
+  address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  data?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  topics?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type EvmTransactionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmTransaction'] = ResolversParentTypes['EvmTransaction']> = ResolversObject<{
+  action?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chain_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  contract_address?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  exit_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  gas_limit?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  gas_price?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  gas_used?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  input?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  log_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  logs?: Resolver<Array<ResolversTypes['EvmLog']>, ParentType, ContextType>;
+  logs_bloom?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_fee_per_gas?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  max_priority_fee_per_gas?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  nonce?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  value?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type EvmTransactionListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmTransactionList'] = ResolversParentTypes['EvmTransactionList']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  transactions?: Resolver<Array<ResolversTypes['EvmTransactionSummary']>, ParentType, ContextType>;
+}>;
+
+export type EvmTransactionSummaryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['EvmTransactionSummary'] = ResolversParentTypes['EvmTransactionSummary']> = ResolversObject<{
+  block_number?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  event_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  exit_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  extrinsic_index?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  from?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observed_at?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  status?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  to?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type ExtrinsicResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Extrinsic'] = ResolversParentTypes['Extrinsic']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   call_args?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
@@ -15102,6 +15402,7 @@ export type ProviderListResolvers<ContextType = GqlContext, ParentType extends R
 
 export type QueryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = ResolversObject<{
   account?: Resolver<Maybe<ResolversTypes['AccountSummary']>, ParentType, ContextType, RequireFields<QueryAccountArgs, 'ss58'>>;
+  account_autostake?: Resolver<ResolversTypes['AccountAutostake'], ParentType, ContextType, RequireFields<QueryAccount_AutostakeArgs, 'ss58'>>;
   account_axon_removals?: Resolver<ResolversTypes['AccountAxonRemovals'], ParentType, ContextType, RequireFields<QueryAccount_Axon_RemovalsArgs, 'ss58'>>;
   account_balance?: Resolver<Maybe<ResolversTypes['AccountBalance']>, ParentType, ContextType, RequireFields<QueryAccount_BalanceArgs, 'ss58'>>;
   account_baskets?: Resolver<ResolversTypes['AccountBaskets'], ParentType, ContextType, RequireFields<QueryAccount_BasketsArgs, 'ss58'>>;
@@ -15199,6 +15500,8 @@ export type QueryResolvers<ContextType = GqlContext, ParentType extends Resolver
   evidence?: Resolver<ResolversTypes['EvidenceList'], ParentType, ContextType, Partial<QueryEvidenceArgs>>;
   evm_address?: Resolver<Maybe<ResolversTypes['EvmAddressMapping']>, ParentType, ContextType, RequireFields<QueryEvm_AddressArgs, 'h160'>>;
   evm_address_mapping?: Resolver<Maybe<ResolversTypes['EvmAddressMapping']>, ParentType, ContextType, RequireFields<QueryEvm_Address_MappingArgs, 'h160'>>;
+  evm_transaction?: Resolver<Maybe<ResolversTypes['EvmTransaction']>, ParentType, ContextType, RequireFields<QueryEvm_TransactionArgs, 'hash'>>;
+  evm_transactions?: Resolver<ResolversTypes['EvmTransactionList'], ParentType, ContextType, Partial<QueryEvm_TransactionsArgs>>;
   extrinsic?: Resolver<Maybe<ResolversTypes['ExtrinsicDetail']>, ParentType, ContextType, RequireFields<QueryExtrinsicArgs, 'ref'>>;
   extrinsics?: Resolver<ResolversTypes['ExtrinsicList'], ParentType, ContextType, Partial<QueryExtrinsicsArgs>>;
   failure_reasons?: Resolver<ResolversTypes['FailureReasons'], ParentType, ContextType, Partial<QueryFailure_ReasonsArgs>>;
@@ -16191,6 +16494,7 @@ export type SubnetConvictionResolvers<ContextType = GqlContext, ParentType exten
   leaderboard?: Resolver<Array<ResolversTypes['SubnetConvictionArtifactLeaderboard']>, ParentType, ContextType>;
   maturity_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unlock_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -16200,6 +16504,7 @@ export type SubnetConvictionArtifactLeaderboardResolvers<ContextType = GqlContex
   conviction?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   is_owner?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  is_subnet_owner_hotkey?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   locked_mass?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
@@ -16648,6 +16953,7 @@ export type SubnetLeaseResolvers<ContextType = GqlContext, ParentType extends Re
   lease?: Resolver<Maybe<ResolversTypes['SubnetLeaseArtifactLease']>, ParentType, ContextType>;
   leased?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  next_subnet_lease_id?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   queried_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
@@ -16656,12 +16962,24 @@ export type SubnetLeaseArtifactLeaseResolvers<ContextType = GqlContext, ParentTy
   accumulated_dividends_alpha?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   beneficiary?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   coldkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  contributors?: Resolver<Maybe<Array<ResolversTypes['SubnetLeaseArtifactLeaseContributors']>>, ParentType, ContextType>;
   cost_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   emissions_share_percent?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   end_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   hotkey?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   lease_id?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unpaid_dividends?: Resolver<Maybe<Array<ResolversTypes['SubnetLeaseArtifactLeaseUnpaidDividends']>>, ParentType, ContextType>;
+}>;
+
+export type SubnetLeaseArtifactLeaseContributorsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLeaseArtifactLeaseContributors'] = ResolversParentTypes['SubnetLeaseArtifactLeaseContributors']> = ResolversObject<{
+  account?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  share?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+}>;
+
+export type SubnetLeaseArtifactLeaseUnpaidDividendsResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLeaseArtifactLeaseUnpaidDividends'] = ResolversParentTypes['SubnetLeaseArtifactLeaseUnpaidDividends']> = ResolversObject<{
+  account?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  alpha?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
 }>;
 
 export type SubnetLeaseHistoryResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['SubnetLeaseHistory'] = ResolversParentTypes['SubnetLeaseHistory']> = ResolversObject<{
@@ -18111,6 +18429,7 @@ export type YieldDistributionResolvers<ContextType = GqlContext, ParentType exte
 
 export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AccountActivity?: AccountActivityResolvers<ContextType>;
+  AccountAutostake?: AccountAutostakeResolvers<ContextType>;
   AccountAxonRemovalSubnet?: AccountAxonRemovalSubnetResolvers<ContextType>;
   AccountAxonRemovals?: AccountAxonRemovalsResolvers<ContextType>;
   AccountBalance?: AccountBalanceResolvers<ContextType>;
@@ -18194,6 +18513,9 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   AlphaPoolSummary?: AlphaPoolSummaryResolvers<ContextType>;
   AlphaUsdFieldSource?: AlphaUsdFieldSourceResolvers<ContextType>;
   AttributionEvidence?: AttributionEvidenceResolvers<ContextType>;
+  AutostakeDestination?: AutostakeDestinationResolvers<ContextType>;
+  AutostakeHistory?: AutostakeHistoryResolvers<ContextType>;
+  AutostakeIncoming?: AutostakeIncomingResolvers<ContextType>;
   BasketCapture?: BasketCaptureResolvers<ContextType>;
   BasketCaptureReceipt?: BasketCaptureReceiptResolvers<ContextType>;
   BasketClaimPreview?: BasketClaimPreviewResolvers<ContextType>;
@@ -18365,6 +18687,10 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   EvidenceList?: EvidenceListResolvers<ContextType>;
   EvmAddressMapping?: EvmAddressMappingResolvers<ContextType>;
   EvmAssociation?: EvmAssociationResolvers<ContextType>;
+  EvmLog?: EvmLogResolvers<ContextType>;
+  EvmTransaction?: EvmTransactionResolvers<ContextType>;
+  EvmTransactionList?: EvmTransactionListResolvers<ContextType>;
+  EvmTransactionSummary?: EvmTransactionSummaryResolvers<ContextType>;
   Extrinsic?: ExtrinsicResolvers<ContextType>;
   ExtrinsicDetail?: ExtrinsicDetailResolvers<ContextType>;
   ExtrinsicList?: ExtrinsicListResolvers<ContextType>;
@@ -18552,6 +18878,8 @@ export type Resolvers<ContextType = GqlContext> = ResolversObject<{
   SubnetIndexEntryAlsoOn?: SubnetIndexEntryAlsoOnResolvers<ContextType>;
   SubnetLease?: SubnetLeaseResolvers<ContextType>;
   SubnetLeaseArtifactLease?: SubnetLeaseArtifactLeaseResolvers<ContextType>;
+  SubnetLeaseArtifactLeaseContributors?: SubnetLeaseArtifactLeaseContributorsResolvers<ContextType>;
+  SubnetLeaseArtifactLeaseUnpaidDividends?: SubnetLeaseArtifactLeaseUnpaidDividendsResolvers<ContextType>;
   SubnetLeaseHistory?: SubnetLeaseHistoryResolvers<ContextType>;
   SubnetLeaseHistoryArtifactLeaseEvents?: SubnetLeaseHistoryArtifactLeaseEventsResolvers<ContextType>;
   SubnetLifecycle?: SubnetLifecycleResolvers<ContextType>;
