@@ -571,6 +571,8 @@ export const MCP_EXPOSURES: Readonly<Record<string, McpExposure>> = {
       "A pure function over calldata against the fixed EVM precompile registry; touches no route.",
   },
   get_evm_address_mapping: { operation: "evm-address-mapping" },
+  list_evm_transactions: { operation: "evm-transactions" },
+  get_evm_transaction: { operation: "evm-transaction" },
 };
 
 /** Initial checked catalog delivery; other offset tools retain legacy semantics. */

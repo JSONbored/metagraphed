@@ -3044,6 +3044,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evm/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the newest EVM transactions
+         * @description Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file. Returns 400 on an unusable cursor and 503 when the chain core cannot answer.
+         */
+        get: operations["evmTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evm/transactions/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one EVM transaction with its logs
+         * @description Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file. Returns 400 on a malformed hash, 404 when the chain core's blocks hold no such transaction, and 503 while the hash index is still filling the blocks held before it or the chain core cannot answer.
+         */
+        get: operations["evmTransaction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/export/chain-events": {
         parameters: {
             query?: never;
@@ -11262,6 +11302,104 @@ export interface components {
             ss58: string | null;
             /** @description The UID the EVM key is associated to. */
             uid: number;
+        };
+        /** @description One log the transaction emitted (an EVM.Log event). */
+        EvmLog: {
+            /** @description The contract that emitted the log. */
+            address: string | null;
+            /** @description The log's data, 0x hex. */
+            data: string | null;
+            /** @description The index of its EVM.Log event in the block. */
+            event_index: number;
+            /** @description The log's position among this transaction's logs, from 0. */
+            index: number;
+            /** @description The log's topics, in order. */
+            topics: string[];
+        };
+        /** @description One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt. */
+        EvmTransactionArtifact: {
+            /** @description Whether the transaction called an address or created a contract. */
+            action: ("call" | "create") | null;
+            /** @description The block the transaction ran in. */
+            block_number: number;
+            /** @description The EIP-155 chain id the transaction signed for. Null on a legacy transaction. */
+            chain_id: string | null;
+            /** @description The created contract's address on a create, else null. */
+            contract_address: string | null;
+            /** @description The index of its Ethereum.Executed event in that block. */
+            event_index: number;
+            /** @description The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+            exit_reason: string | null;
+            /** @description The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+            extrinsic_index: number | null;
+            /** @description The sender's EVM address. */
+            from: string | null;
+            /** @description The gas limit, exact decimal. */
+            gas_limit: string | null;
+            /** @description The gas price in wei on a legacy or EIP-2930 transaction, else null. */
+            gas_price: string | null;
+            /** @description The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0. */
+            gas_used: number | null;
+            /** @description The Ethereum transaction hash. */
+            hash: string;
+            /** @description The call data, 0x hex. */
+            input: string | null;
+            /** @description How many logs it emitted. */
+            log_count: number;
+            /** @description Its logs, in order. */
+            logs: components["schemas"]["EvmLog"][];
+            /** @description The receipt's 2048-bit logs bloom, null as gas_used is. */
+            logs_bloom: string | null;
+            /** @description The EIP-1559 fee cap in wei, else null. */
+            max_fee_per_gas: string | null;
+            /** @description The EIP-1559 priority fee cap in wei, else null. */
+            max_priority_fee_per_gas: string | null;
+            /** @description The sender's nonce, exact decimal. */
+            nonce: string | null;
+            /** @description The block's time, epoch milliseconds. */
+            observed_at: number | null;
+            /** @constant */
+            schema_version: 1;
+            /** @description How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+            status: ("success" | "reverted" | "error" | "fatal") | null;
+            /** @description The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+            to: string | null;
+            /** @description The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read. */
+            type: string | null;
+            /** @description The value sent, in wei, exact decimal. */
+            value: string | null;
+        };
+        /** @description The newest EVM transactions, from the chain core's Ethereum.Executed events. */
+        EvmTransactionsArtifact: {
+            /** @description Transactions on this page. */
+            count: number;
+            /** @description Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds. */
+            next_cursor: string | null;
+            /** @constant */
+            schema_version: 1;
+            /** @description The newest EVM transactions first. */
+            transactions: components["schemas"]["EvmTransactionSummary"][];
+        };
+        /** @description One EVM transaction from its Ethereum.Executed event. */
+        EvmTransactionSummary: {
+            /** @description The block the transaction ran in. */
+            block_number: number;
+            /** @description The index of its Ethereum.Executed event in that block. */
+            event_index: number;
+            /** @description The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas. */
+            exit_reason: string | null;
+            /** @description The index of the Ethereum.transact extrinsic that carried it. Null when the event names none. */
+            extrinsic_index: number | null;
+            /** @description The sender's EVM address. */
+            from: string | null;
+            /** @description The Ethereum transaction hash. */
+            hash: string;
+            /** @description The block's time, epoch milliseconds. */
+            observed_at: number | null;
+            /** @description How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read. */
+            status: ("success" | "reverted" | "error" | "fatal") | null;
+            /** @description The recipient's EVM address: the called contract or account, or the new contract's address on a create. */
+            to: string | null;
         };
         ExtrinsicDetailArtifact: {
             events: components["schemas"]["AccountEvent"][];
@@ -40525,6 +40663,271 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["EvmAddressMappingArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    evmTransactions: {
+        parameters: {
+            query?: {
+                /** @description Pagination cursor as `block_number.event_index` -- pass back the `next_cursor` from the previous response verbatim. Both parts are non-negative safe integers. */
+                cursor?: string;
+                /** @description Maximum number of rows to return in one page (at most 100). A larger value, or a non-positive one, is rejected with 400 `invalid_query` -- so a short page means the result set is exhausted, not that the server quietly capped you (#9916). Omitted, the server applies 25. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "count": 1,
+                     *         "next_cursor": "example",
+                     *         "schema_version": 1,
+                     *         "transactions": [
+                     *           {
+                     *             "block_number": 5000000,
+                     *             "event_index": 1,
+                     *             "exit_reason": "example",
+                     *             "extrinsic_index": 1,
+                     *             "from": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "observed_at": 1,
+                     *             "status": "success",
+                     *             "to": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EvmTransactionsArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    evmTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An extrinsic reference: either a 0x-prefixed extrinsic hash or the composite `<block_number>-<extrinsic_index>` id, which is the identifier guaranteed to be present. */
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "action": "call",
+                     *         "block_number": 5000000,
+                     *         "chain_id": "1000",
+                     *         "contract_address": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "event_index": 1,
+                     *         "exit_reason": "example",
+                     *         "extrinsic_index": 1,
+                     *         "from": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "gas_limit": "1000",
+                     *         "gas_price": "1000",
+                     *         "gas_used": 1,
+                     *         "hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "input": "0x6869",
+                     *         "log_count": 1,
+                     *         "logs": [
+                     *           {
+                     *             "address": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *             "data": "0x6869",
+                     *             "event_index": 1,
+                     *             "index": 1,
+                     *             "topics": [
+                     *               "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1"
+                     *             ]
+                     *           }
+                     *         ],
+                     *         "logs_bloom": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "max_fee_per_gas": "1000",
+                     *         "max_priority_fee_per_gas": "1000",
+                     *         "nonce": "1000",
+                     *         "observed_at": 1,
+                     *         "schema_version": 1,
+                     *         "status": "success",
+                     *         "to": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "type": "example",
+                     *         "value": "1000"
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EvmTransactionArtifact"];
                     };
                 };
             };

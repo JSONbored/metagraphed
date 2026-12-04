@@ -5149,6 +5149,28 @@ export interface AccountBasketClaims {
   covered_since: string | null;
 }
 
+/** One EVM transaction from `/api/v1/evm/transactions`: its Ethereum.Executed
+ * event, newest first. `status` is null when the exit reason cannot be read. */
+export interface EvmTransactionRow {
+  hash: string;
+  block_number: number;
+  event_index: number;
+  observed_at: number | null;
+  from: string | null;
+  to: string | null;
+  status: string | null;
+}
+
+/** One EVM transaction from `/api/v1/evm/transactions/{hash}`. `gas_used` is
+ * null until the chain-core lane has posted the block's receipts, never 0. */
+export interface EvmTransactionDetail extends EvmTransactionRow {
+  value: string | null;
+  nonce: string | null;
+  contract_address: string | null;
+  gas_used: number | null;
+  log_count: number;
+}
+
 /**
  * One account's autostake (`/accounts/{ss58}/autostake`): the hotkey its
  * mining incentive is staked to on each subnet where it set one, the accounts

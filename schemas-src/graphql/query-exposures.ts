@@ -1801,6 +1801,20 @@ export const GRAPHQL_EXPOSURES: readonly GraphqlExposure[] = [
       "The get_evm_address_mapping-aligned name for evm_address, so the MCP tool name and this Query field line up. Structurally identical to evm_address -- same live RPC read, same validation, same schema-stable null on an unresolved mapping -- not a second lookup. Mirrors GET /api/v1/evm/address/{h160}.",
   },
   {
+    field: "evm_transactions",
+    operation: "evm-transactions",
+    returns: "EvmTransactionList!",
+    description:
+      "The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: hash, block, sender, recipient (the new contract's address on a create), status and exit reason. limit caps the page (<=100, default 25); cursor passes back next_cursor for the next, older page. Mainnet only. Mirrors GET /api/v1/evm/transactions.",
+  },
+  {
+    field: "evm_transaction",
+    operation: "evm-transaction",
+    returns: "EvmTransaction",
+    description:
+      "One EVM transaction by its 0x hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its logs (EVM.Log events, in order) and its receipt's gas_used and logs_bloom (null until the chain-core lane has posted the block's receipts, never 0). Null when the chain core's blocks hold no such transaction; an error while the hash index is still filling or the chain core cannot answer. Mainnet only. Mirrors GET /api/v1/evm/transactions/{hash}.",
+  },
+  {
     field: "sudo",
     operation: "sudo-calls",
     returns: "ExtrinsicList!",

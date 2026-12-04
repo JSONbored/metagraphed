@@ -1607,6 +1607,24 @@
     },
     {
       "contract_version": "2026-07-03.2",
+      "id": "evm-transactions",
+      "path": "/metagraph/evm/transactions.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/EvmTransactionsArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
+      "id": "evm-transaction",
+      "path": "/metagraph/evm/transactions/{hash}.json",
+      "retirement": null,
+      "schema_ref": "#/components/schemas/EvmTransactionArtifact",
+      "status": "live",
+      "storage_tier": "r2"
+    },
+    {
+      "contract_version": "2026-07-03.2",
       "id": "sudo-key",
       "path": "/metagraph/sudo/key.json",
       "retirement": null,
@@ -2975,7 +2993,7 @@
       "testnet"
     ],
     "default": "mainnet",
-    "mainnet_only_route_count": 225,
+    "mainnet_only_route_count": 227,
     "note": "Omit the network segment for mainnet. `finney` aliases `mainnet` and `test` aliases `testnet`. `local` is served but hosts no registry data — it returns a setup pointer for a self-run node.",
     "path_form": "/api/v1/{network}/..."
   },
@@ -11589,6 +11607,58 @@
         "testnet"
       ],
       "path": "/api/v1/evm/address/{h160}",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": []
+    },
+    {
+      "artifact_path": "/metagraph/evm/transactions.json",
+      "cache": "short",
+      "description": "Fetch the newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: each one's hash, block, sender, recipient (the new contract's address on a create), status and exit reason. ?limit caps the page (<=100, default 25); ?cursor passes back next_cursor for the next, older page, and a short page reached the oldest block the chain core holds. Mainnet only. Served live, no static file. Returns 400 on an unusable cursor and 503 when the chain core cannot answer.",
+      "id": "evm-transactions",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/evm/transactions",
+      "public": true,
+      "query_collection": null,
+      "query_filter_names": [],
+      "query_parameters": [
+        {
+          "description": "Pagination cursor as `block_number.event_index` -- pass back the `next_cursor` from the previous response verbatim. Both parts are non-negative safe integers.",
+          "name": "cursor",
+          "schema": {
+            "maxLength": 33,
+            "pattern": "^\\d+\\.\\d+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "default": 25,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer",
+            "x-serving-bound": true
+          }
+        }
+      ]
+    },
+    {
+      "artifact_path": "/metagraph/evm/transactions/{hash}.json",
+      "cache": "short",
+      "description": "Fetch one EVM transaction by its hash: its Ethereum.Executed event (sender, recipient, status, exit reason), the signed transaction from its Ethereum.transact extrinsic (type, nonce, value, gas limit and price or EIP-1559 fee caps, call data), its logs (its extrinsic's EVM.Log events, in order) and its receipt's gas_used and logs_bloom, which are null until the chain-core lane has posted the block's Ethereum.CurrentReceipts, never 0. Found through the chain core's hash index (migration 0118). Mainnet only. Served live, no static file. Returns 400 on a malformed hash, 404 when the chain core's blocks hold no such transaction, and 503 while the hash index is still filling the blocks held before it or the chain core cannot answer.",
+      "id": "evm-transaction",
+      "mainnet_only": true,
+      "method": "GET",
+      "networks": [
+        "mainnet"
+      ],
+      "path": "/api/v1/evm/transactions/{hash}",
       "public": true,
       "query_collection": null,
       "query_filter_names": [],

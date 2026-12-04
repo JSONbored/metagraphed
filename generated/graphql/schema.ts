@@ -1226,6 +1226,16 @@ type Query {
   evm_address_mapping(h160: String!, network: Network): EvmAddressMapping
 
   """
+  The newest EVM transactions, newest first, from the chain core's Ethereum.Executed events: hash, block, sender, recipient (the new contract's address on a create), status and exit reason. limit caps the page (<=100, default 25); cursor passes back next_cursor for the next, older page. Mainnet only. Mirrors GET /api/v1/evm/transactions.
+  """
+  evm_transactions(cursor: String, limit: Int): EvmTransactionList!
+
+  """
+  One EVM transaction by its 0x hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its logs (EVM.Log events, in order) and its receipt's gas_used and logs_bloom (null until the chain-core lane has posted the block's receipts, never 0). Null when the chain core's blocks hold no such transaction; an error while the hash index is still filling or the chain core cannot answer. Mainnet only. Mirrors GET /api/v1/evm/transactions/{hash}.
+  """
+  evm_transaction(hash: String!): EvmTransaction
+
+  """
   Recent Sudo-pallet extrinsic feed (newest first): the chain's superuser governance calls, the same shape as the extrinsics feed with call_module fixed to Sudo (so no signer/call_module args). Optionally narrow by block (exact height), block_start/block_end (inclusive height range), or from/to (observed_at epoch-ms range — String args because epoch-ms exceeds GraphQL Int's 32-bit range, matching account_history) — the same block/time filters GET /api/v1/sudo and the get_sudo MCP tool accept. Mirrors GET /api/v1/sudo.
   """
   sudo(limit: Int, offset: Int, cursor: String, block: Int, call_function: String, success: Boolean, block_start: Int, block_end: Int, from: String, to: String): ExtrinsicList!
@@ -12261,6 +12271,172 @@ type EvmAssociation {
   """
   associated_at: Int
   captured_at: String
+}
+
+"""
+The newest EVM transactions, from the chain core's Ethereum.Executed events.
+"""
+type EvmTransactionList {
+  schema_version: Int!
+
+  """Transactions on this page."""
+  count: Int!
+
+  """
+  Pass back as ?cursor= for the next, older page. Null when the page is short: it reached the oldest block the chain core holds.
+  """
+  next_cursor: String
+
+  """The newest EVM transactions first."""
+  transactions: [EvmTransactionSummary!]!
+}
+
+"""One EVM transaction from its Ethereum.Executed event."""
+type EvmTransactionSummary {
+  """The Ethereum transaction hash."""
+  hash: String!
+
+  """The block the transaction ran in."""
+  block_number: Int!
+
+  """The index of its Ethereum.Executed event in that block."""
+  event_index: Int!
+
+  """
+  The index of the Ethereum.transact extrinsic that carried it. Null when the event names none.
+  """
+  extrinsic_index: Int
+
+  """The block's time, epoch milliseconds."""
+  observed_at: Int
+
+  """The sender's EVM address."""
+  from: String
+
+  """
+  The recipient's EVM address: the called contract or account, or the new contract's address on a create.
+  """
+  to: String
+
+  """
+  How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read.
+  """
+  status: String
+
+  """
+  The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas.
+  """
+  exit_reason: String
+}
+
+"""
+One EVM transaction by hash: its Ethereum.Executed event, the signed transaction from its Ethereum.transact extrinsic, its EVM.Log events and its receipt.
+"""
+type EvmTransaction {
+  """The Ethereum transaction hash."""
+  hash: String!
+
+  """The block the transaction ran in."""
+  block_number: Int!
+
+  """The index of its Ethereum.Executed event in that block."""
+  event_index: Int!
+
+  """
+  The index of the Ethereum.transact extrinsic that carried it. Null when the event names none.
+  """
+  extrinsic_index: Int
+
+  """The block's time, epoch milliseconds."""
+  observed_at: Int
+
+  """The sender's EVM address."""
+  from: String
+
+  """
+  The recipient's EVM address: the called contract or account, or the new contract's address on a create.
+  """
+  to: String
+
+  """
+  How the transaction ended: Ethereum.Executed's exit reason (Succeed, Revert, Error or Fatal). Null when the event's reason cannot be read.
+  """
+  status: String
+
+  """
+  The exit reason's detail, such as Stopped, Returned, Reverted or OutOfGas.
+  """
+  exit_reason: String
+  schema_version: Int!
+
+  """
+  The signed transaction's type, lowercased from its TransactionV3 variant: legacy, eip2930, eip1559 or a later one. Null when the transact extrinsic could not be read.
+  """
+  type: String
+
+  """Whether the transaction called an address or created a contract."""
+  action: String
+
+  """The created contract's address on a create, else null."""
+  contract_address: String
+
+  """
+  The EIP-155 chain id the transaction signed for. Null on a legacy transaction.
+  """
+  chain_id: String
+
+  """The sender's nonce, exact decimal."""
+  nonce: String
+
+  """The value sent, in wei, exact decimal."""
+  value: String
+
+  """The gas limit, exact decimal."""
+  gas_limit: String
+
+  """The gas price in wei on a legacy or EIP-2930 transaction, else null."""
+  gas_price: String
+
+  """The EIP-1559 fee cap in wei, else null."""
+  max_fee_per_gas: String
+
+  """The EIP-1559 priority fee cap in wei, else null."""
+  max_priority_fee_per_gas: String
+
+  """The call data, 0x hex."""
+  input: String
+
+  """
+  The gas the transaction used, from its receipt (Ethereum.CurrentReceipts at the block). Null until the chain-core lane has posted the block's receipts, never 0.
+  """
+  gas_used: Int
+
+  """The receipt's 2048-bit logs bloom, null as gas_used is."""
+  logs_bloom: String
+
+  """How many logs it emitted."""
+  log_count: Int!
+
+  """Its logs, in order."""
+  logs: [EvmLog!]!
+}
+
+"""One log the transaction emitted (an EVM.Log event)."""
+type EvmLog {
+  """The log's position among this transaction's logs, from 0."""
+  index: Int!
+
+  """The index of its EVM.Log event in the block."""
+  event_index: Int!
+
+  """The contract that emitted the log."""
+  address: String
+
+  """The log's topics, in order."""
+  topics: [String!]!
+
+  """The log's data, 0x hex."""
+  data: String
 }
 
 type Subscription {

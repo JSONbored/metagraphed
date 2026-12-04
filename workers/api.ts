@@ -541,6 +541,8 @@ import {
   handleSudo,
   handleSudoKey,
   handleEvmAddressMapping,
+  handleEvmTransaction,
+  handleEvmTransactions,
   handleNetworkParameters,
   handleRandomnessStatus,
   handleGovernanceConfigChanges,
@@ -961,6 +963,8 @@ import {
   SUDO_CALLS_PATH_PATTERN,
   SUDO_KEY_PATH_PATTERN,
   EVM_ADDRESS_MAPPING_PATH_PATTERN,
+  EVM_TRANSACTIONS_PATH,
+  EVM_TRANSACTION_PATH_PATTERN,
   NETWORK_PARAMETERS_PATH_PATTERN,
   RANDOMNESS_PATH_PATTERN,
   TRENDS_PATH_PATTERN,
@@ -8864,6 +8868,9 @@ export function isMainnetOnlyApiPath(pathname: string) {
     // state.storage_values and the chain-detail event stream carry no network
     // dimension.
     ACCOUNT_AUTOSTAKE_PATH_PATTERN.test(pathname) ||
+    // The chain core holds finney's chain alone.
+    pathname === EVM_TRANSACTIONS_PATH ||
+    EVM_TRANSACTION_PATH_PATTERN.test(pathname) ||
     // #13166: app.coldkey_swap_announcements / app.coldkey_swap_policy /
     // app.key_successors carry no network dimension.
     pathname === PENDING_COLDKEY_SWAPS_PATH ||
@@ -9286,6 +9293,29 @@ async function dispatchLiveChainRoute(
       evmAddressMappingMatch[1],
       chain,
     );
+  }
+  // The EVM transaction explorer reads the chain core, so it spends the
+  // caller's data budget before the read, as the mapping above does.
+  if (pathname === EVM_TRANSACTIONS_PATH) {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "evm-transactions",
+    );
+    if (limited) return limited;
+    return handleEvmTransactions(request, env);
+  }
+  const evmTransactionMatch = EVM_TRANSACTION_PATH_PATTERN.exec(pathname);
+  if (evmTransactionMatch) {
+    const limited = await dataRouteRateLimit(
+      request,
+      env,
+      ctx,
+      "evm-transaction",
+    );
+    if (limited) return limited;
+    return handleEvmTransaction(request, env, evmTransactionMatch[1]);
   }
   if (NETWORK_PARAMETERS_PATH_PATTERN.test(pathname)) {
     return handleNetworkParameters(request, env, chain);

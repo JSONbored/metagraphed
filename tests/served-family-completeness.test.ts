@@ -1154,6 +1154,22 @@ const FAMILY_ANCHORS: Readonly<Record<string, Family>> = {
       { file: "schemas-src/state-sync.ts", symbol: "MetagraphMechanismSchema" },
     ],
   },
+  // The chain core's EVM transactions by hash: /evm/transactions/{hash}
+  // finds a transaction's Executed event through them, and declines until the
+  // fill is done.
+  "0118_chain_core_evm_transactions.sql": {
+    tables: ["chain.evm_transactions", "chain.evm_transaction_fill"],
+    anchors: [
+      {
+        file: "src/chain-core-detail.ts",
+        symbol: "JOIN chain.evm_transactions",
+      },
+      {
+        file: "src/chain-core-detail.ts",
+        symbol: "FROM chain.evm_transaction_fill",
+      },
+    ],
+  },
 };
 
 /** The legacy-port files that predate the gate, pinned exactly. Shrink-only:

@@ -551,6 +551,12 @@ import {
   SudoKeyArtifactSchema,
 } from "./routes/network-singletons.ts";
 import {
+  EvmLogSchema,
+  EvmTransactionArtifactSchema,
+  EvmTransactionSummarySchema,
+  EvmTransactionsArtifactSchema,
+} from "./routes/evm-transactions.ts";
+import {
   BlocksFeedArtifactSchema,
   BlockDetailArtifactSchema,
 } from "./routes/blocks.ts";
@@ -1198,6 +1204,10 @@ register(ChildkeyThresholdSchema, "ChildkeyThreshold");
 register(ChildKeysHistoryEntrySchema, "ChildKeysHistoryEntry");
 register(EvmAssociationSchema, "EvmAssociation");
 register(EvmAddressMappingArtifactSchema, "EvmAddressMappingArtifact");
+register(EvmTransactionSummarySchema, "EvmTransactionSummary");
+register(EvmLogSchema, "EvmLog");
+register(EvmTransactionsArtifactSchema, "EvmTransactionsArtifact");
+register(EvmTransactionArtifactSchema, "EvmTransactionArtifact");
 register(NetworkParametersArtifactSchema, "NetworkParametersArtifact");
 register(RandomnessArtifactSchema, "RandomnessArtifact");
 register(SudoKeyArtifactSchema, "SudoKeyArtifact");
