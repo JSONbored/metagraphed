@@ -18,7 +18,7 @@
 SET LOCAL lock_timeout = '10s';
 
 -- Several migrations in flight widen the walk and observation families; this
--- one adds its own to whatever each check admits when it runs, as 0077 does.
+-- one adds its own to whatever each check admits when it runs.
 DO $$
 DECLARE
     check_name text;
@@ -29,10 +29,20 @@ BEGIN
         VALUES ('walks_family_check', 'state.walks'::regclass),
                ('observations_family_check', 'state.observations'::regclass)
     LOOP
+        -- The check reads back as ANY (ARRAY['a'::text, ...]) after an IN
+        -- list (0073) and as ANY ('{a,...}'::text[]) after a rewrite such as
+        -- 0077's, so the names are read from inside ANY (...) in either form.
         SELECT array_agg(DISTINCT m[1] ORDER BY m[1]) INTO families
         FROM pg_constraint c,
-             regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g') AS m
-        WHERE c.conname = check_name AND c.conrelid = relation;
+             regexp_matches(
+                 substring(pg_get_constraintdef(c.oid) FROM 'ANY \((.*)\)'),
+                 '([a-z][a-z_]*)', 'g'
+             ) AS m
+        WHERE c.conname = check_name AND c.conrelid = relation
+          AND m[1] <> 'text';
+        IF families IS NULL THEN
+            RAISE EXCEPTION '% on % names no family', check_name, relation;
+        END IF;
         families := ARRAY(
             SELECT DISTINCT f FROM unnest(families || ARRAY['gamma_deposit_seed']) AS f
             ORDER BY f

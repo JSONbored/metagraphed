@@ -372,6 +372,8 @@ describe("the gamma ledger builders", () => {
           { ...spend, amount: "4", made: false, received: true },
           { ...spend, amount: "nope", made: true },
         ],
+        balances: null,
+        balanceRows: [],
       },
       HOT,
     );
@@ -395,7 +397,14 @@ describe("the gamma ledger builders", () => {
 
     // Deposits observed, spends not: the spend side is the decline.
     const half = buildAccountGamma(
-      { deposits: observation, spends: null, depositRows: [], spendRows: [] },
+      {
+        deposits: observation,
+        spends: null,
+        depositRows: [],
+        spendRows: [],
+        balances: null,
+        balanceRows: [],
+      },
       HOT,
     );
     assert.equal(half.deposited, "0");
@@ -410,6 +419,8 @@ describe("the gamma ledger builders", () => {
           spends: null,
           depositRows: [],
           spendRows: [],
+          balances: null,
+          balanceRows: [],
         },
         HOT,
       ).captured_at,

@@ -867,7 +867,7 @@ describe("migration 0095: relations derived from the chain core", () => {
       [
         ["103", "GammaMinted", null, null],
         ["103", "GammaSpent", null, null],
-        ["104", "GammaMoved", hex(15), null],
+        ["104", "GammaMoved", hex(15), hex(18)],
         ["104", "GammaTransferred", hex(17), null],
         ["104", "GammaDepositClosed", null, null],
       ],
