@@ -1,10 +1,47 @@
 import { useQuery } from "@tanstack/react-query";
 import { AnalyticsSection, RankedRails } from "@jsonbored/ui-kit";
-import { accountCounterpartiesQuery } from "@/lib/metagraphed/queries";
+import { Link } from "@tanstack/react-router";
+import { accountCounterpartiesQuery, accountFundingQuery } from "@/lib/metagraphed/queries";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { ErrorState } from "@/components/metagraphed/states";
 import { formatNumber } from "@/lib/metagraphed/format";
 import { counterpartyRail, fmtCompactTao } from "./account-detail-logic";
+
+/**
+ * Who first sent this account TAO, and how widely it sends TAO on: the first
+ * funders cited to their first transfer, and the distinct accounts it paid in
+ * the last 30 days. A count of 25 or more is the fan-out past which the
+ * attribution method does not follow a funding path; it says nothing else.
+ */
+function Funding({ ss58, enabled }: { ss58: string; enabled: boolean }) {
+  const { data, isError } = useQuery({ ...accountFundingQuery(ss58), enabled, retry: 0 });
+  const funding = data?.data;
+  if (isError || !funding || funding.recipient_count === null) return null;
+  return (
+    <div className="flex flex-col gap-1 text-11">
+      {funding.first_funders.length > 0 ? (
+        <p>
+          First funded by{" "}
+          {funding.first_funders.map((funder, i) => (
+            <span key={funder.address}>
+              {i > 0 ? ", " : null}
+              <Link to="/accounts/$ss58" params={{ ss58: funder.address }}>
+                {funder.address}
+              </Link>{" "}
+              (<a href={funder.source_url}>block {formatNumber(funder.first_block)}</a>)
+            </span>
+          ))}
+          {funding.coverage_limited ? " · an earlier funder may predate the indexed range" : null}
+        </p>
+      ) : null}
+      <p className="text-ink-muted">
+        Sent TAO to {formatNumber(funding.recipient_count)}
+        {funding.recipients_capped ? " or more" : null} accounts in the last 30 days
+        {funding.hub ? " · past the 25-account fan-out the attribution method does not follow" : null}
+      </p>
+    </div>
+  );
+}
 
 /**
  * Section 3 — who this account transacts with.
@@ -68,6 +105,7 @@ export function CounterpartiesSection({ ss58 }: { ss58: string }) {
           />
         ) : null
       }
+      after={<Funding ss58={ss58} enabled={nearViewport} />}
       empty={
         !nearViewport || isPending || unavailable
           ? false

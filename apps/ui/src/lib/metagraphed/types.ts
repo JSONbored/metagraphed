@@ -1440,6 +1440,24 @@ export interface AccountCounterparties {
   [key: string]: unknown;
 }
 
+/** One of the first accounts to send an account TAO, cited to its first
+ * transfer. */
+export interface AccountFirstFunder {
+  address: string;
+  first_block: number;
+  source_url: string;
+}
+
+/** Who first funded an account, and how widely it funds others. */
+export interface AccountFunding {
+  first_funders: AccountFirstFunder[];
+  /** Null on the decline: no chain store, or no coverage yet. */
+  recipient_count: number | null;
+  recipients_capped: boolean;
+  hub: boolean | null;
+  coverage_limited: boolean | null;
+}
+
 /**
  * One edge in the live child/parent-hotkey delegation graph
  * (/accounts/{ss58}/children | /parents, #6723) — the counterpart hotkey and

@@ -284,7 +284,7 @@ function toIso(ms: number | null): string | null {
 export const ACCOUNT_FUNDING_CANNOT_SEE: readonly string[] = [
   "Transfers before coverage.transfers_from: when it is above the account's first block, an earlier funder may exist.",
   `First funders are read from the account's oldest ${FUNDING_FIRST_SPAN_SCAN} inbound transfer spans.`,
-  `Recipients are read from the newest ${FUNDING_RECIPIENT_SPAN_CAP.toLocaleString("en-US")} outbound transfer spans of the window; recipients_capped says when that bound was reached, making recipient_count a floor.`,
+  `Recipients are read from the newest ${FUNDING_RECIPIENT_SPAN_CAP} outbound transfer spans of the window; recipients_capped says when that bound was reached, making recipient_count a floor.`,
   "TAO moved other than by a Balances transfer: stake moves, swaps and EVM transfers are not funding here.",
   "A funder or recipient is an account, not a person. Being funded by an account, or funding one, is not a finding about either.",
 ];
