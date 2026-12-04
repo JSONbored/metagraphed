@@ -6,6 +6,7 @@ import { API_ROUTES } from "../src/contracts.ts";
 import {
   apiRouteUrl,
   assertX402Challenge,
+  evmTransactionHashFromList,
   fixtureSurfaceIdFromIndex,
   isTimeout,
   liveSmokeApiRoutes,
@@ -66,6 +67,47 @@ describe("smoke route substitution", () => {
       new URL(url).pathname,
       "/api/v1/fixtures/91:subnet-api:live_v1",
     );
+  });
+
+  test("the EVM transaction detail uses the discovered hash, and only it", () => {
+    const hash = `0x${"ab".repeat(32)}`;
+    const options = { evmTransactionHash: hash };
+    assert.equal(
+      new URL(
+        apiRouteUrl("/api/v1/evm/transactions/{hash}", sampleDate, options),
+      ).pathname,
+      `/api/v1/evm/transactions/${hash}`,
+    );
+    // The extrinsic detail keeps the all-zero hash its cold answer serves.
+    assert.equal(
+      new URL(apiRouteUrl("/api/v1/extrinsics/{hash}", sampleDate, options))
+        .pathname,
+      `/api/v1/extrinsics/0x${"0".repeat(64)}`,
+    );
+    // None discovered: the zero hash stands, and the probe fails on it.
+    assert.equal(
+      new URL(apiRouteUrl("/api/v1/evm/transactions/{hash}", sampleDate))
+        .pathname,
+      `/api/v1/evm/transactions/0x${"0".repeat(64)}`,
+    );
+  });
+
+  test("the EVM transaction hash comes from the list's newest transaction", () => {
+    const hash = `0x${"cd".repeat(32)}`;
+    assert.equal(
+      evmTransactionHashFromList({
+        data: { transactions: [{ hash }, { hash: `0x${"ef".repeat(32)}` }] },
+      }),
+      hash,
+    );
+    for (const body of [
+      { data: { transactions: [] } },
+      { data: { transactions: [{ hash: "0x12" }] } },
+      { data: { transactions: [{ hash: null }] } },
+      { data: {} },
+      null,
+    ])
+      assert.equal(evmTransactionHashFromList(body), null);
   });
 
   test("fixture detail live smoke can derive a surface id from the fixture index", () => {
