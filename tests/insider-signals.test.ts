@@ -99,11 +99,13 @@ const LINKS: OwnerLinksRead = {
     relations_from: 0,
     relations_through: HEAD,
     relations_derived: true,
+    stake_transfers_derived: true,
     transfers_from: 0,
     transfers_through: HEAD,
     transfers_folded: true,
   },
   transfers_capped: false,
+  stake_transfers_capped: false,
 };
 
 const neuron = (

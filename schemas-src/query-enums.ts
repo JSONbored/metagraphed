@@ -120,6 +120,7 @@ export const QUERY_ENUMS = {
     "hashed_account",
     "safe_mode",
     "contract",
+    "stake",
   ],
   subnetStatus: ["active", "inactive"],
   subnetType: ["root", "application"],

@@ -1,7 +1,7 @@
 // GET /api/v1/subnets/{netuid}/owner-links: the subnet owner's own keys and
 // the accounts one step from the owner coldkey through an event the chain
-// recorded (a key swap, or a transfer to an account that participates in the
-// subnet), each cited to that event. Modeled from src/owner-links.ts's
+// recorded (a key swap, or a transfer of TAO or stake to an account that
+// participates in the subnet), each cited to that event. Modeled from src/owner-links.ts's
 // builder.
 //
 // `account_count` is NULLABLE for one reason: before the producer has
@@ -26,17 +26,17 @@ export const OwnerLinkHotkeySchema = z
 export const OwnerLinkSchema = z
   .object({
     relation: z
-      .enum(["successor", "predecessor", "funded-by-owner"])
+      .enum(["successor", "predecessor", "funded-by-owner", "stake-from-owner"])
       .describe(
-        "`successor`: the owner coldkey swapped to this account. `predecessor`: this account swapped to the owner coldkey. `funded-by-owner`: the owner coldkey sent this account TAO.",
+        "`successor`: the owner coldkey swapped to this account. `predecessor`: this account swapped to the owner coldkey. `funded-by-owner`: the owner coldkey sent this account TAO. `stake-from-owner`: the owner coldkey transferred stake to this account, on any subnet.",
       ),
     method: z
       .string()
       .describe(
-        "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey or Transfer.",
+        "The chain event: ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey, Transfer or StakeTransferred.",
       ),
     block_number: block.describe(
-      "The event's block; for a funding path, its first transfer read.",
+      "The event's block; for a funding or stake path, its first transfer read.",
     ),
     event_index: z
       .int()
@@ -47,20 +47,22 @@ export const OwnerLinkSchema = z
       ),
     last_block: block
       .nullable()
-      .describe("A funding path's newest transfer read; null for a key swap."),
+      .describe(
+        "A funding or stake path's newest transfer read; null for a key swap.",
+      ),
     transfers: z
       .int()
       .min(1)
       .nullable()
       .describe(
-        "How many transfers the funding path holds; null for a key swap.",
+        "How many transfers the funding or stake path holds; null for a key swap.",
       ),
     amount_rao: z
       .string()
       .regex(/^(0|[1-9][0-9]*)$/)
       .nullable()
       .describe(
-        "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap or when a transfer read carried no amount.",
+        "The funding path's TAO over every transfer read, in rao as decimal text; null for a key swap, for a stake path (whose transfers may be on different subnets), or when a transfer read carried no amount.",
       ),
   })
   .strict()
@@ -93,6 +95,11 @@ export const OwnerLinksCoverageSchema = z
       .boolean()
       .describe(
         "False while the relation derivation is still filling or retrying, so a key swap may be missing.",
+      ),
+    stake_transfers_derived: z
+      .boolean()
+      .describe(
+        "False while relations_derived is, or while stake transfers older than the stake relations (migration 0120) are still being derived, so a stake path may be missing.",
       ),
     transfers_from: block
       .nullable()
@@ -163,6 +170,12 @@ export const SubnetOwnerLinksArtifactSchema = z
       .nullable()
       .describe(
         "True when the owner coldkey's newest 5,000 transfer spans were all read, so older funding paths were not.",
+      ),
+    stake_transfers_capped: z
+      .boolean()
+      .nullable()
+      .describe(
+        "True when the owner coldkey's newest 5,000 stake transfers were all read, so older stake paths were not.",
       ),
     cannot_see: z
       .array(z.string())

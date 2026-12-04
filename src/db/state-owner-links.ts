@@ -9,8 +9,11 @@
 //   (state.child_keys) and who holds stake on the subnet (state.stake_shares,
 //   whose primary key leads with the coldkey, so each probe is an index read).
 // - `views` (state_views): the key-swap events naming the owner coldkey on
-//   either side (relation_event_rows, one index walk a side) and the block
-//   range the derivation is complete over (relation_coverage).
+//   either side (relation_event_rows, one index walk a side), its stake
+//   transfers to other coldkeys (relation_event_rows, the account index, the
+//   newest OWNER_LINK_STAKE_TRANSFER_CAP folded per recipient) and the block
+//   range the derivation is complete over (relation_coverage, with the
+//   families still refilling).
 // - `chain`: the owner coldkey's outbound transfer spans
 //   (chain.transfer_pair_spans, migration 0111's sender key, newest span
 //   first), the account-event floor and head (chain.coverage), the span fill
@@ -21,8 +24,9 @@
 // A FUNDING PATH COUNTS ONLY TOWARD A PARTICIPANT. The owner coldkey pays
 // exchanges, contractors and services; a recipient that holds neither a UID
 // nor stake on this subnet is not listed, because a transfer alone says
-// nothing about the subnet. A key swap is listed whatever the account holds,
-// since it moves the owner's own key.
+// nothing about the subnet. A stake path is held to the same bar, whichever
+// subnet its stake moved on. A key swap is listed whatever the account
+// holds, since it moves the owner's own key.
 //
 // Null until the producer has observed the families a read rests on, and for
 // a subnet with no owner row, so an unfilled table is the decline and never
@@ -30,6 +34,7 @@
 
 import {
   OWNER_LINK_RELATION_CAP,
+  OWNER_LINK_STAKE_TRANSFER_CAP,
   OWNER_LINK_SWAP_METHODS,
   OWNER_LINK_TRANSFER_SPAN_CAP,
   type OwnerChildKey,
@@ -121,9 +126,24 @@ const SWAPS_SQL =
   SWAP_SIDE("counterparty") +
   ") s ORDER BY s.b DESC, s.event_index DESC";
 
+/** (network, owner hex): the owner coldkey's stake transfers to another
+ * coldkey, the newest OWNER_LINK_STAKE_TRANSFER_CAP folded per recipient:
+ * the first and newest read, the first one's event and time, how many. */
+const STAKE_TRANSFERS_SQL =
+  "SELECT encode(t.counterparty, 'hex') AS other, count(*)::text AS transfers, " +
+  "min(t.block_number)::text AS first_block, max(t.block_number)::text AS last_block, " +
+  "(array_agg(t.event_index ORDER BY t.block_number, t.event_index))[1] AS event_index, " +
+  `(array_agg(${ms("t.produced_at")} ORDER BY t.block_number, t.event_index))[1] AS produced, ` +
+  "sum(count(*)) OVER ()::text AS total FROM (" +
+  "SELECT counterparty, block_number, event_index, produced_at FROM relation_event_rows " +
+  "WHERE network_id = ? AND family = 'stake' AND method = 'StakeTransferred' " +
+  "AND account = decode(?, 'hex') AND counterparty IS NOT NULL AND counterparty <> account " +
+  `ORDER BY block_number DESC, event_index DESC LIMIT ${OWNER_LINK_STAKE_TRANSFER_CAP}) t ` +
+  "GROUP BY t.counterparty";
+
 const RELATION_COVERAGE_SQL =
-  "SELECT complete_from::text AS complete_from, complete_through::text AS complete_through, derived " +
-  "FROM relation_coverage WHERE network_id = ?";
+  "SELECT complete_from::text AS complete_from, complete_through::text AS complete_through, derived, " +
+  "refilling FROM relation_coverage WHERE network_id = ?";
 
 /** (network, owner hex, network, network): the window, the owner's account
  * id, and its outbound spans' recipients, the newest OWNER_LINK_TRANSFER_SPAN_CAP
@@ -182,10 +202,20 @@ type SwapRow = {
   event_index: number;
   produced: string | null;
 };
+type StakeTransferRow = {
+  other: string;
+  transfers: string;
+  first_block: string;
+  last_block: string;
+  event_index: number;
+  produced: string | null;
+  total: string;
+};
 type CoverageRow = {
   complete_from: string | null;
   complete_through: string | null;
   derived: boolean | null;
+  refilling: string[] | null;
 };
 type SpanRow = {
   floor: string | null;
@@ -279,8 +309,12 @@ export function createStateOwnerLinksStore(
         : null;
 
       const side = [NETWORK, [...OWNER_LINK_SWAP_METHODS], owner.coldkey];
-      const [swaps, [relations]] = await Promise.all([
+      const [swaps, staked, [relations]] = await Promise.all([
         views.query<SwapRow>(SWAPS_SQL, [...side, ...side]),
+        views.query<StakeTransferRow>(STAKE_TRANSFERS_SQL, [
+          NETWORK,
+          owner.coldkey,
+        ]),
         views.query<CoverageRow>(RELATION_COVERAGE_SQL, [NETWORK]),
       ]);
 
@@ -300,6 +334,7 @@ export function createStateOwnerLinksStore(
       const candidates = [
         ...new Set([
           ...swaps.map((row) => row.other),
+          ...staked.map((row) => row.other),
           ...recipients.map((row) => row.recipient!),
         ]),
       ].filter((hex) => hex !== owner.coldkey);
@@ -359,6 +394,18 @@ export function createStateOwnerLinksStore(
         });
       }
 
+      for (const row of staked.filter((row) => participates(row.other)))
+        add(row.other, {
+          relation: "stake-from-owner",
+          method: "StakeTransferred",
+          block_number: Number(row.first_block),
+          event_index: Number(row.event_index),
+          produced_ms: whole(row.produced),
+          last_block: Number(row.last_block),
+          amount_rao: null,
+          transfers: Number(row.transfers),
+        });
+
       const newest = (events: OwnerLinkEvent[]) =>
         Math.max(...events.map((e) => e.last_block ?? e.block_number));
       // The newest link first; a tie in key order, which is address order.
@@ -397,6 +444,9 @@ export function createStateOwnerLinksStore(
           relations_from: whole(relations?.complete_from),
           relations_through: whole(relations?.complete_through),
           relations_derived: relations?.derived === true,
+          stake_transfers_derived:
+            relations?.derived === true &&
+            !(relations.refilling ?? []).includes("stake"),
           transfers_from:
             pending === null ? floor : Math.max(Number(floor), pending + 1),
           transfers_through: whole(window?.head),
@@ -404,6 +454,8 @@ export function createStateOwnerLinksStore(
         },
         transfers_capped:
           (whole(recipients[0]?.spans) ?? 0) >= OWNER_LINK_TRANSFER_SPAN_CAP,
+        stake_transfers_capped:
+          (whole(staked[0]?.total) ?? 0) >= OWNER_LINK_STAKE_TRANSFER_CAP,
       };
     },
   });

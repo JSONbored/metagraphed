@@ -56,6 +56,7 @@ describe("account relations and admin actions", () => {
       "0060_subnet_emission_state.sql",
       "0061_subnet_commitments.sql",
       "0095_state_relations.sql",
+      "0120_stake_transfer_relations.sql",
     ])
       await db.exec(migration(name));
     await db.exec(`

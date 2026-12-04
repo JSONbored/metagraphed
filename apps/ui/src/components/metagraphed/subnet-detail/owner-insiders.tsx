@@ -20,6 +20,7 @@ const RELATION_LABEL: Record<string, string> = {
   successor: "owner swapped to it",
   predecessor: "swapped to the owner",
   "funded-by-owner": "received TAO from the owner",
+  "stake-from-owner": "received stake from the owner",
 };
 
 function holds(row: OwnerLinkedAccountRow): string {
@@ -100,9 +101,10 @@ function InsiderSignalsList({ netuid, enabled }: { netuid: number; enabled: bool
 /**
  * Who the owner is here, and which accounts the chain links to the owner:
  * the owner's own hotkeys with their UIDs, then each account one on-chain
- * step from the owner coldkey (a coldkey swap, or TAO from it to an account
- * that participates), every link cited to the event that made it. Measured
- * facts only: an account not listed is unresolved, which is not a finding.
+ * step from the owner coldkey (a coldkey swap, or TAO or stake from it to an
+ * account that participates), every link cited to the event that made it.
+ * Measured facts only: an account not listed is unresolved, which is not a
+ * finding.
  *
  * Evidence under the subnet's value flow, beside the owner cut it explains.
  */
