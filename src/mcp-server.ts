@@ -1587,6 +1587,10 @@ import {
   GetAccountFundingOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-funding.ts";
 import {
+  GetSubnetInsiderScoreInputSchema,
+  GetSubnetInsiderScoreOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-insider-score.ts";
+import {
   GetSubnetInsiderSignalsInputSchema,
   GetSubnetInsiderSignalsOutputSchema,
 } from "../schemas-src/mcp-tools/get-subnet-insider-signals.ts";
@@ -1680,6 +1684,10 @@ import {
 } from "./alpha-pools.ts";
 import { buildSubnetOwnerLinks, loadSubnetOwnerLinks } from "./owner-links.ts";
 import { buildAccountFunding, loadAccountFunding } from "./account-funding.ts";
+import {
+  buildSubnetInsiderScore,
+  loadSubnetInsiderScore,
+} from "./insider-score.ts";
 import {
   buildSubnetInsiderSignals,
   loadSubnetInsiderSignals,
@@ -10700,6 +10708,32 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_insider_score",
+    title: "Get a subnet's insider score",
+    description:
+      "Fetch a subnet's insider score under method insider-v1: " +
+      "the measured insider signals (get_subnet_insider_signals) weighted " +
+      "into 0 to 100 -- control 30, self-dealing 30, exit 25, levers 10, " +
+      "ownership 5 -- each signal scoring 0 to 1 between two published " +
+      "anchors, with a band (low, moderate, elevated, high). An unmeasured " +
+      "signal scores nothing and the weights rescale; below 70% of the " +
+      "weight measured the score is NULL with its reason. Every factor's " +
+      "value, weight, anchors and points are listed. The weights are a " +
+      "judgement and the score measures holdings, not intent. Mirrors GET " +
+      "/api/v1/subnets/{netuid}/insider-score.",
+    inputSchema: inputJsonSchema(GetSubnetInsiderScoreInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetInsiderScoreInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetInsiderScore(
+        await loadSubnetInsiderScore(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_subnet_insider_signals",
     title: "Get a subnet's insider signals",
     description:
@@ -17207,6 +17241,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAlphaPoolHistoryOutputSchema),
   get_subnet_owner_links: () =>
     outputJsonSchema(GetSubnetOwnerLinksOutputSchema),
+  get_subnet_insider_score: () =>
+    outputJsonSchema(GetSubnetInsiderScoreOutputSchema),
   get_subnet_insider_signals: () =>
     outputJsonSchema(GetSubnetInsiderSignalsOutputSchema),
   get_subnet_swap: () => outputJsonSchema(GetSubnetSwapOutputSchema),

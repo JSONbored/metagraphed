@@ -361,6 +361,7 @@ import type {
   SubnetOwnerLinks,
   InsiderSignalRow,
   SubnetInsiderSignals,
+  SubnetInsiderScore,
   SubnetCommitmentRow,
   SubnetCommitments,
   SubnetMechanism,
@@ -10130,6 +10131,33 @@ export const subnetInsiderSignalsQuery = (netuid: number) =>
         meta: res.meta,
         url: res.url,
       } as ApiResult<SubnetInsiderSignals>;
+    },
+    staleTime: STALE_MED,
+  });
+
+/** A subnet's insider score: the insider signals weighted by a published
+ * method, or withheld with its reason. */
+export const subnetInsiderScoreQuery = (netuid: number) =>
+  queryOptions({
+    queryKey: k("subnet-insider-score", netuid),
+    queryFn: async ({ signal }) => {
+      const res = await apiFetch<Record<string, unknown>>(
+        `/api/v1/subnets/${netuid}/insider-score`,
+        { signal },
+      );
+      const d = isRecord(res.data) ? res.data : {};
+      return {
+        data: {
+          method: coerceString(d.method) ?? "",
+          score: firstFiniteNumber(d.score) ?? null,
+          band: coerceString(d.band) ?? null,
+          coverage: firstFiniteNumber(d.coverage) ?? null,
+          withheld_reason: coerceString(d.withheld_reason) ?? null,
+          young: booleanValue(d.young) ?? false,
+        },
+        meta: res.meta,
+        url: res.url,
+      } as ApiResult<SubnetInsiderScore>;
     },
     staleTime: STALE_MED,
   });

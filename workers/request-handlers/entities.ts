@@ -114,6 +114,10 @@ import {
   loadAccountFunding,
 } from "../../src/account-funding.ts";
 import {
+  buildSubnetInsiderScore,
+  loadSubnetInsiderScore,
+} from "../../src/insider-score.ts";
+import {
   buildSubnetInsiderSignals,
   loadSubnetInsiderSignals,
 } from "../../src/insider-signals.ts";
@@ -4206,6 +4210,32 @@ export async function handleSubnetOwnerLinks(
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/owner-links.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/insider-score: method insider-v1's weighting of
+// the subnet's insider signals into one score, with every factor. No store
+// bound, a failed read, or unobserved families is the same schema-stable
+// decline -- score null with its reason -- marked as a tier fallback.
+export async function handleSubnetInsiderScore(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetInsiderScore(env, netuid);
+  const data = buildSubnetInsiderScore(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/insider-score.json`,
         data.captured_at as string | null,
       ),
     },

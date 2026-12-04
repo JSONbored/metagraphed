@@ -242,6 +242,8 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // schema and the chain core -- a baked copy would freeze links the chain
   // keeps adding.
   /^subnets\/(?:\d+|\{netuid\})\/owner-links\.json$/,
+  // A subnet's insider score, computed live from the insider signals.
+  /^subnets\/(?:\d+|\{netuid\})\/insider-score\.json$/,
   // A subnet's insider signals, computed live from the state schema and the
   // chain core.
   /^subnets\/(?:\d+|\{netuid\})\/insider-signals\.json$/,

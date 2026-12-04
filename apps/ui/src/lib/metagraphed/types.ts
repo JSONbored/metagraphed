@@ -5637,3 +5637,15 @@ export interface SubnetInsiderSignals {
   subnet_age_days: number | null;
   signals: InsiderSignalRow[];
 }
+
+/** A subnet's insider score under its named method; null with the reason
+ * when withheld. */
+export interface SubnetInsiderScore {
+  method: string;
+  score: number | null;
+  band: string | null;
+  /** The share of the method's weight that is measured. */
+  coverage: number | null;
+  withheld_reason: string | null;
+  young: boolean;
+}
