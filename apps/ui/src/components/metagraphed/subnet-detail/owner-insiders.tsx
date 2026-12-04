@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SectionHead } from "@jsonbored/ui-kit";
-import { subnetOwnerLinksQuery } from "@/lib/metagraphed/queries";
-import { formatNumber } from "@/lib/metagraphed/format";
+import { subnetInsiderSignalsQuery, subnetOwnerLinksQuery } from "@/lib/metagraphed/queries";
+import { formatDecimal, formatNumber, formatPct, formatTao } from "@/lib/metagraphed/format";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useNearViewport } from "@/hooks/use-near-viewport";
 import { useRegisterApiSource } from "@/lib/metagraphed/api-source-context";
 import { ErrorState } from "@/components/metagraphed/states";
-import type { OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
+import type { InsiderSignalRow, OwnerLinkedAccountRow } from "@/lib/metagraphed/types";
 
 /** The linked accounts an opened subnet lists; the count says how many. */
 const ACCOUNTS_SHOWN = 20;
@@ -22,6 +22,48 @@ function holds(row: OwnerLinkedAccountRow): string {
   if (row.holds_uid && row.holds_stake) return "holds a UID and stake";
   if (row.holds_uid) return "holds a UID";
   return row.holds_stake ? "holds stake" : "holds nothing here now";
+}
+
+function signalValue(row: InsiderSignalRow): string {
+  if (row.value === null) return "not measured";
+  if (row.unit === "lift") return `${formatDecimal(row.value)}× lift`;
+  if (row.unit === "count") return `${formatNumber(row.value)} events`;
+  if (row.unit === "tao") return formatTao(row.value);
+  return formatPct(row.value);
+}
+
+/**
+ * The subnet's insider signals: each a measured share of its validation, pay
+ * or registrations held by the owner-linked set listed above, with its
+ * window, and its basis on hover. A share is a floor, since an account
+ * outside the set is unresolved.
+ */
+function InsiderSignalsList({ netuid, enabled }: { netuid: number; enabled: boolean }) {
+  useRegisterApiSource(enabled ? [`/api/v1/subnets/${netuid}/insider-signals`] : []);
+  const { data, isError } = useQuery({
+    ...subnetInsiderSignalsQuery(netuid),
+    enabled,
+    retry: 0,
+  });
+  const signals = data?.data.signals ?? [];
+  if (isError || signals.length === 0) return null;
+  return (
+    <dl className="flex flex-col gap-1" aria-label="Insider signals">
+      {signals.map((row) => (
+        <div key={row.id} className="flex flex-wrap gap-x-2">
+          <dt>
+            {row.id} · {row.label}
+          </dt>
+          <dd title={row.basis}>
+            {signalValue(row)}
+            {row.window_days ? ` · ${formatNumber(row.window_days)} days` : " · now"}
+            {row.display_only ? " · shown, not scored" : ""}
+            {row.missing ? ` · ${row.missing}` : ""}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /**
@@ -107,6 +149,7 @@ export function OwnerInsidersEvidence({ netuid }: { netuid: number }) {
             ) : (
               <p className="mg-section-empty">No account is linked to the owner on chain.</p>
             )}
+            <InsiderSignalsList netuid={netuid} enabled={nearViewport} />
           </div>
         ) : (
           <p className="mg-section-empty">No owner capture observed yet.</p>

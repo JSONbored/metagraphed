@@ -5528,6 +5528,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subnets/{netuid}/insider-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch measured shares of a subnet held by its owner-linked set
+         * @description Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E4 owner-linked admin calls within a day of an owner-linked unstake (shown only), G1 owner-linked registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.
+         */
+        get: operations["subnetInsiderSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subnets/{netuid}/lease": {
         parameters: {
             query?: never;
@@ -12237,6 +12257,64 @@ export interface components {
             oldest_block: number | null;
             oldest_observed_at: string | null;
         };
+        /** @description One measured insider signal. */
+        InsiderSignal: {
+            /** @description What the value divides by what. */
+            basis: string;
+            /** @description The newest epoch's figure when the value is a window's; else null. */
+            current: number | null;
+            /** @description True for a signal the method shows but never scores. */
+            display_only: boolean;
+            /** @description The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20. */
+            evidence: components["schemas"]["InsiderSignalEvidence"][];
+            /** @description Supporting measurements, each with its unit. */
+            figures: components["schemas"]["InsiderSignalFigure"][];
+            /** @enum {string} */
+            group: "control" | "self-dealing" | "exit" | "levers" | "ownership";
+            /** @description The signal's id in the published method: C1, D2, ... */
+            id: string;
+            label: string;
+            /** @description Why the value is null; null when it is measured. */
+            missing: string | null;
+            /** @enum {string} */
+            unit: "share" | "lift" | "count" | "tao";
+            /** @description A share in [0, 1], a capped ratio for a `lift`, a count of events, or TAO; null when the input is missing. */
+            value: number | null;
+            /** @description The days the value is read over; null for a current reading. */
+            window_days: number | null;
+        };
+        /** @description One owner-linked account behind a signal's value. */
+        InsiderSignalEvidence: {
+            coldkey: string;
+            hotkey: string | null;
+            /** @description The account's part of the signal, a share of the whole. */
+            share: number;
+            uid: number | null;
+        };
+        /** @description One supporting measurement beside a signal's value. */
+        InsiderSignalFigure: {
+            key: string;
+            /** @enum {string} */
+            unit: "share" | "alpha" | "tao" | "count";
+            /** @description Signed where it is a net figure; null when unmeasured. */
+            value: number | null;
+        };
+        /** @description What the signal reads covered. */
+        InsiderSignalsCoverage: {
+            /** @description How many days' last epochs were read. */
+            days: number;
+            first_day: string | null;
+            /** @description The lowest block the first-funder read is complete from; null when the chain core's account events are not covered. */
+            funders_from: number | null;
+            last_day: string | null;
+            /** @description True when the outflow read listed its cap of 200 recipients. */
+            outflows_capped: boolean;
+            /** @description True when the registrant read reached its cap of 5,000. */
+            registrants_capped: boolean;
+            /** @description The first UTC day the account rollups hold whole; null while they cannot answer. */
+            stake_days_from: string | null;
+            weights_observed: boolean;
+        };
         IntegrationReadiness: {
             components: {
                 active_lifecycle?: boolean;
@@ -15584,6 +15662,25 @@ export interface components {
             tempo?: number;
             updated_at?: string | null;
             website_url?: string | null;
+        };
+        /** @description Measured shares of a subnet's validation, pay and registrations held by its owner-linked set. */
+        SubnetInsiderSignalsArtifact: {
+            /** @description What the reads behind this route do not reach. */
+            cannot_see: string[];
+            captured_at: string | null;
+            coverage: components["schemas"]["InsiderSignalsCoverage"] | null;
+            /** @description The owner account and every account the owner-links read lists; null on the decline. */
+            linked_coldkey_count: number | null;
+            netuid: number;
+            /** @description The newest epoch read. */
+            observed_block: number | null;
+            owner_coldkey: string | null;
+            schema_version: number;
+            /** @description How many signals are listed. Null until the producer has observed the families the reads rest on. */
+            signal_count: number | null;
+            signals: components["schemas"]["InsiderSignal"][];
+            /** @description Whole days since the subnet's current registration. */
+            subnet_age_days: number | null;
         };
         /** @description Live subnet-lease state -- whether a subnet is currently under a lease and, if so, its terms (beneficiary, coldkey, hotkey, emissions_share_percent, end_block, cost_tao), accumulated-but-undistributed alpha dividends, each contributor's share and any dividends still owed to one, beside the chain-wide count of leases ever opened. leased is null (not false) on RPC failure, distinct from a confirmed no-lease (leased:false). Mirrors GET /api/v1/subnets/{netuid}/lease. */
         SubnetLeaseArtifact: {
@@ -56002,6 +56099,165 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data?: components["schemas"]["SubnetIdleStakeArtifact"];
+                    };
+                };
+            };
+            /** @description ETag matched and the cached response is still valid. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Query parameters were malformed or unsupported. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Artifact or API route was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP method is not supported. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unexpected backend error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    subnetInsiderSignals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The subnet's numeric id on the Bittensor network, as used by the chain itself.
+                 * @example 1
+                 */
+                netuid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Canonical artifact wrapped in the Metagraphed API envelope. */
+            200: {
+                headers: {
+                    "cache-control": components["headers"]["CacheControl"];
+                    etag: components["headers"]["ETag"];
+                    "x-metagraph-contract-version": components["headers"]["ContractVersion"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": {
+                     *         "cannot_see": [
+                     *           "example"
+                     *         ],
+                     *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "coverage": {
+                     *           "days": 1,
+                     *           "first_day": "example",
+                     *           "funders_from": 1,
+                     *           "last_day": "2026-06-01T00:00:00.000Z",
+                     *           "outflows_capped": false,
+                     *           "registrants_capped": false,
+                     *           "stake_days_from": "example",
+                     *           "weights_observed": false
+                     *         },
+                     *         "linked_coldkey_count": 1,
+                     *         "netuid": 7,
+                     *         "observed_block": 5000000,
+                     *         "owner_coldkey": "example",
+                     *         "schema_version": 1,
+                     *         "signal_count": 1,
+                     *         "signals": [
+                     *           {
+                     *             "basis": "example",
+                     *             "current": 0.5,
+                     *             "display_only": false,
+                     *             "evidence": [
+                     *               {
+                     *                 "coldkey": "example",
+                     *                 "hotkey": "example",
+                     *                 "share": 0.5,
+                     *                 "uid": 1
+                     *               }
+                     *             ],
+                     *             "figures": [
+                     *               {
+                     *                 "key": "example",
+                     *                 "unit": "share",
+                     *                 "value": 0.5
+                     *               }
+                     *             ],
+                     *             "group": "control",
+                     *             "id": "C1",
+                     *             "label": "example",
+                     *             "missing": "example",
+                     *             "unit": "share",
+                     *             "value": 0.5,
+                     *             "window_days": 1
+                     *           }
+                     *         ],
+                     *         "subnet_age_days": 1
+                     *       },
+                     *       "meta": {
+                     *         "artifact_path": "example",
+                     *         "cache": "short",
+                     *         "catalog_paging": {
+                     *           "reason": "catalog_changed"
+                     *         },
+                     *         "contract_version": "2026-06-29.1",
+                     *         "generated_at": "2026-06-01T00:00:00.000Z",
+                     *         "observed_through": "2026-06-01T00:00:00.000Z",
+                     *         "pagination": {
+                     *           "collection": "example",
+                     *           "cursor": 1,
+                     *           "limit": 1,
+                     *           "next_cursor": 1,
+                     *           "order": "asc",
+                     *           "returned": 1,
+                     *           "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *           "sort": "example",
+                     *           "total": 1
+                     *         },
+                     *         "published_at": "2026-06-01T00:00:00.000Z",
+                     *         "source": "live-cron-prober",
+                     *         "stale_contract": {
+                     *           "built_under": "example",
+                     *           "live": "example"
+                     *         }
+                     *       },
+                     *       "ok": true,
+                     *       "schema_version": 1
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SubnetInsiderSignalsArtifact"];
                     };
                 };
             };

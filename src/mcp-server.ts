@@ -1603,6 +1603,10 @@ import {
   GetAccountFundingOutputSchema,
 } from "../schemas-src/mcp-tools/get-account-funding.ts";
 import {
+  GetSubnetInsiderSignalsInputSchema,
+  GetSubnetInsiderSignalsOutputSchema,
+} from "../schemas-src/mcp-tools/get-subnet-insider-signals.ts";
+import {
   buildHotkeyCommitment,
   buildSubnetCommitments,
   loadHotkeyCommitmentBySs58,
@@ -1699,6 +1703,10 @@ import {
   buildAccountFunding,
   loadAccountFunding,
 } from "./chain-core-account-funding.ts";
+import {
+  buildSubnetInsiderSignals,
+  loadSubnetInsiderSignals,
+} from "./insider-signals.ts";
 import {
   buildPendingColdkeySwaps,
   loadPendingColdkeySwaps,
@@ -10746,6 +10754,36 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     },
   },
   {
+    name: "get_subnet_insider_signals",
+    title: "Get a subnet's insider signals",
+    description:
+      "Fetch measured shares of a subnet's validator stake (C1), " +
+      "weight (C2), dividends (C3), miner incentive (D1) and new " +
+      "registrants (D2) held by its owner-linked set (the owner's keys and " +
+      "the accounts one on-chain step from the owner account), the " +
+      "self-weighting lift (D3) and the largest first-funder cluster's " +
+      "incentive share (D4); the set's net alpha out (E1), lock events " +
+      "(E2), TAO sent out (E3) and admin calls near its unstakes (E4); its " +
+      "entry changes after own registrations (G1), its share of the " +
+      "emission split (G2), dividends kept by burn UIDs (G3) and ownership " +
+      "events (O1). E3 and E4 are shown, never scored. Each signal states its basis, window and " +
+      "evidence; a null signal states why. An account outside the set is " +
+      "unresolved, so every share is a floor. Until the producer has " +
+      "observed the families the reads rest on signal_count is NULL, never " +
+      "0. Mirrors GET /api/v1/subnets/{netuid}/insider-signals.",
+    inputSchema: inputJsonSchema(GetSubnetInsiderSignalsInputSchema),
+    async handler(
+      args: z.infer<typeof GetSubnetInsiderSignalsInputSchema>,
+      ctx: McpCtx,
+    ) {
+      const netuid = requireNetuid(args);
+      return buildSubnetInsiderSignals(
+        await loadSubnetInsiderSignals(ctx.env, netuid),
+        netuid,
+      );
+    },
+  },
+  {
     name: "get_subnet_swap",
     title: "Get a subnet's balancer Swap state",
     description:
@@ -17315,6 +17353,8 @@ const TOOL_OUTPUT_SCHEMAS = lazyOutputSchemas<JsonSchemaLike>({
     outputJsonSchema(GetAlphaPoolHistoryOutputSchema),
   get_subnet_owner_links: () =>
     outputJsonSchema(GetSubnetOwnerLinksOutputSchema),
+  get_subnet_insider_signals: () =>
+    outputJsonSchema(GetSubnetInsiderSignalsOutputSchema),
   get_subnet_swap: () => outputJsonSchema(GetSubnetSwapOutputSchema),
   get_subnet_alpha_assets: () =>
     outputJsonSchema(GetSubnetAlphaAssetsOutputSchema),

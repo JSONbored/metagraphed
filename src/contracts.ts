@@ -1664,6 +1664,13 @@ export const PUBLIC_ARTIFACTS = [
     COMPUTED_LIVE,
   ),
   artifact(
+    "subnet-insider-signals",
+    "/metagraph/subnets/{netuid}/insider-signals.json",
+    "A subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E4 owner-linked admin calls within a day of an owner-linked unstake (shown only), G1 owner-linked registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.",
+    "SubnetInsiderSignalsArtifact",
+    COMPUTED_LIVE,
+  ),
+  artifact(
     "subnet-pool",
     "/metagraph/subnets/{netuid}/pool.json",
     "One subnet's pool, emission, flow and gamma storage as the gamma capture and the producer's archive walk sample it (market.pool_samples): SubnetTAO, SubnetAlphaIn/Out, the spot and moving prices, SubnetVolume, the per-block emissions, flows and their EMAs, the pending epoch emissions and owner cut, MinerBurned, RootProp, SubnetLocked, Swap's fee rate, balancer reservoirs, quote weight and scrap, AlphaAssets' issuance, burn and recycle, and gamma's price, pending and unconverted emission. Every amount is the runtime's integer as a decimal string and every fixed-point value its exact decimal; a value the block did not hold is null. The newest sample, and one an hour, the newest of each, for the week behind it. Served live from the market store at /api/v1/subnets/{netuid}/pool (no static file).",
@@ -3990,6 +3997,17 @@ export const API_ROUTES = [
     "/api/v1/subnets/{netuid}/owner-links",
     "/metagraph/subnets/{netuid}/owner-links.json",
     "Fetch a subnet owner's keys and the accounts one on-chain step from the owner account: SubtensorModule.SubnetOwner and SubnetOwnerHotkey, every hotkey registered on the subnet under the owner account, the owner hotkeys' current child keys, and each account that swapped from or to the owner account (ColdkeySwapped, AllBalanceUnstakedAndTransferredToNewColdkey) or received TAO from it and holds a UID or stake on the subnet. Each such account is `affiliated` with one evidence entry per link (`key-rotation` or `funding-path`), cited to the event's explorer page; links never chain, so nothing two steps away is listed. At most 500 accounts, the newest link first, with account_count counting every one. `coverage` states the block ranges the relation and transfer reads are complete over, `transfers_capped` whether the owner account's newest 5,000 transfer spans bounded the read, and `cannot_see` what the reads do not reach; an account not listed is unresolved, which is not a finding. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets, metagraph and stake families account_count is null, never 0.",
+    "short",
+    ["subnets", "analytics"],
+    [],
+    [{ name: "netuid", schema: { type: "integer", minimum: 0 } }],
+  ),
+  route(
+    "subnet-insider-signals",
+    "GET",
+    "/api/v1/subnets/{netuid}/insider-signals",
+    "/metagraph/subnets/{netuid}/insider-signals.json",
+    "Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E4 owner-linked admin calls within a day of an owner-linked unstake (shown only), G1 owner-linked registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.",
     "short",
     ["subnets", "analytics"],
     [],
@@ -6399,6 +6417,9 @@ export const MAINNET_ONLY_ROUTE_PATHS: readonly string[] = [
   // state.subnets, state.neuron_registrations and state.relation_events
   // carry no network dimension, and the transfer read is finney's.
   "/api/v1/subnets/{netuid}/owner-links",
+  // state.metagraph_epochs and state.weights carry no network dimension,
+  // and the funder read is finney's.
+  "/api/v1/subnets/{netuid}/insider-signals",
   // #13165: app.swap_balancer and app.alpha_assets have no network column --
   // a testnet-addressed request would be served MAINNET balancer state the
   // day the captures fill.
@@ -7330,6 +7351,8 @@ export const OPERATION_SUMMARIES: Record<string, string> = {
   "alpha-pool-history": "Fetch a hotkey's alpha pool over recent epochs",
   "subnet-owner-links":
     "Fetch a subnet owner's keys and its on-chain linked accounts",
+  "subnet-insider-signals":
+    "Fetch measured shares of a subnet held by its owner-linked set",
   "chain-gamma": "Fetch the chain-wide Gamma state",
   "subnet-pool": "Fetch one subnet's sampled pool and emission storage",
   "chain-economics": "Fetch the chain's sampled economics",

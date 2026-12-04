@@ -242,6 +242,9 @@ export const R2_ONLY_PATTERNS: RegExp[] = [
   // schema and the chain core -- a baked copy would freeze links the chain
   // keeps adding.
   /^subnets\/(?:\d+|\{netuid\})\/owner-links\.json$/,
+  // A subnet's insider signals, computed live from the state schema and the
+  // chain core.
+  /^subnets\/(?:\d+|\{netuid\})\/insider-signals\.json$/,
   // #13165: one subnet's balancer Swap state and AlphaAssets accounting,
   // computed live from their stores -- a baked copy would freeze a state the
   // engine has yet to fill.

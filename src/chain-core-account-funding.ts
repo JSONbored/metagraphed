@@ -20,6 +20,9 @@
 //    hotkey column holding its sender and its coldkey column its recipient),
 //    for the event a reader can open.
 //
+// readFirstFunders is the same first funder and hub count for many accounts
+// in one read, for a reader that groups a subnet's miners by who funded them.
+//
 // WHAT THE HUB FLAG IS. The attribution method does not follow a funding path
 // through an account that sent TAO to FUNDING_HUB_RECIPIENTS or more distinct
 // accounts in the window: an exchange, a faucet or a payroll wallet funds
@@ -137,6 +140,31 @@ const FIRST_TRANSFERS_SQL =
   "ORDER BY e.event_index LIMIT 1) e ON true " +
   "LEFT JOIN chain.blocks b ON b.network_id = ? AND b.block_number = k.block";
 
+/** (key hexes as JSON, network, network, lowest span): for many accounts
+ * at once, each one's first funder -- its oldest inbound span's sender, the
+ * account first_funders lists first -- and that funder's distinct recipients
+ * over its newest window spans, the count `hub` is judged on. The first
+ * funders are resolved once (`f`) and the hub count read once per DISTINCT
+ * funder (`h`), so keys sharing one funder never repeat its recipient scan. */
+const FIRST_FUNDER_OF_SQL =
+  "WITH k AS (SELECT decode(value, 'hex') AS pk " +
+  "FROM jsonb_array_elements_text(?::jsonb)), " +
+  "f AS MATERIALIZED (SELECT k.pk, s.sender, s.first_block FROM k " +
+  "LEFT JOIN chain.accounts a ON a.public_key = k.pk " +
+  "LEFT JOIN LATERAL (SELECT s.sender, s.first_block FROM chain.transfer_pair_spans s " +
+  "WHERE s.network_id = ? AND s.recipient = a.account AND s.sender IS NOT NULL " +
+  "AND s.sender <> a.account ORDER BY s.span, s.first_block LIMIT 1) s ON a.account IS NOT NULL), " +
+  "h AS (SELECT d.sender, c.recipients FROM (SELECT DISTINCT f.sender FROM f " +
+  "WHERE f.sender IS NOT NULL) d " +
+  "CROSS JOIN LATERAL (SELECT count(DISTINCT x.recipient) AS recipients FROM (" +
+  "SELECT y.recipient FROM chain.transfer_pair_spans y WHERE y.network_id = ? " +
+  "AND y.sender = d.sender AND y.recipient IS NOT NULL AND y.recipient <> y.sender AND y.span >= ? " +
+  `ORDER BY y.span DESC LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}) x) c) ` +
+  "SELECT encode(f.pk, 'hex') AS key, encode(fa.public_key, 'hex') AS funder, " +
+  "f.first_block::text AS first_block, h.recipients::text AS recipients FROM f " +
+  "LEFT JOIN chain.accounts fa ON fa.account = f.sender " +
+  "LEFT JOIN h ON h.sender = f.sender";
+
 type WindowRow = {
   floor: string;
   head: string;
@@ -168,6 +196,53 @@ type FirstTransferRow = {
 
 const ss58 = (hex: string) => ss58FromKeyHex(hex) as string;
 
+/** The lowest span of the window that ends at `head`. */
+const windowSpan = (head: number) =>
+  Math.max(0, Math.floor((head - FUNDING_WINDOW_BLOCKS) / SPAN));
+
+/** One account's first funder, as readFirstFunders reads it. */
+export interface FirstFunderOf {
+  /** The account, SS58. */
+  address: string;
+  /** Its first funder, SS58; null when the spans hold no inbound transfer
+   * for it. */
+  funder: string | null;
+  first_block: number | null;
+  /** The funder's distinct recipients over the window ending at `head`,
+   * counted over its newest FUNDING_RECIPIENT_SPAN_CAP spans; null with no
+   * funder. At FUNDING_HUB_RECIPIENTS or more the funder is a hub. */
+  funder_recipients: number | null;
+}
+
+/** Many accounts' first funders in one read, each as `first_funders[0]` of
+ * its own funding read, with the hub count of each funder over the window
+ * ending at `head` (the account-event coverage's head). `keys` are 32-byte
+ * public keys as hex. */
+export async function readFirstFunders(
+  store: ChainViewsStore,
+  keys: readonly string[],
+  head: number,
+): Promise<FirstFunderOf[]> {
+  if (keys.length === 0) return [];
+  const rows = await store.query<{
+    key: string;
+    funder: string | null;
+    first_block: string | null;
+    recipients: string | null;
+  }>(FIRST_FUNDER_OF_SQL, [
+    JSON.stringify(keys),
+    NETWORK,
+    NETWORK,
+    windowSpan(head),
+  ]);
+  return rows.map((row) => ({
+    address: ss58(row.key),
+    funder: row.funder === null ? null : ss58(row.funder),
+    first_block: whole(row.first_block),
+    funder_recipients: whole(row.recipients),
+  }));
+}
+
 /** The account's funding from the chain core, or null when the core has no
  * account-event coverage to read it against. */
 export async function readAccountFunding(
@@ -185,10 +260,7 @@ export async function readAccountFunding(
   const floor = Number(window.floor);
   const head = Number(window.head);
   const pending = whole(window.pending);
-  const lowestSpan = Math.max(
-    0,
-    Math.floor((head - FUNDING_WINDOW_BLOCKS) / SPAN),
-  );
+  const lowestSpan = windowSpan(head);
   const read: AccountFundingRead = {
     first_seen_block: whole(window.first_seen),
     // The fill folds downward from the head, so while it is pending the

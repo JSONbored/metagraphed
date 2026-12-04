@@ -31,6 +31,7 @@ import {
 } from "../schemas-src/envelope.ts";
 import { EconomicsArtifactSchema } from "../schemas-src/routes/economics.ts";
 import { GapsArtifactSchema } from "../schemas-src/routes/curation-gaps.ts";
+import { buildNominatorPositions } from "../src/validator-nominator-positions.ts";
 
 const ECONOMICS_ARTIFACT = "/metagraph/economics.json";
 
@@ -759,6 +760,69 @@ describe("the projection signal reaches the tripwire from the routes", () => {
     );
     await assert.doesNotReject(
       validateResponseTripwire("subnet-detail", body, artifact, true),
+    );
+  });
+});
+
+describe("a route's alternate shape is checked against its own schema", () => {
+  const NOMINATORS = "/metagraph/validators/{hotkey}/nominators.json";
+  const positions = () => ({
+    ok: true,
+    schema_version: 1,
+    data: buildNominatorPositions(
+      {
+        rows: [
+          {
+            coldkey: "5Coldkey",
+            netuid: 1,
+            alpha: 12.5,
+            positions_captured_at: Date.UTC(2026, 11, 4),
+          },
+        ],
+        capturedAt: Date.UTC(2026, 11, 4),
+        decline: null,
+      },
+      "5Hotkey",
+      { limit: 50 },
+    ),
+    meta: {
+      artifact_path: "/metagraph/validators/5Hotkey/nominators.json",
+      cache: "short",
+      contract_version: "2026-07-03.2",
+      generated_at: null,
+      published_at: null,
+      source: "chain-events",
+    },
+  });
+
+  test("a positions answer passes, though the flow component refuses it", async () => {
+    const body = positions();
+    await assert.doesNotReject(
+      validateResponseTripwire("validator-nominators", body, NOMINATORS),
+    );
+    // Break it: held to the route's one component, the same answer drifts --
+    // the 500 every ?basis=positions call returned.
+    const flow = successEnvelopeSchema(
+      COMPONENT_SCHEMAS_BY_ID.get("ValidatorNominatorsArtifact")!,
+    );
+    assert.equal(flow.safeParse(body).success, false);
+  });
+
+  test("a positions answer that drifts still throws", async () => {
+    const body = positions();
+    const broken = { ...body, data: { ...body.data, window: "7d" } };
+    await assert.rejects(
+      validateResponseTripwire("validator-nominators", broken, NOMINATORS),
+      ResponseSchemaDriftError,
+    );
+  });
+
+  test("an answer naming no alternate is held to the route's component", async () => {
+    const body = positions();
+    const flowNamed = { ...body, data: { ...body.data, basis: "flow" } };
+    await assert.rejects(
+      validateResponseTripwire("validator-nominators", flowNamed, NOMINATORS),
+      ResponseSchemaDriftError,
     );
   });
 });

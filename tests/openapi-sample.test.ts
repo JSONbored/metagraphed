@@ -170,6 +170,8 @@ describe("sampleFromSchema", () => {
       s({ type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" }),
       /^[a-z0-9][a-z0-9-]*$/,
     );
+    // An insider signal's method id: a real one the pattern accepts.
+    assert.equal(s({ type: "string", pattern: "^[A-Z][0-9]$" }), "C1");
     // u64 parts of u64::MAX in canonical decimal (MET-7365's emission split):
     // a real share, not a placeholder the schema's own pattern would refuse.
     const parts = s({ type: "string", pattern: "^(0|[1-9][0-9]{0,19})$" });

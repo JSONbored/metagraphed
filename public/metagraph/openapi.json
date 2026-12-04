@@ -13649,6 +13649,91 @@
           "schema_version": 1
         }
       },
+      "SubnetInsiderSignalsArtifactResponse": {
+        "value": {
+          "data": {
+            "cannot_see": [
+              "example"
+            ],
+            "captured_at": "2026-06-01T00:00:00.000Z",
+            "coverage": {
+              "days": 1,
+              "first_day": "example",
+              "funders_from": 1,
+              "last_day": "2026-06-01T00:00:00.000Z",
+              "outflows_capped": false,
+              "registrants_capped": false,
+              "stake_days_from": "example",
+              "weights_observed": false
+            },
+            "linked_coldkey_count": 1,
+            "netuid": 7,
+            "observed_block": 5000000,
+            "owner_coldkey": "example",
+            "schema_version": 1,
+            "signal_count": 1,
+            "signals": [
+              {
+                "basis": "example",
+                "current": 0.5,
+                "display_only": false,
+                "evidence": [
+                  {
+                    "coldkey": "example",
+                    "hotkey": "example",
+                    "share": 0.5,
+                    "uid": 1
+                  }
+                ],
+                "figures": [
+                  {
+                    "key": "example",
+                    "unit": "share",
+                    "value": 0.5
+                  }
+                ],
+                "group": "control",
+                "id": "C1",
+                "label": "example",
+                "missing": "example",
+                "unit": "share",
+                "value": 0.5,
+                "window_days": 1
+              }
+            ],
+            "subnet_age_days": 1
+          },
+          "meta": {
+            "artifact_path": "example",
+            "cache": "short",
+            "catalog_paging": {
+              "reason": "catalog_changed"
+            },
+            "contract_version": "2026-06-29.1",
+            "generated_at": "2026-06-01T00:00:00.000Z",
+            "observed_through": "2026-06-01T00:00:00.000Z",
+            "pagination": {
+              "collection": "example",
+              "cursor": 1,
+              "limit": 1,
+              "next_cursor": 1,
+              "order": "asc",
+              "returned": 1,
+              "snapshot": "v1.a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+              "sort": "example",
+              "total": 1
+            },
+            "published_at": "2026-06-01T00:00:00.000Z",
+            "source": "live-cron-prober",
+            "stale_contract": {
+              "built_under": "example",
+              "live": "example"
+            }
+          },
+          "ok": true,
+          "schema_version": 1
+        }
+      },
       "SubnetLeaseArtifactResponse": {
         "value": {
           "data": {
@@ -46463,6 +46548,256 @@
         ],
         "type": "object"
       },
+      "InsiderSignal": {
+        "additionalProperties": false,
+        "description": "One measured insider signal.",
+        "properties": {
+          "basis": {
+            "description": "What the value divides by what.",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest epoch's figure when the value is a window's; else null."
+          },
+          "display_only": {
+            "description": "True for a signal the method shows but never scores.",
+            "type": "boolean"
+          },
+          "evidence": {
+            "description": "The owner-linked accounts behind the value at the newest epoch, the largest part first; at most 20.",
+            "items": {
+              "$ref": "#/components/schemas/InsiderSignalEvidence"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "description": "Supporting measurements, each with its unit.",
+            "items": {
+              "$ref": "#/components/schemas/InsiderSignalFigure"
+            },
+            "type": "array"
+          },
+          "group": {
+            "enum": [
+              "control",
+              "self-dealing",
+              "exit",
+              "levers",
+              "ownership"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The signal's id in the published method: C1, D2, ...",
+            "pattern": "^[A-Z][0-9]$",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "missing": {
+            "description": "Why the value is null; null when it is measured.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "enum": [
+              "share",
+              "lift",
+              "count",
+              "tao"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A share in [0, 1], a capped ratio for a `lift`, a count of events, or TAO; null when the input is missing."
+          },
+          "window_days": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The days the value is read over; null for a current reading."
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "label",
+          "value",
+          "unit",
+          "display_only",
+          "current",
+          "window_days",
+          "basis",
+          "missing",
+          "evidence",
+          "figures"
+        ],
+        "type": "object"
+      },
+      "InsiderSignalEvidence": {
+        "additionalProperties": false,
+        "description": "One owner-linked account behind a signal's value.",
+        "properties": {
+          "coldkey": {
+            "type": "string"
+          },
+          "hotkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "share": {
+            "description": "The account's part of the signal, a share of the whole.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "uid": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "coldkey",
+          "hotkey",
+          "uid",
+          "share"
+        ],
+        "type": "object"
+      },
+      "InsiderSignalFigure": {
+        "additionalProperties": false,
+        "description": "One supporting measurement beside a signal's value.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "share",
+              "alpha",
+              "tao",
+              "count"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Signed where it is a net figure; null when unmeasured.",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "InsiderSignalsCoverage": {
+        "additionalProperties": false,
+        "description": "What the signal reads covered.",
+        "properties": {
+          "days": {
+            "description": "How many days' last epochs were read.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "first_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "funders_from": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest block the first-funder read is complete from; null when the chain core's account events are not covered."
+          },
+          "last_day": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outflows_capped": {
+            "description": "True when the outflow read listed its cap of 200 recipients.",
+            "type": "boolean"
+          },
+          "registrants_capped": {
+            "description": "True when the registrant read reached its cap of 5,000.",
+            "type": "boolean"
+          },
+          "stake_days_from": {
+            "description": "The first UTC day the account rollups hold whole; null while they cannot answer.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weights_observed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "days",
+          "first_day",
+          "last_day",
+          "weights_observed",
+          "registrants_capped",
+          "funders_from",
+          "stake_days_from",
+          "outflows_capped"
+        ],
+        "type": "object"
+      },
       "IntegrationReadiness": {
         "additionalProperties": false,
         "properties": {
@@ -62760,6 +63095,123 @@
           "status",
           "subnet_type",
           "surface_count"
+        ],
+        "type": "object"
+      },
+      "SubnetInsiderSignalsArtifact": {
+        "additionalProperties": false,
+        "description": "Measured shares of a subnet's validation, pay and registrations held by its owner-linked set.",
+        "properties": {
+          "cannot_see": {
+            "description": "What the reads behind this route do not reach.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InsiderSignalsCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linked_coldkey_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner account and every account the owner-links read lists; null on the decline."
+          },
+          "netuid": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observed_block": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest epoch read."
+          },
+          "owner_coldkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema_version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "signal_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many signals are listed. Null until the producer has observed the families the reads rest on."
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/InsiderSignal"
+            },
+            "type": "array"
+          },
+          "subnet_age_days": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whole days since the subnet's current registration."
+          }
+        },
+        "required": [
+          "schema_version",
+          "netuid",
+          "observed_block",
+          "captured_at",
+          "owner_coldkey",
+          "linked_coldkey_count",
+          "subnet_age_days",
+          "signal_count",
+          "signals",
+          "coverage",
+          "cannot_see"
         ],
         "type": "object"
       },
@@ -116371,6 +116823,117 @@
           }
         },
         "summary": "Fetch one subnet's stake earning no dividends",
+        "tags": [
+          "subnets",
+          "analytics"
+        ],
+        "x-metagraphed-mainnet-only": true,
+        "x-metagraphed-networks": [
+          "mainnet"
+        ]
+      }
+    },
+    "/api/v1/subnets/{netuid}/insider-signals": {
+      "get": {
+        "description": "Fetch a subnet's insider signals: measured shares of its validation, pay and registrations held by its owner-linked set -- the owner account, the owner hotkeys, and every account the owner-links route lists one on-chain step from the owner account, with their hotkeys. C1 permitted validator stake (each day's last epoch over 30 days, averaged), C2 stake behind the current weights, C3 dividends (30 days), D1 miner incentive with burn UIDs excluded (30 days), D2 coldkeys registering in 90 days that are owner-linked or first funded by an owner-linked coldkey, D3 the self-weighting lift of owner-linked validators toward owner-linked UIDs (capped at 10), and D4 the largest group of miners sharing a first funder, by incentive. E1 the owner-linked net alpha unstaked over 7 days beyond what its UIDs earned, as a share of its holdings, E2 lock events over 30 days (a lock starting to decay, locked alpha shrinking by a tenth), E3 TAO sent outside the set over 30 days (shown only), E4 owner-linked admin calls within a day of an owner-linked unstake (shown only), G1 owner-linked registration, burn, immunity, UID-limit or commit-reveal calls within 7 days after an owner-linked registration, G2 the owner's cut plus the set's take of the validator and miner parts, G3 dividends kept by burn UIDs, and O1 owner-key changes and coldkey-swap events naming the owner account in 90 days. Each signal states its basis, its window, the owner-linked accounts behind it, and, when null, why; an account outside the set is unresolved, so every share is a floor. Served live from the state schema and the chain core (no static file). Until the producer has observed the subnets and metagraph families signal_count is null, never 0.",
+        "operationId": "subnetInsiderSignals",
+        "parameters": [
+          {
+            "description": "The subnet's numeric id on the Bittensor network, as used by the chain itself.",
+            "example": 1,
+            "in": "path",
+            "name": "netuid",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "SubnetInsiderSignalsArtifactResponse": {
+                    "$ref": "#/components/examples/SubnetInsiderSignalsArtifactResponse"
+                  }
+                },
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SubnetInsiderSignalsArtifact"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Canonical artifact wrapped in the Metagraphed API envelope.",
+            "headers": {
+              "cache-control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "etag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "x-metagraph-contract-version": {
+                "$ref": "#/components/headers/ContractVersion"
+              }
+            }
+          },
+          "304": {
+            "description": "ETag matched and the cached response is still valid."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Query parameters were malformed or unsupported."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Artifact or API route was not found."
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "HTTP method is not supported."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unexpected backend error."
+          }
+        },
+        "summary": "Fetch measured shares of a subnet held by its owner-linked set",
         "tags": [
           "subnets",
           "analytics"

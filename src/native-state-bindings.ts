@@ -38,6 +38,7 @@ import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
 import { createStateAlphaPoolsStore } from "./db/state-alpha-pools.ts";
 import { createStateOwnerLinksStore } from "./db/state-owner-links.ts";
+import { createStateInsiderSignalsStore } from "./db/state-insider-signals.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
 import { createStateStakeCapital } from "./db/state-stake-capital.ts";
 import {
@@ -235,6 +236,14 @@ export function createNativeStateBindings(
     // A subnet owner's keys and the accounts one on-chain step from the
     // owner coldkey (src/db/state-owner-links.ts).
     OWNER_LINKS_STORE: createStateOwnerLinksStore(
+      state.read,
+      stateViews.read,
+      chain.read,
+    ),
+    // A subnet's insider-signal inputs: daily epochs, weights, registrants
+    // and their first funders, and the owner-linked set's stake, locks,
+    // admin calls and outflows (src/db/state-insider-signals.ts).
+    INSIDER_SIGNALS_STORE: createStateInsiderSignalsStore(
       state.read,
       stateViews.read,
       chain.read,

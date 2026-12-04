@@ -418,6 +418,13 @@ import {
   SubnetOwnerLinksArtifactSchema,
 } from "./routes/subnet-owner-links.ts";
 import {
+  InsiderSignalEvidenceSchema,
+  InsiderSignalFigureSchema,
+  InsiderSignalSchema,
+  InsiderSignalsCoverageSchema,
+  SubnetInsiderSignalsArtifactSchema,
+} from "./routes/subnet-insider-signals.ts";
+import {
   AccountRelationEventSchema,
   AccountRelationsArtifactSchema,
   AdminActionSchema,
@@ -1139,6 +1146,11 @@ register(OwnerLinkSchema, "OwnerLink");
 register(OwnerChildKeySchema, "OwnerChildKey");
 register(OwnerLinksCoverageSchema, "OwnerLinksCoverage");
 register(SubnetOwnerLinksArtifactSchema, "SubnetOwnerLinksArtifact");
+register(InsiderSignalEvidenceSchema, "InsiderSignalEvidence");
+register(InsiderSignalFigureSchema, "InsiderSignalFigure");
+register(InsiderSignalSchema, "InsiderSignal");
+register(InsiderSignalsCoverageSchema, "InsiderSignalsCoverage");
+register(SubnetInsiderSignalsArtifactSchema, "SubnetInsiderSignalsArtifact");
 register(AccountRelationEventSchema, "AccountRelationEvent");
 register(AccountRelationsArtifactSchema, "AccountRelationsArtifact");
 register(AdminActionSchema, "AdminAction");
