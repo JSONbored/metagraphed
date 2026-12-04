@@ -18,6 +18,7 @@ import { selectedColdkeySwapsStore } from "../src/coldkey-swaps-store.ts";
 import {
   committedDestination,
   createPgColdkeySwapsStore,
+  swapStatus,
 } from "../src/pg-coldkey-swaps.ts";
 import { decodeSs58 } from "../src/ss58.ts";
 import {
@@ -348,6 +349,20 @@ describe("selectedColdkeySwapsStore / the loaders", () => {
   });
 });
 
+describe("swapStatus", () => {
+  test("a dispute decides; then the read block against the execute block", () => {
+    assert.equal(swapStatus("100", true, "50"), "disputed");
+    assert.equal(swapStatus(null, true, "50"), "disputed");
+    assert.equal(swapStatus("100", false, "99"), "pending");
+    assert.equal(swapStatus("100", null, "100"), "executable");
+    assert.equal(swapStatus("100", false, "101"), "executable");
+    // Nothing to read it from: no status, never a guessed one.
+    assert.equal(swapStatus(null, null, "100"), null);
+    assert.equal(swapStatus(null, false, "100"), null);
+    assert.equal(swapStatus("100", false, null), null);
+  });
+});
+
 describe("createPgColdkeySwapsStore", () => {
   // The state tables cross keys as hex; the store renders them as addresses
   // and joins in the announcement block from the views source.
@@ -362,6 +377,7 @@ describe("createPgColdkeySwapsStore", () => {
       disputed: false,
       disputed_at: null,
       policy_snapshot: true,
+      observed_block: "5000100",
       captured_at: String(CAPTURED_MS),
       ...overrides,
     };
@@ -398,7 +414,7 @@ describe("createPgColdkeySwapsStore", () => {
         disputed: false,
         disputed_at: null,
         policy_snapshot: true,
-        status: null,
+        status: "pending",
         captured_at: String(CAPTURED_MS),
       },
     ]);

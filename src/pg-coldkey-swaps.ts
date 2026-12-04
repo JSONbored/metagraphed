@@ -64,6 +64,8 @@ type AnnouncementRow = {
   disputed: boolean | null;
   disputed_at: string | null;
   policy_snapshot: boolean | null;
+  /** The observation's block, crossed as text. */
+  observed_block: string;
   /** The observation's epoch-ms, crossed as text. */
   captured_at: string;
 };
@@ -91,6 +93,7 @@ const ANNOUNCEMENTS =
   "a.execute_at::text AS execute_at, " +
   "CASE WHEN a.disputed_at IS NOT NULL THEN a.disputed_at > 0 END AS disputed, " +
   "NULLIF(a.disputed_at, 0)::text AS disputed_at, a.policy_snapshot, " +
+  "o.block_number::text AS observed_block, " +
   `${OBSERVED_AT} ` +
   "FROM coldkey_swap_announcements a JOIN observations o ON o.family = 'coldkey_swaps' " +
   "WHERE a.valid_to IS NULL";
@@ -152,6 +155,25 @@ export function committedDestination(
     : null;
 }
 
+/**
+ * An announcement's state at the block the swaps were read at, as the chain
+ * reads it: `disputed` while a dispute is recorded, `executable` once that
+ * block reaches the execute block, and `pending` before. The chain stores no status of its own
+ * (ColdkeySwapAnnouncements holds the execute block and the hash), so this is
+ * the route's reading of those fields; null when the execute block is not
+ * carried and no dispute is.
+ */
+export function swapStatus(
+  executeAt: string | null,
+  disputed: boolean | null,
+  observedBlock: string | null,
+): "pending" | "executable" | "disputed" | null {
+  if (disputed === true) return "disputed";
+  if (executeAt === null || !/^[0-9]+$/.test(executeAt)) return null;
+  if (observedBlock === null || !/^[0-9]+$/.test(observedBlock)) return null;
+  return BigInt(observedBlock) >= BigInt(executeAt) ? "executable" : "pending";
+}
+
 export function createPgColdkeySwapsStore(database: {
   state: { read: Query };
   views: { read: Query };
@@ -159,8 +181,8 @@ export function createPgColdkeySwapsStore(database: {
   const { state, views } = database;
   // The announcement rows as the builders read them: addresses rendered, the
   // announcement block joined in, a scheduled swap's committed destination
-  // where the producer read none, and `status` null, since nothing the
-  // producer reads states one.
+  // where the producer read none, and the status the execute block and the
+  // dispute give at the block they were read at (swapStatus).
   async function served(rows: AnnouncementRow[]) {
     if (rows.length === 0) return [];
     // At most a page's coldkeys: pending() reads PENDING_COLDKEY_SWAPS_ROW_CAP
@@ -190,7 +212,7 @@ export function createPgColdkeySwapsStore(database: {
       disputed: row.disputed,
       disputed_at: row.disputed_at,
       policy_snapshot: row.policy_snapshot,
-      status: null,
+      status: swapStatus(row.execute_at, row.disputed, row.observed_block),
       captured_at: row.captured_at,
     }));
   }

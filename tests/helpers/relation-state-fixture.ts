@@ -638,7 +638,9 @@ export async function assertColdkeySwapReads(
       disputed: true,
       disputed_at: "5001000",
       policy_snapshot: null,
-      status: null,
+      // Read at BASE + 20: BOB's dispute decides, ALICE waits for 5,036,000,
+      // and CAROL carries neither.
+      status: "disputed",
       captured_at: OBSERVED_MS,
     },
     {
@@ -650,7 +652,7 @@ export async function assertColdkeySwapReads(
       disputed: false,
       disputed_at: null,
       policy_snapshot: true,
-      status: null,
+      status: "pending",
       captured_at: OBSERVED_MS,
     },
     {
