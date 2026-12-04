@@ -248,14 +248,14 @@ export type AccountEntry = {
   latest_block_number?: Maybe<Scalars['Int']['output']>;
   latest_captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
-  /** total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
+  /** total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
   stake_dominance?: Maybe<Scalars['Float']['output']>;
   subnet_count: Scalars['Int']['output'];
   /** First ten recorded memberships in ascending netuid/uid order. */
   subnets: Array<AccountSubnet>;
   /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
+  /** The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   uid_count: Scalars['Int']['output'];
   validator_count: Scalars['Int']['output'];
@@ -451,7 +451,7 @@ export type AccountLabel = {
 export type AccountList = {
   __typename?: 'AccountList';
   block_number?: Maybe<Scalars['Int']['output']>;
-  /** stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<AccountEntry>;
@@ -549,7 +549,7 @@ export type AccountParents = {
 /** One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
 export type AccountPortfolio = {
   __typename?: 'AccountPortfolio';
-  /** stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
@@ -568,7 +568,7 @@ export type AccountPortfolio = {
   subnet_count: Scalars['Int']['output'];
   /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** This address's own stake as a coldkey across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
+  /** This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   validator_count: Scalars['Int']['output'];
   /** The window a yield's value-per-share growth is measured over, in days. */
@@ -586,7 +586,7 @@ export type AccountPortfolioPosition = {
   netuid: Scalars['Int']['output'];
   rank?: Maybe<Scalars['Float']['output']>;
   role: Scalars['String']['output'];
-  /** This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
+  /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   trust?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
@@ -894,7 +894,7 @@ export type AccountSubnet = {
   /** This row's emission in the subnet named by the sibling `netuid`, alpha-denominated outside root. netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. Renamed from `emission_tao` in #10514 -- see that sibling for why this one payload could not keep the on-chain name. */
   emission_alpha: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
-  /** This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
+  /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
 };
@@ -9959,7 +9959,7 @@ export type Validator = {
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
   avg_validator_trust?: Maybe<Scalars['Float']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
-  /** stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
@@ -10063,7 +10063,7 @@ export type ValidatorBaskets = {
 /** Several validators placed side by side (#6989). Mirrors GET /api/v1/compare/validators. */
 export type ValidatorComparison = {
   __typename?: 'ValidatorComparison';
-  /** stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
   capital_source?: Maybe<Scalars['String']['output']>;
   /** The optional subnet context the comparison was scoped to. */
   netuid?: Maybe<Scalars['Int']['output']>;
@@ -10168,7 +10168,7 @@ export type ValidatorHistoryPoint = {
 export type ValidatorList = {
   __typename?: 'ValidatorList';
   block_number?: Maybe<Scalars['Int']['output']>;
-  /** stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
   capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<Validator>;

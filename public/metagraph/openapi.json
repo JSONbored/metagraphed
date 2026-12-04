@@ -19636,7 +19636,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "captured_at": {
             "type": [
@@ -19658,7 +19658,7 @@
                 "type": "null"
               }
             ],
-            "description": "The listed addresses' own stake as coldkeys, in TAO, summed (each as total_stake_tao). Null when capital_source is null."
+            "description": "The listed addresses' own stake as staking accounts, in TAO, summed (each as total_stake_tao). Null when capital_source is null."
           },
           "rankings": {
             "additionalProperties": false,
@@ -19687,7 +19687,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
+                      "description": "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
                     },
                     "subnet_count": {
                       "maximum": 9007199254740991,
@@ -19708,7 +19708,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
+                      "description": "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
                     },
                     "uid_count": {
                       "maximum": 9007199254740991,
@@ -19754,7 +19754,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
+                      "description": "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
                     },
                     "subnet_count": {
                       "maximum": 9007199254740991,
@@ -19775,7 +19775,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
+                      "description": "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
                     },
                     "uid_count": {
                       "maximum": 9007199254740991,
@@ -19798,7 +19798,7 @@
                 "type": "array"
               },
               "stake": {
-                "description": "The addresses holding the most stake as coldkeys (total_stake_tao, ties by hotkey). Empty when capital_source is null.",
+                "description": "The addresses holding the most stake as staking accounts (total_stake_tao, ties by hotkey). Empty when capital_source is null.",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -19822,7 +19822,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
+                      "description": "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
                     },
                     "subnet_count": {
                       "maximum": 9007199254740991,
@@ -19843,7 +19843,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
+                      "description": "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
                     },
                     "uid_count": {
                       "maximum": 9007199254740991,
@@ -20487,7 +20487,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "captured_at": {
             "type": [
@@ -20555,7 +20555,7 @@
                   "type": "string"
                 },
                 "stake_alpha": {
-                  "description": "This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.",
+                  "description": "This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null.",
                   "type": [
                     "number",
                     "null"
@@ -20647,7 +20647,7 @@
             "type": "number"
           },
           "total_stake_tao": {
-            "description": "This address's own stake as a coldkey across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
+            "description": "This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake.",
             "type": [
               "number",
               "null"
@@ -21999,7 +21999,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
+                  "description": "total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null."
                 },
                 "subnet_count": {
                   "maximum": 9007199254740991,
@@ -22065,7 +22065,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
+                  "description": "The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight."
                 },
                 "uid_count": {
                   "maximum": 9007199254740991,
@@ -22121,7 +22121,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "captured_at": {
             "type": [
@@ -35570,7 +35570,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "netuid": {
             "anyOf": [
@@ -42478,7 +42478,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "captured_at": {
             "type": [
@@ -69717,7 +69717,7 @@
                   ]
                 },
                 "net_flow_7d": {
-                  "description": "Cross-subnet stake flow as the coldkey over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account.",
+                  "description": "Cross-subnet stake flow as the staking account over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account.",
                   "type": [
                     "number",
                     "null"
@@ -70648,7 +70648,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "captured_at": {
             "type": [
@@ -71714,7 +71714,7 @@
                 "type": "null"
               }
             ],
-            "description": "stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
+            "description": "stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero."
           },
           "captured_at": {
             "type": [
@@ -78736,7 +78736,7 @@
     },
     "/api/v1/accounts": {
       "get": {
-        "description": "Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a coldkey from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.",
+        "description": "Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.",
         "operationId": "accountsList",
         "parameters": [
           {
@@ -81404,7 +81404,7 @@
     },
     "/api/v1/accounts/{ss58}/portfolio": {
       "get": {
-        "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a coldkey from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
+        "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
         "operationId": "accountPortfolio",
         "parameters": [
           {

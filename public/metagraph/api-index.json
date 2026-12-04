@@ -8920,7 +8920,7 @@
     {
       "artifact_path": "/metagraph/accounts.json",
       "cache": "short",
-      "description": "Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a coldkey from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.",
+      "description": "Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.",
       "id": "accounts-list",
       "mainnet_only": true,
       "method": "GET",
@@ -11114,7 +11114,7 @@
     {
       "artifact_path": "/metagraph/accounts/{ss58}/portfolio.json",
       "cache": "short",
-      "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a coldkey from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
+      "description": "Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.",
       "id": "account-portfolio",
       "mainnet_only": true,
       "method": "GET",

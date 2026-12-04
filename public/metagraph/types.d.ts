@@ -773,7 +773,7 @@ export interface paths {
         };
         /**
          * List registered hotkeys with membership counts
-         * @description Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a coldkey from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.
+         * @description Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.
          */
         get: operations["accountsList"];
         put?: never;
@@ -1153,7 +1153,7 @@ export interface paths {
         };
         /**
          * Fetch one hotkey's registered memberships
-         * @description Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a coldkey from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.
+         * @description Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.
          */
         get: operations["accountPortfolio"];
         put?: never;
@@ -6940,45 +6940,45 @@ export interface components {
         AccountHolderDirectoryArtifact: {
             account_count: number;
             block_number: number | null;
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source?: "stake_pools" | null;
             captured_at: string | null;
             /** @constant */
             limit: 20;
-            /** @description The listed addresses' own stake as coldkeys, in TAO, summed (each as total_stake_tao). Null when capital_source is null. */
+            /** @description The listed addresses' own stake as staking accounts, in TAO, summed (each as total_stake_tao). Null when capital_source is null. */
             priced_registered_stake_tao: number | null;
             rankings: {
                 emission: {
                     coldkey: string | null;
                     hotkey: string;
-                    /** @description total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
+                    /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                     stake_dominance: number | null;
                     subnet_count: number;
                     total_emission_tao: number;
-                    /** @description The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
+                    /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                     total_stake_tao: number | null;
                     uid_count: number;
                 }[];
                 reach: {
                     coldkey: string | null;
                     hotkey: string;
-                    /** @description total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
+                    /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                     stake_dominance: number | null;
                     subnet_count: number;
                     total_emission_tao: number;
-                    /** @description The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
+                    /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                     total_stake_tao: number | null;
                     uid_count: number;
                 }[];
-                /** @description The addresses holding the most stake as coldkeys (total_stake_tao, ties by hotkey). Empty when capital_source is null. */
+                /** @description The addresses holding the most stake as staking accounts (total_stake_tao, ties by hotkey). Empty when capital_source is null. */
                 stake: {
                     coldkey: string | null;
                     hotkey: string;
-                    /** @description total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
+                    /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                     stake_dominance: number | null;
                     subnet_count: number;
                     total_emission_tao: number;
-                    /** @description The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
+                    /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                     total_stake_tao: number | null;
                     uid_count: number;
                 }[];
@@ -7100,7 +7100,7 @@ export interface components {
         };
         /** @description One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
         AccountPortfolioArtifact: {
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source: "stake_pools" | null;
             captured_at: string | null;
             miner_count: number;
@@ -7117,7 +7117,7 @@ export interface components {
                 rank: number | null;
                 /** @enum {string} */
                 role: "validator" | "miner";
-                /** @description This address's own alpha in this membership's pool (TAO on root) as a coldkey: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
+                /** @description This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
                 stake_alpha: number | null;
                 trust: number | null;
                 uid: number | null;
@@ -7135,7 +7135,7 @@ export interface components {
             subnet_count: number;
             /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
             total_emission_tao: number;
-            /** @description This address's own stake as a coldkey across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
+            /** @description This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
             total_stake_tao: number | null;
             validator_count: number;
             /** @description The window a yield's value-per-share growth is measured over, in days. */
@@ -7377,7 +7377,7 @@ export interface components {
                 latest_block_number: number | null;
                 latest_captured_at: string | null;
                 miner_count: number;
-                /** @description total_stake_tao over every coldkey's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
+                /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                 stake_dominance: number | null;
                 subnet_count: number;
                 /** @description First ten recorded memberships in ascending netuid/uid order. */
@@ -7391,13 +7391,13 @@ export interface components {
                 }[];
                 /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at alpha_price_tao: that field is the chain's MOVING price (#9408), and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
                 total_emission_tao: number;
-                /** @description The address's own stake as a coldkey, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
+                /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                 total_stake_tao: number | null;
                 uid_count: number;
                 validator_count: number;
             }[];
             block_number?: number | null;
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source?: "stake_pools" | null;
             captured_at?: string | null;
             limit: number;
@@ -9986,7 +9986,7 @@ export interface components {
         };
         /** @description Several validators placed side by side (#6989). Mirrors GET /api/v1/compare/validators. */
         CompareValidatorsArtifact: {
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source?: "stake_pools" | null;
             /** @description The optional subnet context the comparison was scoped to. */
             netuid: number | null;
@@ -11402,7 +11402,7 @@ export interface components {
         };
         GlobalValidatorsArtifact: {
             block_number: number | null;
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source?: "stake_pools" | null;
             captured_at: string | null;
             limit: number;
@@ -16992,7 +16992,7 @@ export interface components {
                 last_updated: string | null;
                 /** @description As net_flow_7d, over the trailing 30 days. */
                 net_flow_30d: number | null;
-                /** @description Cross-subnet stake flow as the coldkey over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account. */
+                /** @description Cross-subnet stake flow as the staking account over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account. */
                 net_flow_7d: number | null;
                 /** @description As net_flow_7d, over the trailing 90 days. */
                 net_flow_90d: number | null;
@@ -17168,7 +17168,7 @@ export interface components {
             apy_estimate_eligible_subnet_count: number;
             avg_validator_trust: number | null;
             block_number: number | null;
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source?: "stake_pools" | null;
             captured_at: string | null;
             coldkey: string | null;
@@ -17390,7 +17390,7 @@ export interface components {
         };
         ValidatorOperatorDirectoryArtifact: {
             block_number: number | null;
-            /** @description stake_pools when the capital fields come from the stake state's own pools (each coldkey's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
             capital_source?: "stake_pools" | null;
             captured_at: string | null;
             operator_count: number;
