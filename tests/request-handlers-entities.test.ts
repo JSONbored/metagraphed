@@ -7296,21 +7296,82 @@ describe("canonicalValidatorHistoryCachePath", () => {
 // prefer reusing these rows so formatters stay aligned with production schemas.
 
 // The mechanism (mechid) scope on the three neuron-family routes (#13162).
-// `mechid` is published bounded to 0 (mechidSchema's enforce-what-you-publish
-// posture) and rejected centrally by parseRouteQuery; an accepted scope stamps
-// the response top-level and -- where there are neuron rows -- per row, while
-// an unscoped request stays byte-identical to before the parameter existed.
+// `mechid` is published as the runtime's 0..15 (mechidSchema) and rejected
+// centrally past it; the neuron routes then bound it below the subnet's
+// mechanism count (mechanismScopeError), and the weights card stays at 0
+// (weightsMechidSchema). An accepted scope stamps the response top-level and
+// -- where there are neuron rows -- per row, while an unscoped request stays
+// byte-identical to before the parameter existed.
 describe("mechanism scope (#13162)", () => {
-  test("mechid above 0 is rejected by the central query gate on all three routes", async () => {
+  test("a mechanism the subnet does not run is invalid_query on all three routes", async () => {
+    // No mechanisms registry bound: mechanism 0 alone is confirmable.
     for (const path of [
       `/api/v1/subnets/${NETUID}/metagraph?mechid=1`,
       `/api/v1/subnets/${NETUID}/neurons/${UID}?mechid=1`,
       `/api/v1/subnets/${NETUID}/weights?mechid=1`,
+      `/api/v1/subnets/${NETUID}/metagraph?mechid=16`,
     ]) {
       const body = await errorJson(await viaRouter(path));
       assert.equal(body.error.code, "invalid_query", path);
       assert.equal(body.meta.parameter, "mechid", path);
     }
+  });
+
+  test("metagraph and neuron: a registered mechanism above 0 reaches the tier and is stamped", async () => {
+    const { env } = dbWith({ neurons: [] });
+    const forwarded: string[] = [];
+    env.METAGRAPH_NEURONS_SOURCE = "data-api";
+    env.SUBNET_MECHANISMS_STORE = {
+      rows: async () => [{ mechid: 0 }, { mechid: 1 }],
+    };
+    env.DATA_API = {
+      fetch: async (input: Request) => {
+        forwarded.push(input.url);
+        return input.url.includes("/neurons/")
+          ? Response.json(buildNeuronDetail(neuronRow(), NETUID))
+          : Response.json(buildSubnetMetagraph([neuronRow()], NETUID));
+      },
+    };
+    const path = `/api/v1/subnets/${NETUID}/metagraph?mechid=1`;
+    const scoped = await json(
+      await handleSubnetMetagraph(
+        req(path),
+        env as unknown as Env,
+        NETUID,
+        url(path),
+      ),
+    );
+    assert.equal(scoped.data.mechid, 1);
+    assert.equal(scoped.data.neurons[0].mechid, 1);
+    const neuronPath = `/api/v1/subnets/${NETUID}/neurons/${UID}?mechid=1`;
+    const card = await json(
+      await handleNeuron(
+        req(neuronPath),
+        env as unknown as Env,
+        NETUID,
+        UID,
+        url(neuronPath),
+      ),
+    );
+    assert.equal(card.data.mechid, 1);
+    assert.deepEqual(
+      forwarded.map((href) => new URL(href).searchParams.get("mechid")),
+      ["1", "1"],
+    );
+
+    // One past the registry's count is refused before any tier read.
+    const pastPath = `/api/v1/subnets/${NETUID}/metagraph?mechid=2`;
+    const past = await errorJson(
+      await handleSubnetMetagraph(
+        req(pastPath),
+        env as unknown as Env,
+        NETUID,
+        url(pastPath),
+      ),
+    );
+    assert.equal(past.meta.parameter, "mechid");
+    assert.match(past.error.message, /between 0 and 1/);
+    assert.equal(forwarded.length, 2);
   });
 
   test("metagraph: mechid=0 stamps the artifact and every row; omission stamps nothing", async () => {

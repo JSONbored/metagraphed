@@ -41,7 +41,7 @@ import {
   maxComplexityRule,
   maxDepthRule,
 } from "./graphql-limits.ts";
-import { stampMechanismScope } from "./mechanism-scope.ts";
+import { mechanismScopeError, stampMechanismScope } from "./mechanism-scope.ts";
 import {
   buildSubnetMechanisms,
   loadSubnetMechanisms,
@@ -1711,6 +1711,18 @@ async function loadEconomicsRows(context: GqlContext) {
   return Array.isArray(data?.subnets) ? data.subnets : [];
 }
 
+/** #13162: a mechid the subnet does not run is refused as bad input, with
+ * the sentence REST and MCP reject it with (src/mechanism-scope.ts). */
+async function assertSubnetMechanismScope(
+  context: GqlContext,
+  netuid: number,
+  mechid: number | null | undefined,
+) {
+  const error = await mechanismScopeError(context.env, netuid, mechid);
+  if (error)
+    throw new GraphQLError(error, { extensions: { code: "BAD_USER_INPUT" } });
+}
+
 // Synthesize the GET request tryDataApiTier forwards to the DATA_API service
 // binding, keyed off the same origin as the inbound GraphQL POST (GraphQL has
 // no REST-shaped request of its own to forward, unlike every REST handler
@@ -2606,13 +2618,16 @@ const rootValue = {
     { netuid, validator_permit, fields, mechid }: QuerySubnet_MetagraphArgs,
     context: GqlContext,
   ) {
-    // #13162: mechid is parsed against the route's own published bound by the
-    // dispatch-level argument parse (route-query), so only null/0 reaches here.
+    // #13162: mechid is parsed against the route's own published bound
+    // (0..15) by the dispatch-level argument parse (route-query), and against
+    // the subnet's mechanism count here, as REST and MCP bound it.
     // Same tryDataApiTier(METAGRAPH_NEURONS_SOURCE) -> buildSubnetMetagraph
     // fallback contract get_subnet_metagraph uses; a subnet with no indexed
     // neurons is a schema-stable empty metagraph, never a GraphQL error.
+    await assertSubnetMechanismScope(context, netuid, mechid);
     const params = new URLSearchParams();
     if (validator_permit) params.set("validator_permit", "true");
+    if (mechid != null) params.set("mechid", String(mechid));
     // #10065: the payload is opaque JSON, so the selection set cannot narrow
     // it and `fields` is the only projection a caller has.
     if (fields != null && fields !== "") params.set("fields", fields);
@@ -3668,17 +3683,22 @@ const rootValue = {
         extensions: { code: "BAD_USER_INPUT" },
       });
     }
-    // #13162: mechid is parsed against the route's own published bound by the
-    // dispatch-level argument parse (route-query), so only null/0 reaches here.
+    // #13162: mechid is parsed against the route's own published bound
+    // (0..15) by the dispatch-level argument parse (route-query), and against
+    // the subnet's mechanism count here, as REST and MCP bound it.
     // Same tryDataApiTier(METAGRAPH_NEURONS_SOURCE) -> buildNeuronDetail(null)
     // cold fallback contract handleNeuron / MCP get_neuron use: an absent UID
     // is a schema-stable card with neuron:null, never a GraphQL error.
+    await assertSubnetMechanismScope(context, netuid, mechid);
+    const params = new URLSearchParams();
+    if (mechid != null) params.set("mechid", String(mechid));
     const data =
       ((await tryDataApiTier(
         context.env,
         postgresTierRequest(
           context,
           `/api/v1/subnets/${netuid}/neurons/${uid}`,
+          params,
         ),
         "METAGRAPH_NEURONS_SOURCE",
       )) as Row | null) ?? buildNeuronDetail(null, netuid);

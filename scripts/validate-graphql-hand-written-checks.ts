@@ -103,9 +103,14 @@ import { readFileSync } from "node:fs";
 // 186 -> 187 (ADR 0029 phase 5): account_relations hand-checks its ss58 PATH
 // parameter, same class as account_locks above. Its family, cursor and limit,
 // and admin_actions' netuid, cursor and limit, are parsed at dispatch.
-// 187 -> 189: alpha_pool_holders and alpha_pool_history hand-check their
+// 187 -> 188 (#13162): subnet_metagraph and neuron share one refusal for a
+// mechid the subnet does not run. It relates the netuid PATH parameter to the
+// mechid QUERY parameter through the subnet's mechanism count, a fact about
+// the data the published 0..15 bound cannot state; REST and MCP refuse it
+// with the same sentence (src/mechanism-scope.ts).
+// 188 -> 190: alpha_pool_holders and alpha_pool_history hand-check their
 // hotkey PATH parameter, same class as subnet_hotkey_commitment above.
-const CEILING = 189;
+const CEILING = 190;
 
 const SOURCE = "src/graphql.ts";
 

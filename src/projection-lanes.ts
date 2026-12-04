@@ -42,6 +42,7 @@ import {
   type ChainCoreTransferPairsWindow,
   type ChainCoreTransfersWindow,
 } from "./chain-core-transfers.ts";
+import { loadChainCoreStakeFlow } from "./chain-core-stake-flow.ts";
 
 import { CHAIN_OWNERSHIP_PROJECTION_KEY } from "./subnet-ownership-artifact.ts";
 import {
@@ -420,14 +421,18 @@ async function computeChainStakeFlow(
     STAKE_FLOW_PROJECTION_WINDOWS,
   )) {
     const cutoff = generatedAt - days * DAY_MS;
-    const rows = await laneQuery(
-      env,
-      `SELECT netuid, event_kind, COALESCE(SUM(amount_tao), 0) AS total_tao, ` +
-        `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
-        `FROM ${chainTable("account_events", network)} ` +
-        `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
-        `AND observed_at >= ${cutoff} GROUP BY netuid, event_kind`,
-    );
+    // The chain core's per-block fold where it holds the window
+    // (src/chain-core-stake-flow.ts), otherwise the rows as before.
+    const rows =
+      (await loadChainCoreStakeFlow(env, network, cutoff)) ??
+      (await laneQuery(
+        env,
+        `SELECT netuid, event_kind, COALESCE(SUM(amount_tao), 0) AS total_tao, ` +
+          `COUNT(*) AS event_count, MAX(observed_at) AS last_observed ` +
+          `FROM ${chainTable("account_events", network)} ` +
+          `WHERE event_kind IN ('${STAKE_ADDED_KIND}', '${STAKE_REMOVED_KIND}') ` +
+          `AND observed_at >= ${cutoff} GROUP BY netuid, event_kind`,
+      ));
     if (rows === null) return null;
     windows[label] = { days, rows };
     rowCount += rows.length;

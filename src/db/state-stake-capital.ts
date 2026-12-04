@@ -220,6 +220,68 @@ export function createStateStakeCapital(
         yield: annualizedYield(row.ratio, row.seconds),
       };
     });
+  /** The accounts list ranks the same registered population on every
+   * request, and ACCOUNTS_TOTALS_SQL aggregates every position that
+   * population holds, so its cost follows the population and never the page.
+   * One read of a key set's totals serves every request naming that set: as
+   * it is for NETWORK_CACHE_MS, then still, while one refresh reads the next
+   * minute's, so only the first request for a set waits on the aggregate. A
+   * refresh that fails leaves the previous totals in place and the next
+   * request tries again. */
+  let ranked: {
+    set: string;
+    minute: string;
+    value: Promise<Map<string, number | null>>;
+    refreshing: boolean;
+  } | null = null;
+  const readTotals = (keys: readonly string[]) =>
+    keys.length === 0
+      ? Promise.resolve(new Map<string, number | null>())
+      : prices().then(async (priced) => {
+          const rows = await state.query<{
+            coldkey: string;
+            tao: number;
+            unpriced: boolean;
+          }>(ACCOUNTS_TOTALS_SQL, [
+            [...priced.keys()],
+            [...priced.values()].map((p) => p.price),
+            keys,
+          ]);
+          return new Map(
+            rows.map((row) => [
+              ss58(row.coldkey),
+              row.unpriced ? null : Number(row.tao),
+            ]),
+          );
+        });
+  const totalsOf = (keys: readonly string[]) => {
+    const set = [...keys].sort().join(",");
+    const now = minute();
+    const held = ranked;
+    if (held?.set !== set) {
+      const value = readTotals(keys);
+      const entry = { set, minute: now, value, refreshing: false };
+      ranked = entry;
+      value.catch(() => {
+        if (ranked === entry) ranked = null;
+      });
+      return value;
+    }
+    if (held.minute !== now && !held.refreshing) {
+      held.refreshing = true;
+      const next = readTotals(keys);
+      next.then(
+        () => {
+          if (ranked === held)
+            ranked = { set, minute: now, value: next, refreshing: false };
+        },
+        () => {
+          held.refreshing = false;
+        },
+      );
+    }
+    return held.value;
+  };
   const newestMs = (rows: PoolRow[]) =>
     rows.reduce((max, row) => Math.max(max, Number(row.pool_ms)), 0);
   const hexKeys = (addresses: readonly string[], cap: number, what: string) => {
@@ -299,31 +361,11 @@ export function createStateStakeCapital(
       const keys = hexKeys(coldkeys, STAKE_CAPITAL_ACCOUNT_CAP, "coldkeys");
       const observed = await seen();
       if (observed === null) return null;
-      const priced = await prices();
-      const [rows, network] = await Promise.all([
-        keys.length === 0
-          ? Promise.resolve(
-              [] as { coldkey: string; tao: number; unpriced: boolean }[],
-            )
-          : state.query<{ coldkey: string; tao: number; unpriced: boolean }>(
-              ACCOUNTS_TOTALS_SQL,
-              [
-                [...priced.keys()],
-                [...priced.values()].map((p) => p.price),
-                keys,
-              ],
-            ),
+      const [totals, network] = await Promise.all([
+        totalsOf(keys),
         networkTao(observed),
       ]);
-      return {
-        totals: new Map(
-          rows.map((row) => [
-            ss58(row.coldkey),
-            row.unpriced ? null : Number(row.tao),
-          ]),
-        ),
-        networkTao: network,
-      };
+      return { totals, networkTao: network };
     },
 
     async hotkeyPools(hotkeys: readonly string[]) {

@@ -143,6 +143,13 @@ export const INGESTED_EVENT_KINDS = [
   "GammaSpendSkipped",
   "SubnetGammaEmissionSet",
   "GammaEmissionMinted",
+  // Spec 498's coldkey balance ledger (SubtensorModule.GammaBalances): gamma
+  // moved from a coldkey's balance to a deposit, back, or to another
+  // coldkey. The poller's account-events decode names their accounts and
+  // netuid; the amount stays in the raw event (no TAO moves).
+  "GammaDeposited",
+  "GammaWithdrawn",
+  "GammaTransferred",
   // The on-chain service-URL registry (#13164, SubtensorModule.Services) --
   // same forward-compat footing as the Gamma kinds above.
   "ServiceSet",
@@ -207,6 +214,19 @@ export const INGESTED_EVENT_KINDS = [
   "MultisigApproval",
   "MultisigExecuted",
   "MultisigCancelled",
+  // Conviction locks (spec 498: coldkey, hotkey or hotkeys, netuid, and
+  // the locked alpha), identities (ChainIdentitySet names the coldkey,
+  // SubnetIdentitySet / SubnetIdentityRemoved the netuid) and the coldkey
+  // swap's arbitration extension: the poller's account-events decode names
+  // each one's accounts and subnet, as it does the LimitOrders kinds above.
+  "StakeLocked",
+  "StakeUnlocked",
+  "LockMoved",
+  "PerpetualLockUpdated",
+  "ChainIdentitySet",
+  "ArbitrationPeriodExtended",
+  "SubnetIdentitySet",
+  "SubnetIdentityRemoved",
 ];
 
 export const SUBNET_EVENT_SUMMARY_WINDOWS: Record<string, number> = {

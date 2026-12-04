@@ -80,6 +80,8 @@ export function buildSubnetGamma(
 export function buildSubnetGammaHistory(
   rows: readonly Row[] | null,
   netuid: unknown,
+  balances: Row | null = null,
+  deposits: Row | null = null,
 ): Row {
   const points = (rows ?? []).map((row) => formatGammaState(row));
   // Newest stamp across the points: the store reads newest-first, but a
@@ -96,6 +98,8 @@ export function buildSubnetGammaHistory(
     point_count: points.length > 0 ? points.length : null,
     captured_at: newest,
     points,
+    deposits,
+    balances,
   };
 }
 

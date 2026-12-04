@@ -22675,15 +22675,23 @@ describe("MCP subnet hyperparams/volume/recycled tools (#5225 parity)", () => {
 
   test("get_subnet_recycled returns recycled_tao:0 for genuinely unset storage", async () => {
     const orig = globalThis.fetch;
-    globalThis.fetch = (async () => ({
+    const pinned = (init: RequestInit | undefined, storage: unknown) => {
+      // #13609: the finalized hash, its header, then the counter at that hash.
+      const { method } = JSON.parse(init!.body as string);
+      if (method === "chain_getFinalizedHead") return `0x${"ab".repeat(32)}`;
+      if (method === "chain_getHeader") return { number: "0x9329cd" };
+      return storage;
+    };
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => ({
       ok: true,
-      json: async () => ({ jsonrpc: "2.0", id: 1, result: null }),
+      json: async () => ({ jsonrpc: "2.0", id: 1, result: pinned(init, null) }),
     })) as unknown as typeof globalThis.fetch;
     try {
       const res = await callTool("get_subnet_recycled", { netuid: 7 }, {});
       const out = res.body.result.structuredContent;
       assert.equal(out.netuid, 7);
       assert.equal(out.recycled_tao, 0);
+      assert.equal(out.block_number, 0x9329cd);
       assert.ok(out.queried_at);
     } finally {
       globalThis.fetch = orig;

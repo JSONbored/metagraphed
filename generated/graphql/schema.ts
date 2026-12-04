@@ -2411,7 +2411,7 @@ type NeuronState {
   uid: Int!
 
   """
-  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; every stored row today is mechanism 0 (#13162).
+  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).
   """
   mechid: Int
   hotkey: String
@@ -2428,6 +2428,26 @@ type NeuronState {
   consensus: Float
   incentive: Float
   dividends: Float
+
+  """
+  The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to \`weights\`. Present only under \`mechid=\`; empty when it set none; null when weights were not captured (#13162).
+  """
+  weight_targets: [Int!]
+
+  """
+  The chain's u16 weight on each of \`weight_targets\`, as stored (not normalized). Present only under \`mechid=\` (#13162).
+  """
+  weights: [Int!]
+
+  """
+  The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to \`bonds\`. Present only under \`mechid=\`; empty when it holds none; null when bonds were not captured (#13162).
+  """
+  bond_targets: [Int!]
+
+  """
+  The chain's u16 bond on each of \`bond_targets\`, as stored. Present only under \`mechid=\` (#13162).
+  """
+  bonds: [Int!]
 
   """
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.
@@ -3922,16 +3942,16 @@ type SubnetSwap {
 }
 
 """
-One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp.
+One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp.
 """
 type SubnetSwapState {
   """
-  The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0.
+  The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured.
   """
   tao_reservoir: String
 
   """
-  The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0.
+  The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured.
   """
   alpha_reservoir: String
 
@@ -3939,6 +3959,11 @@ type SubnetSwapState {
   The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool.
   """
   fee_rate: Int
+
+  """
+  The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it.
+  """
+  balancer_quote: String
   captured_at: String
 }
 
@@ -5824,7 +5849,7 @@ type NeuronHistoryPoint {
   uid: Int!
 
   """
-  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; every stored row today is mechanism 0 (#13162).
+  The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via \`mechid=\`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162).
   """
   mechid: Int
   hotkey: String
@@ -5841,6 +5866,26 @@ type NeuronHistoryPoint {
   consensus: Float
   incentive: Float
   dividends: Float
+
+  """
+  The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to \`weights\`. Present only under \`mechid=\`; empty when it set none; null when weights were not captured (#13162).
+  """
+  weight_targets: [Int!]
+
+  """
+  The chain's u16 weight on each of \`weight_targets\`, as stored (not normalized). Present only under \`mechid=\` (#13162).
+  """
+  weights: [Int!]
+
+  """
+  The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to \`bonds\`. Present only under \`mechid=\`; empty when it holds none; null when bonds were not captured (#13162).
+  """
+  bond_targets: [Int!]
+
+  """
+  The chain's u16 bond on each of \`bond_targets\`, as stored. Present only under \`mechid=\` (#13162).
+  """
+  bonds: [Int!]
 
   """
   This row's emission in the subnet named by the sibling \`netuid\`, alpha-denominated for the same reason as the sibling stake field and under the same deliberate on-chain naming (#2550/#8945). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's \`tempo\` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure.
@@ -10736,12 +10781,22 @@ type ChainTransferParty {
 }
 
 """
-Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.
+Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled.
 """
 type SubnetRecycled {
   schema_version: Int!
   netuid: Int!
   recycled_tao: Float
+
+  """
+  The finalized block \`recycled_tao\` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed.
+  """
+  block_number: Int
+
+  """
+  The hash of \`block_number\`, the block \`SubtensorModule.RAORecycledForRegistration\` was read at. Null when the read failed.
+  """
+  block_hash: String
   queried_at: String
 
   """
@@ -11136,7 +11191,7 @@ type StakeLock {
   amount: String!
 
   """
-  The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis.
+  The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity.
   """
   maturity_block: Int
   captured_at: String
@@ -11222,7 +11277,7 @@ type ColdkeySwapAnnouncement {
   policy_snapshot: Boolean
 
   """
-  The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried.
+  The announcement's state at the block the swaps were read at: \`disputed\` while SubtensorModule.ColdkeySwapDisputes records a dispute, \`executable\` once that block reaches execute_at, \`pending\` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried.
   """
   status: String
   captured_at: String
@@ -11339,7 +11394,7 @@ type AccountProxy {
 }
 
 """
-One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma.
+One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma.
 """
 type AccountGamma {
   schema_version: Int!
@@ -11354,6 +11409,11 @@ type AccountGamma {
   The block GammaSpent was last read whole at. Null before its first capture.
   """
   spends_observed_block: Int
+
+  """
+  The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass.
+  """
+  balances_observed_block: Int
   captured_at: String
 
   """
@@ -11371,11 +11431,21 @@ type AccountGamma {
   """
   received: String
 
+  """
+  The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map.
+  """
+  balance: String
+
   """Largest balance first, at most 1,024."""
   deposits: [AccountGammaDeposit!]!
 
   """Largest total first, at most 1,024."""
   spends: [AccountGammaSpend!]!
+
+  """
+  Each current subnet it holds a nonzero balance on, largest first, at most 1,024.
+  """
+  balances: [AccountGammaBalance!]!
 }
 
 """One gamma deposit this account owns or is the hotkey of."""
@@ -11433,6 +11503,19 @@ type AccountGammaSpend {
 
   """This account is the service."""
   is_service: Boolean!
+}
+
+"""This account's gamma balance on one subnet."""
+type AccountGammaBalance {
+  netuid: Int!
+
+  """
+  The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string.
+  """
+  balance: String!
+
+  """The census block the subnet's balances were read at."""
+  observed_block: Int!
 }
 
 """

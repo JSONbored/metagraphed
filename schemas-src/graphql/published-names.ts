@@ -544,6 +544,7 @@ export const PUBLISHED_TYPE_NAMES: Readonly<Record<string, string>> = {
   GammaSpendsArtifact: "GammaSpends",
   GammaSpend: "GammaSpend",
   AccountGammaArtifact: "AccountGamma",
+  AccountGammaBalance: "AccountGammaBalance",
   AccountGammaDeposit: "AccountGammaDeposit",
   AccountGammaSpend: "AccountGammaSpend",
   AccountMultisigsArtifact: "AccountMultisigs",

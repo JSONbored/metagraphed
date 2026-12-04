@@ -14,6 +14,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, test } from "vitest";
+import {
+  buildGammaBalanceHistory,
+  buildGammaDepositHistory,
+} from "../src/gamma-ledger.ts";
+import { createPgGammaLedgerStore } from "../src/pg-gamma-ledger.ts";
+import { toPositionalPlaceholders } from "../src/pg-sql.ts";
 
 const migration = (name: string) =>
   readFileSync(
@@ -38,6 +44,12 @@ const KINDS = [
   ["Crowdloan", "Contributed"],
   ["LimitOrders", "OrderExecuted"],
   ["SubtensorModule", "GammaMinted"],
+  ["SubtensorModule", "GammaDeposited"],
+  ["SubtensorModule", "GammaWithdrawn"],
+  ["SubtensorModule", "GammaTransferred"],
+  ["SubtensorModule", "GammaSpent"],
+  ["SubtensorModule", "GammaMoved"],
+  ["SubtensorModule", "GammaDepositClosed"],
   ["Swap", "LiquidityModified"],
   ["SubtensorModule", "ColdkeySwapped"],
   ["Balances", "Transfer"],
@@ -605,6 +617,272 @@ describe("migration 0095: relations derived from the chain core", () => {
       "SELECT count(*)::int AS n FROM state.relation_events WHERE network_id = 'testnet'",
     );
     assert.deepEqual(testnet.rows, [{ n: 1 }]);
+  });
+
+  test("migration 0115: derives spec 498's Gamma balance events held before it, and every later one", async () => {
+    await db.exec(migration("0095_state_relations.sql"));
+    const none = { name: "None", values: [] };
+    await block(
+      102,
+      [],
+      [
+        {
+          index: 0,
+          kind: "GammaWithdrawn",
+          args: {
+            netuid: [3],
+            coldkey: account(14),
+            hotkey: account(15),
+            amount: [700],
+          },
+        },
+        {
+          index: 1,
+          kind: "GammaDeposited",
+          args: {
+            netuid: [3],
+            coldkey: account(14),
+            hotkey: account(15),
+            daily_spend_cap: none,
+            amount: [200],
+          },
+        },
+      ],
+    );
+    assert.equal((await relations()).length, 0, "0095 does not know the kinds");
+    await db.exec(migration("0115_gamma_balance_relations.sql"));
+    await block(
+      103,
+      [],
+      [
+        {
+          index: 0,
+          kind: "GammaTransferred",
+          args: {
+            netuid: [3],
+            origin_coldkey: account(14),
+            destination_coldkey: account(16),
+            origin_hotkey: none,
+            destination_hotkey: none,
+            amount: [50],
+          },
+        },
+        {
+          // Deposit to deposit: no balance moves.
+          index: 1,
+          kind: "GammaTransferred",
+          args: {
+            netuid: [3],
+            origin_coldkey: account(14),
+            destination_coldkey: account(16),
+            origin_hotkey: { name: "Some", values: [account(15)] },
+            destination_hotkey: { name: "Some", values: [account(17)] },
+            amount: [9],
+          },
+        },
+      ],
+    );
+    assert.deepEqual(
+      (await relations()).map((r) => [
+        r.block,
+        r.idx,
+        r.family,
+        r.account,
+        r.counterparty,
+        r.netuid,
+        r.amount,
+      ]),
+      [
+        [102, 0, "gamma", hex(14), hex(15), 3, "700"],
+        [102, 1, "gamma", hex(14), hex(15), 3, "200"],
+        [103, 0, "gamma", hex(14), hex(16), 3, "50"],
+        [103, 1, "gamma", hex(14), hex(16), 3, "9"],
+      ],
+      "the held events once by the file, the later ones by the trigger",
+    );
+    // Applied again, the file adds nothing.
+    await db.exec(migration("0115_gamma_balance_relations.sql"));
+    assert.equal((await relations()).length, 4);
+
+    // The subnet's balance history reads them back once the events are
+    // covered: 14 withdrew 700, deposited 200 and sent 50 to 16's balance.
+    const views = {
+      read: {
+        query: <T>(text: string, values: unknown[] = []) =>
+          db.transaction(async (tx) => {
+            await tx.query(
+              "SET LOCAL search_path TO pg_catalog, state, pg_temp",
+            );
+            return (await tx.query<T>(toPositionalPlaceholders(text), values))
+              .rows;
+          }),
+      },
+    };
+    const ledger = createPgGammaLedgerStore(views, views);
+    assert.equal(await ledger.balanceHistory(3), null, "no coverage yet");
+    await db.exec(
+      "INSERT INTO chain.coverage (network_id, family, complete_from, complete_through) " +
+        "VALUES ('finney', 'events', 0, 103)",
+    );
+    // One UTC day for both blocks, whatever the clock says.
+    await db.exec(
+      "UPDATE chain.blocks SET produced_at = '2026-12-02T10:00:00Z' WHERE block_number IN (102, 103)",
+    );
+    const read = await ledger.balanceHistory(3);
+    assert.deepEqual(
+      read?.events.map((e) => [
+        e.block,
+        e.method,
+        e.from_balance,
+        e.to_balance,
+      ]),
+      [
+        ["102", "GammaWithdrawn", false, true],
+        ["102", "GammaDeposited", true, false],
+        ["103", "GammaTransferred", true, true],
+        ["103", "GammaTransferred", false, false],
+      ],
+    );
+    assert.deepEqual(buildGammaBalanceHistory(read), {
+      through_block: 103,
+      days: [{ day: "2026-12-02", total: "500", holders: 2, last_block: 103 }],
+    });
+    assert.deepEqual(await ledger.balanceHistory(4), {
+      through_block: 103,
+      events: [],
+    });
+  });
+
+  test("a subnet's deposit history is the seed plus the events after it", async () => {
+    for (const name of [
+      "0095_state_relations.sql",
+      "0115_gamma_balance_relations.sql",
+      "0070_state_subnets_and_stake.sql",
+      "0116_gamma_deposit_seed.sql",
+    ])
+      await db.exec(migration(name));
+    const none = { name: "None", values: [] };
+    const minted = (index: number, gamma: number) => ({
+      index,
+      kind: "GammaMinted" as const,
+      args: {
+        netuid: [3],
+        coldkey: account(14),
+        hotkey: account(15),
+        daily_spend_cap: none,
+        tao: [1],
+        alpha: [1],
+        value: [1],
+        gamma: [gamma],
+      },
+    });
+    // At the seed block itself: already in the seed, never summed again.
+    await block(102, [], [minted(0, 999)]);
+    await block(
+      103,
+      [],
+      [
+        minted(0, 100),
+        {
+          index: 1,
+          kind: "GammaSpent",
+          args: {
+            netuid: [3],
+            hotkey: account(15),
+            service: account(20),
+            amount: [300],
+          },
+        },
+      ],
+    );
+    await block(
+      104,
+      [],
+      [
+        {
+          index: 0,
+          kind: "GammaMoved",
+          args: {
+            netuid: [3],
+            coldkey: account(14),
+            origin_hotkey: account(15),
+            destination_hotkey: account(18),
+            amount: [200],
+          },
+        },
+        {
+          // From 16's deposit at 17 to 14's balance: a deposit is debited.
+          index: 1,
+          kind: "GammaTransferred",
+          args: {
+            netuid: [3],
+            origin_coldkey: account(16),
+            destination_coldkey: account(14),
+            origin_hotkey: { name: "Some", values: [account(17)] },
+            destination_hotkey: none,
+            amount: [5],
+          },
+        },
+        {
+          index: 2,
+          kind: "GammaDepositClosed",
+          args: { netuid: [3], coldkey: account(16), hotkey: account(17) },
+        },
+      ],
+    );
+    await db.exec(`
+      UPDATE chain.blocks SET produced_at = CASE WHEN block_number = 102
+        THEN timestamptz '2026-12-01T10:00:00Z' ELSE timestamptz '2026-12-02T10:00:00Z' END;
+      INSERT INTO chain.coverage (network_id, family, complete_from, complete_through)
+        VALUES ('finney', 'events', 0, 104);`);
+    const source = {
+      read: {
+        query: <T>(text: string, values: unknown[] = []) =>
+          db.transaction(async (tx) => {
+            await tx.query(
+              "SET LOCAL search_path TO pg_catalog, state, pg_temp",
+            );
+            return (await tx.query<T>(toPositionalPlaceholders(text), values))
+              .rows;
+          }),
+      },
+    };
+    const ledger = createPgGammaLedgerStore(source, source);
+    assert.equal(await ledger.depositHistory(3), null, "no seed yet");
+    await db.exec(`
+      INSERT INTO state.gamma_deposit_seed (netuid, hotkey, coldkey, balance) VALUES
+        (3, decode(repeat('0f', 32), 'hex'), decode(repeat('0e', 32), 'hex'), 1000),
+        (3, decode(repeat('11', 32), 'hex'), decode(repeat('10', 32), 'hex'), 5),
+        (4, decode(repeat('15', 32), 'hex'), decode(repeat('0e', 32), 'hex'), 7);
+      INSERT INTO state.observations (family, block_number, observed_at)
+        VALUES ('gamma_deposit_seed', 102, timestamptz '2026-12-01T10:00:00Z');`);
+    const read = await ledger.depositHistory(3);
+    assert.deepEqual(
+      read?.events.map((e) => [
+        e.block,
+        e.method,
+        e.origin_hotkey,
+        e.destination_hotkey,
+      ]),
+      [
+        ["103", "GammaMinted", null, null],
+        ["103", "GammaSpent", null, null],
+        ["104", "GammaMoved", hex(15), hex(18)],
+        ["104", "GammaTransferred", hex(17), null],
+        ["104", "GammaDepositClosed", null, null],
+      ],
+    );
+    assert.equal(read?.seed.length, 2, "subnet 3's seed rows alone");
+    // 14: 1000 + 100 - 300 = 800, 200 of it moved to 18; 16's 5 left its
+    // deposit at 17, which then closed.
+    assert.deepEqual(buildGammaDepositHistory(read), {
+      seed_block: 102,
+      through_block: 104,
+      days: [
+        { day: "2026-12-01", total: "1005", depositors: 2, last_block: 102 },
+        { day: "2026-12-02", total: "800", depositors: 1, last_block: 104 },
+      ],
+    });
   });
 
   test("a derivation that fails never fails the chain core's insert, and is retried", async () => {

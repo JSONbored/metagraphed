@@ -6866,8 +6866,14 @@ export interface components {
             schema_version: number;
             ss58: string;
         };
-        /** @description One account's gamma: the deposits it owns or is the hotkey of and the spend totals it made or received. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
+        /** @description One account's gamma: the deposits it owns or is the hotkey of, the spend totals it made or received, and its balances held at no hotkey. Mirrors GET /api/v1/accounts/{ss58}/gamma. */
         AccountGammaArtifact: {
+            /** @description The gamma this account holds at no hotkey on every current subnet, exact, as a decimal string. Null before the gamma capture has observed the map. */
+            balance: string | null;
+            /** @description Each current subnet it holds a nonzero balance on, largest first, at most 1,024. */
+            balances: components["schemas"]["AccountGammaBalance"][];
+            /** @description The block the census last read a subnet's accounts at, GammaBalances among them. Null before its first pass. */
+            balances_observed_block: number | null;
             captured_at: string | null;
             /** @description The balance of every deposit this account owns, exact, as a decimal string. Null before the gamma capture has observed the map. */
             deposited: string | null;
@@ -6885,6 +6891,14 @@ export interface components {
             /** @description Every total this account spent as a hotkey, exact, as a decimal string. Null before the gamma capture has observed the map. */
             spent: string | null;
             ss58: string;
+        };
+        /** @description This account's gamma balance on one subnet. */
+        AccountGammaBalance: {
+            /** @description The account's gamma on the subnet held at no hotkey (SubtensorModule.GammaBalances) -- u64 atomic units as a decimal string. */
+            balance: string;
+            netuid: number;
+            /** @description The census block the subnet's balances were read at. */
+            observed_block: number;
         };
         /** @description One gamma deposit this account owns or is the hotkey of. */
         AccountGammaDeposit: {
@@ -9895,7 +9909,7 @@ export interface components {
             new_coldkey: string | null;
             /** @description The announcement-time decision from SubtensorModule.ColdkeySwapV2PolicySnapshots on importing the source auto-stake policy. Null when the capture carried no snapshot. */
             policy_snapshot: boolean | null;
-            /** @description The lifecycle state as the engine spells it -- text, not pinned to an enum the runtime still extends. Null when not carried. */
+            /** @description The announcement's state at the block the swaps were read at: `disputed` while SubtensorModule.ColdkeySwapDisputes records a dispute, `executable` once that block reaches execute_at, `pending` before. Derived from those fields, since the chain stores no status. Text, not pinned to an enum the runtime may extend. Null when neither execute_at nor a dispute is carried. */
             status: string | null;
         };
         /** @description The chain-wide v2 coldkey-swap delays at the newest capture -- how long an announcement must age before execution, and before it can be replaced. */
@@ -12037,6 +12051,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -12052,7 +12070,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -12065,6 +12083,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             } | null;
             schema_version: number;
         };
@@ -12082,6 +12104,10 @@ export interface components {
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
                 block_number?: number | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 captured_at?: string | null;
                 coldkey: string | null;
                 consensus?: number | null;
@@ -12098,7 +12124,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -12112,6 +12138,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
             schema_version: number;
             uid: number;
@@ -13673,7 +13703,7 @@ export interface components {
             hotkey: string;
             /** @description The lock variant, spelled as the chain's storage item spells it (Lock / HotkeyLock / DecayingLock / OwnerLock and their decaying variants) -- not pinned to an enum the runtime still extends. */
             kind: string;
-            /** @description The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. */
+            /** @description The block at which this lock matures. Null for a lock without a maturity (perpetual, or a variant that does not carry one) -- never fabricated as 0, which would claim maturity at genesis. Spec 498 carries none: the Lock value holds the locked mass, conviction and last update, and no lock event states a maturity. */
             maturity_block: number | null;
             netuid: number;
         };
@@ -14671,9 +14701,51 @@ export interface components {
             netuid: number;
             schema_version: number;
         };
+        /** @description One UTC day on which the subnet's GammaBalances moved. */
+        SubnetGammaBalanceDay: {
+            /** @description The UTC day (YYYY-MM-DD). */
+            day: string;
+            /** @description How many coldkeys held a nonzero balance then. */
+            holders: number;
+            /** @description The block of the day's last movement. */
+            last_block: number;
+            /** @description The subnet's gamma held at no hotkey (SubtensorModule.GammaBalances) after the day's last movement -- u64 atomic units as an exact decimal string. */
+            total: string;
+        };
+        /** @description The subnet's GammaBalances per day, summed from the three events that move them (GammaDeposited, GammaWithdrawn, GammaTransferred). */
+        SubnetGammaBalanceHistory: {
+            /** @description Each day a balance moved, oldest first; a day absent held the previous day's values. Empty when none has moved since spec 498 (block 9,638,795), when the map began. */
+            days: components["schemas"]["SubnetGammaBalanceDay"][];
+            /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
+            through_block: number;
+        };
+        /** @description One UTC day of the subnet's gamma deposits: the seed's day, and each day a deposit moved. */
+        SubnetGammaDepositDay: {
+            /** @description The UTC day (YYYY-MM-DD). */
+            day: string;
+            /** @description How many coldkeys owned a nonzero deposit then. */
+            depositors: number;
+            /** @description The block of the day's last movement; on the first day, the seed block when nothing moved after it. */
+            last_block: number;
+            /** @description The subnet's gamma held in deposits (SubtensorModule.GammaDeposits) after the day's last movement -- u64 atomic units as an exact decimal string. */
+            total: string;
+        };
+        /** @description The subnet's gamma deposits per day: GammaDeposits at the seed block plus every Gamma event that moved a deposit after it (GammaMinted, GammaEmissionMinted, GammaSpent, GammaMoved, GammaDeposited, GammaWithdrawn, GammaTransferred, GammaDepositClosed). */
+        SubnetGammaDepositHistory: {
+            /** @description The seed's day, then each day a deposit moved, oldest first; a day absent held the previous day's values. */
+            days: components["schemas"]["SubnetGammaDepositDay"][];
+            /** @description The block GammaDeposits was read at to start the series: spec 498's first block, 9,638,795. */
+            seed_block: number;
+            /** @description The block the chain's events are derived whole through: the series holds every movement up to it. */
+            through_block: number;
+        };
         /** @description One subnet's Gamma capture series (#13164). Empty with a null point_count until a Gamma capture is observed. Mirrors GET /api/v1/subnets/{netuid}/gamma/history. */
         SubnetGammaHistoryArtifact: {
+            /** @description The subnet's GammaBalances per day. NULL until the chain's events are derived whole since block 9,638,795, and when a subnet's movements exceed 65,536: a partial sum is never served as a balance. */
+            balances: components["schemas"]["SubnetGammaBalanceHistory"] | null;
             captured_at: string | null;
+            /** @description The subnet's gamma deposits per day. NULL until the deposit seed has landed and the chain's events are derived whole after it, and when a subnet's movements exceed 65,536 or do not sum onto the seed: a partial sum is never served as a total. */
+            deposits: components["schemas"]["SubnetGammaDepositHistory"] | null;
             netuid: number;
             /** @description How many captures this answer carries -- `points.length`. NULL when the series holds no rows for this subnet (store unbound, or the Gamma capture has not run): a zero count is never a measurement and is not published. */
             point_count: number | null;
@@ -15171,6 +15243,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -15186,7 +15262,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -15199,6 +15275,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
             schema_version: number;
         };
@@ -15907,8 +15987,12 @@ export interface components {
             schema_version: number;
             window: ("7d" | "30d") | null;
         };
-        /** @description Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
+        /** @description Live cumulative TAO recycled for registration on one subnet, read directly from chain via RPC at the finalized head, whose number and hash it publishes. recycled_tao is null on RPC failure (schema-stable, never a GraphQL error). Mirrors GET /api/v1/subnets/{netuid}/recycled. */
         SubnetRecycledArtifact: {
+            /** @description The hash of `block_number`, the block `SubtensorModule.RAORecycledForRegistration` was read at. Null when the read failed. */
+            block_hash?: string | null;
+            /** @description The finalized block `recycled_tao` was read at. The counter moves with every registration, so the value is exact only at this block. Null when the read failed. */
+            block_number?: number | null;
             /** @description Per-field { kind, storage } provenance map: every value is labelled measured (with the pallet-qualified storage item it was read from) or reconstructed (our arithmetic over measurements, storage null). ADR 0023 decision 5. */
             field_sources: {
                 [key: string]: {
@@ -16157,14 +16241,16 @@ export interface components {
             /** @description The subnet's newest captured balancer state. NULL when the store holds no capture for this subnet (store unbound, or the balancer capture has not run): an absent state is never served as a zeroed one. */
             swap: components["schemas"]["SubnetSwapState"] | null;
         };
-        /** @description One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs and the raw fee rate with their capture stamp. */
+        /** @description One captured balancer state of a subnet's Swap pool: the TAO and alpha reservoirs, the raw fee rate and the quote weight with their capture stamp. */
         SubnetSwapState: {
-            /** @description The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. Null when not captured, never fabricated as 0. */
+            /** @description The subnet pool's alpha reservoir (Swap.BalancerAlphaReservoir) -- u64 alpha atomic units as a decimal string. It holds only protocol alpha an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that alpha is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
             alpha_reservoir: string | null;
+            /** @description The balancer's quote weight (Swap.SwapBalancer) -- a Perquintill, in parts of 10^18 as a decimal string; 500000000000000000 is the even weight the chain defaults to. Null when the capture did not carry it. */
+            balancer_quote: string | null;
             captured_at: string | null;
             /** @description The pool's swap fee rate (Swap.FeeRate) -- the chain's raw u16 as stored, served verbatim because the engine's decode owns the scaling. Null when the capture did not carry it -- never coalesced to 0, which would claim a measured fee-free pool. */
             fee_rate: number | null;
-            /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. Null when not captured, never fabricated as 0. */
+            /** @description The subnet pool's TAO reservoir (Swap.BalancerTaoReservoir) -- u64 atomic units (rao) as a decimal string. It holds only protocol TAO an emission could not inject without moving the balancer's quote weight out of its bounds, and the chain removes the key once that TAO is injected, so 0 is the chain's own value and the usual one. Null when not captured. */
             tao_reservoir: string | null;
         };
         /** @description One fund whose target allocation names the subnet. */
@@ -16388,6 +16474,10 @@ export interface components {
                 axon?: string | null;
                 /** @description Whether `axon` points somewhere on the public internet. FALSE means the neuron announced an address nobody can reach -- RFC 5737 documentation space, RFC 1918 private space, loopback, or 0.0.0.0/8 -- which is NOT the same as not announcing, and is why this is a separate field rather than a null axon. Measured 2026-08-16: 5.3% of announced axons are unroutable and 246 of those miners earn incentive; on SN33, 247 of 251 announcements are 192.0.2.1 and take 99.82% of the subnet's incentive while the four routable ones earn nothing (#11373). Null when `axon` itself is null, because 'not announcing' has no routability to report. */
                 axon_routable?: boolean | null;
+                /** @description The UIDs this neuron holds bonds on in the scoped mechanism at its newest epoch (SubtensorModule.Bonds), parallel to `bonds`. Present only under `mechid=`; empty when it holds none; null when bonds were not captured (#13162). */
+                bond_targets?: number[] | null;
+                /** @description The chain's u16 bond on each of `bond_targets`, as stored. Present only under `mechid=` (#13162). */
+                bonds?: number[] | null;
                 coldkey: string | null;
                 consensus?: number | null;
                 dividends?: number | null;
@@ -16403,7 +16493,7 @@ export interface components {
                 /** @description True when this UID is a BURN UID (#11094, #13609): its hotkey is `SubtensorModule.SubnetOwnerHotkey` or is owned by the `SubtensorModule.SubnetOwner` account -- the set subtensor's `get_owner_hotkeys` returns -- so the runtime recycles or burns its miner incentive instead of paying it (`SubtensorModule.MinerBurned` records the fraction withheld). A subnet can hold several. Exclude them before deriving any per-miner statistic; an owner validator's dividends are still paid. False for every other UID; absent when the serving tier did not resolve the subnet owner. */
                 is_burn_uid?: boolean;
                 is_immunity_period?: boolean;
-                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; every stored row today is mechanism 0 (#13162). */
+                /** @description The mechanism (sub-subnet) this row belongs to. Present only when the request scoped a mechanism via `mechid=`; an unscoped row is mechanism 0's. Under a mechanism, incentive and rank are that mechanism's own and every other field is the subnet's, as the runtime's own mechagraph serves them (#13162). */
                 mechid?: number;
                 /** @description 1-based position by incentive, descending. dTAO has no chain rank storage, so this is DERIVED by the producer and assigned only to neurons with non-zero incentive -- null for the whole incentive == 0 population, which is most validators. Verified on netuid 64: non-null on exactly the 16 UIDs with incentive > 0. Null means unranked, not rank-last (#9541). */
                 rank?: number | null;
@@ -16416,6 +16506,10 @@ export interface components {
                 uid: number;
                 validator_permit: boolean;
                 validator_trust?: number | null;
+                /** @description The UIDs this neuron set weights on in the scoped mechanism (SubtensorModule.Weights), parallel to `weights`. Present only under `mechid=`; empty when it set none; null when weights were not captured (#13162). */
+                weight_targets?: number[] | null;
+                /** @description The chain's u16 weight on each of `weight_targets`, as stored (not normalized). Present only under `mechid=` (#13162). */
+                weights?: number[] | null;
             }[];
         };
         SubnetVerificationArtifact: {
@@ -23265,6 +23359,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -25270,6 +25366,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "balance": "example",
+                     *         "balances": [
+                     *           {
+                     *             "balance": "example",
+                     *             "netuid": 7,
+                     *             "observed_block": 5000000
+                     *           }
+                     *         ],
+                     *         "balances_observed_block": 5000000,
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "deposited": "example",
                      *         "deposits": [
@@ -52733,7 +52838,30 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "balances": {
+                     *           "days": [
+                     *             {
+                     *               "day": "2026-06-01",
+                     *               "holders": 1,
+                     *               "last_block": 5000000,
+                     *               "total": "example"
+                     *             }
+                     *           ],
+                     *           "through_block": 5000000
+                     *         },
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "deposits": {
+                     *           "days": [
+                     *             {
+                     *               "day": "2026-06-01",
+                     *               "depositors": 1,
+                     *               "last_block": 5000000,
+                     *               "total": "example"
+                     *             }
+                     *           ],
+                     *           "seed_block": 5000000,
+                     *           "through_block": 5000000
+                     *         },
                      *         "netuid": 7,
                      *         "point_count": 1,
                      *         "points": [
@@ -55127,7 +55255,7 @@ export interface operations {
         parameters: {
             query?: {
                 validator_permit?: "true";
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162). */
                 mechid?: number;
                 /** @description Comma-separated allow-list projecting the response's primary row collection down to just these fields. A response carrying several collections projects only the primary one -- the others keep their full shape. An unrecognised field is a 400 `invalid_query` naming both the field and the collection it was resolved against, rather than being ignored. */
                 fields?: string;
@@ -55434,7 +55562,7 @@ export interface operations {
     subnetNeuron: {
         parameters: {
             query?: {
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. Must be below the subnet's mechanism count (GET /api/v1/subnets/{netuid}/mechanisms; 0 is always valid). Each mechanism has its own incentive (and the rank derived from it), weights and bonds; every other field, dividends included, is the subnet's (#13162). */
                 mechid?: number;
                 /** @description Comma-separated allow-list projecting the response's primary row collection down to just these fields. A response carrying several collections projects only the primary one -- the others keep their full shape. An unrecognised field is a 400 `invalid_query` naming both the field and the collection it was resolved against, rather than being ignored. */
                 fields?: string;
@@ -55476,6 +55604,12 @@ export interface operations {
                      *           "active": false,
                      *           "axon": "example",
                      *           "axon_routable": false,
+                     *           "bond_targets": [
+                     *             1
+                     *           ],
+                     *           "bonds": [
+                     *             1
+                     *           ],
                      *           "coldkey": "example",
                      *           "consensus": 0.5,
                      *           "dividends": 0.5,
@@ -55495,7 +55629,13 @@ export interface operations {
                      *           "trust": 0.5,
                      *           "uid": 1,
                      *           "validator_permit": false,
-                     *           "validator_trust": 0.5
+                     *           "validator_trust": 0.5,
+                     *           "weight_targets": [
+                     *             1
+                     *           ],
+                     *           "weights": [
+                     *             1
+                     *           ]
                      *         },
                      *         "schema_version": 1
                      *       },
@@ -57784,6 +57924,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "block_hash": "0xa3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1a3f1",
+                     *         "block_number": 5000000,
                      *         "field_sources": {
                      *           "example": {
                      *             "kind": "measured",
@@ -59222,6 +59364,7 @@ export interface operations {
                      *         "schema_version": 1,
                      *         "swap": {
                      *           "alpha_reservoir": "example",
+                     *           "balancer_quote": "example",
                      *           "captured_at": "2026-06-01T00:00:00.000Z",
                      *           "fee_rate": 1,
                      *           "tao_reservoir": "example"
@@ -60881,7 +61024,7 @@ export interface operations {
             query?: {
                 /** @description Trailing lookback window the response is computed over, ending at the most recent data point rather than at today. Accepts `7d`, `30d`. A longer window is not a superset of a shorter one -- rankings and rates are recomputed over the whole window, not summed. */
                 window?: "7d" | "30d";
-                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same rows unscoped. 0 -- today's only captured mechanism -- is the only accepted value until mechanism-aware capture lands (#13162); the ceiling widens then. */
+                /** @description Mechanism (sub-subnet) id to scope to, echoed back as `mechid` on the response. Omit it for the same card unscoped. 0 is the only accepted value: the card does not split WeightsSet events by mechanism (#13162). */
                 mechid?: number;
             };
             header?: never;

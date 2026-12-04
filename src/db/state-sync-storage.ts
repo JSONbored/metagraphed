@@ -8,6 +8,7 @@
 import type { z } from "zod";
 import type {
   AccountInfoSyncSchema,
+  GammaDepositSeedSyncSchema,
   StorageValuesSyncSchema,
 } from "../../schemas-src/state-sync.ts";
 import type { StateSyncQuery } from "../state-sync-store.ts";
@@ -147,4 +148,26 @@ export async function writeAccountInfo(
       body.block_number,
     ),
   );
+}
+
+/** GammaDeposits at spec 498's first block, the deposit history's starting
+ * state (migration 0116). The schema admits that block alone, and the walk
+ * records the pass once, so the rows are inserted and never closed. */
+export async function writeGammaDepositSeed(
+  tx: StateSyncQuery,
+  body: z.infer<typeof GammaDepositSeedSyncSchema>,
+): Promise<Applied> {
+  distinct(
+    body.family,
+    body.rows.map((row) => `${row.netuid}:${row.hotkey}`),
+    () => true,
+  );
+  const written = await tx.query<Counted>(
+    "WITH written AS (INSERT INTO gamma_deposit_seed (netuid, hotkey, coldkey, balance) " +
+      `SELECT r.netuid, ${key("hotkey")}, ${key("coldkey")}, r.balance::numeric ` +
+      "FROM jsonb_to_recordset(?::jsonb) AS r(netuid integer, hotkey text, coldkey text, balance text) " +
+      "ON CONFLICT DO NOTHING RETURNING 1) SELECT count(*)::integer AS n FROM written",
+    [JSON.stringify(body.rows)],
+  );
+  return add(NONE, { written: countOf(written) });
 }
