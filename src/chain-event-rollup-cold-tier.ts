@@ -399,7 +399,8 @@ export async function loadChainEventRollup(
    * table in production, so the dialect support is proven rather than assumed.
    * (For a uid identity `where` already carries it: see its note.)
    */
-  const perSubnetWhere = `${where} AND netuid IS NOT NULL`;
+  const perSubnetWhere =
+    distinctColumn === "uid" ? where : `${where} AND netuid IS NOT NULL`;
 
   // What identifies ONE participant on the network block below. A uid is unique
   // only WITHIN a subnet -- uid 5 on twenty subnets is twenty neurons -- so the
