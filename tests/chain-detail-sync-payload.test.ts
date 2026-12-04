@@ -593,6 +593,29 @@ describe("parseChainDetailSync — EVM receipts (migration 0118)", () => {
       { blocks: [block({ chain_events: events, evm_receipts: [null] })] },
       /evm_receipts\[\] entries must be objects/,
     );
+    // An Executed event whose args or hash bytes cannot be read names no
+    // transaction either: null or unparseable args, args that are no object,
+    // and hash bytes of the wrong length or range, bare or in a newtype.
+    for (const event of [
+      executed(TX, { args: null }),
+      executed(TX, { args: "{not json" }),
+      executed(TX, { args: "[1]" }),
+      executed(Array.from({ length: 31 }, () => 1)),
+      executed([Array.from({ length: 32 }, () => 256)]),
+      executed(7),
+    ]) {
+      rejects(
+        {
+          blocks: [
+            block({
+              chain_events: [chainEvent(), event],
+              evm_receipts: [receipt()],
+            }),
+          ],
+        },
+        /must name its block's Ethereum.Executed event/,
+      );
+    }
     // An Executed event whose hash is no hash names no transaction.
     rejects(
       {

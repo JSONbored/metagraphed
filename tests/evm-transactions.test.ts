@@ -11,7 +11,10 @@ import {
   transactionFields,
   transactionLogs,
 } from "../src/evm-transactions.ts";
-import type { ChainEventApi } from "../src/chain-core-detail.ts";
+import {
+  loadEvmTransactionKeyHotTier,
+  type ChainEventApi,
+} from "../src/chain-core-detail.ts";
 import {
   EvmTransactionArtifactSchema,
   EvmTransactionsArtifactSchema,
@@ -618,5 +621,244 @@ describe("the REST, GraphQL and MCP surfaces", () => {
     const tx = data.structuredContent as Row;
     assert.equal(tx.hash, HASH);
     assert.equal(tx.log_count, 2);
+  });
+});
+
+describe("decoding edges and refusals on every surface", () => {
+  const ev = (over: Row): ChainEventApi =>
+    ({
+      pallet: "Ethereum",
+      method: "Executed",
+      block_number: BLOCK,
+      event_index: 9,
+      extrinsic_index: XT,
+      observed_at: null,
+      args: { transaction_hash: HASH, from: FROM, to: TO },
+      ...over,
+    }) as unknown as ChainEventApi;
+  const reason = (exit_reason: unknown) =>
+    summarizeExecuted(
+      ev({ args: { transaction_hash: HASH, from: FROM, to: TO, exit_reason } }),
+    );
+
+  test("an exit reason in every shape the decoder emits", () => {
+    assert.deepEqual(
+      [
+        reason({ name: "Error", values: [{ name: "OutOfGas", values: [] }] }),
+        reason({ name: "Revert", values: [{ Reverted: null }] }),
+        reason({ name: "Fatal", values: [[1]] }),
+        reason({ name: "Unknown", values: [] }),
+        reason("Succeed"),
+      ].map((s) => [s!.status, s!.exit_reason]),
+      [
+        ["error", "OutOfGas"],
+        ["reverted", "Reverted"],
+        ["fatal", null],
+        [null, null],
+        [null, null],
+      ],
+    );
+    assert.equal(summarizeExecuted(ev({ args: null })), null);
+    assert.equal(summarizeExecuted(ev({ block_number: null })), null);
+    assert.equal(summarizeExecuted(ev({ method: "Log" })), null);
+    const bad = summarizeExecuted(
+      ev({ args: { transaction_hash: HASH, from: 7, to: "0x12" } }),
+    );
+    assert.deepEqual([bad!.from, bad!.to], [null, null]);
+  });
+
+  test("only the transaction's own earlier logs count, in any byte shape", () => {
+    const executed = summarizeExecuted(ev({}))!;
+    const log = (over: Row) =>
+      ev({ pallet: "EVM", method: "Log", event_index: 1, ...over });
+    const logs = transactionLogs(
+      [
+        log({ args: null }),
+        log({
+          event_index: 2,
+          args: {
+            log: { address: TO, topics: [[[1, 255]], "0xZZ", 3], data: "0xAB" },
+          },
+        }),
+        log({ event_index: 3, args: { log: { topics: "x", data: "0xabc" } } }),
+        log({ event_index: 4, pallet: "Balances" }),
+        log({ event_index: 5, extrinsic_index: XT + 1 }),
+        log({ event_index: null }),
+        log({ event_index: 9 }),
+      ],
+      executed,
+    );
+    assert.deepEqual(
+      logs.map((l) => [l.event_index, l.address, l.topics, l.data]),
+      [
+        [1, null, [], null],
+        [2, TO, ["0x01ff"], "0xab"],
+        [3, null, [], null],
+      ],
+    );
+    assert.deepEqual(
+      transactionLogs([log({})], { ...executed, extrinsic_index: null }),
+      [],
+    );
+  });
+
+  test("a transact call in each argument shape, and the actions it names", () => {
+    const xt = (call_args: unknown) => ({
+      call_module: "Ethereum",
+      call_function: "transact",
+      call_args,
+    });
+    const none = { type: null, fields: null };
+    assert.deepEqual(transactionFields(null), none);
+    assert.deepEqual(transactionFields({ call_module: "Balances" }), none);
+    assert.deepEqual(transactionFields(xt([{ name: "other" }])), none);
+    assert.deepEqual(
+      transactionFields(xt({ transaction: { A: {}, B: {} } })),
+      none,
+    );
+    assert.deepEqual(
+      transactionFields(xt({ transaction: { Legacy: [1] } })),
+      none,
+    );
+    assert.deepEqual(
+      transactionFields(xt({ transaction: { Legacy: { nonce: 1 } } })),
+      {
+        type: "legacy",
+        fields: { nonce: 1 },
+      },
+    );
+    const executed = summarizeExecuted(ev({}))!;
+    const actionOf = (action: unknown, extra: Row = {}) =>
+      buildEvmTransaction(
+        executed,
+        [],
+        xt({ transaction: { EIP1559: { action, ...extra } } }),
+        { gas_used: null, logs_bloom: null },
+      );
+    assert.deepEqual(
+      [
+        "Create",
+        { name: "Create", values: [] },
+        { name: "Call", values: [TO] },
+        { name: "Other", values: [] },
+        { Call: TO },
+        { Create: null },
+        {},
+        [TO],
+      ].map((a) => actionOf(a).action),
+      ["create", "create", "call", null, "call", "create", null, null],
+    );
+    const created = actionOf("Create", {
+      nonce: 4,
+      value: -1,
+      input: [[0, 1]],
+    });
+    assert.deepEqual(
+      [created.contract_address, created.nonce, created.value, created.input],
+      [TO, "4", null, "0x0001"],
+    );
+  });
+
+  const gql = async (query: string, core: Row) => {
+    const res = await handleGraphQLRequest(
+      new Request("https://api.metagraph.sh/api/v1/graphql", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ query }),
+      }),
+      { ...createLocalArtifactEnv(), ...core } as unknown as Env,
+    );
+    return (await res.json()) as Row;
+  };
+  const codes = (body: Row) =>
+    ((body.errors ?? []) as Row[]).map((e) => (e.extensions as Row).code);
+  const one = `{ evm_transaction(hash: "${HASH}") { hash } }`;
+  const missing = { block_number: null, indexed: true };
+
+  test("GraphQL: a miss is null; pending and a failed read are errors", async () => {
+    const miss = await gql(one, chainCore({ key: missing }).env);
+    assert.equal((miss.data as Row).evm_transaction, null);
+    const pending = await gql(
+      one,
+      chainCore({ key: { ...missing, indexed: false } }).env,
+    );
+    assert.deepEqual(codes(pending), ["EVM_INDEX_PENDING"]);
+    const failed = await gql(one, chainCore({ key: "fail" }).env);
+    assert.deepEqual(codes(failed), ["EVM_TRANSACTIONS_UNAVAILABLE"]);
+    const feed = await gql("{ evm_transactions { count } }", {});
+    assert.deepEqual(codes(feed), ["EVM_TRANSACTIONS_UNAVAILABLE"]);
+  });
+
+  test("the loader: a lost event, an unbound coverage and no extrinsic", async () => {
+    const lost = await loadEvmTransaction(
+      chainCore({ key: FOUND, events: [] }).env,
+      HASH,
+    );
+    assert.equal(lost.kind, "unavailable");
+    const miss = await loadEvmTransaction(
+      chainCore({ key: missing }).env,
+      HASH,
+    );
+    assert.deepEqual(miss, { kind: "miss", floor: null, head: null });
+  });
+
+  test("the key read refuses a bad hash and a row it cannot place", async () => {
+    const { env, seen } = chainCore({ key: FOUND });
+    assert.equal(await loadEvmTransactionKeyHotTier(env, "XYZ"), null);
+    assert.equal(seen.length, 0);
+    const odd = chainCore({ key: { ...FOUND, event_index: "x" } }).env;
+    assert.equal(await loadEvmTransactionKeyHotTier(odd, HASH.slice(2)), null);
+  });
+
+  test("REST: a miss with no coverage row still says it is a miss", async () => {
+    const res = await handleRequest(
+      new Request(`https://api.metagraph.sh/api/v1/evm/transactions/${HASH}`),
+      chainCore({ key: missing }).env as unknown as Env,
+      { waitUntil() {}, passThroughOnException() {} } as never,
+    );
+    assert.equal(res.status, 404);
+  });
+
+  const mcp = async (name: string, args: Row, env: unknown) => {
+    const res = await handleMcpRequest(
+      new Request("https://api.metagraph.sh/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      }),
+      { ...createLocalArtifactEnv(), ...(env as Row) } as never,
+      { waitUntil() {}, passThroughOnException() {} } as never,
+    );
+    return JSON.stringify(await res.json());
+  };
+
+  test("MCP: the feed and the lookup refuse, miss and decline", async () => {
+    const page = await mcp(
+      "list_evm_transactions",
+      { limit: 500 },
+      chainCore({ feed: [] }).env,
+    );
+    assert.match(page, /"count":0/);
+    assert.match(
+      await mcp("list_evm_transactions", { cursor: "99999999999999999.1" }, {}),
+      /invalid_params/,
+    );
+    assert.match(
+      await mcp("list_evm_transactions", {}, {}),
+      /evm_transactions_unavailable/,
+    );
+    const get = (key: Row | "fail") =>
+      mcp("get_evm_transaction", { hash: HASH }, chainCore({ key }).env);
+    assert.match(await get(missing), /not_found/);
+    assert.match(
+      await get({ ...missing, indexed: false }),
+      /evm_index_pending/,
+    );
+    assert.match(await get("fail"), /evm_transactions_unavailable/);
   });
 });
