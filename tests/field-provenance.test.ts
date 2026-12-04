@@ -310,33 +310,34 @@ describe("published field_sources maps match the fields they describe (#9078)", 
   // #9106. `read_at` exists for exactly one reason, so it gets asserted
   // directly rather than left to the generic per-surface checks.
   describe("the economics read instants", () => {
-    test("the two same-item pairs are distinguished, not conflated", () => {
-      // alpha_price_tao and moving_price_pinned are the SAME chain item read at
-      // two heights, and exist separately BECAUSE they disagree. A map that
-      // labelled them identically would assert they are interchangeable --
-      // worse than publishing nothing.
-      for (const [capture, pinned] of [
-        ["alpha_price_tao", "moving_price_pinned"],
-        ["registration_allowed", "registration_allowed_pinned"],
-      ] as const) {
-        const a = ECONOMICS_FIELD_SOURCES[capture];
-        const b = ECONOMICS_FIELD_SOURCES[pinned];
-        assert.equal(a.read_at, "capture", `${capture} is the bulk-call read`);
-        assert.equal(
-          b.read_at,
-          "chain_state.block",
-          `${pinned} is the pinned read`,
-        );
-        assert.notEqual(
-          a.read_at,
-          b.read_at,
-          `${capture} and ${pinned} must not claim the same instant`,
-        );
-      }
-      // And the price pair really is one chain item, seen from both sides.
+    test("the same-item pair is distinguished, and the price is not the moving price", () => {
+      // registration_allowed and registration_allowed_pinned are the SAME
+      // chain item read at two heights, and exist separately BECAUSE they can
+      // disagree. A map that labelled them identically would assert they are
+      // interchangeable -- worse than publishing nothing.
+      const capture = ECONOMICS_FIELD_SOURCES.registration_allowed;
+      const pinned = ECONOMICS_FIELD_SOURCES.registration_allowed_pinned;
+      assert.equal(capture.read_at, "capture");
+      assert.equal(pinned.read_at, "chain_state.block");
+      // The price pair is NOT one item: alpha_price_tao is the runtime's price
+      // and moving_price_pinned the average emission is weighted by. Both are
+      // read at the pinned block; naming one storage for both is the conflation
+      // the 2026-12-03 parity check found in the served values.
+      assert.equal(
+        ECONOMICS_FIELD_SOURCES.alpha_price_tao.storage,
+        "SwapRuntimeApi.current_alpha_price_all",
+      );
       assert.equal(
         ECONOMICS_FIELD_SOURCES.moving_price_pinned.storage,
         "SubtensorModule.SubnetMovingPrice",
+      );
+      assert.equal(
+        ECONOMICS_FIELD_SOURCES.alpha_price_tao.read_at,
+        "chain_state.block",
+      );
+      assert.equal(
+        ECONOMICS_FIELD_SOURCES.moving_price_pinned.read_at,
+        "chain_state.block",
       );
     });
 
@@ -452,31 +453,32 @@ describe("economics provenance is selected per serving tier", () => {
     }
   });
 
-  test("the live tier reads the price pair at ONE instant, from one item", () => {
-    // The exact inverse of the R2 assertion above. There is no bulk call on
-    // this lane, so alpha_price_tao and moving_price_pinned are the same
-    // storage word at the same block -- they differ only in fixed-point scale.
-    // The R2 map must keep asserting they are two instants; this one must not.
-    const capture = ECONOMICS_FIELD_SOURCES_LIVE_KV.alpha_price_tao;
-    const pinned = ECONOMICS_FIELD_SOURCES_LIVE_KV.moving_price_pinned;
-    assert.equal(capture.storage, "SubtensorModule.SubnetMovingPrice");
-    assert.equal(pinned.storage, capture.storage);
-    assert.equal(capture.read_at, "chain_state.block");
-    assert.equal(pinned.read_at, capture.read_at);
-    // ...while the R2 map still distinguishes them, or #8744's pair is lost.
-    assert.notEqual(
-      ECONOMICS_FIELD_SOURCES.alpha_price_tao.read_at,
-      ECONOMICS_FIELD_SOURCES.moving_price_pinned.read_at,
+  test("the live tier reads the price and the moving price at ONE instant, from two items", () => {
+    // Both are read at the pinned block on this lane, and they are different
+    // chain quantities: the runtime's computed price and SubnetMovingPrice.
+    const price = ECONOMICS_FIELD_SOURCES_LIVE_KV.alpha_price_tao;
+    const moving = ECONOMICS_FIELD_SOURCES_LIVE_KV.moving_price_pinned;
+    assert.equal(price.storage, "SwapRuntimeApi.current_alpha_price_all");
+    assert.equal(moving.storage, "SubtensorModule.SubnetMovingPrice");
+    assert.equal(price.read_at, "chain_state.block");
+    assert.equal(moving.read_at, price.read_at);
+    // The tiers agree on what the price is.
+    assert.equal(
+      ECONOMICS_FIELD_SOURCES.alpha_price_tao.storage,
+      price.storage,
     );
   });
 
   test("no live-tier field claims the bulk call", () => {
-    // The runtime API a Worker cannot call. An entry naming it would be
-    // provenance for a read that did not happen.
+    // The bulk metagraph runtime API this lane never calls. An entry naming it
+    // would be provenance for a read that did not happen. (The price's
+    // SwapRuntimeApi call is one this lane does make.)
     const claimed = Object.entries(
       ECONOMICS_FIELD_SOURCES_LIVE_KV as FieldSources,
     )
-      .filter(([, source]) => source.storage?.includes("RuntimeApi"))
+      .filter(([, source]) =>
+        source.storage?.startsWith("SubnetInfoRuntimeApi"),
+      )
       .map(([field]) => field);
     assert.deepEqual(claimed, []);
   });

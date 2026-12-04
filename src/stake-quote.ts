@@ -23,11 +23,11 @@ function isFinitePositive(n: unknown): n is number {
  * The AMM spot price, in TAO per alpha — the pool ratio at rest.
  *
  * Exported so the economics row and this quote cannot disagree about what "spot"
- * means (#9408). It was previously computed inline here only, which is why the
- * economics block published `alpha_price_tao` — the chain's MOVING price, byte-identical
- * to `moving_price_pinned` — with the reserves sitting beside it and no spot derived
- * from them. Measured on netuid 64: moving 0.084780302 against spot 0.084668599, a
- * +0.132% divergence that widens exactly when a lagging average matters most.
+ * means (#9408). It was previously computed inline here only, while the economics
+ * block's `alpha_price_tao` carried the chain's MOVING price (until 2026-12-03; it is
+ * now the runtime's own current_alpha_price, which this ratio equals while the pool's
+ * balancer weights are even). Measured on netuid 64: moving 0.084780302 against spot
+ * 0.084668599, a +0.132% divergence that widens exactly when a lagging average matters.
  *
  * Root (netuid 0) has no AMM: staking there is 1:1 TAO⇄TAO, so its spot is 1 by
  * definition rather than a ratio of reserves it does not have. Null when the reserves

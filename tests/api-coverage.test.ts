@@ -3472,7 +3472,8 @@ describe("handleScheduled", () => {
     // wrote surface_checks, surface_status, surface_uptime_daily,
     // subnet_snapshots and lane_health on whatever cadence it happened to have.
     const result = (await handleScheduled(
-      { cron: "*/2 * * * *" } as unknown as ScheduledController,
+      // Declared nowhere (*/2 became the live economics refresh's, #13609).
+      { cron: "7 7 7 7 *" } as unknown as ScheduledController,
       {} as unknown as Env,
       { waitUntil() {} } as unknown as ExecutionContext,
     )) as Record<string, unknown>;

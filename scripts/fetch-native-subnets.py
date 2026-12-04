@@ -95,9 +95,9 @@ PIPELINE_STORAGE_ITEMS = {
     # would disagree with the harness that exists to hold it, and ADR 0023
     # decision 3 binds the two together.
     #
-    # alpha_price_tao is deliberately NOT re-sourced from this: it is a
-    # published field whose meaning ADR 0023 decision 1 fixes as-is. This is a
-    # second, pinned reading for the pipeline alone.
+    # The moving price is the pipeline's stage-1 input and nothing else: it is
+    # not the alpha price, which is the runtime's ALPHA_PRICE_RUNTIME_CALL,
+    # read at this same block.
     "moving_price": "1abf1b0f4fd14f7b72ee50f9d91d5915",
     "registration_allowed": "d5fe74da02c7b4bbb340fb368eee3e77",
 }
@@ -137,6 +137,48 @@ U96F32_SCALE = 2**32
 # subnets' values, where a uniform factor cancels -- unlike MinerBurned's, whose
 # error did not cancel and so was caught at once.
 U64F64_SCALE = 2**64
+
+
+# SwapRuntimeApi::current_alpha_price_all() -> Vec<{netuid: u16, price: u64}>,
+# the price in rao of TAO per alpha: what current_alpha_price(netuid) answers
+# for each subnet, the swap pallet's own weighted price over the two reserves.
+# The published alpha_price_tao is this, not SubnetMovingPrice: a parity check
+# against the archive on 2026-12-03 found the moving average off the runtime's
+# price on 131 of 131 subnets (0.6% at the median, 99.8% at worst).
+ALPHA_PRICE_RUNTIME_CALL = "SwapRuntimeApi_current_alpha_price_all"
+
+
+def decode_subnet_prices(raw):
+    """current_alpha_price_all's SCALE answer as {netuid: price in rao}.
+
+    None for anything it cannot account for byte for byte: a misread would
+    price every subnet wrongly, so it costs the field instead.
+    """
+    if not isinstance(raw, str) or not raw.startswith("0x"):
+        return None
+    try:
+        data = bytes.fromhex(raw[2:])
+    except ValueError:
+        return None
+    if not data:
+        return None
+    mode = data[0] & 3
+    if mode == 0:
+        count, offset = data[0] >> 2, 1
+    elif mode == 1 and len(data) >= 2:
+        count, offset = int.from_bytes(data[:2], "little") >> 2, 2
+    elif mode == 2 and len(data) >= 4:
+        count, offset = int.from_bytes(data[:4], "little") >> 2, 4
+    else:
+        return None
+    if len(data) != offset + count * 10:
+        return None
+    prices = {}
+    for index in range(count):
+        at = offset + index * 10
+        netuid = int.from_bytes(data[at : at + 2], "little")
+        prices[netuid] = int.from_bytes(data[at + 2 : at + 10], "little")
+    return prices
 
 
 def _pipeline_storage_key(item_hash, netuid):
@@ -224,12 +266,24 @@ def fetch_pipeline_state(substrate, netuids):
         )["result"]
         gate_params[item] = decode_le_uint(raw, 16)
 
+    # The alpha price, from the runtime at the SAME block. A node that cannot
+    # answer it costs alpha_price_tao alone, like any one failed item read.
+    try:
+        alpha_prices = decode_subnet_prices(
+            substrate.rpc_request(
+                "state_call", [ALPHA_PRICE_RUNTIME_CALL, "0x", block_hash]
+            )["result"]
+        )
+    except Exception:
+        alpha_prices = None
+
     return {
         "block": block_number,
         "block_hash": block_hash,
         "total_issuance_rao": decode_le_uint(issuance_raw, 8),
         "gate_params": gate_params,
         "by_item": by_item,
+        "alpha_prices": alpha_prices,
     }
 
 
@@ -237,6 +291,7 @@ def normalize_pipeline(state, netuid):
     """One subnet's emission-pipeline inputs, decoded."""
     if not state:
         return {}
+
     # .get(item, {}) rather than [item]: a node that failed one of the
     # fourteen reads should cost that field, not the whole refresh. Same
     # posture as the absent-chain_state path below -- publish less, not
@@ -253,12 +308,13 @@ def normalize_pipeline(state, netuid):
     alpha_in_rao = decode_le_uint(item("alpha_in_emission").get(netuid), 8)
     alpha_out_rao = decode_le_uint(item("alpha_out_emission").get(netuid), 8)
     moving_price_bits = decode_le_uint(item("moving_price").get(netuid), 16)
+    prices = state.get("alpha_prices") or {}
     return {
-        # Stage 1's input, read at the pinned block (#8744). Distinct from
-        # alpha_price_tao, which carries the same chain item off the bulk call
-        # at the bulk call's own height -- see PIPELINE_STORAGE_ITEMS. The
-        # published field keeps its source and meaning; the pipeline gets an
-        # input that shares an instant with everything it is combined with.
+        # The runtime's alpha price at the pinned block; None when the runtime
+        # reported none for this subnet or the read failed, never a stand-in.
+        "alpha_price_tao": rao_to_tao_exact(prices.get(netuid)),
+        # Stage 1's input, read at the pinned block (#8744): SubnetMovingPrice,
+        # what emission_share is the share of. Not the alpha price above.
         "moving_price_pinned": (
             moving_price_bits / U96F32_SCALE
             if moving_price_bits is not None
@@ -335,17 +391,12 @@ def normalize_economics(info, pipeline=None):
         "miner_count": max(0, num_uids - validator_count),
         "registration_allowed": bool(getattr(info, "registration_allowed", False)),
         "registration_cost_tao": to_tao_exact(getattr(info, "burn", None)),
-        # dTAO emission is price-weighted: a subnet's share of network TAO
-        # emission tracks its alpha price (moving_price = SubnetMovingPrice,
-        # stage 1's real input), not the zeroed subnet_emission field. We
-        # capture the price here and derive each subnet's emission_share at
-        # build time (price / Σ price).
-        #
-        # tao_in_emission is NOT zeroed and is captured below -- it reads
-        # non-zero on every enabled subnet (verified against finney
-        # 2026-07-31). An earlier version of this comment lumped it in with
-        # subnet_emission, which is the one that actually reads zero.
-        "alpha_price_tao": to_tao_exact(getattr(info, "moving_price", None)),
+        # The alpha price is the runtime's (normalize_pipeline, at the pinned
+        # block), which replaces this null whenever the pipeline read ran. It
+        # is never MetagraphInfo.moving_price: that is SubnetMovingPrice, the
+        # emission pipeline's stage-1 input, published as moving_price_pinned
+        # and the price emission_share is the share of.
+        "alpha_price_tao": None,
         "total_stake_alpha": rao_to_tao_exact(total_stake_rao),
         "max_stake_alpha": rao_to_tao_exact(max_stake_rao),
         "tao_in_pool_tao": to_tao_exact(getattr(info, "tao_in", None)),

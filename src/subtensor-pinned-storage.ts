@@ -82,6 +82,13 @@ export interface SubtensorPinnedStorage {
   ): Promise<Map<number, string>>;
   /** One plain (non-map) storage item at the pinned block. */
   readValue(itemHash: string, blockHash: string): Promise<string | null>;
+  /**
+   * One runtime API call (`state_call`) at the pinned block: the SCALE-encoded
+   * answer as hex. A value the runtime computes rather than stores -- the swap
+   * pallet's price is one -- is only the runtime's own when the runtime
+   * computed it, at the block every other read in the sweep came from.
+   */
+  callRuntime(method: string, data: string, blockHash: string): Promise<string>;
 }
 
 /**
@@ -145,6 +152,20 @@ export function createSubtensorPinnedStorage(
         `0x${SUBTENSOR_PALLET_PREFIX}${itemHash}`,
         blockHash,
       ]);
+    },
+    async callRuntime(
+      method: string,
+      data: string,
+      blockHash: string,
+    ): Promise<string> {
+      const result = await call<unknown>("state_call", [
+        method,
+        data,
+        blockHash,
+      ]);
+      if (typeof result !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(result))
+        throw new Error(`${method} answered no SCALE bytes`);
+      return result;
     },
   };
 }

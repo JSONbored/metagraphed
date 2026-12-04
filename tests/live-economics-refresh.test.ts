@@ -39,6 +39,8 @@ import {
   decodeLeUintNumber,
   decodeMovingPrice,
   decodeOptionalBool,
+  decodeSubnetPrices,
+  ALPHA_PRICE_RUNTIME_CALL,
   decodeRaoTao,
   indexNeuronAggregates,
   refreshLiveEconomics,
@@ -75,6 +77,28 @@ function leHex(value: bigint, byteLen: number): string {
 }
 
 const u16 = (n: number) => leHex(BigInt(n), 2);
+
+/** SCALE `Vec<SubnetPrice { netuid: u16, price: u64 }>`, as
+ * SwapRuntimeApi_current_alpha_price_all answers. Compact length in mode 0
+ * (fewer than 64 entries) or mode 1. */
+function subnetPrices(entries: [number, bigint][]): string {
+  const n = entries.length;
+  const prefix =
+    n < 64 ? leHex(BigInt(n << 2), 1) : leHex(BigInt((n << 2) | 1), 2);
+  return (
+    prefix +
+    entries
+      .map(
+        ([netuid, rao]) =>
+          leHex(BigInt(netuid), 2).slice(2) + leHex(rao, 8).slice(2),
+      )
+      .join("")
+  );
+}
+
+/** The runtime's price for netuid 64 (rao per alpha), deliberately not the
+ * moving average's 0.083842646 so a row that took the wrong one fails. */
+const NETUID_64_PRICE_RAO = 84_668_599n;
 const u64 = (n: bigint) => leHex(n, 8);
 const u128 = (n: bigint) => leHex(n, 16);
 
@@ -115,6 +139,8 @@ interface ChainState {
   maps: Partial<Record<MapName, Record<number, string>>>;
   values: Partial<Record<keyof typeof ECONOMICS_STORAGE_VALUES, string | null>>;
   header?: unknown;
+  /** current_alpha_price_all's answer; netuid 9 is deliberately unpriced. */
+  prices?: unknown;
 }
 
 function defaultChain(): ChainState {
@@ -137,6 +163,10 @@ function defaultChain(): ChainState {
       // the same decode path in the test that they do in production.
       network_immunity_period: u64(864_000n),
     },
+    prices: subnetPrices([
+      [0, 1_000_000_000n],
+      [64, NETUID_64_PRICE_RAO],
+    ]),
   };
 }
 
@@ -189,6 +219,8 @@ function chainFetch(chain: ChainState): {
       result =
         valueByHash.get((body.params[0] as string).slice(2 + PREFIX.length)) ??
         null;
+    } else if (body.method === "state_call") {
+      result = chain.prices;
     } else {
       throw new Error(`unexpected method ${body.method}`);
     }
@@ -417,24 +449,51 @@ describe("live-economics decoders", () => {
   });
 
   test("decodeMovingPrice reads one I96F32 word at ONE scale", () => {
-    // A real finney word for netuid 64. Both published fields are bits / 2^32:
-    // SubnetMovingPrice is I96F32, so there is no second scale to publish.
-    const decoded = decodeMovingPrice(u128(360_101_426n));
-    // The published price, at rao precision, as the SDK path produced it.
-    assert.equal(decoded.alpha_price_tao, 0.083842646);
-    assert.equal(decoded.moving_price_pinned, 360_101_426 / 2 ** 32);
-    // #9224: this was u64f64 and therefore 2^32 too small. The two fields
-    // agreeing to rao precision is the regression check -- the old decode put
-    // them a flat 4.29e9 apart, which no consumer could reconcile with the
-    // AMM pool spot the price tracks.
-    assert.ok(
-      Math.abs(decoded.moving_price_pinned! - decoded.alpha_price_tao!) < 1e-9,
-      "the pinned reading must be the same magnitude as the published price",
+    // A real finney word for netuid 64: SubnetMovingPrice is I96F32, so the
+    // value is bits / 2^32. #9224: this was u64f64 and 2^32 too small.
+    assert.equal(decodeMovingPrice(u128(360_101_426n)), 360_101_426 / 2 ** 32);
+    assert.equal(decodeMovingPrice(undefined), null);
+  });
+
+  test("decodeSubnetPrices reads current_alpha_price_all's SCALE vector", () => {
+    // A real answer's first two entries at block 9,644,4xx (2026-12-03):
+    // Root at 1 TAO and netuid 1 at 5,227,075 rao.
+    const real = decodeSubnetPrices(
+      subnetPrices([
+        [0, 1_000_000_000n],
+        [1, 5_227_075n],
+      ]),
     );
-    assert.deepEqual(decodeMovingPrice(undefined), {
-      alpha_price_tao: null,
-      moving_price_pinned: null,
-    });
+    assert.deepEqual(
+      [...real],
+      [
+        [0, 1],
+        [1, 0.005227075],
+      ],
+    );
+    // 64 or more entries take the two-byte length prefix, as mainnet's 133 do.
+    const many = Array.from({ length: 133 }, (_, i): [number, bigint] => [
+      i,
+      BigInt(i) * 1_000n,
+    ]);
+    const decoded = decodeSubnetPrices(subnetPrices(many));
+    assert.equal(decoded.size, 133);
+    assert.equal(decoded.get(132), 0.000132);
+    // The four-byte prefix (mode 2), one entry.
+    assert.deepEqual(
+      [...decodeSubnetPrices(`0x06000000${"4000"}${"0100000000000000"}`)],
+      [[64, 1e-9]],
+    );
+    // Every byte it cannot account for refuses the whole answer.
+    for (const bad of [
+      "0x",
+      "0x03", // mode 3: a big-integer length is not a subnet list
+      "0x01", // mode 1 with one byte
+      "0x02", // mode 2 with one byte
+      "0x04" + "4000", // one entry promised, two bytes given
+      subnetPrices([[1, 1n]]) + "00", // a trailing byte
+    ])
+      assert.throws(() => decodeSubnetPrices(bad), /current_alpha_price_all/);
   });
 
   test("indexNeuronAggregates skips unusable netuids and non-finite sums", () => {
@@ -491,18 +550,26 @@ describe("live-economics decoders", () => {
         ),
       ]),
     ) as Record<MapName, Map<number, string>>;
-    const row = buildSubnetEconomics(64, maps, undefined);
+    const row = buildSubnetEconomics(64, maps, undefined, new Map());
     assert.equal(row.validator_count, 0);
     assert.equal(row.miner_count, 0);
     assert.equal(row.total_stake_alpha, null);
     assert.equal(row.max_stake_alpha, null);
     // A neurons row present but carrying null stakes is a different case.
-    const withNulls = buildSubnetEconomics(64, maps, {
-      uid_count: 5,
-      validator_count: 2,
-      total_stake_alpha: null,
-      max_stake_alpha: null,
-    });
+    const withNulls = buildSubnetEconomics(
+      64,
+      maps,
+      {
+        uid_count: 5,
+        validator_count: 2,
+        total_stake_alpha: null,
+        max_stake_alpha: null,
+      },
+      new Map(),
+    );
+    // No price from the runtime is no price, never the moving average.
+    assert.equal(row.alpha_price_tao, null);
+    assert.equal(row.moving_price_pinned, 360_101_426 / 2 ** 32);
     assert.equal(withNulls.miner_count, 3);
     assert.equal(withNulls.total_stake_alpha, null);
   });
@@ -584,7 +651,10 @@ describe("refreshLiveEconomics", () => {
     assert.equal(chutes.max_uids, 256);
     assert.equal(chutes.max_validators, 64);
     assert.equal(chutes.registration_cost_tao, 0.0005);
-    assert.equal(chutes.alpha_price_tao, 0.083842646);
+    // The runtime's price, not SubnetMovingPrice (0.0838...), which rides
+    // beside it as moving_price_pinned.
+    assert.equal(chutes.alpha_price_tao, 0.084668599);
+    assert.equal(chutes.moving_price_pinned, 360_101_426 / 2 ** 32);
     assert.equal(chutes.miner_burned_fraction, 0.5);
     assert.equal(chutes.first_emission_block, 5228683);
     assert.equal(chutes.alpha_out_emission, 1);
@@ -636,9 +706,19 @@ describe("refreshLiveEconomics", () => {
     // block and theta recomputes on a 360-block boundary, so an unpinned sweep
     // would publish a mix of states that never coexisted.
     const reads = calls.filter((call) => call.method.startsWith("state_"));
-    // 23 before #10285 added two netuid maps and one plain value.
-    assert.equal(reads.length, 26);
-    for (const call of reads) assert.equal(call.params[1], BLOCK_HASH);
+    // 23 before #10285 added two netuid maps and one plain value; 27 with the
+    // runtime's price call.
+    assert.equal(reads.length, 27);
+    for (const call of reads) assert.equal(call.params.at(-1), BLOCK_HASH);
+    assert.deepEqual(
+      calls.filter((call) => call.method === "state_call"),
+      [
+        {
+          method: "state_call",
+          params: [ALPHA_PRICE_RUNTIME_CALL, "0x", BLOCK_HASH],
+        },
+      ],
+    );
     // The statement as it reaches the store, pinned as TEXT: the text is the
     // part that has to be right, and the store does not say when it is not.
     // It once read `date('now','-40 days')`, SQLite's spelling, which threw
@@ -787,6 +867,26 @@ describe("refreshLiveEconomics", () => {
       reason: "unreachable",
     });
     assert.equal(puts.length, 0);
+  });
+
+  test("a price call that answers nothing usable SKIPS the write", async () => {
+    // A blob without the runtime's price would publish every subnet unpriced
+    // (or, worse, priced by something else); the last good blob keeps serving.
+    for (const prices of [null, "0x04"]) {
+      const { env, readArtifact, puts } = harness();
+      const { impl } = chainFetch({ ...defaultChain(), prices });
+      const result = await refreshLiveEconomics(env, {
+        readArtifact,
+        fetchImpl: impl,
+        now: NOW,
+      });
+      assert.deepEqual(result, {
+        ok: false,
+        written: false,
+        reason: "unreachable",
+      });
+      assert.equal(puts.length, 0);
+    }
   });
 
   test("a non-Error rejection is contained too", async () => {

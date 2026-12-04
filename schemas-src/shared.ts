@@ -398,7 +398,7 @@ export const SubnetEconomicsSchema = z
       .number()
       .nullable()
       .describe(
-        "The chain's MOVING price, not spot (#9408): on the live tier this is byte-identical to moving_price_pinned, the same word at the same instant. It is the right number for emission weighting, which is what the chain uses it for — but a lagging average is the wrong mark for valuing a position, and the gap widens exactly when the market moves. Use spot_price_tao for that.",
+        "The alpha price in TAO, as the runtime computes it: SwapRuntimeApi.current_alpha_price at chain_state.block (one current_alpha_price_all call for every subnet), at rao precision. 1 for a Stable subnet such as Root. This is the swap pallet's price, the balancer's weighted price over the pool reserves, so it equals spot_price_tao only while the pool weights are even. Not the moving average the chain weights emission by: that is moving_price_pinned. Null when the runtime reported no price for the subnet.",
       ),
     // #9408: derived at serve time from tao_in_pool_tao / alpha_in_pool on this very
     // row, so it cannot disagree with the reserves published beside it, and shares
@@ -408,7 +408,7 @@ export const SubnetEconomicsSchema = z
       .nullable()
       .optional()
       .describe(
-        "The AMM spot price in TAO per alpha — the pool ratio at rest, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. This is the mark to value a position at; alpha_price_tao is the moving average.",
+        "The pool's reserve ratio in TAO per alpha, derived from tao_in_pool_tao / alpha_in_pool on this row. Root (netuid 0) has no AMM and is 1 by definition. Null when the reserves cannot support a price; an empty pool has no spot, and 0 would read as free. It equals alpha_price_tao, the runtime's own price, while the pool's balancer weights are even; alpha_price_tao is the authoritative mark.",
       ),
     block: z.int().min(0).nullable().optional(),
     emission_share: z
@@ -448,17 +448,20 @@ export const SubnetEconomicsSchema = z
     // Stage 0 eligibility.
     subtoken_enabled: z.boolean().nullable().optional(),
     // Stage 1's input and stage 0's last gate, READ AT chain_state.block
-    // (#8744) rather than off the bulk metagraph call the way alpha_price_tao
-    // and registration_allowed are. Same chain items, different instant: the
-    // bulk call runs at its own height, and every other term the
-    // reconstruction combines these with is pinned. alpha_price_tao keeps its
-    // own source and published meaning (ADR 0023 decision 1) -- these are a
-    // second reading for the pipeline alone, which is why the names differ.
+    // (#8744) rather than off the bulk metagraph call the way
+    // registration_allowed is. moving_price_pinned is not alpha_price_tao:
+    // that is the runtime's price, this the average emission is weighted by.
     //
     // Null is "not captured", never zero: a zero moving price is a real
     // stage-1 share of nothing, and conflating the two would hand a live
     // subnet a share of exactly 0.
-    moving_price_pinned: z.number().nullable().optional(),
+    moving_price_pinned: z
+      .number()
+      .nullable()
+      .optional()
+      .describe(
+        "SubnetMovingPrice at chain_state.block: the moving average of the alpha price that the chain weights emission by, and the price emission_share is the share of (ADR 0023 stage 1). It lags the market, so it is not a mark for valuing a position; alpha_price_tao is.",
+      ),
     registration_allowed_pinned: z.boolean().nullable().optional(),
     // The two per-subnet inputs to the chain's own deregistration order
     // (#10285), read in this same pinned sweep so an immunity verdict is

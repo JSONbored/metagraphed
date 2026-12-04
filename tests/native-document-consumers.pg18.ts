@@ -326,6 +326,10 @@ describe(
           ];
         else if (request.method === "state_getStorage")
           result = "0x0100000000000000";
+        // SwapRuntimeApi_current_alpha_price_all (#13609): one entry, netuid 7
+        // at 1 TAO -- compact length 1, u16 netuid, u64 rao.
+        else if (request.method === "state_call")
+          result = "0x04" + "0700" + "00ca9a3b00000000";
         else throw new Error("Unexpected fixture RPC method");
         return Response.json({ jsonrpc: "2.0", id: request.id, result });
       };
@@ -359,6 +363,7 @@ describe(
       assert.equal(result.ok, true);
       assert.equal(writes.length, 1);
       assert.equal(JSON.parse(writes[0]!).subnets[0].total_stake_alpha, 5000);
+      assert.equal(JSON.parse(writes[0]!).subnets[0].alpha_price_tao, 1);
     });
   },
 );

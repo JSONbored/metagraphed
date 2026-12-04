@@ -467,8 +467,14 @@ export const SUBNET_DEREGISTRATION_DAILY_CRON = "17 5 * * *";
 // CLOUDFLARE_API_TOKEN, which has no store read permission and silently nulled
 // every alpha_price_change_* field, #9189) for work the Worker can do with
 // bindings it already holds. See src/live-economics-refresh.ts's header.
-// Must match a wrangler.jsonc `triggers.crons` entry.
-export const LIVE_ECONOMICS_REFRESH_CRON = "26 */3 * * *";
+//
+// Every two minutes since 2026-12-03. The 3-hourly cadence left the economics
+// row up to 900 blocks behind the head while every other chain surface beside
+// it is minutes old: a parity check that day found it 191 blocks behind, with
+// the pool and price fields differing from the head on 17 subnets. One sweep is
+// ~28 pinned RPC calls against our own archive and two store reads, so a short
+// cadence costs little; `*/2` collides with no other trigger string here.
+export const LIVE_ECONOMICS_REFRESH_CRON = "*/2 * * * *";
 // KV key holding the last-reported staleness signature, so a standing outage is
 // announced when it starts and when it changes rather than every hour forever.
 export const FRESHNESS_WATCHDOG_STATE_KEY = "watchdog:freshness:signature";
