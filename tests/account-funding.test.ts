@@ -12,6 +12,7 @@ import {
   FUNDING_WINDOW_BLOCKS,
   loadAccountFunding,
   readAccountFunding,
+  readFirstFunders,
   type AccountFundingRead,
 } from "../src/chain-core-account-funding.ts";
 import { AccountFundingArtifactSchema } from "../schemas-src/routes/account-funding.ts";
@@ -196,6 +197,89 @@ describe("readAccountFunding", () => {
     assert.equal(read.recipients_capped, false);
     assert.equal(read.window_from_block, 0);
     assert.ok(store.calls.every((c) => !CITES.test(c.text)));
+  });
+});
+
+describe("readFirstFunders", () => {
+  test("no keys read nothing", async () => {
+    const store = chain([]);
+    assert.deepEqual(await readFirstFunders(store, [], 1_000_000), []);
+    assert.equal(store.calls.length, 0);
+  });
+
+  test("each key's first funder and that funder's hub count, in one read over the window", async () => {
+    const store = chain([
+      [
+        /jsonb_array_elements_text/,
+        () => [
+          {
+            key: hex("1a"),
+            funder: hex("2a"),
+            first_block: "4000",
+            recipients: String(FUNDING_HUB_RECIPIENTS),
+          },
+          { key: hex("1b"), funder: null, first_block: null, recipients: null },
+        ],
+      ],
+    ]);
+    assert.deepEqual(
+      await readFirstFunders(store, [hex("1a"), hex("1b")], 1_000_000),
+      [
+        {
+          address: ss58(hex("1a")),
+          funder: ss58(hex("2a")),
+          first_block: 4000,
+          funder_recipients: FUNDING_HUB_RECIPIENTS,
+        },
+        {
+          address: ss58(hex("1b")),
+          funder: null,
+          first_block: null,
+          funder_recipients: null,
+        },
+      ],
+    );
+    const [call] = store.calls;
+    assert.equal(store.calls.length, 1);
+    assert.deepEqual(call!.values, [
+      JSON.stringify([hex("1a"), hex("1b")]),
+      "finney",
+      "finney",
+      Math.floor((1_000_000 - FUNDING_WINDOW_BLOCKS) / 1000),
+    ]);
+    // The first funder is the oldest inbound span's sender, as
+    // first_funders[0]; the hub count skips a self-transfer, as the
+    // recipients read does, and is bounded by its span cap.
+    assert.match(call!.text, /ORDER BY s\.span, s\.first_block LIMIT 1/);
+    assert.match(call!.text, /y\.recipient <> y\.sender AND y\.span >= \?/);
+    assert.match(
+      call!.text,
+      new RegExp(`LIMIT ${FUNDING_RECIPIENT_SPAN_CAP}\\) x`),
+    );
+  });
+
+  test("the hub scan runs once per distinct funder, never once per key", async () => {
+    const store = chain([]);
+    await readFirstFunders(store, [hex("1a"), hex("1b"), hex("1c")], 1_000_000);
+    const text = store.calls[0]!.text;
+    // The first funders are resolved once and materialized; the recipient
+    // scan reads the DISTINCT senders of that set, and each key joins its
+    // funder's one count back by sender.
+    assert.match(text, /f AS MATERIALIZED \(/);
+    assert.match(
+      text,
+      /FROM \(SELECT DISTINCT f\.sender FROM f WHERE f\.sender IS NOT NULL\) d/,
+    );
+    assert.match(text, /y\.sender = d\.sender/);
+    assert.match(text, /LEFT JOIN h ON h\.sender = f\.sender/);
+    // Break it: a per-key scan correlates on the key's own funder row.
+    assert.doesNotMatch(text, /y\.sender = f\.sender/);
+  });
+
+  test("a head inside the first window counts from genesis", async () => {
+    const store = chain([]);
+    await readFirstFunders(store, [hex("1a")], 1000);
+    assert.equal(store.calls[0]!.values![3], 0);
   });
 });
 

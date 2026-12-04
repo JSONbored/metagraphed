@@ -122,6 +122,10 @@ import {
   loadAccountFunding,
 } from "../../src/chain-core-account-funding.ts";
 import {
+  buildSubnetInsiderSignals,
+  loadSubnetInsiderSignals,
+} from "../../src/insider-signals.ts";
+import {
   buildSubnetWeightSimilarity,
   loadSubnetWeightVectors,
 } from "../../src/subnet-weight-similarity.ts";
@@ -4247,6 +4251,33 @@ export async function handleSubnetOwnerLinks(
       meta: await metagraphMeta(
         env,
         `/metagraph/subnets/${netuid}/owner-links.json`,
+        data.captured_at as string | null,
+      ),
+    },
+    "short",
+  );
+  return read === null ? markDataApiTierFallbackResponse(response) : response;
+}
+
+// GET /api/v1/subnets/{netuid}/insider-signals: measured shares of the subnet
+// held by its owner-linked set, read through the insider-signals and
+// owner-links store seams. No store bound, a failed read, or unobserved
+// families is the same schema-stable decline -- signal_count null, never 0
+// -- marked as a tier fallback.
+export async function handleSubnetInsiderSignals(
+  request: Request,
+  env: Env,
+  netuid: number,
+) {
+  const read = await loadSubnetInsiderSignals(env, netuid);
+  const data = buildSubnetInsiderSignals(read, netuid);
+  const response = await envelopeResponse(
+    request,
+    {
+      data,
+      meta: await metagraphMeta(
+        env,
+        `/metagraph/subnets/${netuid}/insider-signals.json`,
         data.captured_at as string | null,
       ),
     },
