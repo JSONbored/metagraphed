@@ -257,7 +257,7 @@ export function buildSubnetConviction(
     // through HotkeyLock reads `is_owner: false`. This is the key question,
     // answered against SubnetOwnerHotkey, and null when that read is missing
     // rather than a false that would claim the owner holds no lock.
-    .map((entry) => ({
+    .map((entry): Row => ({
       ...entry,
       is_subnet_owner_hotkey:
         ownerHotkey == null ? null : entry.hotkey === ownerHotkey,
