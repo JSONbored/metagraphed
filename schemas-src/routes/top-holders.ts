@@ -1,7 +1,8 @@
 // GET /api/v1/accounts/top-holders (types-epic B batch 4, #8058). Modeled on
 // account_balances + nominator_positions/neurons tier data -- no static file.
 // TWO LEGS SINCE #9469, ON TWO CADENCES SINCE #9632: `net_flow_7d/30d/90d` are
-// recomputed daily from chain.account_events; `free_tao`/`delegated_tao`/
+// recomputed daily from chain.account_event_rollups for the holdings leg's
+// accounts; `free_tao`/`delegated_tao`/
 // `total_tao` are composed from the store and republished every three hours.
 // (Both were frozen 2026-08-02 materializations when this file was written --
 // #9502 gave the holdings columns a live source and #9632 gave them their own
@@ -84,7 +85,7 @@ const TopHoldersEntrySchema = z
       .number()
       .nullable()
       .describe(
-        "Cross-subnet stake flow over the trailing 7 days: StakeAdded minus StakeRemoved from chain.account_events, recomputed daily (#9469). SIGNED -- a real net outflow is negative, not missing. Null means this row came from the frozen holdings artifact, which carries no flow figures; rows with a null sort key rank last.",
+        "Cross-subnet stake flow as the staking account over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account.",
       ),
     net_flow_30d: z
       .number()

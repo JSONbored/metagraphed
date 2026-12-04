@@ -37,6 +37,7 @@ import { createPgAccountIdentityStateStore } from "./pg-account-identity.ts";
 import { createStateChildKeysStore } from "./db/state-child-keys.ts";
 import { createStateWeightVectorsStore } from "./db/state-weight-vectors.ts";
 import { createStateUidHotkeysStore } from "./db/state-uid-hotkeys.ts";
+import { createStateStakeCapital } from "./db/state-stake-capital.ts";
 import {
   createStateStakeReads,
   withStateNominatorCounts,
@@ -228,6 +229,7 @@ export function createNativeStateBindings(
     SUBNET_WEIGHT_VECTORS_STORE: createStateWeightVectorsStore(state.read),
     // Each weight setter's hotkey at its last set (src/db/state-uid-hotkeys.ts).
     UID_HOTKEYS_STORE: createStateUidHotkeysStore(state.read),
+    STAKE_CAPITAL_STORE: createStateStakeCapital(state.read, market.read),
     COLDKEY_SWAPS_STORE: createPgColdkeySwapsStore({
       state,
       views: stateViews,

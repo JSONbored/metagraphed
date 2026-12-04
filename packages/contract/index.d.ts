@@ -773,7 +773,7 @@ export interface paths {
         };
         /**
          * List registered hotkeys with membership counts
-         * @description Fetch currently registered hotkeys with membership counts and emission observations. Capital, dominance and nested stake_alpha are null because voting weight does not establish holdings. Sort by total_emission, subnet_count, uid_count, validator_count or last_active; legacy total_stake (default) and stake_dominance use neutral hotkey ordering. Membership slices use netuid/uid order. Limit defaults to 20, max 100.
+         * @description Fetch currently registered hotkeys with membership counts and emission observations. Capital is each address's own stake as a staking account from the stake state's pools (capital_source stake_pools), with its dominance and each membership's own stake_alpha; null when that read is unavailable. Sort by total_stake (default), stake_dominance, total_emission, subnet_count, uid_count, validator_count or last_active. Membership slices use netuid/uid order. Limit defaults to 20, max 100.
          */
         get: operations["accountsList"];
         put?: never;
@@ -1153,7 +1153,7 @@ export interface paths {
         };
         /**
          * Fetch one hotkey's registered memberships
-         * @description Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. stake_alpha, total_stake_tao, yield, overall_yield and stake_concentration are null because voting weight does not establish holdings, allocation or investment principal. Unavailable fields stay null on empty cards.
+         * @description Fetch one hotkey's current registered memberships in netuid/uid order, preserving emission, rank, trust, incentive, dividends, role and footprint counts. total_stake_tao and per-membership stake_alpha are the address's own stake as a staking account from the stake state, yield each membership pool's 7-day value-per-share growth annualized, overall_yield their stake-weighted mean; stake_concentration is null. Unavailable fields stay null, never zero.
          */
         get: operations["accountPortfolio"];
         put?: never;
@@ -2713,7 +2713,7 @@ export interface paths {
         };
         /**
          * Fetch several validators side by side
-         * @description Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust. Capital valuation and APY are unavailable (null), with APY eligible count zero, because neuron voting weight does not establish principal. `hotkeys` is a required comma-separated list of 1-16 distinct SS58 validator addresses. `netuid` optionally includes each validator's raw membership row in that subnet (or null with no permit there); its legacy stake_alpha field is voting weight, not an alpha holding. Composed live with the requested order preserved.
+         * @description Place several validators side by side by take rate, nominator count, on-chain identity, emission, and trust. Total stake and APY come from each validator's own pools in the stake state. `hotkeys` is a required comma-separated list of 1-16 distinct SS58 validator addresses. `netuid` optionally includes each validator's raw membership row in that subnet (or null with no permit there); its legacy stake_alpha field is voting weight, not an alpha holding. Composed live with the requested order preserved.
          */
         get: operations["compareValidators"];
         put?: never;
@@ -6437,7 +6437,7 @@ export interface paths {
         };
         /**
          * Fetch the network-wide validator leaderboard
-         * @description Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows. Neuron stake is voting weight, not independently measured investment principal. Legacy capital totals, stake dominance, and APY are unavailable (null); the APY eligible count is zero. Membership stake_alpha retains its legacy name for raw voting-weight evidence and must not be priced or summed across subnets. Sort by subnet_count (default), uid_count, avg_validator_trust, max_validator_trust, or total_emission; total_stake and stake_dominance remain accepted compatibility sorts with unavailable values and deterministic tie ordering. Limit defaults to 20, max 2000.
+         * @description Fetch the network-wide validator/operator leaderboard: validator-permit identities grouped across current subnet memberships, with trust metrics, emission totals, and membership rows. Each validator's capital comes from its own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO, stamped by stake_priced_at), with stake dominance and an APY from its pools' 7-day value-per-share growth; capital_source is null and they are null when that state is unavailable. Membership stake_alpha retains its legacy name for raw voting-weight evidence and must not be priced or summed across subnets. Sort by subnet_count (default), uid_count, avg_validator_trust, max_validator_trust, or total_emission; total_stake and stake_dominance rank the pools' capital, a null value last. Limit defaults to 20, max 2000.
          */
         get: operations["globalValidators"];
         put?: never;
@@ -6457,7 +6457,7 @@ export interface paths {
         };
         /**
          * Fetch one validator's cross-subnet membership
-         * @description Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics. Legacy total_stake_tao, root_stake_tao, alpha_stake_tao, and apy_estimate are unavailable (null), with apy_estimate_eligible_subnet_count zero: the neuron snapshot records voting weight, not independent principal. Per-membership stake_alpha keeps its legacy name for raw voting weight; it is not an alpha holding or TAO valuation. A cold/absent hotkey returns an empty subnets array and unknown capital, never a 404 or a fabricated zero holding.
+         * @description Fetch cross-subnet membership detail for one validator identity, including emission totals and trust metrics. total_stake_tao, root_stake_tao, alpha_stake_tao and apy_estimate come from the validator's own pools in the stake state (TotalHotkeyAlpha per subnet at the newest daily pool price, root in TAO; APY from the pools' 7-day value-per-share growth). Per-membership stake_alpha keeps its legacy name for raw voting weight; it is not an alpha holding or TAO valuation. A cold/absent hotkey returns an empty subnets array and unknown capital, never a 404 or a fabricated zero holding.
          */
         get: operations["validatorDetail"];
         put?: never;
@@ -6597,7 +6597,7 @@ export interface paths {
         };
         /**
          * List validator operators grouped by owner account
-         * @description Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY, and stake dominance are unavailable (null): neuron voting weight cannot establish investment principal. Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.
+         * @description Fetch the compact validator operator directory used by the website: hotkeys sharing one observed owner account form a group, while unknown or conflicting owners remain separate. Stable IDs are scoped to the response network; ownership agreement does not verify a declared brand or organization. Retains the primary key and multi-key expansion in deterministic key order. Capital totals, APY and stake dominance come from the members' own pools in the stake state (null when that state is unavailable). Unique nominator counts are available only for singletons because per-hotkey counts cannot deduplicate accounts across members. Computed from the same neuron snapshot as /api/v1/validators.
          */
         get: operations["validatorOperatorDirectory"];
         put?: never;
@@ -6940,73 +6940,55 @@ export interface components {
         AccountHolderDirectoryArtifact: {
             account_count: number;
             block_number: number | null;
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source?: "stake_pools" | null;
             captured_at: string | null;
             /** @constant */
             limit: 20;
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null, including for an empty snapshot. Voting weight and subnet prices cannot establish registered holdings value.
-             */
+            /** @description The listed addresses' own stake as staking accounts, in TAO, summed (each as total_stake_tao). Null when capital_source is null. */
             priced_registered_stake_tao: number | null;
             rankings: {
                 emission: {
                     coldkey: string | null;
                     hotkey: string;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null because independently measured principal is unavailable.
-                     */
+                    /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                     stake_dominance: number | null;
                     subnet_count: number;
                     total_emission_tao: number;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null. Metagraph voting weight does not establish independently measured holdings value.
-                     */
+                    /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                     total_stake_tao: number | null;
                     uid_count: number;
                 }[];
                 reach: {
                     coldkey: string | null;
                     hotkey: string;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null because independently measured principal is unavailable.
-                     */
+                    /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                     stake_dominance: number | null;
                     subnet_count: number;
                     total_emission_tao: number;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null. Metagraph voting weight does not establish independently measured holdings value.
-                     */
+                    /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                     total_stake_tao: number | null;
                     uid_count: number;
                 }[];
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility ranking; always empty while independently measured holdings value is unavailable. A formerly financial selection cannot be repaired by nulling its rows.
-                 */
+                /** @description The addresses holding the most stake as staking accounts (total_stake_tao, ties by hotkey). Empty when capital_source is null. */
                 stake: {
                     coldkey: string | null;
                     hotkey: string;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null because independently measured principal is unavailable.
-                     */
+                    /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                     stake_dominance: number | null;
                     subnet_count: number;
                     total_emission_tao: number;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null. Metagraph voting weight does not establish independently measured holdings value.
-                     */
+                    /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                     total_stake_tao: number | null;
                     uid_count: number;
                 }[];
             };
             /** @constant */
             schema_version: 1;
+            /** @description The newest hotkey-alpha epoch the pools rest on. */
+            stake_captured_at?: string | null;
+            /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+            stake_priced_at?: string | null;
         };
         AccountIdentityArtifact: {
             account: string;
@@ -7116,14 +7098,13 @@ export interface components {
                 netuid: number;
             }[] | null;
         };
-        /** @description One hotkey's cross-subnet memberships, observed scores and emission. Capital, concentration and investment yield remain unavailable without independently measured principal. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
+        /** @description One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
         AccountPortfolioArtifact: {
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source: "stake_pools" | null;
             captured_at: string | null;
             miner_count: number;
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish an investment return.
-             */
+            /** @description The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
             overall_yield: number | null;
             position_count: number;
             positions: {
@@ -7136,32 +7117,29 @@ export interface components {
                 rank: number | null;
                 /** @enum {string} */
                 role: "validator" | "miner";
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities.
-                 */
+                /** @description This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
                 stake_alpha: number | null;
                 trust: number | null;
                 uid: number | null;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. Voting weight is not an investment-principal denominator; null is unavailable, never zero yield.
-                 */
+                /** @description This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
                 yield: number | null;
             }[];
             schema_version: number;
             ss58: string;
-            /** @description Always null: the source cannot establish holdings-value concentration from metagraph voting weight. */
+            /** @description The newest hotkey-alpha epoch the pools rest on. */
+            stake_captured_at: string | null;
+            /** @description Always null: holdings-value concentration is not computed. */
             stake_concentration: components["schemas"]["ConcentrationMetrics"] | null;
+            /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+            stake_priced_at: string | null;
             subnet_count: number;
             /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
             total_emission_tao: number;
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null. Pricing or summing metagraph voting weight cannot establish independent principal or holdings value. Null is unavailable, including for an empty response, never a zero holding.
-             */
+            /** @description This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
             total_stake_tao: number | null;
             validator_count: number;
+            /** @description The window a yield's value-per-share growth is measured over, in days. */
+            yield_window_days: number;
         };
         /** @description One account's per-subnet position history over a lookback window, one point per neuron_daily snapshot. Mirrors GET /api/v1/accounts/{ss58}/subnets/{netuid}/history. */
         AccountPositionHistoryArtifact: {
@@ -7399,10 +7377,7 @@ export interface components {
                 latest_block_number: number | null;
                 latest_captured_at: string | null;
                 miner_count: number;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish a share of network holdings.
-                 */
+                /** @description total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                 stake_dominance: number | null;
                 subnet_count: number;
                 /** @description First ten recorded memberships in ascending netuid/uid order. */
@@ -7410,32 +7385,32 @@ export interface components {
                     /** @description This row's emission in the subnet named by the sibling `netuid`, alpha-denominated on non-root subnets (#2550). netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. Renamed from `emission_tao` in #10514. */
                     emission_alpha: number;
                     netuid: number;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null. The metagraph records voting weight (alpha + tao_weight * root), not independently measured alpha principal. Root influence can repeat across memberships; neither prices nor observed zero weight establish holdings.
-                     */
+                    /** @description The address's own stake in this membership's pool (its AlphaV2 shares on this hotkey and subnet times TotalHotkeyAlpha over TotalHotkeySharesV2), in the subnet's alpha (TAO on root). 0 when it holds none; null when capital_source is null. */
                     stake_alpha: number | null;
                     uid: number;
                 }[];
                 /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
                 total_emission_tao: number;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. Metagraph stake_tao is voting weight, not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                 */
+                /** @description The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
                 total_stake_tao: number | null;
                 uid_count: number;
                 validator_count: number;
             }[];
             block_number?: number | null;
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source?: "stake_pools" | null;
             captured_at?: string | null;
             limit: number;
             schema_version: number;
             /**
-             * @description Legacy total_stake and stake_dominance sorts remain accepted and use stable hotkey order while capital is unavailable. Other sorts retain their independent metrics.
+             * @description total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey.
              * @enum {string}
              */
             sort: "total_stake" | "total_emission" | "subnet_count" | "uid_count" | "validator_count" | "stake_dominance" | "last_active";
+            /** @description The newest hotkey-alpha epoch the pools rest on. */
+            stake_captured_at?: string | null;
+            /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+            stake_priced_at?: string | null;
         };
         /** @description One account's StakeAdded/StakeRemoved staking-behavior scorecard (#5706) across subnets over a 7d/30d/90d window. Mirrors GET /api/v1/accounts/{ss58}/stake-flow. */
         AccountStakeFlowArtifact: {
@@ -10011,17 +9986,16 @@ export interface components {
         };
         /** @description Several validators placed side by side (#6989). Mirrors GET /api/v1/compare/validators. */
         CompareValidatorsArtifact: {
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source?: "stake_pools" | null;
             /** @description The optional subnet context the comparison was scoped to. */
             netuid: number | null;
             schema_version: number;
             validator_count: number;
             validators: {
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.
-                 */
+                /** @description The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
                 apy_estimate: number | null;
-                /** @description Always 0 while investment principal is unavailable. */
+                /** @description The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
                 apy_estimate_eligible_subnet_count: number;
                 avg_validator_trust: number | null;
                 coldkey: string | null;
@@ -10068,12 +10042,11 @@ export interface components {
                 subnet_count: number;
                 take: number | null;
                 total_emission_tao: number;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                 */
+                /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                 total_stake_tao: number | null;
             }[];
+            /** @description The window a yield's value-per-share growth is measured over, in days. */
+            yield_window_days?: number;
         };
         /** @description One concentration lens over a single value distribution: holder count, total, and the Gini, HHI (raw and holder-count-normalized), Nakamoto coefficient, top-percentile cumulative shares, and Shannon entropy (raw and normalized) measures. Null when the distribution is empty (a cold store or an all-zero column). */
         ConcentrationMetrics: {
@@ -11429,24 +11402,24 @@ export interface components {
         };
         GlobalValidatorsArtifact: {
             block_number: number | null;
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source?: "stake_pools" | null;
             captured_at: string | null;
             limit: number;
             schema_version: number;
             /** @enum {string} */
             sort: "avg_validator_trust" | "max_validator_trust" | "stake_dominance" | "subnet_count" | "total_emission" | "total_stake" | "uid_count";
+            /** @description The newest hotkey-alpha epoch the pools rest on. */
+            stake_captured_at?: string | null;
+            /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+            stake_priced_at?: string | null;
             validator_count: number;
             validators: {
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                 */
+                /** @description The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
                 alpha_stake_tao: number | null;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.
-                 */
+                /** @description The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
                 apy_estimate: number | null;
-                /** @description Always 0 while investment principal is unavailable. */
+                /** @description The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
                 apy_estimate_eligible_subnet_count: number;
                 avg_validator_trust: number | null;
                 coldkey: string | null;
@@ -11499,12 +11472,9 @@ export interface components {
                  * @description Deprecated compatibility field; always null with realized_return_1w. No investment-return measurement window is available.
                  */
                 realized_return_1w_as_of: string | null;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                 */
+                /** @description The root (netuid 0) part of total_stake_tao, in TAO. Null when capital_source is null. */
                 root_stake_tao: number | null;
-                /** @description Always null: voting weight does not establish a common holdings-value denominator across validators. */
+                /** @description total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                 stake_dominance: number | null;
                 subnet_count: number;
                 subnets: {
@@ -11519,13 +11489,12 @@ export interface components {
                 take: number | null;
                 /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
                 total_emission_tao: number;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                 */
+                /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                 total_stake_tao: number | null;
                 uid_count: number;
             }[];
+            /** @description The window a yield's value-per-share growth is measured over, in days. */
+            yield_window_days?: number;
         };
         HealthBadgeArtifact: {
             color: string;
@@ -17030,7 +16999,7 @@ export interface components {
                 last_updated: string | null;
                 /** @description As net_flow_7d, over the trailing 30 days. */
                 net_flow_30d: number | null;
-                /** @description Cross-subnet stake flow over the trailing 7 days: StakeAdded minus StakeRemoved from chain.account_events, recomputed daily (#9469). SIGNED -- a real net outflow is negative, not missing. Null means this row came from the frozen holdings artifact, which carries no flow figures; rows with a null sort key rank last. */
+                /** @description Cross-subnet stake flow as the staking account over the trailing 7 UTC days, today included: StakeAdded minus StakeRemoved in TAO, recomputed daily (#9469) from the chain core's per-day account rollups for the accounts the holdings sorts rank. SIGNED -- a real net outflow is negative, not missing; 0 is no stake event in the window. Null where the chain did not state an event's amount in the window, or the row carries no flow figures; rows with a null sort key rank last. A net_flow_* sort ranks the accounts the holdings sorts name, not every account. */
                 net_flow_7d: number | null;
                 /** @description As net_flow_7d, over the trailing 90 days. */
                 net_flow_90d: number | null;
@@ -17198,20 +17167,16 @@ export interface components {
             schema_version: number;
         };
         ValidatorDetailArtifact: {
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-             */
+            /** @description The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
             alpha_stake_tao: number | null;
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.
-             */
+            /** @description The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
             apy_estimate: number | null;
-            /** @description Always 0 while investment principal is unavailable. */
+            /** @description The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
             apy_estimate_eligible_subnet_count: number;
             avg_validator_trust: number | null;
             block_number: number | null;
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source?: "stake_pools" | null;
             captured_at: string | null;
             coldkey: string | null;
             coldkey_count: number;
@@ -17260,12 +17225,13 @@ export interface components {
              * @description Deprecated compatibility field; always null with realized_return_1w. No investment-return measurement window is available.
              */
             realized_return_1w_as_of: string | null;
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-             */
+            /** @description The root (netuid 0) part of total_stake_tao, in TAO. Null when capital_source is null. */
             root_stake_tao: number | null;
             schema_version: number;
+            /** @description The newest hotkey-alpha epoch the pools rest on. */
+            stake_captured_at?: string | null;
+            /** @description The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+            stake_priced_at?: string | null;
             subnet_count: number;
             /** @description Per-subnet membership rows for this validator. The global leaderboard entry caps this at the first 10 by netuid and uid; the single-validator lookup carries every subnet. */
             subnets: {
@@ -17295,11 +17261,10 @@ export interface components {
             take: number | null;
             /** @description Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
             total_emission_tao: number;
-            /**
-             * @deprecated
-             * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-             */
+            /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
             total_stake_tao: number | null;
+            /** @description The window a yield's value-per-share growth is measured over, in days. */
+            yield_window_days?: number;
         };
         /** @description One subnet the ranking dropped, and why, so that a caller can tell an omitted subnet from an absent one without re-deriving the ranking. */
         ValidatorEconomicsExclusion: {
@@ -17432,13 +17397,12 @@ export interface components {
         };
         ValidatorOperatorDirectoryArtifact: {
             block_number: number | null;
+            /** @description stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+            capital_source?: "stake_pools" | null;
             captured_at: string | null;
             operator_count: number;
             operators: {
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield.
-                 */
+                /** @description The operator's hotkeys' apy_estimate weighted by their total_stake_tao. The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
                 apy_estimate: number | null;
                 /** @description The source-selected owner account of the primary hotkey. Common to all members only when ownership_basis is single_coldkey; otherwise this is a representative source field, not evidence of shared ownership. */
                 coldkey: string | null;
@@ -17446,10 +17410,7 @@ export interface components {
                 hotkeys: {
                     hotkey: string;
                     take: number | null;
-                    /**
-                     * @deprecated
-                     * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                     */
+                    /** @description TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                     total_stake_tao: number | null;
                 }[];
                 identity_name: string | null;
@@ -17464,21 +17425,20 @@ export interface components {
                  */
                 ownership_basis?: "single_coldkey" | "ambiguous" | "unknown";
                 primary_hotkey: string;
-                /** @description Always null: voting weight does not establish a common holdings-value denominator across validators. */
+                /** @description The sum of the operator's hotkeys' stake_dominance; null when any of theirs is. total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
                 stake_dominance: number | null;
                 take_max: number | null;
                 take_min: number | null;
                 total_emission_tao: number;
-                /**
-                 * @deprecated
-                 * @description Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero.
-                 */
+                /** @description The sum of the operator's hotkeys' total_stake_tao; null when any of theirs is. TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
                 total_stake_tao: number | null;
                 uid_count: number;
             }[];
             /** @constant */
             schema_version: 1;
             validator_count: number;
+            /** @description The window a yield's value-per-share growth is measured over, in days. */
+            yield_window_days?: number;
         };
         /** @description How well the derived permit rule still reproduces the permits the chain actually granted. Published so a caller can see when the model has drifted rather than trusting a floor it no longer supports. */
         ValidatorPermitModelAgreement: {
@@ -23549,27 +23509,30 @@ export interface operations {
                      *             "latest_block_number": 5000000,
                      *             "latest_captured_at": "2026-06-01T00:00:00.000Z",
                      *             "miner_count": 1,
-                     *             "stake_dominance": null,
+                     *             "stake_dominance": 0.5,
                      *             "subnet_count": 1,
                      *             "subnets": [
                      *               {
                      *                 "emission_alpha": 0.5,
                      *                 "netuid": 7,
-                     *                 "stake_alpha": null,
+                     *                 "stake_alpha": 0.5,
                      *                 "uid": 1
                      *               }
                      *             ],
                      *             "total_emission_tao": 0.5,
-                     *             "total_stake_tao": null,
+                     *             "total_stake_tao": 0.5,
                      *             "uid_count": 1,
                      *             "validator_count": 1
                      *           }
                      *         ],
                      *         "block_number": 5000000,
+                     *         "capital_source": "stake_pools",
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "limit": 1,
                      *         "schema_version": 1,
-                     *         "sort": "total_stake"
+                     *         "sort": "total_stake",
+                     *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "stake_priced_at": "2026-06-01T00:00:00.000Z"
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -26280,9 +26243,10 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "capital_source": "stake_pools",
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "miner_count": 1,
-                     *         "overall_yield": null,
+                     *         "overall_yield": 0.5,
                      *         "position_count": 1,
                      *         "positions": [
                      *           {
@@ -26293,19 +26257,22 @@ export interface operations {
                      *             "netuid": 7,
                      *             "rank": 0.5,
                      *             "role": "validator",
-                     *             "stake_alpha": null,
+                     *             "stake_alpha": 0.5,
                      *             "trust": 0.5,
                      *             "uid": 1,
-                     *             "yield": null
+                     *             "yield": 0.5
                      *           }
                      *         ],
                      *         "schema_version": 1,
                      *         "ss58": "5G9hfkx9wGB1CLMT9WXkpHSAiYzjZb5o1Boyq4KAdDhjwrc5",
+                     *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
                      *         "stake_concentration": null,
+                     *         "stake_priced_at": "2026-06-01T00:00:00.000Z",
                      *         "subnet_count": 1,
                      *         "total_emission_tao": 0.5,
-                     *         "total_stake_tao": null,
-                     *         "validator_count": 1
+                     *         "total_stake_tao": 0.5,
+                     *         "validator_count": 1,
+                     *         "yield_window_days": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -28236,18 +28203,19 @@ export interface operations {
                      *       "data": {
                      *         "account_count": 1,
                      *         "block_number": 5000000,
+                     *         "capital_source": "stake_pools",
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "limit": 20,
-                     *         "priced_registered_stake_tao": null,
+                     *         "priced_registered_stake_tao": 0.5,
                      *         "rankings": {
                      *           "emission": [
                      *             {
                      *               "coldkey": "example",
                      *               "hotkey": "example",
-                     *               "stake_dominance": null,
+                     *               "stake_dominance": 0.5,
                      *               "subnet_count": 1,
                      *               "total_emission_tao": 0.5,
-                     *               "total_stake_tao": null,
+                     *               "total_stake_tao": 0.5,
                      *               "uid_count": 1
                      *             }
                      *           ],
@@ -28255,16 +28223,28 @@ export interface operations {
                      *             {
                      *               "coldkey": "example",
                      *               "hotkey": "example",
-                     *               "stake_dominance": null,
+                     *               "stake_dominance": 0.5,
                      *               "subnet_count": 1,
                      *               "total_emission_tao": 0.5,
-                     *               "total_stake_tao": null,
+                     *               "total_stake_tao": 0.5,
                      *               "uid_count": 1
                      *             }
                      *           ],
-                     *           "stake": []
+                     *           "stake": [
+                     *             {
+                     *               "coldkey": "example",
+                     *               "hotkey": "example",
+                     *               "stake_dominance": 0.5,
+                     *               "subnet_count": 1,
+                     *               "total_emission_tao": 0.5,
+                     *               "total_stake_tao": 0.5,
+                     *               "uid_count": 1
+                     *             }
+                     *           ]
                      *         },
-                     *         "schema_version": 1
+                     *         "schema_version": 1,
+                     *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "stake_priced_at": "2026-06-01T00:00:00.000Z"
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -37647,13 +37627,14 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
+                     *         "capital_source": "stake_pools",
                      *         "netuid": 7,
                      *         "schema_version": 1,
                      *         "validator_count": 1,
                      *         "validators": [
                      *           {
-                     *             "apy_estimate": null,
-                     *             "apy_estimate_eligible_subnet_count": 0,
+                     *             "apy_estimate": 0.5,
+                     *             "apy_estimate_eligible_subnet_count": 1,
                      *             "avg_validator_trust": 0.5,
                      *             "coldkey": "example",
                      *             "coldkey_identity": {
@@ -37694,9 +37675,10 @@ export interface operations {
                      *             "subnet_count": 1,
                      *             "take": 0.5,
                      *             "total_emission_tao": 0.5,
-                     *             "total_stake_tao": null
+                     *             "total_stake_tao": 0.5
                      *           }
-                     *         ]
+                     *         ],
+                     *         "yield_window_days": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -62306,16 +62288,19 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "block_number": 5000000,
+                     *         "capital_source": "stake_pools",
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "limit": 1,
                      *         "schema_version": 1,
                      *         "sort": "avg_validator_trust",
+                     *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "stake_priced_at": "2026-06-01T00:00:00.000Z",
                      *         "validator_count": 1,
                      *         "validators": [
                      *           {
-                     *             "alpha_stake_tao": null,
-                     *             "apy_estimate": null,
-                     *             "apy_estimate_eligible_subnet_count": 0,
+                     *             "alpha_stake_tao": 0.5,
+                     *             "apy_estimate": 0.5,
+                     *             "apy_estimate_eligible_subnet_count": 1,
                      *             "avg_validator_trust": 0.5,
                      *             "coldkey": "example",
                      *             "coldkey_count": 1,
@@ -62342,8 +62327,8 @@ export interface operations {
                      *             "realized_return_1m_as_of": null,
                      *             "realized_return_1w": null,
                      *             "realized_return_1w_as_of": null,
-                     *             "root_stake_tao": null,
-                     *             "stake_dominance": null,
+                     *             "root_stake_tao": 0.5,
+                     *             "stake_dominance": 0.5,
                      *             "subnet_count": 1,
                      *             "subnets": [
                      *               {
@@ -62356,10 +62341,11 @@ export interface operations {
                      *             ],
                      *             "take": 0.5,
                      *             "total_emission_tao": 0.5,
-                     *             "total_stake_tao": null,
+                     *             "total_stake_tao": 0.5,
                      *             "uid_count": 1
                      *           }
-                     *         ]
+                     *         ],
+                     *         "yield_window_days": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -62474,11 +62460,12 @@ export interface operations {
                     /**
                      * @example {
                      *       "data": {
-                     *         "alpha_stake_tao": null,
-                     *         "apy_estimate": null,
-                     *         "apy_estimate_eligible_subnet_count": 0,
+                     *         "alpha_stake_tao": 0.5,
+                     *         "apy_estimate": 0.5,
+                     *         "apy_estimate_eligible_subnet_count": 1,
                      *         "avg_validator_trust": 0.5,
                      *         "block_number": 5000000,
+                     *         "capital_source": "stake_pools",
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "coldkey": "example",
                      *         "coldkey_count": 1,
@@ -62502,8 +62489,10 @@ export interface operations {
                      *         "realized_return_1m_as_of": null,
                      *         "realized_return_1w": null,
                      *         "realized_return_1w_as_of": null,
-                     *         "root_stake_tao": null,
+                     *         "root_stake_tao": 0.5,
                      *         "schema_version": 1,
+                     *         "stake_captured_at": "2026-06-01T00:00:00.000Z",
+                     *         "stake_priced_at": "2026-06-01T00:00:00.000Z",
                      *         "subnet_count": 1,
                      *         "subnets": [
                      *           {
@@ -62530,7 +62519,8 @@ export interface operations {
                      *         ],
                      *         "take": 0.5,
                      *         "total_emission_tao": 0.5,
-                     *         "total_stake_tao": null
+                     *         "total_stake_tao": 0.5,
+                     *         "yield_window_days": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",
@@ -63623,34 +63613,36 @@ export interface operations {
                      * @example {
                      *       "data": {
                      *         "block_number": 5000000,
+                     *         "capital_source": "stake_pools",
                      *         "captured_at": "2026-06-01T00:00:00.000Z",
                      *         "operator_count": 1,
                      *         "operators": [
                      *           {
-                     *             "apy_estimate": null,
+                     *             "apy_estimate": 0.5,
                      *             "coldkey": "example",
                      *             "hotkey_count": 1,
                      *             "hotkeys": [
                      *               {
                      *                 "hotkey": "example",
                      *                 "take": 0.5,
-                     *                 "total_stake_tao": null
+                     *                 "total_stake_tao": 0.5
                      *               }
                      *             ],
                      *             "identity_name": "example",
                      *             "membership_count": 1,
                      *             "nominator_count": 1,
                      *             "primary_hotkey": "example",
-                     *             "stake_dominance": null,
+                     *             "stake_dominance": 0.5,
                      *             "take_max": 0.5,
                      *             "take_min": 0.5,
                      *             "total_emission_tao": 0.5,
-                     *             "total_stake_tao": null,
+                     *             "total_stake_tao": 0.5,
                      *             "uid_count": 1
                      *           }
                      *         ],
                      *         "schema_version": 1,
-                     *         "validator_count": 1
+                     *         "validator_count": 1,
+                     *         "yield_window_days": 1
                      *       },
                      *       "meta": {
                      *         "artifact_path": "example",

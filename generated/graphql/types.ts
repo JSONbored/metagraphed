@@ -248,14 +248,14 @@ export type AccountEntry = {
   latest_block_number?: Maybe<Scalars['Int']['output']>;
   latest_captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish a share of network holdings. */
+  /** total_stake_tao over every staking account's stake on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
   stake_dominance?: Maybe<Scalars['Float']['output']>;
   subnet_count: Scalars['Int']['output'];
   /** First ten recorded memberships in ascending netuid/uid order. */
   subnets: Array<AccountSubnet>;
   /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. Metagraph stake_tao is voting weight, not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** The address's own stake as a staking account, in TAO: its AlphaV2 shares in every hotkey's pool on every subnet (root included) times that pool's TotalHotkeyAlpha over its TotalHotkeySharesV2, valued at each subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. 0 when it holds no stake; null when any held subnet has no price, or when capital_source is null. Never metagraph voting weight. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   uid_count: Scalars['Int']['output'];
   validator_count: Scalars['Int']['output'];
@@ -451,10 +451,16 @@ export type AccountLabel = {
 export type AccountList = {
   __typename?: 'AccountList';
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<AccountEntry>;
-  /** Legacy total_stake and stake_dominance sorts remain accepted and use stable hotkey order while capital is unavailable. Other sorts retain their independent metrics. */
+  /** total_stake and stake_dominance rank by the address's own stake; a null value ranks last, and ties order by hotkey. */
   sort: Scalars['String']['output'];
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   total: Scalars['Int']['output'];
 };
 
@@ -540,28 +546,36 @@ export type AccountParents = {
   subnets?: Maybe<Array<AccountParentSubnet>>;
 };
 
-/** One hotkey's cross-subnet memberships, observed scores and emission. Capital, concentration and investment yield remain unavailable without independently measured principal. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
+/** One hotkey's cross-subnet memberships, observed scores and emission, and the address's own stake and its yield from the stake state's pools. Mirrors GET /api/v1/accounts/{ss58}/portfolio. */
 export type AccountPortfolio = {
   __typename?: 'AccountPortfolio';
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   miner_count: Scalars['Int']['output'];
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight cannot establish an investment return. */
+  /** The TAO-weighted mean yield of this address's own positions. Each position's pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   overall_yield?: Maybe<Scalars['Float']['output']>;
   position_count: Scalars['Int']['output'];
   positions: Array<AccountPortfolioPosition>;
   schema_version: Scalars['Int']['output'];
   ss58: Scalars['String']['output'];
-  /** Always null: the source cannot establish holdings-value concentration from metagraph voting weight. */
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** Always null: holdings-value concentration is not computed. */
   stake_concentration?: Maybe<ConcentrationMetrics>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   subnet_count: Scalars['Int']['output'];
   /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. Pricing or summing metagraph voting weight cannot establish independent principal or holdings value. Null is unavailable, including for an empty response, never a zero holding. */
+  /** This address's own stake as a staking account across every pool it holds shares in, root included, in TAO: each position's alpha valued at its subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Not the metagraph's voting weight and not the memberships' pools. Null when any held subnet has no price, or when capital_source is null; 0 is a confirmed empty stake. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   validator_count: Scalars['Int']['output'];
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days: Scalars['Int']['output'];
 };
 
-/** One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable. */
+/** One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order. */
 export type AccountPortfolioPosition = {
   __typename?: 'AccountPortfolioPosition';
   active: Scalars['Boolean']['output'];
@@ -572,11 +586,11 @@ export type AccountPortfolioPosition = {
   netuid: Scalars['Int']['output'];
   rank?: Maybe<Scalars['Float']['output']>;
   role: Scalars['String']['output'];
-  /** Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities. */
+  /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   trust?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
-  /** Deprecated compatibility field; always null. Voting weight is not an investment-principal denominator; null is unavailable, never zero yield. */
+  /** This membership pool's yield. A pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   yield?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -874,13 +888,13 @@ export type AccountStakeMoves = {
   window?: Maybe<Scalars['String']['output']>;
 };
 
-/** One hotkey membership with observed scores and native emission, in netuid/uid order. Capital and yield are unavailable. */
+/** One hotkey membership with observed scores, native emission, this address's own stake in its pool and the pool's yield, in netuid/uid order. */
 export type AccountSubnet = {
   __typename?: 'AccountSubnet';
   /** This row's emission in the subnet named by the sibling `netuid`, alpha-denominated outside root. netuid 0 (root) is genuine TAO. The RATE PERIOD is one TEMPO -- the subnet's `tempo` hyperparameter, 360 blocks (~20 tempos/day) on effectively every subnet -- not one day: multiply by tempos/day before deriving a daily figure. Renamed from `emission_tao` in #10514 -- see that sibling for why this one payload could not keep the on-chain name. */
   emission_alpha: Scalars['Float']['output'];
   netuid: Scalars['Int']['output'];
-  /** Deprecated compatibility field; always null. The source records metagraph voting weight (alpha + tao_weight * root), not an independently measured alpha position or principal. A subnet identity does not establish token quantities. */
+  /** This address's own alpha in this membership's pool (TAO on root) as a staking account: its AlphaV2 shares on (this hotkey, netuid) times the pool's TotalHotkeyAlpha over its TotalHotkeySharesV2. Never the pool's total, which is every nominator's; 0 when the address holds no shares there. Null when capital_source is null. */
   stake_alpha?: Maybe<Scalars['Float']['output']>;
   uid?: Maybe<Scalars['Int']['output']>;
 };
@@ -2769,9 +2783,9 @@ export type CompareValidatorsArtifactValidatorsSubnetContext = {
 
 export type ComparedValidator = {
   __typename?: 'ComparedValidator';
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield. */
+  /** The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   apy_estimate?: Maybe<Scalars['Float']['output']>;
-  /** Always 0 while investment principal is unavailable. */
+  /** The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
   avg_validator_trust?: Maybe<Scalars['Float']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
@@ -2785,7 +2799,7 @@ export type ComparedValidator = {
   subnet_count: Scalars['Int']['output'];
   take?: Maybe<Scalars['Float']['output']>;
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -9944,14 +9958,16 @@ export type UptimeSurface = {
 
 export type Validator = {
   __typename?: 'Validator';
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** The non-root part of total_stake_tao, in TAO. Null when any non-root subnet has no price, or when capital_source is null. */
   alpha_stake_tao?: Maybe<Scalars['Float']['output']>;
-  /** Deprecated compatibility field; always null because independently measured investment principal is unavailable. Voting weight is not an APY denominator; null is unknown, never zero yield. */
+  /** The TAO-weighted mean of this validator's pools' yields. Each pool's own value-per-share growth (TotalHotkeyAlpha / TotalHotkeySharesV2) from the subnet's newest epoch against its newest epoch at least yield_window_days earlier, compounded to a year: what a holder's alpha earned after the validator's take, in alpha, with price moves left out. Null when the subnet's epochs do not yet reach back a whole window or the pool did not exist at its start. */
   apy_estimate?: Maybe<Scalars['Float']['output']>;
-  /** Always 0 while investment principal is unavailable. */
+  /** The pools with both a yield and a priced value that apy_estimate averages; 0 when capital_source is null. */
   apy_estimate_eligible_subnet_count: Scalars['Int']['output'];
   avg_validator_trust?: Maybe<Scalars['Float']['output']>;
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   coldkey?: Maybe<Scalars['String']['output']>;
   coldkey_count: Scalars['Int']['output'];
@@ -9973,20 +9989,26 @@ export type Validator = {
   realized_return_1w?: Maybe<Scalars['Float']['output']>;
   /** Deprecated compatibility field; always null with realized_return_1w. No investment-return measurement window is available. */
   realized_return_1w_as_of?: Maybe<Scalars['String']['output']>;
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** The root (netuid 0) part of total_stake_tao, in TAO. Null when capital_source is null. */
   root_stake_tao?: Maybe<Scalars['Float']['output']>;
   schema_version?: Maybe<Scalars['Int']['output']>;
-  /** Always null: voting weight does not establish a common holdings-value denominator across validators. */
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** total_stake_tao over every validator pool's TAO on the same basis (the newest epoch's pools on priced subnets and root). Null when total_stake_tao is null. */
   stake_dominance?: Maybe<Scalars['Float']['output']>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   subnet_count: Scalars['Int']['output'];
   /** Per-subnet membership rows for this validator. The global leaderboard entry caps this at the first 10 by netuid and uid; the single-validator lookup carries every subnet. */
   subnets: Array<ValidatorSubnet>;
   take?: Maybe<Scalars['Float']['output']>;
   /** Cross-subnet total in genuine TAO (#9051): each membership converts through its own subnet's latest SPOT price -- tao_in_pool_tao / alpha_in_pool from that subnet's newest snapshot, root at 1:1 -- before summing, so this is a real TAO value rather than a sum of incomparable per-subnet alpha tokens. Prices are complete by construction (the economics tier carries a price for every subnet, and subnet_snapshots is written from it); a membership whose subnet has no price row is excluded, which under-reports rather than mis-denominates. Marked at SPOT, not at the snapshot's alpha_price_tao, which is the chain's MOVING price (#9408) -- not the live economics alpha_price_tao, the runtime's price: and a lagging average is the wrong mark for what a position is worth -- measured -1.29% against spot on netuid 64 for 2026-08-03. Prices still come from the daily subnet_snapshots rollup, so the valuation can lag up to ~24h behind the live economics tier; the lag is the rollup's, no longer the average's. */
   total_emission_tao: Scalars['Float']['output'];
-  /** Deprecated compatibility field; always null. The metagraph records subnet voting weight (alpha + tao_weight * root), not independent delegated principal. Pricing or summing that weight cannot measure holdings value; null is unavailable, never zero. */
+  /** TAO staked to this validator's hotkey across every subnet: TotalHotkeyAlpha on each subnet valued at that subnet's newest daily pool price (stamped by stake_priced_at), root's in TAO. Everything every nominator and the owner holds in its pools, not metagraph voting weight. Null when any of its subnets has no price, or when capital_source is null. */
   total_stake_tao?: Maybe<Scalars['Float']['output']>;
   uid_count?: Maybe<Scalars['Int']['output']>;
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One validator's Root basket fund at the served capture: shares, NAV, deposit/redemption watermarks, pricing marks and baseline state. */
@@ -10048,11 +10070,15 @@ export type ValidatorBaskets = {
 /** Several validators placed side by side (#6989). Mirrors GET /api/v1/compare/validators. */
 export type ValidatorComparison = {
   __typename?: 'ValidatorComparison';
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   /** The optional subnet context the comparison was scoped to. */
   netuid?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   validator_count: Scalars['Int']['output'];
   validators: Array<ComparedValidator>;
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
 
 /** One subnet the ranking dropped, and why, so that a caller can tell an omitted subnet from an absent one without re-deriving the ranking. */
@@ -10149,11 +10175,19 @@ export type ValidatorHistoryPoint = {
 export type ValidatorList = {
   __typename?: 'ValidatorList';
   block_number?: Maybe<Scalars['Int']['output']>;
+  /** stake_pools when the capital fields come from the stake state's own pools (each staking account's AlphaV2 shares, each pool's TotalHotkeyAlpha and TotalHotkeySharesV2); null when they are unavailable, which leaves every capital field null, never zero. */
+  capital_source?: Maybe<Scalars['String']['output']>;
   captured_at?: Maybe<Scalars['String']['output']>;
   items: Array<Validator>;
   next_cursor?: Maybe<Scalars['String']['output']>;
   sort: Scalars['String']['output'];
+  /** The newest hotkey-alpha epoch the pools rest on. */
+  stake_captured_at?: Maybe<Scalars['String']['output']>;
+  /** The oldest pool price the TAO values use: the observation time of a subnet's newest daily market.pool_days row. Null when nothing was priced (root is TAO). */
+  stake_priced_at?: Maybe<Scalars['String']['output']>;
   total: Scalars['Int']['output'];
+  /** The window a yield's value-per-share growth is measured over, in days. */
+  yield_window_days?: Maybe<Scalars['Int']['output']>;
 };
 
 /** How well the derived permit rule still reproduces the permits the chain actually granted. Published so a caller can see when the model has drifted rather than trusting a floor it no longer supports. */
@@ -11823,9 +11857,12 @@ export type AccountLabelResolvers<ContextType = GqlContext, ParentType extends R
 
 export type AccountListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountList'] = ResolversParentTypes['AccountList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['AccountEntry']>, ParentType, ContextType>;
   sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -11887,6 +11924,7 @@ export type AccountParentsResolvers<ContextType = GqlContext, ParentType extends
 }>;
 
 export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolio'] = ResolversParentTypes['AccountPortfolio']> = ResolversObject<{
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   miner_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   overall_yield?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -11894,11 +11932,14 @@ export type AccountPortfolioResolvers<ContextType = GqlContext, ParentType exten
   positions?: Resolver<Array<ResolversTypes['AccountPortfolioPosition']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   ss58?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_concentration?: Resolver<Maybe<ResolversTypes['ConcentrationMetrics']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   validator_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  yield_window_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type AccountPortfolioPositionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['AccountPortfolioPosition'] = ResolversParentTypes['AccountPortfolioPosition']> = ResolversObject<{
@@ -17568,6 +17609,7 @@ export type ValidatorResolvers<ContextType = GqlContext, ParentType extends Reso
   apy_estimate_eligible_subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   avg_validator_trust?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coldkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   coldkey_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -17584,13 +17626,16 @@ export type ValidatorResolvers<ContextType = GqlContext, ParentType extends Reso
   realized_return_1w_as_of?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   root_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   schema_version?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   stake_dominance?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subnet_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   subnets?: Resolver<Array<ResolversTypes['ValidatorSubnet']>, ParentType, ContextType>;
   take?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   total_emission_tao?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   total_stake_tao?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   uid_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorBasketResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorBasket'] = ResolversParentTypes['ValidatorBasket']> = ResolversObject<{
@@ -17630,10 +17675,12 @@ export type ValidatorBasketsResolvers<ContextType = GqlContext, ParentType exten
 }>;
 
 export type ValidatorComparisonResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorComparison'] = ResolversParentTypes['ValidatorComparison']> = ResolversObject<{
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   netuid?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validator_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   validators?: Resolver<Array<ResolversTypes['ComparedValidator']>, ParentType, ContextType>;
+  yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorEconomicsExclusionResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorEconomicsExclusion'] = ResolversParentTypes['ValidatorEconomicsExclusion']> = ResolversObject<{
@@ -17703,11 +17750,15 @@ export type ValidatorHistoryPointResolvers<ContextType = GqlContext, ParentType 
 
 export type ValidatorListResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorList'] = ResolversParentTypes['ValidatorList']> = ResolversObject<{
   block_number?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  capital_source?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['Validator']>, ParentType, ContextType>;
   next_cursor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   sort?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stake_captured_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  stake_priced_at?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  yield_window_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
 export type ValidatorPermitModelAgreementResolvers<ContextType = GqlContext, ParentType extends ResolversParentTypes['ValidatorPermitModelAgreement'] = ResolversParentTypes['ValidatorPermitModelAgreement']> = ResolversObject<{

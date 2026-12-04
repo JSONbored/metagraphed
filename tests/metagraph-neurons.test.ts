@@ -939,9 +939,14 @@ describe("metagraph-neurons builders", () => {
         "alpha_stake_tao",
         "apy_estimate",
       ] as const) {
+        // Seam capital (MET-7467): a measurement again, null with its reason.
         assert.equal(schema.shape[field].parse(null), null);
-        assert.equal(schema.shape[field].meta()?.deprecated, true);
-        assert.match(schema.shape[field].description ?? "", /always null/);
+        assert.equal(schema.shape[field].meta()?.deprecated, undefined);
+        assert.ok((schema.shape[field].description ?? "").length > 0);
+        assert.doesNotMatch(
+          schema.shape[field].description ?? "",
+          /always null/,
+        );
       }
     }
   });
