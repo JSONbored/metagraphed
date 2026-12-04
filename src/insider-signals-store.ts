@@ -14,7 +14,7 @@
 // linked; the funders are account funding's own read
 // (src/account-funding.ts), so the two cannot disagree on who funded whom.
 
-import type { FirstFunderOf } from "./account-funding.ts";
+import type { FirstFunderOf } from "./chain-core-account-funding.ts";
 
 /** One UID at one epoch, keys as finney addresses. */
 export interface InsiderNeuron {

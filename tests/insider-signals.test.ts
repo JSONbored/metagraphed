@@ -15,7 +15,7 @@ import {
 import {
   FUNDING_HUB_RECIPIENTS,
   FUNDING_WINDOW_BLOCKS,
-} from "../src/account-funding.ts";
+} from "../src/chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
   INSIDER_REGISTRANT_WINDOW_BLOCKS,

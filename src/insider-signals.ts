@@ -17,7 +17,7 @@
 // whose input is missing reads null with the reason in `missing`.
 import { loadSubnetOwnerLinks } from "./owner-links.ts";
 import type { OwnerLinksRead } from "./owner-links-store.ts";
-import { FUNDING_HUB_RECIPIENTS } from "./account-funding.ts";
+import { FUNDING_HUB_RECIPIENTS } from "./chain-core-account-funding.ts";
 import {
   INSIDER_BLOCKS_PER_DAY,
   selectedInsiderSignalsStore,

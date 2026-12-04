@@ -27,7 +27,7 @@ import {
   type InsiderSignalsRead,
   type InsiderSignalsStore,
 } from "../insider-signals-store.ts";
-import { readFirstFunders } from "../account-funding.ts";
+import { readFirstFunders } from "../chain-core-account-funding.ts";
 import { ss58FromKeyHex } from "../state-account-keys.ts";
 
 interface Query {
