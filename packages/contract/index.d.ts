@@ -4977,7 +4977,7 @@ export interface paths {
         };
         /**
          * Fetch one subnet's conviction leaderboard
-         * @description Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to /ownership-history (that's the event log of past flips; this is the current standings). Rolls the current lock state forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable and confirmed to differ from each other. Read from chain storage at request time, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error — that's the common case.
+         * @description Fetch the live per-subnet conviction leaderboard (#6638, part of the conviction/ownership-contest tracker epic #4302) — who currently holds the most rolled conviction, i.e. how close the subnet is to an automatic ownership flip. Companion to /ownership-history (that's the event log of past flips; this is the current standings). Rolls the current lock state forward using the CURRENT live-queried unlock_rate/maturity_rate — never a hardcoded figure, both are independently governance-adjustable and confirmed to differ from each other. Read from chain storage at request time, no static file. A subnet with no active challengers/owner lock returns an empty leaderboard, not an error — that's the common case. Each row's is_owner names the lock MAP (OwnerLock or DecayingOwnerLock); is_subnet_owner_hotkey says whether the hotkey is the subnet's SubnetOwnerHotkey, published as owner_hotkey, whichever map holds its lock (null when that read is missing).
          */
         get: operations["subnetConviction"];
         put?: never;
@@ -14103,11 +14103,16 @@ export interface components {
             leaderboard: {
                 conviction?: number;
                 hotkey?: string;
+                /** @description True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's. */
                 is_owner?: boolean;
+                /** @description True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner. */
+                is_subnet_owner_hotkey?: boolean | null;
                 locked_mass?: number;
             }[];
             maturity_rate?: components["schemas"]["ChainU64"] | null;
             netuid: number;
+            /** @description The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
+            owner_hotkey?: string | null;
             queried_at_block?: number | null;
             schema_version: number;
             unlock_rate?: components["schemas"]["ChainU64"] | null;
@@ -15693,7 +15698,7 @@ export interface components {
                     /** @description The extrinsic that carried the funding path or key rotation, so the link can be re-derived from chain rather than trusted. */
                     extrinsic_hash?: string | null;
                     /** @enum {string} */
-                    kind: "funding-path" | "chain-identity" | "self-declared" | "key-rotation" | "known-entity";
+                    kind: "funding-path" | "chain-identity" | "self-declared" | "key-rotation" | "on-chain-delegation" | "known-entity";
                     /** @description When this was established. Evidence goes stale: a wallet relationship true last quarter may not be true today, and a citation without a date cannot be aged out. */
                     observed_at: string;
                     /** @description A public page a reader can open — the subnet's own docs, repo or site. Pin a repo citation to a commit SHA; a branch moves under the claim. */
@@ -51508,6 +51513,7 @@ export interface operations {
                      *         ],
                      *         "maturity_rate": 1,
                      *         "netuid": 7,
+                     *         "owner_hotkey": "example",
                      *         "queried_at_block": 5000000,
                      *         "schema_version": 1,
                      *         "unlock_rate": 1

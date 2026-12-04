@@ -7859,6 +7859,8 @@ export type SubnetConviction = {
   leaderboard: Array<SubnetConvictionArtifactLeaderboard>;
   maturity_rate?: Maybe<Scalars['Float']['output']>;
   netuid: Scalars['Int']['output'];
+  /** The subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, the key each row's is_subnet_owner_hotkey is compared against. Null when it could not be read. */
+  owner_hotkey?: Maybe<Scalars['String']['output']>;
   queried_at_block?: Maybe<Scalars['Int']['output']>;
   schema_version: Scalars['Int']['output'];
   unlock_rate?: Maybe<Scalars['Float']['output']>;
@@ -7868,7 +7870,10 @@ export type SubnetConvictionArtifactLeaderboard = {
   __typename?: 'SubnetConvictionArtifactLeaderboard';
   conviction?: Maybe<Scalars['Float']['output']>;
   hotkey?: Maybe<Scalars['String']['output']>;
+  /** True when this lock is held in the subnet's owner-lock maps (OwnerLock or DecayingOwnerLock). It names the MAP, not the key: an owner hotkey that locks through HotkeyLock reads false here. See is_subnet_owner_hotkey for whether the hotkey is the owner's. */
   is_owner?: Maybe<Scalars['Boolean']['output']>;
+  /** True when this hotkey is the subnet's SubtensorModule.SubnetOwnerHotkey at queried_at_block, whichever map holds its lock. Null when the owner hotkey could not be read, never false for an unknown owner. */
+  is_subnet_owner_hotkey?: Maybe<Scalars['Boolean']['output']>;
   locked_mass?: Maybe<Scalars['Float']['output']>;
 };
 
@@ -16191,6 +16196,7 @@ export type SubnetConvictionResolvers<ContextType = GqlContext, ParentType exten
   leaderboard?: Resolver<Array<ResolversTypes['SubnetConvictionArtifactLeaderboard']>, ParentType, ContextType>;
   maturity_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   netuid?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  owner_hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   queried_at_block?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   schema_version?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unlock_rate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -16200,6 +16206,7 @@ export type SubnetConvictionArtifactLeaderboardResolvers<ContextType = GqlContex
   conviction?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   hotkey?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   is_owner?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  is_subnet_owner_hotkey?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   locked_mass?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
 }>;
 
