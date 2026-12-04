@@ -56,9 +56,10 @@ describe("chainCoreLakeStatement", () => {
     assert.match(out, /e\.network_id = 'finney'/);
     assert.doesNotMatch(out, /FROM chain\.account_events WHERE/);
     // The WeightsSet rows the account index cannot hold (they name no
-    // account) come from the events table, bounded as the decoder bounds them.
+    // account) come from the events table, each storage index read as its
+    // subnet (netuid + mechanism * 4096), bounded as the decoder bounds it.
     assert.match(out, /k\.name = 'WeightsSet'/);
-    assert.match(out, /< 1024/);
+    assert.match(out, /% 4096 < 1024/);
   });
 
   test("the testnet namespace reads the testnet rows", () => {

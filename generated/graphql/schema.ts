@@ -10035,7 +10035,7 @@ type ChainWeightSetters {
 }
 
 """
-One weight setter in the window: a (netuid, uid) pair, since the WeightsSet event names its setter by those alone. hotkey is the UID's holder at the pair's last set, null where the registrations do not record one; netuid is null when the sets were on a subnet's secondary mechanism, which is not yet attributed to a subnet.
+One weight setter in the window: a (netuid, uid) pair, since the WeightsSet event names its setter by those alone. hotkey is the UID's holder at the pair's last set, null where the registrations do not record one; a set on a subnet's other mechanism (storage index netuid + mechanism * 4096) counts toward its subnet, and a set whose index names no subnet is in no row and neither total.
 """
 type ChainWeightSetter {
   hotkey: String
