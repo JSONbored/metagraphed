@@ -449,6 +449,31 @@ describe("the REST handler, router and MCP mirror", () => {
     assert.equal(res.status, 400);
   });
 
+  test("a spent data budget is a 429 before any read, and a malformed address costs none", async () => {
+    let limited = 0;
+    const store = bound();
+    const env = {
+      NATIVE_CHAIN_READ_STORE: { store },
+      DATA_RATE_LIMITER: {
+        limit() {
+          limited += 1;
+          return Promise.resolve({ success: false });
+        },
+      },
+    } as unknown as Env;
+    const get = (path: string) =>
+      handleRequest(new Request(`https://api.metagraph.sh${path}`), env, ctx);
+    assert.equal(
+      (await get(`/api/v1/accounts/${ACCOUNT}/funding`)).status,
+      429,
+    );
+    assert.equal(limited, 1);
+    assert.equal(store.calls.length, 0);
+    const bad = `${ACCOUNT.slice(0, -1)}${ACCOUNT.endsWith("a") ? "b" : "a"}`;
+    assert.equal((await get(`/api/v1/accounts/${bad}/funding`)).status, 400);
+    assert.equal(limited, 1);
+  });
+
   test("testnet has no variant (the transfer read is finney's)", async () => {
     const res = await handleRequest(
       new Request(

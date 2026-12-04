@@ -10654,8 +10654,8 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
     title: "Get a subnet owner's keys and on-chain links",
     description:
       "Fetch a subnet owner's keys (SubnetOwner, SubnetOwnerHotkey, every " +
-      "hotkey registered under the owner coldkey, their child keys) and the " +
-      "accounts one on-chain step from the owner coldkey: a coldkey swap " +
+      "hotkey registered under the owner account, their child keys) and the " +
+      "accounts one on-chain step from the owner account: a coldkey swap " +
       "from or to it, or a transfer from it to an account holding a UID or " +
       "stake on the subnet. Each listed account is `affiliated` with one " +
       "evidence entry per link, cited to the event's explorer page; links " +
@@ -10706,7 +10706,7 @@ const MCP_TOOLS_BASE: McpToolDefinition[] = [
       "Fetch measured shares of a subnet's validator stake (C1), " +
       "weight (C2), dividends (C3), miner incentive (D1) and new " +
       "registrants (D2) held by its owner-linked set (the owner's keys and " +
-      "the accounts one on-chain step from the owner coldkey), the " +
+      "the accounts one on-chain step from the owner account), the " +
       "self-weighting lift (D3) and the largest first-funder cluster's " +
       "incentive share (D4); the set's net alpha out (E1), lock events " +
       "(E2), TAO sent out (E3) and admin calls near its unstakes (E4); its " +
