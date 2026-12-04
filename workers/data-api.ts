@@ -7762,23 +7762,20 @@ async function readNativeNeuronView(
     const netuid = Number(point[1]);
     const mechid = forwardedMechanismScope(url);
     if (mechid === undefined) return json({ error: "invalid mechid" }, 400);
-    // #13162: one mechanism's neuron is its row of the mechanism's snapshot,
-    // whose rank needs the whole subnet anyway.
+    // #13162: one mechanism's neuron is that UID's row of the mechanism's
+    // snapshot, read by UID (its rank still the subnet's) with its own
+    // weights and bonds alone.
     if (mechid !== null) {
       try {
         const rows = await selectedNeuronSnapshotStore(env)?.mechanismRows?.(
           netuid,
           mechid,
           false,
+          Number(point[2]),
         );
         if (!rows) return storeTierCold();
-        const uid = Number(point[2]);
         return json(
-          buildNeuronDetail(
-            rows.find((row) => Number(row.uid) === uid) ?? null,
-            netuid,
-            { immunityPeriod: null },
-          ),
+          buildNeuronDetail(rows[0] ?? null, netuid, { immunityPeriod: null }),
         );
       } catch (error) {
         console.error("data-api neurons query failed:", error);

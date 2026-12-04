@@ -112,13 +112,13 @@ export function createStateNeuronSnapshotStore(
     // the subnet's other fields, with its Weights and Bonds per UID. The
     // documents hold mechanism 0 alone and no matrices, so before the first
     // metagraph pass there is nothing to answer with: null, the decline.
-    async mechanismRows(netuid, mechid, validatorsOnly) {
+    async mechanismRows(netuid, mechid, validatorsOnly, uid) {
       if (!(await metagraphObserved(state))) return null;
       const key = netuidKey(netuid);
       if (key === null) return [];
       const [neurons, vectors] = await Promise.all([
-        currentNeurons(state, { netuid: key, mechid, validatorsOnly }),
-        mechanismVectors(state, key, mechid),
+        currentNeurons(state, { netuid: key, mechid, uid, validatorsOnly }),
+        mechanismVectors(state, key, mechid, uid),
       ]);
       return neurons.map((neuron) => {
         const weights = vectors.weights?.get(neuron.uid);

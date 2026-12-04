@@ -579,11 +579,13 @@ export interface MechanismVector {
  * 4096 (state.weights and state.bond_epochs, migration 0073), mechanism 0's
  * being the netuid. A family the producer has not observed is null, never
  * "no UID set weights"; an observed family a UID is absent from is an empty
- * vector, as the chain's ValueQuery default reads. */
+ * vector, as the chain's ValueQuery default reads. A UID reads its own
+ * vectors alone: one weights row and its own bond triplets. */
 export async function mechanismVectors(
   state: StateQuery,
   netuid: number,
   mechid: number,
+  uid?: number,
 ): Promise<{
   weights: Map<number, MechanismVector> | null;
   bonds: Map<number, MechanismVector> | null;
@@ -614,9 +616,9 @@ export async function mechanismVectors(
       targets: number[];
       weights: number[];
     }>(
-      "SELECT uid, targets, weights FROM weights " +
-        "WHERE netuid_index = ? AND valid_to IS NULL ORDER BY uid",
-      [index],
+      "SELECT uid, targets, weights FROM weights WHERE netuid_index = ? " +
+        "AND valid_to IS NULL AND (?::integer IS NULL OR uid = ?) ORDER BY uid",
+      [index, uid ?? null, uid ?? null],
     ))
       weights.set(Number(row.uid), {
         targets: (row.targets ?? []).map(Number),
@@ -626,23 +628,24 @@ export async function mechanismVectors(
   let bonds: Map<number, MechanismVector> | null = null;
   if (observed.has("bonds")) {
     const byUid = new Map<number, MechanismVector>();
-    const [epoch] = await state.query<{
-      uids: number[];
-      targets: number[];
-      bonds: number[];
+    // The newest epoch's sparse (uid, target, bond) triplets, in UID order.
+    for (const row of await state.query<{
+      uid: number;
+      target: number;
+      bond: number;
     }>(
-      "SELECT uids, targets, bonds FROM bond_epochs WHERE netuid_index = ? " +
-        "ORDER BY block_number DESC LIMIT 1",
-      [index],
-    );
-    // Sparse (uid, target, bond) triplets in UID order.
-    epoch?.uids.forEach((uid, i) => {
-      let vector = byUid.get(Number(uid));
+      "SELECT t.uid, t.target, t.bond FROM (SELECT uids, targets, bonds " +
+        "FROM bond_epochs WHERE netuid_index = ? ORDER BY block_number DESC LIMIT 1) e " +
+        "CROSS JOIN LATERAL unnest(e.uids, e.targets, e.bonds) WITH ORDINALITY " +
+        "AS t(uid, target, bond, i) WHERE (?::integer IS NULL OR t.uid = ?) ORDER BY t.i",
+      [index, uid ?? null, uid ?? null],
+    )) {
+      let vector = byUid.get(Number(row.uid));
       if (!vector)
-        byUid.set(Number(uid), (vector = { targets: [], values: [] }));
-      vector.targets.push(Number(epoch.targets[i]));
-      vector.values.push(Number(epoch.bonds[i]));
-    });
+        byUid.set(Number(row.uid), (vector = { targets: [], values: [] }));
+      vector.targets.push(Number(row.target));
+      vector.values.push(Number(row.bond));
+    }
     bonds = byUid;
   }
   return { weights, bonds };

@@ -26,6 +26,7 @@ import {
   CURRENT_NEURONS_MAX_AGE_MS,
   currentNeurons,
   keyHex,
+  mechanismVectors,
   raoText,
   slotHistory,
 } from "../src/db/state-neurons.ts";
@@ -1474,6 +1475,58 @@ describe("a mechanism's own neurons (#13162)", () => {
       { uid: 1, weight_targets: [0], weights: [65535], bonds: null },
       { uid: 3, weight_targets: [], weights: [], bonds: null },
     ]);
+
+    await write({
+      family: "bonds",
+      ...read(12, D1 + 3 * HOUR),
+      subnets: [
+        {
+          netuid_index: 1 + 4096,
+          epoch_block: 5,
+          uids: [1, 1, 3],
+          targets: [0, 3, 1],
+          bonds: [10, 20, 30],
+        },
+      ],
+    });
+    // One UID reads its own row and vectors alone, its rank the subnet's.
+    const one = await s.snapshot.mechanismRows!(1, 1, false, 1);
+    assert.deepEqual(
+      one?.map(({ uid, rank, weights, bond_targets, bonds }) => ({
+        uid,
+        rank,
+        weights,
+        bond_targets,
+        bonds,
+      })),
+      [
+        {
+          uid: 1,
+          rank: 1,
+          weights: [65535],
+          bond_targets: [0, 3],
+          bonds: [10, 20],
+        },
+      ],
+    );
+    const three = await s.snapshot.mechanismRows!(1, 1, false, 3);
+    assert.deepEqual(
+      three?.map(({ uid, weights, bond_targets, bonds }) => ({
+        uid,
+        weights,
+        bond_targets,
+        bonds,
+      })),
+      [{ uid: 3, weights: [], bond_targets: [1], bonds: [30] }],
+    );
+    // A UID the bonds pass holds nothing for reads an empty vector.
+    const zeroRow = (await s.snapshot.mechanismRows!(1, 1, false, 0))?.[0];
+    assert.deepEqual([zeroRow?.bond_targets, zeroRow?.bonds], [[], []]);
+    // No storage index past the runtime's sixteen mechanisms.
+    await assert.rejects(
+      mechanismVectors(state as never, 1, 16),
+      /Invalid native mechanism identity/,
+    );
     await db.close();
   });
 });

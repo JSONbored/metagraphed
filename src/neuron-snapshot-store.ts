@@ -11,12 +11,14 @@ export interface NeuronSnapshotStore {
    * `bond_targets`/`bonds` as the chain stores them at the mechanism's
    * storage index. Null when the store cannot answer a mechanism (no
    * metagraph observed yet) -- never mechanism 0's rows under another id.
-   * Optional: a store without it serves no mechanism scope.
+   * A `uid` reads that one neuron and its own vectors alone, its rank still
+   * the subnet's. Optional: a store without it serves no mechanism scope.
    */
   mechanismRows?(
     netuid: number,
     mechid: number,
     validatorsOnly: boolean,
+    uid?: number,
   ): Promise<Record<string, unknown>[] | null>;
   /** The subnet owner's keys, which decide its burn UIDs (src/burn-uids.ts). */
   burnOwner(netuid: number): Promise<BurnOwner | null>;

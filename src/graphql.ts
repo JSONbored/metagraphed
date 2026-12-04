@@ -1703,15 +1703,8 @@ async function loadEconomicsRows(context: GqlContext) {
   return Array.isArray(data?.subnets) ? data.subnets : [];
 }
 
-// Synthesize the GET request tryDataApiTier forwards to the DATA_API service
-// binding, keyed off the same origin as the inbound GraphQL POST (GraphQL has
-// no REST-shaped request of its own to forward, unlike every REST handler
-// that already owns one matching its own route). Same technique
-// handleCompare's health dimension uses for its own internal compare-health
-// forward (workers/request-handlers/analytics-routes.ts) rather than
-// forwarding the caller's request unchanged.
-/** #13162: a mechid the subnet does not run is BAD_USER_INPUT, with the
- * sentence REST and MCP reject it with (src/mechanism-scope.ts). */
+/** #13162: a mechid the subnet does not run is refused as bad input, with
+ * the sentence REST and MCP reject it with (src/mechanism-scope.ts). */
 async function assertSubnetMechanismScope(
   context: GqlContext,
   netuid: number,
@@ -1722,6 +1715,13 @@ async function assertSubnetMechanismScope(
     throw new GraphQLError(error, { extensions: { code: "BAD_USER_INPUT" } });
 }
 
+// Synthesize the GET request tryDataApiTier forwards to the DATA_API service
+// binding, keyed off the same origin as the inbound GraphQL POST (GraphQL has
+// no REST-shaped request of its own to forward, unlike every REST handler
+// that already owns one matching its own route). Same technique
+// handleCompare's health dimension uses for its own internal compare-health
+// forward (workers/request-handlers/analytics-routes.ts) rather than
+// forwarding the caller's request unchanged.
 function postgresTierRequest(
   context: GqlContext,
   pathname: string,

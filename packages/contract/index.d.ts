@@ -55598,6 +55598,12 @@ export interface operations {
                      *           "active": false,
                      *           "axon": "example",
                      *           "axon_routable": false,
+                     *           "bond_targets": [
+                     *             1
+                     *           ],
+                     *           "bonds": [
+                     *             1
+                     *           ],
                      *           "coldkey": "example",
                      *           "consensus": 0.5,
                      *           "dividends": 0.5,
@@ -55617,7 +55623,13 @@ export interface operations {
                      *           "trust": 0.5,
                      *           "uid": 1,
                      *           "validator_permit": false,
-                     *           "validator_trust": 0.5
+                     *           "validator_trust": 0.5,
+                     *           "weight_targets": [
+                     *             1
+                     *           ],
+                     *           "weights": [
+                     *             1
+                     *           ]
                      *         },
                      *         "schema_version": 1
                      *       },
